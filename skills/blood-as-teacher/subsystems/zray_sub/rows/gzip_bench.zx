@@ -1,0 +1,31 @@
+import compress from "std:compress"
+
+export type Input = {
+    data: u8[],
+    decode: bool
+}
+
+export type Output = {
+    ck: u64,
+    coded_len: u64,
+    bytes: u8[]
+}
+
+export default function runGzipOp(in: Input): Output {
+    if (!in.decode) {
+        const coded = compress.compressGzip({ data: in.data, level: 6 })
+
+        return { ck: coded.length, coded_len: coded.length, bytes: coded }
+    }
+
+    const [err, dec] = try compress.decompressGzip(in.data)
+
+    if (err.is_not_null) {
+        return { ck: 0, coded_len: in.data.length, bytes: [] }
+    }
+
+    const crc: u64 = compress.crc32(dec)
+    const ck = ((dec.length & 0xffffffff) << 32) | crc
+
+    return { ck, coded_len: in.data.length, bytes: dec }
+}

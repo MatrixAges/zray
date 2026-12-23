@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { Kind } from "../model"
@@ -36,7 +36,7 @@ export default function contains(in: Input): Output {
         }
     }
 
-    const visiting = max_nesting_depth + 1
+    const visiting = max_recursion_depth + 1
     const stack: Frame[] = []
     const visit_epoch: u64 = in.visit_epoch
     const wrap = visit_epoch.is_zero || visit_epoch >= max_epoch
@@ -94,7 +94,7 @@ export default function contains(in: Input): Output {
 
                 const depth = in.depth + state.used
 
-                if (depth >= max_nesting_depth) {
+                if (depth >= max_recursion_depth) {
                     state.reach = Reach.Depth
                 } else {
                     const root = representative({
@@ -116,7 +116,7 @@ export default function contains(in: Input): Output {
                         const mark =
                             entry_epoch == epoch ? integers.andBits(raw, mark_mask) : 0
 
-                        if (mark == visiting || depth + mark > max_nesting_depth) {
+                        if (mark == visiting || depth + mark > max_recursion_depth) {
                             state.reach = Reach.Depth
                         } else if (mark.is_not_zero) {
                             state.completed = mark - 1

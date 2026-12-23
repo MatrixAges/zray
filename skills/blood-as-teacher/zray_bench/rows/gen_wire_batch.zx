@@ -1,0 +1,76 @@
+import mix from "../mix"
+
+export type WireRec = {
+    tag: u8,
+    a: u64,
+    b: u64,
+    c: u64,
+    pay_off: u32,
+    pay_len: u8
+}
+
+export type Input = u64
+
+export type Output = {
+    recs: WireRec[],
+    payload: u8[]
+}
+
+export default function genWireBatch(in: Input): Output {
+    const recs0: WireRec[] = Array.withCapacity(in)
+    const pay0: u8[] = Array.withCapacity(in * 8)
+
+    return loop({ i: 0, recs: recs0, pay: pay0 }, {
+        while: s => s.i < in,
+        next: s => {
+            const h0 = mix(s.i * 3)
+            const h1 = mix((s.i * 3) + 1)
+            const h2 = mix((s.i * 3) + 2)
+            const plen = (h0 >> 56) & 15
+            const poff = s.pay.length.trunc_u32
+
+            const next_pay = loop({ k: 0, p: s.pay }, {
+                while: q => q.k < plen,
+                next: q => {
+                    const b = ((h2 >> ((q.k & 7) * 8)) ^ q.k).trunc_u8
+
+                    q.p = q.p.appendAssumeCapacity(b)
+                    q.k += 1
+                },
+                return: q => q.p
+            })
+
+            const rec: WireRec = {
+                tag: (h0 & 31).trunc_u8,
+                a: skewedVarint(h0),
+                b: skewedVarint(h1),
+                c: skewedVarint(h2),
+                pay_off: poff,
+                pay_len: plen.trunc_u8
+            }
+
+            s.pay = next_pay
+            s.recs = s.recs.push(rec).value
+            s.i += 1
+        },
+        return: s => ({ recs: s.recs, payload: s.pay })
+    })
+}
+
+function skewedVarint(h: u64): u64 {
+    const p = h % 100
+
+    if (p < 50) {
+        return h & 0x7f
+    }
+
+    if (p < 75) {
+        return 0x80 + ((h >> 8) & 0x3f7f)
+    }
+
+    if (p < 90) {
+        return 0x4000 + ((h >> 8) & 0x0fffffff)
+    }
+
+    return h & 0x00ffffff_ffffffff
+}

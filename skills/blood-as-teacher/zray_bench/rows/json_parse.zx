@@ -1,0 +1,18 @@
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+import jsonFold from "./json_fold"
+
+export type Input = string
+
+export type Output = u64
+
+export default function jsonParse(in: Input): Output {
+    const [err, val] = try json.parse(in)
+
+    if (err.is_not_null) {
+        return jsonFold({ acc: 0, v: JsonValue.Null })
+    }
+
+    return jsonFold({ acc: 0, v: val })
+}

@@ -1,0 +1,333 @@
+import bytes from "std:bytes"
+import utf from "std:utf"
+
+export type StationRow = {
+    name: string,
+    min: i32,
+    max: i32,
+    sum: i64,
+    count: u64
+}
+
+export type Input = {
+    data: string,
+    parallel: bool
+}
+
+export type Output = string
+
+export default function runBrc10m(in: Input): Output {
+    const raw = in.data.bytes
+
+    const merged = match in.parallel {
+        false => processChunk(in.data),
+        _ => mergeChunks(splitChunks(raw, 12).parallelMap(sp =>
+            processChunk(in.data.slice(sp.start, sp.end))
+        ))
+    }
+
+    const sorted = copy(merged).sort((a, b) => match {
+        bytes.lessThan([a.name.bytes, b.name.bytes]) => -1,
+        bytes.lessThan([b.name.bytes, a.name.bytes]) => 1,
+        _ => 0
+    }).value
+
+    return formatRows(sorted)
+}
+
+function splitChunks(data: u8[], parts: u64): { start: u64, end: u64 }[] {
+    const n = data.length
+    const empty: { start: u64, end: u64 }[] = []
+
+    if (n.is_zero) {
+        return empty
+    }
+
+    const step = n / parts
+    const zero_u64: u64 = 0
+
+    if (step < 4096) {
+        return [{ start: zero_u64, end: n }]
+    }
+
+    return loop({
+        i: zero_u64,
+        pos: zero_u64,
+        out: empty
+    }, {
+        while: s => s.i < parts && s.pos < n,
+        next: s => {
+            const target = s.i + 1 == parts ? n : s.pos + step
+            const end_pos = target >= n ? n : findNlAfter(data, target, n)
+
+            s.out = s.out.push({ start: s.pos, end: end_pos }).value
+            s.pos = end_pos
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function findNlAfter(data: u8[], start: u64, n: u64): u64 {
+    const nl = bytes.indexOfScalar([data, start, '\n'])
+
+    if (nl.is_null) {
+        return n
+    }
+
+    return nl + 1
+}
+
+function processChunk(chunk_text: string): StationRow[] {
+    const chunk = chunk_text.bytes
+    const n = chunk.length
+    const idx0: Map<string, u64> = Map.empty()
+    const names0: string[] = []
+    const mins0: i32[] = []
+    const maxs0: i32[] = []
+    const sums0: i64[] = []
+    const cnts0: u64[] = []
+    const zero_u64: u64 = 0
+
+    return loop({
+        pos: zero_u64,
+        idx_map: idx0,
+        names: names0,
+        mins: mins0,
+        maxs: maxs0,
+        sums: sums0,
+        counts: cnts0
+    }, {
+        while: s => s.pos < n,
+        next: s => {
+            const semi = findByte(
+                chunk,
+                s.pos,
+                n,
+                ';'
+            )
+            const nl = findByte(
+                chunk,
+                semi + 1,
+                n,
+                '\n'
+            )
+            const key = chunk_text.slice(s.pos, semi)
+            const temp = parseTemp(chunk, semi + 1, nl)
+            const t64: i64 = temp
+            const existing = s.idx_map.get(key)
+
+            if (existing.is_not_null) {
+                const slot = existing
+
+                if (temp < s.mins[slot]) {
+                    s.mins[slot] = temp
+                }
+
+                if (temp > s.maxs[slot]) {
+                    s.maxs[slot] = temp
+                }
+
+                s.sums[slot] += t64
+                s.counts[slot] += 1
+            } else {
+                const next_id = s.names.length
+
+                s.idx_map = s.idx_map.set(key, next_id).value
+                s.names = s.names.push(key).value
+                s.mins = s.mins.push(temp).value
+                s.maxs = s.maxs.push(temp).value
+                s.sums = s.sums.push(t64).value
+                s.counts = s.counts.push(1).value
+            }
+
+            s.pos = nl < n ? nl + 1 : n
+        },
+        return: s => packRows(
+            s.names,
+            s.mins,
+            s.maxs,
+            s.sums,
+            s.counts
+        )
+    })
+}
+
+function packRows(
+    names: string[],
+    mins: i32[],
+    maxs: i32[],
+    sums: i64[],
+    counts: u64[]
+): StationRow[] {
+    const out: StationRow[] = Array.withCapacity(names.length)
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < names.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity({
+                name: names[s.i],
+                min: mins[s.i],
+                max: maxs[s.i],
+                sum: sums[s.i],
+                count: counts[s.i]
+            })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function mergeChunks(parts: StationRow[][]): StationRow[] {
+    const idx0: Map<string, u64> = Map.empty()
+    const rows0: StationRow[] = []
+    const zero_u64: u64 = 0
+
+    return loop({
+        p: zero_u64,
+        j: zero_u64,
+        idx_map: idx0,
+        rows: rows0
+    }, {
+        while: s => s.p < parts.length,
+        next: s => {
+            const sub = parts[s.p]
+
+            if (s.j >= sub.length) {
+                s.p += 1
+                s.j = 0
+            } else {
+                const row = sub[s.j]
+                const existing = s.idx_map.get(row.name)
+
+                if (existing.is_not_null) {
+                    const slot = existing
+                    const cur = s.rows[slot]
+                    const nmin = row.min < cur.min ? row.min : cur.min
+                    const nmax = row.max > cur.max ? row.max : cur.max
+
+                    s.rows[slot] = {
+                        name: cur.name,
+                        min: nmin,
+                        max: nmax,
+                        sum: cur.sum + row.sum,
+                        count: cur.count + row.count
+                    }
+                } else {
+                    const next_id = s.rows.length
+
+                    s.idx_map = s.idx_map.set(row.name, next_id).value
+                    s.rows = s.rows.push(row).value
+                }
+
+                s.j += 1
+            }
+        },
+        return: s => s.rows
+    })
+}
+
+function findByte(
+    buf: u8[],
+    start: u64,
+    lim: u64,
+    target: u8
+): u64 {
+    return loop({ p: start, done: false }, {
+        while: s => !s.done && s.p < lim,
+        next: s => {
+            if (buf[s.p] == target) {
+                s.done = true
+            } else {
+                s.p += 1
+            }
+        },
+        return: s => s.p
+    })
+}
+
+function parseTemp(buf: u8[], start: u64, end: u64): i32 {
+    const neg = start < end && buf[start] == '-'
+    const pos0 = neg ? start + 1 : start
+
+    const zero_i32: i32 = 0
+    const ten_i32: i32 = 10
+
+    const val = loop({ p: pos0, acc: zero_i32 }, {
+        while: s => s.p < end,
+        next: s => {
+            const ch = buf[s.p]
+
+            if (ch >= '0' && ch <= '9') {
+                const d: i32 = ch - '0'
+
+                s.acc = (s.acc * ten_i32) + d
+            }
+
+            s.p += 1
+        },
+        return: s => s.acc
+    })
+
+    return neg ? -val : val
+}
+
+function roundMeanTenths(sum: i64, count: u64): i64 {
+    const c = count.try_i64.or_zero
+    const d = c * 2
+    const n = (sum * 2) + c
+    const q = n / d
+    const r = n % d
+
+    if (r.is_negative) {
+        return q - 1
+    }
+
+    return q
+}
+
+function pushTenths(buf0: u8[], tenths: i64): u8[] {
+    const neg = tenths.is_negative
+    const mag = neg ? -tenths : tenths
+    const u = mag.try_u64.or_zero
+    const whole = u / 10
+    const frac = (u % 10).trunc_u8
+    const b0 = copy(buf0)
+    const frac_ch: u8 = '0' + frac
+
+    if (neg) {
+        return b0.push('-').value.concatText(`${whole}.`).value.push(frac_ch).value
+    }
+
+    return b0.concatText(`${whole}.`).value.push(frac_ch).value
+}
+
+function formatRows(rows: StationRow[]): string {
+    if (rows.is_empty) {
+        return "{}\n"
+    }
+
+    const out0: u8[] = Array.withCapacity((rows.length * 48) + 16)
+    const with_open = out0.push('{').value
+    const zero_u64: u64 = 0
+
+    const filled = loop({ i: zero_u64, out: with_open }, {
+        while: s => s.i < rows.length,
+        next: s => {
+            const r = rows[s.i]
+            const sep_out = s.i.is_not_zero ? s.out.concatText(", ").value : s.out
+            const named = sep_out.concat(r.name.bytes).value.push('=').value
+            const t_min: i64 = r.min
+            const t_mean = roundMeanTenths(r.sum, r.count)
+            const t_max: i64 = r.max
+            const o1 = pushTenths(named, t_min).push('/').value
+            const o2 = pushTenths(o1, t_mean).push('/').value
+
+            s.out = pushTenths(o2, t_max)
+            s.i += 1
+        },
+        return: s => s.out.concatText("}\n").value
+    })
+
+    return utf.decode(filled)
+}

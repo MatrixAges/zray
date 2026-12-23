@@ -1815,3 +1815,115 @@ test "DX-30: std:bytes/scan resolves cleanly and unknown std:* reports clear mod
         try testing.expectEqualStrings("unknown or unbundled standard library module", issue.message);
     }
 }
+
+test "DX-33: cutoff rejects invalid indices, active cycles and a 129th type" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+    const packages = try std.fs.path.resolveAlloc(alloc, &.{ options.zxc_path, "../../../.." });
+    var dir = try std.Io.Dir.cwd().openDir(testing.io, packages, .{});
+
+    defer dir.close(testing.io);
+
+    const guard = "compiler/src/rx/analysis/project/mixed/cutoff/hash_path.zx";
+
+    const generated = try compiler.compileProject(alloc, &.{
+        .{ .path = "/project/main.zx", .source = try dir.readFileAlloc(testing.io, guard, alloc, .limited(65536)) },
+        .{ .path = "/core/const.zx", .source = try dir.readFileAlloc(testing.io, "core/src/const.zx", alloc, .limited(65536)) },
+    }, .{
+        .entry = "main.zx",
+        .root_dir = "/project",
+        .packages = &.{.{ .specifier = "core/const", .entry = "/core/const.zx" }},
+    });
+
+    defer generated.deinit(alloc);
+
+    if (generated == .diagnostic) {
+        std.debug.print("cutoff path compilation failed: {s}\n", .{generated.diagnostic.message});
+
+        return error.TestUnexpectedDiagnostic;
+    }
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "path.zig", .data = generated.source });
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "check.zig",
+        .data =
+        \\const std = @import("std");
+        \\const enter = @import("path.zig").executeIn;
+        \\
+        \\pub fn main() !void {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const alloc = arena.allocator();
+        \\    var path: []const u32 = &.{};
+        \\
+        \\    try std.testing.expectError(error.InvalidCutoffType, enter(alloc, .{ .count = 1, .tid = 1, .path = path }));
+        \\
+        \\    for (0..128) |id| {
+        \\        path = try enter(alloc, .{ .count = 129, .tid = @intCast(id), .path = path });
+        \\    }
+        \\
+        \\    try std.testing.expectError(error.InvalidCutoffType, enter(alloc, .{ .count = 129, .tid = 0, .path = path[0..2] }));
+        \\    try std.testing.expectError(error.InvalidCutoffType, enter(alloc, .{ .count = 129, .tid = 128, .path = path }));
+        \\}
+        ,
+    });
+
+    const runner = try tmp.dir.realPathFileAlloc(testing.io, "check.zig", alloc);
+
+    const result = try std.process.run(alloc, testing.io, .{
+        .argv = &.{ "zig", "run", "-OReleaseSmall", "-fllvm", runner },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    if (result.term != .exited or result.term.exited != 0) {
+        std.debug.print("{s}\n", .{result.stderr});
+
+        return error.TestUnexpectedResult;
+    }
+}
+
+test "DX-33: verification reports the call depth limit for an acyclic chain" {
+    var source: std.ArrayList(u8) = .empty;
+
+    defer source.deinit(testing.allocator);
+
+    try source.appendSlice(testing.allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output ensures(out == in) {
+        \\    return step0(in)
+        \\}
+        \\
+    );
+
+    for (0..128) |id| {
+        try source.print(testing.allocator, "\nfunction step{d}(x: u64): u64 {{\n    return step{d}(x)\n}}\n", .{ id, id + 1 });
+    }
+
+    try source.appendSlice(testing.allocator, "\nfunction step128(x: u64): u64 {\n    return x\n}\n");
+
+    var analyzed = try analyzeSingle(source.items);
+
+    defer analyzed.deinit();
+
+    try testing.expect(analyzed.value == .ir);
+
+    var generated = try compiler.verification.generate(testing.allocator, analyzed.value.ir);
+
+    defer generated.deinit();
+
+    try testing.expect(generated.value == .diagnostic);
+    try testing.expectEqual(.unsupported, generated.value.diagnostic.code);
+    try testing.expectEqualStrings("verification call depth exceeds 128", generated.value.diagnostic.message);
+}

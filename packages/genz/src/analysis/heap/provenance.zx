@@ -138,7 +138,10 @@ export default function (in: Input): Output {
             s.changed = fn_res.changed
             s.pass += 1
         },
-        return: s => ({ heap_first: initial.heap_first, heap_flags: s.flags })
+        return: s => match {
+            s.changed => ({ heap_first: [], heap_flags: [] }),
+            _ => ({ heap_first: initial.heap_first, heap_flags: s.flags })
+        }
     })
 }
 

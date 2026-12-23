@@ -1,0 +1,29 @@
+import fold from "../fold"
+
+export type Input = string[]
+
+export type Output = u64
+
+export default function interner100k(in: Input): Output {
+    const m0: Map<string, u64> = Map.empty()
+
+    return loop({ i: 0, m: m0, s: 0 }, {
+        while: st => st.i < in.length,
+        next: st => {
+            const key = in[st.i]
+            const existing = st.m.get(key)
+
+            if (existing.is_not_null) {
+                st.s += existing
+            } else {
+                const next_id = st.m.size
+
+                st.m = st.m.set(key, next_id).value
+                st.s += next_id
+            }
+
+            st.i += 1
+        },
+        return: st => fold({ acc: st.s, x: st.m.size })
+    })
+}

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const slots = slot_counts[expressions.types[expr_id]]
 
     return loop({ node: expr_id, depth: 0 }, {
-        while: s => s.depth < 16,
+        while: s => s.depth < expressions.kinds.length,
         next: s => {
             const node = s.node
             const lhs = expressions.lhs[node]
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
             }
 
             if (child == node || slot_counts[expressions.types[child]] != slots) {
-                s.depth = 16
+                s.depth = expressions.kinds.length
             } else {
                 s.node = child
                 s.depth += 1

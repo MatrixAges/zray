@@ -1,0 +1,33 @@
+export type Input = u64
+
+export type Output = u8[]
+
+export default function genText(in: Input): Output {
+    const out: u8[] = Array.withCapacity(in)
+
+    return loop({
+        i: 0,
+        x: 12345,
+        line: 0,
+        out
+    }, {
+        while: s => s.i < in,
+        next: s => {
+            const nx = (s.x *% 6364136223846793005) +% 1442695040888963407
+
+            if (s.line.is_zero) {
+                s.out = s.out.appendAssumeCapacity('\n')
+                s.line = 20 + (nx >> 58)
+            } else {
+                const ch = (97 + (nx >> 60)).trunc_u8
+
+                s.out = s.out.appendAssumeCapacity(ch)
+                s.line -= 1
+            }
+
+            s.x = nx
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

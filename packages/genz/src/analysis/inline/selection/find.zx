@@ -10,11 +10,14 @@ import {
 import children from "../../ir/children"
 import consume from "../consume"
 import iteration from "../iteration"
+import updatesContainer from "./updates_container"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
+import type { Functions } from "../../model"
 
 export type Input = {
+    functions: Functions,
     types: Table,
     table: Expressions,
     costs: u64[],
@@ -25,7 +28,8 @@ export type Input = {
 
 export type Output = {
     marks: u32[],
-    calls: u32[]
+    calls: u32[],
+    updates: u32[]
 }
 
 export default function (in: Input): Output {
@@ -37,15 +41,25 @@ export default function (in: Input): Output {
         finds: in.finds,
         marks: in.marks,
         calls: empty_calls,
+        updates: empty_calls,
+        loops: empty_calls,
         seen: table.kinds.map(kind => false).value
     }, {
-        while: current => current.finds.is_not_empty,
+        while: current => current.finds.is_not_empty || current.loops.is_not_empty,
         next: current => {
-            const call_id = current.finds[current.finds.length - 1]
+            const in_loop = current.finds.is_empty
+            const call_id = match {
+                in_loop => current.loops[current.loops.length - 1],
+                _ => current.finds[current.finds.length - 1]
+            }
             const id: u64 = call_id
             const kind = table.kinds[id]
 
-            current.finds = current.finds.pop().value
+            if (in_loop) {
+                current.loops = current.loops.pop().value
+            } else {
+                current.finds = current.finds.pop().value
+            }
 
             if (!current.seen[id]) {
                 current.seen[id] = true
@@ -62,13 +76,24 @@ export default function (in: Input): Output {
                             callee_cost <= small_inline_budget &&
                             table.kinds.length <= 256
 
-                        if (small_caller || single_use) {
+                        if (in_loop) {
+                            const update = callee_cost <= single_use_inline_budget &&
+                                updatesContainer({
+                                    types,
+                                    functions: in.functions,
+                                    index: callee
+                                })
+
+                            if (update) {
+                                current.updates = current.updates.push(call_id).value
+                            }
+                        } else if (small_caller || single_use) {
                             current.calls = current.calls.push(call_id).value
                         }
                     }
                 }
 
-                if (kind == ExpressionKind.Scope) {
+                if (!in_loop && kind == ExpressionKind.Scope) {
                     const first: u64 = table.lhs[id] + 1
                     const count: u64 = table.rhs[id]
 
@@ -127,7 +152,13 @@ export default function (in: Input): Output {
                         cond
                     ]
 
-                    current.finds = current.finds.push(initial).value
+                    current.loops = current.loops.concat(loop_targets).value
+
+                    if (in_loop) {
+                        current.loops = current.loops.push(initial).value
+                    } else {
+                        current.finds = current.finds.push(initial).value
+                    }
 
                     current.calls = loop({
                         calls: current.calls,
@@ -137,7 +168,7 @@ export default function (in: Input): Output {
                         costs: in.costs,
                         call_counts: in.call_counts
                     }, {
-                        while: scan => scan.pos < scan.targets.length,
+                        while: scan => !in_loop && scan.pos < scan.targets.length,
                         next: scan => {
                             const call_node = scan.targets[scan.pos]
                             const tid: u64 = call_node
@@ -181,13 +212,16 @@ export default function (in: Input): Output {
                 )
 
                 if (condition_2) {
-                    current.finds = current.finds.concat(children({
-                        table,
-                        id
-                    })).value
+                    const nested = children({ table, id })
+
+                    if (in_loop) {
+                        current.loops = current.loops.concat(nested).value
+                    } else {
+                        current.finds = current.finds.concat(nested).value
+                    }
                 }
             }
         },
-        return: state => state.pick("marks", "calls")
+        return: state => state.pick("marks", "calls", "updates")
     })
 }

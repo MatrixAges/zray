@@ -1,0 +1,57 @@
+import { JsonValue } from "std:json"
+
+import fold from "../fold"
+
+export type Input = {
+    acc: u64,
+    v: JsonValue
+}
+
+export type Output = u64
+
+export default function jsonFold(in: Input): Output {
+    return match in.v {
+        JsonValue.Null => fold({ acc: in.acc, x: 0x11 }),
+        JsonValue.Bool(b) => fold({ acc: in.acc, x: b ? 0x22 : 0x33 }),
+        JsonValue.Number(n) => fold({ acc: in.acc, x: 0x44 + decimalDigits(n) }),
+        JsonValue.String(s) => fold({ acc: in.acc, x: 0x55 + s.length }),
+        JsonValue.Array(items) =>
+            loop({ i: 0, acc: fold({ acc: in.acc, x: 0x66 + items.length }) }, {
+                while: st => st.i < items.length,
+                next: st => {
+                    st.acc = jsonFold({ acc: st.acc, v: items[st.i] })
+                    st.i += 1
+                },
+                return: st => st.acc
+            }),
+        JsonValue.Object(members) =>
+            loop({ i: 0, acc: fold({ acc: in.acc, x: 0x77 + members.length }) }, {
+                while: st => st.i < members.length,
+                next: st => {
+                    const m = members[st.i]
+                    const next_acc = fold({ acc: st.acc, x: 0x88 + m.key.length })
+
+                    st.acc = jsonFold({ acc: next_acc, v: m.value })
+                    st.i += 1
+                },
+                return: st => st.acc
+            })
+    }
+}
+
+function decimalDigits(n: f64): u64 {
+    const u = n.try_u64.or_zero
+
+    if (u.is_zero) {
+        return 1
+    }
+
+    return loop({ v: u, d: 0 }, {
+        while: s => s.v.is_not_zero,
+        next: s => {
+            s.v /= 10
+            s.d += 1
+        },
+        return: s => s.d
+    })
+}

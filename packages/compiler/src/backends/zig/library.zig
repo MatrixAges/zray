@@ -19,7 +19,7 @@ const appendImportIfNeeded = @import("ref_fn_support.zig").appendImportIfNeeded;
 const Rendered = @import("genz").zx.modules.Rendered;
 const RenderCache = @import("ref_fn_support.zig").RenderCache;
 pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
-pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict };
+pub const Error = modules.Error || modules.state.Error || error{ InvalidLibrary, InvalidModule, OwnershipConflict, SourceTooLarge };
 
 fn mapHostErr(err: anyerror) HostError {
     return switch (err) {

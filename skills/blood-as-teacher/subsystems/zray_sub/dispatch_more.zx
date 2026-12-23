@@ -1,0 +1,44 @@
+import fs from "std:fs"
+import process from "std:process"
+
+import runBrc10m from "./rows/brc_10m"
+import runZoektBench from "./rows/zoekt_bench"
+
+export type Input = {
+    name: string,
+    arg2: string,
+    arg3: string
+}
+
+export type Output = void
+
+export default function dispatchMore(in: Input): Output {
+    if (in.name == "zoekt_0" || in.name == "zoekt_10") {
+        const corpus = fs.readFile({ path: in.arg2, max_bytes: 67108864 })
+        const workload = fs.readFile({ path: in.arg3, max_bytes: 1048576 })
+        const rounds: u64 = in.name == "zoekt_0" ? 0 : 10
+
+        const total_hits = runZoektBench({
+            corpus,
+            workload,
+            rounds
+        })
+
+        if (total_hits == u64.max) {
+            throw error.ImpossibleHits
+        }
+
+        return
+    }
+
+    if (in.name == "brc_10m_single" || in.name == "brc_10m_par") {
+        const data = fs.readText({ path: in.arg2, max_bytes: 268435456 })
+        const parallel = in.name == "brc_10m_par"
+
+        process.writeStdoutText(runBrc10m({ data, parallel }))
+
+        return
+    }
+
+    throw error.UnknownSubRow
+}

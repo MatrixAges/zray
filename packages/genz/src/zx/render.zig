@@ -154,33 +154,32 @@ pub const loop_copy = struct {
 
     pub const LineOffsets = []const u32;
     pub const LineCache = std.StringHashMapUnmanaged(LineOffsets);
+    pub const LineOffsetsError = std.mem.Allocator.Error || error{SourceTooLarge};
 
-    pub fn buildLineOffsets(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!LineOffsets {
+    fn scanLines(allocator: std.mem.Allocator, source: []const u8, exact: bool) LineOffsetsError!LineOffsets {
         if (source.len == 0) return &.{};
-        if (source.len > std.math.maxInt(u32)) return error.OutOfMemory;
+        if (source.len > std.math.maxInt(u32)) return error.SourceTooLarge;
 
-        var arena: std.heap.ArenaAllocator = .init(allocator);
+        const Param = @typeInfo(@TypeOf(exports.loop_copy_line_offsets)).@"fn".param_types[1].?;
+        const request: zx.facade.DerefOne(Param) = .{ .source = source, .exact = exact };
 
-        defer arena.deinit();
-
-        const view = exports.loop_copy_line_offsets(arena.allocator(), source) catch return error.OutOfMemory;
-
-        return try allocator.dupe(u32, view);
+        return exports.loop_copy_line_offsets(allocator, zx.facade.ref(Param, &request)) catch |err| switch (mapFacadeError(err)) {
+            error.OutOfMemory => error.OutOfMemory,
+            error.InternalOverflow => error.SourceTooLarge,
+        };
     }
-    pub fn cachedLines(cache: *LineCache, arena: std.mem.Allocator, path: []const u8, source: []const u8) std.mem.Allocator.Error!LineOffsets {
-        const entry = try cache.getOrPut(arena, path);
 
-        if (!entry.found_existing) {
-            if (source.len == 0) {
-                entry.value_ptr.* = &.{};
-            } else if (source.len > std.math.maxInt(u32)) {
-                return error.OutOfMemory;
-            } else {
-                entry.value_ptr.* = exports.loop_copy_line_offsets(arena, source) catch return error.OutOfMemory;
-            }
-        }
+    pub fn buildLineOffsets(allocator: std.mem.Allocator, source: []const u8) LineOffsetsError!LineOffsets {
+        return scanLines(allocator, source, true);
+    }
+    pub fn cachedLines(cache: *LineCache, arena: std.mem.Allocator, path: []const u8, source: []const u8) LineOffsetsError!LineOffsets {
+        if (cache.get(path)) |offsets| return offsets;
 
-        return entry.value_ptr.*;
+        const offsets = try scanLines(arena, source, false);
+
+        try cache.put(arena, path, offsets);
+
+        return offsets;
     }
     pub fn formatWarningWithLines(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning, line_offsets: LineOffsets) std.Io.Writer.Error!void {
         return formatWithMode(writer, path, source, w, false, line_offsets);

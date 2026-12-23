@@ -6,6 +6,7 @@ import { locate } from "@/comments"
 import { StatementKind } from "../../zx/frontend/parser/body"
 import { ExprKind } from "../../zx/frontend/parser/expressions/state"
 import { TypeKind } from "../../zx/frontend/parser/types/model"
+import borrowedCow from "./borrowed_cow"
 import { large_input, prefer_loop_throw } from "./const"
 import expression from "./expression"
 import finding from "./finding"
@@ -26,7 +27,7 @@ export default function (in: Input): Output {
     const { source, header } = in
 
     const rows = header.blocks
-    const initial = largeInput(in)
+    const initial = largeInput(in).concat(borrowedCow(in)).value
 
     const flags: { span: Span, text: string }[] = []
 

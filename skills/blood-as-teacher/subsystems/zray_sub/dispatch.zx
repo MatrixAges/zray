@@ -1,0 +1,241 @@
+import fs from "std:fs"
+import process from "std:process"
+import time from "std:time"
+
+import dispatchMore from "./dispatch_more"
+import runCsvBench from "./rows/csv_bench"
+import runGzipOp from "./rows/gzip_bench"
+import makeGzipCorpus from "./rows/gzip_corpus"
+import runJsonNdjson from "./rows/json_ndjson_bench"
+import runRegexTeddy from "./rows/regex_teddy_bench"
+import runTasksPacked from "./rows/tasks_par"
+import runTasksNested from "./rows/tasks_par_nested"
+
+export type Input = void
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const argv = process.argv()
+
+    if (argv.length < 2) {
+        throw error.MissingSubRow
+    }
+
+    const name = argv[1]
+
+    if (name == "tasks_par_packed" || name == "tasks_par_nested") {
+        const nested = name == "tasks_par_nested"
+        const warm = nested ? runTasksNested(true) : runTasksPacked(true)
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({ r: zero_u64, ck: warm, times: times0 }, {
+            while: s => s.r < 11,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = nested ? runTasksNested(false) : runTasksPacked(false)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow({
+            name,
+            ck: res.ck,
+            times: res.times,
+            extra: 4096
+        }))
+
+        return
+    }
+
+    if (name == "gzip_enc_text" || name == "gzip_enc_bin") {
+        const kind: u64 = name == "gzip_enc_text" ? 0 : 1
+        const plain = makeGzipCorpus(kind)
+        const coded0 = runGzipOp({ data: plain, decode: false })
+        const warm = runGzipOp({ data: coded0.bytes, decode: true })
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({
+            r: zero_u64,
+            ck: warm.ck,
+            extra: coded0.coded_len,
+            times: times0
+        }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const coded = runGzipOp({ data: plain, decode: false })
+                const t1 = time.monotonicNs()
+
+                s.extra = coded.coded_len
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, extra: s.extra, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow({
+            name,
+            ck: res.ck,
+            times: res.times,
+            extra: res.extra
+        }))
+
+        return
+    }
+
+    if (name == "gzip_dec_text" || name == "gzip_dec_bin") {
+        const kind: u64 = name == "gzip_dec_text" ? 0 : 1
+        const plain = makeGzipCorpus(kind)
+        const coded = runGzipOp({ data: plain, decode: false }).bytes
+        const warm = runGzipOp({ data: coded, decode: true })
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({ r: zero_u64, ck: warm.ck, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const dec = runGzipOp({ data: coded, decode: true })
+                const t1 = time.monotonicNs()
+
+                s.ck = dec.ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow({
+            name,
+            ck: res.ck,
+            times: res.times,
+            extra: coded.length
+        }))
+
+        return
+    }
+
+    if (argv.length < 3) {
+        throw error.MissingFixturePath
+    }
+
+    const fix_path = argv[2]
+
+    if (name == "csv_parse_18k" || name == "csv_count_18k") {
+        const data = fs.readFile({ path: fix_path, max_bytes: 67108864 })
+        const count_only = name == "csv_count_18k"
+        const warm = runCsvBench({ source: data, count_only })
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({ r: zero_u64, ck: warm, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = runCsvBench({ source: data, count_only })
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow({
+            name,
+            ck: res.ck,
+            times: res.times,
+            extra: zero_u64
+        }))
+
+        return
+    }
+
+    if (name == "regex_teddy_16") {
+        const data = fs.readFile({ path: fix_path, max_bytes: 67108864 })
+        const warm = runRegexTeddy(data)
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({ r: zero_u64, ck: warm, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = runRegexTeddy(data)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow({
+            name,
+            ck: res.ck,
+            times: res.times,
+            extra: zero_u64
+        }))
+
+        return
+    }
+
+    if (name == "json_ndjson_64k" || name == "json_ndjson_dom") {
+        const text = fs.readText({ path: fix_path, max_bytes: 67108864 })
+        const use_dom = name == "json_ndjson_dom"
+        const warm = runJsonNdjson({ source: text, use_dom })
+        const times0: u64[] = []
+        const zero_u64: u64 = 0
+
+        const res = loop({ r: zero_u64, ck: warm, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = runJsonNdjson({ source: text, use_dom })
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        process.writeStdoutText(formatRow({
+            name,
+            ck: res.ck,
+            times: res.times,
+            extra: zero_u64
+        }))
+
+        return
+    }
+
+    dispatchMore({
+        name,
+        arg2: fix_path,
+        arg3: argv.length >= 4 ? argv[3] : ""
+    })
+}
+
+function formatRow(req: {
+    name: string,
+    ck: u64,
+    times: u64[],
+    extra: u64
+}): string {
+    const sorted = copy(req.times).sort().value
+    const mid = sorted.length / 2
+
+    return `ROW ${req.name} ${req.ck} ${sorted[mid]} ${sorted[0]} ${req.extra}\n`
+}

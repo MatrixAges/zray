@@ -1,0 +1,339 @@
+import bytes from "std:bytes"
+
+import mergeFolded from "./zoekt_unicode"
+
+import type { FieldIndex, ZoektIndex } from "./zoekt_index"
+import type { Doc, Hit, QuerySpec } from "./zoekt_parse"
+
+export type Anchor = {
+    offset: u64,
+    start: u64,
+    end: u64
+}
+
+export type Input = {
+    idx: ZoektIndex,
+    docs: Doc[],
+    q: QuerySpec
+}
+
+export type Output = Hit[]
+
+export default function searchZoekt(in: Input): Output {
+    const p = in.q.pattern
+
+    if (p.length < 3) {
+        return scanAll(in.docs, in.q)
+    }
+
+    const fi = in.q.is_file ? in.idx.file : in.idx.content
+    const hits = searchField(fi, in.docs, in.q)
+
+    if (in.q.fold) {
+        return mergeFolded({
+            fi,
+            docs: in.docs,
+            q: in.q,
+            hits
+        })
+    }
+
+    return hits
+}
+
+function asciiLower(b: u8): u8 {
+    if (b >= 'A' && b <= 'Z') {
+        return b + 32
+    }
+
+    return b
+}
+
+function triAt(t: u8[], i: u64): u64 {
+    const a: u64 = asciiLower(t[i])
+    const b: u64 = asciiLower(t[i + 1])
+    const c: u64 = asciiLower(t[i + 2])
+
+    return ((a << 16) | (b << 8)) | c
+}
+
+function findKey(keys: u32[], key: u64): u64? {
+    const n = keys.length
+
+    const lo = loop({ lo: 0, hi: n }, {
+        while: s => s.lo < s.hi,
+        next: s => {
+            const mid = (s.lo + s.hi) / 2
+            const kv: u64 = keys[mid]
+
+            if (kv < key) {
+                s.lo = mid + 1
+            } else {
+                s.hi = mid
+            }
+        },
+        return: s => s.lo
+    })
+
+    if (lo < n) {
+        const kv: u64 = keys[lo]
+
+        if (kv == key) {
+            return lo
+        }
+    }
+
+    return null
+}
+
+function anchorAt(fi: FieldIndex, pat: u8[], off: u64): Anchor? {
+    const k = findKey(fi.keys, triAt(pat, off))
+
+    if (k.is_null) {
+        return null
+    }
+
+    const start: u64 = fi.starts[k]
+    const end: u64 = fi.starts[k + 1]
+
+    return { offset: off, start, end }
+}
+
+function rarer(a: Anchor, b: Anchor): bool {
+    return (a.end - a.start) < (b.end - b.start)
+}
+
+function pickAnchors(fi: FieldIndex, pat: u8[]): {
+    ok: bool,
+    first: Anchor,
+    second?: Anchor
+} {
+    const a0 = anchorAt(fi, pat, 0)
+    const empty: Anchor = { offset: 0, start: 0, end: 0 }
+
+    if (a0.is_null) {
+        return { ok: false, first: empty, second: null }
+    }
+
+    const no_second: Anchor? = null
+    const lim = pat.length - 2
+
+    return loop({
+        i: 1,
+        first: a0,
+        second: no_second,
+        ok: true
+    }, {
+        while: s => s.ok && s.i < lim,
+        next: s => {
+            const cand = anchorAt(fi, pat, s.i)
+
+            if (cand.is_null) {
+                s.ok = false
+            } else {
+                if (rarer(cand, s.first)) {
+                    s.second = s.first
+                    s.first = cand
+                } else if (s.second.is_null || rarer(cand, s.second)) {
+                    s.second = cand
+                }
+
+                s.i += 1
+            }
+        },
+        return: s => ({ ok: s.ok, first: s.first, second: s.second })
+    })
+}
+
+function sameAt(
+    t: u8[],
+    at: u64,
+    p: u8[],
+    fold: bool
+): bool {
+    if (!fold) {
+        return t.slice(at, at + p.length) == p
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < p.length,
+        next: s => {
+            if (asciiLower(t[at + s.i]) != asciiLower(p[s.i])) {
+                s.ok = false
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function searchField(
+    fi: FieldIndex,
+    docs: Doc[],
+    q: QuerySpec
+): Hit[] {
+    const out0: Hit[] = []
+    const p = q.pattern
+    const pair = pickAnchors(fi, p)
+
+    if (!pair.ok) {
+        return out0
+    }
+
+    const first = pair.first
+    const second = pair.second
+    const has_second = second.is_not_null
+    const b_start: u64 = has_second ? second.start : 0
+    const b_end: u64 = has_second ? second.end : 0
+    const b_off: u64 = has_second ? second.offset : 0
+    const zero_u64: u64 = 0
+
+    return loop({
+        j: first.start,
+        cursor: b_start,
+        doc: zero_u64,
+        next_free: zero_u64,
+        done: false,
+        out: out0
+    }, {
+        while: s => !s.done && s.j < first.end,
+        next: s => {
+            const pos: u64 = fi.posts[s.j]
+
+            if (pos >= first.offset + s.next_free) {
+                const start = pos - first.offset
+                const want = start + b_off
+
+                const next_c = match has_second {
+                    true => advanceCursor(
+                        fi.posts,
+                        s.cursor,
+                        b_end,
+                        want
+                    ),
+                    _ => s.cursor
+                }
+
+                s.cursor = next_c
+
+                const hit_ok = match {
+                    !has_second => true,
+                    next_c == b_end => false,
+                    _ => postU64(fi.posts, next_c) == want
+                }
+
+                if (has_second && next_c == b_end) {
+                    s.done = true
+                } else if (hit_ok) {
+                    const d = advanceDoc(fi.bases, s.doc, start)
+
+                    s.doc = d
+
+                    if (start + p.length <= fi.bases[d + 1]) {
+                        const off = start - fi.bases[d]
+                        const txt = q.is_file ? docs[d].path : docs[d].content
+
+                        if (sameAt(
+                            txt,
+                            off,
+                            p,
+                            q.fold
+                        )) {
+                            s.out = s.out.push({
+                                doc: d,
+                                offset: off,
+                                length: p.length
+                            }).value
+                            s.next_free = start + p.length
+                        }
+                    }
+                }
+            }
+
+            s.j += 1
+        },
+        return: s => s.out
+    })
+}
+
+function postU64(posts: u32[], i: u64): u64 {
+    return posts[i]
+}
+
+function advanceCursor(
+    posts: u32[],
+    c0: u64,
+    end: u64,
+    want: u64
+): u64 {
+    return loop({ c: c0 }, {
+        while: s => s.c < end && postU64(posts, s.c) < want,
+        next: s => {
+            s.c += 1
+        },
+        return: s => s.c
+    })
+}
+
+function advanceDoc(bases: u64[], d0: u64, start: u64): u64 {
+    return loop({ d: d0 }, {
+        while: s => bases[s.d + 1] <= start,
+        next: s => {
+            s.d += 1
+        },
+        return: s => s.d
+    })
+}
+
+function scanAll(docs: Doc[], q: QuerySpec): Hit[] {
+    const out0: Hit[] = []
+
+    if (q.pattern.is_empty) {
+        return out0
+    }
+
+    return loop({ i: 0, out: out0 }, {
+        while: s => s.i < docs.length,
+        next: s => {
+            const txt = q.is_file ? docs[s.i].path : docs[s.i].content
+
+            s.out = scanExact(
+                txt,
+                s.i,
+                q.pattern,
+                s.out
+            )
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function scanExact(
+    txt: u8[],
+    doc: u64,
+    pat: u8[],
+    hits0: Hit[]
+): Hit[] {
+    return loop({ at: 0, hits: copy(hits0), done: false }, {
+        while: s => !s.done && pat.length <= txt.length - s.at,
+        next: s => {
+            const found = bytes.indexOfSlice([txt, s.at, pat])
+
+            if (found.is_null) {
+                s.done = true
+            } else {
+                const f: u64 = found
+
+                s.hits = s.hits.push({
+                    doc,
+                    offset: f,
+                    length: pat.length
+                }).value
+                s.at = f + pat.length
+            }
+        },
+        return: s => s.hits
+    })
+}

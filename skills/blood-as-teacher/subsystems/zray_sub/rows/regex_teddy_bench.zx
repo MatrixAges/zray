@@ -1,0 +1,97 @@
+import regex from "std:regex"
+
+import fnvMix from "../fnv"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function runRegexTeddy(in: Input): Output {
+    const patterns = makeNeedles()
+
+    const [err, compiled] = try regex.compileSet({
+        patterns,
+        flags: {
+            case_insensitive: false,
+            multiline: false,
+            dot_all: false
+        }
+    })
+
+    if (err.is_not_null) {
+        return 0xdeadbeef_deadbeef
+    }
+
+    const matches = regex.scanSet({ set: compiled, text: in })
+    const zero_u64: u64 = 0
+
+    const folded = loop({
+        i: zero_u64,
+        at: zero_u64,
+        h: 0xcbf29ce484222325,
+        count: zero_u64
+    }, {
+        while: s => s.i < matches.length,
+        next: s => {
+            const m = matches[s.i]
+            const pid: u64 = m.pattern_id
+            const plen = patterns[pid].length
+            const end = m.end
+            const lo = end - plen
+
+            if (lo >= s.at) {
+                const h1 = fnvMix({ h: s.h, v: lo })
+                const h2 = fnvMix({ h: h1, v: plen })
+
+                s.h = fnvMix({ h: h2, v: pid })
+                s.count += 1
+                s.at = end
+            }
+
+            s.i += 1
+        },
+        return: s => ({ h: s.h, count: s.count })
+    })
+
+    const a = fnvMix({ h: folded.h, v: folded.count })
+
+    return fnvMix({ h: a, v: in.length })
+}
+
+function makeNeedles(): u8[][] {
+    const p0: u8[] = "GET /api/v1/users"
+    const p1: u8[] = "POST /api/v1/orders"
+    const p2: u8[] = "401 Unauthorized"
+    const p3: u8[] = "500 Internal Server Error"
+    const p4: u8[] = "timeout after"
+    const p5: u8[] = "connection reset"
+    const p6: u8[] = "cache miss"
+    const p7: u8[] = "TLS handshake"
+    const p8: u8[] = "rate limit"
+    const p9: u8[] = "permission denied"
+    const p10: u8[] = "not found"
+    const p11: u8[] = "invalid token"
+    const p12: u8[] = "cold start"
+    const p13: u8[] = "queue depth"
+    const p14: u8[] = "heap grow"
+    const p15: u8[] = "checksum mismatch"
+
+    return [
+        p0,
+        p1,
+        p2,
+        p3,
+        p4,
+        p5,
+        p6,
+        p7,
+        p8,
+        p9,
+        p10,
+        p11,
+        p12,
+        p13,
+        p14,
+        p15
+    ]
+}

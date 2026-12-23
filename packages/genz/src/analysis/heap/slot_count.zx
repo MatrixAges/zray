@@ -8,13 +8,13 @@ export type Input = {
     type_id: u32
 }
 
-export type Output = u64
+export type Output = u64?
 
 export default function (in: Input): Output {
     const idx: u64 = in.type_id
 
     if (idx >= in.types.kinds.length) {
-        return 0
+        return null
     }
 
     const root_kind = kind(in.types.kinds[idx])
@@ -35,9 +35,10 @@ export default function (in: Input): Output {
     return loop({
         ids: ids_init,
         depths: depths_init,
+        valid: true,
         total: zero
     }, {
-        while: s => s.ids.is_not_empty,
+        while: s => s.valid && s.ids.is_not_empty,
         next: s => {
             const popped_id = s.ids.pop()
             const popped_d = s.depths.pop()
@@ -81,9 +82,11 @@ export default function (in: Input): Output {
                         s.ids = pushed.ids
                         s.depths = pushed.depths
                     }
+                } else {
+                    s.valid = false
                 }
             }
         },
-        return: s => s.total
+        return: s => s.valid ? s.total : null
     })
 }

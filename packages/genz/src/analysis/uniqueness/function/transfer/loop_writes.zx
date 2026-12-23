@@ -12,14 +12,11 @@ import { Kind } from "core/type_table/model"
 
 import { bits_per_word } from "../../flow/body"
 import {
-    body_local_plane,
+    return_alias_plane,
     buffered_flag,
     frontier_flag,
     in_place_flag,
     lazy_flag,
-    loop_write_plane,
-    loop_reuse_plane,
-    shared_entry_plane,
     retract_flag
 } from "../plan"
 import cachedTransfer from "./cached_transfer"
@@ -35,6 +32,7 @@ export type Input = Finish.Pick(
     "type_kinds"
 ) & {
     transfers: u64[],
+    body_local: u64[],
     stride: u64
 }
 
@@ -48,7 +46,17 @@ export default function (in: Input): Output {
     const base = first[body.symbols]
     const stride = in.stride
 
-    const writes = loop({ i: 0, argument_slot: 0, transfers: in.transfers }, {
+    const loop_write: u64[] = []
+    const shared_entry: u64[] = []
+    const loop_reuse: u64[] = []
+
+    const writes = loop({
+        i: 0,
+        argument_slot: 0,
+        loop_write,
+        shared_entry,
+        loop_reuse
+    }, {
         while: s => s.i < operations.length,
         next: s => {
             const node = operations[s.i]
@@ -74,32 +82,43 @@ export default function (in: Input): Output {
                     const bit: u64 = first[body.symbols + root.owner] - base + root.slot
                     const word = bit / bits_per_word
                     const mask = integers.bitMask(bit % bits_per_word)
-                    const write = stride * loop_write_plane + word
                     const exclusive = match tag {
                         ExpressionKind.ListOperation => in_place_flag | frontier_flag |
                             lazy_flag | retract_flag | buffered_flag,
                         _ => in_place_flag
                     }
 
-                    s.transfers[write] = integers.orBits(s.transfers[write], mask)
+                    if (s.loop_write.is_empty) {
+                        s.loop_write = Array.filled(stride, 0)
+                    }
+
+                    s.loop_write[word] = integers.orBits(s.loop_write[word], mask)
 
                     if (integers.andBits(flags[node], exclusive).is_zero) {
-                        const shared = stride * shared_entry_plane + word
+                        if (s.shared_entry.is_empty) {
+                            s.shared_entry = Array.filled(stride, 0)
+                        }
 
-                        s.transfers[shared] = integers.orBits(s.transfers[shared], mask)
+                        s.shared_entry[word] = integers.orBits(
+                            s.shared_entry[word],
+                            mask
+                        )
                     }
 
                     const local = root.linear && tag == ExpressionKind.ListUpdate
-                    const plane = stride * body_local_plane + word
-                    const safe = integers.andBits(s.transfers[plane], mask).is_not_zero
+                    const safe = word < in.body_local.length &&
+                        integers.andBits(in.body_local[word], mask).is_not_zero
 
                     if (local && safe) {
                         const target_bit: u64 = first[body.symbols + target] - base
-                        const reuse =
-                            stride * loop_reuse_plane + target_bit / bits_per_word
+                        const reuse = target_bit / bits_per_word
 
-                        s.transfers[reuse] = integers.orBits(
-                            s.transfers[reuse],
+                        if (s.loop_reuse.is_empty) {
+                            s.loop_reuse = Array.filled(stride, 0)
+                        }
+
+                        s.loop_reuse[reuse] = integers.orBits(
+                            s.loop_reuse[reuse],
                             integers.bitMask(target_bit % bits_per_word)
                         )
                     }
@@ -125,7 +144,7 @@ export default function (in: Input): Output {
                             body,
                             node: argument,
                             slot,
-                            transfers: s.transfers
+                            transfers: in.transfers
                         }).value) {
                             const root = carried({
                                 body,
@@ -139,14 +158,20 @@ export default function (in: Input): Output {
                                     first[body.symbols + root.owner] - base + root.slot
                                 const word = bit / bits_per_word
                                 const mask = integers.bitMask(bit % bits_per_word)
-                                const write = stride * loop_write_plane + word
-                                const shared = stride * shared_entry_plane + word
 
-                                s.transfers[write] =
-                                    integers.orBits(s.transfers[write], mask)
-                                s.transfers[shared] =
+                                if (s.loop_write.is_empty) {
+                                    s.loop_write = Array.filled(stride, 0)
+                                }
+
+                                if (s.shared_entry.is_empty) {
+                                    s.shared_entry = Array.filled(stride, 0)
+                                }
+
+                                s.loop_write[word] =
+                                    integers.orBits(s.loop_write[word], mask)
+                                s.shared_entry[word] =
                                     integers.orBits(
-                                        s.transfers[shared],
+                                        s.shared_entry[word],
                                         mask
                                     )
                             }
@@ -155,12 +180,16 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => s.transfers
+        return: s => s.pick("loop_write", "shared_entry", "loop_reuse")
     })
+
+    if (writes.loop_write.is_empty) {
+        return in.transfers
+    }
 
     const owners = body.facts.repeated.owner
 
-    return loop({ remaining: owners.length, slot: 0, transfers: writes }, {
+    const final = loop({ ...writes, remaining: owners.length, slot: 0 }, {
         while: s => s.remaining.is_positive,
         next: s => {
             const owner = owners[s.remaining - 1]
@@ -177,9 +206,8 @@ export default function (in: Input): Output {
                 const bit: u64 = start - base + s.slot
                 const word = bit / bits_per_word
                 const mask = integers.bitMask(bit % bits_per_word)
-                const write = stride * loop_write_plane + word
 
-                if (integers.andBits(s.transfers[write], mask).is_not_zero) {
+                if (integers.andBits(s.loop_write[word], mask).is_not_zero) {
                     const initial = table.extra[table.lhs[owner]]
                     const root = carried({
                         body,
@@ -193,40 +221,38 @@ export default function (in: Input): Output {
                             first[body.symbols + root.owner] - base + root.slot
                         const index = outer / bits_per_word
                         const outer_mask = integers.bitMask(outer % bits_per_word)
-                        const local = stride * body_local_plane + index
-                        const safe =
-                            integers.andBits(s.transfers[local], outer_mask).is_not_zero
+                        const safe = index < in.body_local.length &&
+                            integers.andBits(
+                                in.body_local[index],
+                                outer_mask
+                            ).is_not_zero
 
                         if (safe && root.owner == owners[region]) {
-                            const outer_write = stride * loop_write_plane + index
-                            const shared = stride * shared_entry_plane + word
                             const init_bit: u64 =
                                 first[body.symbols + initial] - base + s.slot
-                            const reuse =
-                                stride * loop_reuse_plane + init_bit / bits_per_word
+                            const reuse = init_bit / bits_per_word
 
-                            s.transfers[outer_write] = integers.orBits(
-                                s.transfers[outer_write],
-                                outer_mask
-                            )
-                            s.transfers[reuse] = integers.orBits(
-                                s.transfers[reuse],
+                            s.loop_write[index] =
+                                integers.orBits(s.loop_write[index], outer_mask)
+
+                            if (s.loop_reuse.is_empty) {
+                                s.loop_reuse = Array.filled(stride, 0)
+                            }
+
+                            s.loop_reuse[reuse] = integers.orBits(
+                                s.loop_reuse[reuse],
                                 integers.bitMask(init_bit % bits_per_word)
                             )
 
-                            if (
-                                integers.andBits(
-                                    s.transfers[shared],
-                                    mask
-                                ).is_not_zero
-                            ) {
-                                const parent = stride * shared_entry_plane + index
+                            const inherited = s.shared_entry.is_not_empty &&
+                                integers.andBits(s.shared_entry[word], mask).is_not_zero
 
-                                s.transfers[shared] =
-                                    integers.xorBits(s.transfers[shared], mask)
-                                s.transfers[parent] =
+                            if (inherited) {
+                                s.shared_entry[word] =
+                                    integers.xorBits(s.shared_entry[word], mask)
+                                s.shared_entry[index] =
                                     integers.orBits(
-                                        s.transfers[parent],
+                                        s.shared_entry[index],
                                         outer_mask
                                     )
                             }
@@ -236,9 +262,28 @@ export default function (in: Input): Output {
 
                 s.slot += 1
             }
-        },
-        return: s => s.transfers
+        }
     })
+
+    const needs_padding = final.shared_entry.is_empty || final.loop_reuse.is_empty ||
+        in.body_local.is_empty
+
+    const zeros: u64[] = match {
+        needs_padding => Array.filled(stride, 0),
+        _ => []
+    }
+
+    const shared = final.shared_entry.is_empty ? zeros : final.shared_entry
+    const reuse = final.loop_reuse.is_empty ? zeros : final.loop_reuse
+    const local = in.body_local.is_empty ? zeros : in.body_local
+
+    const buffer: u64[] = Array.withCapacity(return_alias_plane * stride)
+    const transfers = buffer.appendSliceAssumeCapacity(in.transfers)
+    const written = transfers.appendSliceAssumeCapacity(final.loop_write)
+    const entries = written.appendSliceAssumeCapacity(shared)
+    const reused = entries.appendSliceAssumeCapacity(reuse)
+
+    return reused.appendSliceAssumeCapacity(local)
 }
 
 function mutationTarget(table: Expressions, index: u64): u32? {

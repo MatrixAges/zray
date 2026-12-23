@@ -1,0 +1,108 @@
+import csv from "std:csv"
+
+import fnvMix from "../fnv"
+
+import type { Options } from "std:csv"
+
+export type Input = {
+    source: u8[],
+    count_only: bool
+}
+
+export type Output = u64
+
+export default function runCsvBench(in: Input): Output {
+    const opts: Options = {
+        delimiter: ',',
+        quote: '"',
+        strict_quotes: true
+    }
+
+    if (in.count_only) {
+        const [err, idx] = try csv.indexCsv({ source: in.source, options: opts })
+
+        if (err.is_not_null) {
+            return 0xdeadbeef_deadbeef
+        }
+
+        const total_fields = idx.count
+        const header_rows: u64 = 1
+
+        if (idx.row_count > header_rows) {
+            const rows = idx.row_count
+
+            return fnvMix({ h: (rows *% 1000003) +% total_fields, v: rows })
+        }
+
+        return fnvMix(
+            {
+                h: (idx.row_count *% 1000003) +% total_fields,
+                v: idx.row_count
+            }
+        )
+    }
+
+    const [err, doc] = try csv.parseCsv({ source: in.source, options: opts })
+
+    if (err.is_not_null) {
+        return 0xdeadbeef_deadbeef
+    }
+
+    const nrows = csv.rowCount(doc)
+    const zero_u64: u64 = 0
+
+    return loop({
+        r: zero_u64,
+        fields: zero_u64,
+        hash: 0xcbf29ce484222325,
+        bad: zero_u64
+    }, {
+        while: s => s.r < nrows,
+        next: s => {
+            const row_fs = csv.rowFields({ doc, row: s.r })
+
+            if (row_fs.length != 5) {
+                s.bad += 1
+            }
+
+            const inner = loop({
+                f: zero_u64,
+                h: s.hash,
+                cnt: s.fields
+            }, {
+                while: q => q.f < row_fs.length,
+                next: q => {
+                    const ref = row_fs[q.f]
+                    const flen = csv.fieldLen(ref)
+
+                    const fstart: u64 = ref.start
+
+                    const qkind: u64 = match {
+                        csv.isFieldUnescaped(ref) => 2,
+                        fstart.is_not_zero && in.source[fstart - 1] == '"' => 1,
+                        _ => 0
+                    }
+
+                    const h1 = fnvMix({ h: q.h, v: flen })
+
+                    q.h = fnvMix({ h: h1, v: qkind })
+                    q.cnt += 1
+                    q.f += 1
+                },
+                return: q => ({ h: q.h, cnt: q.cnt })
+            })
+
+            const h_row = fnvMix({ h: inner.h, v: row_fs.length })
+
+            s.hash = h_row
+            s.fields = inner.cnt
+            s.r += 1
+        },
+        return: s => {
+            const a = fnvMix({ h: s.hash, v: nrows })
+            const b = fnvMix({ h: a, v: s.fields })
+
+            return fnvMix({ h: b, v: s.bad })
+        }
+    })
+}

@@ -1,0 +1,134 @@
+export type Input = u64
+
+export type Output = {
+    buf: u8[],
+    needles: u8[][]
+}
+
+export default function genBloodSource(in: Input): Output {
+    const out0: u8[] = Array.withCapacity(in + 64)
+    const rng0: u64 = 0xfeedfacecafebeef
+
+    const full = loop({
+        rng: rng0,
+        col: 0,
+        out: out0
+    }, {
+        while: s => s.out.length < in,
+        next: s => {
+            const nrng = (s.rng *% 6364136223846793005) +% 1442695040888963407
+            const r = nrng >> 32
+            const sel = r % 128
+
+            const word_done = appendKeywordOrAlpha({
+                out: s.out,
+                sel,
+                r
+            })
+
+            const next_col = s.col + 1
+
+            if (next_col >= 10) {
+                s.out = word_done.appendAssumeCapacity('\n')
+                s.col = 0
+            } else {
+                s.out = word_done.appendAssumeCapacity(' ')
+                s.col = next_col
+            }
+
+            s.rng = nrng
+        },
+        return: s => s.out.slice(0, in)
+    })
+
+    return { buf: full, needles: makeNeedles() }
+}
+
+function appendKeywordOrAlpha(req: { out: u8[], sel: u64, r: u64 }): u8[] {
+    const s = req.sel
+
+    if (s < 16) {
+        return match s {
+            0 => req.out.concatText("struct").value,
+            1 => req.out.concatText("enum").value,
+            2 => req.out.concatText("trait").value,
+            3 => req.out.concatText("service").value,
+            4 => req.out.concatText("layer").value,
+            5 => req.out.concatText("impl").value,
+            6 => req.out.concatText("const").value,
+            7 => req.out.concatText("namespace").value,
+            8 => req.out.concatText("match").value,
+            9 => req.out.concatText("while").value,
+            10 => req.out.concatText("return").value,
+            11 => req.out.concatText("break").value,
+            12 => req.out.concatText("continue").value,
+            13 => req.out.concatText("fails").value,
+            14 => req.out.concatText("needs").value,
+            _ => req.out.concatText("provide").value
+        }
+    }
+
+    if (s < 40) {
+        const d = (48 + (req.r & 7)).trunc_u8
+
+        return req.out.concatText("alpha_").value.appendAssumeCapacity(d)
+    }
+
+    if (s < 64) {
+        const c = (97 + ((req.r >> 3) & 7)).trunc_u8
+
+        return req.out.concatText("value_x").value.appendAssumeCapacity(c)
+    }
+
+    if (s < 88) {
+        return req.out.concatText("node_id").value
+    }
+
+    if (s < 104) {
+        return req.out.concatText("compute_hash").value
+    }
+
+    if (s < 116) {
+        return req.out.concatText("u64").value
+    }
+
+    return req.out.concatText("0x1a2b").value
+}
+
+function makeNeedles(): u8[][] {
+    const k0: u8[] = "struct"
+    const k1: u8[] = "enum"
+    const k2: u8[] = "trait"
+    const k3: u8[] = "service"
+    const k4: u8[] = "layer"
+    const k5: u8[] = "impl"
+    const k6: u8[] = "const"
+    const k7: u8[] = "namespace"
+    const k8: u8[] = "match"
+    const k9: u8[] = "while"
+    const k10: u8[] = "return"
+    const k11: u8[] = "break"
+    const k12: u8[] = "continue"
+    const k13: u8[] = "fails"
+    const k14: u8[] = "needs"
+    const k15: u8[] = "provide"
+
+    return [
+        k0,
+        k1,
+        k2,
+        k3,
+        k4,
+        k5,
+        k6,
+        k7,
+        k8,
+        k9,
+        k10,
+        k11,
+        k12,
+        k13,
+        k14,
+        k15
+    ]
+}

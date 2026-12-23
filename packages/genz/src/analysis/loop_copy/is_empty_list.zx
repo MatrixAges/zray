@@ -10,7 +10,7 @@ export type Input = {
     expr_id: u32
 }
 
-export type Output = bool
+export type Output = { empty: bool, exhausted: bool }
 
 export default function (in: Input): Output {
     const { expressions, bindings } = in
@@ -98,5 +98,8 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    return result.all_empty && result.stack.is_empty
+    return {
+        empty: result.all_empty && result.stack.is_empty,
+        exhausted: result.all_empty && result.stack.is_not_empty
+    }
 }

@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
@@ -6,6 +7,8 @@ import {
     ExpressionKind,
     TransformKind
 } from "core/expression_table/kinds"
+
+import { seenKeys } from "@/analysis/loop_copy"
 
 import { Definition } from "../../order"
 import { aggregate, projection } from "../levels"
@@ -16,252 +19,279 @@ import type { Body } from "../levels"
 export type Input = {
     body: Body,
     node: u32,
-    slot: u32,
-    c0_sym: u32,
-    c0_slot: u32,
-    c1_sym: u32,
-    c1_slot: u32,
-    c_count: u32,
-    depth: u32
+    slot: u32
 }
 
 export type Output = bool
 
-export default function emptyWalk(in: Input): Output {
-    if (in.depth >= 32) {
-        return false
-    }
+export type Frame = {
+    node: u32,
+    slot: u32,
+    index: u64,
+    cursor: u64
+}
 
-    const body = in.body
+export type Step = {
+    valid: bool,
+    node?: u32,
+    slot: u32,
+    coinductive: bool
+}
+
+export default function emptyWalk(in: Input): Output {
+    const { body, slot } = in
+
+    const start = canonicalNode(body, in.node)
+
+    const stack: Frame[] = [{
+        node: start,
+        slot,
+        index: 0,
+        cursor: 0
+    }]
+
+    const keys: u64[] = [integers.orBits(integers.shiftLeft(start, 32), slot)]
+    const index: Map<u64, u64> = Map.empty()
+    const complete: bool[] = [false]
+
+    return loop({
+        stack,
+        keys,
+        index,
+        complete,
+        valid: true,
+        steps: 0
+    }, {
+        while: s => s.valid && s.stack.is_not_empty && s.steps < 16384,
+        next: s => {
+            const top = s.stack.length - 1
+            const frame = s.stack[top]
+            const step = nextChild(body, frame)
+            const child = step.node
+
+            s.steps += 1
+
+            if (!step.valid) {
+                s.valid = false
+            } else if (child.is_null) {
+                s.complete[frame.index] = true
+                s.stack = s.stack.pop().value
+            } else {
+                if (step.coinductive) {
+                    s.complete[frame.index] = true
+                }
+
+                const next_node = canonicalNode(body, child)
+                const key = integers.orBits(
+                    integers.shiftLeft(next_node, 32),
+                    step.slot
+                )
+                const small = s.keys.length < 32
+                const hit = small ? s.keys.indexOf(key) : s.index.get(key)
+
+                s.stack[top] = { ...frame, cursor: frame.cursor + 1 }
+
+                if (hit.is_not_null) {
+                    s.valid = s.complete[hit]
+                } else {
+                    const id = s.complete.length
+
+                    if (small) {
+                        s.keys = s.keys.push(key).value
+
+                        if (s.keys.length == 32) {
+                            s.index = seenKeys(s.keys)
+                        }
+                    } else {
+                        s.index = s.index.set(key, id).value
+                    }
+
+                    s.complete = s.complete.push(false).value
+                    s.stack = s.stack.push({
+                        node: next_node,
+                        slot: step.slot,
+                        index: id,
+                        cursor: 0
+                    }).value
+                }
+            }
+        },
+        return: s => s.valid && s.stack.is_empty
+    })
+}
+
+function nextChild(body: Body, frame: Frame): Step {
+    const { node, slot, cursor } = frame
+
     const expressions = body.expressions
-    const node: u64 = in.node
     const kind = expressions.kinds[node]
     const lhs: u64 = expressions.lhs[node]
-    const next_depth = in.depth + 1
+
+    const done: Step = {
+        valid: true,
+        node: null,
+        slot,
+        coinductive: false
+    }
+
+    const failed: Step = { ...done, valid: false }
+
+    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
+        const count: u64 = expressions.rhs[node]
+
+        const first = match {
+            kind == ExpressionKind.UnionMatch => lhs + 2 + 2 * count,
+            _ => lhs + 2 + count
+        }
+
+        if (cursor < count) {
+            return { ...done, node: expressions.extra[first + cursor] }
+        }
+
+        if (cursor == count) {
+            return { ...done, node: decodeOptional(expressions.extra[lhs + 1]) }
+        }
+
+        return done
+    }
+
+    if (cursor >= 2) {
+        return done
+    }
+
+    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
+        const invalid = kind == ExpressionKind.Binary &&
+            decodeBinaryOperator(expressions.rhs[node]) != BinaryOperator.Coalesce
+
+        if (invalid) {
+            return failed
+        }
+
+        return { ...done, node: expressions.extra[lhs + cursor] }
+    }
+
+    const defs = body.facts.definitions
+    const is_ref = kind == ExpressionKind.Reference
+    const carried = is_ref && defs.kind[lhs] == Definition.Carried
+
+    const reduce = kind == ExpressionKind.Transform &&
+        decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce
+
+    const repetition = kind == ExpressionKind.Iteration || reduce || carried
+
+    if (repetition) {
+        const rep = repetitionTargets({
+            body,
+            owner: carried ? defs.value[lhs] : node,
+            slot,
+            check_body: false,
+            rep_body_ok: []
+        })
+
+        return {
+            valid: rep.matched,
+            node: cursor.is_zero ? rep.initial : rep.body,
+            slot,
+            coinductive: cursor == 1
+        }
+    }
+
+    if (cursor.is_not_zero) {
+        return done
+    }
 
     if (kind == ExpressionKind.List || kind == ExpressionKind.Map) {
-        return expressions.rhs[node].is_zero
+        return { ...done, valid: expressions.rhs[node].is_zero }
     }
 
     if (kind == ExpressionKind.None || kind == ExpressionKind.Unit) {
-        return true
+        return done
     }
 
-    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+    if (is_ref && defs.kind[lhs] == Definition.Value) {
+        return { ...done, node: defs.value[lhs] }
+    }
+
+    const part = is_ref && defs.kind[lhs] == Definition.Part
+
+    const field = kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+
+    if (part || field) {
         const selected = projection({
             body,
-            slot: in.slot,
-            target: expressions.lhs[node],
-            index: expressions.rhs[node]
+            slot,
+            target: part ? defs.value[lhs] : expressions.lhs[node],
+            index: part ? defs.index[lhs] : expressions.rhs[node]
         })
 
         if (selected.is_null) {
-            return false
+            return failed
         }
 
-        return emptyWalk({
-            ...in,
-            node: selected.node,
-            slot: selected.slot,
-            depth: next_depth
-        })
+        return { ...done, node: selected.node, slot: selected.slot }
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
-        const selected = aggregate({ body, node: in.node, slot: in.slot })
+        const selected = aggregate({ body, node, slot })
 
-        return selected.is_not_null &&
-            emptyWalk({
-                ...in,
-                node: selected.node,
-                slot: selected.slot,
-                depth: next_depth
-            })
+        if (selected.is_null) {
+            return failed
+        }
+
+        return { ...done, node: selected.node, slot: selected.slot }
     }
 
-    const passthrough =
-        kind == ExpressionKind.OptionalValue ||
-        kind == ExpressionKind.Some ||
-        kind == ExpressionKind.Capture
+    if (kind == ExpressionKind.Scope) {
+        return { ...done, node: expressions.extra[lhs] }
+    }
 
-    if (passthrough || kind == ExpressionKind.Scope) {
-        const is_scope = kind == ExpressionKind.Scope
-        const next_node = is_scope ? expressions.extra[lhs] : expressions.lhs[node]
+    const unwrap = kind == ExpressionKind.OptionalValue || kind == ExpressionKind.Some
 
-        return emptyWalk({ ...in, node: next_node, depth: next_depth })
+    if (unwrap || kind == ExpressionKind.Capture) {
+        return { ...done, node: expressions.lhs[node] }
     }
 
     if (kind == ExpressionKind.UnionValue) {
-        const variant: u64 = expressions.lhs[node]
         const payload = decodeOptional(expressions.rhs[node])
         const owner: u64 = body.layout.unwrapped[expressions.types[node]]
         const offsets = body.layout.offsets[owner]
         const members = body.layout.members[owner]
 
-        const has_variant =
-            payload.is_not_null &&
-            variant < offsets.length &&
-            variant < members.length
+        if (lhs >= offsets.length || lhs >= members.length) {
+            return failed
+        }
 
-        if (has_variant) {
-            const v_off = offsets[variant]
-            const v_type: u64 = members[variant]
-            const v_cnt = v_type.is_not_zero ? body.counts[v_type] : 0
+        const offset = offsets[lhs]
+        const member: u64 = members[lhs]
 
-            if (in.slot >= v_off && in.slot < v_off + v_cnt) {
-                return emptyWalk({
-                    ...in,
-                    node: payload,
-                    slot: in.slot - v_off,
-                    depth: next_depth
-                })
+        const active = member.is_not_zero && slot >= offset &&
+            slot - offset < body.counts[member]
+
+        if (active) {
+            return {
+                ...done,
+                valid: payload.is_not_null,
+                node: payload,
+                slot: slot - offset
             }
         }
 
-        return true
+        return done
     }
 
-    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
-        const valid_binary =
-            kind != ExpressionKind.Binary ||
-            decodeBinaryOperator(expressions.rhs[node]) ==
-            BinaryOperator.Coalesce
+    return failed
+}
 
-        return valid_binary &&
-            emptyWalk({
-                ...in,
-                node: expressions.extra[lhs],
-                depth: next_depth
-            }) &&
-            emptyWalk({
-                ...in,
-                node: expressions.extra[lhs + 1],
-                depth: next_depth
-            })
-    }
+function canonicalNode(body: Body, node: u32): u32 {
+    const expressions = body.expressions
 
-    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
-        const count: u64 = expressions.rhs[node]
-        const union_match = kind == ExpressionKind.UnionMatch
-        const first = union_match ? lhs + 2 + 2 * count : lhs + 2 + count
-        const fallback = decodeOptional(expressions.extra[lhs + 1])
+    if (expressions.kinds[node] == ExpressionKind.Reference) {
+        const sym: u64 = expressions.lhs[node]
 
-        if (
-            fallback.is_not_null &&
-                !emptyWalk({ ...in, node: fallback, depth: next_depth })
-        ) {
-            return false
+        if (body.facts.definitions.kind[sym] == Definition.Carried) {
+            return body.facts.definitions.value[sym]
         }
-
-        return loop({ index: 0, ok: true }, {
-            while: s => s.ok && s.index < count,
-            next: s => {
-                s.ok = emptyWalk({
-                    ...in,
-                    node: expressions.extra[first + s.index],
-                    depth: next_depth
-                })
-                s.index += 1
-            },
-            return: s => s.ok
-        })
     }
 
-    const is_rep_or_ref =
-        kind == ExpressionKind.Iteration ||
-        kind == ExpressionKind.Transform ||
-        kind == ExpressionKind.Reference
-
-    if (!is_rep_or_ref) {
-        return false
-    }
-
-    const is_ref = kind == ExpressionKind.Reference
-
-    const sym = match {
-        is_ref => expressions.lhs[node],
-        kind == ExpressionKind.Iteration => expressions.extra[lhs + 2],
-        _ => expressions.extra[lhs + 4]
-    }
-
-    const sym_idx: u64 = sym
-    const defs = body.facts.definitions
-    const def_kind = is_ref ? defs.kind[sym_idx] : Definition.Carried
-    const target = is_ref ? defs.value[sym_idx] : 0
-
-    if (is_ref && def_kind == Definition.Value) {
-        return emptyWalk({ ...in, node: target, depth: next_depth })
-    }
-
-    if (is_ref && def_kind == Definition.Part) {
-        const selected = projection({
-            body,
-            slot: in.slot,
-            target,
-            index: defs.index[sym_idx]
-        })
-
-        if (selected.is_null) {
-            return false
-        }
-
-        return emptyWalk({
-            ...in,
-            node: selected.node,
-            slot: selected.slot,
-            depth: next_depth
-        })
-    }
-
-    const is_reduce =
-        kind == ExpressionKind.Transform &&
-        decodeTransformKind(expressions.extra[lhs]) == TransformKind.Reduce
-
-    const is_iteration = kind == ExpressionKind.Iteration
-    const is_carried_ref = is_ref && def_kind == Definition.Carried
-    const is_carried = is_iteration || is_reduce || is_carried_ref
-
-    if (!is_carried) {
-        return false
-    }
-
-    const hit_0 = in.c_count >= 1 && sym == in.c0_sym && in.slot == in.c0_slot
-    const hit_1 = in.c_count >= 2 && sym == in.c1_sym && in.slot == in.c1_slot
-
-    if (hit_0 || hit_1) {
-        return true
-    }
-
-    if (in.c_count >= 2) {
-        return false
-    }
-
-    const owner = is_ref ? target : in.node
-
-    const empty_u64: u64[] = []
-
-    const rep = repetitionTargets({
-        body,
-        owner,
-        slot: in.slot,
-        check_body: false,
-        rep_body_ok: empty_u64
-    })
-
-    if (!rep.matched) {
-        return false
-    }
-
-    const next_state = {
-        ...in,
-        c0_sym: in.c_count.is_zero ? sym : in.c0_sym,
-        c0_slot: in.c_count.is_zero ? in.slot : in.c0_slot,
-        c1_sym: in.c_count == 1 ? sym : in.c1_sym,
-        c1_slot: in.c_count == 1 ? in.slot : in.c1_slot,
-        c_count: in.c_count + 1,
-        depth: next_depth
-    }
-
-    return emptyWalk({ ...next_state, node: rep.initial }) &&
-        emptyWalk({ ...next_state, node: rep.body })
+    return node
 }

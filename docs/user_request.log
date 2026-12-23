@@ -333,3 +333,6 @@ subagent 改成 hydrogen
 你列出的性能都是simd特调出来的 我要的是看能不能学习blood的逻辑与内存层：一棵按内容哈希寻址的 64×64 稀疏基数 Merkle 森林（forest.blood），所有对象不可变、按需缺页加载；热查询结果放在 compiler/query/cache/blobs.blood 的数组索引 O(1) 双向链表 LRU 里（默认 256 MiB 上限）。来实现所有代码硬件层面的进一步性能提升和内存布局优化 并且用相同的benchmark进行测试对比
 再跑一下blood仓库下bench中能直接用来测试的case对比zray和blood结果，反思zray性能低于blood的点并给出优化建议，同时上面和后面提出的改进建议都要关联具体的benchmark代码与达标标准，并做成名为 Blood as teacher（以blood为师）的skill
 性能优化千万别头疼医头，要用第一性原理思考本质原因和本质解决方案
+对 blood bench 目录下其余可直测的 case 进行持续诊断，直到没有新的本质性能提升点
+发现了新的本质问题和优化方案后直接写入待办列表
+import type { JsonValue } from "std:json" 作为值用时，不要用import type，直接import（先确认这类到底是值还是类型 还是即是类型又是值）

@@ -3,27 +3,29 @@ import crypto from "std:crypto/blake3"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import enterPath from "./hash_path"
+
 import type { Table as TypeTable } from "core/type_table/model"
 
 export type Input = {
     types: TypeTable,
     tid: u32,
-    depth: u64
+    path?: u32[]
 }
 
 export type Output = u8[]
 
 export default function hashType(in: Input): Output {
-    const { types, tid, depth } = in
+    const { types, tid } = in
 
     const index: u64 = tid
+    const empty_path: u32[] = []
 
-    if (index >= types.kinds.length || depth >= 64) {
-        return bytes.concatAll([
-            [255],
-            bytes.encodeU64Le(index)
-        ])
-    }
+    const next_path = enterPath({
+        count: types.kinds.length,
+        tid,
+        path: in.path ?? empty_path
+    })
 
     const code = types.kinds[index]
     const first: u64 = types.first[index]
@@ -41,19 +43,13 @@ export default function hashType(in: Input): Output {
         return [code]
     }
 
-    if (kind == Kind.Vector || kind == Kind.AlignedSlice) {
-        return bytes.concatAll([
-            [code],
-            bytes.encodeU64Le(first),
-            bytes.encodeU64Le(second)
-        ])
-    }
+    const sized = kind == Kind.Vector || kind == Kind.AlignedSlice
 
-    if (kind == Kind.FixedArray) {
+    if (sized || kind == Kind.FixedArray) {
         const child = hashType({
             types,
             tid: types.first[index],
-            depth: depth + 1
+            path: next_path
         })
 
         return crypto.blake3FinalHex(
@@ -81,7 +77,7 @@ export default function hashType(in: Input): Output {
         const child = hashType({
             types,
             tid: types.first[index],
-            depth: depth + 1
+            path: next_path
         })
 
         return crypto.blake3FinalHex(
@@ -100,13 +96,13 @@ export default function hashType(in: Input): Output {
         const res = hashType({
             types,
             tid: types.first[index],
-            depth: depth + 1
+            path: next_path
         })
 
         const err = hashType({
             types,
             tid: types.second[index],
-            depth: depth + 1
+            path: next_path
         })
 
         return crypto.blake3FinalHex(
@@ -139,6 +135,10 @@ export default function hashType(in: Input): Output {
     }
 
     if (kind == Kind.Tuple) {
+        if (first + second > types.children.length) {
+            throw error.InvalidCutoffType
+        }
+
         const tuple_init: u8[][] = [
             [code],
             bytes.encodeU64Le(second)
@@ -153,7 +153,7 @@ export default function hashType(in: Input): Output {
                 const child = hashType({
                     types,
                     tid: types.children[first + state.row],
-                    depth: depth + 1
+                    path: next_path
                 })
                 state.parts = state.parts.push(child).value
                 state.row += 1
@@ -169,6 +169,10 @@ export default function hashType(in: Input): Output {
     }
 
     if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
+        if (first + second > types.names.length) {
+            throw error.InvalidCutoffType
+        }
+
         const init: u8[][] = match {
             kind == Kind.Enumeration => [
                 [code],
@@ -199,6 +203,13 @@ export default function hashType(in: Input): Output {
         ))
     }
 
+    if (
+        first + second > types.field_types.length ||
+            first + second > types.field_names.length
+    ) {
+        throw error.InvalidCutoffType
+    }
+
     const field_init: u8[][] = match {
         kind == Kind.TaggedUnion => [
             [code],
@@ -219,7 +230,7 @@ export default function hashType(in: Input): Output {
             const child = hashType({
                 types,
                 tid: types.field_types[slot],
-                depth: depth + 1
+                path: next_path
             })
             state.parts = state.parts.push(bytes.encodeU64Le(raw.length)).value
             state.parts = state.parts.push(raw).value

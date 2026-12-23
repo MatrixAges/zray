@@ -1,0 +1,180 @@
+import fold from "../fold"
+
+import type { WireRec } from "./gen_wire_batch"
+
+export type Input = {
+    recs: WireRec[],
+    payload: u8[]
+}
+
+export type Output = u64
+
+export default function wireVarintCodec(in: Input): Output {
+    const wire0: u8[] = Array.withCapacity(in.recs.length * 20)
+
+    const wire = loop({ i: 0, w: wire0 }, {
+        while: s => s.i < in.recs.length,
+        next: s => {
+            const rec = in.recs[s.i]
+            const w0 = s.w.push(rec.tag).value
+            const w1 = packVarint(w0, rec.a)
+            const w2 = packVarint(w1, rec.b)
+            const w3 = packVarint(w2, rec.c)
+            const plen: u64 = rec.pay_len
+            const w4 = packVarint(w3, plen)
+
+            if (plen.is_not_zero) {
+                const off: u64 = rec.pay_off
+
+                s.w = w4.concat(in.payload.slice(off, off + plen)).value
+            } else {
+                s.w = w4
+            }
+
+            s.i += 1
+        },
+        return: s => s.w
+    })
+
+    const acc0 = fold({ acc: 0xcbf29ce484222325, x: wire.length })
+
+    const decoded = loop({
+        i: 0,
+        at: 0,
+        acc: acc0,
+        failed: false
+    }, {
+        while: s => !s.failed && s.i < in.recs.length,
+        next: s => {
+            if (s.at >= wire.length) {
+                s.failed = true
+            } else {
+                const tag: u64 = wire[s.at]
+                const da = unpackVarint(wire, s.at + 1)
+                const db = unpackVarint(wire, da.next)
+                const dc = unpackVarint(wire, db.next)
+                const dp = unpackVarint(wire, dc.next)
+
+                const all_ok = (
+                    - da.ok
+                    - and db.ok
+                    - and dc.ok
+                    - and dp.ok
+                )
+
+                if (!all_ok) {
+                    s.failed = true
+                } else {
+                    const plen = dp.val
+
+                    if (dp.next + plen > wire.length) {
+                        s.failed = true
+                    } else {
+                        const ps = sliceDigest(wire, dp.next, plen)
+                        const word =
+                            ((tag ^ da.val) ^ (db.val ^ dc.val)) ^ ((plen << 16) ^ ps)
+
+                        s.acc = fold({ acc: s.acc, x: word })
+                        s.at = dp.next + plen
+                        s.i += 1
+                    }
+                }
+            }
+        },
+        return: s => ({ failed: s.failed, acc: s.acc, at: s.at })
+    })
+
+    if (decoded.failed) {
+        return 0
+    }
+
+    return fold({ acc: decoded.acc, x: decoded.at })
+}
+
+function packVarint(buf0: u8[], x0: u64): u8[] {
+    if (x0 < 128) {
+        return buf0.push(x0.trunc_u8).value
+    }
+
+    return loop({ x: x0, buf: buf0, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            if (s.x < 128) {
+                s.buf = s.buf.push(s.x.trunc_u8).value
+                s.done = true
+            } else {
+                const b = ((s.x & 127) | 128).trunc_u8
+
+                s.buf = s.buf.push(b).value
+                s.x = s.x >> 7
+            }
+        },
+        return: s => s.buf
+    })
+}
+
+function unpackVarint(
+    bytes: u8[],
+    start: u64
+): { ok: bool, val: u64, next: u64 } {
+    if (start >= bytes.length) {
+        return { ok: false, val: 0, next: start }
+    }
+
+    const b0 = bytes[start]
+
+    if (b0 < 128) {
+        const v0: u64 = b0
+
+        return { ok: true, val: v0, next: start + 1 }
+    }
+
+    return loop({
+        pos: start,
+        acc: 0,
+        shift: 0,
+        ok: true,
+        done: false
+    }, {
+        while: s => s.ok && !s.done,
+        next: s => {
+            if (s.pos >= bytes.length) {
+                s.ok = false
+            } else {
+                const b = bytes[s.pos]
+
+                const high_overflow = s.shift == 63 && b > 1
+                const trailing_zero = s.pos > start && b.is_zero
+
+                if (high_overflow || trailing_zero) {
+                    s.ok = false
+                } else {
+                    const part: u64 = b & 127
+
+                    s.acc = s.acc | (part << s.shift.trunc_u8)
+                    s.pos += 1
+
+                    if (b < 128) {
+                        s.done = true
+                    } else if (s.shift >= 63) {
+                        s.ok = false
+                    } else {
+                        s.shift += 7
+                    }
+                }
+            }
+        },
+        return: s => ({ ok: s.ok, val: s.acc, next: s.pos })
+    })
+}
+
+function sliceDigest(wire: u8[], at: u64, plen: u64): u64 {
+    if (plen.is_zero) {
+        return 0
+    }
+
+    const b0: u64 = wire[at]
+    const b1: u64 = wire[(at + plen) - 1]
+
+    return b0 ^ (b1 << 8)
+}

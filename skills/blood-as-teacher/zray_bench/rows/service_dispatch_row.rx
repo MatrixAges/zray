@@ -1,0 +1,11 @@
+<Module>
+    <Args in={void} out={void} />
+
+    <Call fn="./service_init" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="./service_dispatch_once" />
+    </Loop>
+
+    <Call fn="./service_print" />
+</Module>

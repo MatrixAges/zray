@@ -1,0 +1,32 @@
+import utf from "std:utf"
+
+import fold from "../fold"
+
+export type Input = {
+    buf: u8[],
+    probes: u8[][],
+    trim: u64
+}
+
+export type Output = u64
+
+export default function utf8Validate16mb(in: Input): Output {
+    const target = in.buf.slice(0, in.buf.length - in.trim)
+    const valid_len = utf.validateUtf8(target) ? target.length : 0
+
+    const mask = loop({ i: 0, m: 0 }, {
+        while: s => s.i < in.probes.length,
+        next: s => {
+            if (!utf.validateUtf8(in.probes[s.i])) {
+                s.m = s.m | (1 << s.i)
+            }
+
+            s.i += 1
+        },
+        return: s => s.m
+    })
+
+    const f0 = fold({ acc: 0xcbf29ce484222325, x: valid_len })
+
+    return fold({ acc: f0, x: mask })
+}

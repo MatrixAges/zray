@@ -1,4 +1,4 @@
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { payload, Action as PayloadAction } from "../../optional"
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                     parents,
                     known,
                     value: continuing ? state.value : other,
-                    remaining: continuing ? state.remaining : max_nesting_depth
+                    remaining: continuing ? state.remaining : max_recursion_depth
                 })
 
                 if (result.action == PayloadAction.Ready) {

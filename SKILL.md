@@ -65,8 +65,8 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - 文件名统一小写 `snake_case`（仅 `labels/` 目录允许 `PascalCase`）。
     - 变量、参数、对象字段、常量：`snake_case`；函数名：`camelCase`；类型、枚举名、联合名与变体名：`PascalCase`。
 - **`.zx` 文件标准结构顺序**（`zxc format` 自动校验并排序）：
-    1. 值导入（`import ... from "..."`，按 `std:*` → 跨包 → `@/` 包根 → 相对路径分组）
-    2. 类型导入（`import type { ... } from "..."`）
+    1. 值导入（`import ... from "..."`，按 `std:*` → 跨包 → `@/` 包根 → 相对路径分组；枚举与标签联合既是类型又是值，凡作为值/构造器/`match` 或 `switch` 分支/`.count` 使用时，必须直接用 `import { JsonValue } from "std:json"`，单条导入同时引入类型与值）
+    2. 类型导入（`import type { ... } from "..."`；用于纯类型与能力类型，或仅作类型标注、完全不当值使用的枚举/标签联合，严禁将 `import type` 引入的枚举/标签联合当值使用）
     3. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、`export type Output = ...`）
     4. `export default function (in: Input): Output { ... }`（或具名导出函数）
     5. 文件内私有纯函数（**必须写在 `export default function` 之后**）
@@ -140,6 +140,7 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
             | EndOfInput
         ```
         构造用 `ParseResult.Token({ kind: 1, offset: 0 })` 与 `ParseResult.EndOfInput`；匹配用 `match res { Token(t) => t.offset, EndOfInput => 0 }`。
+    - **枚举与标签联合的导入规则（既是类型又是值）**：普通枚举与标签联合（如 `std:json` 的 `JsonValue`）同时具有类型与值命名空间双重身份。文件内只要把它当作值使用（取变体 `JsonValue.Null`、构造 `JsonValue.String("x")`、`match`/`switch` 分支匹配、读取 `.count` 或常量初值），就必须直接写 `import { JsonValue } from "std:json"`（单条语句同时引入类型与值，无需再写 `import type`）；`import type { JsonValue }` 仅限纯类型标注场景。
 - **无返回值 `void`**：`export type Input = void` / `export type Output = void`，签名仍写 `(in: Input): Output`，函数体不 `return null` 也不返回字符串 `"void"`。
 - **相等比较边界**：
     - 标量、`string == string`、`u8[] == u8[]`（及 `!=`）均直接支持。

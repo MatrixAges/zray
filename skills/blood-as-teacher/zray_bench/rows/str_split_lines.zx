@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+
+import fold from "../fold"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function strSplitLines(in: Input): Output {
+    const lens0: u64[] = []
+
+    const lens = loop({ at: 0, lens: lens0 }, {
+        while: s => s.at < in.length,
+        next: s => {
+            const start = s.at
+            const nl = bytes.indexOfScalar([in, start, '\n'])
+            const has_nl = nl.is_not_null
+            const nl_idx: u64 = nl ?? in.length
+            const end = nl_idx > start && in[nl_idx - 1] == '\r' ? nl_idx - 1 : nl_idx
+
+            s.lens = s.lens.push(end - start).value
+            s.at = has_nl ? nl_idx + 1 : in.length
+        },
+        return: s => s.lens
+    })
+
+    return loop({ i: 0, acc: lens.length }, {
+        while: s => s.i < lens.length,
+        next: s => {
+            s.acc = fold({ acc: s.acc, x: lens[s.i] })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

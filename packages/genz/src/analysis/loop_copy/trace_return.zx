@@ -5,6 +5,7 @@ import outputAliased from "../uniqueness/function/transfer/output_aliased"
 import classifyReadonly from "./classify_readonly"
 import { Alias } from "./model"
 import returnCandidates from "./return_candidates"
+import seenKeys from "./seen_keys"
 import stepSlot from "./step_slot"
 
 import type { Expressions } from "core/expression_table/model"
@@ -108,7 +109,7 @@ export default function (in: Input): Output {
     }
 
     const seen_keys: u64[] = []
-    const seen: Set<u64> = Set.empty()
+    const seen: Map<u64, u64> = Map.empty()
 
     const stack: Frame[] = [{
         ...in.pick("expr_id", "slot_offset", "loop_expr"),
@@ -123,7 +124,7 @@ export default function (in: Input): Output {
         blocked: false,
         steps: 0
     }, {
-        while: s => !s.blocked && s.stack.is_not_empty,
+        while: s => s.stack.is_not_empty && (!s.blocked || s.found == Alias.None),
         next: s => {
             const frame = s.stack[s.stack.length - 1]
             const { expr_id, slot_offset, loop_expr } = frame
@@ -139,19 +140,10 @@ export default function (in: Input): Output {
                     s.seen_keys = s.seen_keys.push(key).value
 
                     if (s.seen_keys.length == 32) {
-                        const keys = s.seen_keys
-
-                        s.seen = loop({ i: 0, seen: s.seen }, {
-                            while: a => a.i < keys.length,
-                            next: a => {
-                                a.seen = a.seen.add(keys[a.i]).value
-                                a.i += 1
-                            },
-                            return: a => a.seen
-                        })
+                        s.seen = seenKeys(s.seen_keys)
                     }
                 } else {
-                    s.seen = s.seen.add(key).value
+                    s.seen = s.seen.set(key, s.steps).value
                 }
 
                 s.steps += 1
@@ -220,7 +212,7 @@ export default function (in: Input): Output {
                             expr_id: bindings.rhs[lhs]
                         }).value
                     } else if (frame.check_input) {
-                        s.blocked = lhs >= bindings.is_local.length ||
+                        s.blocked = s.blocked || lhs >= bindings.is_local.length ||
                             !bindings.is_local[lhs]
                     }
                 } else if (kind == ExpressionKind.Iteration) {
@@ -240,7 +232,7 @@ export default function (in: Input): Output {
                     const arms = returnCandidates({ expressions, node: expr_id })
 
                     if (frame.check_input && arms.is_empty) {
-                        s.blocked = classifyReadonly({
+                        s.blocked = s.blocked || classifyReadonly({
                             expressions,
                             bindings,
                             expr_id

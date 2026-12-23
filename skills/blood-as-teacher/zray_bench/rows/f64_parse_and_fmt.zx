@@ -1,0 +1,22 @@
+import floats from "std:float/codec"
+
+import fold from "../fold"
+
+export type Input = f64[]
+
+export type Output = u64
+
+export default function f64ParseAndFmt(in: Input): Output {
+    return loop({ i: 0, acc: 0xcbf29ce484222325 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const text = floats.formatF64(in[s.i])
+            const parsed = floats.parseF64(text.bytes)
+            const val: f64 = parsed ?? 0.0
+
+            s.acc = fold({ acc: s.acc, x: val.bits })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

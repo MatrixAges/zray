@@ -20,21 +20,19 @@ export default function (in: Input): Output {
     const index: u64 = fid
 
     if (index >= functions.files.length) {
-        return bytes.encodeU64Le(index)
+        throw error.InvalidCutoffType
     }
 
     const name = functions.files[index].bytes
 
     const in_h = hashType({
         types,
-        tid: functions.input_types[index],
-        depth: 0
+        tid: functions.input_types[index]
     })
 
     const out_h = hashType({
         types,
-        tid: functions.output_types[index],
-        depth: 0
+        tid: functions.output_types[index]
     })
 
     const own = bytes.encodeU64Le(functions.ownership[index])
@@ -63,6 +61,14 @@ export default function (in: Input): Output {
     }
 
     const ext: u64 = ext_id
+
+    if (
+        ext >= functions.external_modules.length ||
+            ext >= functions.external_exports.length
+    ) {
+        throw error.InvalidCutoffType
+    }
+
     const module_id = functions.external_modules[ext]
     const exp = functions.external_exports[ext].or_empty.bytes
 

@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import originReference from "./origin_reference"
 import returnCandidates from "./return_candidates"
+import seenKeys from "./seen_keys"
 import stepSlot from "./step_slot"
 import storedElements from "./stored_elements"
 
@@ -183,16 +184,7 @@ export default function (in: Input): Output {
                     }
 
                     if (s.frames.length == 32) {
-                        const keys = s.frame_keys
-
-                        s.index_by_key = loop({ i: 0, map: s.index_by_key }, {
-                            while: a => a.i < keys.length,
-                            next: a => {
-                                a.map = a.map.set(keys[a.i], a.i).value
-                                a.i += 1
-                            },
-                            return: a => a.map
-                        })
+                        s.index_by_key = seenKeys(s.frame_keys)
                     }
                 } else {
                     const existing = s.frames[idx]

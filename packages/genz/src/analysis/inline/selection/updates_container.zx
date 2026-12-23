@@ -1,0 +1,84 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+import type { Functions } from "../../model"
+
+export type Input = {
+    types: Table,
+    functions: Functions,
+    index: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { types, functions, index } = in
+
+    const table = functions.expressions[index]
+
+    const mutates = loop({ pos: 0, found: false }, {
+        while: s => !s.found && s.pos < table.kinds.length,
+        next: s => {
+            const kind = table.kinds[s.pos]
+
+            if (kind == ExpressionKind.ListUpdate) {
+                s.found = true
+            } else if (kind == ExpressionKind.ListOperation) {
+                const op = decodeCollectionKind(table.extra[table.lhs[s.pos]])
+
+                s.found = match op {
+                    CollectionKind.MapGet => false,
+                    CollectionKind.MapHas => false,
+                    CollectionKind.SetHas => false,
+                    CollectionKind.Slice => false,
+                    CollectionKind.AssumeCapacitySlice => false,
+                    _ => true
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+
+    const out_type = functions.output_types[index]
+
+    return mutates && isContainer(types, out_type) &&
+        hasContainerParam(types, functions.input_types[index], out_type)
+}
+
+function isContainer(types: Table, id: u32): bool {
+    const kind = typeKind(types.kinds[id])
+
+    return kind == Kind.List || kind == Kind.Map || kind == Kind.Set
+}
+
+function hasContainerParam(types: Table, id: u32, out_type: u32): bool {
+    if (id == out_type) {
+        return true
+    }
+
+    const kind = typeKind(types.kinds[id])
+
+    if (kind != Kind.Tuple) {
+        return false
+    }
+
+    const first: u64 = types.first[id]
+    const end = first + types.second[id]
+
+    return loop({ pos: first, found: false }, {
+        while: s => !s.found && s.pos < end,
+        next: s => {
+            if (types.children[s.pos] == out_type) {
+                s.found = true
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

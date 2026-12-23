@@ -673,6 +673,121 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             ck = row_arena_alloc_20k()
             times.push(std.perf.now_ns() - t0)
         }
+    } else if name == "bytes_eq" {
+        let eqa = gen_bytes_a(8388608u64)
+        let eqb = gen_bytes_a(8388608u64)
+        ck = row_bytes_eq(eqa.view_of(), eqb.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bytes_eq(eqa.view_of(), eqb.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "str_split_lines" {
+        let txt = gen_text_a(4194304u64)
+        ck = row_str_split_lines(txt.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_str_split_lines(txt.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "str_to_u64" {
+        let nums = gen_decimals_a(200000u64)
+        ck = row_str_to_u64(nums.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_str_to_u64(nums.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "hex_encode" {
+        let raw = gen_bytes_a(2097152u64)
+        ck = row_hex_encode(raw.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_hex_encode(raw.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "hex_decode" {
+        let raw = gen_bytes_a(2097152u64)
+        let hexs: str = provide { Arena } { std.enc.hex_str(raw.view_of()) }
+        ck = row_hex_decode(hexs)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_hex_decode(hexs)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "json_parse" {
+        let doc = gen_json_a(20000u64)
+        ck = row_json_parse(doc.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_json_parse(doc.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "blake3_16mb" {
+        let hashed = gen_bytes_a(16777216u64)
+        ck = row_blake3_16mb(hashed.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_blake3_16mb(hashed.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "sha256_16mb" {
+        let hashed = gen_bytes_a(16777216u64)
+        ck = row_sha256_16mb(hashed.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_sha256_16mb(hashed.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "interner_100k" {
+        let keys = gen_keys_a(100000u64)
+        ck = row_interner_100k(keys.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_interner_100k(keys.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "service_dispatch" {
+        ck = row_service_dispatch(2000000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_service_dispatch(2000000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bytes_find_any" {
+        let src_buf = gen_blood_source_a(8388608u64)
+        let kw = gen_keyword_needles_a()
+        ck = row_bytes_find_any(src_buf.view_of(), kw.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bytes_find_any(src_buf.view_of(), kw.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "utf8_validate_16mb" {
+        let ub = gen_utf8_16mb_a(16777216u64)
+        let bad = gen_utf8_bad_probes_a()
+        ck = row_utf8_validate_16mb(ub.view_of(), bad.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_utf8_validate_16mb(ub.view_of(), bad.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "f64_parse_and_fmt" {
+        let fvals = gen_f64_values_a(100000u64)
+        ck = row_f64_parse_and_fmt(fvals.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_f64_parse_and_fmt(fvals.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "wire_varint_codec" {
+        let wb = gen_wire_batch_a(250000u64)
+        ck = row_wire_varint_codec(wb.recs.view_of(), wb.payload.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_wire_varint_codec(wb.recs.view_of(), wb.payload.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
     } else {
         return 2u8
     }

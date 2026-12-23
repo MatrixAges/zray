@@ -1,4 +1,4 @@
-import { type_id_void } from "core/const"
+import { max_recursion_depth, type_id_void } from "core/const"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -11,6 +11,10 @@ export type Input = CheckTypeRequest
 export type Output = bool
 
 export default function (in: Input): Output {
+    if (in.type_id >= in.kinds.length) {
+        return in.mode.is_zero
+    }
+
     if (in.mode.is_zero) {
         return hasDisallowedValueType(in)
     }
@@ -23,13 +27,19 @@ export default function (in: Input): Output {
         id: in.type_id,
         depth: 0
     }, {
-        while: st => st.depth < 32 && kindOf(in.kinds[st.id]) == Kind.Optional,
+        while: st => st.id < in.kinds.length &&
+            st.depth < max_recursion_depth &&
+            kindOf(in.kinds[st.id]) == Kind.Optional,
         next: st => {
             st.id = in.first[st.id]
             st.depth += 1
         },
         return: st => st.id
     })
+
+    if (dep >= in.kinds.length || kindOf(in.kinds[dep]) == Kind.Optional) {
+        return false
+    }
 
     return kindOf(in.kinds[dep]) == Kind.ErrorSet || isValidMapKey(in, dep)
 }
@@ -55,66 +65,74 @@ function isValidMapKey(req: CheckTypeRequest, id: u32): bool {
 
 function hasDisallowedValueType(req: CheckTypeRequest): bool {
     const stack: u32[] = [req.type_id]
+    const seen: u32[] = []
 
     return loop({
         stack,
+        seen,
         invalid: false
     }, {
         while: st => !st.invalid && st.stack.is_not_empty,
         next: st => {
             const id = st.stack[st.stack.length - 1]
-            const kind = kindOf(req.kinds[id])
-            const first = req.first[id]
-            const second = req.second[id]
-
-            const unary = match kind {
-                Kind.Optional => true,
-                Kind.List => true,
-                Kind.Set => true,
-                Kind.Vector => true,
-                Kind.AlignedSlice => true,
-                Kind.FixedArray => true,
-                _ => false
-            }
-            const aggregate = kind == Kind.Tuple || kind == Kind.Object ||
-                kind == Kind.TaggedUnion
-
             st.stack = st.stack.pop().value
 
-            const disallowed = match kind {
-                Kind.NativeReference => true,
-                Kind.Task => true,
-                Kind.Atomic => true,
-                Kind.PageRegion => true,
-                _ => false
-            }
-
-            if (disallowed) {
+            if (id >= req.kinds.length) {
                 st.invalid = true
-            } else if (kind == Kind.Enumeration) {
-                st.invalid = isCapability(req, id)
-            } else if (unary || kind == Kind.Map) {
-                st.stack = st.stack.push(first).value
+            } else if (!st.seen.includes(id)) {
+                st.seen = st.seen.push(id).value
 
-                if (kind == Kind.Map && st.stack.length < 32) {
-                    st.stack = st.stack.push(second).value
+                const kind = kindOf(req.kinds[id])
+                const first = req.first[id]
+                const second = req.second[id]
+
+                const unary = match kind {
+                    Kind.Optional => true,
+                    Kind.List => true,
+                    Kind.Set => true,
+                    Kind.Vector => true,
+                    Kind.AlignedSlice => true,
+                    Kind.FixedArray => true,
+                    _ => false
                 }
-            } else if (aggregate) {
-                const types = kind == Kind.Tuple ? req.children : req.field_types
-                const start: u64 = first
-                const end = start + second
+                const aggregate = kind == Kind.Tuple || kind == Kind.Object ||
+                    kind == Kind.TaggedUnion
 
-                st.stack = loop({
-                    pos: start,
-                    ids: st.stack
-                }, {
-                    while: q => q.pos < end && q.ids.length < 32,
-                    next: q => {
-                        q.ids = q.ids.push(types[q.pos]).value
-                        q.pos += 1
-                    },
-                    return: q => q.ids
-                })
+                const disallowed = match kind {
+                    Kind.NativeReference => true,
+                    Kind.Task => true,
+                    Kind.Atomic => true,
+                    Kind.PageRegion => true,
+                    _ => false
+                }
+
+                if (disallowed) {
+                    st.invalid = true
+                } else if (kind == Kind.Enumeration) {
+                    st.invalid = isCapability(req, id)
+                } else if (unary || kind == Kind.Map) {
+                    st.stack = st.stack.push(first).value
+
+                    if (kind == Kind.Map) {
+                        st.stack = st.stack.push(second).value
+                    }
+                } else if (aggregate) {
+                    const types = kind == Kind.Tuple ? req.children : req.field_types
+                    const start: u64 = first
+                    const end = start + second
+
+                    st.stack = loop({
+                        pos: start,
+                        ids: st.stack
+                    }, {
+                        while: q => q.pos < end,
+                        next: q => {
+                            q.ids = q.ids.push(types[q.pos]).value
+                            q.pos += 1
+                        },
+                        return: q => q.ids
+                    })
+                }
             }
         },
         return: st => st.invalid

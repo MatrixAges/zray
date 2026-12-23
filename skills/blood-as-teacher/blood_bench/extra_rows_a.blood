@@ -1,0 +1,605 @@
+namespace bvr_cmp;
+
+@inline
+@overflow(wrap)
+priv fn amix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn afold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * 0x100000001b3u64
+}
+
+@inline
+@overflow(wrap)
+priv fn aabsorb(acc: u64, x: u64) -> u64 {
+    amix(afold(acc, x))
+}
+
+@inline
+@overflow(wrap)
+priv fn aopaque(x: u64) -> u64 {
+    x + (std.perf.now_ns() >> 63)
+}
+
+@inline
+@overflow(wrap)
+priv fn alcg(rng: u64) -> u64 {
+    rng.wrapping_mul(6364136223846793005u64).wrapping_add(1442695040888963407u64)
+}
+
+@overflow(wrap)
+pub fn gen_bytes_a(len: u64) -> std.bytes.Bytes {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(len)
+    for i: u64 in 0..len {
+        b.push_byte((amix(i) & 255u64).to_u8())
+    }
+    b
+}
+
+@overflow(wrap)
+pub fn gen_text_a(len: u64) -> std.bytes.Bytes {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(len)
+    let x: u64 = 12345u64
+    let line: u64 = 0u64
+    for _i: u64 in 0..len {
+        x = x * 6364136223846793005u64 + 1442695040888963407u64
+        if line == 0u64 {
+            b.push_byte(10u8)
+            line = 20u64 + (x >> 58)
+        } else {
+            b.push_byte((97u64 + (x >> 60)).to_u8())
+            line = line - 1u64
+        }
+    }
+    b
+}
+
+@overflow(wrap)
+priv fn pow10_u64(d: u64) -> u64 {
+    let p: u64 = 1u64
+    for _k: u64 in 0..d {
+        p = p * 10u64
+    }
+    p
+}
+
+@overflow(wrap)
+pub fn gen_decimals_a(n: u64) -> std.Vec<str> {
+    let out: std.Vec<str> = std.Vec.new<str>()
+    for i: u64 in 0..n {
+        let d: u64 = 1u64 + (amix(i ^ 0x9e3779b97f4a7c15u64) % 19u64)
+        let lo: u64 = if d == 1u64 { 1u64 } else { pow10_u64(d - 1u64) }
+        let span: u64 = pow10_u64(d) - lo
+        let v: u64 = lo + (amix(i) % span)
+        let s: str = ""
+        s.push_u64(v)
+        out.push(s)
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn gen_keys_a(n: u64) -> std.Vec<str> {
+    let out: std.Vec<str> = std.Vec.new<str>()
+    for i: u64 in 0..n {
+        let s: str = "k"
+        s.push_u64(i)
+        out.push(s)
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn gen_json_a(n: u64) -> std.bytes.Bytes {
+    let t: std.bytes.Bytes = std.bytes.Bytes.new()
+    t.push_str("[")
+    for i: u64 in 0..n {
+        if i > 0u64 { t.push_str(",") }
+        t.push_str("{\"id\":")
+        t.push_u64(amix(i) % 1000000u64)
+        t.push_str(",\"name\":\"user")
+        t.push_u64(amix(i + 1u64) % 10000u64)
+        t.push_str("\",\"ok\":")
+        if (amix(i + 2u64) & 1u64) == 0u64 {
+            t.push_str("true")
+        } else {
+            t.push_str("false")
+        }
+        t.push_str(",\"v\":")
+        t.push_u64(amix(i + 3u64) % 100000000u64)
+        t.push_str("}")
+    }
+    t.push_str("]")
+    t
+}
+
+@overflow(wrap)
+pub fn row_bytes_eq(a: [u8], b: [u8]) -> u64 {
+    if std.bytes.eq(a, b) {
+        aopaque(afold(1u64, a.len))
+    } else {
+        0u64
+    }
+}
+
+@overflow(wrap)
+pub fn row_str_split_lines(src: [u8]) -> u64 {
+    let lens: std.Vec<u64> = std.Vec.new<u64>()
+    let at: u64 = 0u64
+    while at < src.len {
+        let start: u64 = at
+        let end: u64 = std.bytes.next_line(src, mut at)
+        lens.push(end - start)
+    }
+    let acc: u64 = lens.len()
+    for i: u64 in 0..lens.len() {
+        acc = afold(acc, lens[i])
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_str_to_u64(strs: [str]) -> u64 {
+    let s: u64 = 0u64
+    for i: u64 in 0..strs.len {
+        let v: u64 = try { std.num.parse_u64(strs[i])? } catch { _ => 0u64 }
+        s = s + v
+    }
+    s
+}
+
+@overflow(wrap)
+pub fn row_hex_encode(raw: [u8]) -> u64 {
+    let h: str = std.enc.hex_str(raw)
+    let acc: u64 = h.len
+    let i: u64 = 0u64
+    while i < h.len {
+        acc = afold(acc, h.byte(i).to_u64())
+        i = i + 97u64
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_hex_decode(hexs: str) -> u64 {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let n: u64 = try { b.push_hex_decoded(hexs)? } catch { std.Malformed { .. } => 0u64 }
+    let out: [u8] = b.view_of()
+    let s: u64 = n
+    for j: u64 in 0..out.len {
+        s = s + out[j].to_u64()
+    }
+    s
+}
+
+@overflow(wrap)
+priv fn json_fold_a(acc0: u64, v: std.json.Value) -> u64 {
+    let acc: u64 = acc0
+    match v {
+        std.json.Value.Null => { acc = afold(acc, 0x11u64) },
+        std.json.Value.Bool { value } => { acc = afold(acc, if value { 0x22u64 } else { 0x33u64 }) },
+        std.json.Value.Number { value } => { acc = afold(acc, 0x44u64 + value.text.len) },
+        std.json.Value.Str { value } => { acc = afold(acc, 0x55u64 + value.len) },
+        std.json.Value.List { items } => {
+            acc = afold(acc, 0x66u64 + items.len())
+            for i: u64 in 0..items.len() {
+                acc = json_fold_a(acc, items[i])
+            }
+        },
+        std.json.Value.Object { keys, values } => {
+            acc = afold(acc, 0x77u64 + keys.len())
+            for i: u64 in 0..keys.len() {
+                acc = afold(acc, 0x88u64 + keys[i].len)
+                acc = json_fold_a(acc, values[i])
+            }
+        },
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_json_parse(text: [u8]) -> u64 {
+    let v: std.json.Value = try { std.json.decode_bytes<std.json.Value>(text)? } catch { _ => std.json.Value.Null }
+    json_fold_a(0u64, v)
+}
+
+@overflow(wrap)
+pub fn row_blake3_16mb(raw: [u8]) -> u64 {
+    let d: [u8; 32] = std.hash.blake3(raw)
+    let s: u64 = 0u64
+    for i: u64 in 0..32u64 {
+        s = s * 257u64 + d[i].to_u64()
+    }
+    aopaque(s)
+}
+
+@overflow(wrap)
+pub fn row_sha256_16mb(raw: [u8]) -> u64 {
+    let d: [u8; 32] = std.crypto.sha256(raw)
+    let ds: [u8] = d
+    let acc: u64 = 0xcbf29ce484222325u64
+    acc = afold(acc, std.bytes.load_u64_le(ds, 0u64))
+    acc = afold(acc, std.bytes.load_u64_le(ds, 8u64))
+    acc = afold(acc, std.bytes.load_u64_le(ds, 16u64))
+    acc = afold(acc, std.bytes.load_u64_le(ds, 24u64))
+    aopaque(acc)
+}
+
+@overflow(wrap)
+pub fn row_interner_100k(keys: [str]) -> u64 {
+    let m: std.Map<str, ()> = std.Map.with_capacity<str, ()>(keys.len)
+    let s: u64 = 0u64
+    for i: u64 in 0..keys.len {
+        s = s + m.put(keys[i].clone(), ())
+    }
+    afold(s, m.len())
+}
+
+pub service Scorer {
+    fn score(acc: u64, x: u64) -> u64
+}
+
+@overflow(wrap)
+priv fn scorer_mix(acc: u64, x: u64, bias: u64) -> u64 {
+    let t: u64 = (acc ^ (x * bias)) + 0x517cc1b727220a95u64
+    (t ^ (t >> 27)) * 0x94d049bb133111ebu64
+}
+
+pub layer MixScorer: Scorer {
+    let bias: u64 = 0x9e3779b97f4a7c15u64
+    fn score(acc: u64, x: u64) -> u64 {
+        scorer_mix(acc, x, bias)
+    }
+}
+
+pub layer AltScorer: Scorer {
+    let bias: u64 = 0xbf58476d1ce4e5b9u64
+    fn score(acc: u64, x: u64) -> u64 {
+        scorer_mix(acc, x, bias) ^ 0x123456789abcdef0u64
+    }
+}
+
+@overflow(wrap)
+priv fn run_scorer_loop(n: u64, seed: u64) -> u64 needs { Scorer } {
+    let acc: u64 = seed
+    let i: u64 = 0u64
+    while i < n {
+        acc = Scorer.score(acc, i + (acc >> 33))
+        i = i + 1u64
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_service_dispatch(n: u64) -> u64 {
+    let count: u64 = aopaque(n)
+    let seed: u64 = aopaque(0xcbf29ce484222325u64)
+    if aopaque(0u64) == 0u64 {
+        provide { MixScorer } { run_scorer_loop(count, seed) }
+    } else {
+        provide { AltScorer } { run_scorer_loop(count, seed) }
+    }
+}
+
+@overflow(wrap)
+pub fn gen_blood_source_a(len: u64) -> std.bytes.Bytes {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(len + 64u64)
+    let rng: u64 = 0xfeedfacecafebeefu64
+    let col: u64 = 0u64
+    while b.len() < len {
+        rng = alcg(rng)
+        let r: u64 = rng >> 32
+        let sel: u64 = r % 128u64
+        if sel == 0u64 { b.push_str("struct") }
+        else if sel == 1u64 { b.push_str("enum") }
+        else if sel == 2u64 { b.push_str("trait") }
+        else if sel == 3u64 { b.push_str("service") }
+        else if sel == 4u64 { b.push_str("layer") }
+        else if sel == 5u64 { b.push_str("impl") }
+        else if sel == 6u64 { b.push_str("const") }
+        else if sel == 7u64 { b.push_str("namespace") }
+        else if sel == 8u64 { b.push_str("match") }
+        else if sel == 9u64 { b.push_str("while") }
+        else if sel == 10u64 { b.push_str("return") }
+        else if sel == 11u64 { b.push_str("break") }
+        else if sel == 12u64 { b.push_str("continue") }
+        else if sel == 13u64 { b.push_str("fails") }
+        else if sel == 14u64 { b.push_str("needs") }
+        else if sel == 15u64 { b.push_str("provide") }
+        else if sel < 40u64 { b.push_str("alpha_"); b.push_byte((48u64 + (r & 7u64)).to_u8()) }
+        else if sel < 64u64 { b.push_str("value_x"); b.push_byte((97u64 + ((r >> 3) & 7u64)).to_u8()) }
+        else if sel < 88u64 { b.push_str("node_id") }
+        else if sel < 104u64 { b.push_str("compute_hash") }
+        else if sel < 116u64 { b.push_str("u64") }
+        else { b.push_str("0x1a2b") }
+        col = col + 1u64
+        if col >= 10u64 { b.push_byte(10u8); col = 0u64 } else { b.push_byte(32u8) }
+    }
+    b.truncate(len)
+    b
+}
+
+@overflow(wrap)
+priv fn str_as_bytes_a(s: str) -> std.bytes.Bytes {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len)
+    b.push_str(s)
+    b
+}
+
+pub fn gen_keyword_needles_a() -> std.Vec<std.bytes.Bytes> {
+    let ns: std.Vec<std.bytes.Bytes> = std.Vec.with_capacity<std.bytes.Bytes>(16u64)
+    ns.push(str_as_bytes_a("struct"))
+    ns.push(str_as_bytes_a("enum"))
+    ns.push(str_as_bytes_a("trait"))
+    ns.push(str_as_bytes_a("service"))
+    ns.push(str_as_bytes_a("layer"))
+    ns.push(str_as_bytes_a("impl"))
+    ns.push(str_as_bytes_a("const"))
+    ns.push(str_as_bytes_a("namespace"))
+    ns.push(str_as_bytes_a("match"))
+    ns.push(str_as_bytes_a("while"))
+    ns.push(str_as_bytes_a("return"))
+    ns.push(str_as_bytes_a("break"))
+    ns.push(str_as_bytes_a("continue"))
+    ns.push(str_as_bytes_a("fails"))
+    ns.push(str_as_bytes_a("needs"))
+    ns.push(str_as_bytes_a("provide"))
+    ns
+}
+
+@overflow(wrap)
+priv fn scan_one_needle_a(buf: [u8], needle: [u8], id: u64) -> (u64, u64) {
+    let n: u64 = buf.len
+    let m: u64 = needle.len
+    let at: u64 = 0u64
+    let cnt: u64 = 0u64
+    let sum: u64 = 0u64
+    while at + m <= n {
+        let pos: u64 = std.bytes.find(buf, at, n, needle)
+        if pos >= n { break }
+        cnt = cnt + 1u64
+        sum = sum + amix((pos << 8) | id)
+        at = pos + m
+    }
+    (cnt, sum)
+}
+
+@overflow(wrap)
+pub fn row_bytes_find_any(buf: [u8], needles: [std.bytes.Bytes]) -> u64 {
+    let cnt8: u64 = 0u64
+    let sum8: u64 = 0u64
+    for i: u64 in 0..8u64 {
+        let (c, s) = scan_one_needle_a(buf, needles[i].view_of(), i)
+        cnt8 = cnt8 + c
+        sum8 = sum8 + s
+    }
+    let cnt16: u64 = 0u64
+    let sum16: u64 = 0u64
+    for i: u64 in 0..16u64 {
+        let (c, s) = scan_one_needle_a(buf, needles[i].view_of(), i)
+        cnt16 = cnt16 + c
+        sum16 = sum16 + s
+    }
+    afold(afold(afold(afold(0xcbf29ce484222325u64, cnt8), sum8), cnt16), sum16)
+}
+
+@overflow(wrap)
+pub fn gen_utf8_16mb_a(len: u64) -> std.bytes.Bytes {
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(len + 32u64)
+    let rng: u64 = 0x3141592653589793u64
+    while b.len() + 16u64 <= len {
+        rng = alcg(rng)
+        let r: u64 = rng >> 32
+        for k: u64 in 0..12u64 {
+            b.push_byte((97u64 + ((r + k * 5u64) % 26u64)).to_u8())
+        }
+        let kind: u64 = r % 3u64
+        if kind == 0u64 {
+            b.push_byte(0xc3u8)
+            b.push_byte((0xa0u64 + (r & 0x1fu64)).to_u8())
+            b.push_byte(0xc3u8)
+            b.push_byte((0xa0u64 + ((r >> 5) & 0x1fu64)).to_u8())
+        } else if kind == 1u64 {
+            b.push_byte(0xe4u8)
+            b.push_byte(0xb8u8)
+            b.push_byte((0x80u64 + (r & 0x1fu64)).to_u8())
+            b.push_byte(32u8)
+        } else {
+            b.push_byte(0xf0u8)
+            b.push_byte(0x9fu8)
+            b.push_byte(0x98u8)
+            b.push_byte((0x80u64 + (r & 0x1fu64)).to_u8())
+        }
+    }
+    while b.len() < len {
+        b.push_byte(32u8)
+    }
+    b
+}
+
+pub fn gen_utf8_bad_probes_a() -> std.Vec<std.bytes.Bytes> {
+    let ps: std.Vec<std.bytes.Bytes> = std.Vec.with_capacity<std.bytes.Bytes>(8u64)
+    let p0: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p0.push_byte(0x80u8); ps.push(p0)
+    let p1: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p1.push_byte(0xc0u8); p1.push_byte(0xafu8); ps.push(p1)
+    let p2: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p2.push_byte(0xe0u8); p2.push_byte(0x80u8); p2.push_byte(0xafu8); ps.push(p2)
+    let p3: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p3.push_byte(0xedu8); p3.push_byte(0xa0u8); p3.push_byte(0x80u8); ps.push(p3)
+    let p4: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p4.push_byte(0xf4u8); p4.push_byte(0x90u8); p4.push_byte(0x80u8); p4.push_byte(0x80u8); ps.push(p4)
+    let p5: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p5.push_byte(0xc3u8); ps.push(p5)
+    let p6: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p6.push_byte(0xf0u8); p6.push_byte(0x9fu8); p6.push_byte(0x98u8); ps.push(p6)
+    let p7: std.bytes.Bytes = str_as_bytes_a("ok_prefix_"); p7.push_byte(0xffu8); ps.push(p7)
+    ps
+}
+
+@overflow(wrap)
+pub fn row_utf8_validate_16mb(buf: [u8], probes: [std.bytes.Bytes]) -> u64 {
+    let valid_len: u64 = try {
+        std.bytes.validate_utf8(buf)?
+        buf.len
+    } catch {
+        std.Malformed { .. } => 0u64,
+    }
+    let mask: u64 = 0u64
+    for i: u64 in 0..probes.len {
+        let ok: bool = try {
+            std.bytes.validate_utf8(probes[i].view_of())?
+            true
+        } catch {
+            std.Malformed { .. } => false,
+        }
+        if !ok {
+            mask = mask | (1u64 << i)
+        }
+    }
+    aopaque(afold(afold(0xcbf29ce484222325u64, valid_len), mask))
+}
+
+@overflow(wrap)
+pub fn gen_f64_values_a(n: u64) -> std.Vec<f64> {
+    let out: std.Vec<f64> = std.Vec.with_capacity<f64>(n)
+    for i: u64 in 0..n {
+        let h: u64 = amix(i + 0x9e3779b97f4a7c15u64)
+        let kind: u64 = i & 3u64
+        let neg: bool = ((h >> 63) & 1u64) != 0u64
+        let v: f64 = if kind == 0u64 {
+            let mag: f64 = (h % 1000001u64).to_f64()
+            if neg { -mag } else { mag }
+        } else if kind == 1u64 {
+            let raw: f64 = (h % 100000000u64).to_f64()
+            let scale: f64 = match (h >> 28) & 3u64 {
+                0u64 => 10.0,
+                1u64 => 100.0,
+                2u64 => 1000.0,
+                _ => 10000.0,
+            }
+            let mag: f64 = raw / scale
+            if neg { -mag } else { mag }
+        } else if kind == 2u64 {
+            let sign_bit: u64 = if neg { 1u64 << 63 } else { 0u64 }
+            let exp: u64 = 980u64 + ((h >> 52) % 41u64)
+            let mant: u64 = h & 0x000f_ffff_ffff_ffffu64
+            std.f64.from_bits(sign_bit | (exp << 52) | mant)
+        } else {
+            let sign_bit: u64 = if neg { 1u64 << 63 } else { 0u64 }
+            let exp: u64 = 1040u64 + ((h >> 52) % 51u64)
+            let mant: u64 = h & 0x000f_ffff_ffff_ffffu64
+            std.f64.from_bits(sign_bit | (exp << 52) | mant)
+        }
+        out.push(v)
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn row_f64_parse_and_fmt(vals: [f64]) -> u64 {
+    let buf: str = std.text.with_capacity(64u64)
+    let acc: u64 = 0xcbf29ce484222325u64
+    for i: u64 in 0..vals.len {
+        std.text.clear(mut buf)
+        std.text.push_f64_shortest(mut buf, vals[i])
+        let parsed: f64 = try {
+            std.num.parse_f64(buf)?
+        } catch {
+            std.Malformed { .. } => 0.0,
+        }
+        acc = afold(acc, parsed.to_bits())
+    }
+    acc
+}
+
+@derive(Copy)
+pub struct WireRecA {
+    tag: u8,
+    a: u64,
+    b: u64,
+    c: u64,
+    pay_off: u32,
+    pay_len: u8,
+}
+
+pub struct WireBatchA {
+    recs: std.Vec<WireRecA>,
+    payload: std.bytes.Bytes,
+}
+
+@overflow(wrap)
+priv fn skewed_varint_a(h: u64) -> u64 {
+    let p: u64 = h % 100u64
+    if p < 50u64 {
+        h & 0x7fu64
+    } else if p < 75u64 {
+        0x80u64 + ((h >> 8) & 0x3f7fu64)
+    } else if p < 90u64 {
+        0x4000u64 + ((h >> 8) & 0x0fff_ffffu64)
+    } else {
+        h & 0x00ff_ffff_ffff_ffffu64
+    }
+}
+
+@overflow(wrap)
+pub fn gen_wire_batch_a(n: u64) -> WireBatchA {
+    let recs: std.Vec<WireRecA> = std.Vec.with_capacity<WireRecA>(n)
+    let payload: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n * 8u64)
+    for i: u64 in 0..n {
+        let h0: u64 = amix(i * 3u64)
+        let h1: u64 = amix(i * 3u64 + 1u64)
+        let h2: u64 = amix(i * 3u64 + 2u64)
+        let plen: u64 = (h0 >> 56) & 15u64
+        let poff: u32 = payload.len().to_u32()
+        for k: u64 in 0..plen {
+            payload.push_byte(((h2 >> ((k & 7u64) * 8u64)) ^ k).to_u8())
+        }
+        recs.push(WireRecA {
+            tag: (h0 & 31u64).to_u8(),
+            a: skewed_varint_a(h0),
+            b: skewed_varint_a(h1),
+            c: skewed_varint_a(h2),
+            pay_off: poff,
+            pay_len: plen.to_u8(),
+        })
+    }
+    WireBatchA { recs, payload }
+}
+
+@overflow(wrap)
+pub fn row_wire_varint_codec(recs: [WireRecA], payload: [u8]) -> u64 {
+    let wire: std.Vec<u8> = std.Vec.with_capacity<u8>(recs.len * 20u64)
+    for rec in recs {
+        wire.push(rec.tag)
+        bind.Pack.pack(rec.a, mut wire.items)
+        bind.Pack.pack(rec.b, mut wire.items)
+        bind.Pack.pack(rec.c, mut wire.items)
+        let plen: u64 = rec.pay_len.to_u64()
+        bind.Pack.pack(plen, mut wire.items)
+        if plen > 0u64 {
+            let off: u64 = rec.pay_off.to_u64()
+            wire.push_bytes(payload[off..off + plen])
+        }
+    }
+    let bytes: [u8] = wire.view_of()
+    try {
+        let r: bind.Reader = bind.reader(bytes)?
+        let acc: u64 = afold(0xcbf29ce484222325u64, bytes.len)
+        for _i in 0..recs.len {
+            let tag: u8 = bind.byte(bytes, mut r)?
+            let a: u64 = bind.Pack.unpack(bytes, mut r)?
+            let b: u64 = bind.Pack.unpack(bytes, mut r)?
+            let c: u64 = bind.Pack.unpack(bytes, mut r)?
+            let plen: u64 = bind.Pack.unpack(bytes, mut r)?
+            let ps: u64 = if plen > 0u64 {
+                bytes[r.at].to_u64() ^ (bytes[r.at + plen - 1u64].to_u64() << 8)
+            } else { 0u64 }
+            r.at += plen
+            acc = afold(acc, tag.to_u64() ^ a ^ b ^ c ^ (plen << 16) ^ ps)
+        }
+        afold(acc, r.at)
+    } catch {
+        std.Malformed { .. } => 0u64,
+        bind.TooLarge { .. } => 0u64,
+    }
+}

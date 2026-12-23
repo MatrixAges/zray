@@ -1,4 +1,4 @@
-import { max_nesting_depth, max_u64 } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import payload from "./payload"
 import { Action as PayloadAction } from "./payload"
@@ -21,7 +21,6 @@ export type Output = Payload.Omit("open", "action") & {
 
 export default function (in: Input): Output {
     const hint = in.mode == Mode.Hint
-    const limit = hint ? max_u64 : max_nesting_depth
 
     const result = payload({
         ...in.pick(
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
             "known",
             "value"
         ),
-        remaining: in.remaining ?? limit,
+        remaining: in.remaining ?? max_recursion_depth,
         published: in.published
     })
 

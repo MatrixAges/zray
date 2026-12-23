@@ -1,0 +1,120 @@
+import process from "std:process"
+import time from "std:time"
+
+import fnvMix from "../fnv"
+import buildZoektIndex from "./zoekt_index"
+import parseZoektFixtures from "./zoekt_parse"
+import searchZoekt from "./zoekt_search"
+
+import type { Hit } from "./zoekt_parse"
+
+export type Input = {
+    corpus: u8[],
+    workload: u8[],
+    rounds: u64
+}
+
+export type Output = u64
+
+export default function runZoektBench(in: Input): Output {
+    const parsed = parseZoektFixtures({
+        corpus: in.corpus,
+        workload: in.workload
+    })
+
+    const b0 = time.monotonicNs()
+    const idx = buildZoektIndex(parsed.docs)
+    const b1 = time.monotonicNs()
+    const build_ns = b1 > b0 ? b1 - b0 : 1
+    const zero_u64: u64 = 0
+
+    if (in.rounds.is_positive) {
+        process.writeStdoutText(`build\t${build_ns}\n`)
+    }
+
+    return loop({ pass: zero_u64, sum_cnt: zero_u64 }, {
+        while: p => p.pass <= in.rounds,
+        next: p => {
+            const sub = loop({ qi: zero_u64, tot: zero_u64 }, {
+                while: q => q.qi < parsed.queries.length,
+                next: q => {
+                    const spec = parsed.queries[q.qi]
+                    const start = time.monotonicNs()
+
+                    const res = loop({
+                        calls: zero_u64,
+                        count: zero_u64,
+                        hsum: 0xcbf29ce484222325,
+                        done: false
+                    }, {
+                        while: r => !r.done,
+                        next: r => {
+                            const hits = searchZoekt({
+                                idx,
+                                docs: parsed.docs,
+                                q: spec
+                            })
+
+                            r.count += hits.length
+                            r.calls += 1
+
+                            if (in.rounds.is_zero) {
+                                r.hsum = foldHits(r.hsum, hits)
+                                r.done = true
+                            } else {
+                                const now = time.monotonicNs()
+                                const elapsed = now > start ? now - start : 0
+                                const stop_hit = p.pass.is_zero || r.calls >= 65536
+
+                                if (stop_hit || elapsed >= 1000000) {
+                                    r.done = true
+                                }
+                            }
+                        },
+                        return: r => ({
+                            count: r.count,
+                            calls: r.calls,
+                            hsum: r.hsum
+                        })
+                    })
+
+                    const end = time.monotonicNs()
+                    const ns = end > start ? end - start : 1
+
+                    if (in.rounds.is_zero) {
+                        process.writeStdoutText(
+                            `q\t${q.qi}\t${res.count}\t${res.hsum}\n`
+                        )
+                    } else if (p.pass.is_positive) {
+                        process.writeStdoutText(
+                            `q\t${q.qi}\t${res.count}\t${res.calls}\t${ns}\n`
+                        )
+                    }
+
+                    q.tot += res.count
+                    q.qi += 1
+                },
+                return: q => q.tot
+            })
+
+            p.sum_cnt += sub
+            p.pass += 1
+        },
+        return: p => p.sum_cnt
+    })
+}
+
+function foldHits(h0: u64, hits: Hit[]): u64 {
+    return loop({ i: 0, h: h0 }, {
+        while: s => s.i < hits.length,
+        next: s => {
+            const x = hits[s.i]
+            const a = fnvMix({ h: s.h, v: x.doc })
+            const b = fnvMix({ h: a, v: x.offset })
+
+            s.h = fnvMix({ h: b, v: x.length })
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}

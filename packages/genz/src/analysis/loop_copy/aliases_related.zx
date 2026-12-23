@@ -15,11 +15,12 @@ export type Output = bool
 export default function (in: Input): Output {
     const start_cur: u64 = in.expr_id
 
-    const base_idx = loop({
+    const base = loop({
         cur: start_cur,
-        steps: 0
+        steps: 0,
+        done: false
     }, {
-        while: u => u.steps < 8,
+        while: u => !u.done && u.steps < 64,
         next: u => {
             const k = in.expressions.kinds[u.cur]
 
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
                     u.cur = in.expressions.extra[f + 1]
                     u.steps += 1
                 } else {
-                    u.steps = 8
+                    u.done = true
                 }
             } else if (
                 k == ExpressionKind.OptionalValue || k == ExpressionKind.Some
@@ -44,12 +45,17 @@ export default function (in: Input): Output {
                 u.cur = in.expressions.extra[f + 1]
                 u.steps += 1
             } else {
-                u.steps = 8
+                u.done = true
             }
         },
-        return: u => u.cur
+        return: u => u
     })
 
+    if (!base.done) {
+        return true
+    }
+
+    const base_idx = base.cur
     const b_kind = in.expressions.kinds[base_idx]
 
     if (b_kind == ExpressionKind.Reference) {

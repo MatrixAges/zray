@@ -3,8 +3,10 @@ import { cost, find, mark, walkValue as walk } from "./selection"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
+import type { Functions } from "../model"
 
 export type Input = {
+    functions: Functions,
     types: Table,
     expressions: Expressions,
     control: Control,
@@ -30,6 +32,7 @@ export default function (in: Input): Output {
     })
 
     const found = find({
+        functions: in.functions,
         types: in.types,
         table,
         costs: in.costs,
@@ -50,8 +53,27 @@ export default function (in: Input): Output {
         limit: in.limit
     })
 
-    return {
-        selected: total.is_not_zero && total <= in.limit,
-        marked
-    }
+    return loop({
+        marked,
+        total,
+        pos: 0
+    }, {
+        while: s => s.total < in.limit && s.pos < found.updates.length,
+        next: s => {
+            const id = found.updates[s.pos]
+            const callee = table.extra[table.lhs[id]]
+            const added = in.costs[callee]
+
+            if (!s.marked[id] && added <= in.limit - s.total) {
+                s.marked[id] = true
+                s.total += added
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            selected: s.total.is_not_zero && s.total <= in.limit,
+            marked: s.marked
+        })
+    })
 }

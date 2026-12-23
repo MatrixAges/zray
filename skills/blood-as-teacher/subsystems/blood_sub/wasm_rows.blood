@@ -1,0 +1,193 @@
+namespace sub_cmp;
+
+priv const P: u64 = 0x100000001b3u64
+priv const FNV0: u64 = 0xcbf29ce484222325u64
+priv const REJECTED: u64 = 0xdead_beef_dead_beefu64
+
+@inline
+@overflow(wrap)
+priv fn wmix(h: u64, v: u64) -> u64 { (h ^ v) * P }
+
+@overflow(wrap)
+priv fn wfold_str(h0: u64, s: str) -> u64 {
+    let h: u64 = h0
+    for i: u64 in 0..s.len { h = (h ^ std.text.byte(s, i).to_u64()) * P }
+    h
+}
+
+@derive(Eq, Show, Copy)
+pub struct SpanFold { rows: u64, fields: u64, hash: u64, bad: u64 }
+
+impl csv.FieldSink for SpanFold {
+    @inline
+    fn unescape(_s: SpanFold) -> bool { false }
+    @inline
+    fn on_field(mut s: SpanFold, field: [u8], _o: csv.Options, span: csv.FieldSpan) {
+        let len: u64 = span.end - span.start
+        let q: u64 = match span.quoting {
+            .Plain => 0u64,
+            .Quoted => 1u64,
+            .Escaped => 2u64,
+        }
+        s.hash = wmix(wmix(s.hash, len), q)
+        s.fields += 1u64
+        if field.len != len { s.bad += 1u64 }
+    }
+    @inline
+    fn on_row(mut s: SpanFold, row: csv.Row) {
+        s.rows += 1u64
+        s.hash = wmix(s.hash, row.fields)
+        if row.fields != 5u64 { s.bad += 1u64 }
+    }
+}
+
+@overflow(wrap)
+pub fn row_csv_parse(data: [u8]) -> u64 {
+    let start = SpanFold { rows: 0u64, fields: 0u64, hash: FNV0, bad: 0u64 }
+    let folded: Option<(csv.ScanStats, SpanFold)> = try {
+        Option.Some { value: csv.fold_all(data, csv.Options.rfc4180(), start)? }
+    } catch {
+        csv.Error.UnclosedQuote { .. } => Option.None,
+        csv.Error.BareQuote { .. } => Option.None,
+        csv.Error.TrailingAfterQuote { .. } => Option.None,
+        csv.Error.FieldTooLarge { .. } => Option.None,
+        csv.Error.TooManyFields { .. } => Option.None,
+    }
+    match folded {
+        .Some { value: pair } => {
+            let (st, fin) = pair
+            wmix(wmix(wmix(fin.hash, st.rows), st.fields), fin.bad)
+        }
+        .None => REJECTED,
+    }
+}
+
+@overflow(wrap)
+pub fn row_csv_count(data: [u8]) -> u64 {
+    let counted: Option<csv.ScanStats> = try {
+        Option.Some { value: csv.scan_all(data, csv.Options.rfc4180(), mut csv.NoopSink {})? }
+    } catch {
+        csv.Error.UnclosedQuote { .. } => Option.None,
+        csv.Error.BareQuote { .. } => Option.None,
+        csv.Error.TrailingAfterQuote { .. } => Option.None,
+        csv.Error.FieldTooLarge { .. } => Option.None,
+        csv.Error.TooManyFields { .. } => Option.None,
+    }
+    match counted {
+        .Some { value: st } => wmix(st.rows * 1000003u64 + st.fields, st.rows),
+        .None => REJECTED,
+    }
+}
+
+priv const NEEDLES: [str; 16] = [
+    "GET /api/v1/users",
+    "POST /api/v1/orders",
+    "401 Unauthorized",
+    "500 Internal Server Error",
+    "timeout after",
+    "connection reset",
+    "cache miss",
+    "TLS handshake",
+    "rate limit",
+    "permission denied",
+    "not found",
+    "invalid token",
+    "cold start",
+    "queue depth",
+    "heap grow",
+    "checksum mismatch",
+]
+
+@overflow(wrap)
+pub fn row_regex_teddy(data: [u8]) -> u64 {
+    let t = match regex.Teddy.from_strs(NEEDLES, false) {
+        .Some { value } => value,
+        .None => return REJECTED,
+    }
+    let h: u64 = FNV0
+    let count: u64 = 0u64
+    let at: u64 = 0u64
+    loop {
+        match t.find_longest_at(data, at) {
+            .Some { value: m } => {
+                h = wmix(wmix(wmix(h, m.lo), m.hi - m.lo), m.pattern)
+                count += 1u64
+                at = if m.hi > at { m.hi } else { at + 1u64 }
+            }
+            .None => break,
+        }
+    }
+    wmix(wmix(h, count), data.len)
+}
+
+@derive(std.Json)
+pub struct Rec { id: u64, ts: u64, level: str, msg: str, lat: u64 }
+
+priv fn level_code(s: str) -> u64 {
+    if s == "info" { 1u64 } else if s == "warn" { 2u64 } else if s == "error" { 3u64 } else if s == "debug" { 4u64 } else { 5u64 }
+}
+
+@overflow(wrap)
+priv fn json_fold_rec(h0: u64, rec: Rec) -> u64 {
+    wmix(wfold_str(wmix(h0, rec.id), rec.msg), wmix(rec.ts, rec.lat))
+}
+
+priv fn json_record(doc: [u8]) -> Option<Rec> {
+    try { Option.Some { value: std.json.decode_bytes<Rec>(doc)? } } catch {
+        std.json.Bad { .. } => Option.None,
+    }
+}
+
+@overflow(wrap)
+pub fn row_json_ndjson(data: [u8]) -> u64 {
+    let f = std.json.Framer.new()
+    let h: u64 = FNV0
+    let records: u64 = 0u64
+    let sum_id: u64 = 0u64
+    let sum_lat: u64 = 0u64
+    let levels: u64 = 0u64
+    let pos: u64 = 0u64
+    let stuck: u64 = 0u64
+    while pos < data.len {
+        match f.feed_eof(data[pos..data.len], true) {
+            .Value { span, consumed } => {
+                let doc: [u8] = f.value(data[pos..data.len], span)
+                let rec = match json_record(doc) {
+                    .Some { value } => value,
+                    .None => return REJECTED,
+                }
+                h = json_fold_rec(h, rec)
+                records += 1u64
+                sum_id += rec.id
+                sum_lat += rec.lat
+                levels += level_code(rec.level)
+                if consumed == 0u64 {
+                    stuck += 1u64
+                    if stuck > 4u64 { return REJECTED }
+                } else {
+                    stuck = 0u64
+                }
+                pos += consumed
+            }
+            .Eof => break,
+            .NeedMore => break,
+            .Invalid { .. } => return REJECTED,
+        }
+    }
+    match f.finish() {
+        .Value { span, .. } => {
+            let doc: [u8] = f.value(data[data.len..data.len], span)
+            let rec = match json_record(doc) {
+                .Some { value } => value,
+                .None => return REJECTED,
+            }
+            h = json_fold_rec(h, rec)
+            records += 1u64
+            sum_id += rec.id
+            sum_lat += rec.lat
+            levels += level_code(rec.level)
+        }
+        _ => (),
+    }
+    wmix(wmix(wmix(wmix(h, records), sum_id), sum_lat), levels)
+}

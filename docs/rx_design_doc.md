@@ -416,11 +416,11 @@ State 用来解决 zxc 不允许普通可变全局变量的共享状态需求。
 
 ### 8.3 定义与初始化
 
-```ts
-import { createState } from 'std:state'
+```zx
+import { createState } from "std:state"
 
 export type Dispatcher = {
-    cursor: u64
+    cursor: u64,
     in_flight: u32
 }
 
@@ -430,7 +430,7 @@ const initial: Dispatcher = {
 }
 
 export default createState({
-    name: 'dispatcher',
+    name: "dispatcher",
     initialState: initial
 })
 ```

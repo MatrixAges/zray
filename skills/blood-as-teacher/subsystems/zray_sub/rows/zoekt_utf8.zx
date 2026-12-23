@@ -1,0 +1,58 @@
+export type Input = {
+    buf: u8[],
+    pos: u64
+}
+
+export type Output = {
+    cp: u32,
+    len: u64,
+    folded: u32
+}
+
+export default function decodeAndFold(in: Input): Output {
+    const b0: u32 = in.buf[in.pos]
+
+    if (b0 < 128) {
+        const folded = b0 >= 65 && b0 <= 90 ? b0 + 32 : b0
+
+        return { cp: b0, len: 1, folded }
+    }
+
+    if (b0 < 0xe0 && in.pos + 1 < in.buf.length) {
+        const b1: u32 = in.buf[in.pos + 1]
+        const cp = ((b0 & 0x1f) << 6) | (b1 & 0x3f)
+
+        return { cp, len: 2, folded: foldNonAscii(cp) }
+    }
+
+    if (b0 < 0xf0 && in.pos + 2 < in.buf.length) {
+        const b1: u32 = in.buf[in.pos + 1]
+        const b2: u32 = in.buf[in.pos + 2]
+        const cp = ((b0 & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f)
+
+        return { cp, len: 3, folded: foldNonAscii(cp) }
+    }
+
+    if (in.pos + 3 < in.buf.length) {
+        const b1: u32 = in.buf[in.pos + 1]
+        const b2: u32 = in.buf[in.pos + 2]
+        const b3: u32 = in.buf[in.pos + 3]
+
+        const cp =
+            ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f)
+
+        return { cp, len: 4, folded: foldNonAscii(cp) }
+    }
+
+    return { cp: b0, len: 1, folded: b0 }
+}
+
+function foldNonAscii(cp: u32): u32 {
+    return match cp {
+        0x212a => 107,
+        0x017f => 115,
+        0x03a3 => 0x03c3,
+        0x03c2 => 0x03c3,
+        _ => cp
+    }
+}

@@ -1,0 +1,124 @@
+import decodeAndFold from "./zoekt_utf8"
+
+import type { FieldIndex } from "./zoekt_index"
+import type { Doc, Hit, QuerySpec } from "./zoekt_parse"
+
+export type Input = {
+    fi: FieldIndex,
+    docs: Doc[],
+    q: QuerySpec,
+    hits: Hit[]
+}
+
+export type Output = Hit[]
+
+export default function mergeFolded(in: Input): Output {
+    if (in.fi.wide.is_empty) {
+        return in.hits
+    }
+
+    const out0: Hit[] = []
+    const zero_u64: u64 = 0
+
+    const copied = loop({
+        wi: zero_u64,
+        at: zero_u64,
+        out: out0
+    }, {
+        while: s => s.wi < in.fi.wide.length,
+        next: s => {
+            const doc = in.fi.wide[s.wi]
+
+            const pre = loop({ k: s.at, out: s.out }, {
+                while: a => a.k < in.hits.length && in.hits[a.k].doc < doc,
+                next: a => {
+                    a.out = a.out.push(in.hits[a.k]).value
+                    a.k += 1
+                },
+                return: a => ({ k: a.k, out: a.out })
+            })
+
+            const skip = loop({ k: pre.k }, {
+                while: a => a.k < in.hits.length && in.hits[a.k].doc == doc,
+                next: a => {
+                    a.k += 1
+                },
+                return: a => a.k
+            })
+
+            const txt = in.q.is_file ? in.docs[doc].path : in.docs[doc].content
+
+            s.out = scanUnicodeDoc(
+                txt,
+                doc,
+                in.q.pattern,
+                pre.out
+            )
+            s.at = skip
+            s.wi += 1
+        },
+        return: s => ({ at: s.at, out: s.out })
+    })
+
+    return loop({ k: copied.at, out: copied.out }, {
+        while: s => s.k < in.hits.length,
+        next: s => {
+            s.out = s.out.push(in.hits[s.k]).value
+            s.k += 1
+        },
+        return: s => s.out
+    })
+}
+
+function scanUnicodeDoc(
+    txt: u8[],
+    doc: u64,
+    pat: u8[],
+    out0: Hit[]
+): Hit[] {
+    return loop({ start: 0, out: copy(out0) }, {
+        while: s => s.start < txt.length,
+        next: s => {
+            const m = matchUnicodeAt(txt, s.start, pat)
+
+            if (m.matched) {
+                s.out = s.out.push({
+                    doc,
+                    offset: s.start,
+                    length: m.end_pos - s.start
+                }).value
+                s.start = m.end_pos
+            } else {
+                const dec = decodeAndFold({ buf: txt, pos: s.start })
+
+                s.start += dec.len
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function matchUnicodeAt(txt: u8[], start: u64, pat: u8[]): {
+    matched: bool,
+    end_pos: u64
+} {
+    return loop({
+        i: start,
+        j: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.i < txt.length && s.j < pat.length,
+        next: s => {
+            const da = decodeAndFold({ buf: txt, pos: s.i })
+            const db = decodeAndFold({ buf: pat, pos: s.j })
+
+            if (da.folded != db.folded) {
+                s.ok = false
+            } else {
+                s.i += da.len
+                s.j += db.len
+            }
+        },
+        return: s => ({ matched: s.ok && s.j == pat.length, end_pos: s.i })
+    })
+}

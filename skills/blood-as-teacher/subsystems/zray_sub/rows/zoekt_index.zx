@@ -1,0 +1,167 @@
+import utf from "std:utf"
+
+import decodeAndFold from "./zoekt_utf8"
+
+import type { Doc } from "./zoekt_parse"
+
+export type FieldIndex = {
+    keys: u32[],
+    starts: u32[],
+    posts: u32[],
+    bases: u64[],
+    wide: u64[]
+}
+
+export type ZoektIndex = {
+    content: FieldIndex,
+    file: FieldIndex
+}
+
+export type Input = Doc[]
+
+export type Output = ZoektIndex
+
+export default function buildZoektIndex(in: Input): Output {
+    return {
+        content: buildField(in, false),
+        file: buildField(in, true)
+    }
+}
+
+function triAt(t: u8[], i: u64): u64 {
+    const a: u64 = asciiLower(t[i])
+    const b: u64 = asciiLower(t[i + 1])
+    const c: u64 = asciiLower(t[i + 2])
+
+    return ((a << 16) | (b << 8)) | c
+}
+
+function asciiLower(b: u8): u8 {
+    if (b >= 'A' && b <= 'Z') {
+        return b + 32
+    }
+
+    return b
+}
+
+function needsFold(t: u8[]): bool {
+    if (utf.validateAscii(t)) {
+        return false
+    }
+
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < t.length,
+        next: s => {
+            if (t[s.i] < 128) {
+                s.i += 1
+            } else {
+                const dec = decodeAndFold({ buf: t, pos: s.i })
+
+                if (dec.cp != dec.folded) {
+                    s.found = true
+                }
+
+                s.i += dec.len
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function buildField(docs: Doc[], is_file: bool): FieldIndex {
+    const bases0: u64[] = Array.withCapacity(docs.length + 1)
+    const wide0: u64[] = []
+
+    const meta = loop({
+        i: 0,
+        total: 0,
+        grams: 0,
+        bases: bases0,
+        wide: wide0
+    }, {
+        while: s => s.i < docs.length,
+        next: s => {
+            const txt = is_file ? docs[s.i].path : docs[s.i].content
+            const n = txt.length
+
+            if (needsFold(txt)) {
+                s.wide = s.wide.push(s.i).value
+            }
+
+            s.bases = s.bases.appendAssumeCapacity(s.total)
+            s.total += n
+
+            if (n >= 3) {
+                s.grams += n - 2
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            bases: s.bases.appendAssumeCapacity(s.total),
+            grams: s.grams,
+            wide: s.wide
+        })
+    })
+
+    const packed0: u64[] = Array.withCapacity(meta.grams)
+
+    const packed_unsorted = loop({ i: 0, packed: packed0 }, {
+        while: s => s.i < docs.length,
+        next: s => {
+            const t = is_file ? docs[s.i].path : docs[s.i].content
+
+            if (t.length >= 3) {
+                const base = meta.bases[s.i]
+                const lim = t.length - 2
+
+                s.packed = loop({ j: 0, p: s.packed }, {
+                    while: q => q.j < lim,
+                    next: q => {
+                        const gram = (triAt(t, q.j) << 32) | (base + q.j)
+
+                        q.p = q.p.appendAssumeCapacity(gram)
+                        q.j += 1
+                    },
+                    return: q => q.p
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => s.packed
+    })
+
+    const packed = packed_unsorted.sort().value
+    const keys0: u32[] = []
+    const starts0: u32[] = []
+    const posts0: u32[] = Array.withCapacity(packed.length)
+
+    return loop({
+        k: 0,
+        keys: keys0,
+        starts: starts0,
+        posts: posts0
+    }, {
+        while: s => s.k < packed.length,
+        next: s => {
+            const p = packed[s.k]
+            const key = p >> 32
+
+            if (s.k.is_zero || key != (packed[s.k - 1] >> 32)) {
+                s.keys = s.keys.push(key.trunc_u32).value
+                s.starts = s.starts.push(s.k.trunc_u32).value
+            }
+
+            s.posts = s.posts.appendAssumeCapacity((p & 0xffffffff).trunc_u32)
+            s.k += 1
+        },
+        return: s => ({
+            keys: s.keys,
+            starts: s.starts.push(packed.length.trunc_u32).value,
+            posts: s.posts,
+            bases: meta.bases,
+            wide: meta.wide
+        })
+    })
+}

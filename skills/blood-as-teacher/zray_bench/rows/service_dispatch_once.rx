@@ -1,0 +1,45 @@
+<Module>
+    <Type from="service_record" as="Rec" />
+
+    <Args in={Rec.ServiceState} out={Rec.ServiceState} />
+
+    <Call fn="./service_start" in={{}} />
+
+    <If on={$ctx.service_start.sel.is_zero}>
+        <Provider capability="Scorer" with="./scorer_mix" />
+
+        <Call
+            fn="./scorer_loop"
+            in={{
+                count: 2000000 + $ctx.service_start.sel,
+                seed: 0xcbf29ce484222325 + $ctx.service_start.sel
+            }}
+        />
+
+        <Call
+            fn="./service_record"
+            in={{ state: $in, t0: $ctx.service_start.t0, ck: $ctx.scorer_loop }}
+        />
+
+        <Return value={$ctx.service_record} />
+
+        <Else>
+            <Provider capability="Scorer" with="./scorer_alt" />
+
+            <Call
+                fn="./scorer_loop"
+                in={{
+                    count: 2000000 + $ctx.service_start.sel,
+                    seed: 0xcbf29ce484222325 + $ctx.service_start.sel
+                }}
+            />
+
+            <Call
+                fn="./service_record"
+                in={{ state: $in, t0: $ctx.service_start.t0, ck: $ctx.scorer_loop }}
+            />
+
+            <Return value={$ctx.service_record} />
+        </Else>
+    </If>
+</Module>

@@ -41,9 +41,10 @@ export default function (in: Input): Output {
 
     const offset = loop({
         total: zero,
+        valid: true,
         k: zero
     }, {
-        while: s => s.k < target_index,
+        while: s => s.valid && s.k < target_index,
         next: s => {
             const pos = base + s.k
             const child = match t_kind {
@@ -51,10 +52,17 @@ export default function (in: Input): Output {
                 _ => in.types.children[pos]
             }
 
-            s.total += countSlots({ types: in.types, type_id: child })
+            const slots = countSlots({ types: in.types, type_id: child })
+
+            if (slots.is_null) {
+                s.valid = false
+            } else {
+                s.total += slots
+            }
+
             s.k += 1
         },
-        return: s => s.total
+        return: s => s
     })
 
     const target_pos = base + target_index
@@ -67,9 +75,13 @@ export default function (in: Input): Output {
     const target_slots = countSlots({ types: in.types, type_id: target_child })
     const inner_idx: u64 = in.inner
 
+    if (!offset.valid || target_slots.is_null) {
+        return null
+    }
+
     if (inner_idx >= target_slots) {
         return null
     }
 
-    return integers.narrow(offset + inner_idx)
+    return integers.narrow(offset.total + inner_idx)
 }

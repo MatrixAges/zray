@@ -33,21 +33,17 @@ export default function (in: Input): Output {
 
     const stride = (slots + bits_per_word - 1) / bits_per_word
 
-    const transfers: u64[] = match {
-        in.repeated.is_empty => empty(slots),
-        _ => Array.filled(return_alias_plane * stride, 0)
-    }
+    const transfers = empty(slots)
 
     const prepared = precomputeBodies({
-        transfers,
         body,
         needed,
         repeated: in.repeated,
-        slots: slots
+        slots
     })
 
     const loop_initial = {
-        transfers: prepared.transfers,
+        transfers,
         node: 0,
         slot: 0
     }
@@ -234,7 +230,8 @@ export default function (in: Input): Output {
                 "type_kinds"
             ),
             stride,
-            transfers: transfers_with_guards
+            transfers: transfers_with_guards,
+            body_local: prepared.body_local
         })
     }
 
@@ -272,13 +269,9 @@ export default function (in: Input): Output {
 
                 if (snapshot && s.transfers.length <= offset) {
                     const size = offset + stride
-                    s.transfers = loop({ words: s.transfers }, {
-                        while: p => p.words.length < size,
-                        next: p => {
-                            p.words = p.words.push(0).value
-                        },
-                        return: p => p.words
-                    })
+                    const padding: u64[] = Array.filled(size - s.transfers.length, 0)
+
+                    s.transfers = s.transfers.concat(padding).value
                 }
 
                 s.transfers = loop({ i: 0, transfers: s.transfers }, {

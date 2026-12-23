@@ -34,7 +34,7 @@ export default function (in: Input): Output {
 }
 
 function buildOffsets(source: u8[]): u32[]? {
-    const [err, offsets] = try lineOffsets(source)
+    const [err, offsets] = try lineOffsets({ source, exact: false })
 
     if (err.is_not_null) {
         return null

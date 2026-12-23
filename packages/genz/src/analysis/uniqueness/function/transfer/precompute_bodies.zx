@@ -4,7 +4,6 @@ import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import { bits_per_word, visited as empty } from "../../flow/body"
 import { usage } from "../levels"
-import { body_local_plane } from "../plan"
 import emptyOrigin from "./empty_origin"
 import qualify from "./qualify"
 import repetitionTargets from "./repetition_targets"
@@ -15,15 +14,14 @@ export type Input = {
     body: Body,
     needed: bool[],
     repeated: u32[],
-    transfers: u64[],
     slots: u64
 }
 
-export type Output = { rep_body_ok: u64[], transfers: u64[] }
+export type Output = { rep_body_ok: u64[], body_local: u64[] }
 
 export default function (in: Input): Output {
     if (in.repeated.is_empty) {
-        return { rep_body_ok: [], transfers: in.transfers }
+        return { rep_body_ok: [], body_local: [] }
     }
 
     const body = in.body
@@ -36,7 +34,7 @@ export default function (in: Input): Output {
 
     return loop({
         rep_body_ok,
-        transfers: in.transfers,
+        body_local: empty_u64,
         index: 0,
         slot: 0
     }, {
@@ -109,15 +107,18 @@ export default function (in: Input): Output {
                         (body_ok || qualify({ ...query, self_owner: owner }))
 
                     if (local) {
-                        const index = body_local_plane * state.rep_body_ok.length + word
-                        state.transfers[index] =
-                            integers.orBits(state.transfers[index], mask)
+                        if (state.body_local.is_empty) {
+                            state.body_local = Array.filled(state.rep_body_ok.length, 0)
+                        }
+
+                        state.body_local[word] =
+                            integers.orBits(state.body_local[word], mask)
                     }
                 }
 
                 state.slot += 1
             }
         },
-        return: state => state.pick("rep_body_ok", "transfers")
+        return: state => state.pick("rep_body_ok", "body_local")
     })
 }

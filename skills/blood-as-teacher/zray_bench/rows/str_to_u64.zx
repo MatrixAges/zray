@@ -1,0 +1,47 @@
+export type Input = string[]
+
+export type Output = u64
+
+export default function strToU64(in: Input): Output {
+    return loop({ i: 0, sum: 0 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.sum = s.sum +% parseDecimal(in[s.i].bytes)
+            s.i += 1
+        },
+        return: s => s.sum
+    })
+}
+
+function parseDecimal(bs: u8[]): u64 {
+    if (bs.is_empty) {
+        return 0
+    }
+
+    return loop({
+        pos: 0,
+        acc: 0,
+        ok: true
+    }, {
+        while: s => s.ok && s.pos < bs.length,
+        next: s => {
+            const ch = bs[s.pos]
+
+            if (ch < '0' || ch > '9') {
+                s.ok = false
+                s.acc = 0
+            } else {
+                const digit: u64 = ch - '0'
+
+                if (s.acc > (u64.max - digit) / 10) {
+                    s.ok = false
+                    s.acc = 0
+                } else {
+                    s.acc = (s.acc * 10) + digit
+                    s.pos += 1
+                }
+            }
+        },
+        return: s => s.ok ? s.acc : 0
+    })
+}

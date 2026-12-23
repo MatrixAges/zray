@@ -1,0 +1,23 @@
+import encoding from "std:encoding"
+
+import fold from "../fold"
+
+export type Input = u8[]
+
+export type Output = u64
+
+export default function hexEncode(in: Input): Output {
+    const h = encoding.encodeHex(in)
+    const bs = h.bytes
+
+    return loop({ i: 0, acc: bs.length }, {
+        while: s => s.i < bs.length,
+        next: s => {
+            const b: u64 = bs[s.i]
+
+            s.acc = fold({ acc: s.acc, x: b })
+            s.i += 97
+        },
+        return: s => s.acc
+    })
+}

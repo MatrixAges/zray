@@ -1,0 +1,14 @@
+import time from "std:time"
+
+export type Input = {}
+
+export type Output = {
+    t0: u64,
+    sel: u64
+}
+
+export default function serviceStart(in: Input): Output {
+    const t0 = time.monotonicNs()
+
+    return { t0, sel: t0 >> 63 }
+}

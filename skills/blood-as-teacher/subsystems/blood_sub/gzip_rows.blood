@@ -1,0 +1,81 @@
+namespace sub_cmp;
+
+@overflow(wrap)
+priv fn synthetic_text(len: u64) -> std.Vec<u8> {
+    let words: [str; 12] = [
+        "compression", "deflate", "huffman", "window", "literal", "distance",
+        "block", "stream", "table", "match", "encode", "decode",
+    ]
+    let out: std.Vec<u8> = std.Vec.with_capacity<u8>(len + 32u64)
+    let x: u64 = 0x2545f491u64
+    while out.len() < len {
+        x = (x * 1103515245u64 + 12345u64) & 0x7fffffffu64
+        let w: str = words[(x >> 8) % 12u64]
+        for i: u64 in 0..w.len {
+            out.push(w.byte(i))
+        }
+        out.push(if ((x >> 20) & 7u64) == 0u64 { 10u8 } else { 32u8 })
+    }
+    out.truncate(len)
+    out
+}
+
+@overflow(wrap)
+priv fn binary_mix(len: u64) -> std.Vec<u8> {
+    let out: std.Vec<u8> = std.Vec.with_capacity<u8>(len + 32u64)
+    let x: u64 = 0x9e3779b1u64
+    let counter: u64 = 0u64
+    while out.len() < len {
+        let id: u64 = (x ^ counter) & 0x7fffffffu64
+        out.push(counter.to_u8())
+        out.push((counter >> 8).to_u8())
+        out.push((counter >> 16).to_u8())
+        out.push(0u8)
+        out.push((id >> 3).to_u8())
+        out.push((id >> 11).to_u8())
+        out.push((id >> 19).to_u8())
+        out.push(0xffu8)
+        out.push(0u8)
+        out.push(0u8)
+        out.push(0u8)
+        out.push(0u8)
+        let mod3: u64 = counter % 3u64
+        let w: str = if mod3 == 0u64 { "alpha" } else if mod3 == 1u64 { "beta " } else { "gamma" }
+        for i: u64 in 0..w.len {
+            out.push(w.byte(i))
+        }
+        x = (x * 1103515245u64 + 12345u64) & 0x7fffffffu64
+        counter += 1u64
+    }
+    out.truncate(len)
+    out
+}
+
+@overflow(wrap)
+pub fn make_gzip_corpus(kind: u64) -> std.Vec<u8> {
+    if kind == 0u64 { synthetic_text(1048576u64) } else { binary_mix(1048576u64) }
+}
+
+@overflow(wrap)
+pub fn row_gzip_enc(plain: [u8]) -> (u64, u64) {
+    let coded: std.Vec<u8> = std.compress.gzip.compress(plain)
+    let dec: std.Vec<u8> = try {
+        std.compress.gzip.decompress(coded.view_of(), 8388608u64)?
+    } catch {
+        _ => std.Vec.new<u8>(),
+    }
+    let crc: u32 = std.hash.crc32(dec.view_of())
+    let ck: u64 = ((dec.len() & 0xffff_ffffu64) << 32) | crc.to_u64()
+    (ck, coded.len())
+}
+
+@overflow(wrap)
+pub fn row_gzip_dec(coded: [u8]) -> u64 {
+    let dec: std.Vec<u8> = try {
+        std.compress.gzip.decompress(coded, 8388608u64)?
+    } catch {
+        _ => std.Vec.new<u8>(),
+    }
+    let crc: u32 = std.hash.crc32(dec.view_of())
+    ((dec.len() & 0xffff_ffffu64) << 32) | crc.to_u64()
+}

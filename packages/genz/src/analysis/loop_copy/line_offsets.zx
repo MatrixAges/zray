@@ -1,9 +1,32 @@
 import scan from "std:bytes/scan"
+import integers from "std:integer"
 
-export type Input = u8[]
+export type Input = {
+    source: u8[],
+    exact: bool
+}
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    return scan.buildLineOffsets({ haystack: in, delimiter: 10 })
+    const haystack = in.source
+
+    if (!in.exact) {
+        return scan.buildLineOffsets({ haystack, delimiter: 10 })
+    }
+
+    const count = scan.countScalar({ haystack, needle: 10 })
+    const offsets: u32[] = Array.withCapacity(count)
+
+    return loop({ pos: 0, offsets }, {
+        while: s => s.pos < haystack.length,
+        next: s => {
+            if (haystack[s.pos] == 10) {
+                s.offsets = s.offsets.appendAssumeCapacity(integers.narrow(s.pos))
+            }
+
+            s.pos += 1
+        },
+        return: s => s.offsets
+    })
 }

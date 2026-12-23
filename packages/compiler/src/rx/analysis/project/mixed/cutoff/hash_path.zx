@@ -1,0 +1,27 @@
+import { max_recursion_depth } from "core/const"
+
+export type Input = {
+    count: u64,
+    tid: u32,
+    path: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { count, tid, path } = in
+
+    const full = path.length >= max_recursion_depth
+
+    const invalid = (
+        - tid >= count
+        - or full
+        - or path.includes(tid)
+    )
+
+    if (invalid) {
+        throw error.InvalidCutoffType
+    }
+
+    return copy(path).push(tid).value
+}

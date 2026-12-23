@@ -1186,9 +1186,6 @@ test "file-private helpers: zero-parameter pure functions execution, throwing, a
 }
 
 test "lint hints at a nested throw after a loop error flag without blocking" {
-    const allocator = std.testing.allocator;
-    const io = std.testing.io;
-
     const source =
         \\export type Input = u64
         \\
@@ -1221,6 +1218,12 @@ test "lint hints at a nested throw after a loop error flag without blocking" {
         \\
     ;
 
+    try expectLintHint(source, "hint[prefer-loop-throw]", 1);
+}
+
+fn expectLintHint(source: []const u8, hint: []const u8, expected: usize) !void {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{});
 
     defer tmp.cleanup();
@@ -1241,8 +1244,197 @@ test "lint hints at a nested throw after a loop error flag without blocking" {
 
     try std.testing.expect(result.term == .exited and result.term.exited == 0);
 
-    const hint = "hint[prefer-loop-throw]";
+    const count = std.mem.count(u8, result.stdout, hint) + std.mem.count(u8, result.stderr, hint);
 
-    try std.testing.expect(std.mem.indexOf(u8, result.stdout, hint) != null or
-        std.mem.indexOf(u8, result.stderr, hint) != null);
+    try std.testing.expectEqual(expected, count);
+}
+
+const mark_source =
+    \\export type Input = u64
+    \\
+    \\export type Output = u64
+    \\
+    \\export default function (in: Input): Output {
+    \\    const words: u64[] = Array.filled(in + 1, 0)
+    \\
+    \\    return loop({
+    \\        words,
+    \\        i: 0
+    \\    }, {
+    \\        while: s => s.i < in,
+    \\        next: s => {
+    \\            s.words = bump(s.words, 0, 2)
+    \\
+    \\            if (s.i.is_even) {
+    \\                s.words = mark(s.words, 0, 3)
+    \\            }
+    \\
+    \\            s.words = mark(s.words, in + 1, 99)
+    \\            s.i += 1
+    \\        },
+    \\        return: s => s.words[0]
+    \\    })
+    \\}
+    \\
+    \\function bump(words: u64[], idx: u64, val: u64): u64[] {
+    \\    return words.with(idx, words[idx] + val)
+    \\}
+    \\
+    \\function mark(words: u64[], idx: u64, val: u64): u64[] {
+    \\    if (idx >= words.length) {
+    \\        return words
+    \\    }
+    \\
+    \\    return words.with(idx, words[idx] + val)
+    \\}
+    \\
+;
+
+test "repeated private slice updates reuse the initial allocation across branches and early returns" {
+    const allocator = std.testing.allocator;
+    const code = try compileSingle(allocator, mark_source);
+
+    defer allocator.free(code);
+
+    const fn_start = std.mem.indexOf(u8, code, "pub fn executeIn") orelse return error.TestUnexpectedResult;
+    const fn_code = code[fn_start..];
+
+    try std.testing.expect(std.mem.indexOf(u8, fn_code, ".dupe(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, fn_code, ".duplicate(") == null);
+
+    try runGeneratedRunner(allocator, code,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "only the initial words buffer may allocate" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var limited = std.testing.FailingAllocator.init(arena.allocator(), .{ .fail_index = 1 });
+        \\
+        \\    const result = try gen.executeIn(limited.allocator(), 64);
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 224), result);
+        \\    try std.testing.expect(!limited.has_induced_failure);
+        \\    try std.testing.expectEqual(@as(usize, 1), limited.alloc_index);
+        \\}
+    );
+}
+
+const cuts_source =
+    \\export type Input = u64
+    \\
+    \\export type Output = u64
+    \\
+    \\export default function (in: Input): Output {
+    \\    const cuts: u64[] = Array.filled(in + 1, 0)
+    \\
+    \\    return loop({
+    \\        cuts,
+    \\        i: 0
+    \\    }, {
+    \\        while: s => s.i < in,
+    \\        next: s => {
+    \\            s.cuts = insertCut(s.cuts, s.i + 1)
+    \\            s.i += 1
+    \\        },
+    \\        return: s => s.cuts[in]
+    \\    })
+    \\}
+    \\
+    \\function insertCut(cuts: u64[], value: u64): u64[] {
+    \\    return loop({
+    \\        cuts,
+    \\        i: 0
+    \\    }, {
+    \\        while: t => t.i < t.cuts.length,
+    \\        next: t => {
+    \\            t.cuts = t.cuts.with(t.i, t.cuts[t.i] + value)
+    \\            t.i += 1
+    \\        },
+    \\        return: t => t.cuts
+    \\    })
+    \\}
+    \\
+;
+
+test "private slice parameter feeds an inner loop without leaking its storage" {
+    const allocator = std.testing.allocator;
+    const code = try compileSingle(allocator, cuts_source);
+
+    defer allocator.free(code);
+
+    const fn_start = std.mem.indexOf(u8, code, "pub fn executeIn") orelse return error.TestUnexpectedResult;
+    const fn_code = code[fn_start..];
+
+    try std.testing.expect(std.mem.indexOf(u8, fn_code, ".dupe(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, fn_code, ".duplicate(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, fn_code, "reserveExclusive") == null);
+
+    try runGeneratedRunner(allocator, code,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "nested slice updates" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var limited = std.testing.FailingAllocator.init(arena.allocator(), .{ .fail_index = 1 });
+        \\
+        \\    const result = try gen.executeIn(limited.allocator(), 8);
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 36), result);
+        \\    try std.testing.expect(!limited.has_induced_failure);
+        \\    try std.testing.expectEqual(@as(usize, 1), limited.alloc_index);
+        \\}
+    );
+}
+
+test "borrowed slice hint distinguishes loop state writeback from borrowed and discarded updates" {
+    const hint = "hint[borrowed-param-cow-copy]";
+
+    try expectLintHint(mark_source, hint, 0);
+    try expectLintHint(cuts_source, hint, 0);
+
+    const source =
+        \\export type Input = {
+        \\    xs: u64[]
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = Array.filled(in.xs.length, 0)
+        \\
+        \\    return loop({
+        \\        xs,
+        \\        i: 0,
+        \\        total: 0
+        \\    }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.xs = mark(s.i, in.xs)
+        \\            s.xs = adjust(s.xs, s.i)
+        \\            s.total += mark(s.i, s.xs)[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+        \\
+        \\function adjust(words: u64[], idx: u64): u64[] {
+        \\    return words.with(idx, increment(words[idx]))
+        \\}
+        \\
+        \\function increment(value: u64): u64 {
+        \\    return value + 1
+        \\}
+        \\
+        \\function mark(idx: u64, words: u64[]): u64[] {
+        \\    return words.with(idx, 1)
+        \\}
+        \\
+    ;
+
+    try expectLintHint(source, hint, 3);
 }

@@ -1,0 +1,111 @@
+export type Input = u64
+
+export type Output = u8[]
+
+export default function makeGzipCorpus(in: Input): Output {
+    if (in.is_zero) {
+        return syntheticText(1048576)
+    }
+
+    return binaryMix(1048576)
+}
+
+function syntheticText(len: u64): u8[] {
+    const out0: u8[] = Array.withCapacity(len + 32)
+
+    return loop({ x: 0x2545f491, out: out0 }, {
+        while: s => s.out.length < len,
+        next: s => {
+            const nx = ((s.x *% 1103515245) +% 12345) & 0x7fffffff
+            const word = wordByIdx((nx >> 8) % 12)
+            const delim: u8 = ((nx >> 20) & 7).is_zero ? '\n' : ' '
+
+            s.out = s.out.concatText(word).value.appendAssumeCapacity(delim)
+            s.x = nx
+        },
+        return: s => s.out.slice(0, len)
+    })
+}
+
+function wordByIdx(idx: u64): string {
+    return match idx {
+        0 => "compression",
+        1 => "deflate",
+        2 => "huffman",
+        3 => "window",
+        4 => "literal",
+        5 => "distance",
+        6 => "block",
+        7 => "stream",
+        8 => "table",
+        9 => "match",
+        10 => "encode",
+        _ => "decode"
+    }
+}
+
+function binaryMix(len: u64): u8[] {
+    const out0: u8[] = Array.withCapacity(len + 32)
+
+    return loop({ x: 0x9e3779b1, counter: 0, out: out0 }, {
+        while: s => s.out.length < len,
+        next: s => {
+            const id = (s.x ^ s.counter) & 0x7fffffff
+            const b0 = s.counter.trunc_u8
+            const b1 = (s.counter >> 8).trunc_u8
+            const b2 = (s.counter >> 16).trunc_u8
+            const b4 = (id >> 3).trunc_u8
+            const b5 = (id >> 11).trunc_u8
+            const b6 = (id >> 19).trunc_u8
+            const fill_ff: u8 = 0xff
+            const zero: u8 = 0
+
+            const prefix = s.out
+                .appendAssumeCapacity(b0)
+                .appendAssumeCapacity(
+                    b1
+                )
+                .appendAssumeCapacity(
+                    b2
+                )
+                .appendAssumeCapacity(
+                    zero
+                )
+                .appendAssumeCapacity(
+                    b4
+                )
+                .appendAssumeCapacity(
+                    b5
+                )
+                .appendAssumeCapacity(
+                    b6
+                )
+                .appendAssumeCapacity(
+                    fill_ff
+                )
+                .appendAssumeCapacity(
+                    zero
+                )
+                .appendAssumeCapacity(
+                    zero
+                )
+                .appendAssumeCapacity(
+                    zero
+                )
+                .appendAssumeCapacity(
+                    zero
+                )
+
+            const tag: string = match s.counter % 3 {
+                0 => "alpha",
+                1 => "beta ",
+                _ => "gamma"
+            }
+
+            s.out = prefix.concatText(tag).value
+            s.x = ((s.x *% 1103515245) +% 12345) & 0x7fffffff
+            s.counter += 1
+        },
+        return: s => s.out.slice(0, len)
+    })
+}

@@ -39,12 +39,13 @@ export default function (in: Input): Output {
 
     const res = loop({
         offset: zero,
+        valid: true,
         k: zero,
         found: false,
         index: zero_u32,
         inner: zero_u32
     }, {
-        while: s => !s.found && s.k < count,
+        while: s => s.valid && !s.found && s.k < count,
         next: s => {
             const pos = base + s.k
             const child = match t_kind {
@@ -53,7 +54,9 @@ export default function (in: Input): Output {
             }
             const c = countSlots({ types: in.types, type_id: child })
 
-            if (target_slot < s.offset + c) {
+            if (c.is_null) {
+                s.valid = false
+            } else if (target_slot < s.offset + c) {
                 s.found = true
                 s.index = integers.narrow(s.k)
                 s.inner = integers.narrow(target_slot - s.offset)

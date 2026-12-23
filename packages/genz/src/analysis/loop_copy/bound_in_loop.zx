@@ -44,7 +44,7 @@ export default function (in: Input): Output {
         done: false,
         bound: false
     }, {
-        while: outer => !outer.done && outer.steps < 16,
+        while: outer => !outer.done && outer.steps < 64,
         next: outer => {
             const cur_loop =
                 outer.is_iter &&
@@ -119,8 +119,8 @@ export default function (in: Input): Output {
                                             )
 
                                             if (
-                                                base.kind ==
-                                                    ExpressionKind.Capture
+                                                !base.resolved ||
+                                                    base.kind == ExpressionKind.Capture
                                             ) {
                                                 k.bound = false
                                             } else if (
@@ -164,12 +164,13 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: outer => outer.bound
+        return: outer => outer.done && outer.bound
     })
 }
 
 function peelExpression (expressions: Expressions, expr_id: u32): {
     kind: ExpressionKind,
+    resolved: bool,
     id: u64
 } {
     const start_cur: u64 = expr_id
@@ -180,7 +181,7 @@ function peelExpression (expressions: Expressions, expr_id: u32): {
         steps: 0,
         done: false
     }, {
-        while: state => !state.done && state.steps < 16,
+        while: state => !state.done && state.steps < 64,
         next: state => {
             const rk = state.expressions.kinds[state.cur]
             const is_proj =
@@ -197,6 +198,7 @@ function peelExpression (expressions: Expressions, expr_id: u32): {
         },
         return: state => ({
             kind: state.expressions.kinds[state.cur],
+            resolved: state.done,
             id: state.cur
         })
     })

@@ -128,16 +128,20 @@ export default function (in: Input): Output {
 
     const transferred = base_transferred && aliased_return == Alias.None
 
-    const is_empty_append =
-        (classified.warn_kind == WarningKind.AppendAssumeCapacity ||
-            classified.warn_kind == WarningKind.AppendSliceAssumeCapacity) &&
-        isEmptyList({
+    const append = classified.warn_kind == WarningKind.AppendAssumeCapacity ||
+        classified.warn_kind == WarningKind.AppendSliceAssumeCapacity
+
+    const capacity = match {
+        append => isEmptyList({
             expressions: in.expressions,
             bindings: in.bindings,
             expr_id: classified.target
-        })
+        }),
+        _ => ({ empty: false, exhausted: false })
+    }
 
-    const skip_in_place = classified.in_place && transferred && !is_empty_append
+    const unsafe_append = capacity.empty || capacity.exhausted
+    const skip_in_place = classified.in_place && transferred && !unsafe_append
 
     if (in.include_non_loop && !classified.requires_unique) {
         const is_copy =
@@ -232,7 +236,7 @@ export default function (in: Input): Output {
         transferred
 
     const reason = match {
-        is_empty_append => ConflictReason.MissingCapacity,
+        unsafe_append => ConflictReason.MissingCapacity,
         missing_capacity &&
             (!witness.found ||
                 witness.reason == ConflictReason.ReadonlyConstant) =>

@@ -1,0 +1,16 @@
+export type Input = u64[]
+
+export type Output = Map<u64, u64>
+
+export default function (in: Input): Output {
+    const index: Map<u64, u64> = Map.empty()
+
+    return loop({ i: 0, index }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.index = s.index.set(in[s.i], s.i).value
+            s.i += 1
+        },
+        return: s => s.index
+    })
+}

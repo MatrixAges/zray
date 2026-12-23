@@ -1,4 +1,4 @@
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { Action } from "../application/model"
@@ -19,7 +19,7 @@ export type Output = Admission
 export default function (in: Input): Output {
     const rooted = in.rooted.or_false
 
-    if (!rooted && in.depth >= max_nesting_depth) {
+    if (!rooted && in.depth >= max_recursion_depth) {
         return {
             left_operand: 0,
             right_operand: 0,

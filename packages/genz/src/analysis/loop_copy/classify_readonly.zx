@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         done: false,
         reason: empty_reason
     }, {
-        while: s => !s.done && s.steps < 16,
+        while: s => !s.done && s.steps < 64,
         next: s => {
             const id: u64 = s.cur
 
@@ -184,6 +184,6 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: s => s.reason
+        return: s => s.done ? s.reason : ConflictReason.SharedStorage
     })
 }

@@ -1,5 +1,3 @@
-import { max_nesting_depth } from "core/const"
-
 import type { Initial, Input as Rules } from "./model"
 
 export type Input = {
@@ -15,8 +13,6 @@ export default function (in: Input): Output {
     return loop({
         count: initial.count,
         position: 0,
-        depth: 0,
-        level_end: initial.known,
         edge: 0,
         edge_end: 0,
         ready: initial.ready,
@@ -27,7 +23,7 @@ export default function (in: Input): Output {
             const has_edge = state.edge < state.edge_end
             const has_node = state.position < state.count
 
-            return state.depth < max_nesting_depth && (has_edge || has_node)
+            return has_edge || has_node
         },
         next: state => {
             if (state.edge < state.edge_end) {
@@ -48,18 +44,11 @@ export default function (in: Input): Output {
 
                 state.edge += 1
             } else {
-                if (state.position == state.level_end) {
-                    state.depth += 1
-                    state.level_end = state.count
-                }
+                const node = state.queue[state.position]
 
-                if (state.depth < max_nesting_depth) {
-                    const node = state.queue[state.position]
-
-                    state.edge = rules.offsets[node]
-                    state.edge_end = rules.offsets[node + 1]
-                    state.position += 1
-                }
+                state.edge = rules.offsets[node]
+                state.edge_end = rules.offsets[node + 1]
+                state.position += 1
             }
         },
         return: state => state.ready

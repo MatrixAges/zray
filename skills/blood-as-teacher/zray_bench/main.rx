@@ -1,5 +1,13 @@
 <Module>
     <Args in={void} out={void} />
 
-    <Call fn="./dispatch" in={$in} />
+    <Call fn="./rows/check_service_row" in={$in} />
+
+    <If on={$ctx.check_service_row.is_service}>
+        <Call module="./rows/service_dispatch_row" in={$in} />
+
+        <Else>
+            <Call fn="./dispatch" in={$in} />
+        </Else>
+    </If>
 </Module>

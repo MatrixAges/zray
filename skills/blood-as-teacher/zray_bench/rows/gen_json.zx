@@ -1,0 +1,36 @@
+import encoding from "std:encoding"
+
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = string
+
+export default function genJson(in: Input): Output {
+    const buf0: u8[] = Array.withCapacity(in * 64)
+    const out0 = buf0.concatText("[").value
+
+    const final_buf = loop({ i: 0, out: out0 }, {
+        while: s => s.i < in,
+        next: s => {
+            if (s.i.is_not_zero) {
+                s.out = s.out.concatText(",").value
+            }
+
+            const id_val = mix(s.i) % 1000000
+            const name_val = mix(s.i + 1) % 10000
+            const ok_str = (mix(s.i + 2) & 1).is_zero ? "true" : "false"
+            const v_val = mix(s.i + 3) % 100000000
+
+            s.out = s.out
+                .concatText(
+                    `{"id":${id_val},"name":"user${name_val}","ok":${ok_str},"v":${v_val}}`
+                )
+                .value
+            s.i += 1
+        },
+        return: s => s.out.concatText("]").value
+    })
+
+    return encoding.trustValidatedUtf8Slice(final_buf)
+}

@@ -675,3 +675,120 @@ test "saving and resetting state keeps the active list exclusive across loop ite
 
     try expectSnapshotConflict(source, false);
 }
+
+test "deep empty diamonds cannot supply append capacity" {
+    const source = comptime blk: {
+        @setEvalBranchQuota(300_000);
+
+        var body: []const u8 =
+            \\export type Input = bool
+            \\
+            \\export type Output = u8[]
+            \\
+            \\export default function (in: Input): Output {
+            \\    const x0: u8[] = []
+            \\
+        ;
+
+        for (1..49) |i| {
+            body = body ++ std.fmt.comptimePrint("    const x{d} = in ? x{d} : x{d}\n", .{ i, i - 1, i - 1 });
+        }
+
+        break :blk body ++ "\n    return x48.appendAssumeCapacity(1)\n}\n";
+    };
+
+    try expectMissingCapacity(source);
+}
+
+test "deep slice aliases keep the original storage live across an append" {
+    const prefix =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendAssumeCapacity(in)
+        \\    const saved = xs
+    ;
+
+    const suffix =
+        \\
+        \\    const updated = xs.appendAssumeCapacity(2)
+        \\
+        \\    return saved[0] + updated[1]
+        \\}
+    ;
+
+    const slices = comptime blk: {
+        var path: []const u8 = "";
+
+        for (0..65) |_| path = path ++ ".slice(0, 1)";
+
+        break :blk path;
+    };
+
+    const result = try compileVerified(prefix ++ slices ++ suffix);
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .diagnostic);
+    try testing.expectEqual(.ownership, result.diagnostic.code);
+    try testing.expect(std.mem.indexOf(u8, result.diagnostic.message, "'saved' is still live") != null);
+}
+
+test "line offsets own one exact allocation and cached views share arena storage" {
+    const copy = compiler.loop_copy;
+
+    const source = comptime blk: {
+        var text: []const u8 = "";
+
+        for (0..64) |_| text = text ++ "abc\n";
+
+        break :blk text ++ "tail";
+    };
+
+    var tracked = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 1 });
+    const offsets = try copy.buildLineOffsets(tracked.allocator(), source);
+
+    defer tracked.allocator().free(offsets);
+
+    try testing.expectEqual(1, tracked.allocations);
+    try testing.expectEqual(64 * @sizeOf(u32), tracked.allocated_bytes);
+    try testing.expectEqual(64, offsets.len);
+
+    for (offsets, 0..) |offset, i| {
+        try testing.expectEqual(i * 4 + 3, offset);
+    }
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    var cache: copy.LineCache = .empty;
+    const first = try copy.cachedLines(&cache, arena.allocator(), "main.zx", source);
+    const again = try copy.cachedLines(&cache, arena.allocator(), "main.zx", source);
+
+    try testing.expectEqualSlices(u32, offsets, first);
+    try testing.expect(first.ptr == again.ptr);
+}
+
+test "line offset failures leave no cache entry" {
+    const copy = compiler.loop_copy;
+    var cache: copy.LineCache = .empty;
+    var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = 0 });
+
+    try testing.expectError(error.OutOfMemory, copy.buildLineOffsets(failing.allocator(), "a\n"));
+    try testing.expectError(error.OutOfMemory, copy.cachedLines(&cache, failing.allocator(), "a", "a\n"));
+    try testing.expectEqual(0, cache.count());
+
+    if (@bitSizeOf(usize) > 32) {
+        const dummy = [_]u8{0};
+        const bytes: [*]const u8 = &dummy;
+        const oversized: []const u8 = bytes[0 .. @as(usize, std.math.maxInt(u32)) + 1];
+
+        try testing.expectError(error.SourceTooLarge, copy.buildLineOffsets(failing.allocator(), oversized));
+        try testing.expectError(error.SourceTooLarge, copy.cachedLines(&cache, failing.allocator(), "a", oversized));
+        try testing.expectEqual(0, cache.count());
+    }
+}

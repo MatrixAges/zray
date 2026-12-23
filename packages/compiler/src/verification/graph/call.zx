@@ -29,6 +29,10 @@ export default function (in: Input): Output {
         return external_call_message
     }
 
+    if (in.depth >= max_call_depth) {
+        return call_limit_message
+    }
+
     if (in.has_contracts) {
         return null
     }
@@ -38,9 +42,5 @@ export default function (in: Input): Output {
         candidate: in.target
     })
 
-    return match {
-        candidate.is_not_null => recursive_call_message,
-        in.depth >= max_call_depth => call_limit_message,
-        _ => null
-    }
+    return candidate.is_not_null ? recursive_call_message : null
 }

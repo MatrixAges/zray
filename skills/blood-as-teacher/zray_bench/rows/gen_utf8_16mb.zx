@@ -1,0 +1,121 @@
+export type Input = u64
+
+export type Output = {
+    buf: u8[],
+    probes: u8[][]
+}
+
+export default function genUtf8Corpus(in: Input): Output {
+    const out0: u8[] = Array.withCapacity(in + 32)
+    const rng0: u64 = 0x3141592653589793
+
+    const body = loop({ rng: rng0, out: out0 }, {
+        while: s => s.out.length + 16 <= in,
+        next: s => {
+            const nrng = lcgNext(s.rng)
+            const r = nrng >> 32
+
+            const asc = loop({ k: 0, out: s.out }, {
+                while: q => q.k < 12,
+                next: q => {
+                    const ch = (97 + ((r + (q.k * 5)) % 26)).trunc_u8
+
+                    q.out = q.out.appendAssumeCapacity(ch)
+                    q.k += 1
+                },
+                return: q => q.out
+            })
+
+            const kind = r % 3
+
+            if (kind.is_zero) {
+                const b0: u8 = 0xc3
+                const b1 = (0xa0 + (r & 0x1f)).trunc_u8
+                const b2 = (0xa0 + ((r >> 5) & 0x1f)).trunc_u8
+
+                s.out = asc
+                    .appendAssumeCapacity(b0)
+                    .appendAssumeCapacity(
+                        b1
+                    )
+                    .appendAssumeCapacity(
+                        b0
+                    )
+                    .appendAssumeCapacity(
+                        b2
+                    )
+            } else if (kind == 1) {
+                const b0: u8 = 0xe4
+                const b1: u8 = 0xb8
+                const b2 = (0x80 + (r & 0x1f)).trunc_u8
+
+                s.out = asc
+                    .appendAssumeCapacity(b0)
+                    .appendAssumeCapacity(
+                        b1
+                    )
+                    .appendAssumeCapacity(
+                        b2
+                    )
+                    .appendAssumeCapacity(
+                        ' '
+                    )
+            } else {
+                const b0: u8 = 0xf0
+                const b1: u8 = 0x9f
+                const b2: u8 = 0x98
+                const b3 = (0x80 + (r & 0x1f)).trunc_u8
+
+                s.out = asc
+                    .appendAssumeCapacity(b0)
+                    .appendAssumeCapacity(
+                        b1
+                    )
+                    .appendAssumeCapacity(
+                        b2
+                    )
+                    .appendAssumeCapacity(
+                        b3
+                    )
+            }
+
+            s.rng = nrng
+        },
+        return: s => s.out
+    })
+
+    const padded = loop({ out: body }, {
+        while: s => s.out.length < in,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(' ')
+        },
+        return: s => s.out
+    })
+
+    return { buf: padded, probes: makeProbes() }
+}
+
+function lcgNext(rng: u64): u64 {
+    return (rng *% 6364136223846793005) +% 1442695040888963407
+}
+
+function badProbe(tail: u8[]): u8[] {
+    const prefix: u8[] = "ok_prefix_"
+
+    return copy(prefix).concat(tail).value
+}
+
+function makeProbes(): u8[][] {
+    return [
+        badProbe([0x80]),
+        badProbe([0xc0, 0xaf]),
+        badProbe([0xe0, 0x80, 0xaf]),
+        badProbe([0xed, 0xa0, 0x80]),
+        badProbe([
+            0xf4, 0x90, 0x80, 0x80
+        ]),
+        badProbe([0xc3]),
+        badProbe([0xf0, 0x9f, 0x98]),
+        badProbe([0xff])
+    ]
+}

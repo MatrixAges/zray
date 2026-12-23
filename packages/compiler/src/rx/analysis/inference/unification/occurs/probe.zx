@@ -1,4 +1,4 @@
-import { max_nesting_depth } from "core/const"
+import { max_recursion_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { Kind } from "../model"
@@ -26,7 +26,7 @@ export default function probe(in: Input): Output {
     }, {
         while: state => state.reach.is_null && !state.composite,
         next: state => {
-            if (state.depth >= max_nesting_depth) {
+            if (state.depth >= max_recursion_depth) {
                 state.reach = Reach.Depth
             } else {
                 state.root = representative({

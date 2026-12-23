@@ -18,14 +18,22 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const parts: u8[][] = match {
-        side.is_not_null => hashSurface({
-            side,
-            initializers: in.initializers,
-            types: in.types,
-            functions: in.functions
-        }),
-        _ => [[0]]
+    const [err, parts] = try surfaceParts(in, side)
+
+    if (err == error.InvalidCutoffType) {
+        const zero: u8 = 0
+        const digest: u8[] = Array.filled(32, zero)
+
+        return {
+            digest,
+            changed: true,
+            type_pairs: [],
+            func_pairs: []
+        }
+    }
+
+    if (err.is_not_null) {
+        throw err
     }
 
     const digest = encoding.decodeHex(
@@ -42,7 +50,7 @@ export default function (in: Input): Output {
 
     const previous = in.previous
 
-    if (previous.is_null || !bytes.equals(previous.digest, digest)) {
+    if (previous.is_null || !canReuse(previous.digest, digest)) {
         return {
             digest,
             changed: true,
@@ -85,4 +93,20 @@ export default function (in: Input): Output {
         type_pairs: paired.type_pairs,
         func_pairs: paired.func_pairs
     }
+}
+
+function surfaceParts(req: Input, side: Side?): u8[][] {
+    return match {
+        side.is_not_null => hashSurface({
+            side,
+            initializers: req.initializers,
+            types: req.types,
+            functions: req.functions
+        }),
+        _ => [[0]]
+    }
+}
+
+function canReuse(previous: u8[], digest: u8[]): bool {
+    return bytes.equals(previous, digest) && digest.some(byte => byte.is_not_zero)
 }
