@@ -59,7 +59,7 @@ for (const spec of types) {
             expression: 'in.left ?? (in.right ?? in.fallback)'
         },
         {
-            name: 'index',
+            name: 'subscript',
             input: `{ left?: ${spec.type}
  items: ${spec.type}[]
  index: u64 }`,

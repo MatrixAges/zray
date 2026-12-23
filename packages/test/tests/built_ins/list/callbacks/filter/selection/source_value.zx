@@ -1,19 +1,12 @@
-export type Input = {
-    items: i64[],
-    threshold: i64
-}
+export type Input = { items: i64[], threshold: i64 }
 
-export type Output = {
-    selected: i64[],
-    items: i64[]
-}
+export type Output = { selected: i64[], items: i64[] }
 
 export default function (in: Input): Output {
     return {
         selected:
-            in.items.filter(
-                (item, index, source) => item > in.threshold && source[index] == item
-            )[0],
+            in.items.filter((item, index, source) =>
+                item > in.threshold && source[index] == item)[0],
         items: in.items
     }
 }

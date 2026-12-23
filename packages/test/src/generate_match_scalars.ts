@@ -137,7 +137,7 @@ const cases = [
         'export enum State {\n    First,\n    Second\n}\n\n',
         'State',
         'match in { State.First => 11, State.Second => 22, }',
-        'parse',
+        'analyze',
         'syntax'
     ],
     [

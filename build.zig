@@ -25,38 +25,20 @@ pub fn build(b: *std.Build) void {
     ) orelse .safe;
 
     const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
-    const rx_dependency = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
-
-    const rx_tests_options: std.Build.Module.CreateOptions = .{
-        .root_source_file = rx_dependency.path("tests/rx/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "rx", .module = rx_dependency.module("rx") }},
-    };
-
-    const rx_tests = b.addTest(.{ .root_module = b.createModule(rx_tests_options) });
-
-    if (rx_dependency.builder.modules.get("generated_objects")) |objects| rx_tests.root_module.addImport("zxc_generated_objects", objects);
-
-    // Installing only checks that the RX tests compile; without a binary nothing is generated or linked, so the
-    // check leaves out the partition objects and never waits for them.
-    b.getInstallStep().dependOn(&b.addTest(.{ .name = "rx-tests-check", .root_module = b.createModule(rx_tests_options) }).step);
-
-    const run_rx_tests = b.addRunArtifact(rx_tests);
     const test_step = b.step("test", "Run package unit tests");
-
-    test_step.dependOn(&run_rx_tests.step);
-
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
     const embed_zig = b.option(bool, "embed-zig", "Embed the official Zig archive in zxc, as release packages do") orelse false;
+    const simd_dependency = b.dependency("simd", .{ .target = target, .optimize = optimize });
     const compiler_dependency = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions, .@"zig-archive" = path, .@"embed-zig" = embed_zig }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions, .@"embed-zig" = embed_zig });
 
+    test_step.dependOn(&simd_dependency.builder.top_level_steps.get("test").?.step);
     test_step.dependOn(&compiler_dependency.builder.top_level_steps.get("test").?.step);
     test_step.dependOn(&cli_dependency.builder.top_level_steps.get("test").?.step);
 
     const conformance = if (zig_archive) |path| b.dependency("conformance", .{ .target = target, .optimize = optimize, .@"zig-archive" = path }) else b.dependency("conformance", .{ .target = target, .optimize = optimize });
 
+    b.step("check-catalogs", "Check generated conformance catalogs").dependOn(&conformance.builder.top_level_steps.get("check-catalogs").?.step);
     test_step.dependOn(&conformance.builder.top_level_steps.get("test").?.step);
     b.getInstallStep().dependOn(&b.addInstallBinFile(cli_dependency.namedLazyPath("zxc"), "zxc").step);
     b.getInstallStep().dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("yaml_license"), "share/zxc/licenses/libyaml.txt").step);

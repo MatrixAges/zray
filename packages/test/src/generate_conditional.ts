@@ -1,7 +1,7 @@
 import { writeCatalog, writeOutput } from './shared/catalog.ts'
 
 type Frontend = { id: string; source: string; phase: string; diagnostic: string | null; span?: Array<number> }
-type Expression = { name: string; source: string; value: boolean | number | string | null }
+type Expression = { name: string; source: string; line_break?: string; value: boolean | number | string | null }
 const frontend: Array<Frontend> = []
 const prefix = 'language/expressions/conditional'
 const whitespace = {
@@ -32,7 +32,10 @@ function writeExpressions(name: string, expressions: Array<Expression>): void {
     const output = { boolean: 'bool', number: 'u64', string: 'string', optional: 'bool?' }[name]!
     const branches = expressions
         .map(
-            (expression, index) => `    case ${index}: return ${expression.source}
+            (
+                expression,
+                index
+            ) => `    case ${index}:${expression.line_break ? expression.line_break + '      ' : ' '}return ${expression.source}
 `
         )
         .join('\n')
@@ -89,7 +92,17 @@ for (const [name, gap] of Object.entries(whitespace)) {
         diagnostic: rejected ? 'lexical' : null,
         ...(rejected ? { span: [start, start + 1] } : {})
     })
-    if (!rejected) boolean_expressions.push({ name: `whitespace/${name}`, source: expression, value: true })
+
+    if (rejected) continue
+
+    const line_break = gap === '\n' || gap === '\r' ? gap : undefined
+
+    boolean_expressions.push({
+        name: `whitespace/${name}`,
+        source: line_break ? expression.replaceAll(gap, ' ') : expression,
+        line_break,
+        value: true
+    })
 }
 
 writeExpressions('boolean', boolean_expressions)

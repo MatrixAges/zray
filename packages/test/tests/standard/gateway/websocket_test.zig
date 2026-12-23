@@ -342,7 +342,7 @@ fn expectUpgrade101(sock: Sock, path: []const u8) !void {
 }
 
 test "Reactor(WebSocketHandler) handles upgrade, RFC 6455 frames, fragmentation, errors, and high concurrency" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     var harness = WsHarness{};
 

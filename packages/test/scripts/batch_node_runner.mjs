@@ -4,16 +4,11 @@
  *
  * Modes:
  *   1. Catalog integrity checks (--check):
- *      node batch_node_runner.mjs --check --stamp <out.ok> [--manifest <scripts.json>] <script1.ts> [...]
+ *      node batch_node_runner.mjs --check --stamp <out.ok> [--zxc <path>] [--manifest <scripts.json>] <script1.ts> [...]
  *      Imports all deterministic `src/generate_*.ts --check` / `audit_matrix.ts` scripts
  *      in one Node process and writes an `.ok` stamp for Zig build caching.
  *
- *   2. Fast in-process syntax check (--syntax-check):
- *      node batch_node_runner.mjs --syntax-check [--stamp <out.ok>] <file1> [...]
- *      Compiles scripts in-process via `node:vm` (`vm.compileFunction`) without spawning
- *      per-file `node --check` child processes.
- *
- *   3. Multi-suite JS/WASM/N-API/package test runner (--suites):
+ *   2. Multi-suite JS/WASM/N-API/package test runner (--suites):
  *      node [--expose-gc] batch_node_runner.mjs --suites [--stamp <out.ok>] [--concurrency <N>]
  *          [--manifest <suites.json>]
  *          [--shared-arg <val> ...]
@@ -24,11 +19,9 @@
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { stripTypeScriptTypes } from 'node:module'
 import { availableParallelism } from 'node:os'
-import { dirname, extname, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import vm from 'node:vm'
 import { Worker } from 'node:worker_threads'
 
 const args = process.argv.slice(2)
@@ -46,13 +39,15 @@ for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]
     if (arg === '--check') {
         mode = 'check'
-    } else if (arg === '--syntax-check') {
-        mode = 'syntax-check'
     } else if (arg === '--suites') {
         mode = 'suites'
     } else if (arg === '--stamp') {
         stampPath = args[++i]
         if (!stampPath) throw new Error('--stamp requires a file path')
+    } else if (arg === '--zxc') {
+        const zxcPath = args[++i]
+        if (!zxcPath) throw new Error('--zxc requires a file path')
+        process.env.ZXC = resolve(zxcPath)
     } else if (arg === '--manifest') {
         manifestPath = args[++i]
         if (!manifestPath) throw new Error('--manifest requires a file path')
@@ -124,51 +119,6 @@ async function runCheckMode() {
     }
 
     writeStamp(`ok ${executed}`)
-}
-
-function runSyntaxCheckMode() {
-    if (manifestPath) {
-        const list = JSON.parse(readFileSync(manifestPath, 'utf8'))
-        if (!Array.isArray(list)) throw new Error(`manifest must be a JSON array: ${manifestPath}`)
-        for (const item of list) scripts.push(item)
-    }
-    if (scripts.length === 0) throw new Error('batch_node_runner --syntax-check: no files specified')
-
-    let checked = 0
-    for (const script of scripts) {
-        const absPath = resolve(packageDir, script)
-        let source = readFileSync(absPath, 'utf8')
-        if (source.startsWith('#!')) {
-            source = source.slice(source.indexOf('\n') + 1)
-        }
-        const ext = extname(absPath)
-        if (ext === '.ts' || ext === '.mts' || ext === '.cts') {
-            source = stripTypeScriptTypes(source, { mode: 'strip' })
-        }
-        // Strip top-level ESM import/export syntax and wrap in an async arrow so
-        // CJS scripts and ESM modules (including top-level await and import.meta)
-        // can be syntax-checked in-process via vm.compileFunction.
-        const body = source
-            .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"]\s*;?/gm, '')
-            .replace(/^\s*import\s+['"][^'"]+['"]\s*;?/gm, '')
-            .replace(/^\s*export\s+default\s+/gm, '')
-            .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/gm, '')
-            .replace(/^\s*export\s*\{[^}]*\}(?:\s*from\s*['"][^'"]+['"])?\s*;?/gm, '')
-            .replace(/\bimport\.meta\b/g, '__import_meta')
-
-        try {
-            vm.compileFunction(`return async () => {\n${body}\n};`, ['__import_meta'], {
-                filename: absPath
-            })
-            checked += 1
-        } catch (error) {
-            console.error(`batch_node_runner --syntax-check: FAILED ${script}`)
-            console.error(error)
-            process.exit(1)
-        }
-    }
-
-    writeStamp(`syntax-ok ${checked}`)
 }
 
 function runSuiteWorker(suite) {
@@ -253,8 +203,6 @@ async function runSuitesMode() {
 
 if (mode === 'check') {
     await runCheckMode()
-} else if (mode === 'syntax-check') {
-    runSyntaxCheckMode()
 } else if (mode === 'suites') {
     await runSuitesMode()
 } else {

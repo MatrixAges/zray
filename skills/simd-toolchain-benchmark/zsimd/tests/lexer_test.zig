@@ -549,10 +549,25 @@ test "64-byte alignment boundary stress test across offsets 0..66" {
     }
 }
 
-test "repository ZX corpus differential parity" {
-    if (bench_config.zx_corpus_dir.len == 0) return error.SkipZigTest;
-
+test "built-in and repository ZX corpus differential parity" {
     const allocator = std.testing.allocator;
+
+    for ([_][]const u8{
+        "export default function add(a: u32, b: u32): u32 { return a +% b }",
+        "import json from \"std:json\"\n// Unicode\nconst text = json.stringify(\"字🚀\")",
+        "const message = `value: ${ 0x10 + 1_000 }`\n",
+    }) |source| {
+        var result = try lexChecked(allocator, source);
+
+        defer result.deinit(allocator);
+
+        try std.testing.expectEqual(lexer.DiagnosticKind.none, result.diagnostic.kind);
+        try std.testing.expect(result.tokens.len > 1);
+        try std.testing.expectEqual(lexer.Kind.Eof, result.tokens[result.tokens.len - 1].kind);
+    }
+
+    if (bench_config.zx_corpus_dir.len == 0) return;
+
     const io = std.testing.io;
     var dir = try std.Io.Dir.cwd().openDir(io, bench_config.zx_corpus_dir, .{ .iterate = true });
 

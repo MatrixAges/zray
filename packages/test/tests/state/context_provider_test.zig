@@ -9,12 +9,68 @@ const ModuleSpec = struct {
     text: []const u8,
 };
 
+fn expectCall(program: compiler.ir.Program, target: []const u8) !void {
+    for (0..program.functions.count() + 1) |i| {
+        const expressions = if (i == 0) program.expressions else program.functions.at(i - 1).expressions;
+
+        for (0..expressions.count()) |row| {
+            const value = expressions.at(row).value;
+
+            if (value != .call) continue;
+
+            const file = program.functions.files[@backingInt(value.call.function)];
+
+            if (std.mem.indexOf(u8, file, target) != null) return;
+        }
+    }
+
+    std.debug.print("missing call to {s}\n", .{target});
+
+    return error.MissingCall;
+}
+
+fn runGeneratedRunner(bundle: compiler.zig.Bundle, checks: []const u8) !void {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = bundle.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = checks });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .path = path },
+        .argv = &.{
+            "zig", "test", "--dep", "gen", "-Mroot=runner.zig",
+            "--dep", "zxc_abi", "-Mgen=gen.zig", "-Mzxc_abi=types.zig",
+        },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("generated runner failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
 fn compileAndValidateMulti(
     allocator: std.mem.Allocator,
     entry: []const u8,
     rx_specs: []const ModuleSpec,
     sources: []const ProjectSource,
-) ![]u8 {
+    targets: []const []const u8,
+) !compiler.zig.Bundle {
     var parsed_list = try allocator.alloc(rx.XmlResult, rx_specs.len);
 
     defer {
@@ -70,21 +126,18 @@ fn compileAndValidateMulti(
         return error.InvalidIr;
     }
 
-    const bundle = try compiler.zig.emitBundle(allocator, contract.program);
+    for (targets) |target| try expectCall(contract.program, target);
 
-    defer bundle.deinit(allocator);
-
-    try std.testing.expect(bundle.source.len > 0);
-
-    return try allocator.dupe(u8, bundle.source);
+    return compiler.zig.emitBundle(allocator, contract.program);
 }
 
 fn compileAndValidate(
     allocator: std.mem.Allocator,
     main_rx: []const u8,
     sources: []const ProjectSource,
-) ![]u8 {
-    return compileAndValidateMulti(allocator, "main.rx", &.{.{ .path = "main.rx", .text = main_rx }}, sources);
+    targets: []const []const u8,
+) !compiler.zig.Bundle {
+    return compileAndValidateMulti(allocator, "main.rx", &.{.{ .path = "main.rx", .text = main_rx }}, sources, targets);
 }
 
 fn expectDiagnosticMulti(
@@ -251,16 +304,20 @@ test "Context default fallback in RX entry and ZX entry (including context-only 
     const rx_bundle = try compileAndValidate(allocator, main_rx, &.{
         .{ .path = "theme.state.zx", .source = theme_state_zx },
         .{ .path = "read_theme_rx.zx", .source = read_theme_rx_zx },
-    });
+    }, &.{ "read_theme_rx.zx" });
 
-    defer allocator.free(rx_bundle);
+    defer rx_bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, rx_bundle.source, "light") != null);
 
     const zx_bundle = try compileAndValidateMulti(allocator, "read_theme.zx", &.{}, &.{
         .{ .path = "theme.state.zx", .source = theme_state_zx },
         .{ .path = "read_theme.zx", .source = read_theme_zx },
-    });
+    }, &.{});
 
-    defer allocator.free(zx_bundle);
+    defer zx_bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, zx_bundle.source, "light") != null);
 }
 
 test "Provider overrides named/default context with string literal, $in, and $state expressions" {
@@ -299,9 +356,13 @@ test "Provider overrides named/default context with string literal, $in, and $st
         .{ .path = "theme.state.zx", .source = theme_state_zx },
         .{ .path = "pricing.state.zx", .source = pricing_state_zx },
         .{ .path = "handler.zx", .source = handler_zx },
-    });
+    }, &.{ "handler.zx" });
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "dark-mode") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "tax_bps") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "vip_discount") != null);
 }
 
 test "Multi-level RX prop-drilling handles void 1-ctx struct (direct_wrap), non-void 1-ctx (tuple_wrap), multi-ctx, and chain forwarding" {
@@ -383,9 +444,22 @@ test "Multi-level RX prop-drilling handles void 1-ctx struct (direct_wrap), non-
             .{ .path = "leaf_void_struct.zx", .source = leaf_void_struct_zx },
             .{ .path = "leaf_multi.zx", .source = leaf_multi_zx },
         },
+        &.{ "leaf_void_struct.zx", "leaf_multi.zx" },
     );
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "sunset") != null);
+
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "forward both overrides through the child modules" {
+        \\    // The first leaf adds 500 - 25. The second adds "sunset".len + 500.
+        \\    try std.testing.expectEqual(@as(u64, 988), try gen.executeIn(std.testing.failing_allocator, 7));
+        \\}
+    );
 }
 
 test "Nested Provider shadowing inside If and child RX restores outer scope afterwards" {
@@ -459,9 +533,14 @@ test "Nested Provider shadowing inside If and child RX restores outer scope afte
             .{ .path = "theme.state.zx", .source = theme_state_zx },
             .{ .path = "read.zx", .source = read_zx },
         },
+        &.{ "read.zx" },
     );
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    for ([_][]const u8{ "outer", "branch-override", "very-long-inner-theme" }) |theme| {
+        try std.testing.expect(std.mem.indexOf(u8, bundle.source, theme) != null);
+    }
 }
 
 test "ZX helper function, custom use* hook, tuple destructuring, useState+useContext, and Parallel Task" {
@@ -577,9 +656,12 @@ test "ZX helper function, custom use* hook, tuple destructuring, useState+useCon
         .{ .path = "helper_entry.zx", .source = helper_entry_zx },
         .{ .path = "use_billing.zx", .source = use_billing_zx },
         .{ .path = "checkout.zx", .source = checkout_zx },
-    });
+    }, &.{ "helper.zx", "helper_entry.zx", "use_billing.zx", "checkout.zx" });
 
-    defer allocator.free(bundle);
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "tax_bps") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "300") != null);
 }
 
 test "Negative diagnostics: missing Provider without default rejects RX entry, ZX entry, and unprovided helper" {

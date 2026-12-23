@@ -3,6 +3,16 @@ const compiler = @import("compiler");
 const options = @import("options");
 const testing = std.testing;
 
+fn resolveZxcPath(allocator: std.mem.Allocator) ![]u8 {
+    if (std.fs.path.isAbsolute(options.zxc_path)) return allocator.dupe(u8, options.zxc_path);
+
+    const cwd = try std.process.currentPathAlloc(testing.io, allocator);
+
+    defer allocator.free(cwd);
+
+    return std.fs.path.resolveAlloc(allocator, &.{ cwd, options.zxc_path });
+}
+
 fn analyzeSingle(source: []const u8) !compiler.AnalysisResult {
     return compiler.project.analyze(testing.allocator, &.{
         .{ .path = "main.zx", .source = source },
@@ -212,8 +222,12 @@ test "DX-3: CLI renders source line and aligned caret for diagnostics" {
 
     defer testing.allocator.free(abs_path);
 
+    const zxc_bin = try resolveZxcPath(testing.allocator);
+
+    defer testing.allocator.free(zxc_bin);
+
     const out = try std.process.run(testing.allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "check", abs_path },
+        .argv = &.{ zxc_bin, "check", abs_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
     });
@@ -283,8 +297,12 @@ test "DX-8: reserved private function parameter 'in' caught by compiler and zxc 
 
     defer testing.allocator.free(good_path);
 
+    const zxc_bin = try resolveZxcPath(testing.allocator);
+
+    defer testing.allocator.free(zxc_bin);
+
     const bad_out = try std.process.run(testing.allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "lint", bad_path },
+        .argv = &.{ zxc_bin, "lint", bad_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
     });
@@ -299,7 +317,7 @@ test "DX-8: reserved private function parameter 'in' caught by compiler and zxc 
     try testing.expect(std.mem.indexOf(u8, bad_combined, "parameter name 'in' is reserved") != null);
 
     const good_out = try std.process.run(testing.allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "lint", good_path },
+        .argv = &.{ zxc_bin, "lint", good_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
     });
@@ -928,8 +946,12 @@ test "DX-21: linear sequential StateUpdate block with 525 statements checks and 
 
     defer allocator.free(abs_path);
 
+    const zxc_bin = try resolveZxcPath(allocator);
+
+    defer allocator.free(zxc_bin);
+
     const out = try std.process.run(allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "check", abs_path },
+        .argv = &.{ zxc_bin, "check", abs_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
     });
@@ -1132,8 +1154,12 @@ test "TypeMerge: structural deduplication across forward-referenced types with b
 
     defer allocator.free(tmp_path);
 
+    const zxc_bin = try resolveZxcPath(allocator);
+
+    defer allocator.free(zxc_bin);
+
     const out = try std.process.run(allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "check-rx", "--entry", "main.rx" },
+        .argv = &.{ zxc_bin, "check-rx", "--entry", "main.rx" },
         .cwd = .{ .path = tmp_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
@@ -1294,8 +1320,12 @@ test "ObjDone ConcreteMismatch span points to the mismatched object literal rath
 
     defer testing.allocator.free(tmp_path);
 
+    const zxc_bin = try resolveZxcPath(testing.allocator);
+
+    defer testing.allocator.free(zxc_bin);
+
     const out = try std.process.run(testing.allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "check", "main.rx" },
+        .argv = &.{ zxc_bin, "check", "main.rx" },
         .cwd = .{ .path = tmp_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
@@ -1447,8 +1477,12 @@ test "TypeMerge: structural union merges cleanly across module boundary without 
 
     defer testing.allocator.free(tmp_path);
 
+    const zxc_bin = try resolveZxcPath(testing.allocator);
+
+    defer testing.allocator.free(zxc_bin);
+
     const out = try std.process.run(testing.allocator, testing.io, .{
-        .argv = &.{ options.zxc_path, "check", "main.rx" },
+        .argv = &.{ zxc_bin, "check", "main.rx" },
         .cwd = .{ .path = tmp_path },
         .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(64 * 1024),
@@ -1822,7 +1856,7 @@ test "DX-33: cutoff rejects invalid indices, active cycles and a 129th type" {
     defer arena.deinit();
 
     const alloc = arena.allocator();
-    const packages = try std.fs.path.resolveAlloc(alloc, &.{ options.zxc_path, "../../../.." });
+    const packages = options.packages_path;
     var dir = try std.Io.Dir.cwd().openDir(testing.io, packages, .{});
 
     defer dir.close(testing.io);

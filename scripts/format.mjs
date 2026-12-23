@@ -13,11 +13,7 @@ const zig_patterns = [
     'packages/*/build.zig.zon',
     'packages/*/src/**/*.zig',
     'packages/*/examples/**/*.zig',
-    'packages/*/tests/**/*.zig',
-    'legacy/build.zig',
-    'legacy/build.zig.zon',
-    'legacy/src/**/*.zig',
-    'legacy/tests/**/*.zig'
+    'packages/*/tests/**/*.zig'
 ]
 
 const files = requested_files.length > 0 ? requested_files : globSync(zig_patterns)

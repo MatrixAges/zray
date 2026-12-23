@@ -267,7 +267,7 @@ test "h2_hpack validates Kraft completeness, RFC 7541 Appendix C vectors, dynami
 }
 
 test "Reactor(GrpcHandler) handles HTTP/2 SETTINGS, PING, multiplexed 64 KB frames, streaming RPC, and GOAWAY" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;
     var harness = GrpcHarness{};

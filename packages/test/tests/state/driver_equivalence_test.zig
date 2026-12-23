@@ -90,7 +90,7 @@ const read_summary_zx =
     \\
 ;
 
-const legacy_state_store_rx =
+const rejected_store_rx =
     \\<Store name="watch_driver" version={1}>
     \\    <Type from="model" as="Driver" />
     \\
@@ -109,7 +109,7 @@ const legacy_state_store_rx =
     \\
 ;
 
-const new_state_state_zx =
+const driver_state_zx =
     \\import { createState } from "std:state"
     \\
     \\import type { DiagnosticStore, SnapshotStore } from "./model"
@@ -134,25 +134,7 @@ const new_state_state_zx =
     \\
 ;
 
-const legacy_clear_diagnostic_zx =
-    \\import type { DiagnosticStore as Input } from "./model"
-    \\
-    \\export type Output = void
-    \\
-    \\export default function (in: Input, {
-    \\    $store
-    \\}): Output {
-    \\    if (in.has_last) {
-    \\        $store.watch_state.diagnostics = {
-    \\            has_last: false,
-    \\            last: ""
-    \\        }
-    \\    }
-    \\}
-    \\
-;
-
-const new_clear_diagnostic_zx =
+const clear_diagnostic_zx =
     \\import { useState } from "std:state"
     \\
     \\import { diagnostics } from "./state.state"
@@ -174,23 +156,7 @@ const new_clear_diagnostic_zx =
     \\
 ;
 
-const legacy_record_diagnostic_zx =
-    \\export type Input = string
-    \\
-    \\export type Output = void
-    \\
-    \\export default function (in: Input, {
-    \\    $store
-    \\}): Output {
-    \\    $store.watch_state.diagnostics = {
-    \\        has_last: true,
-    \\        last: in
-    \\    }
-    \\}
-    \\
-;
-
-const new_record_diagnostic_zx =
+const record_diagnostic_zx =
     \\import { useState } from "std:state"
     \\
     \\import { diagnostics } from "./state.state"
@@ -210,28 +176,7 @@ const new_record_diagnostic_zx =
     \\
 ;
 
-const legacy_record_backend_zx =
-    \\import type { SnapshotStore } from "./model"
-    \\
-    \\export type Input = {
-    \\    snapshots: SnapshotStore,
-    \\    paths: string[]
-    \\}
-    \\
-    \\export type Output = void
-    \\
-    \\export default function (in: Input, {
-    \\    $store
-    \\}): Output {
-    \\    $store.watch_state.snapshots = {
-    \\        ...in.snapshots,
-    \\        backend_paths: in.paths
-    \\    }
-    \\}
-    \\
-;
-
-const new_record_backend_zx =
+const record_backend_zx =
     \\import { useState } from "std:state"
     \\
     \\import { snapshots } from "./state.state"
@@ -256,37 +201,7 @@ const new_record_backend_zx =
     \\
 ;
 
-const legacy_record_snapshot_zx =
-    \\import type { ObservationEntry, SnapshotStore } from "./model"
-    \\
-    \\export type Input = {
-    \\    snapshots: SnapshotStore,
-    \\    observed?: ObservationEntry[]
-    \\}
-    \\
-    \\export type Output = void
-    \\
-    \\export default function (in: Input, {
-    \\    $store
-    \\}): Output {
-    \\    if (in.observed.is_null) {
-    \\        $store.watch_state.snapshots = {
-    \\            ...in.snapshots,
-    \\            has_failure: true
-    \\        }
-    \\    } else {
-    \\        $store.watch_state.snapshots = {
-    \\            ...in.snapshots,
-    \\            has_success: true,
-    \\            has_failure: false,
-    \\            observed: in.observed
-    \\        }
-    \\    }
-    \\}
-    \\
-;
-
-const new_record_snapshot_zx =
+const record_snapshot_zx =
     \\import { useState } from "std:state"
     \\
     \\import { snapshots } from "./state.state"
@@ -320,31 +235,7 @@ const new_record_snapshot_zx =
     \\
 ;
 
-const legacy_main_rx =
-    \\<Module>
-    \\    <Type from="model" as="Driver" />
-    \\    <Store from="state" as="watch_state" />
-    \\
-    \\    <Call module="wait" in={{ poll_changed: $in.poll_changed }} />
-    \\    <Call module="compile" in={{ cache: $in.cache }} />
-    \\    <Call module="diagnostic" in={{ message: $in.message, paths: $in.paths }} />
-    \\    <Call module="reobserve_step" in={{ restore_index: $in.restore_index }} />
-    \\    <Call module="after_capture" in={{ succeeded: $in.succeeded, observed: $in.observed }} />
-    \\
-    \\    <Call
-    \\        fn="read_summary"
-    \\        in={{
-    \\            diag: $store.watch_state.diagnostics,
-    \\            snaps: $store.watch_state.snapshots
-    \\        }}
-    \\    />
-    \\
-    \\    <Return value={$ctx.read_summary} />
-    \\</Module>
-    \\
-;
-
-const new_main_rx =
+const main_rx =
     \\<Module>
     \\    <Type from="model" as="Driver" />
     \\    <State from="state" as="watch_state" />
@@ -368,24 +259,7 @@ const new_main_rx =
     \\
 ;
 
-const legacy_wait_rx =
-    \\<Module>
-    \\    <Store from="state" as="watch_state" />
-    \\
-    \\    <If on={$in.poll_changed}>
-    \\        <Call
-    \\            fn="clear_diagnostic"
-    \\            in={$store.watch_state.diagnostics}
-    \\            setter={[$store.watch_state.diagnostics]}
-    \\        />
-    \\    </If>
-    \\
-    \\    <Return value={true} />
-    \\</Module>
-    \\
-;
-
-const new_wait_rx =
+const wait_rx =
     \\<Module>
     \\    <State from="state" as="watch_state" />
     \\
@@ -398,24 +272,7 @@ const new_wait_rx =
     \\
 ;
 
-const legacy_compile_rx =
-    \\<Module>
-    \\    <Store from="state" as="watch_state" />
-    \\
-    \\    <Call
-    \\        fn="compile_request"
-    \\        in={{
-    \\            cache: $in.cache,
-    \\            snapshots: $store.watch_state.snapshots
-    \\        }}
-    \\    />
-    \\
-    \\    <Return value={$ctx.compile_request} />
-    \\</Module>
-    \\
-;
-
-const new_compile_rx =
+const compile_rx =
     \\<Module>
     \\    <State from="state" as="watch_state" />
     \\
@@ -432,31 +289,7 @@ const new_compile_rx =
     \\
 ;
 
-const legacy_diagnostic_rx =
-    \\<Module>
-    \\    <Store from="state" as="watch_state" />
-    \\
-    \\    <Call
-    \\        fn="record_backend"
-    \\        in={{
-    \\            snapshots: $store.watch_state.snapshots,
-    \\            paths: $in.paths
-    \\        }}
-    \\        setter={[$store.watch_state.snapshots]}
-    \\    />
-    \\
-    \\    <Call
-    \\        fn="record_diagnostic"
-    \\        in={$in.message}
-    \\        setter={[$store.watch_state.diagnostics]}
-    \\    />
-    \\
-    \\    <Return value={true} />
-    \\</Module>
-    \\
-;
-
-const new_diagnostic_rx =
+const diagnostic_rx =
     \\<Module>
     \\    <State from="state" as="watch_state" />
     \\
@@ -475,24 +308,7 @@ const new_diagnostic_rx =
     \\
 ;
 
-const legacy_reobserve_step_rx =
-    \\<Module>
-    \\    <Store from="state" as="watch_state" />
-    \\
-    \\    <Call
-    \\        fn="observation"
-    \\        in={{
-    \\            entries: $store.watch_state.snapshots.observed,
-    \\            index: $in.restore_index
-    \\        }}
-    \\    />
-    \\
-    \\    <Return value={$ctx.observation} />
-    \\</Module>
-    \\
-;
-
-const new_reobserve_step_rx =
+const reobserve_step_rx =
     \\<Module>
     \\    <State from="state" as="watch_state" />
     \\
@@ -509,25 +325,7 @@ const new_reobserve_step_rx =
     \\
 ;
 
-const legacy_after_capture_rx =
-    \\<Module>
-    \\    <Store from="state" as="watch_state" />
-    \\
-    \\    <Call
-    \\        fn="record_snapshot"
-    \\        in={{
-    \\            snapshots: $store.watch_state.snapshots,
-    \\            observed: $in.succeeded ? $in.observed : null
-    \\        }}
-    \\        setter={[$store.watch_state.snapshots]}
-    \\    />
-    \\
-    \\    <Return value={true} />
-    \\</Module>
-    \\
-;
-
-const new_after_capture_rx =
+const after_capture_rx =
     \\<Module>
     \\    <State from="state" as="watch_state" />
     \\
@@ -601,27 +399,27 @@ fn countStoreOps(program: compiler.ir.Program) struct { gets: usize, sets: usize
 }
 
 fn compileFixture(allocator: std.mem.Allocator) !DriverSummary {
-    var parsed_main = try rx.parseXml(allocator, new_main_rx);
+    var parsed_main = try rx.parseXml(allocator, main_rx);
 
     defer parsed_main.deinit();
 
-    var parsed_wait = try rx.parseXml(allocator, new_wait_rx);
+    var parsed_wait = try rx.parseXml(allocator, wait_rx);
 
     defer parsed_wait.deinit();
 
-    var parsed_compile = try rx.parseXml(allocator, new_compile_rx);
+    var parsed_compile = try rx.parseXml(allocator, compile_rx);
 
     defer parsed_compile.deinit();
 
-    var parsed_diagnostic = try rx.parseXml(allocator, new_diagnostic_rx);
+    var parsed_diagnostic = try rx.parseXml(allocator, diagnostic_rx);
 
     defer parsed_diagnostic.deinit();
 
-    var parsed_reobserve = try rx.parseXml(allocator, new_reobserve_step_rx);
+    var parsed_reobserve = try rx.parseXml(allocator, reobserve_step_rx);
 
     defer parsed_reobserve.deinit();
 
-    var parsed_after = try rx.parseXml(allocator, new_after_capture_rx);
+    var parsed_after = try rx.parseXml(allocator, after_capture_rx);
 
     defer parsed_after.deinit();
 
@@ -634,23 +432,23 @@ fn compileFixture(allocator: std.mem.Allocator) !DriverSummary {
         .{ .path = "after_capture.rx", .node = parsed_after.value.node },
     };
 
-    const new_sources = [_]ProjectSource{
+    const sources = [_]ProjectSource{
         .{ .path = "model.zx", .source = driver_model_zx },
-        .{ .path = "state.state.zx", .source = new_state_state_zx },
+        .{ .path = "state.state.zx", .source = driver_state_zx },
         .{ .path = "compile_request.zx", .source = compile_request_zx },
         .{ .path = "observation.zx", .source = observation_zx },
         .{ .path = "read_summary.zx", .source = read_summary_zx },
-        .{ .path = "clear_diagnostic.zx", .source = new_clear_diagnostic_zx },
-        .{ .path = "record_diagnostic.zx", .source = new_record_diagnostic_zx },
-        .{ .path = "record_backend.zx", .source = new_record_backend_zx },
-        .{ .path = "record_snapshot.zx", .source = new_record_snapshot_zx },
+        .{ .path = "clear_diagnostic.zx", .source = clear_diagnostic_zx },
+        .{ .path = "record_diagnostic.zx", .source = record_diagnostic_zx },
+        .{ .path = "record_backend.zx", .source = record_backend_zx },
+        .{ .path = "record_snapshot.zx", .source = record_snapshot_zx },
     };
 
     var result = try rx_analysis.project.infer(allocator, .{
         .entry = "main.rx",
         .modules = &modules,
         .stores = &.{},
-        .sources = &new_sources,
+        .sources = &sources,
     });
 
     defer result.deinit();
@@ -658,7 +456,7 @@ fn compileFixture(allocator: std.mem.Allocator) !DriverSummary {
     if (result.value == .diagnostic) {
         const d = result.value.diagnostic;
 
-        std.debug.print("driver_equivalence unexpected diag ({s} {s}:{d}:{d}): {s}\n", .{ d.code, d.path, d.location.line, d.location.column, d.message });
+        std.debug.print("watch driver State unexpected diag ({s} {s}:{d}:{d}): {s}\n", .{ d.code, d.path, d.location.line, d.location.column, d.message });
     }
 
     try std.testing.expect(result.value == .contract);
@@ -741,7 +539,7 @@ fn compileFixture(allocator: std.mem.Allocator) !DriverSummary {
     };
 }
 
-test "cli/watch/driver State + useState lowering emits valid Store slots and rejects legacy .store.rx" {
+test "cli/watch/driver State + useState lowering emits two state handles and rejects legacy .store.rx" {
     const allocator = std.testing.allocator;
     const modern = try compileFixture(allocator);
 
@@ -761,7 +559,7 @@ test "cli/watch/driver State + useState lowering emits valid Store slots and rej
 
     defer parsed_main.deinit();
 
-    var parsed_store = try rx.parseXml(allocator, legacy_state_store_rx);
+    var parsed_store = try rx.parseXml(allocator, rejected_store_rx);
 
     defer parsed_store.deinit();
 

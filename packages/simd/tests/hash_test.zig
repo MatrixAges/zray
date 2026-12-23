@@ -55,26 +55,58 @@ fn fillDeterministicInput(buf: []u8) void {
     }
 }
 
-fn readOracleFile(allocator: std.mem.Allocator) !?[]u8 {
-    const io = std.testing.io;
-
-    const candidates = [_][]const u8{
-        "../../tmp/simd-toolchain-lab/oracle/rapidhash_oracle.txt",
-        "tmp/simd-toolchain-lab/oracle/rapidhash_oracle.txt",
-    };
-
-    for (candidates) |path| {
-        const data = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(4 * 1024 * 1024)) catch |err| {
-            if (err == error.FileNotFound) continue;
-
-            return err;
-        };
-
-        return data;
-    }
-
-    return null;
-}
+const short_prefixes = [_]struct { usize, u64, u64 }{
+    .{ 5, 0x5994d04c031c53af, 0xa3bce4b0bc38af7f },
+    .{ 6, 0x1fba835f66905f6e, 0x47e3608892f32d43 },
+    .{ 9, 0x2eb53fd95bf061dc, 0xd2580737b216ff64 },
+    .{ 10, 0xface2f0f32934b24, 0xb427c93fefd87251 },
+    .{ 11, 0xb375a71fc2059927, 0xc0c48db3bf5515dd },
+    .{ 12, 0x536fe6233acf95c8, 0xef77366bdb252f31 },
+    .{ 13, 0xe574a1e2913fef5e, 0x5e3cd1bbcf50f1b9 },
+    .{ 14, 0xf2b3f67ca9d53fb1, 0xe7b6b6c4ba9640c0 },
+    .{ 18, 0x302b5d51c982e2be, 0x4e886aba5eacf2bf },
+    .{ 19, 0x5d78af44afc4fa06, 0xfc0fa9c1acb2c4ff },
+    .{ 20, 0x8a05804b4fc7684f, 0x1449e3a05a210aff },
+    .{ 21, 0x19813d7ef238d6e4, 0x1e0e5ae2376285b5 },
+    .{ 22, 0x0fea4ca0a66356e1, 0xbbfc33c2cffa5f35 },
+    .{ 23, 0x81fe4c886314c5c1, 0x022bce2f38a11f1d },
+    .{ 24, 0xb80191c19b4b367a, 0xc25ee2d44af45df4 },
+    .{ 25, 0x2ada095d83299091, 0x8a23b187bcbc869d },
+    .{ 26, 0x0683b0a93fbf3424, 0x6db205cd2b7d4258 },
+    .{ 27, 0xa43f4ee854689b12, 0x92371a27c1b73d68 },
+    .{ 28, 0xee6d9b4b76ae8421, 0xd37788c2e3a41725 },
+    .{ 29, 0xde463a8b4d522311, 0x2c044d62cece769c },
+    .{ 30, 0xed286c368588db14, 0xe7d95f96d2c0c90e },
+    .{ 31, 0x3f2fc8ceac32fde9, 0xbcf321130ff66532 },
+    .{ 34, 0x233265801073a489, 0x383adb76c012cbdd },
+    .{ 35, 0x98cbca2f0e4a1686, 0x60f3d1f96e75bae0 },
+    .{ 36, 0x02d5ec039da5d01c, 0xd2883eed0a72d163 },
+    .{ 37, 0x0ed9a71f934bc56b, 0x363ab12c6f42111c },
+    .{ 38, 0x847a41fccc487119, 0x8a4267f7742055f3 },
+    .{ 39, 0x0b3da134e56790b2, 0x23c4dacc5d44f487 },
+    .{ 40, 0x8c09e2ae3592d2ce, 0x91a3f5c0d04d613f },
+    .{ 41, 0x1dc63fd8f5d76ea8, 0xa11385316a943530 },
+    .{ 42, 0xb3b57d50402a780b, 0x966357d2719567c1 },
+    .{ 43, 0xf1315e989f07bf81, 0xcfdf569db8376432 },
+    .{ 44, 0xb4b26a44bc8f57b5, 0x6f50de30fd67e065 },
+    .{ 45, 0x120047699c9cbdf7, 0x3f171b1f85bd1d8f },
+    .{ 46, 0x13e0d3eabc3922a4, 0xabdbc68796dc11c3 },
+    .{ 47, 0x571b0c3c51e2326b, 0xd879c613b3f5d7e5 },
+    .{ 50, 0x5a6f8e1581d99ce6, 0xfbff27bb33e0e0a0 },
+    .{ 51, 0x8d66be0cf204ab36, 0x041586fa4f7a9d73 },
+    .{ 52, 0xfd69cbdde61e6379, 0xb4188d3f2aadc509 },
+    .{ 53, 0x1bc81ee3084fa4da, 0x9a9369f721c3556d },
+    .{ 54, 0x9fa9704ddb8cfcb9, 0xbfd582fce6e93a86 },
+    .{ 55, 0x62f839b242cb70a2, 0xe48382505a6a154d },
+    .{ 56, 0x519e7c72f2e5518a, 0xe7f620b8decae8d1 },
+    .{ 57, 0x4f052b24a2ec5658, 0x18e98dd9d1b003c5 },
+    .{ 58, 0xd8766e236331dcb4, 0x35f6e554776f81b6 },
+    .{ 59, 0xfabf37927719b609, 0x85c0946bd53ce0c8 },
+    .{ 60, 0x8afe47bcfd69710c, 0x2bc20822cb0e38c6 },
+    .{ 61, 0x0a5e82836de75874, 0x332fd40f873de891 },
+    .{ 62, 0x68576dd3433ae780, 0x8da0f64df75ff36d },
+    .{ 63, 0xd8906060e5ef4cc7, 0x70e867c03f11f791 },
+};
 
 test "rapidhash golden parity across boundary lengths and seeded inputs" {
     const allocator = std.testing.allocator;
@@ -94,18 +126,25 @@ test "rapidhash golden parity across boundary lengths and seeded inputs" {
 
     try std.testing.expect(simd.rapidhashNanoWithSeed(buf[0..128], seeded_test_key) != simd.rapidhashNano(buf[0..128]));
     try std.testing.expect(simd.rapidhashMicroWithSeed(buf[0..128], seeded_test_key) != simd.rapidhashMicro(buf[0..128]));
-}
 
-test "rapidhash_oracle.txt bit-exact parity across all lengths 0..65536" {
-    const allocator = std.testing.allocator;
-    const data = try readOracleFile(allocator) orelse return error.SkipZigTest;
+    for (short_prefixes) |case| {
+        const len, const plain, const seeded = case;
+        const slice = buf[0..len];
+
+        try std.testing.expectEqual(plain, simd.rapidhash(slice));
+        try std.testing.expectEqual(seeded, simd.rapidhashWithSeed(slice, seeded_test_key));
+    }
+
+    const path = std.testing.environ.getAlloc(allocator, "ZXC_RAPIDHASH_ORACLE_FILE") catch |err| switch (err) {
+        error.EnvironmentVariableMissing => return,
+        else => return err,
+    };
+
+    defer allocator.free(path);
+
+    const data = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, allocator, .limited(4 * 1024 * 1024));
 
     defer allocator.free(data);
-
-    const buf = try allocator.alloc(u8, 65536);
-
-    defer allocator.free(buf);
-    fillDeterministicInput(buf);
 
     var lines = std.mem.splitScalar(u8, data, '\n');
     var count: usize = 0;

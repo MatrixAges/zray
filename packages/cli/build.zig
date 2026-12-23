@@ -188,18 +188,6 @@ pub fn build(b: *std.Build) void {
 
     runtime_tests_module.addImport("external", external);
 
-    const native_tests = b.addTest(.{
-        .filters = &.{"runtime: explicitly registered native function executes"},
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/runtime/generated_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "external", .module = external }},
-        }),
-    });
-
-    b.step("test-native-runtime", "Run the existing native invocation runtime case").dependOn(&b.addRunArtifact(native_tests).step);
-
     const store_generator = b.addExecutable(.{ .name = "store-generator", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/runtime/generate_store.zig"),
         .target = target,

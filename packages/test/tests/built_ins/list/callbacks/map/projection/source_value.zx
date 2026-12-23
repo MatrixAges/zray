@@ -1,19 +1,12 @@
-export type Input = {
-    items: i64[],
-    threshold: i64
-}
+export type Input = { items: i64[], threshold: i64 }
 
-export type Output = {
-    mapped: bool[],
-    items: i64[]
-}
+export type Output = { mapped: bool[], items: i64[] }
 
 export default function (in: Input): Output {
     return {
         mapped:
-            in.items.map(
-                (item, index, source) => item > in.threshold && source[index] == item
-            )[0],
+            in.items.map((item, index, source) =>
+                item > in.threshold && source[index] == item)[0],
         items: in.items
     }
 }

@@ -379,7 +379,7 @@ test "mqtt_codec decodes/encodes varints and evaluates wildcard topic filters" {
 }
 
 test "Reactor(MqttHandler) handles MQTT 3.1.1 CONNECT, SUBSCRIBE, PING, QoS 0/1 PUBLISH (64 KB), and UNSUBSCRIBE" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;
     var harness = MqttHarness{};
@@ -491,7 +491,7 @@ test "Reactor(MqttHandler) handles MQTT 3.1.1 CONNECT, SUBSCRIBE, PING, QoS 0/1 
 }
 
 test "Reactor(MqttHandler) handles MQTT 5.0 properties, Response Topic routing, and protocol errors" {
-    if (comptime is_windows) return;
+    if (comptime is_windows) return error.SkipZigTest;
 
     const alloc = std.testing.allocator;
     var harness = MqttHarness{};

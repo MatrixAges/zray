@@ -106,6 +106,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: Target, optim
     _ = object.getEmittedBin();
 
     cross.dependOn(&object.step);
+    tests.dependOn(cross);
+    tests.dependOn(scalar);
 
     return tests;
 }

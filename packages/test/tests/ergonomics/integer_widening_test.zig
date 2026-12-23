@@ -1,10 +1,10 @@
 const std = @import("std");
 const compiler = @import("compiler");
 
-fn compileProjectAndValidate(
+fn compileBundle(
     allocator: std.mem.Allocator,
     sources: []const compiler.project.Source,
-) ![:0]u8 {
+) !compiler.zig.Bundle {
     var result = try compiler.analyzeProject(allocator, sources, .{ .entry = "main.zx" });
 
     defer result.deinit();
@@ -25,7 +25,14 @@ fn compileProjectAndValidate(
         return error.TestInvalidIr;
     }
 
-    const bundle = try compiler.zig.emitBundle(allocator, result.value.ir);
+    return compiler.zig.emitBundle(allocator, result.value.ir);
+}
+
+fn compileProjectAndValidate(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+) ![:0]u8 {
+    const bundle = try compileBundle(allocator, sources);
 
     defer bundle.deinit(allocator);
 
@@ -622,42 +629,89 @@ test "widening: reports actionable integer narrowing diagnostics and rejects inc
     }
 }
 
-test "widening: lowers signed and unsigned peer arithmetic and length comparisons with correct @as casts" {
+fn runGeneratedRunner(bundle: compiler.zig.Bundle, checks: []const u8) !void {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = bundle.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = checks });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .path = path },
+        .argv = &.{
+            "zig", "test", "--dep", "gen", "-Mroot=runner.zig",
+            "--dep", "zxc_abi", "-Mgen=gen.zig", "-Mzxc_abi=types.zig",
+        },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("generated runner failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+test "widening: lowers signed and unsigned peer arithmetic and length comparisons with sign and zero extension" {
     const allocator = std.testing.allocator;
 
     const source =
         "export type Input = {\n" ++
         "    s: i32,\n" ++
+        "    byte: u8,\n" ++
+        "    short: u16,\n" ++
+        "    wide_u: u64,\n" ++
         "    wide_i: i64,\n" ++
         "    u: u32,\n" ++
         "    xs: u64[]\n" ++
         "}\n\n" ++
         "export type Output = {\n" ++
         "    signed_sum: i64,\n" ++
+        "    unsigned_sum: u64,\n" ++
         "    zero_ext_sum: i64,\n" ++
         "    in_bounds: bool\n" ++
         "}\n\n" ++
         "export default function (in: Input): Output {\n" ++
         "    return {\n" ++
         "        signed_sum: in.s + in.wide_i,\n" ++
+        "        unsigned_sum: in.wide_u + in.u + in.short + in.byte,\n" ++
         "        zero_ext_sum: in.u + in.wide_i,\n" ++
         "        in_bounds: in.u < in.xs.length\n" ++
         "    }\n" ++
         "}\n";
 
-    const zig = try compileSingleAndValidate(allocator, source);
+    const bundle = try compileBundle(allocator, &.{.{ .path = "main.zx", .source = source }});
 
-    defer allocator.free(zig);
+    defer bundle.deinit(allocator);
 
-    if (std.mem.indexOf(u8, zig, "@as(i64,") == null or std.mem.indexOf(u8, zig, "@as(u64,") == null) {
-        std.debug.print("unexpected emitted zig for signed/unsigned lowering:\n{s}\n", .{zig});
-
-        return error.TestExpectedEqual;
-    }
-
-    try std.testing.expect(std.mem.indexOf(u8, zig, "signed_sum") != null);
-    try std.testing.expect(std.mem.indexOf(u8, zig, "zero_ext_sum") != null);
-    try std.testing.expect(std.mem.indexOf(u8, zig, "in_bounds") != null);
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "widening" {
+        \\    const out = try gen.executeIn(std.testing.failing_allocator, .{
+        \\        .s = -2147483648, .wide_i = 7,
+        \\        .byte = 255, .short = 65535, .u = 4294967295, .wide_u = 7, .xs = &.{1},
+        \\    });
+        \\
+        \\    try std.testing.expectEqual(@as(i64, -2147483641), out.signed_sum);
+        \\    try std.testing.expectEqual(@as(u64, 4295033092), out.unsigned_sum);
+        \\    try std.testing.expectEqual(@as(i64, 4294967302), out.zero_ext_sum);
+        \\    try std.testing.expect(!out.in_bounds);
+        \\}
+    );
 }
 
 test "widening: retired std:integer widen* functions are rejected as removed" {
@@ -727,13 +781,25 @@ test "widening: preserves u64 captured in loop when added to parenthesized u32 a
         "    }\n" ++
         "}\n";
 
-    const zig = try compileSingleAndValidate(allocator, source);
+    const bundle = try compileBundle(allocator, &.{.{ .path = "main.zx", .source = source }});
 
-    defer allocator.free(zig);
+    defer bundle.deinit(allocator);
 
-    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, zig, "offset") != null);
-    try std.testing.expect(std.mem.indexOf(u8, zig, "lit_sum") != null);
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "widening" {
+        \\    const out = try gen.executeIn(std.testing.failing_allocator, .{
+        \\        .names = &.{ 1, 2 }, .ids = &.{ 5, 4294967295 }, .base = 1,
+        \\        .first = 4294967296, .limit = 3,
+        \\    });
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 4294967296), out.offset);
+        \\    try std.testing.expectEqual(@as(u64, 4294967298), out.row);
+        \\    try std.testing.expectEqual(@as(u32, 2), out.lit_sum);
+        \\}
+    );
 }
 
 test "widening: preserves u64 captured in loop when compared against u32 local" {
@@ -765,10 +831,22 @@ test "widening: preserves u64 captured in loop when compared against u32 local" 
         "    })\n" ++
         "}\n";
 
-    const zig = try compileSingleAndValidate(allocator, source);
+    const bundle = try compileBundle(allocator, &.{.{ .path = "main.zx", .source = source }});
 
-    defer allocator.free(zig);
+    defer bundle.deinit(allocator);
 
-    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, zig, "gt") != null);
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "widening" {
+        \\    const equal = try gen.executeIn(std.testing.failing_allocator, .{ .items = &.{ 0, 2 } });
+        \\    const less = try gen.executeIn(std.testing.failing_allocator, .{ .items = &.{4294967295} });
+        \\    const greater = try gen.executeIn(std.testing.failing_allocator, .{ .items = &.{0} });
+        \\
+        \\    try std.testing.expect(equal.eq and !equal.gt);
+        \\    try std.testing.expect(!less.eq and !less.gt);
+        \\    try std.testing.expect(!greater.eq and greater.gt);
+        \\}
+    );
 }

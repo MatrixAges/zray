@@ -1,21 +1,12 @@
-export type Input = {
-    items: i64[],
-    period: u64,
-    phase: u64
-}
+export type Input = { items: i64[], period: u64, phase: u64 }
 
-export type Output = {
-    selected: i64[],
-    items: i64[]
-}
+export type Output = { selected: i64[], items: i64[] }
 
 export default function (in: Input): Output {
     return {
         selected:
-            in.items.filter(
-                (item, index, source) =>
-                    index % in.period == in.phase && source[index] == item
-            )[0],
+            in.items.filter((item, index, source) =>
+                index % in.period == in.phase && source[index] == item)[0],
         items: in.items
     }
 }

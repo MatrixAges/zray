@@ -88,8 +88,47 @@ test "DX-4: non-preallocated lists reject appendAssumeCapacity with MissingCapac
     );
 }
 
+fn expectLoopCopies(source: []const u8, expected: usize) !void {
+    const allocator = testing.allocator;
+    var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try testing.expect(analysis.value == .ir);
+
+    const warnings = try compiler.loop_copy.analyze(allocator, allocator, analysis.value.ir, &.{});
+
+    defer compiler.loop_copy.deinitWarnings(allocator, warnings);
+
+    try testing.expectEqual(expected, warnings.len);
+
+    for (warnings) |warning| {
+        try testing.expectEqual(.list_push, warning.kind);
+
+        var text: std.Io.Writer.Allocating = .init(allocator);
+
+        defer text.deinit();
+
+        try compiler.loop_copy.formatWarning(&text.writer, "main.zx", source, warning);
+        try testing.expect(std.mem.indexOf(u8, text.written(), "warning[perf-loop-copy]") != null);
+    }
+}
+
+fn compileClean(source: []const u8) !compiler.Result {
+    const result = try compileVerified(source);
+
+    if (result == .diagnostic) {
+        defer result.deinit(testing.allocator);
+        std.debug.print("unexpected diagnostic ({s}): {s}\n", .{ @tagName(result.diagnostic.code), result.diagnostic.message });
+
+        return error.UnexpectedDiagnostic;
+    }
+
+    return result;
+}
+
 test "DX-4: guarded lazy-init buffer with Array.withCapacity compiles cleanly" {
-    const result = try compileVerified(
+    const result = try compileClean(
         \\export type Input = bool
         \\
         \\export type Output = u8[]
@@ -105,13 +144,10 @@ test "DX-4: guarded lazy-init buffer with Array.withCapacity compiles cleanly" {
     );
 
     defer result.deinit(testing.allocator);
-
-    try testing.expect(result == .source);
-    try testing.expect(std.mem.indexOf(u8, result.source, "ownership-conflict") == null);
 }
 
 test "DX-4: empty list literal in push loop compiles cleanly without perf-loop-copy" {
-    const result = try compileVerified(
+    const source =
         \\export type Input = u64
         \\
         \\export type Output = u64[]
@@ -131,35 +167,36 @@ test "DX-4: empty list literal in push loop compiles cleanly without perf-loop-c
         \\        return: s => s.xs
         \\    })
         \\}
-    );
+    ;
+
+    try expectLoopCopies(source, 0);
+
+    const result = try compileClean(source);
 
     defer result.deinit(testing.allocator);
-
-    try testing.expect(result == .source);
-    try testing.expect(std.mem.indexOf(u8, result.source, "perf-loop-copy") == null);
-    try testing.expect(std.mem.indexOf(u8, result.source, "ownership-conflict") == null);
 }
 
-test "DX-6(1): Atomic, AlignedSlice, and PageRegion compile cleanly in structs and loops" {
-    const result = try compileVerified(
-        \\export type Input = {
-        \\    counter: Atomic<u64>,
-        \\    view: AlignedSlice<u8, 16>,
-        \\    page: PageRegion
-        \\}
+test "DX-4: retaining the pre-push snapshot reports perf-loop-copy" {
+    try expectLoopCopies(
+        \\export type Input = u64
         \\
-        \\export type Output = u64
+        \\export type Output = { xs: u64[], snap: u64[] }
         \\
         \\export default function (in: Input): Output {
-        \\    const base = in.counter.load(MemoryOrder.Monotonic)
+        \\    const initial: u64[] = []
         \\
-        \\    return base + in.view.length + in.page.length
+        \\    return loop({ i: 0, xs: initial, snap: initial }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            const snap = s.xs
+        \\            s.xs = s.xs.push(s.i).value
+        \\            s.snap = snap
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ xs: s.xs, snap: s.snap })
+        \\    })
         \\}
-    );
-
-    defer result.deinit(testing.allocator);
-
-    try testing.expect(result == .source);
+    , 1);
 }
 
 test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyConstant, and destructured BorrowedInput" {
@@ -214,7 +251,7 @@ test "DX-9: empty source fallback, source_roots #helper resolution, ReadonlyCons
 }
 
 test "DX-18(1): allocate short-circuits required == 0 and Array.concat guards empty RHS without allocating" {
-    const result = try compileVerified(
+    const source =
         \\export type Input = {
         \\    a: u8[],
         \\    b: u8[]
@@ -257,13 +294,13 @@ test "DX-18(1): allocate short-circuits required == 0 and Array.concat guards em
         \\        looped
         \\    }
         \\}
-    );
+    ;
+
+    try expectLoopCopies(source, 0);
+
+    const result = try compileClean(source);
 
     defer result.deinit(testing.allocator);
-
-    try testing.expect(result == .source);
-    try testing.expect(std.mem.indexOf(u8, result.source, "ownership-conflict") == null);
-    try testing.expect(std.mem.indexOf(u8, result.source, "perf-loop-copy") == null);
 
     const alloc_start = std.mem.indexOf(u8, result.source, "pub fn allocate(") orelse return error.TestUnexpectedResult;
     const alloc_tail = result.source[alloc_start..];

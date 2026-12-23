@@ -64,20 +64,46 @@ fn checkDirectory(root: std.Io.Dir, path: []const u8, oracle: *std.StringHashMap
     }
 }
 
-test "std:json matches simdjson and round trips every example" {
-    const cwd = std.Io.Dir.cwd();
-
-    const data = cwd.readFileAlloc(io, config.oracle_file, allocator, limit) catch |err| {
-        if (!config.explicit and err == error.FileNotFound) {
-            cwd.access(io, config.data_dir, .{}) catch |data_err| {
-                if (data_err == error.FileNotFound) return error.SkipZigTest;
-
-                return data_err;
-            };
-        }
-
-        return err;
+test "std:json RFC 8259 vectors and optional simdjson corpus" {
+    const y_valid = [_][]const u8{
+        "null", "true", "false", "-0", "1.25e-3", "-10E+2",
+        " {\"a\":[{},[],true,null,{\"b\":42}]} ",
+        "\"a\\n\\t\\\"\\\\\\/\\u0000\"",
+        "\"\\uD83D\\uDE80\"",
     };
+
+    for (y_valid) |text| {
+        errdefer std.debug.print("Valid JSON rejected: {s}\n", .{text});
+
+        for ([_][]const u8{ "tape", "value", "tape_roundtrip", "value_roundtrip", "minify" }) |op| {
+            try execute(op, text);
+        }
+    }
+
+    const n_invalid = [_][]const u8{
+        "[1,]", "{\"a\":1,}", "01", "\"a\x1fb\"", "\"\\uD800\"", "\"\\uDFFF\"",
+        "tru", "1e+", "[null", "\"\xff\"", "\"\xc0\x80\"",
+    };
+
+    for (n_invalid) |text| {
+        errdefer std.debug.print("Invalid JSON accepted: {x}\n", .{text});
+
+        try checkParse("tape", text, false);
+        try checkParse("value", text, false);
+    }
+
+    // JSONTestSuite i_number_real_underflow and i_number_real_pos_overflow.
+    try checkParse("tape", "[123e-10000000]", true);
+    try checkParse("tape", "[123123e100000]", false);
+
+    if (config.explicit) try checkCorpus();
+}
+
+fn checkCorpus() !void {
+    if (config.data_dir.len == 0 or config.oracle_file.len == 0) return error.MissingCorpusOrOracle;
+
+    const cwd = std.Io.Dir.cwd();
+    const data = try cwd.readFileAlloc(io, config.oracle_file, allocator, limit);
 
     defer allocator.free(data);
 

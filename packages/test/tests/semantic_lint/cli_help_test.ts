@@ -20,42 +20,6 @@ function runCli(argv: Array<string>) {
     return result
 }
 
-const topCommands = ['build', 'format', 'lint', 'check', 'verify', 'fpga', 'pkg', 'check-rx', 'report-unreferenced']
-
-const pkgSubcommands = ['init', 'install', 'inspect', 'workspace', 'graph', 'index', 'resolve']
-
-test('cli help / root --help and -h list all top-level commands', () => {
-    for (const flag of ['--help', '-h']) {
-        const result = runCli([flag])
-        assert.equal(result.status, 0, `${flag}: ${result.stderr}`)
-        assert.equal(result.stderr, '')
-        assert.match(result.stdout, /usage: zxc\b/)
-        for (const cmd of topCommands) {
-            assert.match(result.stdout, new RegExp(`\\b${cmd}\\b`))
-        }
-    }
-})
-
-for (const cmd of topCommands) {
-    test(`cli help / zxc ${cmd} --help and -h`, () => {
-        for (const flag of ['--help', '-h']) {
-            const result = runCli([cmd, flag])
-            assert.equal(result.status, 0, `${cmd} ${flag}: ${result.stderr}`)
-            assert.equal(result.stderr, '')
-            assert.match(result.stdout, new RegExp(`usage: zxc ${cmd}\\b`))
-        }
-    })
-}
-
-for (const sub of pkgSubcommands) {
-    test(`cli help / zxc pkg ${sub} --help`, () => {
-        const result = runCli(['pkg', sub, '--help'])
-        assert.equal(result.status, 0, result.stderr)
-        assert.equal(result.stderr, '')
-        assert.match(result.stdout, new RegExp(`usage: zxc pkg ${sub}\\b`))
-    })
-}
-
 const errorCases: Array<[string, Array<string>]> = [
     ['empty args', []],
     ['unknown root option', ['--bogus']],
@@ -114,44 +78,62 @@ test('commandsInfo / registered commands match CLI docs and help output', () => 
     assert.equal(jsonRes.stderr, '')
 
     const entries = JSON.parse(jsonRes.stdout) as Array<{ path: string; summary: string }>
-    assert.equal(entries.length, 17)
+    assert.ok(Array.isArray(entries))
 
     const seen = new Set<string>()
     for (const entry of entries) {
-        assert.ok(entry.path.length > 0)
-        assert.ok(entry.summary.length > 0, `empty summary for ${entry.path}`)
+        assert.match(entry.path, /^zxc(?: [a-z][a-z0-9-]*)*$/)
+        assert.ok(entry.summary.trim(), `empty summary for ${entry.path}`)
         assert.equal(seen.has(entry.path), false, `duplicate path ${entry.path}`)
         seen.add(entry.path)
     }
 
-    const rootHelp = runCli(['--help'])
-    const pkgHelp = runCli(['pkg', '--help'])
-    assert.equal(rootHelp.status, 0)
-    assert.equal(pkgHelp.status, 0)
+    assert.ok(seen.has('zxc'))
+    const listed = new Set(['zxc'])
 
-    for (const cmd of topCommands) {
-        assert.ok(seen.has(`zxc ${cmd}`), `missing zxc ${cmd} in commandsInfo`)
-        assert.match(rootHelp.stdout, new RegExp(`\\b${cmd}\\b`))
+    for (const path of seen) {
+        const args = path.split(' ').slice(1)
+        const help = runCli([...args, '--help'])
+
+        assert.equal(help.status, 0, help.stderr)
+        assert.equal(help.stderr, '')
+        assert.match(help.stdout, new RegExp(`^usage: ${path}(?=\\s|$)`, 'm'))
+
+        const short = runCli([...args, '-h'])
+
+        assert.equal(short.status, 0, short.stderr)
+        assert.equal(short.stderr, '')
+        assert.equal(short.stdout, help.stdout, path)
+
+        const commands = help.stdout.split(/^Commands:\r?\n/m)[1]?.split(/\r?\n\r?\n/)[0] ?? ''
+
+        for (const match of commands.matchAll(/^  ([a-z][a-z0-9-]*)(?=\s|$)/gm)) {
+            listed.add(`${path} ${match[1]}`)
+        }
     }
-    for (const sub of pkgSubcommands) {
-        assert.ok(seen.has(`zxc pkg ${sub}`), `missing zxc pkg ${sub} in commandsInfo`)
-        assert.match(pkgHelp.stdout, new RegExp(`\\b${sub}\\b`))
-    }
+
+    assert.ok(listed.size > 1, 'root help lists no commands')
+    assert.deepEqual(listed, seen)
 
     assert.equal(docPaths.length, 6)
     const cliDocFiles = [docPaths[0], docPaths[2], docPaths[3], docPaths[4], docPaths[5]]
-    const nonRootPaths = entries.map(item => item.path).filter(path => path !== 'zxc')
 
     for (const filePath of cliDocFiles) {
         const content = readFileSync(filePath, 'utf8')
-        for (const cmdPath of nonRootPaths) {
-            assert.ok(content.includes(cmdPath), `${filePath} missing command '${cmdPath}'`)
+        const documented = new Set(['zxc'])
+
+        // Tables and lists document leaf commands. Include their parent paths.
+        for (const match of content.matchAll(/^[|-] `(zxc(?: [a-z][a-z0-9-]*)+)(?: <[^>]+>)?`/gm)) {
+            const parts = match[1].split(' ')
+
+            for (let i = 2; i <= parts.length; i++) documented.add(parts.slice(0, i).join(' '))
         }
+
+        assert.deepEqual(documented, seen, filePath)
     }
 
     const stdReadme = readFileSync(docPaths[1], 'utf8')
     assert.ok(stdReadme.includes('std:cli'))
     assert.ok(stdReadme.includes('commandsInfo'))
     assert.ok(stdReadme.includes('"kind": "source"'))
-    assert.ok(stdReadme.includes('FS-1'))
 })

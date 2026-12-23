@@ -129,7 +129,7 @@ for (const method of ['every', 'some', 'map'] as const) {
 
     writeOutput(
         `tests/${base}/${method}.zx`,
-        `import host from "zig:host"\n\nexport type Input = i64[]\n\nexport type Output = ${output_type}\n\nexport default function (in: Input): Output {\n    return in.${method}(item => host.predicate(item))\n}\n`
+        `import host from "zig:host"\n\nexport type Input = i64[]\n\nexport type Output = ${output_type}\n\nexport default function (in: Input): Output {\n    return in.${method}(item => host.predicate(item))${method === 'map' ? '[0]' : ''}\n}\n`
     )
     writeCatalog(`tests/${base}/${method}.jsonl`, rows)
 }

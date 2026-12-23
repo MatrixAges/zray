@@ -125,11 +125,15 @@ test "malformed UTF-8, unpaired surrogates and invalid scalar values" {
 
     defer arena.deinit();
 
-    for ([_][]const u8{ "\x80", "\xc0\x80", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xe2\x82" }) |bad| {
+    for ([_][]const u8{
+        "\x80", "\xc0\x80", "\xe0\x80\x80", "\xf0\x80\x80\x80",
+        "\xed\xa0\x80", "\xed\xbf\xbf", "\xf4\x90\x80\x80",
+        "\xc2", "\xe2\x82", "\xf0\x9f\x9a",
+    }) |bad| {
         try rejectUtf8(&arena, bad);
     }
 
-    for ([_][]const u16{ &.{0xd800}, &.{0xdc00}, &.{ 0xd800, 'a' } }) |bad| {
+    for ([_][]const u16{ &.{0xd800}, &.{0xdbff}, &.{0xdc00}, &.{0xdfff}, &.{ 0xd800, 'a' } }) |bad| {
         try testing.expectError(error.InvalidUtf16, run(&arena, "utf16", .{ .units = bad }));
     }
 
@@ -210,12 +214,23 @@ test "strict Base64 padding, SIMD invalid lanes and malformed Hex" {
     try testing.expectError(error.InvalidCharacter, run(&arena, "unhex", .{ .text = "00112233445566778899aabbccddeeffg0" }));
 }
 
-test "simdutf oracle validation, counts, UTF-16/32 hashes and Base64" {
-    const data = std.Io.Dir.cwd().readFileAlloc(testing.io, config.oracle_file, testing.allocator, .limited(4 * 1024 * 1024)) catch |err| {
-        if (!config.explicit and err == error.FileNotFound) return error.SkipZigTest;
+test "UTF scalar and surrogate boundaries and optional simdutf oracle" {
+    var arena = Arena.init(testing.allocator);
 
-        return err;
-    };
+    defer arena.deinit();
+
+    const bytes = "Ae\u{301}字🚀\u{10000}\u{10ffff}";
+    const points = [_]u32{ 'A', 'e', 0x301, 0x5b57, 0x1f680, 0x10000, 0x10ffff };
+    const units = [_]u16{ 'A', 'e', 0x301, 0x5b57, 0xd83d, 0xde80, 0xd800, 0xdc00, 0xdbff, 0xdfff };
+    const out = try roundTrip(&arena, bytes, points.len, units.len);
+
+    try testing.expectEqualSlices(u32, &points, out.points);
+    try testing.expectEqualSlices(u16, &units, out.units);
+    if (config.explicit) try checkOracle();
+}
+
+fn checkOracle() !void {
+    const data = try std.Io.Dir.cwd().readFileAlloc(testing.io, config.oracle_file, testing.allocator, .limited(4 * 1024 * 1024));
 
     defer testing.allocator.free(data);
 

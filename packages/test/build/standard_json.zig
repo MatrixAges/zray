@@ -2,14 +2,14 @@ const std = @import("std");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-standard-json", "Validate RFC 8259 std:json parsing, recursive transformation, and stringification");
-    const conformance = b.step("test-standard-json-conformance", "Compare std:json against the simdjson oracle");
+    const conformance = b.step("test-standard-json-conformance", "Check std:json vectors and optional simdjson corpus");
     const options = b.addOptions();
     const data = b.option([]const u8, "data-dir", "Path to simdjson-data");
     const oracle = b.option([]const u8, "oracle-file", "Path to the simdjson oracle");
 
-    options.addOption([]const u8, "data_dir", data orelse "../../tmp/simdjson-lab/upstream/simdjson-data");
-    options.addOption([]const u8, "oracle_file", oracle orelse "../../tmp/simdjson-lab/cpp_bench/oracle.txt");
-    options.addOption(bool, "explicit", data != null or oracle != null);
+    options.addOption([]const u8, "data_dir", data orelse "");
+    options.addOption([]const u8, "oracle_file", oracle orelse "");
+    options.addOption(bool, "explicit", oracle != null or data != null);
     step.dependOn(conformance);
 
     const generated_objects = compiler.builder.modules.get("generated_objects");
@@ -80,7 +80,14 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             tests.root_module.addOptions("config", options);
             run_tests.setCwd(b.path("."));
 
-            run_tests.has_side_effects = true;
+            if (oracle) |file| {
+                run_tests.addFileInput(if (std.fs.path.isAbsolute(file)) .{ .cwd_relative = file } else b.path(file));
+            }
+
+            if (data) |root| {
+                addCorpusInputs(b, run_tests, root) catch |err|
+                    std.debug.panic("Cannot read JSON corpus {s}: {s}", .{ root, @errorName(err) });
+            }
 
             conformance.dependOn(&run_tests.step);
         } else {
@@ -110,4 +117,26 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     step.dependOn(app);
 
     return step;
+}
+
+fn addCorpusInputs(b: *std.Build, run: *std.Build.Step.Run, root: []const u8) !void {
+    const io = b.graph.io;
+    const base = if (std.fs.path.isAbsolute(root)) root else try b.root.joinString(b.allocator, root);
+
+    for ([_][]const u8{ "jsonchecker", "jsonchecker/minefield", "jsonexamples" }) |subdir| {
+        const path = b.pathJoin(&.{ base, subdir });
+        var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+
+        defer dir.close(io);
+
+        b.dependOnDirectoryContents(.{ .cwd_relative = path });
+
+        var it = dir.iterate();
+
+        while (try it.next(io)) |entry| {
+            if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".json")) {
+                run.addFileInput(.{ .cwd_relative = b.pathJoin(&.{ path, entry.name }) });
+            }
+        }
+    }
 }

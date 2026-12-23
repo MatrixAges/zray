@@ -8,13 +8,14 @@
 
 ## Latest Completed Wave
 
-- [wave-575.md](waves/wave-575.md)：完成 `DX-36`（`loop_writes.zx` + `carried_slot.zx` 根治误清 `.cap = 0` 令峰值 RSS 从 `589–658 MB` 回落至 `426–427 MB`，`prepare/return_aliases.zx` + `output_aliases.zx` + `result_aliases.zx` 将 `05c1_settle_done` 降 `-331ms`、总耗时收敛至 `11.42–11.51s`）；冷态三阶段 `ReleaseSmall` 不动点 `stage2 == stage3` 逐字节一致（`14.27 MB`），`test-function-updates` 352/352、`test-ownership-contracts`、`test-zc-zero-copy`、`compiler`/`cli` 单测、`test-private-functions` 13/13、`test-dx123`/`test-dx46`/`test-generators`/`test-verification`、`doc_examples_drift_test.ts`、`test_repo_rules.py` 33/33、`unref == 0`、`AUDIT=PASS`、`REPO_RULES=PASS`。
+- [wave-576.md](waves/wave-576.md)：完成 `TG-1` + `TG-2` + `TG-3`（清零 10+ 个死测试/废弃构建脚本与 400L 旧常量，补实 `dx46`/`request_hooks`/`context_provider`/`integer_widening` 运行时与分析断言，消除无 `tmp/` 静默跳过并内置 JSON/UTF/RapidHash/zsimd 黄金向量，根 `build.zig` 去重并接入 `packages/simd`，修复 `test-dx123` 与 `check-catalogs` 193/193 一致性，URL 发布库链接测试从 5,435 次降至 36 次，去重 `gateway_test.zig`）；全部定向与单测套件、`test_repo_rules.py` (33/33)、`unref == 0`、`AUDIT=PASS`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **优先速赢里程碑（免 `stage0`）：`TG-1..5` 与 `DX-35`**
-    - `TG-1..5`：全仓无效测试与无意义检查清理（见 [zx_test_and_gate_hygiene_plan.md](../../zx_test_and_gate_hygiene_plan.md)）；
-    - `DX-35`：禁止 `import type` 导入的枚举/标签联合作为值使用（类型检查 + Lint 规则 + 存量清理）。
+1. **优先收口 `TG-4` + `TG-5`（免 `stage0`）与 `DX-35`**：
+    - `TG-4`：规则与验证脚本去重收口（`check_repo_rules.py` 单一事实源、替换虚假 `POW=PASS`、修复 `verify_tier1.py`/`smoke_stage1.py`、`test_repo_rules.py` 与 `test_probe_zig_self_hosted.py` 瘦身）；
+    - `TG-5`：扩展 `doc_examples_drift_test.ts` 覆盖官网文档 `packages/website/content/` 与依赖型 RX 块、补齐 GitHub PR CI 测试与格式校验、迁出 `verify_standalone.ts` 夹具、`package.json` `format:zray:check` 覆盖 `packages/test`；
+    - `DX-35`：编译器强制禁止 `import type` 导入的枚举/标签联合作为值或模式使用，并清理全仓存量违规。
 2. **语言表达与工具链速赢里程碑**：
     - `BT-1..4`（8 条 Blood 借鉴语义/防错 `zxc lint` 规则、自观测 CLI、基准回执、零分配预算开关）；
     - `EX-1..3`（`const expression` 列表语法 + 3 阶段晋升 `stage0` + 折行二元 Lint）。

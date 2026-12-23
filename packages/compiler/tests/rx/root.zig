@@ -5,7 +5,6 @@ const h = @import("helpers.zig");
 test {
     _ = @import("flow_test.zig");
     _ = @import("gateway_test.zig");
-    _ = @import("store_test.zig");
     _ = @import("modules_test.zig");
     _ = @import("dependency_graph_test.zig");
 }
@@ -23,6 +22,14 @@ test "file suffix selects the root schema and reserves app.rx" {
 
     try std.testing.expectEqualStrings("Gateway", gateway_issue.expected.?);
     try std.testing.expect(std.mem.indexOf(u8, store_issue.message, ".store.rx has been removed") != null);
+}
+
+test "module rejects Store and validates State attributes" {
+    _ = try h.expectError("orders.rx", h.module(&.{h.node("Store", .{ .from = "scheduler" }, &.{})}), .unexpected_element);
+
+    try h.expectValid("orders.rx", h.module(&.{h.node("State", .{ .from = "./jobs.state", .as = "jobs" }, &.{})}));
+
+    _ = try h.expectError("orders.rx", h.module(&.{h.node("State", .{ .name = "jobs" }, &.{})}), .unknown_attribute);
 }
 
 test "root diagnostics preserve source position" {

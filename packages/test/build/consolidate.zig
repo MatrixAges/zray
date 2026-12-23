@@ -47,6 +47,46 @@ pub fn addMultiTestRun(
     return &group.step;
 }
 
+pub fn trackDirectory(b: *std.Build, run: *std.Build.Step.Run, path: []const u8) !void {
+    const io = b.graph.io;
+    const absolute = try b.root.joinString(b.allocator, path);
+    var dir = try std.Io.Dir.cwd().openDir(io, absolute, .{ .iterate = true });
+
+    defer dir.close(io);
+
+    var walker = try dir.walk(b.allocator);
+
+    defer walker.deinit();
+
+    const root = b.path(path);
+
+    b.dependOnDirectoryContents(root);
+
+    var files: std.ArrayList([]const u8) = .empty;
+
+    while (try walker.next(io)) |entry| {
+        if (entry.kind == .directory) {
+            if (std.mem.eql(u8, entry.basename, ".zig-cache") or std.mem.eql(u8, entry.basename, "zig-out") or std.mem.eql(u8, entry.basename, "node_modules")) {
+                walker.leave(io);
+
+                continue;
+            }
+
+            b.dependOnDirectoryContents(root.path(b, entry.path));
+        } else if (entry.kind == .file) {
+            try files.append(b.allocator, try b.allocator.dupe(u8, entry.path));
+        }
+    }
+
+    std.mem.sort([]const u8, files.items, {}, struct {
+        fn lessThan(_: void, a: []const u8, b_path: []const u8) bool {
+            return std.mem.lessThan(u8, a, b_path);
+        }
+    }.lessThan);
+
+    for (files.items) |file| run.addFileInput(root.path(b, file));
+}
+
 /// Runs one or more deterministic `src/generate_*.ts --check` (or `audit_matrix.ts`)
 /// scripts inside a single Node process via `scripts/batch_node_runner.mjs` and
 /// emits an explicit `.ok` stamp file so Zig caches the check without
@@ -57,6 +97,16 @@ pub fn addBatchCheck(
     scripts: []const []const u8,
     extra_inputs: []const []const u8,
 ) *std.Build.Step.Run {
+    return addBatchCheckWithZxc(b, stamp_name, scripts, extra_inputs, null);
+}
+
+pub fn addBatchCheckWithZxc(
+    b: *std.Build,
+    stamp_name: []const u8,
+    scripts: []const []const u8,
+    extra_inputs: []const []const u8,
+    zxc: ?std.Build.LazyPath,
+) *std.Build.Step.Run {
     const run = b.addSystemCommand(&.{"node"});
 
     run.addFileArg(b.path("scripts/batch_node_runner.mjs"));
@@ -66,6 +116,11 @@ pub fn addBatchCheck(
     run.addArg("--stamp");
 
     _ = run.addOutputFileArg(stamp_name);
+
+    if (zxc) |binary| {
+        run.addArg("--zxc");
+        run.addFileArg(binary);
+    }
 
     for (scripts) |script| {
         run.addFileInput(b.path(script));

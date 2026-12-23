@@ -1,8 +1,6 @@
 const std = @import("std");
 const zsimdjson = @import("zsimdjson");
 const bench_config = @import("bench_config");
-const default_data_dir = "../../../tmp/simdjson-lab/upstream/simdjson-data";
-const default_oracle_file = "../../../tmp/simdjson-lab/cpp_bench/oracle.txt";
 
 const JsonMember = struct {
     key: []const u8,
@@ -133,19 +131,30 @@ fn loadOracleMap(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !st
     return map;
 }
 
-test "jsonchecker and minefield conformance parity with C++ simdjson oracle" {
+test "truncated literals and optional simdjson conformance oracle" {
     const allocator = std.testing.allocator;
     const io = std.testing.io;
-    const explicit_oracle = bench_config.oracle_file.len > 0;
-    const explicit_data = bench_config.data_dir.len > 0;
-    const oracle_path = if (explicit_oracle) bench_config.oracle_file else default_oracle_file;
-    const data_root = if (explicit_data) bench_config.data_dir else default_data_dir;
+    var parser = zsimdjson.tape_dom.Parser.init(allocator);
 
-    var oracle = loadOracleMap(allocator, io, oracle_path) catch |err| {
-        if (!explicit_oracle and err == error.FileNotFound) return error.SkipZigTest;
+    defer parser.deinit();
 
-        return err;
-    };
+    for ([_][]const u8{ "tru", "fals", "nul" }) |bytes| {
+        var padded = try zsimdjson.PaddedBuffer.initFromSlice(allocator, bytes);
+
+        defer padded.deinit(allocator);
+
+        try std.testing.expectError(error.AtomError, parser.parsePadded(padded));
+        try std.testing.expectError(error.AtomError, parser.parseUnpadded(bytes));
+        try std.testing.expectError(error.UnexpectedEndOfInput, zsimdjson.value_dom.parseInto(JsonValue, JsonMember, allocator, bytes));
+    }
+
+    const data_root = bench_config.data_dir;
+    const oracle_path = bench_config.oracle_file;
+
+    if (data_root.len == 0 and oracle_path.len == 0) return;
+    if (data_root.len == 0 or oracle_path.len == 0) return error.MissingCorpusOrOracle;
+
+    var oracle = try loadOracleMap(allocator, io, oracle_path);
 
     defer {
         var kit = oracle.keyIterator();
@@ -159,11 +168,7 @@ test "jsonchecker and minefield conformance parity with C++ simdjson oracle" {
 
     defer allocator.free(jc_dir);
 
-    const n_jc = checkOracleDir(allocator, io, jc_dir, &oracle, true) catch |err| {
-        if (!explicit_data and err == error.FileNotFound) return error.SkipZigTest;
-
-        return err;
-    };
+    const n_jc = try checkOracleDir(allocator, io, jc_dir, &oracle, true);
 
     try std.testing.expect(n_jc >= 60);
 
@@ -176,28 +181,32 @@ test "jsonchecker and minefield conformance parity with C++ simdjson oracle" {
     try std.testing.expect(n_mf >= 300);
 }
 
-test "jsonexamples full corpus parse, SIMD==scalar parity, and stringify roundtrip" {
+test "built-in and external JSON examples match scalar indexing and round trip" {
     const allocator = std.testing.allocator;
     const io = std.testing.io;
-    const explicit_data = bench_config.data_dir.len > 0;
-    const data_root = if (explicit_data) bench_config.data_dir else default_data_dir;
-    const dir_path = try std.fmt.allocPrint(allocator, "{s}/jsonexamples", .{data_root});
-
-    defer allocator.free(dir_path);
-
-    var dir = std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true }) catch |err| {
-        if (!explicit_data and err == error.FileNotFound) return error.SkipZigTest;
-
-        return err;
-    };
-
-    defer dir.close(io);
-
-    var it = dir.iterate();
     var tape_parser = zsimdjson.tape_dom.Parser.init(allocator);
 
     defer tape_parser.deinit();
 
+    for ([_][]const u8{
+        "[null,true,false,-1.25e2]",
+        "{\"nested\":[{},[],\"字\",\"\\uD83D\\uDE80\"]}",
+        " { \"message\" : \"escaped \\\"quote\\\" and newline\\n\", \"items\" : [1,2,3] } ",
+    }) |bytes| {
+        try checkExample(allocator, &tape_parser, bytes);
+    }
+
+    if (bench_config.data_dir.len == 0) return;
+
+    const dir_path = try std.fmt.allocPrint(allocator, "{s}/jsonexamples", .{bench_config.data_dir});
+
+    defer allocator.free(dir_path);
+
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+
+    defer dir.close(io);
+
+    var it = dir.iterate();
     var count: usize = 0;
 
     while (try it.next(io)) |entry| {
@@ -212,56 +221,61 @@ test "jsonexamples full corpus parse, SIMD==scalar parity, and stringify roundtr
 
         defer allocator.free(bytes);
 
-        // 1. Stage 1 SIMD == Scalar exact match
-        const idx_simd = try allocator.alloc(u32, bytes.len + 64 + 8);
-
-        defer allocator.free(idx_simd);
-
-        const idx_scalar = try allocator.alloc(u32, bytes.len + 64 + 8);
-
-        defer allocator.free(idx_scalar);
-
-        const n_simd = try zsimdjson.stage1.Indexer(.{ .force_scalar = false }).indexUnpadded(bytes, idx_simd.ptr);
-        const n_scalar = try zsimdjson.stage1.Indexer(.{ .force_scalar = true }).indexUnpadded(bytes, idx_scalar.ptr);
-
-        try std.testing.expectEqualSlices(u32, idx_scalar[0..n_scalar], idx_simd[0..n_simd]);
-
-        // 2. Tape DOM padded & unpadded
-        var padded = try zsimdjson.PaddedBuffer.initFromSlice(allocator, bytes);
-
-        defer padded.deinit(allocator);
-
-        const doc_p = try tape_parser.parsePadded(padded);
-        const tape_copy = try allocator.dupe(u64, doc_p.tape);
-
-        defer allocator.free(tape_copy);
-
-        const doc_u = try tape_parser.parseUnpadded(bytes);
-
-        try std.testing.expectEqualSlices(u64, tape_copy, doc_u.tape);
-
-        // 3. Stringify tape -> re-parse
-        const compacted = try zsimdjson.stringify.stringifyTape(allocator, doc_u);
-
-        defer allocator.free(compacted);
-
-        _ = try tape_parser.parseUnpadded(compacted);
-
-        // 4. Minify -> re-parse
-        const minified = try allocator.alloc(u8, bytes.len);
-
-        defer allocator.free(minified);
-
-        const min_len = try zsimdjson.stringify.minifyInto(bytes, minified.ptr);
-        _ = try tape_parser.parseUnpadded(minified[0..min_len]);
-
-        // 5. value_dom parse
-        const v = try zsimdjson.value_dom.parseInto(JsonValue, JsonMember, allocator, bytes);
-
-        zsimdjson.value_dom.deinitValueInto(JsonValue, allocator, v, bytes);
+        try checkExample(allocator, &tape_parser, bytes);
 
         count += 1;
     }
 
     try std.testing.expect(count >= 20);
+}
+
+fn checkExample(allocator: std.mem.Allocator, tape_parser: *zsimdjson.tape_dom.Parser, bytes: []const u8) !void {
+    // 1. Stage 1 SIMD == Scalar exact match
+    const idx_simd = try allocator.alloc(u32, bytes.len + 64 + 8);
+
+    defer allocator.free(idx_simd);
+
+    const idx_scalar = try allocator.alloc(u32, bytes.len + 64 + 8);
+
+    defer allocator.free(idx_scalar);
+
+    const n_simd = try zsimdjson.stage1.Indexer(.{ .force_scalar = false }).indexUnpadded(bytes, idx_simd.ptr);
+    const n_scalar = try zsimdjson.stage1.Indexer(.{ .force_scalar = true }).indexUnpadded(bytes, idx_scalar.ptr);
+
+    try std.testing.expectEqualSlices(u32, idx_scalar[0..n_scalar], idx_simd[0..n_simd]);
+
+    // 2. Tape DOM padded & unpadded
+    var padded = try zsimdjson.PaddedBuffer.initFromSlice(allocator, bytes);
+
+    defer padded.deinit(allocator);
+
+    const doc_p = try tape_parser.parsePadded(padded);
+    const tape_copy = try allocator.dupe(u64, doc_p.tape);
+
+    defer allocator.free(tape_copy);
+
+    const doc_u = try tape_parser.parseUnpadded(bytes);
+
+    try std.testing.expectEqualSlices(u64, tape_copy, doc_u.tape);
+
+    // 3. Stringify tape -> re-parse
+    const compacted = try zsimdjson.stringify.stringifyTape(allocator, doc_u);
+
+    defer allocator.free(compacted);
+
+    _ = try tape_parser.parseUnpadded(compacted);
+
+    // 4. Minify -> re-parse
+    const minified = try allocator.alloc(u8, bytes.len);
+
+    defer allocator.free(minified);
+
+    const min_len = try zsimdjson.stringify.minifyInto(bytes, minified.ptr);
+
+    _ = try tape_parser.parseUnpadded(minified[0..min_len]);
+
+    // 5. value_dom parse
+    const v = try zsimdjson.value_dom.parseInto(JsonValue, JsonMember, allocator, bytes);
+
+    zsimdjson.value_dom.deinitValueInto(JsonValue, allocator, v, bytes);
 }

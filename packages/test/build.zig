@@ -24,7 +24,7 @@ pub fn build(b: *std.Build) void {
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
     const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = partitions });
-    const test_step = b.step("test", "Run ZX conformance catalogs and their integrity checks");
+    const test_step = b.step("test", "Run ZX conformance tests");
     const suites = @import("build/catalog.zig").load(b);
     const parser_programs = @import("build/parser_programs.zig").create(b, compiler, target, optimize);
     const allocation_testing = consolidate.createAllocationTesting(b, target, optimize);
@@ -85,82 +85,32 @@ pub fn build(b: *std.Build) void {
     const napi_protocol_step = b.step("test-napi-protocol", "Execute Node addon scalar collection exception and Worker contracts");
     const napi_bindings_step = b.step("test-napi-bindings", "Validate Node module declarations loading and publication protection");
     const simd_semantics_step = b.step("test-simd-semantics", "Execute floating-point SIMD tails scalar fallbacks and WASM targets");
-    const targets_runner = b.addSystemCommand(&.{ "node", "--expose-gc" });
 
-    targets_runner.addFileArg(b.path("scripts/batch_node_runner.mjs"));
-    targets_runner.addArg("--suites");
-    targets_runner.addArg("--stamp");
+    for ([_][]const u8{ "wasm", "napi", "napi_bindings", "simd" }, [_]*std.Build.Step{ wasm_protocol_step, napi_protocol_step, napi_bindings_step, simd_semantics_step }) |name, owner| {
+        const run = b.addSystemCommand(&.{ "node", "--expose-gc" });
+        const bindings = std.mem.eql(u8, name, "napi_bindings");
+        const fixtures = if (bindings) "napi" else name;
 
-    _ = targets_runner.addOutputFileArg(b.fmt("targets_js_wasm_napi_{t}.ok", .{optimize}));
+        consolidate.trackDirectory(b, run, b.fmt("tests/targets/{s}", .{name})) catch @panic("cannot enumerate target inputs");
+        run.addFileInput(b.path("tests/targets/app_entry.ts"));
 
-    // wasm_protocol
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/wasm/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/wasm/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
+        if (bindings) {
+            consolidate.trackDirectory(b, run, "tests/targets/napi") catch @panic("cannot enumerate N-API inputs");
+        } else if (std.mem.eql(u8, name, "simd")) {
+            run.addFileInput(b.path("tests/targets/napi/load.ts"));
+            run.addFileInput(b.path("tests/targets/wasm/host.ts"));
+        }
 
-    for ([_][]const u8{ "host.ts", "protocol.ts", "scalars.ts", "state.ts", "wasi_host.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/wasm/{s}", .{name})));
+        run.addFileArg(b.path(b.fmt("tests/targets/{s}/run_test.ts", .{name})));
+        run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+        run.addDirectoryArg(b.path(b.fmt("tests/targets/{s}/fixtures", .{fixtures})));
+        if (bindings) run.addFileArg(b.path("tests/targets/napi_bindings/fixtures/consumer.mts"));
+
+        run.addArg(@tagName(optimize));
+        run.expectExitCode(0);
+        owner.dependOn(&run.step);
     }
 
-    // napi_protocol
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/napi/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
-
-    for ([_][]const u8{ "load.ts", "scalars.ts", "bytes.ts", "records.ts", "properties.ts", "collections.ts", "state.ts", "worker.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi/{s}", .{name})));
-    }
-
-    // napi_bindings
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/napi_bindings/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(b.path("tests/targets/napi_bindings/fixtures/consumer.mts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
-
-    for ([_][]const u8{ "typecheck.ts", "publication.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi_bindings/{s}", .{name})));
-    }
-
-    for ([_][]const u8{ "load.ts", "input.ts", "protocol.ts", "ownership.ts", "state.ts", "lifecycle.ts", "worker.ts", "errors.ts", "run_test.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi/async/{s}", .{name})));
-    }
-
-    targets_runner.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_input.zx"));
-    targets_runner.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_output.zx"));
-    // simd_semantics
-    targets_runner.addArg("--suite");
-    targets_runner.addFileArg(b.path("tests/targets/simd/run_test.ts"));
-    targets_runner.addArg("--arg");
-    targets_runner.addFileArg(cli_dependency.namedLazyPath("zxc"));
-    targets_runner.addArg("--arg");
-    targets_runner.addDirectoryArg(b.path("tests/targets/simd/fixtures"));
-    targets_runner.addArg("--arg");
-    targets_runner.addArg(@tagName(optimize));
-
-    for ([_][]const u8{ "simd/assembly.ts", "simd/check.ts", "simd/expected.ts", "simd/values.ts", "napi/load.ts", "wasm/host.ts" }) |name| {
-        targets_runner.addFileInput(b.path(b.fmt("tests/targets/{s}", .{name})));
-    }
-
-    wasm_protocol_step.dependOn(&targets_runner.step);
-    napi_protocol_step.dependOn(&targets_runner.step);
-    napi_bindings_step.dependOn(&targets_runner.step);
-    simd_semantics_step.dependOn(&targets_runner.step);
     test_step.dependOn(wasm_protocol_step);
     test_step.dependOn(napi_protocol_step);
     test_step.dependOn(napi_bindings_step);
@@ -532,7 +482,8 @@ pub fn build(b: *std.Build) void {
     const dx123_step = b.step("test-dx123", "Run DX-1..3 diagnostic wording, detail, and CLI caret tests");
     const dx123_options = b.addOptions();
 
-    dx123_options.addOption([]const u8, "zxc_path", resolveRel(b.allocator, cwd, "../cli/zig-out/bin/zxc"));
+    dx123_options.addOptionPath("zxc_path", cli_dependency.namedLazyPath("zxc"));
+    dx123_options.addOption([]const u8, "packages_path", resolveRel(b.allocator, cwd, ".."));
 
     const dx123_mod = b.createModule(.{
         .root_source_file = b.path("tests/ergonomics/dx123_diagnostics_test.zig"),
@@ -1716,18 +1667,13 @@ pub fn build(b: *std.Build) void {
     const lock_graph_step = b.step("test-package-lock-graphs", "Validate locked dependency graph cycles depth order and resources");
     const lock_parse_step = b.step("test-package-lock-parsing", "Validate strict lock parsing source ownership and allocation failures");
 
-    const package_lock_mod = consolidate.addDirectoryTestModule(
-        b,
-        "tests/package_lock",
-        &.{ "graphs", "resources", "workspace/target", "parsing/invalid", "parsing/ownership" },
-        target,
-        optimize,
-        &.{
-            .{ .name = "pkgs", .module = pkgs.module("pkgs") },
-            .{ .name = "allocation_testing", .module = allocation_testing },
-        },
-    );
+    const lock_imports = [_]std.Build.Module.Import{
+        .{ .name = "pkgs", .module = pkgs.module("pkgs") },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    };
 
+    const graphs = consolidate.addDirectoryTestModule(b, "tests/package_lock", &.{ "graphs", "resources", "workspace/target" }, target, optimize, &lock_imports);
+    const parsing = consolidate.addDirectoryTestModule(b, "tests/package_lock", &.{ "parsing/invalid", "parsing/ownership" }, target, optimize, &lock_imports);
     const index_resources_step = b.step("test-package-index-resources", "Validate package index allocation failures and owned data");
 
     const index_resources_mod = b.createModule(.{
@@ -1742,11 +1688,8 @@ pub fn build(b: *std.Build) void {
 
     archive_step.dependOn(consolidate.addTestRun(b, "package-archive", optimize, archive_mod));
     store_step.dependOn(consolidate.addTestRun(b, "package-store", optimize, package_store_mod));
-
-    const lock_run = consolidate.addTestRun(b, "package-lock", optimize, package_lock_mod);
-
-    lock_graph_step.dependOn(lock_run);
-    lock_parse_step.dependOn(lock_run);
+    lock_graph_step.dependOn(consolidate.addTestRun(b, "package-lock-graphs", optimize, graphs));
+    lock_parse_step.dependOn(consolidate.addTestRun(b, "package-lock-parsing", optimize, parsing));
     index_resources_step.dependOn(consolidate.addTestRun(b, "package-index-resources", optimize, index_resources_mod));
     test_step.dependOn(lock_graph_step);
     test_step.dependOn(lock_parse_step);
@@ -1755,26 +1698,17 @@ pub fn build(b: *std.Build) void {
     const json_enum_step = b.step("test-json-enum", "Validate generated application enum JSON input and output");
     const json_integer_step = b.step("test-json-integer", "Validate exact integer JSON precision and range in applications");
     const protocol_step = b.step("test-app-protocol", "Validate generated application arguments output and failure protocol");
-    const runtime_json_batch = b.addSystemCommand(&.{"node"});
 
-    runtime_json_batch.addFileArg(b.path("scripts/batch_node_runner.mjs"));
-    runtime_json_batch.addArg("--suites");
-    runtime_json_batch.addArg("--stamp");
+    for ([_][]const u8{ "enum", "integer", "protocol" }, [_]*std.Build.Step{ json_enum_step, json_integer_step, protocol_step }) |name, owner| {
+        const run = b.addSystemCommand(&.{"node"});
 
-    _ = runtime_json_batch.addOutputFileArg("runtime_json.ok");
-
-    runtime_json_batch.addArg("--shared-arg");
-    runtime_json_batch.addFileArg(cli_dependency.namedLazyPath("zxc"));
-
-    for ([_][]const u8{ "enum", "integer", "protocol" }) |name| {
-        runtime_json_batch.addArg("--suite");
-        runtime_json_batch.addFileArg(b.path(b.fmt("tests/runtime/json/{s}_test.ts", .{name})));
-        runtime_json_batch.addFileInput(b.path(b.fmt("tests/runtime/json/{s}_cases.ts", .{name})));
+        run.addFileInput(b.path(b.fmt("tests/runtime/json/{s}_cases.ts", .{name})));
+        run.addFileArg(b.path(b.fmt("tests/runtime/json/{s}_test.ts", .{name})));
+        run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+        run.expectExitCode(0);
+        owner.dependOn(&run.step);
     }
 
-    json_enum_step.dependOn(&runtime_json_batch.step);
-    json_integer_step.dependOn(&runtime_json_batch.step);
-    protocol_step.dependOn(&runtime_json_batch.step);
     test_step.dependOn(json_enum_step);
     test_step.dependOn(json_integer_step);
     test_step.dependOn(protocol_step);
@@ -1928,6 +1862,7 @@ pub fn build(b: *std.Build) void {
     const catalog_check_scripts = [_][]const u8{
         "src/generate_module_graphs.ts",
         "src/generate_arrow_bodies.ts",
+        "src/generate_arrow_returns.ts",
         "src/generate_regexp_comments.ts",
         "src/generate_primitive_literals.ts",
         "src/generate_string_source.ts",
@@ -1956,6 +1891,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_coalesce_mixing.ts",
         "src/generate_grouping_values.ts",
         "src/generate_template_remaining.ts",
+        "src/generate_concatenation_remaining.ts",
         "src/generate_template_segments.ts",
         "src/generate_template_escapes.ts",
         "src/generate_template_calls.ts",
@@ -1979,6 +1915,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_return_top_level.ts",
         "src/generate_return_statement.ts",
         "src/generate_if_remaining.ts",
+        "src/generate_for_updates.ts",
         "src/generate_if_declarations.ts",
         "src/generate_if_truthiness.ts",
         "src/generate_if_nested.ts",
@@ -1993,6 +1930,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_object_construction.ts",
         "src/generate_array_order.ts",
         "src/generate_array_callbacks.ts",
+        "src/generate_callback_arguments.ts",
         "src/generate_callback_contexts.ts",
         "src/generate_callback_array_observations.ts",
         "src/generate_array_pop.ts",
@@ -2041,6 +1979,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_optional_floating.ts",
         "src/generate_equality_conversion.ts",
         "src/generate_boolean_inequality.ts",
+        "src/generate_boolean_null.ts",
         "src/generate_optional_enum.ts",
         "src/generate_relational_strings.ts",
         "src/generate_relational_source.ts",
@@ -2088,6 +2027,7 @@ pub fn build(b: *std.Build) void {
         "src/generate_division_grouping.ts",
         "src/generate_lexical.ts",
         "src/generate_numeric_boundaries.ts",
+        "src/generate_rounding_steps.ts",
         "src/generate_string_lexical.ts",
         "src/generate_control.ts",
         "src/generate_operator_types.ts",
@@ -2103,116 +2043,29 @@ pub fn build(b: *std.Build) void {
         "src/generate_assignment_boundaries.ts",
         "src/generate_filter_selection.ts",
         "src/generate_map_projection.ts",
+        "src/generate_every_observers.ts",
+        "src/generate_for_each_reviews.ts",
+        "src/generate_list_predicates.ts",
+        "src/generate_predicate_reviews.ts",
+        "src/generate_reduce_fold.ts",
+        "src/generate_reduce_observers.ts",
+        "src/generate_reduce_trace.ts",
+        "src/generate_reduce_without_initial.ts",
+        "src/generate_void_originals.ts",
         "src/audit_matrix.ts",
     };
 
-    const catalog_check_inputs = [_][]const u8{
-        "src/compound_integer/source.ts",
-        "src/compound_integer/cases.ts",
-        "src/compound_integer/evaluate.ts",
-        "src/models/map_projection.ts",
-        "src/map_projection/inputs.ts",
-        "src/map_projection/cases.ts",
-        "src/data/map_projection.jsonl",
-        "src/models/filter_selection.ts",
-        "src/filter_selection/inputs.ts",
-        "src/filter_selection/cases.ts",
-        "src/data/filter_selection.jsonl",
-        "src/data/assignment_boundaries.json",
-        "src/compound_whitespace/source.ts",
-        "src/data/compound_whitespace.json",
-        "src/compound_references/source.ts",
-        "src/data/compound_references.json",
-        "src/state_updates/source.ts",
-        "src/data/state_update_upstream.json",
-        "src/url_search_params/samples.ts",
-        "src/url_search_params/parse_cases.ts",
-        "src/url_search_params/write_suite.ts",
-        "src/url_api/record.ts",
-        "src/url_api/write_suite.ts",
-        "src/url_api/wpt.ts",
-        "src/url_api/file_cases.ts",
-        "upstream/wpt/lock.json",
-        "upstream/wpt/url/resources/urltestdata.json",
-        "tests/standard/url/api/fixtures/file_reference.json",
-        "src/querystring/percent_cases.ts",
-        "src/data/querystring_uri.jsonl",
-        "src/data/switch_statement.jsonl",
-        "src/data/return_top_level.jsonl",
-        "src/data/return_statement.jsonl",
-        "src/data/switch_nested.jsonl",
-        "src/data/switch_environment.jsonl",
-        "src/data/block_syntax.jsonl",
-        "src/data/template_nested.jsonl",
-        "src/data/template_characters.jsonl",
-        "src/data/template_primitives.jsonl",
-        "src/data/template_order.jsonl",
-        "src/data/template_members.jsonl",
-        "src/data/string_source.jsonl",
-        "src/data/string_terminators.jsonl",
-        "src/data/whitespace_rejections.jsonl",
-        "src/data/whitespace_positions.jsonl",
-        "src/data/comment_exposure.jsonl",
-        "src/data/comment_terminators.jsonl",
-        "src/data/comment_characters.jsonl",
-        "src/data/keyword_bindings.jsonl",
-        "src/data/ascii_identifiers.jsonl",
-        "src/data/decimal_literals.jsonl",
-        "src/data/call_remaining.jsonl",
-        "src/data/call_spread_protocols.jsonl",
-        "src/data/call_object_spread.jsonl",
-        "src/data/call_arguments.jsonl",
-        "src/data/optional_chain_remaining.jsonl",
-        "src/data/optional_chain_boundary.jsonl",
-        "src/data/member_base.jsonl",
-        "src/data/arrow_bodies.jsonl",
-        "src/data/call_basics.jsonl",
-        "src/data/property_remaining.jsonl",
-        "src/data/property_lookup.jsonl",
-        "src/data/property_primitives.jsonl",
-        "src/data/coalesce_mixing.jsonl",
-        "src/data/grouping_values.jsonl",
-        "src/data/template_remaining.jsonl",
-        "src/data/template_segments.jsonl",
-        "src/data/template_escapes.jsonl",
-        "src/data/template_calls.jsonl",
-        "src/data/template_newlines.jsonl",
-        "src/data/if_remaining.jsonl",
-        "src/data/if_declarations.jsonl",
-        "src/data/if_truthiness.jsonl",
-        "src/data/if_nested.jsonl",
-        "src/data/if_statement.jsonl",
-        "src/data/object_computed.jsonl",
-        "src/data/object_shorthand.jsonl",
-        "src/data/object_fields.jsonl",
-        "src/data/array_spread_protocols.jsonl",
-        "src/data/array_spread_errors.jsonl",
-        "src/data/array_spread.jsonl",
-        "src/data/object_duplicate.jsonl",
-        "src/data/object_construction.jsonl",
-        "src/data/array_properties.jsonl",
-        "src/data/array_callbacks.jsonl",
-        "src/data/callback_contexts.jsonl",
-        "src/data/callback_array_observations.jsonl",
-        "src/data/const_initializers.jsonl",
-        "src/data/array_pop.jsonl",
-        "src/data/array_literal.jsonl",
-        "src/data/unary_plus_boundary.jsonl",
-        "src/data/relational_whitespace.jsonl",
-        "src/data/less_than_conversion.jsonl",
-        "src/data/relational_conversion.jsonl",
-        "src/data/relational_string_conversion.jsonl",
-        "src/data/relational_assignment.jsonl",
-        "src/data/relational_string_order.jsonl",
-    };
+    const catalog_checks = consolidate.addBatchCheckWithZxc(
+        b,
+        "catalog_checks.ok",
+        &catalog_check_scripts,
+        &.{"suites.json"},
+        cli_dependency.namedLazyPath("zxc"),
+    );
 
-    const catalog_checks = consolidate.addBatchCheck(b, "catalog_checks.ok", &catalog_check_scripts, &catalog_check_inputs);
-
-    for ([_][]const u8{ "addition", "subtraction", "multiplication", "division", "modulus" }) |model| {
-        for ([_][]const u8{ "f32", "f64" }) |scalar| {
-            catalog_checks.addFileInput(b.path(b.fmt("tests/language/expressions/{s}/{s}.jsonl", .{ model, scalar })));
-        }
+    for ([_][]const u8{ "src", "tests", "upstream" }) |dir| {
+        consolidate.trackDirectory(b, catalog_checks, dir) catch @panic("cannot enumerate catalog inputs");
     }
 
-    test_step.dependOn(&catalog_checks.step);
+    b.step("check-catalogs", "Check generated conformance catalogs").dependOn(&catalog_checks.step);
 }

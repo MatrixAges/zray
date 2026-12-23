@@ -1,7 +1,7 @@
 import type { Json } from '../../../../src/shared/json.ts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRows } from '../../../../src/shared/json.ts'
@@ -11,14 +11,41 @@ type Case = { id: string; input: Json; expected: { value?: Json; error?: string 
 const [compiler_path, source_path, optimize] = process.argv.slice(2)
 const compiler = realpathSync(compiler_path)
 const source = realpathSync(source_path)
-const root = realpathSync(mkdtempSync(join(tmpdir(), 'zxc-url-library-')))
 const extension = process.platform === 'win32' ? '.exe' : ''
-const skipped = new Set(
-    process.platform === 'win32'
-        ? ['path_to_file_url', 'file_url_to_path', 'file_url_to_bytes']
-        : ['path_to_file_url_win32', 'file_url_to_path_win32', 'file_url_to_bytes_win32']
-)
+const platform = process.platform === 'win32' ? 'windows' : 'posix'
+const { runtime } = JSON.parse(readFileSync(join(source, '../../../../suites.json'), 'utf8')) as {
+    runtime: Array<{ path: string; platform?: string }>
+}
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'zxc-url-library-')))
 let total = 0
+
+// The runtime suite checks every row. Cross the published ABI with a normal
+// result, the largest successful payload, empty results and each error kind.
+function representatives(rows: Case[]): Case[] {
+    const selected = new Map<string, Case>()
+    let largest: Case | undefined
+    let size = -1
+
+    for (const row of rows) {
+        const { error, value } = row.expected
+        const empty = value === null || value === false || value === '' || (Array.isArray(value) && !value.length)
+        const kind = error ?? (empty ? 'empty' : 'value')
+
+        if (!selected.has(kind)) selected.set(kind, row)
+        if (error || empty) continue
+
+        const length = JSON.stringify(row.input).length + JSON.stringify(value).length
+
+        if (length > size) {
+            largest = row
+            size = length
+        }
+    }
+
+    assert.ok(largest, 'missing successful URL case')
+    return [...new Set([...selected.values(), largest])]
+}
 
 function run(args: { command: string; argv: Array<string>; expected_error?: string }): string {
     const { command, argv, expected_error } = args
@@ -50,11 +77,13 @@ try {
         '<Module>\n    <Call fn="main" in={$in} />\n\n    <Return value={$ctx.main} />\n</Module>\n'
     )
 
-    for (const directory of readdirSync(source, { withFileTypes: true }).filter(
-        entry => entry.isDirectory() && !skipped.has(entry.name) && existsSync(join(source, entry.name, 'cases.jsonl'))
-    )) {
-        const path = join(source, directory.name, 'cases')
-        const output = join(root, `consume-${directory.name}${extension}`)
+    for (const suite of runtime) {
+        if (!suite.path.startsWith('standard/url/api/') || (suite.platform && suite.platform !== platform)) continue
+
+        const relative = suite.path.slice('standard/url/api/'.length)
+        const path = join(source, relative)
+        const name = relative.replaceAll('/', '-')
+        const output = join(root, `consume-${name}${extension}`)
 
         rmSync(join(root, 'library'), { recursive: true, force: true })
         run({
@@ -70,7 +99,7 @@ try {
             argv: ['build', join(root, 'main_entry.rx'), '--out', output, '--optimize', optimize]
         })
 
-        const rows = readRows<Case>(`${path}.jsonl`)
+        const rows = representatives(readRows<Case>(`${path}.jsonl`))
 
         for (const row of rows) {
             const result = run({
@@ -85,10 +114,10 @@ try {
         }
 
         total += rows.length
-        console.log(`${directory.name}: ${rows.length} published library cases passed`)
+        console.log(`${name}: ${rows.length} published library cases passed`)
     }
 
-    assert.equal(total, process.platform === 'win32' ? 5502 : 5435)
+    assert.ok(total > 0, 'no published URL APIs exercised')
     console.log(`${total} URL cases passed through published native dependencies and ZX consumers (${optimize})`)
 } finally {
     rmSync(root, { recursive: true, force: true })

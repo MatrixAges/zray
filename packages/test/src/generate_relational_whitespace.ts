@@ -126,7 +126,11 @@ export type Input = { shape: u64
 export type Output = bool
 
 export default function (in: Input): Output {
-    return ${calls.join(' || ')}
+    if (${calls.slice(0, 2).join(' || ')}) {
+        return true
+    }
+
+    return ${calls.slice(2).join(' || ')}
 }
 `
 )
