@@ -1,0 +1,52 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { inlineStored } from "@/analysis/state/locals"
+import staticCandidate from "@/analysis/static_list/candidate"
+
+import type { Source as Conversion } from "@/analysis/state/conversion/prepare/model"
+import type { Output as SequenceSource } from "./sequence_source"
+
+export type Input = { source: SequenceSource, conversion: Conversion }
+
+export type Output = { static_list: bool, raw_bytes_element: bool }
+
+export default function (in: Input): Output {
+    const src = in.source
+
+    const candidate = staticCandidate({
+        ...src.pick(
+            "type_id",
+            "types",
+            "items",
+            "first_item",
+            "item_count"
+        ),
+        kinds: src.expression_kinds,
+        lhs: src.expression_lhs,
+        rhs: src.expression_rhs
+    })
+
+    if (!candidate) {
+        return { static_list: false, raw_bytes_element: false }
+    }
+
+    const element = src.types.first[src.type_id]
+
+    if (kind(src.types.kinds[element]) == Kind.List) {
+        const stored = inlineStored({
+            types: in.conversion.types,
+            selected: in.conversion.selected,
+            element_storage: in.conversion.element_storage,
+            list: src.type_id
+        })
+
+        if (src.state_active && stored) {
+            return { static_list: false, raw_bytes_element: false }
+        }
+
+        return { static_list: true, raw_bytes_element: true }
+    }
+
+    return { static_list: true, raw_bytes_element: false }
+}

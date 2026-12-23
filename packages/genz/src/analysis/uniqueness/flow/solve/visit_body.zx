@@ -1,0 +1,248 @@
+import { runWalk, walkTrace } from "../../order"
+import {
+    calls,
+    definitions,
+    elements,
+    first,
+    objects,
+    preparation,
+    reads,
+    slotHeld,
+    statementReads,
+    walk,
+    writes
+} from "../body"
+import compatible from "../memo/compatible"
+import bodySource from "./body_source"
+import fixpointDetach from "./fixpoint_detach"
+import memoLookup from "./memo_lookup"
+import visitInput from "./visit_input"
+
+import type { Body, Prepared, Result, Summary, Visited } from "../body"
+import type { Output as MemoLookup } from "./memo_lookup"
+import type { Input as FlowInput, Memo, Rows, Visit, VisitBody } from "./model"
+
+export type Input = {
+    index: u32,
+    input: FlowInput,
+    rows: Rows,
+    use_memo: bool
+}
+
+export type Output = Visit
+
+export default function (in: Input): Output {
+    const source = bodySource({ functions: in.input.functions, index: in.index })
+
+    const visit_body: VisitBody = {
+        index: in.index,
+        source,
+        environment: in.input.environment,
+        rows: in.rows
+    }
+
+    const memo_res = lookupMemo(in.use_memo, visit_body, in.input.memo)
+
+    const cached: Summary? = match {
+        memo_res.is_not_null => memo_res.cached,
+        _ => null
+    }
+
+    const visited_in = visitInput({ body: visit_body, cached, layered: true })
+
+    if (visited_in.cached.is_not_null) {
+        if (compatible({ current: visited_in.current, cached: visited_in.cached })) {
+            return finishVisit(
+                in.index,
+                { ...visited_in.cached, changed: false, hit: true },
+                memo_res
+            )
+        }
+    }
+
+    if (visited_in.current.held.is_empty) {
+        return finishVisit(
+            in.index,
+            { ...visited_in.current, changed: false, hit: false },
+            memo_res
+        )
+    }
+
+    const empty_returns: bool[] = []
+
+    const trace = walkTrace(runWalk({ source, returns: empty_returns, detailed: false }))
+
+    const defs = definitions(trace.graph.definitions)
+
+    const stmt_reads = statementReads({
+        control: source.control,
+        expressions: source.expressions,
+        counts: in.input.environment.counts,
+        seen: trace.seen
+    })
+
+    const prep = preparation({ source, counts: in.input.environment.counts })
+    const objs = objects(source.expressions)
+
+    const prepared: Prepared = {
+        first: first(prep),
+        elements: elements(prep),
+        objects: objs.values,
+        object_first: objs.first
+    }
+
+    const body_ctx: Body = {
+        seen: trace.seen,
+        definitions: defs,
+        results: trace.graph.results,
+        statement_reads: stmt_reads,
+        prepared,
+        ...in.input.environment,
+        expressions: source.expressions
+    }
+
+    const {
+        held: cur_held,
+        text_held: cur_text_held,
+        written: cur_written,
+        read: cur_read,
+        out_held: cur_out_held
+    } = visited_in.current
+
+    const text_res = solveText({
+        body: body_ctx,
+        held: in.rows.held,
+        text_held: in.rows.text_held,
+        out_held: in.rows.out_held,
+        function_index: in.index,
+        own: cur_held,
+        own_out: cur_out_held,
+        reached: cur_text_held
+    })
+
+    const empty_flags: bool[] = []
+
+    const slot_res = slotHeld({
+        body: body_ctx,
+        held: in.rows.held,
+        out_held: in.rows.out_held,
+        function_index: in.index,
+        current: {
+            held: cur_held,
+            text_held: empty_flags,
+            written: empty_flags,
+            read: empty_flags,
+            out_held: cur_out_held
+        },
+        text: text_res
+    })
+
+    const written_res = walk({
+        context: {
+            body: body_ctx,
+            held: in.rows.held,
+            out_held: in.rows.out_held,
+            contents: false,
+            function_index: in.index,
+            own: slot_res.held,
+            own_out: slot_res.out_held,
+            tracking: false
+        },
+        roots: writes({ body: body_ctx, written: in.rows.written }),
+        reached: cur_written
+    })
+
+    const read_roots = reads({
+        function_index: in.index,
+        body: body_ctx,
+        held: in.rows.held,
+        text_held: in.rows.text_held,
+        written: in.rows.written,
+        read: in.rows.read,
+        out_held: in.rows.out_held,
+        current: {
+            held: slot_res.held,
+            text_held: text_res.reached,
+            written: written_res.reached,
+            read: cur_read,
+            out_held: slot_res.out_held
+        }
+    })
+
+    const read_res = walk({
+        context: {
+            body: body_ctx,
+            held: in.rows.held,
+            out_held: in.rows.out_held,
+            contents: true,
+            function_index: in.index,
+            own: slot_res.held,
+            own_out: slot_res.out_held,
+            tracking: false
+        },
+        roots: read_roots,
+        reached: cur_read
+    })
+
+    const visited: Visited = {
+        held: slot_res.held,
+        text_held: text_res.reached,
+        written: written_res.reached,
+        read: read_res.reached,
+        out_held: slot_res.out_held,
+        changed: slot_res.changed || written_res.changed || read_res.changed,
+        hit: false
+    }
+
+    return finishVisit(in.index, visited, memo_res)
+}
+
+function lookupMemo(use_memo: bool, body: VisitBody, memo: Memo?): MemoLookup? {
+    if (!use_memo || memo.is_null) {
+        return null
+    }
+
+    return memoLookup({ ...body, memo })
+}
+
+function finishVisit(index: u32, rows: Visited, memo_res: MemoLookup?): Visit {
+    if (memo_res.is_null) {
+        return fixpointDetach({ index, rows })
+    }
+
+    return fixpointDetach({
+        index,
+        rows,
+        memo: { key: memo_res.key, hit: rows.hit, row: memo_res.row }
+    })
+}
+
+function solveText(args: {
+    body: Body,
+    held: bool[][],
+    text_held: bool[][],
+    out_held: u32[][],
+    function_index: u32,
+    own: bool[],
+    own_out: u32[],
+    reached: bool[]
+}): Result {
+    if (args.reached.is_empty) {
+        return { reached: args.reached, changed: false }
+    }
+
+    return walk({
+        context: {
+            body: args.body,
+            held: args.held,
+            out_held: args.out_held,
+            contents: true,
+            function_index: args.function_index,
+            own: args.own,
+            own_out: args.own_out,
+            tracking: false
+        },
+        roots: calls({ body: args.body, text_held: args.text_held }),
+        reached: args.reached
+    })
+}

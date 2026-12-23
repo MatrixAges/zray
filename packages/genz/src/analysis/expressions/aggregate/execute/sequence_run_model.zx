@@ -6,7 +6,6 @@ import type { Input as Sequence, Output as Operands } from "./sequence_source"
 export { ExpressionKind } from "core/expression_table/kinds"
 
 export { Result } from "@/analysis/aggregate/sequence"
-export { default as staticCandidate } from "@/analysis/static_list/candidate"
 
 export type Input = Sequence & {
     emit: EmitState,
@@ -17,6 +16,7 @@ export type Input = Sequence & {
 export type Evaluation = {
     source: Operands,
     static_list: bool,
+    raw_bytes_element: bool,
     index: u64,
     values: u32[],
     spans: StatementSpan[]

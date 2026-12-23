@@ -1,10 +1,9 @@
 import type { Control } from "core/control_table/model"
 import type { Symbols } from "core/symbol_table/model"
-import type { Functions, Plan } from "../../layers/model"
+import type { Functions } from "../../layers/model"
 import type { Batch as BatchPlan, Index } from "../../memo/table/batch/model"
 import type { Input as Source } from "../../order"
 import type { Environment, Summary, Visited } from "../body"
-import type { Advance } from "../fixpoint/model"
 import type { Input as Initial, Plan as InitialRows } from "../initial/model"
 
 export type Rows = InitialRows
@@ -38,22 +37,18 @@ export type MemoWrite = { key: u8[], rows: Summary }
 
 export type Output = Rows & { keep: u32[], publish: MemoWrite[], publication?: BatchPlan }
 
+export type Schedule = { order: u32[], ends: u64[], in_scc: bool[] }
+
 export type LayeredWork = {
     input: Input,
     rows: Rows,
-    plan: Plan,
+    schedule: Schedule,
+    use_memo: bool,
     layer: u64,
     start: u64,
     running: bool,
     keep: u32[],
     publish: MemoWrite[]
-}
-
-export type FixpointWork = {
-    input: Input,
-    rows: Rows,
-    queue: Advance,
-    running: bool
 }
 
 export type VisitBody = {
@@ -66,23 +61,3 @@ export type VisitBody = {
 export type Body = VisitBody & { memo?: Memo }
 
 export type Visit = { index: u32, rows: Visited, memo?: MemoUpdate }
-
-export type LayeredTail = {
-    ends: u64[],
-    layer: u64,
-    start: u64,
-    keep: u32[],
-    publish: MemoWrite[]
-}
-
-export type OpenLayer = { tail: LayeredTail, batch: Work }
-
-export type Work = {
-    input: Input,
-    rows: Rows,
-    order: u32[],
-    position: u64,
-    end: u64,
-    running: bool,
-    visits: Visit[]
-}

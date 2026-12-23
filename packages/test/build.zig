@@ -1261,6 +1261,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "zc4-dx25-tests", .path = "tests/ownership/zc4_dx25_test.zig" },
         .{ .name = "zc5-dx26-omit-pick-tests", .path = "tests/ownership/zc5_dx26_omit_pick_test.zig" },
         .{ .name = "zc5-dx26-ref-scope-tests", .path = "tests/ownership/zc5_dx26_ref_scope_test.zig" },
+        .{ .name = "dx40-static-list-tests", .path = "tests/ownership/dx40_static_list_test.zig" },
     };
 
     inline for (zc_zero_copy_specs) |spec| {

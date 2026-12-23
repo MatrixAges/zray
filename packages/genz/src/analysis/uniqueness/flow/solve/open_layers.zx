@@ -1,7 +1,17 @@
-import type { Plan } from "../../layers/model"
-import type { Input as Source, LayeredWork as Output, MemoWrite, Rows } from "./model"
+import type {
+    Input as Source,
+    LayeredWork as Output,
+    MemoWrite,
+    Rows,
+    Schedule
+} from "./model"
 
-export type Input = { input: Source, rows: Rows, plan: Plan }
+export type Input = {
+    input: Source,
+    rows: Rows,
+    schedule: Schedule,
+    use_memo: bool
+}
 
 export default function (in: Input): Output {
     const empty_keep: u32[] = []
@@ -10,10 +20,11 @@ export default function (in: Input): Output {
     return {
         input: in.input,
         rows: in.rows,
-        plan: in.plan,
+        schedule: in.schedule,
+        use_memo: in.use_memo,
         layer: 0,
         start: 0,
-        running: in.plan.ends.is_not_empty,
+        running: in.schedule.ends.is_not_empty,
         keep: empty_keep,
         publish: empty_publish
     }

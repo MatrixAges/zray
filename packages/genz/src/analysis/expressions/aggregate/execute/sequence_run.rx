@@ -9,40 +9,31 @@
     />
 
     <If
-        on={$in.kind == Sequence.ExpressionKind.List && !$ctx.sequence_source.fixed_array}
+        on={$in.kind == Sequence.ExpressionKind.List &&
+            !$ctx.sequence_source.fixed_array}
     >
         <Call
-            fn="sequence_run_model.staticCandidate"
+            fn="static_list_mode"
+            in={{ source: $ctx.sequence_source, conversion: $in.conversion }}
+        />
+
+        <Call
+            module="sequence_next"
             in={{
-                ...$ctx.sequence_source.pick(
-                    "type_id",
-                    "types",
-                    "items",
-                    "first_item",
-                    "item_count"
-                ),
-                kinds: $ctx.sequence_source.expression_kinds
+                emit: $in.emit,
+                cursor: {
+                    source: $ctx.sequence_source,
+                    conversion: $in.conversion,
+                    static_list: $ctx.static_list_mode.static_list,
+                    raw_bytes_element: $ctx.static_list_mode.raw_bytes_element,
+                    index: 0,
+                    values: [],
+                    spans: []
+                }
             }}
         />
 
-        <If on={$ctx.staticCandidate}>
-            <Call
-                module="sequence_next"
-                in={{
-                    emit: $in.emit,
-                    cursor: {
-                        source: $ctx.sequence_source,
-                        conversion: $in.conversion,
-                        static_list: true,
-                        index: 0,
-                        values: [],
-                        spans: []
-                    }
-                }}
-            />
-
-            <Return value={$ctx.sequence_next} />
-        </If>
+        <Return value={$ctx.sequence_next} />
     </If>
 
     <Call
@@ -53,6 +44,7 @@
                 source: $ctx.sequence_source,
                 conversion: $in.conversion,
                 static_list: false,
+                raw_bytes_element: false,
                 index: 0,
                 values: [],
                 spans: []

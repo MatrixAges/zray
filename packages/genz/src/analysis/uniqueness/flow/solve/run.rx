@@ -26,7 +26,12 @@
     <If on={$ctx.plan.is_not_null}>
         <Call
             fn="open_layers"
-            in={{ input: $in, rows: $ctx.build, plan: $ctx.plan }}
+            in={{
+                input: $in,
+                rows: $ctx.build,
+                schedule: { ...$ctx.plan, in_scc: [] },
+                use_memo: $in.memo.is_not_null
+            }}
         />
 
         <Call module="solve_layers" />
@@ -59,26 +64,36 @@
                 publication: null
             }}
         />
+
+        <Else>
+            <Call
+                fn="scc_layers"
+                in={{
+                    ...$in.functions.pick("externals", "expressions"),
+                    held: $ctx.build.held
+                }}
+            />
+
+            <Call
+                fn="open_layers"
+                in={{
+                    input: $in,
+                    rows: $ctx.build,
+                    schedule: $ctx.scc_layers,
+                    use_memo: false
+                }}
+            />
+
+            <Call module="solve_layers" />
+
+            <Return
+                value={{
+                    ...$ctx.solve_layers.rows,
+                    keep: [],
+                    publish: [],
+                    publication: null
+                }}
+            />
+        </Else>
     </If>
-
-    <Call
-        fn="../fixpoint/create"
-        in={{ ...$in.functions.pick("externals", "expressions"), held: $ctx.build.held }}
-    />
-
-    <Call
-        fn="open_fixpoint"
-        in={{ input: $in, rows: $ctx.build, queue: $ctx.create }}
-    />
-
-    <Call module="solve_fixpoint" />
-
-    <Return
-        value={{
-            ...$ctx.solve_fixpoint.rows,
-            keep: [],
-            publish: [],
-            publication: null
-        }}
-    />
 </Module>

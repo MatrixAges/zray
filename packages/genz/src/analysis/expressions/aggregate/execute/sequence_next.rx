@@ -4,14 +4,10 @@
     <Args in={Sequence.NextInput} out={Sequence.Dispatch} />
 
     <If on={$in.cursor.index < $in.cursor.source.item_count}>
+        <Call fn="next_child" in={$in.cursor} />
+
         <Return
-            value={{
-                emit: $in.emit,
-                progress: $in.cursor,
-                child:
-                    $in.cursor.source
-                    .items[$in.cursor.source.first_item + $in.cursor.index]
-            }}
+            value={{ emit: $in.emit, progress: $in.cursor, child: $ctx.next_child }}
         />
     </If>
 

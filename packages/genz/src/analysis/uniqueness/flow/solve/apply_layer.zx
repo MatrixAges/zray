@@ -1,20 +1,114 @@
+import memory from "memory"
+
 import batchPublish from "./batch_publish"
+import runLayer from "./run_layer"
 
-import type { LayeredTail, LayeredWork as Output, Work } from "./model"
+import type { LayeredWork, MemoWrite, Rows, Visit } from "./model"
 
-export type Input = [LayeredTail, Work]
+export type Input = LayeredWork
+
+export type Output = LayeredWork
 
 export default function (in: Input): Output {
-    const [tail, batch] = in
+    const end = in.schedule.ends[in.layer]
 
-    const visits = batch.visits
+    const layer_indices = memory.borrowU32Range(
+        in.schedule.order,
+        in.start,
+        end - in.start
+    )
 
-    const rows = loop({
-        held: batch.rows.held,
-        text_held: batch.rows.text_held,
-        written: batch.rows.written,
-        read: batch.rows.read,
-        out_held: batch.rows.out_held,
+    const visits = runLayer({
+        input: in.input,
+        rows: in.rows,
+        indices: layer_indices,
+        use_memo: in.use_memo
+    })
+
+    const memo_delta = mergeMemo({
+        use_memo: in.use_memo,
+        keep: in.keep,
+        publish: in.publish,
+        visits
+    })
+
+    const any_cyclic_changed =
+        in.schedule.in_scc.is_not_empty &&
+        visits.some(v => v.rows.changed && in.schedule.in_scc[v.index])
+
+    const initial_rows = applyVisits(in.rows, visits)
+
+    const final_rows = match {
+        any_cyclic_changed => convergeScc({
+            work: in,
+            rows: initial_rows,
+            layer_indices
+        }),
+        _ => initial_rows
+    }
+
+    const next_layer = in.layer + 1
+
+    return {
+        input: in.input,
+        rows: final_rows,
+        schedule: in.schedule,
+        use_memo: in.use_memo,
+        layer: next_layer,
+        start: end,
+        running: next_layer < in.schedule.ends.length,
+        keep: memo_delta.keep,
+        publish: memo_delta.publish
+    }
+}
+
+function mergeMemo(args: {
+    use_memo: bool,
+    keep: u32[],
+    publish: MemoWrite[],
+    visits: Visit[]
+}): { keep: u32[], publish: MemoWrite[] } {
+    if (!args.use_memo) {
+        return { keep: args.keep, publish: args.publish }
+    }
+
+    const delta = batchPublish(args.visits)
+
+    return {
+        keep: appendU32s(args.keep, delta.keep),
+        publish: appendMemoWrites(args.publish, delta.publish)
+    }
+}
+
+function appendU32s(base: u32[], extra: u32[]): u32[] {
+    if (extra.is_empty) {
+        return base
+    }
+
+    const buf: u32[] = Array.withCapacity(base.length + extra.length)
+    const with_base = buf.appendSliceAssumeCapacity(base)
+
+    return with_base.appendSliceAssumeCapacity(extra)
+}
+
+function appendMemoWrites(base: MemoWrite[], extra: MemoWrite[]): MemoWrite[] {
+    if (extra.is_empty) {
+        return base
+    }
+
+    const buf: MemoWrite[] = Array.withCapacity(base.length + extra.length)
+    const with_base = buf.appendSliceAssumeCapacity(base)
+
+    return with_base.appendSliceAssumeCapacity(extra)
+}
+
+function applyVisits(rows: Rows, visits: Visit[]): Rows {
+    return loop({
+        held: rows.held,
+        text_held: rows.text_held,
+        written: rows.written,
+        read: rows.read,
+        out_held: rows.out_held,
         position: 0
     }, {
         while: state => state.position < visits.length,
@@ -35,35 +129,44 @@ export default function (in: Input): Output {
         },
         return: state => state.omit("position")
     })
+}
 
-    const next_layer = tail.layer + 1
-    const next_start = tail.ends[tail.layer]
+function convergeScc(
+    args: { work: LayeredWork, rows: Rows, layer_indices: u32[] }
+): Rows {
+    const cyclic = collectCyclic(args.layer_indices, args.work.schedule.in_scc)
 
-    const plan = { ends: tail.ends, order: batch.order }
+    return loop({ rows: args.rows, changed: true }, {
+        while: s => s.changed,
+        next: s => {
+            const next_visits = runLayer({
+                input: args.work.input,
+                rows: s.rows,
+                indices: cyclic,
+                use_memo: false
+            })
 
-    if (batch.input.memo.is_not_null) {
-        const delta = batchPublish(visits)
+            s.rows = applyVisits(s.rows, next_visits)
+            s.changed = next_visits.some(v => v.rows.changed)
+        },
+        return: s => s.rows
+    })
+}
 
-        return {
-            input: batch.input,
-            rows,
-            plan,
-            layer: next_layer,
-            start: next_start,
-            running: next_layer < tail.ends.length,
-            keep: tail.keep.concat(delta.keep).value,
-            publish: tail.publish.concat(delta.publish).value
-        }
-    }
+function collectCyclic(indices: u32[], in_scc: bool[]): u32[] {
+    const out: u32[] = []
 
-    return {
-        input: batch.input,
-        rows,
-        plan,
-        layer: next_layer,
-        start: next_start,
-        running: next_layer < tail.ends.length,
-        keep: tail.keep,
-        publish: tail.publish
-    }
+    return loop({ i: 0, out }, {
+        while: s => s.i < indices.length,
+        next: s => {
+            const idx = indices[s.i]
+
+            if (in_scc[idx]) {
+                s.out = s.out.push(idx).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
 }

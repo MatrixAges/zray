@@ -1,4 +1,6 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import { scalar_u8 } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -8,33 +10,94 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const element = in.types.first[in.type_id]
+    const element_kind = kind(in.types.kinds[element])
 
-    const supported = match kind(in.types.kinds[element]) {
+    if (isScalarKind(element_kind)) {
+        return allItems(in, 0)
+    }
+
+    if (element_kind == Kind.Optional) {
+        const inner = in.types.first[element]
+
+        if (!isScalarKind(kind(in.types.kinds[inner]))) {
+            return false
+        }
+
+        return allItems(in, 1)
+    }
+
+    if (element_kind == Kind.List) {
+        const inner = in.types.first[element]
+
+        const is_byte_list =
+            kind(in.types.kinds[inner]) == Kind.Scalar &&
+            in.types.first[inner] == scalar_u8
+
+        if (!is_byte_list) {
+            return false
+        }
+
+        return allItems(in, 2)
+    }
+
+    return false
+}
+
+function isScalarKind(value: Kind): bool {
+    return match value {
         Kind.Scalar => true,
         Kind.Enumeration => true,
         Kind.ErrorSet => true,
         _ => false
     }
+}
 
-    if (!supported) {
+function isScalarLiteral(value: ExpressionKind): bool {
+    return match value {
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.Float => true,
+        ExpressionKind.String => true,
+        ExpressionKind.Boolean => true,
+        ExpressionKind.Unit => true,
+        ExpressionKind.EnumValue => true,
+        ExpressionKind.ErrorValue => true,
+        _ => false
+    }
+}
+
+function isOptionalLiteral(src: Input, item: u32): bool {
+    const item_kind = src.kinds[item]
+
+    if (item_kind == ExpressionKind.None || isScalarLiteral(item_kind)) {
+        return true
+    }
+
+    return item_kind == ExpressionKind.Some && isScalarLiteral(src.kinds[src.lhs[item]])
+}
+
+function isBytesLiteral(src: Input, item: u32): bool {
+    if (src.kinds[item] != ExpressionKind.Unary) {
         return false
     }
 
-    return loop({ index: 0, valid: true }, {
-        while: state => state.valid && state.index < in.item_count,
-        next: state => {
-            const item = in.items[in.first_item + state.index]
+    if (decodeUnaryOperator(src.rhs[item]) != UnaryOperator.StringBytes) {
+        return false
+    }
 
-            state.valid = match in.kinds[item] {
-                ExpressionKind.Integer => true,
-                ExpressionKind.NegativeInteger => true,
-                ExpressionKind.Float => true,
-                ExpressionKind.String => true,
-                ExpressionKind.Boolean => true,
-                ExpressionKind.Unit => true,
-                ExpressionKind.EnumValue => true,
-                ExpressionKind.ErrorValue => true,
-                _ => false
+    return src.kinds[src.lhs[item]] == ExpressionKind.String
+}
+
+function allItems(src: Input, mode: u8): bool {
+    return loop({ index: 0, valid: true }, {
+        while: state => state.valid && state.index < src.item_count,
+        next: state => {
+            const item = src.items[src.first_item + state.index]
+
+            state.valid = match mode {
+                0 => isScalarLiteral(src.kinds[item]),
+                1 => isOptionalLiteral(src, item),
+                _ => isBytesLiteral(src, item)
             }
             state.index += 1
         },

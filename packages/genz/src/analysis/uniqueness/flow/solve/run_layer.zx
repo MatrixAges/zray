@@ -1,0 +1,51 @@
+import visitBody from "./visit_body"
+
+import type { Input as FlowInput, Rows, Visit } from "./model"
+
+export type Input = {
+    input: FlowInput,
+    rows: Rows,
+    indices: u32[],
+    use_memo: bool
+}
+
+export type Output = Visit[]
+
+export default function (in: Input): Output {
+    const parallel_threshold: u64 = 16
+
+    if (in.indices.is_empty) {
+        return []
+    }
+
+    const { input, rows, use_memo } = in
+
+    if (in.indices.length < parallel_threshold) {
+        const out: Visit[] = Array.withCapacity(in.indices.length)
+
+        return loop({ i: 0, out }, {
+            while: s => s.i < in.indices.length,
+            next: s => {
+                const visit = visitBody({
+                    index: in.indices[s.i],
+                    input,
+                    rows,
+                    use_memo
+                })
+
+                s.out = s.out.appendAssumeCapacity(visit)
+                s.i += 1
+            },
+            return: s => s.out
+        })
+    }
+
+    return in.indices.parallelMap(
+        index => visitBody({
+            index,
+            input,
+            rows,
+            use_memo
+        })
+    )
+}
