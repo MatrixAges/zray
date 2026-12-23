@@ -8,8 +8,8 @@ export type Input = Program.Pick("externals", "held")
 
 export default function (in: Input): Output {
     const zero: u32 = 0
-    const initial_indices: u32[] = in.externals.map(item => zero).value
-    const initial_queued: u8[] = in.externals.map(item => unlisted).value
+    const initial_indices: u32[] = Array.filled(in.externals.length, zero)
+    const initial_queued: u8[] = Array.filled(in.externals.length, unlisted)
 
     return loop({
         remaining: in.externals.length,

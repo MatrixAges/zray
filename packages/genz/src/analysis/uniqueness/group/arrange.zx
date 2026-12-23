@@ -5,8 +5,7 @@ import type { Output } from "./model"
 export type Input = { owners: u32[], items?: u32[], ends: u32[] }
 
 export default function (in: Input): Output {
-    const zero: u32 = 0
-    const items: u32[] = in.owners.map(owner => zero).value
+    const items: u32[] = Array.filled(in.owners.length, 0)
     const supplied = in.items
 
     return loop({ first: in.ends, items, index: in.owners.length }, {

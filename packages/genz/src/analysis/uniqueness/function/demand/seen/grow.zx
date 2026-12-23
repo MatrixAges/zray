@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { empty_key, initial_capacity } from "./const"
 import position from "./position"
 
@@ -10,7 +8,7 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const capacity = in.is_empty ? initial_capacity : in.length * 2
 
-    const keys: u64[] = bytes.repeat(capacity, 0).map(byte => empty_key).value
+    const keys: u64[] = Array.filled(capacity, empty_key)
 
     return loop({ keys, index: 0 }, {
         while: state => state.index < in.length,

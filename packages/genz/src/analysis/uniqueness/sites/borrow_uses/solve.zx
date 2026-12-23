@@ -21,10 +21,11 @@ export default function (in: Input): Output {
     ).value
 
     const nodes = collectNodes(candidates)
+    const ends: u32[] = Array.filled(nodes.length, max_u32)
     const empty_marks: Mark[] = []
 
     return loop({
-        ends: nodes.map(node => max_u32).value,
+        ends,
         marks: empty_marks,
         previous: max_u32,
         end: max_u32,

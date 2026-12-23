@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import sift from "./sift"
@@ -10,8 +9,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { columns, count, wide } = in
 
-    const zero: u32 = 0
-    const initial: u32[] = bytes.repeat(count, 0).map(byte => zero).value
+    const initial: u32[] = Array.filled(count, 0)
 
     const seeded = loop({ index: 0, indices: initial }, {
         while: s => s.index < count,

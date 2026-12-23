@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const { program } = in
 
     const fns = program.functions.expressions
-    const flags_init: bool[] = program.types.kinds.map(k => false).value
+    const flags_init: bool[] = Array.filled(program.types.kinds.length, false)
 
     const alloc_res = loop({ flags: flags_init, any_alloc: false, u: 0 }, {
         while: us => us.u <= fns.length,

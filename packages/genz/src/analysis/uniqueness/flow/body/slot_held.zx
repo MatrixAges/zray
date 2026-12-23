@@ -90,7 +90,7 @@ export default function (in: Input): Output {
     const init_pending: Point[] = []
     const init_visited = visited(first[first.length - 1])
     const init_visited_log: u32[] = []
-    const init_expanded = in.body.expressions.kinds.map(kind => false).value
+    const init_expanded: bool[] = Array.filled(in.body.expressions.kinds.length, false)
     const init_expanded_log: u32[] = []
     const empty_reached: bool[] = []
     const empty_reached_log: u32[] = []
@@ -137,10 +137,10 @@ export default function (in: Input): Output {
         return { held: in.current.held, out_held: [], changed: in.text.changed }
     }
 
-    const union_seed = in.current.held.map(flag => false).value
-    const reached_seed = in.current.held.map(flag => false).value
+    const union_seed: bool[] = Array.filled(in.current.held.length, false)
+    const reached_seed: bool[] = Array.filled(in.current.held.length, false)
     const reached_log_seed: u32[] = []
-    const shallow_reached_seed = in.current.held.map(flag => false).value
+    const shallow_reached_seed: bool[] = Array.filled(in.current.held.length, false)
     const shallow_log_seed: u32[] = []
 
     const roots_seed: Point[] = in.body.results.map(node => {

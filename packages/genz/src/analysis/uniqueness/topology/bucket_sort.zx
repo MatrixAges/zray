@@ -38,8 +38,8 @@ export default function (in: Input): Output {
         return: s => s.counts
     })
 
-    const starts: u64[] = counted.map(count => 0).value
-    const ends: u64[] = counted.map(count => 0).value
+    const starts: u64[] = Array.filled(counted.length, 0)
+    const ends: u64[] = Array.filled(counted.length, 0)
 
     const prefixed = loop({
         d: 0,
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const empty_order: u64[] = in.scc_nodes.map(node => 0).value
+    const empty_order: u64[] = Array.filled(in.scc_nodes.length, 0)
 
     const filled = loop({
         i: 0,

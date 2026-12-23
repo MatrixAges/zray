@@ -7,7 +7,7 @@ export type Input = { source: Source, trace: Trace }
 export type Output = Role[]
 
 export default function (in: Input): Output {
-    const roles: Role[] = []
+    const roles: Role[] = Array.withCapacity(in.trace.sites.length)
 
     return loop({ roles, role: Role.argument, index: 0 }, {
         while: current => current.index < in.trace.sites.length,
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
                 }
             }
 
-            current.roles = current.roles.push(current.role).value
+            current.roles = current.roles.appendAssumeCapacity(current.role)
             current.index += 1
         },
         return: state => state.roles

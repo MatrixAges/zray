@@ -12,8 +12,8 @@ export default function (in: Input): Output {
 
     return loop({
         start: 0,
-        seen: digests.map(digest => false).value,
-        matched: digests.map(digest => false).value
+        seen: Array.filled(digests.length, false),
+        matched: Array.filled(digests.length, false)
     }, {
         while: state => state.start < previous.length,
         next: state => {

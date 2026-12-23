@@ -5,8 +5,7 @@ import type { Arrange as Input, Output } from "./model"
 export default function (in: Input): Output {
     const { owners } = in
 
-    const zero: u32 = 0
-    const initial_order: u32[] = owners.map(item => zero).value
+    const initial_order: u32[] = Array.filled(owners.length, 0)
 
     return loop({ index: owners.length, first: in.first, order: initial_order }, {
         while: state => state.index.is_not_zero,

@@ -3,19 +3,17 @@ import type { Preparation as Input } from "./model"
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
-
+    const first: u32[] = Array.withCapacity(in.expressions.types.length + 1)
     const zero: u32 = 0
 
-    const result = loop({ first: empty, total: zero, index: 0 }, {
+    return loop({ first, total: zero, index: 0 }, {
         while: state => state.index < in.expressions.types.length,
         next: state => {
-            state.first = state.first.push(state.total).value
+            state.first = state.first.appendAssumeCapacity(state.total)
             state.total += in
                 .counts[in.expressions.types[state.index]]
             state.index += 1
-        }
+        },
+        return: state => state.first.appendAssumeCapacity(state.total)
     })
-
-    return result.first.push(result.total).value
 }

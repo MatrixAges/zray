@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         graph: in.graph,
         bindings: in.bindings,
         mutable: empty,
-        origins: in.input.expressions.kinds.map(kind => max_u32).value,
+        origins: Array.filled(in.input.expressions.kinds.length, max_u32),
         index: 0
     }, {
         while: current => current.index < current.input.field_count,

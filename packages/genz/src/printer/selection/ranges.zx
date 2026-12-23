@@ -11,7 +11,10 @@ export type Output = ChunkBatch
 export default function (in: Input): Output {
     const { ast, ranges } = in
 
-    const output: u8[] = []
+    const output: u8[] = match {
+        ranges.count.is_not_zero => Array.withCapacity(4096),
+        _ => []
+    }
 
     const rendered = loop({ index: 0, output }, {
         while: state => state.index < ranges.count,

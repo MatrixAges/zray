@@ -80,6 +80,8 @@ export default function (in: Input): Output {
         return: state => state.frames
     })
 
+    const zero: u64 = 0
+
     const state: Inline = {
         types: in.types,
         program: in.program,
@@ -93,7 +95,7 @@ export default function (in: Input): Output {
         depth: 0,
         failed: false,
         mappings,
-        ids: expressions.kinds.map(kind => 0).value,
+        ids: Array.filled(expressions.kinds.length, zero),
         frames: scheduled,
         stack,
         pool

@@ -4,10 +4,11 @@ export type Input = {
     members: u32[],
     first: u64,
     count: u64,
-    skip_zero?: bool
+    skip_zero?: bool,
+    owner?: u64
 }
 
-export type Output = { pure: bool, nested: bool }
+export type Output = { pure: bool, nested: bool, forward: bool }
 
 export default function (in: Input): Output {
     const result = loop({
@@ -19,7 +20,8 @@ export default function (in: Input): Output {
         skip_zero: in.skip_zero.or_false,
         index: 0,
         pure: true,
-        nested: false
+        nested: false,
+        forward: false
     }, {
         while: current => current.index < current.count,
         next: current => {
@@ -28,11 +30,15 @@ export default function (in: Input): Output {
             if (!current.skip_zero || child.is_not_zero) {
                 current.pure = current.pure && current.pure_value[child]
                 current.nested = current.nested || current.nested_collection[child]
+
+                if (in.owner.is_not_null && child >= in.owner) {
+                    current.forward = true
+                }
             }
 
             current.index += 1
         }
     })
 
-    return { pure: result.pure, nested: result.nested }
+    return { pure: result.pure, nested: result.nested, forward: result.forward }
 }

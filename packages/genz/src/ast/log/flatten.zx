@@ -11,8 +11,24 @@ export type Output = AstBundle
 
 export default function (in: Input): Output {
     const state = flattenLogToState(in)
-    const range_starts = state.root_spans.map(span => span.start).value
-    const range_lens = state.root_spans.map(span => span.len).value
+    const range_starts: u32[] = Array.withCapacity(state.root_spans.length)
+    const range_lens: u32[] = Array.withCapacity(state.root_spans.length)
 
-    return { ast: stateToPrinterAst(state), range_starts, range_lens }
+    const ranges = loop({ idx: 0, range_starts, range_lens }, {
+        while: s => s.idx < state.root_spans.length,
+        next: s => {
+            const span = state.root_spans[s.idx]
+
+            s.range_starts = s.range_starts.appendAssumeCapacity(span.start)
+            s.range_lens = s.range_lens.appendAssumeCapacity(span.len)
+            s.idx += 1
+        },
+        return: s => s.omit("idx")
+    })
+
+    return {
+        ast: stateToPrinterAst(state),
+        range_starts: ranges.range_starts,
+        range_lens: ranges.range_lens
+    }
 }

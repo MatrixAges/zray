@@ -1,4 +1,4 @@
-import { ascii_line_feed } from "core/ascii/const"
+import { ascii_dot, ascii_line_feed } from "core/ascii/const"
 
 import { emitName, emptyFrame, expand, pushBinding, pushExpr } from "./chunks"
 import { primitive } from "./expression"
@@ -16,14 +16,30 @@ export default function (in: Input): Output {
 
     const base = emptyFrame({})
 
-    const stack: Frame[] = []
+    const stack: Frame[] = match {
+        count == 1 => [],
+        _ => Array.withCapacity(32)
+    }
+
+    const output_cap: u64 = match {
+        count == 1 => 256,
+        count < 8 => 2048,
+        count < 32 => 8192,
+        _ => 16384
+    }
+
+    const init_output: u8[] = match {
+        output.is_empty && count.is_not_zero => Array.withCapacity(output_cap),
+        _ => output
+    }
+
     const zero: u32 = 0
     const declarations_tree = ast[0].declarations
     const expressions_tree = ast[0].expressions
 
     const result = loop({
         stack,
-        output,
+        output: init_output,
         depth: zero,
         next: zero
     }, {
@@ -149,6 +165,12 @@ export default function (in: Input): Output {
                             current.output = integer({
                                 output: current.output,
                                 value: expressions_tree.integer[erow]
+                            })
+                        } else if (ekind == ExpressionsKind.EnumLiteral) {
+                            current.output = emitName({
+                                output: current.output.push(ascii_dot).value,
+                                name: expressions_tree.enum_literal[erow],
+                                binding: false
                             })
                         } else if (push_expr) {
                             current.stack = pushExpr({

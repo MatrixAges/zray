@@ -16,7 +16,7 @@ export type Output = WalkState
 export default function (in: Input): Output {
     const { source, detailed } = in
 
-    const seen = source.expressions.kinds.map(kind => false).value
+    const seen = Array.filled(source.expressions.kinds.length, false)
 
     const initial_nodes = nodes({ seen, detailed })
 

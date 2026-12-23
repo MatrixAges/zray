@@ -4,10 +4,11 @@ export type Input = {
     members: u32[],
     first: u64,
     count: u64,
-    skip_zero?: bool
+    skip_zero?: bool,
+    owner?: u64
 }
 
-export type Output = { count: u32, text: bool }
+export type Output = { count: u32, text: bool, forward: bool }
 
 export default function (in: Input): Output {
     const zero: u32 = 0
@@ -21,20 +22,26 @@ export default function (in: Input): Output {
         skip_zero: in.skip_zero.or_false,
         index: 0,
         total: zero,
-        text: false
+        text: false,
+        forward: false
     }, {
         while: current => current.index < current.count,
         next: current => {
             const child = current.members[current.first + current.index]
+            const active = !current.skip_zero || child.is_not_zero
 
-            if (!current.skip_zero || child.is_not_zero) {
+            if (active) {
                 current.total += current.counts[child]
                 current.text = current.text || current.texts[child]
+
+                if (in.owner.is_not_null && child >= in.owner) {
+                    current.forward = true
+                }
             }
 
             current.index += 1
         }
     })
 
-    return { count: result.total, text: result.text }
+    return { count: result.total, text: result.text, forward: result.forward }
 }

@@ -13,8 +13,8 @@ export type Output = Facts
 
 export default function (in: Input): Output {
     const zero: u32 = 0
-    const counts: u32[] = in.kinds.map(code => zero).value
-    const texts: bool[] = in.kinds.map(code => false).value
+    const counts: u32[] = Array.filled(in.kinds.length, zero)
+    const texts: bool[] = Array.filled(in.kinds.length, false)
 
     const pass1 = loop({
         types: in,
@@ -79,24 +79,19 @@ export default function (in: Input): Output {
                 const count: u64 = current.types.second[current.index]
                 const skip_zero = target == Kind.TaggedUnion
 
-                if (!current.forward) {
-                    current.forward = hasForwardMember({
-                        members,
-                        first,
-                        count,
-                        owner: current.index,
-                        skip_zero
-                    })
-                }
-
                 const total = sum({
                     counts: current.counts,
                     texts: current.texts,
                     members,
                     first,
                     count,
-                    skip_zero
+                    skip_zero,
+                    owner: current.index
                 })
+
+                if (total.forward) {
+                    current.forward = true
+                }
 
                 current.counts[current.index] = total.count
                 current.texts[current.index] = total.text
@@ -117,7 +112,7 @@ export default function (in: Input): Output {
         types: in,
         counts: pass1.counts,
         texts: pass1.texts,
-        bad: in.kinds.map(code => false).value,
+        bad: Array.filled(kinds_len, false),
         limit,
         pass: 0,
         marking: false,
@@ -215,29 +210,6 @@ export default function (in: Input): Output {
     })
 
     return { counts: cleaned, texts: fixed.texts }
-}
-
-function hasForwardMember(req: {
-    members: u32[],
-    first: u64,
-    count: u64,
-    owner: u64,
-    skip_zero: bool
-}): bool {
-    return loop({ index: 0, found: false }, {
-        while: state => !state.found && state.index < req.count,
-        next: state => {
-            const child: u64 = req.members[req.first + state.index]
-            const active = !req.skip_zero || child.is_not_zero
-
-            if (active && child >= req.owner) {
-                state.found = true
-            }
-
-            state.index += 1
-        },
-        return: state => state.found
-    })
 }
 
 function evalBoundedNode(req: {

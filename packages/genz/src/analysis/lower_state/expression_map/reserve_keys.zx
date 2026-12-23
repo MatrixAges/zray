@@ -26,18 +26,28 @@ export default function (in: Input): Output {
         return in.map
     }
 
-    const extended = loop({ gens: in.map.gens, values: in.map.values }, {
-        while: s => s.gens.length < target_len,
-        next: s => {
-            s.gens = s.gens.push(0).value
-            s.values = s.values.push(0).value
+    const zero: u32 = 0
+
+    if (in.map.gens.is_empty) {
+        const gens: u32[] = Array.filled(target_len, zero)
+        const values: u32[] = Array.filled(target_len, zero)
+
+        return {
+            count: in.map.count,
+            current_gen: in.map.current_gen,
+            gens,
+            values
         }
-    })
+    }
+
+    const extra = target_len - in.map.gens.length
+    const gens_pad: u32[] = Array.filled(extra, zero)
+    const values_pad: u32[] = Array.filled(extra, zero)
 
     return {
         count: in.map.count,
         current_gen: in.map.current_gen,
-        gens: extended.gens,
-        values: extended.values
+        gens: in.map.gens.concat(gens_pad).value,
+        values: in.map.values.concat(values_pad).value
     }
 }

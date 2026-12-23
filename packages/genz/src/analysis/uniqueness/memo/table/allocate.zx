@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import capacity from "core/bytes/map/capacity"
 
@@ -8,8 +7,7 @@ export default function (in: Input): Output {
     const { current, additional } = in
 
     const size = capacity(integers.narrow(current + additional))
-    const zero: u32 = 0
-    const buckets: u32[] = bytes.repeat(size.capacity, 0).map(byte => zero).value
+    const buckets: u32[] = Array.filled(size.capacity, 0)
 
     return { limit: size.limit, buckets }
 }

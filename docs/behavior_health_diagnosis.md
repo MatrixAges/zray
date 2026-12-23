@@ -1,31 +1,36 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-23 15:05`
-- **当前状态**：**轻度偏航（`(b)` `smoke_stage1` 耗时逼近红线 + `(d)/(g)` `standard-bitset` Debug 差分测试拖爆 `600s` 超时；无卡死、进展强劲，勿重开会话）**
+- **最新更新时间**：`2026-12-23 17:05`
+- **当前状态**：**偏航（`(d)/(g)` 在途 `DX-39` 改法撞穿 `--diagnosis-gate`：`AUDIT=FAIL`；性能与测试耗时成果极佳，但禁带病提交，勿重开会话）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
 ## 1. 上轮纠偏执行与阶段成果复核
 
-- **上轮（`13:06`）纠偏已完整落实**：`78ee757f4`（`13:09`）按要求拆开收口了 `DX-37`（调试运行时统一 + `core/memory` 归并 `debug_rt.zig` + `audit_wave.py` 内聚豁免），保持 `DX-38` 为 `[ ]`，并全面补齐 `-Dzig-archive` 与 `-Dgenerated-partitions=4`；`d00a63b9b`（`14:48`）也收紧了 `same_dir_consolidation` 阈值并补齐单测。
-- **`BT-10`（`d00a63b9b`）核心成果过硬**：`zoekt_q8` 从 `2,459.17 us` 压降至 **`254.96 us`（`0.65x` Blood `391.61 us`，12/12 全致）**，`zoekt_build RSS=217.41 MiB`，`test-ownership-contracts` (165/165) 与 `test-bytes-index` (61/61) 全绿；`field_masks.zx` 在字段数 `>= 63` 时正确 `wide=true` 保守降级。
-- **用户指令与子代理纪律正常**：`10:16`「关闭codex委托者」持续生效，两轮共 6 个内置 `Gemini Hydrogen (High)` 子代理均已及时 `kill` 回收；`plan-591` 正在按用户最新决策完成 `DX-38`（`enter.zx:55-75` 仅增强诊断提示并保留边界；经 `spread.zx` 与 `bt8_security_test.ts:304-316` 核实，当前 `find_subsequent_ref.zx` 对 `{ ...r, b: 1 }` 展开有显式 `Field(r, 0)` 保底，`secure_map` 9 处 `copy(...)` 确属保留旧快照语义）。
+- **上轮（`15:05`）纠偏已完整落实**：`b3e8febbf`（`15:15`）按原计划完成 `DX-38` 收口并将 `DX-39` 合入 `docs/todos_self_hosted.md`；本轮 `plan-592` 也已按实测纪律回退了两项负收益尝试（`592K/592L` 冗长 AST 展开 `+110ms` 已于 `592O` 回退，`592P/592Q` `smp_allocator` 导致 `611MB` RSS 已于 `592R/592T` 恢复 `page_allocator`）。
+- **`smoke_stage1` 与资源测试大幅改善**：
+    - `smoke_stage1.py` 3 轮隔离冷启动：`11.77s / 427MB`（`w590`）→ **`11.17s / 11.18s / 11.17s`（中位数 `11.17s`，`-0.60s`，距 `12.0s` 余 `0.83s`）、`max_rss=378–390MB`、`bin=14.40MB`**；
+    - `test-standard-resources`：`17m32s`（超时）→ **`6m10s`（`370.30s`）全绿**（`standard-bitset` 单跑仍耗时 `4m46s`）。
+- **用户指令与子代理纪律正常**：`10:16`「关闭codex委托者」持续生效，近期 `52` 次子代理派发（全用 `Gemini Hydrogen (High)` `Workspace="inherit"`）已 `52/52` 回收清理，零额外 worktree、零残留 `--serve` / 孤儿 `zig` 进程。
 
-## 2. 本轮实证异常（`(b)` + `(d)` + `(g)` 源码定位）
+## 2. 本轮实证异常（阻断级 `(d)` + 源码根因 `(g)`）
 
-1. **`(b)` `smoke_stage1.py` 冷启动耗时裕量连续收窄至 `0.23–0.28s`**：
-    - `w579`（`stage3`）：`11.37–11.39s / 427MB` → `w589`：`11.60s / 425MB` → `w590`（`BT-10`）：**`11.77s / 427MB`**（单波 **`+0.17s`**，距 `12.0s` 仅余 **`0.23s`**）→ `plan-591` 在途：`11.72s / 426MB`（余 `0.28s`）。内存与体积稳定（`424–429MB` / `14.60MB`），需在后续 `BT-11..25` 扩面前排查 `slots/{facts,layout}.zx`（`+406L`）、`return_only_types.zx`（`+271L`）与 `field_masks.zx`（`+116L`）带来的编译耗时增量。
-2. **`(d)/(g)` 测试盲区导致 `BT-10` 验证期 3 次中断、资源套件耗时 `17m32s`**：
-    - `plan-590` 期间出现 `task-34273`（组合测试 `exit 137`、`1m9s`）、`task-34337`（`packages/cli` 构建 `exit 124`、`600s`）、`task-34439`（`test-m4 test-standard-resources` `exit 124`、`600s`）。
-    - **根因定位（`测试盲区`）**：`packages/test/build/standard_bitset.zig:43,93-103` 将调用方 `optimize`（默认 `Debug`）直接传入 `standard-bitset` 测试二进制（不同于同文件第 76 行 `bench_opt = .fast`），致使 `packages/test/tests/standard/bitset/execution_test.zig:660,688` 的 `"300-case deterministic PRNG differential fuzz parity"` 在 `Debug` 下全密度跑 300 组差分比对，拖累 `test-standard-resources` 单独耗时 **`17m32s`**。
-3. **在途小项观测（`find_subsequent_ref.zx` 防御性与复杂度）**：
-    - `packages/genz/src/analysis/loop_copy/find_subsequent_ref.zx:57-85` 对每个 `Object` 节点增加 `val_slots.includes(eval_raw)` 嵌套扫描（`O(eval_count × field_count)`），且第 `129–130` 行读取 `in.expressions.kinds[in.expressions.lhs[s.idx]]` 缺少 `lhs < count` 边界保护。
+1. **`(d)` `--diagnosis-gate` 实测 `AUDIT=FAIL`（不可强行提交或绕过）**：
+    - 巡检实测 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate` 返回 **`AUDIT=FAIL`**：
+        - `PROD_ZIG: +714 -102 NET=+612 RATIO=7.0000 DEL_FILES=0`
+        - `single_zig_cap(>50)`：`packages/genz/src/zx/uniqueness/basis.zig (+480)`、`packages/genz/src/render.zig (+57)`
+        - `diagnosis_gate_migration_bypass`：`prod_zig_net=+612, del_zig=0, new_prod_rxzx=2, prod_rxzx_add=1019`（新增 `basis_prepare.rx` 与 `basis_layers.zx`）。
+    - **根因**：为压出 `smoke_stage1` 从 `11.51s` 到 `11.17s` 的 `-0.34s`，`592S/592T` 在原本 ~90 行的薄入口 `packages/genz/src/zx/uniqueness/basis.zig` 内手写了一整套多线程 SCC 分层工作窃取执行器（`BatchRunner` + `std.atomic.Value`），并与原 `basis.rx` 并存双路径，越出 `--diagnosis-gate` 与薄宿主边界；此外 `packages/genz/src/analysis/facts/workflow/basis_layers.zx:58-76` 中 `collectCallees` 对 `expr.lhs`/`expr.extra` 缺少越界保护并使用 `O(n²)` `.some(...)` 线性去重。
+2. **`(g)` `genz` 纯常量数组字面量缺少零分配提升（已自动写入 `DX-40`）**：
+    - `packages/genz/src/analysis/aggregate/list/build.rx:11-29` 仅在 `$in.values.is_empty` 时跳过 `duplicate`（生成 `allocator.dupe`），导致非空纯编译期常量只读数组字面量无条件堆分配，迫使 `packages/genz/src/printer/text/identifier/keyword.zx` 将 `match in[0] { ... => [keyword_*] }` 手工展开为 218 行 `match in.length` 字节比对（多处常量初始化器也被迫手工批量改写为 `Array.filled`）。
+3. **测试耗时观测**：`packages/test/build/standard_bitset.zig` 虽将 300 组差分测试改为 `ReleaseSafe`，但单跑 `test-standard-bitset` 仍因重编 `ReleaseSafe` 依赖耗时 `4m46s`（`286.03s`），`test-standard-resources` 整体 `6m10s`（距 `600s` 有余量但建议后续关注是否拆分 `test-standard-bitset-fuzz`）。
 
-## 3. 纠偏指令（完成后顺手合入，勿打断在途 `plan-591`）
+## 3. 纠偏指令（完成后顺手处置，勿放宽门禁）
 
-1. **正常完成 `plan-591` 收口**：待当前 `task-34762` 及剩余 `DX-38` 验证全绿后按原计划提交（顺便评估为 `find_subsequent_ref.zx:129-130` 补 `lhs < count` 保护并核对 `smoke_stage1` 不超过 `12.0s`）。
-2. **安全合入以下待办至 `docs/todos_self_hosted.md`（因该文件正被本会话修改，监控员未直接改写）**：
-    - **建议归入 `DX-*` 章节（`DX-39`）**：`- [ ] DX-39：修复 standard-bitset 300 组 PRNG 差分测试在 Debug 下拖爆超时，并收回 BT-10 引入的 smoke_stage1 耗时增量（零新公开语法；归类：测试盲区 + 编译器分析性能开销）：（1）packages/test/build/standard_bitset.zig:43,93-103 直接沿用 Debug optimize 编译 packages/test/tests/standard/bitset/execution_test.zig:660,688 的 300 组差分 fuzz，导致 test-standard-resources 超 600s 并在放宽后耗时 17m32s；应在不削弱任何断言的前提下将该差分测试单独编译为 ReleaseSafe（或拆为独立步骤 test-standard-bitset-fuzz），保持默认 test-standard-resources 可在数分钟内完成；（2）隔离剖析 BT-10（slots/{facts,layout}.zx、return_only_types.zx、field_masks.zx）及 find_subsequent_ref.zx:57-85 新增 Object 扫描导致的 smoke_stage1 耗时漂移（11.37s → 11.77s，距 12.0s 仅余 0.23s），将空闲隔离 cold wall 拉回 <= 11.4s 裕量安全区（同时在 find_subsequent_ref.zx:129-130 补 lhs < count 越界保护）。`
-3. **验证纪律**：后续避免把 `packages/test` 5+ 长套件塞进单条 `600s` 命令；严守 `smoke_stage1.py` `1200MB / 12.0s` 硬门限不放宽。
+1. **严禁放宽 `audit_wave.py`、严禁以 `--diagnosis-gate` 强行提交 `basis.zig (+480)` 与 `render.zig (+57)`**。
+2. **推荐二选一干净收口 `plan-592`**：
+    - **优先（符合 `--diagnosis-gate`）**：先保留已验证稳定且过线（`11.51s` 仅超目标 `0.11s`，或结合 `render.zig` 精简至 `<= +50L` / 必要时单列 `--cohesive-host` 说明）的纯 `Array.filled` / `zx.Arena` / `keyword.zx` / `standard_bitset.zig` / `find_subsequent_ref.zx` 改动并干净提交 `DX-39`；将 `592S/592T` 的并行 SCC 改造暂离出来，先完善 `DX-40`（`basis_layers.zx` 边界+线性去重、以及评估受控 RX/ZX 批处理调度替代 480L Zig 双路径）后再单独推进；
+    - **若确需保留本轮并行 SCC（`11.17s`）**：不得借 `--diagnosis-gate` 过关，须在 `plan-592.md` 明确记录架构权衡（为何无法复用现有 `parallelMap`）、修复 `basis_layers.zx:58-76` `collectCallees` 边界与 `O(n²)` 去重、收窄 `render.zig` 净增至 `<= 50L`，并按仓库既有授权走正规评审/门禁路径，同时立即在下一专项按 `DX-40` 收回薄宿主边界（**绝不可修改 `audit_wave.py` 规则放水**）。
+3. **巡检员已直接合入 `DX-40` 至 `docs/todos_self_hosted.md`**（检查时该文件未被活跃会话修改），本会话直接沿用即可；同时保留 `smoke_stage1.py` `1200MB / 12.0s` 硬门限不动。
 
 ## 4. 使用说明
 

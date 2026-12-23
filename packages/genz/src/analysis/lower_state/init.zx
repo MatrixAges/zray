@@ -81,7 +81,7 @@ function toBytesList(items: string[]): u8[][] {
     return loop({ idx: 0, out: init }, {
         while: s => s.idx < items.length,
         next: s => {
-            s.out = s.out.push(items[s.idx].bytes).value
+            s.out = s.out.appendAssumeCapacity(items[s.idx].bytes)
             s.idx += 1
         },
         return: s => s.out

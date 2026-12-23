@@ -13,9 +13,9 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const kinds: Role[] = []
-    const limits: u32[] = []
-    const borrow_only: bool[] = []
+    const kinds: Role[] = Array.withCapacity(in.held.length)
+    const limits: u32[] = Array.withCapacity(in.held.length)
+    const borrow_only: bool[] = Array.withCapacity(in.held.length)
 
     const result = loop({
         held: in.held,
@@ -61,13 +61,13 @@ export default function (in: Input): Output {
                 _ => Role.argument
             }
 
-            current.kinds = current.kinds.push(kind).value
-            current.limits = current.limits.push(integers.narrow(count)).value
-            current.borrow_only = current.borrow_only.push(borrowOnly({
+            current.kinds = current.kinds.appendAssumeCapacity(kind)
+            current.limits = current.limits.appendAssumeCapacity(integers.narrow(count))
+            current.borrow_only = current.borrow_only.appendAssumeCapacity(borrowOnly({
                 return_only: in.return_only[current.index],
                 held,
                 written
-            })).value
+            }))
             current.index += 1
         }
     })

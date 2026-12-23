@@ -13,9 +13,9 @@ export default function (in: Input): Output {
     const result = loop({
         input: in,
         pending,
-        seen: in.expressions.kinds.map(kind => false).value,
-        states: in.expressions.kinds.map(kind => false).value,
-        symbols: in.symbol_types.map(type_id => false).value,
+        seen: Array.filled(in.expressions.kinds.length, false),
+        states: Array.filled(in.expressions.kinds.length, false),
+        symbols: Array.filled(in.symbol_types.length, false),
         valid: true
     }, {
         while: current => current.valid && current.pending.is_not_empty,

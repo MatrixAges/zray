@@ -34,23 +34,19 @@ export default function (in: Input): Output {
         return: s => s.limit
     })
 
-    const empty_u32: u32[] = []
-    const empty_bools: bool[] = []
-    const zero_u32: u32 = 0
+    if (max_fork.is_zero) {
+        return []
+    }
 
-    const init = loop({ counts: empty_u32, has_ret: empty_bools, target: max_fork }, {
-        while: s => s.counts.length < s.target,
-        next: s => {
-            s.counts = s.counts.push(zero_u32).value
-            s.has_ret = s.has_ret.push(false).value
-        }
-    })
+    const zero_u32: u32 = 0
+    const counts: u32[] = Array.filled(max_fork, zero_u32)
+    const has_ret: bool[] = Array.filled(max_fork, false)
 
     const counted = loop({
         forks: regions.fork,
         returns: regions.returns,
-        counts: init.counts,
-        has_ret: init.has_ret,
+        counts,
+        has_ret,
         idx: 1,
         end: reg_count
     }, {

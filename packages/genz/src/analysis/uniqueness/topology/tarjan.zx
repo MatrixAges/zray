@@ -18,14 +18,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const index_of: u32[] = in.active.map(item => max_u32).value
-    const low: u32[] = in.active.map(item => zero_u32).value
-    const on_stack: bool[] = in.active.map(item => false).value
-    const scc_of: u32[] = in.active.map(item => max_u32).value
-    const in_scc: bool[] = in.active.map(item => false).value
-    const dfs_node: u32[] = in.active.map(item => zero_u32).value
-    const dfs_edge: u32[] = in.active.map(item => zero_u32).value
-    const tarjan: u32[] = in.active.map(item => zero_u32).value
+    const index_of: u32[] = Array.filled(in.active.length, max_u32)
+    const low: u32[] = Array.filled(in.active.length, 0)
+    const on_stack: bool[] = Array.filled(in.active.length, false)
+    const scc_of: u32[] = Array.filled(in.active.length, max_u32)
+    const in_scc: bool[] = Array.filled(in.active.length, false)
+    const dfs_node: u32[] = Array.filled(in.active.length, 0)
+    const dfs_edge: u32[] = Array.filled(in.active.length, 0)
+    const tarjan: u32[] = Array.filled(in.active.length, 0)
     const scope = in
 
     const result = loop({

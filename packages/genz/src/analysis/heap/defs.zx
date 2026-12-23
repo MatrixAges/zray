@@ -41,8 +41,10 @@ export default function (in: Input): Output {
         })
     ).value
 
-    const init_called = program.functions.expressions.map(e => false).value
-    const init_poisoned = program.functions.expressions.map(e => false).value
+    const init_called: bool[] = Array.filled(program.functions.expressions.length, false)
+
+    const init_poisoned: bool[] =
+        Array.filled(program.functions.expressions.length, false)
 
     const root_scan = scanExprCalls({
         exprs: program.expressions,

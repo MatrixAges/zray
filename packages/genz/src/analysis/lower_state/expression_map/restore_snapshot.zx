@@ -23,18 +23,20 @@ export default function (in: Input): Output {
             if (prev.is_not_null) {
                 const gen = s.current_gen.is_zero ? 1 : s.current_gen
 
-                const extended = loop({ gens: s.gens, values: s.values }, {
-                    while: cur => cur.gens.length <= key,
-                    next: cur => {
-                        cur.gens = cur.gens.push(0).value
-                        cur.values = cur.values.push(0).value
-                    }
-                })
+                if (key >= s.gens.length) {
+                    const zero: u32 = 0
+                    const extra = key + 1 - s.gens.length
+                    const gens_pad: u32[] = Array.filled(extra, zero)
+                    const values_pad: u32[] = Array.filled(extra, zero)
 
-                s.count = extended.gens[key] == gen ? s.count : s.count + 1
+                    s.gens = s.gens.concat(gens_pad).value
+                    s.values = s.values.concat(values_pad).value
+                }
+
+                s.count = s.gens[key] == gen ? s.count : s.count + 1
                 s.current_gen = gen
-                s.gens = extended.gens.with(key, gen)
-                s.values = extended.values.with(key, prev)
+                s.gens = s.gens.with(key, gen)
+                s.values = s.values.with(key, prev)
             } else {
                 const in_range = s.count.is_not_zero && key < s.gens.length
 

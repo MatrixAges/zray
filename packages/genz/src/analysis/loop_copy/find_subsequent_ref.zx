@@ -52,36 +52,43 @@ export default function (in: Input): Output {
 
                     if (offset < extra_len) {
                         const eval_count: u64 = in.expressions.extra[offset]
-                        const val_start = offset + 1 + field_count
-                        const eval_start = offset + 1 + 2 * field_count
-                        const val_end = match {
-                            val_start + field_count < extra_len =>
-                                val_start + field_count,
-                            _ => extra_len
+
+                        if (eval_count.is_not_zero) {
+                            const val_start = offset + 1 + field_count
+                            const eval_start = offset + 1 + 2 * field_count
+                            const val_end = match {
+                                val_start + field_count < extra_len =>
+                                    val_start + field_count,
+                                _ => extra_len
+                            }
+                            const val_slots = match {
+                                val_start < extra_len =>
+                                    in.expressions.extra.slice(val_start, val_end),
+                                _ => in.expressions.extra.slice(0, 0)
+                            }
+
+                            s.mask = loop({ j: 0, mask: s.mask }, {
+                                while: inner =>
+                                    inner.j < eval_count &&
+                                    eval_start + inner.j < extra_len,
+                                next: inner => {
+                                    const eval_raw =
+                                        in.expressions.extra[eval_start + inner.j]
+                                    const eval_node: u64 = eval_raw
+                                    const is_ref =
+                                        eval_node < count &&
+                                        in.expressions.kinds[eval_node] ==
+                                        ExpressionKind.Reference
+
+                                    if (is_ref && !val_slots.includes(eval_raw)) {
+                                        inner.mask[eval_node] = true
+                                    }
+
+                                    inner.j += 1
+                                },
+                                return: inner => inner.mask
+                            })
                         }
-                        const val_slots = match {
-                            val_start < extra_len =>
-                                in.expressions.extra.slice(val_start, val_end),
-                            _ => in.expressions.extra.slice(0, 0)
-                        }
-
-                        s.mask = loop({ j: 0, mask: s.mask }, {
-                            while: inner =>
-                                inner.j < eval_count &&
-                                eval_start + inner.j < extra_len,
-                            next: inner => {
-                                const eval_raw =
-                                    in.expressions.extra[eval_start + inner.j]
-                                const eval_node: u64 = eval_raw
-
-                                if (!val_slots.includes(eval_raw) && eval_node < count) {
-                                    inner.mask[eval_node] = true
-                                }
-
-                                inner.j += 1
-                            },
-                            return: inner => inner.mask
-                        })
                     }
                 }
 
@@ -125,12 +132,8 @@ export default function (in: Input): Output {
                         ExpressionKind.Reference => in.expressions.lhs[s.idx],
                         ExpressionKind.Field => match {
                             in.root_field.is_not_null &&
-                                in.expressions.rhs[s.idx] == in.root_field &&
-                                in.expressions
-                                .kinds[in.expressions.lhs[s.idx]] ==
-                                ExpressionKind.Reference =>
-                                in.expressions
-                                .lhs[in.expressions.lhs[s.idx]],
+                                in.expressions.rhs[s.idx] == in.root_field =>
+                                fieldBaseRef(in.expressions, s.idx, count),
                             _ => null
                         },
                         _ => null
@@ -168,4 +171,14 @@ export default function (in: Input): Output {
         },
         return: s => ({ found: s.found, name: s.name, span_start: s.span_start })
     })
+}
+
+function fieldBaseRef(expressions: Expressions, idx: u64, count: u64): u32? {
+    const fbase: u64 = expressions.lhs[idx]
+
+    if (fbase < count && expressions.kinds[fbase] == ExpressionKind.Reference) {
+        return expressions.lhs[fbase]
+    }
+
+    return null
 }

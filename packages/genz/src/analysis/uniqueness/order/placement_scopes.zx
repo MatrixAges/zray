@@ -5,7 +5,7 @@ export type Input = { available: bool[], repeated: u32[], parents: u32[] }
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const nested = in.parents.map(parent => false).value
+    const nested = Array.filled(in.parents.length, false)
 
     return loop({ nested, row: 0 }, {
         while: state => state.row < in.available.length,

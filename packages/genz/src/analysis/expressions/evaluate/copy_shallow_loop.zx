@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const init_tag: u8 = target.depth.is_zero ? 3 : 1
     const state_type = table.types[target.iter_row]
     const zero_u8: u8 = 0
-    const tags = table.kinds.map(k => zero_u8).value
+    const tags: u8[] = Array.filled(table.kinds.length, zero_u8)
 
     const syms: Syms = {
         ids: [
@@ -148,7 +148,7 @@ function recordSym(syms: Syms, sym: u32, tag: u8): Syms {
 function collectLoopRows(table: FullExpressions, cond: u32, body: u32): bool[] {
     const work: u32[] = [cond, body]
 
-    const seen = table.kinds.map(k => false).value
+    const seen: bool[] = Array.filled(table.kinds.length, false)
 
     return loop({ work, seen }, {
         while: s => s.work.is_not_empty,

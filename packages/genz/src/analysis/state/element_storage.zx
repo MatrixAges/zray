@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const { program } = in
 
     const tables = [program.expressions].concat(program.functions.expressions).value
-    const initial_values: bool[] = program.types.kinds.map(item => false).value
+    const initial_values: bool[] = Array.filled(program.types.kinds.length, false)
 
     const values = loop({ index: 0, values: initial_values }, {
         while: state => state.index < tables.length,

@@ -6,12 +6,12 @@ export type Output = { first: u64[], values: u32[] }
 
 export default function (in: Input): Output {
     const empty: u32[] = []
-    const first: u64[] = []
+    const first: u64[] = Array.withCapacity(in.kinds.length)
 
     return loop({ first, values: empty, index: 0 }, {
         while: state => state.index < in.kinds.length,
         next: state => {
-            state.first = state.first.push(state.values.length).value
+            state.first = state.first.appendAssumeCapacity(state.values.length)
 
             if (in.kinds[state.index] == ExpressionKind.Object) {
                 const lhs: u64 = in.lhs[state.index]

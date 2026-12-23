@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const result = loop({
         source: in.source.expressions,
         pending: copy(in.source.roots),
-        seen: in.source.expressions.kinds.map(value => false).value,
+        seen: Array.filled(in.source.expressions.kinds.length, false),
         kinds: symbols.kinds,
         values: symbols.values
     }, {

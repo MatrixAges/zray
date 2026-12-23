@@ -17,7 +17,7 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const max_fields: u32 = 7
-    const empty_mutated: bool[] = in.program.types.kinds.map(value => false).value
+    const empty_mutated: bool[] = Array.filled(in.program.types.kinds.length, false)
 
     const root_tables =
         [in.program.expressions].concat(in.program.contracts.expressions).value
@@ -56,7 +56,8 @@ export default function (in: Input): Output {
     const outputs = in.program.functions.output_types
     const visible = in.visible
     const small = in.small
-    const seen: u64[] = types.kinds.map(value => 0).value
+    const zero: u64 = 0
+    const seen: u64[] = Array.filled(types.kinds.length, zero)
     const total = outputs.length + 1
     const stack: u32[] = []
     const queue: u32[] = []

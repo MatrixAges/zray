@@ -24,6 +24,7 @@ export type Output = { costs: u64[], available: bool }
 
 export default function (in: Input): Output {
     const graph = orderFunctions({ functions: in.functions })
+    const zero: u64 = 0
 
     return loop({
         types: in.types,
@@ -32,8 +33,8 @@ export default function (in: Input): Output {
         threaded: in.threaded,
         order: graph.order,
         cyclic: graph.cyclic,
-        costs: in.pure.map(value => 0).value,
-        simd_tier: in.pure.map(value => false).value,
+        costs: Array.filled(in.pure.length, zero),
+        simd_tier: Array.filled(in.pure.length, false),
         available: false,
         step: 0
     }, {

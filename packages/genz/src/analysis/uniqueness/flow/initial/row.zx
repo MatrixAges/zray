@@ -13,77 +13,75 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const outputs: u32[] = []
+    const size: u64 = in.size
+
+    if (!in.external) {
+        const text_held: bool[] = match {
+            in.text => Array.filled(size, false),
+            _ => []
+        }
+
+        return {
+            held: Array.filled(size, false),
+            text_held,
+            written: Array.filled(size, false),
+            read: Array.filled(size, false),
+            out_held: []
+        }
+    }
+
+    if (in.text) {
+        return {
+            held: Array.filled(size, true),
+            text_held: Array.filled(size, true),
+            written: Array.filled(size, false),
+            read: Array.filled(size, true),
+            out_held: []
+        }
+    }
+
+    const output_type = in.program.output_types[in.index]
+    const output_count: u64 = in.program.counts[output_type]
+    const outputs: u32[] = Array.withCapacity(output_count)
 
     const lists = loop({ outputs, index: 0 }, {
-        while: state => in.external && !in.text &&
-            state.index < (in.program
-                .counts[
-                    in.program.output_types[in.index]
-                ]),
+        while: state => state.index < output_count,
         next: state => {
-            state.outputs = state.outputs.push(listType({
+            state.outputs = state.outputs.appendAssumeCapacity(listType({
                 layout: in.program.layout,
                 kinds: in.program.kinds,
-                type_id: in.program.output_types[in.index],
+                type_id: output_type,
                 slot: integers.narrow(state.index)
-            })).value
+            }))
             state.index += 1
         },
         return: state => state.outputs
     })
 
-    const held: bool[] = []
-    const text_held: bool[] = []
-    const written: bool[] = []
-    const read: bool[] = []
-    const out_held: u32[] = []
+    const input_type = in.program.input_types[in.index]
+    const held_init: bool[] = Array.withCapacity(size)
 
-    const loop_initial = {
-        held,
-        text_held,
-        written,
-        read,
-        out_held,
-        index: 0
-    }
-
-    const loop_scope = { row: in, lists }
-
-    return loop(loop_initial, {
-        while: state => state.index < loop_scope.row.size,
+    const held = loop({ held: held_init, index: 0 }, {
+        while: state => state.index < size,
         next: state => {
-            const text = loop_scope.row.external && loop_scope.row.text
-            const input_type = loop_scope.row.program.input_types[loop_scope.row.index]
-            const target = match {
-                loop_scope.row.external && !text => listType({
-                    layout: loop_scope.row.program.layout,
-                    kinds: loop_scope.row.program.kinds,
-                    type_id: input_type,
-                    slot: integers.narrow(state.index)
-                }),
-                _ => input_type
-            }
+            const target = listType({
+                layout: in.program.layout,
+                kinds: in.program.kinds,
+                type_id: input_type,
+                slot: integers.narrow(state.index)
+            })
 
-            const holds =
-                text || (loop_scope.row.external && loop_scope.lists.includes(target))
-
-            state.held = state.held.push(holds).value
-            state.written = state.written.push(false).value
-            state.read = state.read.push(loop_scope.row.external).value
-
-            if (loop_scope.row.text) {
-                state.text_held = state.text_held.push(text).value
-            }
-
+            state.held = state.held.appendAssumeCapacity(lists.includes(target))
             state.index += 1
         },
-        return: state => state.pick(
-            "held",
-            "text_held",
-            "written",
-            "read",
-            "out_held"
-        )
+        return: state => state.held
     })
+
+    return {
+        held,
+        text_held: [],
+        written: Array.filled(size, false),
+        read: Array.filled(size, true),
+        out_held: []
+    }
 }

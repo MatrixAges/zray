@@ -64,49 +64,53 @@ export default function (in: Input): Output {
     }, {
         while: state => state.f < state.field_count,
         next: state => {
-            const start: u64 = state.offsets[state.f]
             const mtype: u64 = state.members[state.f]
             const span: u64 = mtype < state.counts.length ? state.counts[mtype] : 0
-            const end = start + span
-
-            const scan = loop({
-                written: state.written,
-                read: state.read,
-                s: start,
-                end,
-                field_written: false,
-                field_read: false
-            }, {
-                while: slot => slot.s < slot.end,
-                next: slot => {
-                    if (slot.s < slot.written.length && slot.written[slot.s]) {
-                        slot.field_written = true
-                    }
-
-                    if (slot.s < slot.read.length && slot.read[slot.s]) {
-                        slot.field_read = true
-                    }
-
-                    slot.s += 1
-                },
-                return: slot => slot.pick("field_written", "field_read")
-            })
-
-            const bit = match {
-                state.f < 63 => integers.shiftLeft(1, state.f),
-                _ => state.wide_field_bit
-            }
 
             if (state.f >= 63) {
                 state.wide = true
             }
 
-            if (scan.field_read) {
-                state.read_mask = integers.orBits(state.read_mask, bit)
-            }
+            if (span.is_not_zero) {
+                const start: u64 = state.offsets[state.f]
+                const end = start + span
 
-            if (scan.field_written) {
-                state.write_mask = integers.orBits(state.write_mask, bit)
+                const scan = loop({
+                    written: state.written,
+                    read: state.read,
+                    s: start,
+                    end,
+                    field_written: false,
+                    field_read: false
+                }, {
+                    while: slot => slot.s < slot.end &&
+                        !(slot.field_written && slot.field_read),
+                    next: slot => {
+                        if (slot.s < slot.written.length && slot.written[slot.s]) {
+                            slot.field_written = true
+                        }
+
+                        if (slot.s < slot.read.length && slot.read[slot.s]) {
+                            slot.field_read = true
+                        }
+
+                        slot.s += 1
+                    },
+                    return: slot => slot.pick("field_written", "field_read")
+                })
+
+                const bit = match {
+                    state.f < 63 => integers.shiftLeft(1, state.f),
+                    _ => state.wide_field_bit
+                }
+
+                if (scan.field_read) {
+                    state.read_mask = integers.orBits(state.read_mask, bit)
+                }
+
+                if (scan.field_written) {
+                    state.write_mask = integers.orBits(state.write_mask, bit)
+                }
             }
 
             state.f += 1

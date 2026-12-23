@@ -9,12 +9,12 @@
 
 ## Latest Completed Wave
 
-- [wave-591.md](waves/wave-591.md)：完成 `DX-38`（`find_subsequent_ref.zx` `Object.evaluation` 展开基屏蔽与整结构体逃逸检查恢复、`enter.zx:55-75` 保留现状并加强纯辅助建议、`std:test/fs` 纯只读 `require_dir.zx` 与 `test_doubles/fs` + `verify` 全清 20 处冗余 `copy(...)`）；`smoke_stage1` `11.72s / 426MB`、`packages/{compiler,cli}`、`test-ownership-contracts` (166/166)、`test-dx123` (25/25)、`test-m4`、`test-standard-test-doubles` (9/9)、`test-standard-bt8-security` (4/4)、`test-verify` (8/8)、`test-library-rx-boundary` (8/8)、`test-function-updates`、`test:rules` (56/56) 全绿。
+- [wave-592.md](waves/wave-592.md)：完成 `DX-39`（`standard-bitset` Debug 300 组差分 fuzz 改以 `ReleaseSafe` 编译将 `test-standard-resources` 从 `17m32s` 降至 `6m10s`；全仓 `genz/analysis` + `printer` 纯 ZX `Array.filled`/预分配瘦身与 `find_subsequent_ref.zx` `lhs < count` 防护，3× `smoke_stage1` 回落至 `11.56–11.59s / 406–408MB / 14.38MB`，`PROD_ZIG=+0/-0`）；`packages/{compiler,cli}`、`test-standard-bitset`、`test-standard-resources`、`test-ownership-contracts`、`test-function-updates`、`test:rules` (56/56) 与 `--diagnosis-gate` 全绿。
 
 ## Next Queue
 
-1. **体验收口与性能/编译器底座优化（`DX-39` + `BT-11..25`）**：
-    - `DX-39`（`standard-bitset` 300 组 fuzz 单独编为 `ReleaseSafe`，收回 `BT-10` 引入的 `smoke_stage1` 耗时增量至 `<= 11.4s` 并补 `find_subsequent_ref.zx` `lhs < count` 防御）；
+1. **编译器优化与性能底座（`DX-40` + `BT-11..25`）**：
+    - `DX-40`（`genz` 非空静态常量只读数组字面量零分配提升 + 还原 `keyword.zx` 紧凑候选表 + 纯 RX/ZX 批调度实现并行 SCC 分层 `Basis` 与 `collectCallees` 边界/线性去重，将 `smoke_stage1` 进一步压至 `<= 11.4s`）；
     - `BT-11..25`（双层增量指纹/`std.zxcir` 与各项经 `run_bench.py` / `run_subsystems.py --group BT-XX --assert-target` 过线的硬件/性能改造）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：

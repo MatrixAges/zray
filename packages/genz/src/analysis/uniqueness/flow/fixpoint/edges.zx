@@ -15,7 +15,7 @@ export default function (in: Input): Output {
 
     const initial_first: u64[] = match {
         in.fill => in.first,
-        _ => in.expressions.map(item => zero).value.push(zero).value
+        _ => Array.filled(in.expressions.length + 1, zero)
     }
 
     return loop({ body: in.expressions.length, first: initial_first, items: in.items }, {

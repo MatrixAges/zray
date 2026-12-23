@@ -12,9 +12,9 @@ export default function (in: Input): Output {
     const unvisited: u8 = 0
     const empty_order: u64[] = []
     const empty_stack: u64[] = []
-    const color = in.functions.roots.map(root => unvisited).value
-    const scan_pos = in.functions.roots.map(root => zero).value
-    const cyclic = in.functions.roots.map(root => false).value
+    const color: u8[] = Array.filled(in.functions.roots.length, unvisited)
+    const scan_pos: u64[] = Array.filled(in.functions.roots.length, zero)
+    const cyclic: bool[] = Array.filled(in.functions.roots.length, false)
 
     return loop({
         functions: in.functions,

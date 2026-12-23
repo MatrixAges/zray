@@ -88,7 +88,7 @@ export default function (in: Input): Output {
 
 function classifyElementType(types: Table, root: u32): { plain: bool, map_set: bool } {
     const work: u32[] = [root]
-    const visited = types.kinds.map(k => false).value
+    const visited: bool[] = Array.filled(types.kinds.length, false)
 
     return loop({
         work,

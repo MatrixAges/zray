@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         source: in.source,
         groups,
         keys: in.index.names,
-        claimed: in.index.names.map(item => false).value,
+        claimed: Array.filled(in.index.names.length, false),
         index: 0
     }, {
         while: current => current.index < current.source.modules.specifiers.length,
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                 current.groups = current.groups.push({
                     key: name,
                     names,
-                    claimed: names.map(item => false).value,
+                    claimed: Array.filled(names.length, false),
                     types,
                     functions
                 }).value

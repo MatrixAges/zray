@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -46,8 +45,8 @@ export default function (in: Input): Output {
 
     const limit = summary.max_finish + 1
     const zero: u32 = 0
-    const initial_counts: u32[] = bytes.repeat(limit + 1, 0).map(byte => zero).value
-    const initial_max_time: u32[] = bytes.repeat(limit, 0).map(byte => zero).value
+    const initial_counts: u32[] = Array.filled(limit + 1, zero)
+    const initial_max_time: u32[] = Array.filled(limit, zero)
 
     const populated = loop({ row: 0, counts: initial_counts, max_time: initial_max_time }, {
         while: state => state.row < expressions.kinds.length,

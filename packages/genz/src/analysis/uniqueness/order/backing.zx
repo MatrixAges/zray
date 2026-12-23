@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }
 
     const store = match {
-        in.store_count.is_zero => kinds.map(kind => false).value,
+        in.store_count.is_zero => Array.filled(kinds.length, false),
         _ => storeBacked(in)
     }
 
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         return store
     }
 
-    return loop({ flags: store.concat(kinds.map(kind => false).value).value, row: 0 }, {
+    return loop({ flags: store.concat(Array.filled(kinds.length, false)).value, row: 0 }, {
         while: s => s.row < kinds.length,
         next: s => {
             if (

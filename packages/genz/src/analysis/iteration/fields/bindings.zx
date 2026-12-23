@@ -9,7 +9,7 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const { expressions } = in
 
-    return loop({ bindings: in.symbol_types.map(id => max_u32).value, row: 0 }, {
+    return loop({ bindings: Array.filled(in.symbol_types.length, max_u32), row: 0 }, {
         while: current => current.row < expressions.kinds.length,
         next: current => {
             if (expressions.kinds[current.row] == ExpressionKind.Scope) {

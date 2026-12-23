@@ -17,17 +17,8 @@ export default function (in: Input): Output {
         return: state => ({ total: state.total, first: state.first })
     })
 
-    const empty: u32[] = []
     const zero: u32 = 0
-
-    const items = loop({ row: 0, values: empty }, {
-        while: state => state.row < prefix.total,
-        next: state => {
-            state.values = state.values.push(zero).value
-            state.row += 1
-        },
-        return: state => state.values
-    })
+    const items: u32[] = Array.filled(prefix.total, zero)
 
     return { first: prefix.first, items }
 }

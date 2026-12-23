@@ -90,14 +90,18 @@ pub fn add(
         .optimize = bench_opt,
     });
 
+    const test_opt: std.builtin.OptimizeMode = if (optimize == .debug) .safe else optimize;
+    const test_std_dep = if (test_opt == optimize) std_dep else b.dependency("zxc_std", .{ .target = target, .optimize = test_opt });
+    const test_program = if (test_opt == optimize) program else createGeneratedProgramModule(b, test_std_dep, source, types, target, test_opt);
+
     const tests = b.addTest(.{
         .name = "standard-bitset",
         .root_module = b.createModule(.{
             .root_source_file = b.path("tests/standard/bitset/execution_test.zig"),
             .target = target,
-            .optimize = optimize,
+            .optimize = test_opt,
             .imports = &.{
-                .{ .name = "program", .module = program },
+                .{ .name = "program", .module = test_program },
             },
         }),
     });
@@ -105,19 +109,19 @@ pub fn add(
     tests.root_module.addAnonymousImport("zsimd", .{
         .root_source_file = b.path("../../skills/simd-toolchain-benchmark/zsimd/src/root.zig"),
         .target = target,
-        .optimize = optimize,
+        .optimize = test_opt,
     });
 
     tests.root_module.addAnonymousImport("simd", .{
         .root_source_file = b.path("../simd/src/root.zig"),
         .target = target,
-        .optimize = optimize,
+        .optimize = test_opt,
     });
 
     tests.root_module.addAnonymousImport("allocation_testing", .{
         .root_source_file = b.path("tests/support/allocation_testing.zig"),
         .target = target,
-        .optimize = optimize,
+        .optimize = test_opt,
     });
 
     const run_tests = b.addRunArtifact(tests);

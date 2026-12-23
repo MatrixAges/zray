@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
@@ -34,6 +35,14 @@ export default function (in: Input): Output {
         query: AccessPathQuery.IsMutation,
         expressions,
         first: left_parent
+    })
+
+    const left_arg_can_release = canLeftArgRelease({
+        query: in.query,
+        left: in.left,
+        left_role: in.left_role,
+        left_parent,
+        slot: in.slot
     })
 
     return loop({ index: in.first, found: false }, {
@@ -124,24 +133,26 @@ export default function (in: Input): Output {
 
                 if (live) {
                     if (!ordered) {
-                        const left_arg_before =
-                            in.left_role == Role.argument &&
-                            before({
+                        if (!left_arg_can_release) {
+                            pair.found = true
+                        } else {
+                            const left_arg_before = before({
                                 query: in.query,
                                 observation: in.left,
                                 consumer: right
                             })
 
-                        const left_arg_released =
-                            left_arg_before &&
-                            !callSlotContests({
-                                query: in.query,
-                                site: in.left,
-                                consumer: right,
-                                slot: in.slot
-                            })
+                            const left_arg_released =
+                                left_arg_before &&
+                                !callSlotContests({
+                                    query: in.query,
+                                    site: in.left,
+                                    consumer: right,
+                                    slot: in.slot
+                                })
 
-                        pair.found = !left_arg_released
+                            pair.found = !left_arg_released
+                        }
                     } else if (right_role == Role.argument) {
                         pair.found = callSlotContests({
                             query: in.query,
@@ -164,6 +175,57 @@ export default function (in: Input): Output {
         },
         return: state => state.found
     })
+}
+
+function canLeftArgRelease(
+    req: {
+        query: Query,
+        left: u64,
+        left_role: Role,
+        left_parent: u32,
+        slot: u64
+    }
+): bool {
+    if (req.left_role != Role.argument || req.left_parent == max_u32) {
+        return false
+    }
+
+    const { query } = req
+
+    const sites = query.plan.sites
+    const slot_signed = integers.narrow(req.slot) + sites.delta[req.left]
+
+    if (slot_signed.is_negative) {
+        return false
+    }
+
+    const call_node: u64 = req.left_parent
+    const in_slot: u64 = integers.narrowSigned(slot_signed)
+
+    const { expressions } = query
+
+    const callee: u64 = expressions.extra[expressions.lhs[call_node]]
+
+    if (callee >= query.held.length || callee >= query.written.length) {
+        return false
+    }
+
+    const held = query.held[callee]
+    const written = query.written[callee]
+
+    if (in_slot >= held.length || in_slot >= written.length) {
+        return false
+    }
+
+    if (written[in_slot]) {
+        return false
+    }
+
+    if (!held[in_slot]) {
+        return true
+    }
+
+    return callee < query.return_only.length && query.return_only[callee]
 }
 
 function isSystemOp(expressions: Expressions, parent: u32): bool {

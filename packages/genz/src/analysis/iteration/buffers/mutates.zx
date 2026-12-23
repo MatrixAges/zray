@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         types: in.types,
         expressions: in.expressions,
         pending: in.roots,
-        seen: in.expressions.kinds.map(kind => false).value,
+        seen: Array.filled(in.expressions.kinds.length, false),
         found: false
     }, {
         while: current => !current.found && current.pending.is_not_empty,
