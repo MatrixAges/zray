@@ -1,4 +1,12 @@
 import type {
+    Input as EffectsInput,
+    Output as EffectsOutput
+} from "@/library/interface/effects"
+import type {
+    Input as FirewallInput,
+    Output as FirewallOutput
+} from "@/rx/analysis/context/firewall/model"
+import type {
     Input as ProjectBindingDeliveryInput,
     Outcome
 } from "../binding/delivery/model"
@@ -55,6 +63,8 @@ export type Request = {
     project_file_resolution?: ProjectFileResolutionInput,
     project_package_admission?: PackageRequest,
     project_package_select?: ProjectPackageSelectInput,
+    capability_firewall?: FirewallInput,
+    library_export_effects?: EffectsInput,
     project_package_owner?: ProjectPackageOwnerInput,
     project_package_boundary?: ProjectPackageBoundaryInput,
     module_record_import?: ModuleRecordImportInput,
@@ -73,6 +83,8 @@ export type Response = {
     project_file_resolution?: ProjectFileResolutionOutput,
     project_package_admission?: PackageTarget,
     project_package_select?: ProjectPackageSelectOutput,
+    capability_firewall?: { violation: FirewallOutput },
+    library_export_effects?: EffectsOutput,
     project_package_owner?: ProjectPackageOwnerOutput,
     project_package_boundary?: ProjectPackageBoundaryOutput,
     module_record_import?: ModuleRecordImportOutput,

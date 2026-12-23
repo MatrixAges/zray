@@ -1,3 +1,5 @@
+import optionalStrings from "./optional_strings"
+
 import type { YamlDependency } from "package_workspace_host"
 
 export type Input = [YamlDependency[], YamlDependency[]]
@@ -10,8 +12,16 @@ export default function (in: Input): Output {
     return left.length == right.length && left.every(
         (item, index) => {
             const other = right[index]
+            const same_requirement = item.requirement == other.requirement
+            const same_caps = optionalStrings([item.caps, other.caps])
+            const same_allow_ffi = item.allow_ffi == other.allow_ffi
 
-            return item.name == other.name && item.requirement == other.requirement
+            return (
+                - item.name == other.name
+                - and same_requirement
+                - and same_caps
+                - and same_allow_ffi
+            )
         }
     )
 }

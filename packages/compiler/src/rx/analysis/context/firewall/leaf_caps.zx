@@ -1,0 +1,151 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { merge, scanBody } from "@/zx/analysis/analyzer/module/effects"
+
+import mapCapability from "./map_capability"
+import ownerScope from "./owner_scope"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Tables } from "core/type_table/model"
+import type { Owner, ScopePolicy } from "./model"
+
+export type Input = {
+    functions: Complete,
+    tables: Tables,
+    native_specifiers: string[],
+    scopes: ScopePolicy[],
+    windows: bool,
+    inferred?: string[][]
+}
+
+export type Output = { rows: string[][], owners: Owner[] }
+
+export default function (in: Input): Output {
+    const count = in.functions.files.length
+    const owners: Owner[] = []
+    const rows: string[][] = []
+
+    const initial = loop({ pos: 0, owners, rows }, {
+        while: st => st.pos < count,
+        next: st => {
+            const owner = ownerScope({
+                functions: in.functions,
+                native_specifiers: in.native_specifiers,
+                scopes: in.scopes,
+                windows: in.windows,
+                pos: st.pos
+            })
+
+            const caps = direct(in, owner, st.pos)
+
+            st.owners = st.owners.push(owner).value
+            st.rows = st.rows.push(caps).value
+            st.pos += 1
+        }
+    })
+
+    const result = loop({ pass: 0, changed: true, rows: initial.rows }, {
+        while: st => st.changed && st.pass < count,
+        next: st => {
+            const previous = st.rows
+            const next_rows: string[][] = []
+
+            const step = loop({ pos: 0, changed: false, rows: next_rows }, {
+                while: cur => cur.pos < count,
+                next: cur => {
+                    const base = previous[cur.pos]
+                    const caps = match {
+                        initial.owners[cur.pos].leaf => base,
+                        _ => collect(
+                            in.functions.expressions[cur.pos],
+                            base,
+                            previous,
+                            initial.owners
+                        )
+                    }
+
+                    cur.changed = cur.changed || caps.length != base.length
+                    cur.rows = cur.rows.push(caps).value
+                    cur.pos += 1
+                }
+            })
+
+            st.changed = step.changed
+            st.rows = step.rows
+            st.pass += 1
+        },
+        return: st => st.rows
+    })
+
+    return { rows: result, owners: initial.owners }
+}
+
+function direct(data: Input, owner: Owner, pos: u64): string[] {
+    if (owner.leaf) {
+        const cap = owner.cap
+
+        if (cap.is_not_null) {
+            return [cap]
+        }
+
+        return []
+    }
+
+    const inferred = data.inferred
+
+    const effects = match {
+        inferred.is_not_null => inferred[pos],
+        _ => scanBody({
+            expressions: data.functions.expressions[pos],
+            stores: data.functions.stores[pos],
+            tables: data.tables,
+            input_type: data.functions.input_types[pos],
+            prefix: [],
+            suffix: null,
+            self_function: pos
+        })
+    }
+
+    const caps: string[] = []
+
+    return loop({ index: 0, caps }, {
+        while: st => st.index < effects.length,
+        next: st => {
+            const cap = mapCapability(effects[st.index])
+
+            if (cap.is_not_null && !st.caps.includes(cap)) {
+                st.caps = st.caps.push(cap).value
+            }
+
+            st.index += 1
+        },
+        return: st => st.caps
+    })
+}
+
+function collect(
+    body: Expressions,
+    base: string[],
+    rows: string[][],
+    owners: Owner[]
+): string[] {
+    return loop({ pos: 0, caps: base }, {
+        while: st => st.pos < body.kinds.length,
+        next: st => {
+            if (body.kinds[st.pos] == ExpressionKind.Call) {
+                const target: u64 = body.extra[body.lhs[st.pos]]
+
+                if (target < rows.length && owners[target].scope.is_null) {
+                    st.caps = merge({
+                        left: st.caps,
+                        right: rows[target]
+                    })
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.caps
+    })
+}

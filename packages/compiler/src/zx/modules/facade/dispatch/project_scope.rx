@@ -6,6 +6,25 @@
     <Args in={Dispatch.ProjectScopeRequest} out={Result.ProjectScopeResponse} />
 
     <Switch on={$in.op}>
+        <Case value={Facade.Operation.CapabilityFirewall}>
+            <If on={$in.capability_firewall.is_not_null}>
+                <Call
+                    fn="@/rx/analysis/context/firewall/check"
+                    in={$in.capability_firewall}
+                />
+
+                <Return value={{ capability_firewall: { violation: $ctx.check } }} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.LibraryExportEffects}>
+            <If on={$in.library_export_effects.is_not_null}>
+                <Call fn="@/library/interface/effects" in={$in.library_export_effects} />
+
+                <Return value={{ library_export_effects: $ctx.effects }} />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.ProjectPackageOwner}>
             <If on={$in.project_package_owner.is_not_null}>
                 <Call

@@ -6,6 +6,7 @@ import type {
     YamlDependency,
     YamlExport,
     YamlExternal,
+    YamlGrant,
     YamlNativeInterface,
     YamlNativeModule
 } from "package_workspace_host"
@@ -44,18 +45,13 @@ export default function (in: Input): Output {
         }).value,
         private: in.private,
         lint: in.lint,
-        dependencies: in.dependencies.map(value => {
-            const row: YamlDependency = {
-                name: strings.copy(value.name),
-                requirement: strings.copy(value.requirement)
-            }
-
-            return row
-        }).value,
-        dev_dependencies: in.dev_dependencies.map(value => {
-            const row: YamlDependency = {
-                name: strings.copy(value.name),
-                requirement: strings.copy(value.requirement)
+        dependencies: in.dependencies.map(value => ownDependency(value)).value,
+        dev_dependencies: in.dev_dependencies.map(value => ownDependency(value)).value,
+        grants: in.grants.map(value => {
+            const row: YamlGrant = {
+                via: strings.copyList(value.via),
+                caps: strings.copyList(value.caps),
+                allow_ffi: value.allow_ffi
             }
 
             return row
@@ -132,5 +128,17 @@ export default function (in: Input): Output {
         libraries: strings.copyList(in.libraries),
         include_paths: strings.copyList(in.include_paths),
         library_paths: strings.copyList(in.library_paths)
+    }
+}
+
+function ownDependency(value: YamlDependency): YamlDependency {
+    return {
+        name: strings.copy(value.name),
+        requirement: strings.copy(value.requirement),
+        caps: match {
+            value.caps.is_not_null => strings.copyList(value.caps),
+            _ => null
+        },
+        allow_ffi: value.allow_ffi
     }
 }

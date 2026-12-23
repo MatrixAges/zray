@@ -8,7 +8,14 @@ import type { Input as Value } from "./value"
 
 export type Export = { path: string, source: string, module?: string }
 
-export type Dependency = { name: string, requirement: string }
+export type Dependency = {
+    name: string,
+    requirement: string,
+    caps?: string[],
+    allow_ffi?: bool
+}
+
+export type Grant = { via: string[], caps: string[], allow_ffi: bool }
 
 export type NativeInterface = {
     specifier: string,
@@ -45,6 +52,7 @@ export type Values = {
     lint?: YamlLint,
     dependencies: Dependency[],
     dev_dependencies: Dependency[],
+    grants: Grant[],
     workspace?: string[],
     native_interfaces: NativeInterface[],
     externals: External[],

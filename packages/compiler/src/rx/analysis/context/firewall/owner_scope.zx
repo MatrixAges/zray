@@ -1,0 +1,116 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { unscope } from "@/zx/modules/compiled/identity"
+import { capability_method_prefix, parseCapTag } from "@/zx/modules/intrinsic"
+import { contains } from "@/zx/modules/project/target/scope"
+
+import mapCapability from "./map_capability"
+
+import type { Complete } from "core/function_table/complete"
+import type { Owner, ScopePolicy } from "./model"
+
+export type Input = {
+    functions: Complete,
+    native_specifiers: string[],
+    scopes: ScopePolicy[],
+    windows: bool,
+    pos: u64
+}
+
+export type Output = Owner
+
+export default function (in: Input): Output {
+    const file = in.functions.files[in.pos]
+    const tag = parseCapTag(file)
+
+    if (tag.is_not_null) {
+        return { path: file, leaf: true, cap: mapCapability(tag.cap) }
+    }
+
+    const ext = in.functions.externals[in.pos]
+
+    if (ext.is_not_null) {
+        const external = in.functions.external
+        const name = external.exports[ext]
+
+        if (name.is_not_null && strings.startsWith(name, capability_method_prefix)) {
+            const method = parseCapTag(`#${name}`)
+            const cap = method.is_null ? null : mapCapability(method.cap)
+
+            return { path: file, leaf: true, cap }
+        }
+
+        const spec = in.native_specifiers[external.modules[ext]]
+
+        return {
+            path: file,
+            leaf: true,
+            cap: strings.startsWith(spec, "std:") ? null : "c_ffi"
+        }
+    }
+
+    const source = unscope(file)
+    const path = cleanPath(source.value)
+
+    const standard = strings.startsWith(path, "std/") || strings.startsWith(path, "std:")
+
+    if (source.is_library && standard) {
+        return { path, leaf: false }
+    }
+
+    const target = source.is_library ? source.instance : path
+    const index: u64? = null
+
+    const scope = loop({ pos: 0, index, width: 0 }, {
+        while: st => st.pos < in.scopes.length,
+        next: st => {
+            const root = in.scopes[st.pos].root
+
+            const preferred = st.index.is_null || root.length > st.width
+
+            if (
+                preferred && contains({
+                    path: target.bytes,
+                    root,
+                    windows: in.windows
+                })
+            ) {
+                st.index = st.pos
+                st.width = root.length
+            }
+
+            st.pos += 1
+        },
+        return: st => st.index
+    })
+
+    if (scope.is_not_null) {
+        const policy = in.scopes[scope]
+
+        const internal = policy.package_name.is_empty || contains({
+            path: policy.root.bytes,
+            root: "std/src",
+            windows: in.windows
+        })
+
+        if (!policy.external && internal) {
+            return { path, leaf: false }
+        }
+    }
+
+    return { path, leaf: false, scope }
+}
+
+function cleanPath(file: string): string {
+    const hash = bytes.indexOfScalar(file.bytes, 0, '#')
+    const end = hash.is_null ? file.length : hash
+    const clone = bytes.indexOfText(file.bytes, 0, "::")
+
+    if (clone.is_not_null && clone < end) {
+        return encoding.sliceBytes(file, 0, clone)
+    }
+
+    return encoding.sliceBytes(file, 0, end)
+}

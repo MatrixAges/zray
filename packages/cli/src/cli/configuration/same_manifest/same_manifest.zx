@@ -1,6 +1,7 @@
 import dependencies from "./dependencies"
 import exportsEqual from "./exports"
 import externals from "./externals"
+import grants from "./grants"
 import interfaces from "./interfaces"
 import modules from "./modules"
 import optionalStrings from "./optional_strings"
@@ -42,6 +43,7 @@ export default function (in: Input): Output {
     const same_exports = exportsEqual([left.exports, right.exports])
     const same_deps = dependencies([left.dependencies, right.dependencies])
     const same_dev_deps = dependencies([left.dev_dependencies, right.dev_dependencies])
+    const same_grants = grants([left.grants, right.grants])
     const same_interfaces = interfaces([left.native_interfaces, right.native_interfaces])
     const same_externals = externals([left.externals, right.externals])
     const same_modules = modules([left.native_modules, right.native_modules])
@@ -54,6 +56,7 @@ export default function (in: Input): Output {
         - and same_exports
         - and same_deps
         - and same_dev_deps
+        - and same_grants
         - and same_interfaces
         - and same_externals
         - and same_modules

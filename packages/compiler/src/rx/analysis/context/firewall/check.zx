@@ -1,0 +1,72 @@
+import emptyTypeTable from "core/type_table/empty"
+
+import formatViolation from "./format_violation"
+import leafCaps from "./leaf_caps"
+import reachability from "./reachability"
+
+import type { Input, Output, ScopePolicy } from "./model"
+
+export default function (in: Input): Output {
+    if (!in.scopes.some(scope => scope.external)) {
+        return null
+    }
+
+    const reachable = reachability({
+        bodies: in.functions.expressions,
+        entry: in.entry_expressions,
+        roots: in.entry_roots
+    })
+
+    const analysis = leafCaps({
+        functions: in.functions,
+        tables: { base: in.table, delta: emptyTypeTable({}) },
+        native_specifiers: in.native_specifiers,
+        scopes: in.scopes,
+        windows: in.windows,
+        inferred: null
+    })
+
+    const issue: Output = null
+
+    return loop({ pos: 0, issue }, {
+        while: st => st.issue.is_null && st.pos < reachable.length,
+        next: st => {
+            const owner = analysis.owners[st.pos]
+            const index = owner.scope
+
+            if (reachable[st.pos] && index.is_not_null) {
+                const scope = in.scopes[index]
+                const cap = scope.external ? denied(scope, analysis.rows[st.pos]) : null
+
+                if (cap.is_not_null) {
+                    st.issue = {
+                        path: owner.path,
+                        message: formatViolation({ scope, cap })
+                    }
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.issue
+    })
+}
+
+function denied(scope: ScopePolicy, caps: string[]): string? {
+    const missing: string? = null
+
+    return loop({ pos: 0, missing }, {
+        while: st => st.missing.is_null && st.pos < caps.length,
+        next: st => {
+            const cap = caps[st.pos]
+            const ffi = cap == "c_ffi" && scope.allow_ffi
+
+            if (!ffi && !scope.allowed_caps.includes(cap)) {
+                st.missing = cap
+            }
+
+            st.pos += 1
+        },
+        return: st => st.missing
+    })
+}

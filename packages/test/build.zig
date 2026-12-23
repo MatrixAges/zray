@@ -1586,10 +1586,13 @@ pub fn build(b: *std.Build) void {
     install_tests.addArg("--shared-arg");
     install_tests.addFileArg(cli_dependency.namedLazyPath("zxc"));
     install_tests.addFileInput(b.path("tests/package_install/fixture.ts"));
+    install_tests.addFileInput(b.path("tests/package_install/firewall_fixture.ts"));
+    install_tests.addFileInput(b.path("tests/package_install/app_entry.ts"));
+    install_tests.addFileInput(b.path("tests/package_native/archive.ts"));
     install_tests.addFileInput(b.path("tests/package_install/registry.ts"));
     install_tests.addFileInput(b.path("src/shared/tar.ts"));
 
-    for ([_][]const u8{ "runtime", "failure", "boundaries", "integrity" }) |name| {
+    for ([_][]const u8{ "runtime", "failure", "boundaries", "integrity", "capability_firewall" }) |name| {
         install_tests.addArg("--suite");
         install_tests.addFileArg(b.path(b.fmt("tests/package_install/{s}_test.ts", .{name})));
     }

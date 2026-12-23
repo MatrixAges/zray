@@ -219,6 +219,30 @@ const Transaction = struct {
 
         if (self.exports.len != 0) self.output.exports = try collectExports(state, self.exports, self.derived.export_roots);
 
+        var roots: std.ArrayList(u32) = .empty;
+
+        if (id) |function| try roots.append(temp, @backingInt(function));
+        if (self.output.entry_function) |function| try roots.append(temp, @backingInt(function));
+
+        for (self.output.exports) |item| {
+            if (item.function) |function| try roots.append(temp, @backingInt(function));
+            for (item.members) |member| if (member.id) |function| try roots.append(temp, @backingInt(function));
+        }
+
+        for (state.initializers.items) |init| try roots.append(temp, @backingInt(init.function));
+
+        for (state.listener_keys.items) |key| {
+            const dispatcher = state.listener_dispatchers.get(key).?;
+
+            try roots.appendSlice(temp, &.{ @backingInt(dispatcher.dispatch_fn_id), @backingInt(dispatcher.defer_fn_id) });
+        }
+
+        if (try frontend.project.capability_firewall.check(state.allocator, state.scratch.child_allocator, state.functions.view(), state.types.items.view(), state.native_modules.view(), &self.output.program, roots.items, state.options.package_scopes)) |violation| {
+            state.issue = .{ .path = violation.path, .location = .{ .offset = 0, .line = 1, .column = 1 }, .code = "capability", .message = violation.message };
+
+            return error.InvalidSourceGraph;
+        }
+
         self.output.local_refs = try state.local_refs.toOwnedSlice(state.allocator);
         self.output.local_states = try state.local_states.toOwnedSlice(state.allocator);
 

@@ -2,6 +2,7 @@ import array from "./array"
 import renderDependency from "./dependency"
 import renderExport from "./export_item"
 import renderExternal from "./external"
+import renderGrant from "./grant"
 import renderInterface from "./interface_item"
 import renderModule from "./module_item"
 import object from "./object"
@@ -39,6 +40,8 @@ export default function (in: Input): Output {
     const development = manifest.dev_dependencies.map(
         entry => renderDependency([entry, item])
     ).value
+
+    const grants = manifest.grants.map(entry => renderGrant([entry, item])).value
 
     const interfaces = manifest.native_interfaces.map(
         entry => renderInterface([entry, item])
@@ -78,6 +81,7 @@ export default function (in: Input): Output {
         `"lint": ${lint_text}`,
         `"dependencies": ${array([dependencies, child])}`,
         `"dev_dependencies": ${array([development, child])}`,
+        `"grants": ${array([grants, child])}`,
         `"workspace": ${workspace}`,
         `"native_interfaces": ${array([interfaces, child])}`,
         `"externals": ${array([externals, child])}`,

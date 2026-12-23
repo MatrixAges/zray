@@ -2,6 +2,29 @@ type Case = { name: string; source: string; expected?: string; custom?: boolean 
 
 const cases: Array<Case> = [
     {
+        name: 'dependency permissions and grants survive formatting',
+        source: `name: sample
+version: 1.0.0
+dependencies:
+  http_client: { version: "^1.0.0", caps: [http, time], allow_ffi: false }
+grants:
+  - via: [http_client, tls_transport]
+    caps: [fs, random]
+    allow_ffi: true
+`,
+        expected: `name: sample
+version: 1.0.0
+
+dependencies:
+  http_client: { version: "^1.0.0", caps: [http, time], allow_ffi: false }
+
+grants:
+  - via: [http_client, tls_transport]
+    caps: [fs, random]
+    allow_ffi: true
+`
+    },
+    {
         name: 'scalar fields compact',
         source: 'name: sample\n\nversion: 1.0.0\n\n\nprivate: true\n',
         expected: 'name: sample\nversion: 1.0.0\nprivate: true\n'

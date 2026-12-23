@@ -2,21 +2,27 @@ import strings from "std:string"
 
 import ownManifest from "../../manifest/decode/own"
 
-import type { ManifestData } from "package_workspace_host"
+import type { ManifestData, YamlNativeModule } from "package_workspace_host"
 import type { Result } from "./bind/model"
+import type { ScopePolicy } from "./firewall/model"
 
-export type Input = Result.Pick("surfaces", "plans") & { manifests: ManifestData[] }
+export type Input = Result.Pick("surfaces", "plans") & {
+    manifests: ManifestData[],
+    policies: ScopePolicy[]
+}
 
 export type Compiled = { instance: string, artifact: string, name: string }
 
 export type Package = { specifier: string, entry: string, compiled?: Compiled }
 
-export type Scope = { root: string, packages: Package[] }
+export type Group = { root: string, packages: Package[] }
+
+export type Scope = Group & ScopePolicy
 
 export type Output = { scopes: Scope[], manifests: ManifestData[] }
 
 export default function (in: Input): Output {
-    const groups: Scope[] = in.surfaces.map(surface => {
+    const groups: Group[] = in.surfaces.map(surface => {
         const root = strings.copy(surface.root)
         const artifact = surface.artifact
 
@@ -49,13 +55,18 @@ export default function (in: Input): Output {
             }).value
         }
 
-        const scope: Scope = { root, packages }
+        const scope: Group = { root, packages }
 
         return scope
     }).value
 
     const scopes = groups.map((scope, row) => ({
         root: scope.root,
+        external: in.policies[row].external,
+        package_name: strings.copy(in.policies[row].package_name),
+        allowed_caps: strings.copyList(in.policies[row].allowed_caps),
+        allow_ffi: in.policies[row].allow_ffi,
+        via_chain: strings.copyList(in.policies[row].via_chain),
         packages: in.plans[row].map(entry => ({
             ...groups[entry.target].packages[entry.row],
             specifier: strings.copy(entry.specifier)
@@ -64,6 +75,22 @@ export default function (in: Input): Output {
 
     return {
         scopes,
-        manifests: in.manifests.map(manifest => ownManifest(manifest)).value
+        manifests: in.manifests.map((manifest, row) => {
+            const owned = ownManifest(manifest)
+            const policy = in.policies[row]
+
+            const strip_std = (
+                - policy.external
+                - and !policy.allow_ffi
+                - and owned.library.is_not_null
+            )
+
+            const empty_modules: YamlNativeModule[] = []
+
+            return match strip_std {
+                true => ({ ...owned, native_modules: empty_modules }),
+                _ => owned
+            }
+        }).value
     }
 }

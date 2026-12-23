@@ -6,6 +6,7 @@ import { library_scope_prefix } from "../constants/const"
 export type Input = string
 
 export type Output = {
+    instance: string,
     prefix: string,
     value: string,
     display: string,
@@ -15,7 +16,12 @@ export type Output = {
 export default function (in: Input): Output {
     const zero: u64 = 0
 
-    const scan = loop({ offset: zero, display_prefix: "", more: true }, {
+    const scan = loop({
+        offset: zero,
+        instance: "",
+        display_prefix: "",
+        more: true
+    }, {
         while: st =>
             st.more &&
             bytes.startsWithText(in.bytes, st.offset, library_scope_prefix),
@@ -63,6 +69,10 @@ export default function (in: Input): Output {
                     const val_sep = inst_start + parsed.len
                     const inst = encoding.sliceBytes(in, inst_start, val_sep)
 
+                    if (st.offset.is_zero) {
+                        st.instance = inst
+                    }
+
                     st.display_prefix = `${st.display_prefix}${inst}:`
                     st.offset = val_sep + 1
                 } else {
@@ -78,6 +88,7 @@ export default function (in: Input): Output {
 
     if (!is_library) {
         return {
+            instance: "",
             prefix: "",
             value: in,
             display: in,
@@ -89,6 +100,7 @@ export default function (in: Input): Output {
     const value = encoding.sliceBytes(in, scan.offset, in.length)
 
     return {
+        instance: scan.instance,
         prefix,
         value,
         display: `${scan.display_prefix}${value}`,

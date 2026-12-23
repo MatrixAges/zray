@@ -45,8 +45,42 @@
             />
 
             <If on={$ctx.owning.is_not_null}>
+                <Call
+                    fn="scope/firewall/shortest_paths"
+                    in={{
+                        graph: $ctx.resolve_graph.graph,
+                        owner: $ctx.owning.index,
+                        surfaces: $ctx.bindings.surfaces
+                    }}
+                />
+
+                <Call
+                    fn="scope/firewall/resolve"
+                    in={{
+                        graph: $ctx.resolve_graph.graph,
+                        owner: $ctx.owning.index,
+                        surfaces: $ctx.bindings.surfaces,
+                        paths: $ctx.shortest_paths
+                    }}
+                />
+
+                <Call
+                    fn="scope/firewall/ffi_check"
+                    in={{
+                        graph: $ctx.resolve_graph.graph,
+                        owner: $ctx.owning.index,
+                        paths: $ctx.shortest_paths,
+                        policies: $ctx.resolve
+                    }}
+                />
+
+                <If on={$ctx.ffi_check.is_not_null}>
+                    <Return value={{ diagnostic: $ctx.ffi_check }} />
+                </If>
+
                 <Return
                     value={{
+                        policies: $ctx.resolve,
                         owner: $ctx.owning.index,
                         entry: $ctx.resolvePublicationPath,
                         bindings: $ctx.bindings,

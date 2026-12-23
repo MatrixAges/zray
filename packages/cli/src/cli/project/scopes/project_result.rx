@@ -16,13 +16,14 @@
         on={$in.owner.is_not_null && $in.bindings.is_not_null &&
             $in.manifests.is_not_null}
     >
-        <If on={$in.entry.is_not_null}>
+        <If on={$in.entry.is_not_null && $in.policies.is_not_null}>
             <Call
                 fn="../package/project/scope/own"
                 in={{
                     surfaces: $in.bindings.surfaces,
                     plans: $in.bindings.plans,
-                    manifests: $in.manifests
+                    manifests: $in.manifests,
+                    policies: $in.policies
                 }}
             />
 

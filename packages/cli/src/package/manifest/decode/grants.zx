@@ -1,0 +1,40 @@
+import { Mapping } from "../schema"
+import nodeAt from "./node_at"
+import permissions from "./permissions"
+import sequence from "./sequence"
+
+import type { Grant } from "./model"
+import type { Diagnostic, Input } from "./value"
+
+export type Output = [Grant[], Diagnostic?]
+
+export default function (in: Input): Output {
+    const { document } = in
+    const [items, problem] = sequence(in)
+
+    const empty: Grant[] = []
+
+    return loop({ index: 0, out: empty, problem }, {
+        while: state => state.problem.is_null && state.index < items.length,
+        next: state => {
+            const node = nodeAt({
+                document,
+                id: items[state.index]
+            })
+            const row = permissions({ document, node, kind: Mapping.Grant })
+
+            if (row.problem.is_not_null) {
+                state.problem = row.problem
+            } else {
+                state.out = state.out.push({
+                    via: row.via,
+                    caps: row.caps.or_empty,
+                    allow_ffi: row.allow_ffi.or_false
+                }).value
+            }
+
+            state.index += 1
+        },
+        return: state => [state.out, state.problem]
+    })
+}

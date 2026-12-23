@@ -61,7 +61,10 @@ export default function (in: Input): Output {
             name: 'combined',
             version: '1.0.0',
             exports: { '.': 'main.zx' },
-            dependencies: { left: '^1.0.0', right: '^1.0.0' }
+            dependencies: {
+                left: { version: '^1.0.0', allow_ffi: true },
+                right: { version: '^1.0.0', allow_ffi: true }
+            }
         })
     )
     writeFileSync(join(project, 'main.zx'), application_source)

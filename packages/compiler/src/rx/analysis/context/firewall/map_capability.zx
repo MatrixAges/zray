@@ -1,0 +1,20 @@
+import { pascalToSnake } from "@/zx/analysis/analyzer/module/effects"
+
+export type Input = string
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const name = pascalToSnake(in)
+
+    return match {
+        name == "http" || name == "request" => "http",
+        name == "process" || name == "env" || name == "signal" => "process",
+        name == "time" || name == "clock" || name == "deadline" => "time",
+        name == "log" || name == "logger" => "log",
+        name == "fs" || name == "child_process" => name,
+        name == "random" || name == "c_ffi" =>
+            name,
+        _ => null
+    }
+}

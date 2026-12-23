@@ -1,0 +1,23 @@
+import object from "./object"
+import textArray from "./text_array"
+
+import type { YamlGrant } from "package_workspace_host"
+
+export type Input = [YamlGrant, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+    const allowed = entry.allow_ffi ? "true" : "false"
+
+    const fields = [
+        `"via": ${textArray([entry.via, child])}`,
+        `"caps": ${textArray([entry.caps, child])}`,
+        `"allow_ffi": ${allowed}`
+    ]
+
+    return object([fields, indent])
+}

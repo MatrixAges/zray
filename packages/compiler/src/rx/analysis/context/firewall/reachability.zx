@@ -1,0 +1,41 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { bodies: Expressions[], entry: Expressions, roots: u32[] }
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const seen: bool[] = Array.filled(in.bodies.length, false)
+    const seeds = calls(in.entry, copy(in.roots))
+
+    return loop({ pos: 0, queue: seeds, seen }, {
+        while: st => st.pos < st.queue.length,
+        next: st => {
+            const id: u64 = st.queue[st.pos]
+
+            if (id < st.seen.length && !st.seen[id]) {
+                st.seen[id] = true
+                st.queue = calls(in.bodies[id], st.queue)
+            }
+
+            st.pos += 1
+        },
+        return: st => st.seen
+    })
+}
+
+function calls(body: Expressions, queue: u32[]): u32[] {
+    return loop({ pos: 0, queue }, {
+        while: st => st.pos < body.kinds.length,
+        next: st => {
+            if (body.kinds[st.pos] == ExpressionKind.Call) {
+                st.queue = st.queue.push(body.extra[body.lhs[st.pos]]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.queue
+    })
+}

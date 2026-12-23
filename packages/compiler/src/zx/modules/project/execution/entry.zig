@@ -69,6 +69,16 @@ pub fn run(project: *Project, root: usize) zx.HostError!Analysis.Result {
     if (try Validate.validateProjectPrefix(project.scratch(), prog.*, project.verified)) |issue|
         return .{ .arena = project.arena.*, .value = .{ .diagnostic = issue } };
 
+    const scratch = project.scratch();
+    const roots = try scratch.alloc(u32, result.store_initializers.len);
+
+    defer scratch.free(roots);
+
+    for (result.store_initializers, roots) |init, *id| id.* = @backingInt(init.function);
+
+    if (try @import("../../capability_firewall.zig").check(project.allocator, scratch, prog.functions, prog.types, prog.native_modules, prog, roots, project.options.package_scopes)) |violation|
+        return .{ .arena = project.arena.*, .value = .{ .diagnostic = .{ .code = .capability, .span = .{ .start = 0, .end = 0 }, .message = violation.message } } };
+
     if (project.cache_records.items.len != 0) try publishCache(project, &result);
 
     result.arena = project.arena.*;

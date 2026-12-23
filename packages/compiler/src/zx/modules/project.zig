@@ -4,6 +4,7 @@ const ir = zx.ir;
 const Validate = @import("../ir/validate.zig");
 pub const ParseCache = @import("parse_cache.zig");
 pub const SemanticCache = @import("semantic_cache.zig");
+pub const capability_firewall = @import("capability_firewall.zig");
 pub const artifact = @import("artifact.zig");
 pub const FunctionImport = @import("function_import.zig");
 const Signature = @import("source_signature.zig");

@@ -1,0 +1,80 @@
+import strings from "std:string"
+
+import {
+    bytes_backend,
+    sha256_backend,
+    standard_module
+} from "@/standard/const"
+
+import type { ManifestData, YamlNativeModule } from "package_workspace_host"
+import type { Graph } from "../model"
+import type { ScopePolicy } from "./model"
+
+export type Input = {
+    graph: Graph,
+    owner: u64,
+    paths: string[][],
+    policies: ScopePolicy[]
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const denied: u64? = null
+
+    const index = loop({ i: 0, denied }, {
+        while: s => s.i < in.policies.length && s.denied.is_null,
+        next: s => {
+            const policy = in.policies[s.i]
+            const reachable = s.i == in.owner || in.paths[s.i].is_not_empty
+            const restricted = reachable && policy.external && !policy.allow_ffi
+
+            if (restricted && native(in.graph.manifests[s.i])) {
+                s.denied = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.denied
+    })
+
+    if (index.is_null) {
+        return null
+    }
+
+    const manifest = in.graph.manifests[index]
+    const via = in.policies[index].via_chain
+    const reason = "declares native/FFI bindings (c_ffi) without allow_ffi: true"
+
+    if (via.length <= 1) {
+        return `package '${manifest.name}' ${reason}; allow it in root pkg.yaml:\ndependencies:\n  ${manifest.name}:\n    version: ${manifest.version}\n    allow_ffi: true`
+    }
+
+    const chain = strings.join(" -> ", via)
+    const packages = strings.join(", ", via)
+
+    return `${chain} ${reason}; add to root pkg.yaml:\ngrants:\n  - via: [${packages}]\n    allow_ffi: true`
+}
+
+function native(manifest: ManifestData): bool {
+    const bindings =
+        manifest.native_interfaces.is_not_empty || manifest.externals.is_not_empty
+
+    if (bindings || manifest.libraries.is_not_empty) {
+        return true
+    }
+
+    if (manifest.library.is_null) {
+        return manifest.native_modules.is_not_empty
+    }
+
+    return manifest.native_modules.some(module => !isStandardBundle(module))
+}
+
+function isStandardBundle(module: YamlNativeModule): bool {
+    return (
+        - module.name == standard_module
+        - or module.name == sha256_backend
+        - or module.name == bytes_backend
+    )
+}

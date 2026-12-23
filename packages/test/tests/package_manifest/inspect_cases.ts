@@ -29,6 +29,61 @@ const cases: Array<Case> = [
         }
     },
     {
+        name: 'dependency permissions and transitive grants',
+        source:
+            base +
+            `dependencies:
+  http_client: { version: "^1.0.0", caps: [http, time], allow_ffi: false }
+  other: "^2.0.0"
+dev_dependencies:
+  tools: { version: "^1.0.0", allow_ffi: true }
+grants:
+  - { via: [http_client, tls_transport], caps: [fs, random], allow_ffi: false }
+  - { via: [tools, native_codec], allow_ffi: true }
+`,
+        expected: {
+            dependencies: [
+                { name: 'http_client', requirement: '^1.0.0', caps: ['http', 'time'], allow_ffi: false },
+                { name: 'other', requirement: '^2.0.0' }
+            ],
+            dev_dependencies: [{ name: 'tools', requirement: '^1.0.0', allow_ffi: true }],
+            grants: [
+                { via: ['http_client', 'tls_transport'], caps: ['fs', 'random'], allow_ffi: false },
+                { via: ['tools', 'native_codec'], caps: [], allow_ffi: true }
+            ]
+        }
+    },
+    {
+        name: 'unknown dependency capability',
+        source: base + 'dependencies:\n  reader:\n    version: "^1.0.0"\n    caps: [network]\n',
+        diagnostic: { message: 'unknown capability', line: 6, column: 12 }
+    },
+    {
+        name: 'unknown grant capability',
+        source: base + 'grants:\n  - via: [client, reader]\n    caps: [network]\n',
+        diagnostic: { message: 'unknown capability', line: 5, column: 12 }
+    },
+    {
+        name: 'dependency without version',
+        source: base + 'dependencies:\n  reader: { caps: [fs] }\n',
+        diagnostic: { message: 'dependency requires version', line: 4, column: 11 }
+    },
+    {
+        name: 'unknown dependency field',
+        source: base + 'dependencies:\n  reader:\n    version: "^1.0.0"\n    mystery: true\n',
+        diagnostic: { message: 'unknown dependency field', line: 6, column: 5 }
+    },
+    {
+        name: 'empty grant chain',
+        source: base + 'grants:\n  - { via: [], caps: [fs] }\n',
+        diagnostic: { message: 'grant requires a non-empty via package chain', line: 4, column: 5 }
+    },
+    {
+        name: 'unknown grant field',
+        source: base + 'grants:\n  - via: [client, reader]\n    mystery: true\n',
+        diagnostic: { message: 'unknown grant field', line: 5, column: 5 }
+    },
+    {
         name: 'workspace patterns',
         source: base + 'workspace:\n  packages:\n    - packages/*\n    - "!packages/ignored"\n',
         expected: { workspace: { packages: ['packages/*', '!packages/ignored'] } }

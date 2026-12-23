@@ -1,5 +1,6 @@
 import object from "./object"
 import text from "./text"
+import textArray from "./text_array"
 
 import type { YamlDependency } from "package_workspace_host"
 
@@ -12,10 +13,22 @@ export default function (in: Input): Output {
 
     const child = `${indent}  `
 
-    const fields = [
+    const base = [
         `"name": ${text([entry.name, child])}`,
         `"requirement": ${text([entry.requirement, child])}`
     ]
+
+    const fields = match {
+        entry.caps.is_not_null =>
+            base.push(`"caps": ${textArray([entry.caps, child])}`).value,
+        _ => base
+    }
+
+    if (entry.allow_ffi.is_not_null) {
+        const allowed = entry.allow_ffi ? "true" : "false"
+
+        return object([fields.push(`"allow_ffi": ${allowed}`).value, indent])
+    }
 
     return object([fields, indent])
 }

@@ -28,8 +28,16 @@ export default function (in: Input): Output {
 
             state.names = state.names.push(manifest.name).value
             state.versions = state.versions.push(manifest.version).value
-            state.production = state.production.push(manifest.dependencies).value
-            state.development = state.development.push(manifest.dev_dependencies).value
+            const production_rows: Entry[] = manifest.dependencies.map(
+                item => ({ name: item.name, requirement: item.requirement })
+            ).value
+
+            const development_rows: Entry[] = manifest.dev_dependencies.map(
+                item => ({ name: item.name, requirement: item.requirement })
+            ).value
+
+            state.production = state.production.push(production_rows).value
+            state.development = state.development.push(development_rows).value
             state.index += 1
         }
     })

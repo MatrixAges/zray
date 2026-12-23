@@ -58,7 +58,15 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
     const scopes = try allocator.alloc(compiler.project.PackageScope, publication.scopes.len);
 
     for (publication.scopes, scopes) |scope, *target| {
-        target.* = .{ .root = scope.root, .packages = try @import("zx").columns.bridge([]const compiler.project.Package, allocator, scope.packages) };
+        target.* = .{
+            .root = scope.root,
+            .packages = try @import("zx").columns.bridge([]const compiler.project.Package, allocator, scope.packages),
+            .external = scope.external,
+            .package_name = scope.package_name,
+            .allowed_caps = scope.allowed_caps,
+            .allow_ffi = scope.allow_ffi,
+            .via_chain = scope.via_chain,
+        };
     }
 
     return .{ .scopes = scopes, .manifests = publication.manifests, .entry = publication.entry, .owner = if (publication.owner) |owner| @intCast(owner) else null, .diagnostic = publication.diagnostic };

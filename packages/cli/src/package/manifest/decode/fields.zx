@@ -3,6 +3,7 @@ import boolean from "./boolean"
 import { empty_text, mapping_size, unknown_manifest_field } from "./const"
 import dependencies from "./dependencies"
 import exports from "./exports"
+import grants from "./grants"
 import issue from "./issue"
 import lint from "./lint"
 import name from "./name"
@@ -37,6 +38,7 @@ export default function (in: Input): Output {
             lint: null,
             dependencies: [],
             dev_dependencies: [],
+            grants: [],
             workspace: null,
             native_interfaces: [],
             externals: [],
@@ -114,6 +116,11 @@ export default function (in: Input): Output {
                     const [parsed, problem] = dependencies(value)
 
                     state.values.dev_dependencies = parsed
+                    state.problem = problem
+                case Field.Grants:
+                    const [parsed, problem] = grants(value)
+
+                    state.values.grants = parsed
                     state.problem = problem
                 case Field.Workspace:
                     const [parsed, problem] = workspace(value)

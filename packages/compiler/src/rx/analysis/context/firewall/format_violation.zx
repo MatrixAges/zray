@@ -1,0 +1,30 @@
+import strings from "std:string"
+
+import type { ScopePolicy } from "./model"
+
+export type Input = { scope: ScopePolicy, cap: string }
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { scope, cap } = in
+
+    const chain = scope.via_chain
+    const use = `uses unauthorized capability '${cap}' (${moduleLabel(cap)})`
+    const grant = match cap { "c_ffi" => "allow_ffi: true", _ => `caps: [${cap}]` }
+
+    if (chain.length >= 2) {
+        const route = strings.join(" -> ", chain)
+        const via = strings.join(", ", chain)
+
+        return `${route} ${use}; add to root pkg.yaml:\ngrants:\n  - via: [${via}]\n    ${grant}`
+    }
+
+    const pkg = chain.is_empty ? scope.package_name : chain[0]
+
+    return `package '${pkg}' ${use}; allow it in root pkg.yaml:\ndependencies:\n  ${pkg}:\n    version: <version>\n    ${grant}`
+}
+
+function moduleLabel(cap: string): string {
+    return match cap { "c_ffi" => "c:/native FFI", _ => `std:${cap}` }
+}

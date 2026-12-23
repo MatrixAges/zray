@@ -8,13 +8,12 @@
 
 ## Latest Completed Wave
 
-- [wave-583.md](waves/wave-583.md)：完成 `BT-4`（`ScratchArena`/生成 `Arena`/`State` 三纪元 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD` 测试调试开关，`growth/declarations` `is_test` 拷贝计数与 `@returnAddress` 坐标钩子，`allocation_testing` `expectZeroHeapAllocs`/`expectZeroCopies` 接入 `std:json`/`csv`/`bytes_scan`/`compress`/`regex` 与 `State` 16,384 次疏散测试，`.fast`/`.small` 0 指令零开销，并完成 `07:06` 健康诊断两处一致性修正）；`packages/{compiler,cli}`、`test-arena`、`test-rt-debug`、6 组试点、`ZXC_RT_SCRUB/NOCACHE=true` & `GUARD=1`、`pnpm run test:rules` (53/53)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-584.md](waves/wave-584.md)：完成 `BT-5`（供应链级包能力防火墙：依赖 `caps`/`allow_ffi` 与顶层 `grants: [{ via, caps, allow_ffi }]` 清单校验与格式化、外部包默认零权限与上游自授权忽略、已解析依赖图逐跳 `via` 匹配、未授 `allow_ffi` 原生绑定拦截及外部 `.zxcir` 剥离自带 `zxc_standard` 防投毒、纯 ZX 静态可达权限归因接入 ZX/RX 双入口）；`packages/{compiler,cli}`、`test-package-{manifest,install,install-watch}`（含 10/10 防火墙 E2E）、`test-compiled-packages` (13/13)、`test-configuration-formatting` (189/189)、`test-native-packages` (4/4)、`pnpm run test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **中期安全/替身/属性测试与硬件布局性能里程碑（`BT-5..9` → `BT-10..25`）**：
-    - `BT-5`（供应链级包能力防火墙与传递链 `grants`）与 `DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
-    - `BT-6`（官方确定性内存测试替身套件 `std:test/*` + `<Provider>`）、`BT-7`（纯 ZX `Tape`/SIMD 标量对拍/FSM `Explore`）、`BT-8`（`IoKind`/`std:fs` 原始字节路径/`std:secure_map`）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）；
+1. **中期替身/属性测试/安全与硬件布局性能里程碑（`BT-6..9` → `BT-10..25`）**：
+    - `BT-6`（官方确定性内存测试替身套件 `std:test/*` + `<Provider>`）、`BT-7`（纯 ZX `Tape`/SIMD 标量对拍/FSM `Explore`）、`BT-8`（`IoKind`/`std:fs` 原始字节路径/`std:secure_map`）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
     - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：

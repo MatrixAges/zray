@@ -14,7 +14,11 @@ export default function (in: Input): Output {
         return false
     }
 
-    const dependencies = [manifest.dependencies]
+    const dependencies = [
+        manifest.dependencies.map(
+            item => ({ name: item.name, requirement: item.requirement })
+        ).value
+    ]
 
     return matches({
         manifests: {

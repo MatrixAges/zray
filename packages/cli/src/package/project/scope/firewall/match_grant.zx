@@ -1,0 +1,52 @@
+import edgeAt from "../edge_at"
+import edgeCount from "../edge_count"
+
+import type { Routes } from "../model"
+
+export type Input = { routes: Routes, via: string[] }
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const frontier = [in.routes.owner]
+
+    return loop({ frontier, step: 0 }, {
+        while: s => s.step < in.via.length && s.frontier.is_not_empty,
+        next: s => {
+            s.frontier = advance(in.routes, s.frontier, in.via[s.step])
+            s.step += 1
+        },
+        return: s => s.frontier
+    })
+}
+
+function advance(source: Routes, frontier: u64[], name: string): u64[] {
+    const targets: u64[] = []
+
+    return loop({ targets, node: 0, index: 0 }, {
+        while: s => s.node < frontier.length,
+        next: s => {
+            const routes = {
+                ...source,
+                owner: frontier[s.node]
+            }
+
+            if (s.index < edgeCount(routes)) {
+                const edge = edgeAt({ routes, index: s.index })
+                const target = edge.target
+                const matches =
+                    edge.name == name || source.graph.manifests[target].name == name
+
+                if (matches && !s.targets.includes(target)) {
+                    s.targets = s.targets.push(target).value
+                }
+
+                s.index += 1
+            } else {
+                s.node += 1
+                s.index = 0
+            }
+        },
+        return: s => s.targets
+    })
+}

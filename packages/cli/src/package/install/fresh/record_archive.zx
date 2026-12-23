@@ -19,11 +19,15 @@ export default function (in: Input): Output {
 
     const { build, manifest, source, digest } = in
 
+    const declarations = manifest.dependencies.map(
+        item => ({ name: item.name, requirement: item.requirement })
+    ).value
+
     const entry: Package = {
         name: manifest.name,
         version: manifest.version,
         location: source,
-        archive: { sha256: digest, declarations: manifest.dependencies }
+        archive: { sha256: digest, declarations }
     }
 
     set_build({ ...build, packages: build.packages.push(entry).value })

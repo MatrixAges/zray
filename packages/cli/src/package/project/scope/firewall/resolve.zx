@@ -1,0 +1,129 @@
+import matchGrant from "./match_grant"
+
+import type { YamlDependency, YamlGrant } from "package_workspace_host"
+import type { Routes } from "../model"
+import type { ScopePolicy } from "./model"
+
+export type Input = Routes & { paths: string[][] }
+
+export type Output = ScopePolicy[]
+
+export type Permission = { targets: u64[], caps: string[], allow_ffi: bool }
+
+export default function (in: Input): Output {
+    const routes: Routes = in.pick("owner", "graph", "surfaces")
+    const permissions = authorized(routes)
+
+    return in.graph.manifests.map((manifest, index) => {
+        const path = in.paths[index]
+        const external = in.graph.external[index]
+        const via_chain = match {
+            path.is_empty && index != in.owner => [manifest.name],
+            _ => path
+        }
+
+        const policy: ScopePolicy = {
+            external,
+            package_name: manifest.name,
+            via_chain,
+            allowed_caps: [],
+            allow_ffi: false
+        }
+
+        return match {
+            external => merge(policy, permissions, index),
+            _ => policy
+        }
+    }).value
+}
+
+function authorized(routes: Routes): Permission[] {
+    const { graph, owner } = routes
+
+    const permissions = ownerPermissions(routes)
+    const root = graph.root_index
+
+    if (root.is_not_null && root != owner) {
+        if (!graph.external[root]) {
+            const grants = graph.manifests[root].grants
+
+            return permissions.concat(transitive(routes, grants)).value
+        }
+    }
+
+    return permissions
+}
+
+function ownerPermissions(routes: Routes): Permission[] {
+    const { graph, owner } = routes
+
+    if (graph.external[owner]) {
+        return []
+    }
+
+    const local = graph.manifests[owner]
+    const direct = dependencies(routes, local.dependencies)
+    const dev = dependencies(routes, local.dev_dependencies)
+    const permissions = direct.concat(dev).value
+
+    return permissions.concat(transitive(routes, local.grants)).value
+}
+
+function dependencies(routes: Routes, entries: YamlDependency[]): Permission[] {
+    return entries.map(dep => {
+        const permission: Permission = {
+            targets: matchGrant({ routes, via: [dep.name] }),
+            caps: dep.caps.or_empty,
+            allow_ffi: dep.allow_ffi.or_false
+        }
+
+        return permission
+    }).value
+}
+
+function transitive(routes: Routes, grants: YamlGrant[]): Permission[] {
+    return grants.map(grant => {
+        const permission: Permission = {
+            targets: matchGrant({ routes, via: grant.via }),
+            caps: grant.caps,
+            allow_ffi: grant.allow_ffi
+        }
+
+        return permission
+    }).value
+}
+
+function merge(policy: ScopePolicy, permissions: Permission[], index: u64): ScopePolicy {
+    const caps: string[] = []
+
+    return loop({ i: 0, caps, ffi: false }, {
+        while: s => s.i < permissions.length,
+        next: s => {
+            const permission = permissions[s.i]
+
+            if (permission.targets.includes(index)) {
+                s.ffi = s.ffi || permission.allow_ffi
+                s.caps = loop({ j: 0, items: s.caps }, {
+                    while: it => it.j < permission.caps.length,
+                    next: it => {
+                        const cap = permission.caps[it.j]
+
+                        if (!it.items.includes(cap)) {
+                            it.items = it.items.push(cap).value
+                        }
+
+                        it.j += 1
+                    },
+                    return: it => it.items
+                })
+            }
+
+            s.i += 1
+        },
+        return: s => ({
+            ...policy,
+            allowed_caps: s.caps,
+            allow_ffi: s.ffi || s.caps.includes("c_ffi")
+        })
+    })
+}

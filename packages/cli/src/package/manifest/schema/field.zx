@@ -9,6 +9,10 @@ import {
     no_comments_key,
     dependencies_key,
     dev_dependencies_key,
+    grants_key,
+    caps_key,
+    allow_ffi_key,
+    via_key,
     workspace_key,
     packages_key,
     native_interfaces_key,
@@ -56,6 +60,7 @@ export default function (in: Input): Output {
             lint_key => Field.Lint,
             dependencies_key => Field.Dependencies,
             dev_dependencies_key => Field.DevDependencies,
+            grants_key => Field.Grants,
             workspace_key => Field.Workspace,
             native_interfaces_key => Field.NativeInterfaces,
             native_modules_key => Field.NativeModules,
@@ -63,6 +68,18 @@ export default function (in: Input): Output {
             libraries_key => Field.Libraries,
             include_paths_key => Field.IncludePaths,
             library_paths_key => Field.LibraryPaths,
+            _ => Field.Unknown
+        },
+        Mapping.Dependency => match key {
+            version_key => Field.Version,
+            caps_key => Field.Caps,
+            allow_ffi_key => Field.AllowFfi,
+            _ => Field.Unknown
+        },
+        Mapping.Grant => match key {
+            via_key => Field.Via,
+            caps_key => Field.Caps,
+            allow_ffi_key => Field.AllowFfi,
             _ => Field.Unknown
         },
         Mapping.Workspace => match key {

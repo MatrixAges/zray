@@ -1,0 +1,44 @@
+import edgeAt from "../edge_at"
+import edgeCount from "../edge_count"
+
+import type { Routes as Input } from "../model"
+
+export type Output = string[][]
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+    const paths = in.graph.manifests.map(manifest => empty).value
+    const queue = [in.owner]
+
+    return loop({
+        queue,
+        paths,
+        head: 0,
+        index: 0
+    }, {
+        while: s => s.head < s.queue.length,
+        next: s => {
+            const owner = s.queue[s.head]
+            const routes = { ...in, owner }
+
+            if (s.index < edgeCount(routes)) {
+                const edge = edgeAt({ routes, index: s.index })
+                const target = edge.target
+
+                if (target != in.owner && s.paths[target].is_empty) {
+                    const name = in.graph.manifests[target].name
+                    const path = copy(s.paths[owner]).push(name).value
+
+                    s.paths = s.paths.with(target, path)
+                    s.queue = s.queue.push(target).value
+                }
+
+                s.index += 1
+            } else {
+                s.head += 1
+                s.index = 0
+            }
+        },
+        return: s => s.paths
+    })
+}

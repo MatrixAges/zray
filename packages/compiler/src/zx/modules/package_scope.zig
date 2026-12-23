@@ -11,6 +11,11 @@ pub const Scope = struct {
     packages: []const Package,
     native_interfaces: []const interface.Native = &.{},
     externals: []const interface.External = &.{},
+    external: bool = false,
+    package_name: []const u8 = "",
+    allowed_caps: []const []const u8 = &.{},
+    allow_ffi: bool = false,
+    via_chain: []const []const u8 = &.{},
 };
 
 pub fn nativeInterfaces(scopes: []const Scope, path: []const u8, fallback: []const interface.Native) []const interface.Native {

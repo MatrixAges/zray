@@ -24,14 +24,24 @@ export default function (in: Input): Output {
                 root,
                 path: in.paths[index]
             })).value,
+            external: in.manifests.map(manifest => false).value,
+            root_index: 0,
             workspace: resolved.workspace
         }
     }
 
     const manifests: ManifestData[] = []
     const surfaces: Surface[] = []
+    const external: bool[] = []
+    const root_index: u64? = null
 
-    return loop({ index: 0, manifests, surfaces }, {
+    return loop({
+        index: 0,
+        manifests,
+        surfaces,
+        external,
+        root_index
+    }, {
         while: state => state.index < installed.length,
         next: state => {
             const row = installed[state.index]
@@ -42,6 +52,11 @@ export default function (in: Input): Output {
             }
 
             if (manifest.is_not_null) {
+                if (member.is_not_null && member.is_zero) {
+                    state.root_index = state.manifests.length
+                }
+
+                state.external = state.external.push(member.is_null).value
                 state.manifests = state.manifests.push(manifest).value
                 state.surfaces = state.surfaces.push(
                     surface({ manifest, root, path: row.path })
@@ -53,6 +68,8 @@ export default function (in: Input): Output {
         return: state => ({
             manifests: state.manifests,
             surfaces: state.surfaces,
+            external: state.external,
+            root_index: state.root_index,
             locked: resolved.origins
         })
     })

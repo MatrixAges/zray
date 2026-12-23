@@ -1,0 +1,45 @@
+import emptyTypeTable from "core/type_table/empty"
+
+import leafCaps from "@/rx/analysis/context/firewall/leaf_caps"
+import { inferTable } from "@/zx/analysis/analyzer/module/effects"
+
+import type { Complete } from "core/function_table/complete"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    functions: Complete,
+    table: Table,
+    native_specifiers: string[],
+    export_functions: u32?[]
+}
+
+export type Output = string[][]
+
+export default function (in: Input): Output {
+    const tables = { base: in.table, delta: emptyTypeTable({}) }
+    const inferred = inferTable({ functions: in.functions, prefix: null, tables })
+
+    const rows = leafCaps({
+        functions: in.functions,
+        tables,
+        native_specifiers: in.native_specifiers,
+        scopes: [],
+        windows: false,
+        inferred
+    }).rows
+
+    const empty: string[] = []
+    const exports: string[][] = []
+
+    return loop({ pos: 0, exports }, {
+        while: st => st.pos < in.export_functions.length,
+        next: st => {
+            const id = in.export_functions[st.pos]
+            const caps = id.is_null ? empty : rows[id]
+
+            st.exports = st.exports.push(caps).value
+            st.pos += 1
+        },
+        return: st => st.exports
+    })
+}
