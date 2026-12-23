@@ -1,0 +1,116 @@
+import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Layout } from "../../slots"
+
+export type Input = {
+    types: TypeTable,
+    layout: Layout,
+    counts: u32[],
+    input_type: u32,
+    read?: bool[],
+    written: bool[]
+}
+
+export type Output = { read_mask: u64, write_mask: u64, wide: bool }
+
+export default function (in: Input): Output {
+    const wide_field_bit: u64 = integers.shiftLeft(1, 63)
+    const zero_u64: u64 = 0
+    const read_flags: bool[] = in.read.or_empty
+
+    const owner: u64 = match {
+        in.input_type < in.layout.unwrapped.length =>
+            in.layout.unwrapped[in.input_type],
+        _ => in.input_type
+    }
+
+    const missing_kind = owner >= in.types.kinds.length
+    const missing_offsets = owner >= in.layout.offsets.length
+    const missing_members = owner >= in.layout.members.length
+    const out_of_bounds = missing_kind || missing_offsets || missing_members
+
+    const is_object = !out_of_bounds && typeKind(in.types.kinds[owner]) == Kind.Object
+
+    if (!is_object) {
+        const any_written = in.written.some(flag => flag)
+        const any_read = read_flags.some(flag => flag)
+
+        return {
+            read_mask: any_read ? wide_field_bit : 0,
+            write_mask: any_written ? wide_field_bit : 0,
+            wide: true
+        }
+    }
+
+    const offsets = in.layout.offsets[owner]
+    const members = in.layout.members[owner]
+    const field_count = offsets.length < members.length ? offsets.length : members.length
+
+    return loop({
+        offsets,
+        members,
+        counts: in.counts,
+        read: read_flags,
+        written: in.written,
+        field_count,
+        wide_field_bit,
+        f: zero_u64,
+        read_mask: zero_u64,
+        write_mask: zero_u64,
+        wide: false
+    }, {
+        while: state => state.f < state.field_count,
+        next: state => {
+            const start: u64 = state.offsets[state.f]
+            const mtype: u64 = state.members[state.f]
+            const span: u64 = mtype < state.counts.length ? state.counts[mtype] : 0
+            const end = start + span
+
+            const scan = loop({
+                written: state.written,
+                read: state.read,
+                s: start,
+                end,
+                field_written: false,
+                field_read: false
+            }, {
+                while: slot => slot.s < slot.end,
+                next: slot => {
+                    if (slot.s < slot.written.length && slot.written[slot.s]) {
+                        slot.field_written = true
+                    }
+
+                    if (slot.s < slot.read.length && slot.read[slot.s]) {
+                        slot.field_read = true
+                    }
+
+                    slot.s += 1
+                },
+                return: slot => slot.pick("field_written", "field_read")
+            })
+
+            const bit = match {
+                state.f < 63 => integers.shiftLeft(1, state.f),
+                _ => state.wide_field_bit
+            }
+
+            if (state.f >= 63) {
+                state.wide = true
+            }
+
+            if (scan.field_read) {
+                state.read_mask = integers.orBits(state.read_mask, bit)
+            }
+
+            if (scan.field_written) {
+                state.write_mask = integers.orBits(state.write_mask, bit)
+            }
+
+            state.f += 1
+        },
+        return: state => state.pick("read_mask", "write_mask", "wide")
+    })
+}

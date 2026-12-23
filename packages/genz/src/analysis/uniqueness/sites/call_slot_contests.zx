@@ -76,17 +76,27 @@ export default function (in: Input): Output {
     const out_type: u64 = expressions.types[call_node]
     const out_count: u64 = query.counts[out_type]
 
+    if (out_count.is_zero) {
+        return true
+    }
+
     const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
     const base_ok = hdr_ok && matrix[0] == out_count + 1
     const csr_ok = base_ok && matrix[out_count] == matrix.length
 
-    if (!csr_ok) {
-        return true
-    }
-
     const root = query.symbols + call_node
     const first: u64 = query.plan.first[root]
     const end: u64 = query.plan.first[root + 1]
+
+    if (!csr_ok) {
+        return fallbackContests({
+            query,
+            consumer: in.consumer,
+            out_count,
+            first,
+            end
+        })
+    }
 
     const scope = {
         query,
@@ -180,6 +190,61 @@ export default function (in: Input): Output {
                 state.o += 1
                 state.o_ready = false
             }
+        },
+        return: state => state.found
+    })
+}
+
+function fallbackContests(
+    req: {
+        query: Query,
+        consumer: u64,
+        out_count: u64,
+        first: u64,
+        end: u64
+    }
+): bool {
+    const sites = req.query.plan.sites
+
+    return loop({ k: req.first, found: false }, {
+        while: state => !state.found && state.k < req.end,
+        next: state => {
+            const is_excl = exclusive({
+                query: req.query,
+                left: req.consumer,
+                right: state.k
+            })
+
+            if (!is_excl) {
+                if (sites.role[state.k] == Role.argument) {
+                    const lo: u64 = sites.lo[state.k]
+                    const raw_hi: u64 = sites.hi[state.k]
+                    const hi = raw_hi < req.out_count ? raw_hi : req.out_count
+
+                    state.found = loop({ o: lo, hit: false }, {
+                        while: inner => !inner.hit && inner.o < hi,
+                        next: inner => {
+                            if (
+                                slotArgContests({
+                                    query: req.query,
+                                    site: state.k,
+                                    consumer: req.consumer,
+                                    slot: inner.o
+                                })
+                            ) {
+                                inner.hit = true
+                            } else {
+                                inner.o += 1
+                            }
+                        },
+                        return: inner => inner.hit
+                    })
+                } else {
+                    state.found = true
+                }
+            }
+
+            state.k += 1
         },
         return: state => state.found
     })

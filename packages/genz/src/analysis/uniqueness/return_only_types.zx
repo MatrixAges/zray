@@ -15,73 +15,232 @@ export default function (in: Input): Output {
     const pure_value = types.kinds.map(code => false).value
     const nested_collection = types.kinds.map(code => true).value
 
-    return loop({
+    const pass1 = loop({
         types,
         counts,
         pure_value,
         nested_collection,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: state => state.index < state.types.kinds.length,
         next: state => {
             const index = state.index
-            const target = kind(state.types.kinds[index])
-            const first: u64 = state.types.first[index]
 
-            const leaf_pure = (
-                - target == Kind.Scalar
-                - or target == Kind.ErrorSet
-                - or target == Kind.Enumeration
-            )
+            if (!state.forward) {
+                state.forward = hasForwardRef(state.types, index)
+            }
 
-            const is_product = (
-                - target == Kind.Object
-                - or target == Kind.Tuple
-                - or target == Kind.TaggedUnion
-            )
+            const evaluated = evalType({
+                types: state.types,
+                counts: state.counts,
+                pure_value: state.pure_value,
+                nested_collection: state.nested_collection,
+                index
+            })
 
-            if (leaf_pure) {
-                state.pure_value[index] = true
-                state.nested_collection[index] = false
-            } else if (target == Kind.Optional) {
-                state.pure_value[index] = state.pure_value[first]
-                state.nested_collection[index] = state.nested_collection[first]
-            } else if (target == Kind.Vector) {
-                state.pure_value[index] = state.pure_value[first]
-                state.nested_collection[index] = false
-            } else if (target == Kind.FixedArray) {
-                state.pure_value[index] = state.pure_value[first]
-                state.nested_collection[index] =
-                    state.counts[first].is_not_zero || state.nested_collection[first]
-            } else if (target == Kind.Atomic || target == Kind.PageRegion) {
-                state.pure_value[index] = false
-                state.nested_collection[index] = false
-            } else if (target == Kind.AlignedSlice) {
-                state.pure_value[index] = false
-                state.nested_collection[index] = !state.pure_value[first]
-            } else if (target == Kind.List) {
-                state.pure_value[index] = state.pure_value[first]
-                state.nested_collection[index] =
-                    state.counts[first].is_not_zero || state.nested_collection[first]
-            } else if (is_product) {
-                const children = returnOnlyChildren({
-                    pure_value: state.pure_value,
-                    nested_collection: state.nested_collection,
-                    members: match {
-                        target == Kind.Tuple => state.types.children,
-                        _ => state.types.field_types
-                    },
-                    first,
-                    count: state.types.second[index],
-                    skip_zero: target == Kind.TaggedUnion
-                })
-
-                state.pure_value[index] = children.pure
-                state.nested_collection[index] = children.nested
+            if (evaluated.handled) {
+                state.pure_value[index] = evaluated.pure
+                state.nested_collection[index] = evaluated.nested
             }
 
             state.index += 1
         },
-        return: state => state.pick("pure_value", "nested_collection")
+        return: state => state.pick("pure_value", "nested_collection", "forward")
     })
+
+    if (!pass1.forward) {
+        return pass1.pick("pure_value", "nested_collection")
+    }
+
+    const kinds_len = types.kinds.length
+    const limit: u64 = kinds_len < 64 ? kinds_len : 64
+
+    return loop({
+        types,
+        counts,
+        pure_value: pass1.pure_value,
+        nested_collection: pass1.nested_collection,
+        limit,
+        pass: 0,
+        changed: true
+    }, {
+        while: outer => outer.changed && outer.pass < outer.limit,
+        next: outer => {
+            const step = loop({
+                types: outer.types,
+                counts: outer.counts,
+                pure_value: outer.pure_value,
+                nested_collection: outer.nested_collection,
+                index: 0,
+                changed: false
+            }, {
+                while: inner => inner.index < inner.types.kinds.length,
+                next: inner => {
+                    const index = inner.index
+                    const evaluated = evalType({
+                        types: inner.types,
+                        counts: inner.counts,
+                        pure_value: inner.pure_value,
+                        nested_collection: inner.nested_collection,
+                        index
+                    })
+
+                    if (evaluated.handled) {
+                        if (inner.pure_value[index] != evaluated.pure) {
+                            inner.pure_value[index] = evaluated.pure
+                            inner.changed = true
+                        }
+
+                        if (inner.nested_collection[index] != evaluated.nested) {
+                            inner.nested_collection[index] = evaluated.nested
+                            inner.changed = true
+                        }
+                    }
+
+                    inner.index += 1
+                },
+                return: inner =>
+                    inner.pick("pure_value", "nested_collection", "changed")
+            })
+
+            outer.pure_value = step.pure_value
+            outer.nested_collection = step.nested_collection
+            outer.changed = step.changed
+            outer.pass += 1
+        },
+        return: outer => outer.pick("pure_value", "nested_collection")
+    })
+}
+
+function hasForwardRef(types: Types, index: u64): bool {
+    const target = kind(types.kinds[index])
+    const first: u64 = types.first[index]
+
+    const unary_ref = (
+        - target == Kind.Optional
+        - or target == Kind.Vector
+        - or target == Kind.FixedArray
+        - or target == Kind.AlignedSlice
+        - or target == Kind.List
+    )
+
+    if (unary_ref) {
+        return first >= index
+    }
+
+    const is_product = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+    )
+
+    if (!is_product) {
+        return false
+    }
+
+    const members = match {
+        target == Kind.Tuple => types.children,
+        _ => types.field_types
+    }
+
+    const count: u64 = types.second[index]
+    const skip_zero = target == Kind.TaggedUnion
+
+    return loop({ member: 0, found: false }, {
+        while: state => !state.found && state.member < count,
+        next: state => {
+            const child: u64 = members[first + state.member]
+            const active = !skip_zero || child.is_not_zero
+
+            if (active && child >= index) {
+                state.found = true
+            }
+
+            state.member += 1
+        },
+        return: state => state.found
+    })
+}
+
+function evalType(req: {
+    types: Types,
+    counts: u32[],
+    pure_value: bool[],
+    nested_collection: bool[],
+    index: u64
+}): { pure: bool, nested: bool, handled: bool } {
+    const index = req.index
+    const target = kind(req.types.kinds[index])
+    const first: u64 = req.types.first[index]
+
+    const leaf_pure = (
+        - target == Kind.Scalar
+        - or target == Kind.ErrorSet
+        - or target == Kind.Enumeration
+    )
+
+    const is_product = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+    )
+
+    if (leaf_pure) {
+        return { pure: true, nested: false, handled: true }
+    }
+
+    if (target == Kind.Optional) {
+        return {
+            pure: req.pure_value[first],
+            nested: req.nested_collection[first],
+            handled: true
+        }
+    }
+
+    if (target == Kind.Vector) {
+        return {
+            pure: req.pure_value[first],
+            nested: false,
+            handled: true
+        }
+    }
+
+    if (target == Kind.FixedArray || target == Kind.List) {
+        return {
+            pure: req.pure_value[first],
+            nested: req.counts[first].is_not_zero || req.nested_collection[first],
+            handled: true
+        }
+    }
+
+    if (target == Kind.Atomic || target == Kind.PageRegion) {
+        return { pure: false, nested: false, handled: true }
+    }
+
+    if (target == Kind.AlignedSlice) {
+        return {
+            pure: false,
+            nested: !req.pure_value[first],
+            handled: true
+        }
+    }
+
+    if (is_product) {
+        const children = returnOnlyChildren({
+            pure_value: req.pure_value,
+            nested_collection: req.nested_collection,
+            members: match {
+                target == Kind.Tuple => req.types.children,
+                _ => req.types.field_types
+            },
+            first,
+            count: req.types.second[index],
+            skip_zero: target == Kind.TaggedUnion
+        })
+
+        return { pure: children.pure, nested: children.nested, handled: true }
+    }
+
+    return { pure: false, nested: true, handled: false }
 }

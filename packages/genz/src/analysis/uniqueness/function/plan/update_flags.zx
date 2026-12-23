@@ -33,19 +33,29 @@ export default function (in: Input): Output {
         }
     }
 
-    const growing = match in.operation {
+    const assume_cap =
+        in.operation == CollectionKind.AppendAssumeCapacity ||
+        in.operation == CollectionKind.AppendSliceAssumeCapacity
+
+    if (assume_cap) {
+        return match {
+            in.target.headered && in.target.unique => frontier_flag,
+            _ => no_flags
+        }
+    }
+
+    const dynamic_grow = match in.operation {
         CollectionKind.Push => true,
-        CollectionKind.AppendSliceAssumeCapacity => true,
-        CollectionKind.AppendAssumeCapacity => true,
         CollectionKind.Append => true,
         CollectionKind.Concat => true,
         _ => false
     }
 
-    if (growing) {
+    if (dynamic_grow) {
         return match {
             in.target.headered && in.target.unique => frontier_flag,
             in.target.deferred && in.target.unique => lazy_flag,
+            in.target.unique => in_place_flag,
             _ => no_flags
         }
     }

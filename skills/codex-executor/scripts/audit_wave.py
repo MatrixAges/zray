@@ -106,6 +106,7 @@ def main() -> int:
     plan_texts = []
     prod_files = []
     deleted_prod_zig = []
+    deleted_zig_lines_by_dir: dict[str, int] = {}
     added_prod_zig = []
     del_rx = []
     new_rxzx_files = []
@@ -137,6 +138,8 @@ def main() -> int:
             prod_files.append((a - d, a, d, p))
             if change.status == "D":
                 deleted_prod_zig.append(p)
+                d_dir = os.path.dirname(p)
+                deleted_zig_lines_by_dir[d_dir] = deleted_zig_lines_by_dir.get(d_dir, 0) + d
             elif change.status in ("A", "?"):
                 added_prod_zig.append(p)
         elif p.endswith((".rx", ".zx")):
@@ -185,7 +188,6 @@ def main() -> int:
     prod_zig_net = z_a - z_d
     eff_rx_net = eff_rx_a - eff_rx_d
 
-    deleted_zig_dirs = {os.path.dirname(p) for p in deleted_prod_zig}
     same_dir_consolidation = bool(deleted_prod_zig) and prod_zig_net <= 0 and seed_net <= 0
     cohesive_hosts = {_norm_rel_path(p) for p in args.cohesive_host if p.strip()}
     approved_cohesive_hosts = (
@@ -195,8 +197,8 @@ def main() -> int:
     )
 
     def single_file_cap(path: str) -> int | None:
-        if same_dir_consolidation and os.path.dirname(path) in deleted_zig_dirs:
-            return None
+        if same_dir_consolidation and os.path.dirname(path) in deleted_zig_lines_by_dir:
+            return args.cap + deleted_zig_lines_by_dir[os.path.dirname(path)]
         if path in approved_cohesive_hosts:
             return max(args.cap, COHESIVE_HOST_CAP)
         return args.cap

@@ -42,8 +42,22 @@ export default function (in: Input): Output {
                     const in_out = callee < source.out_held.length
                     const has_matrix =
                         is_ret && in_out && source.out_held[callee].is_not_empty
+                    const has_type = parent < source.expressions.types.length
+                    const out_type: u64 =
+                        has_type ? source.expressions.types[parent] : 0
 
-                    if (!has_matrix) {
+                    const out_count: u64 = match {
+                        has_type && out_type < source.counts.length =>
+                            source.counts[out_type],
+                        _ => 0
+                    }
+
+                    const borrow_ret =
+                        is_ret &&
+                        source.effects.borrow_only[callee] &&
+                        out_count >= 1
+
+                    if (!has_matrix && !borrow_ret) {
                         current.role = Role.use
                     }
                 }

@@ -69,6 +69,11 @@ export default function (in: Input): Output {
             return empty
         }
 
+        const grow_in_place =
+            integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
+            integers.andBits(in.raw_flags, buffered_flag).is_not_zero ||
+            integers.andBits(in.raw_flags, in_place_flag).is_not_zero
+
         const in_place = match op {
             CollectionKind.AssumeCapacitySlice =>
                 integers.andBits(in.raw_flags, in_place_flag).is_not_zero,
@@ -76,15 +81,9 @@ export default function (in: Input): Output {
                 integers.andBits(in.raw_flags, frontier_flag).is_not_zero,
             CollectionKind.AppendAssumeCapacity =>
                 integers.andBits(in.raw_flags, frontier_flag).is_not_zero,
-            CollectionKind.Push =>
-                integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
-                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
-            CollectionKind.Append =>
-                integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
-                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
-            CollectionKind.Concat =>
-                integers.andBits(in.raw_flags, frontier_flag).is_not_zero ||
-                integers.andBits(in.raw_flags, buffered_flag).is_not_zero,
+            CollectionKind.Push => grow_in_place,
+            CollectionKind.Append => grow_in_place,
+            CollectionKind.Concat => grow_in_place,
             CollectionKind.Pop =>
                 integers.andBits(in.raw_flags, retract_flag).is_not_zero ||
                 integers.andBits(in.raw_flags, buffered_flag).is_not_zero,

@@ -427,6 +427,42 @@ class AuditTests(unittest.TestCase):
             self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
         )
 
+    def test_same_directory_consolidation_cap_scales_with_deleted_lines(self):
+        small_del = self.root / "packages/example/src/tiny.zig"
+        unrelated_other = self.root / "packages/other/src/big.zig"
+        unrelated_other.parent.mkdir(parents=True)
+        small_del.write_text("// tiny\n" * 5)
+        unrelated_other.write_text("// big\n" * 160)
+
+        siblings = [self.root / f"packages/example/src/sib_{i}.zig" for i in range(4)]
+        for sib in siblings:
+            sib.write_text("// sib\n" * 45)
+        other_trim = self.root / "packages/other/src/trim.zig"
+        other_trim.write_text("// trim\n" * 40)
+
+        rules.run_git(self.root, ["add", str(small_del), str(unrelated_other), *map(str, siblings), str(other_trim)])
+        self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
+
+        # 1) Deleting a 5-line file while growing a sibling by +150 fails cap (150 > 55)
+        # even when an unrelated deletion elsewhere keeps prod_zig_net <= 0.
+        small_del.unlink()
+        unrelated_other.unlink()
+        self.zig.write_text("// line\n" * 60 + "// grown\n" * 150)
+        fail_out = self.audit("--wave-gate", expected=1)
+        self.assertIn("single_zig_cap", fail_out)
+
+        # 2) Genuine same-directory consolidation: deleting 4 sibling files (180 lines)
+        # while creating a 215-line consolidated host in that directory passes (215 <= 50 + 180)
+        # when overall prod_zig_net <= 0.
+        rules.run_git(self.root, ["checkout", "--", "."])
+        for sib in siblings:
+            sib.unlink()
+        other_trim.unlink()
+        host = self.root / "packages/example/src/consolidated.zig"
+        host.write_text("// host\n" * 215)
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only"))
+
 
 if __name__ == "__main__":
     unittest.main()

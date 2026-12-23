@@ -124,7 +124,24 @@ export default function (in: Input): Output {
 
                 if (live) {
                     if (!ordered) {
-                        pair.found = true
+                        const left_arg_before =
+                            in.left_role == Role.argument &&
+                            before({
+                                query: in.query,
+                                observation: in.left,
+                                consumer: right
+                            })
+
+                        const left_arg_released =
+                            left_arg_before &&
+                            !callSlotContests({
+                                query: in.query,
+                                site: in.left,
+                                consumer: right,
+                                slot: in.slot
+                            })
+
+                        pair.found = !left_arg_released
                     } else if (right_role == Role.argument) {
                         pair.found = callSlotContests({
                             query: in.query,

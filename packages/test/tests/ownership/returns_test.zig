@@ -6789,3 +6789,334 @@ test "same-type map on borrowed input and spread struct passes strict ownership 
 
     try std.testing.expectEqual(@as(usize, 0), conflicts.len);
 }
+
+test "imported recursive JsonMember slice parameter compiles without ownership panic" {
+    const allocator = std.testing.allocator;
+
+    const json_src =
+        \\import json from "std:json"
+        \\import { JsonValue } from "std:json"
+        \\
+        \\import type { JsonMember } from "std:json"
+        \\
+        \\export type Input = string
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const val = json.parse(in)
+        \\
+        \\    return match val {
+        \\        JsonValue.Object(members) => extractDomRec(members),
+        \\        _ => 0
+        \\    }
+        \\}
+        \\
+        \\function extractDomRec(members: JsonMember[]): u64 {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < members.length,
+        \\        next: s => {
+        \\            const item = members[s.i].value
+        \\
+        \\            s.acc += match item {
+        \\                JsonValue.Null => 1,
+        \\                JsonValue.Bool(b) => b ? 2 : 1,
+        \\                JsonValue.Number(n) => n.is_finite ? 3 : 0,
+        \\                JsonValue.String(str) => str.length,
+        \\                JsonValue.Array(xs) => xs.length,
+        \\                JsonValue.Object(inner) => inner.length
+        \\            }
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = json_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}
+
+test "polonius early-exit borrow release via non-inlined view helper" {
+    const allocator = std.testing.allocator;
+
+    const pos_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = { flag: bool }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: u64[] = Array.withCapacity(4)
+        \\    const buf = init.appendAssumeCapacity(1)
+        \\    const tag = "ok@".bytes
+        \\    const view = getSlice(buf, tag)
+        \\
+        \\    if (in.flag) {
+        \\        return view
+        \\    }
+        \\
+        \\    return buf.appendAssumeCapacity(2)
+        \\}
+        \\
+        \\function getSlice(xs: u64[], tag: u8[]): u64[] {
+        \\    const count = loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < tag.length,
+        \\        next: s => {
+        \\            const hit = bytes.indexOfScalar([tag, s.i, '@'])
+        \\
+        \\            if (hit.is_not_null) {
+        \\                s.acc += 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    const end = count < xs.length ? count : xs.length
+        \\
+        \\    return xs.slice(0, end)
+        \\}
+    ;
+
+    const pos_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = pos_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, pos_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), pos_conflicts.len);
+
+    const neg_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = { flag: bool }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: u64[] = Array.withCapacity(4)
+        \\    const buf = init.appendAssumeCapacity(1)
+        \\    const tag = "ok@".bytes
+        \\    const view = getSlice(buf, tag)
+        \\
+        \\    if (in.flag) {
+        \\        return view
+        \\    }
+        \\
+        \\    const next = buf.appendAssumeCapacity(2)
+        \\
+        \\    return next.push(view[0]).value
+        \\}
+        \\
+        \\function getSlice(xs: u64[], tag: u8[]): u64[] {
+        \\    const count = loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < tag.length,
+        \\        next: s => {
+        \\            const hit = bytes.indexOfScalar([tag, s.i, '@'])
+        \\
+        \\            if (hit.is_not_null) {
+        \\                s.acc += 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    const end = count < xs.length ? count : xs.length
+        \\
+        \\    return xs.slice(0, end)
+        \\}
+    ;
+
+    const neg_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = neg_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, neg_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), neg_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.shared_storage, neg_conflicts[0].reason);
+}
+
+test "field-disjoint non-inlined helper mutation allows sibling read without copy" {
+    const allocator = std.testing.allocator;
+
+    const pos_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Pair = { a: u64[], b: u64[], tag: u8[] }
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a0: u64[] = Array.withCapacity(4)
+        \\    const b0: u64[] = Array.withCapacity(4)
+        \\    const p: Pair = {
+        \\        a: a0.appendAssumeCapacity(10),
+        \\        b: b0.appendAssumeCapacity(20),
+        \\        tag: "a@".bytes
+        \\    }
+        \\    const next_b = bumpB(p)
+        \\    const a_view = p.a
+        \\
+        \\    return a_view[0] + next_b.length
+        \\}
+        \\
+        \\function bumpB(p: Pair): u64[] {
+        \\    return loop({ i: 0, out: p.b }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const idx = bytes.indexOfScalar([p.tag, 0, '@'])
+        \\            const v: u64 = idx ?? s.i
+        \\
+        \\            s.out = s.out.push(v).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    ;
+
+    const pos_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = pos_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, pos_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), pos_conflicts.len);
+
+    const neg_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Pair = { a: u64[], b: u64[], tag: u8[] }
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a0: u64[] = Array.withCapacity(4)
+        \\    const b0: u64[] = Array.withCapacity(4)
+        \\    const p: Pair = {
+        \\        a: a0.appendAssumeCapacity(10),
+        \\        b: b0.appendAssumeCapacity(20),
+        \\        tag: "a@".bytes
+        \\    }
+        \\    const next_a = bumpB(p)
+        \\    const a_view = p.a
+        \\
+        \\    return a_view[0] + next_a.length
+        \\}
+        \\
+        \\function bumpB(p: Pair): u64[] {
+        \\    return loop({ i: 0, out: p.a }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const idx = bytes.indexOfScalar([p.tag, 0, '@'])
+        \\            const v: u64 = idx ?? s.i
+        \\
+        \\            s.out = s.out.push(v).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    ;
+
+    const neg_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = neg_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, neg_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), neg_conflicts.len);
+}
+
+test "cross-private-helper linear exclusivity loop passthrough without copy" {
+    const allocator = std.testing.allocator;
+
+    const scan_src =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Hit = {
+        \\    doc: u64,
+        \\    offset: u64,
+        \\    length: u64
+        \\}
+        \\export type Input = {
+        \\    docs: u8[][],
+        \\    pat: u8[]
+        \\}
+        \\export type Output = Hit[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return scanAll(in.docs, in.pat)
+        \\}
+        \\
+        \\function scanAll(docs: u8[][], pat: u8[]): Hit[] {
+        \\    const out0: Hit[] = []
+        \\
+        \\    if (pat.is_empty) {
+        \\        return out0
+        \\    }
+        \\
+        \\    return loop({ i: 0, out: out0 }, {
+        \\        while: s => s.i < docs.length,
+        \\        next: s => {
+        \\            s.out = scanExact(
+        \\                docs[s.i],
+        \\                s.i,
+        \\                pat,
+        \\                s.out
+        \\            )
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+        \\
+        \\function scanExact(
+        \\    txt: u8[],
+        \\    doc: u64,
+        \\    pat: u8[],
+        \\    hits0: Hit[]
+        \\): Hit[] {
+        \\    if (pat.is_empty) {
+        \\        return hits0
+        \\    }
+        \\
+        \\    return loop({ at: 0, hits: hits0, done: false }, {
+        \\        while: s => !s.done && pat.length <= txt.length - s.at,
+        \\        next: s => {
+        \\            const found = bytes.indexOfSlice([txt, s.at, pat])
+        \\
+        \\            if (found.is_null) {
+        \\                s.done = true
+        \\            } else {
+        \\                const f: u64 = found
+        \\
+        \\                s.hits = s.hits.push({
+        \\                    doc,
+        \\                    offset: f,
+        \\                    length: pat.length
+        \\                }).value
+        \\                s.at = f + pat.length
+        \\            }
+        \\        },
+        \\        return: s => s.hits
+        \\    })
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = scan_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}

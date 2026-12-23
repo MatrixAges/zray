@@ -73,17 +73,21 @@ export default function (in: Input): Output {
     const out_type: u64 = expressions.types[call_node]
     const out_count: u64 = in.counts[out_type]
 
+    if (out_count.is_zero) {
+        return true
+    }
+
     const hdr_ok = out_count >= 1 && matrix.length >= out_count + 1
     const base_ok = hdr_ok && matrix[0] == out_count + 1
     const csr_ok = base_ok && matrix[out_count] == matrix.length
 
-    if (!csr_ok) {
-        return true
-    }
-
     const root = in.symbols + call_node
     const first: u64 = in.plan.first[root]
     const end: u64 = in.plan.first[root + 1]
+
+    if (!csr_ok) {
+        return first < end
+    }
 
     const scope = {
         expressions,

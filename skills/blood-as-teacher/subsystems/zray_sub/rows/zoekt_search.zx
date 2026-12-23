@@ -5,17 +5,9 @@ import mergeFolded from "./zoekt_unicode"
 import type { FieldIndex, ZoektIndex } from "./zoekt_index"
 import type { Doc, Hit, QuerySpec } from "./zoekt_parse"
 
-export type Anchor = {
-    offset: u64,
-    start: u64,
-    end: u64
-}
+export type Anchor = { offset: u64, start: u64, end: u64 }
 
-export type Input = {
-    idx: ZoektIndex,
-    docs: Doc[],
-    q: QuerySpec
-}
+export type Input = { idx: ZoektIndex, docs: Doc[], q: QuerySpec }
 
 export type Output = Hit[]
 
@@ -103,11 +95,10 @@ function rarer(a: Anchor, b: Anchor): bool {
     return (a.end - a.start) < (b.end - b.start)
 }
 
-function pickAnchors(fi: FieldIndex, pat: u8[]): {
-    ok: bool,
-    first: Anchor,
-    second?: Anchor
-} {
+function pickAnchors(
+    fi: FieldIndex,
+    pat: u8[]
+): { ok: bool, first: Anchor, second?: Anchor } {
     const a0 = anchorAt(fi, pat, 0)
     const empty: Anchor = { offset: 0, start: 0, end: 0 }
 
@@ -168,11 +159,7 @@ function sameAt(
     })
 }
 
-function searchField(
-    fi: FieldIndex,
-    docs: Doc[],
-    q: QuerySpec
-): Hit[] {
+function searchField(fi: FieldIndex, docs: Doc[], q: QuerySpec): Hit[] {
     const out0: Hit[] = []
     const p = q.pattern
     const pair = pickAnchors(fi, p)
@@ -316,7 +303,7 @@ function scanExact(
     pat: u8[],
     hits0: Hit[]
 ): Hit[] {
-    return loop({ at: 0, hits: copy(hits0), done: false }, {
+    return loop({ at: 0, hits: hits0, done: false }, {
         while: s => !s.done && pat.length <= txt.length - s.at,
         next: s => {
             const found = bytes.indexOfSlice([txt, s.at, pat])
@@ -326,11 +313,7 @@ function scanExact(
             } else {
                 const f: u64 = found
 
-                s.hits = s.hits.push({
-                    doc,
-                    offset: f,
-                    length: pat.length
-                }).value
+                s.hits = s.hits.push({ doc, offset: f, length: pat.length }).value
                 s.at = f + pat.length
             }
         },

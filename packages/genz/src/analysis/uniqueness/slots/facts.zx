@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { type_id_string } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -15,11 +16,12 @@ export default function (in: Input): Output {
     const counts: u32[] = in.kinds.map(code => zero).value
     const texts: bool[] = in.kinds.map(code => false).value
 
-    const result = loop({
+    const pass1 = loop({
         types: in,
         counts,
         texts,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
@@ -38,15 +40,30 @@ export default function (in: Input): Output {
                 - or target == Kind.TaggedUnion
             )
 
+            const unary_fwd = (
+                - target == Kind.Task
+                - or target == Kind.FixedArray
+                - or target == Kind.Optional
+                - or is_slot_collection
+            )
+
+            if (unary_fwd && first >= current.index) {
+                current.forward = true
+            }
+
             if (target == Kind.Scalar) {
                 current.texts[current.index] = first == type_id_string
-            } else if (target == Kind.Task) {
+            } else if (target == Kind.Task || target == Kind.FixedArray) {
                 current.texts[current.index] = current.texts[first]
             } else if (is_slot_collection) {
                 current.texts[current.index] = current.texts[first]
                 current.counts[current.index] = 1
             } else if (target == Kind.Map) {
                 const second: u64 = current.types.second[current.index]
+
+                if (first >= current.index || second >= current.index) {
+                    current.forward = true
+                }
 
                 current.texts[current.index] =
                     current.texts[first] || current.texts[second]
@@ -55,27 +72,284 @@ export default function (in: Input): Output {
                 current.counts[current.index] = current.counts[first]
                 current.texts[current.index] = current.texts[first]
             } else if (is_product) {
+                const members = match {
+                    target == Kind.Tuple => current.types.children,
+                    _ => current.types.field_types
+                }
+                const count: u64 = current.types.second[current.index]
+                const skip_zero = target == Kind.TaggedUnion
+
+                if (!current.forward) {
+                    current.forward = hasForwardMember({
+                        members,
+                        first,
+                        count,
+                        owner: current.index,
+                        skip_zero
+                    })
+                }
+
                 const total = sum({
                     counts: current.counts,
                     texts: current.texts,
-                    members: match {
-                        target == Kind.Tuple => current.types.children,
-                        _ => current.types.field_types
-                    },
+                    members,
                     first,
-                    count: current.types.second[current.index],
-                    skip_zero: target == Kind.TaggedUnion
+                    count,
+                    skip_zero
                 })
 
                 current.counts[current.index] = total.count
                 current.texts[current.index] = total.text
-            } else if (target == Kind.FixedArray) {
-                current.texts[current.index] = current.texts[first]
             }
 
             current.index += 1
         }
     })
 
-    return { counts: result.counts, texts: result.texts }
+    if (!pass1.forward) {
+        return { counts: pass1.counts, texts: pass1.texts }
+    }
+
+    const kinds_len = in.kinds.length
+    const limit: u64 = kinds_len < 64 ? kinds_len : 64
+
+    const fixed = loop({
+        types: in,
+        counts: pass1.counts,
+        texts: pass1.texts,
+        bad: in.kinds.map(code => false).value,
+        limit,
+        pass: 0,
+        marking: false,
+        active: true
+    }, {
+        while: outer => outer.active,
+        next: outer => {
+            const step = loop({
+                types: outer.types,
+                counts: outer.counts,
+                texts: outer.texts,
+                bad: outer.bad,
+                marking: outer.marking,
+                index: 0,
+                changed: false,
+                any_overflow: false
+            }, {
+                while: inner => inner.index < inner.types.kinds.length,
+                next: inner => {
+                    const idx = inner.index
+                    const val = evalBoundedNode({
+                        types: inner.types,
+                        counts: inner.counts,
+                        texts: inner.texts,
+                        overflowed: inner.bad,
+                        index: idx
+                    })
+
+                    if (val.count != inner.counts[idx]) {
+                        inner.counts[idx] = val.count
+                        if (!inner.marking) {
+                            inner.changed = true
+                        } else if (!inner.bad[idx]) {
+                            inner.bad[idx] = true
+                            inner.changed = true
+                        }
+                    }
+
+                    if (!inner.marking && val.text != inner.texts[idx]) {
+                        inner.texts[idx] = val.text
+                        inner.changed = true
+                    }
+
+                    if (val.overflow) {
+                        inner.any_overflow = true
+
+                        if (!inner.bad[idx]) {
+                            inner.bad[idx] = true
+                            inner.changed = true
+                        }
+                    }
+
+                    inner.index += 1
+                },
+                return: inner =>
+                    inner.pick(
+                        "counts",
+                        "texts",
+                        "bad",
+                        "changed",
+                        "any_overflow"
+                    )
+            })
+
+            outer.counts = step.counts
+            outer.texts = step.texts
+            outer.bad = step.bad
+            outer.pass += 1
+
+            if (outer.marking) {
+                outer.active = step.changed && outer.pass < outer.types.kinds.length
+            } else if (!step.changed && !step.any_overflow) {
+                outer.active = false
+            } else if (outer.pass >= outer.limit) {
+                outer.marking = true
+                outer.pass = 0
+            }
+        }
+    })
+
+    if (!fixed.marking) {
+        return { counts: fixed.counts, texts: fixed.texts }
+    }
+
+    const cleaned = loop({ counts: fixed.counts, bad: fixed.bad, index: 0 }, {
+        while: state => state.index < state.counts.length,
+        next: state => {
+            if (state.bad[state.index]) {
+                state.counts[state.index] = 0
+            }
+
+            state.index += 1
+        },
+        return: state => state.counts
+    })
+
+    return { counts: cleaned, texts: fixed.texts }
+}
+
+function hasForwardMember(req: {
+    members: u32[],
+    first: u64,
+    count: u64,
+    owner: u64,
+    skip_zero: bool
+}): bool {
+    return loop({ index: 0, found: false }, {
+        while: state => !state.found && state.index < req.count,
+        next: state => {
+            const child: u64 = req.members[req.first + state.index]
+            const active = !req.skip_zero || child.is_not_zero
+
+            if (active && child >= req.owner) {
+                state.found = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}
+
+function evalBoundedNode(req: {
+    types: Types,
+    counts: u32[],
+    texts: bool[],
+    overflowed: bool[],
+    index: u64
+}): { count: u32, text: bool, overflow: bool } {
+    const idx = req.index
+    const target = kind(req.types.kinds[idx])
+    const first: u64 = req.types.first[idx]
+    const prev_count = req.counts[idx]
+    const prev_text = req.texts[idx]
+
+    const unary_text = (
+        - target == Kind.Task
+        - or target == Kind.FixedArray
+        - or target == Kind.List
+        - or target == Kind.Set
+        - or target == Kind.AlignedSlice
+    )
+
+    if (unary_text) {
+        return {
+            count: prev_count,
+            text: req.texts[first],
+            overflow: false
+        }
+    }
+
+    if (target == Kind.Map) {
+        const second: u64 = req.types.second[idx]
+
+        return {
+            count: prev_count,
+            text: req.texts[first] || req.texts[second],
+            overflow: false
+        }
+    }
+
+    if (target == Kind.Optional) {
+        return {
+            count: req.counts[first],
+            text: req.texts[first],
+            overflow: req.overflowed[first]
+        }
+    }
+
+    const is_product = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+    )
+
+    if (is_product) {
+        const members = match {
+            target == Kind.Tuple => req.types.children,
+            _ => req.types.field_types
+        }
+
+        return sumBounded({
+            counts: req.counts,
+            texts: req.texts,
+            overflowed: req.overflowed,
+            members,
+            first,
+            count: req.types.second[idx],
+            skip_zero: target == Kind.TaggedUnion
+        })
+    }
+
+    return { count: prev_count, text: prev_text, overflow: false }
+}
+
+function sumBounded(req: {
+    counts: u32[],
+    texts: bool[],
+    overflowed: bool[],
+    members: u32[],
+    first: u64,
+    count: u64,
+    skip_zero: bool
+}): { count: u32, text: bool, overflow: bool } {
+    const zero_u64: u64 = 0
+    const max_u32: u64 = u32.max
+
+    return loop({
+        index: 0,
+        total: zero_u64,
+        text: false,
+        overflow: false
+    }, {
+        while: current => current.index < req.count,
+        next: current => {
+            const child = req.members[req.first + current.index]
+
+            if (!req.skip_zero || child.is_not_zero) {
+                const next_sum: u64 = current.total + req.counts[child]
+                const hit_cap = next_sum > max_u32
+
+                current.total = hit_cap ? max_u32 : next_sum
+                current.overflow = current.overflow || hit_cap || req.overflowed[child]
+                current.text = current.text || req.texts[child]
+            }
+
+            current.index += 1
+        },
+        return: current => ({
+            count: integers.narrow(current.total),
+            text: current.text,
+            overflow: current.overflow
+        })
+    })
 }

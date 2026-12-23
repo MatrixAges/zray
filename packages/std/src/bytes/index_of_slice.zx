@@ -170,12 +170,56 @@ function checkCandidates(haystack: u8[], needle: u8[], span: CandidateSpan): u64
 }
 
 function findPair(haystack: u8[], start: u64, needle: u8[]): u64? {
+    if (needle.length < 2) {
+        return null
+    }
+
+    if (haystack.length < 2 || start >= haystack.length - 1) {
+        return null
+    }
+
     const first: Vec<u8, 16> = Vec.splat(needle[0])
     const last: Vec<u8, 16> = Vec.splat(needle[1])
     const limit = haystack.length - 1
     const found: u64? = null
 
-    const tail = loop({ pos: start, found }, {
+    const blocks = loop({ pos: start, found }, {
+        while: s => limit - s.pos >= 64 && s.found.is_null,
+        next: s => {
+            const c0 = (
+                - simd.loadVec16(haystack, s.pos).eq(first)
+                - bit_and simd.loadVec16(haystack, s.pos + 1).eq(last)
+            )
+
+            const c1 = (
+                - simd.loadVec16(haystack, s.pos + 16).eq(first)
+                - bit_and simd.loadVec16(haystack, s.pos + 17).eq(last)
+            )
+
+            const c2 = (
+                - simd.loadVec16(haystack, s.pos + 32).eq(first)
+                - bit_and simd.loadVec16(haystack, s.pos + 33).eq(last)
+            )
+
+            const c3 = (
+                - simd.loadVec16(haystack, s.pos + 48).eq(first)
+                - bit_and simd.loadVec16(haystack, s.pos + 49).eq(last)
+            )
+
+            if ((c0 | c1 | c2 | c3).reduce_or) {
+                s.found = s.pos + simd.boolMaskBulk64(
+                    c0,
+                    c1,
+                    c2,
+                    c3
+                ).trailing_zeros
+            }
+
+            s.pos += 64
+        }
+    })
+
+    const tail = loop(blocks, {
         while: s => limit - s.pos >= 16 && s.found.is_null,
         next: s => {
             const a = simd.loadVec16(haystack, s.pos)

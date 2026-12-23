@@ -54,6 +54,7 @@ EMIT_MODULES = {
 SUBSYSTEM_BT_GROUPS: dict[str, dict[str, object]] = {
     "BT-10": {
         "suites": ["zoekt_trigram"],
+        "zoekt_check_build": False,
         "zoekt_queries": [8],
     },
     "BT-12": {
@@ -147,8 +148,8 @@ def build_subsystems(scratch: str, zxc: str, blood: str) -> dict[str, str]:
 
 def emit_zig_modules(scratch: str, zxc: str, modules: list[str]) -> None:
     zray_src = os.path.join(scratch, "zray_sub_src")
-    if not os.path.isdir(zray_src):
-        shutil.copytree(os.path.join(SKILL_DIR, "subsystems", "zray_sub"), zray_src)
+    shutil.rmtree(zray_src, ignore_errors=True)
+    shutil.copytree(os.path.join(SKILL_DIR, "subsystems", "zray_sub"), zray_src)
     inspect_dir = os.path.join(scratch, "inspect")
     os.makedirs(inspect_dir, exist_ok=True)
     env = os.environ.copy()

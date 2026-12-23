@@ -20,11 +20,7 @@ export default function mergeFolded(in: Input): Output {
     const out0: Hit[] = []
     const zero_u64: u64 = 0
 
-    const copied = loop({
-        wi: zero_u64,
-        at: zero_u64,
-        out: out0
-    }, {
+    const copied = loop({ wi: zero_u64, at: zero_u64, out: out0 }, {
         while: s => s.wi < in.fi.wide.length,
         next: s => {
             const doc = in.fi.wide[s.wi]
@@ -76,7 +72,7 @@ function scanUnicodeDoc(
     pat: u8[],
     out0: Hit[]
 ): Hit[] {
-    return loop({ start: 0, out: copy(out0) }, {
+    return loop({ start: 0, out: out0 }, {
         while: s => s.start < txt.length,
         next: s => {
             const m = matchUnicodeAt(txt, s.start, pat)
@@ -98,15 +94,12 @@ function scanUnicodeDoc(
     })
 }
 
-function matchUnicodeAt(txt: u8[], start: u64, pat: u8[]): {
-    matched: bool,
-    end_pos: u64
-} {
-    return loop({
-        i: start,
-        j: 0,
-        ok: true
-    }, {
+function matchUnicodeAt(
+    txt: u8[],
+    start: u64,
+    pat: u8[]
+): { matched: bool, end_pos: u64 } {
+    return loop({ i: start, j: 0, ok: true }, {
         while: s => s.ok && s.i < txt.length && s.j < pat.length,
         next: s => {
             const da = decodeAndFold({ buf: txt, pos: s.i })

@@ -9,7 +9,6 @@ export type Input = { types: Types, counts: u32[] }
 export type Output = Layout
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
     const offsets: u32[][] = []
     const members: u32[][] = []
     const zero: u32 = 0
@@ -18,11 +17,11 @@ export default function (in: Input): Output {
     const result = loop({
         types: in.types,
         counts: in.counts,
-        empty,
         offsets,
         members,
         unwrapped,
-        index: 0
+        index: 0,
+        forward_opt: false
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
@@ -31,10 +30,29 @@ export default function (in: Input): Output {
             const product = target == Kind.Object || target == Kind.Tuple ||
                 target == Kind.TaggedUnion
 
-            const count: u64 = match {
+            if (target == Kind.Optional && first >= current.index) {
+                current.forward_opt = true
+            }
+
+            const raw_count: u64 = match {
                 product => current.types.second[current.index],
                 _ => 0
             }
+
+            const zero_owner = product && current.counts[current.index].is_zero
+
+            const skip_product = zero_owner && hasNonZeroChild({
+                types: current.types,
+                counts: current.counts,
+                object: target == Kind.Object || target == Kind.TaggedUnion,
+                tagged: target == Kind.TaggedUnion,
+                first,
+                count: raw_count
+            })
+
+            const count = skip_product ? 0 : raw_count
+            const empty_offsets: u32[] = []
+            const empty_members: u32[] = []
 
             const values = loop({
                 types: current.types,
@@ -45,8 +63,8 @@ export default function (in: Input): Output {
                 count,
                 index: 0,
                 total: zero,
-                offsets: current.empty,
-                members: current.empty
+                offsets: empty_offsets,
+                members: empty_members
             }, {
                 while: member => member.index < member.count,
                 next: member => {
@@ -70,6 +88,7 @@ export default function (in: Input): Output {
 
             current.offsets = current.offsets.push(values.offsets).value
             current.members = current.members.push(values.members).value
+
             current.unwrapped[current.index] =
                 match {
                     target == Kind.Optional => current.unwrapped[first],
@@ -79,9 +98,84 @@ export default function (in: Input): Output {
         }
     })
 
+    const final_unwrapped = match {
+        !result.forward_opt => result.unwrapped,
+        _ => loop({
+            types: in.types,
+            unwrapped: result.unwrapped,
+            pass: 0,
+            changed: true
+        }, {
+            while: outer => outer.changed && outer.pass < outer.types.kinds.length,
+            next: outer => {
+                const step = loop({
+                    types: outer.types,
+                    unwrapped: outer.unwrapped,
+                    index: 0,
+                    changed: false
+                }, {
+                    while: inner => inner.index < inner.types.kinds.length,
+                    next: inner => {
+                        const target = kind(inner.types.kinds[inner.index])
+
+                        if (target == Kind.Optional) {
+                            const first: u64 = inner.types.first[inner.index]
+                            const next_unwrapped = inner.unwrapped[first]
+
+                            if (inner.unwrapped[inner.index] != next_unwrapped) {
+                                inner.unwrapped[inner.index] = next_unwrapped
+                                inner.changed = true
+                            }
+                        }
+
+                        inner.index += 1
+                    },
+                    return: inner => ({
+                        unwrapped: inner.unwrapped,
+                        changed: inner.changed
+                    })
+                })
+
+                outer.unwrapped = step.unwrapped
+                outer.changed = step.changed
+                outer.pass += 1
+            },
+            return: outer => outer.unwrapped
+        })
+    }
+
     return {
         offsets: result.offsets,
         members: result.members,
-        unwrapped: result.unwrapped
+        unwrapped: final_unwrapped
     }
+}
+
+function hasNonZeroChild(req: {
+    types: Types,
+    counts: u32[],
+    object: bool,
+    tagged: bool,
+    first: u64,
+    count: u64
+}): bool {
+    return loop({ index: 0, found: false }, {
+        while: state => !state.found && state.index < req.count,
+        next: state => {
+            const position = req.first + state.index
+            const child = match {
+                req.object => req.types.field_types[position],
+                _ => req.types.children[position]
+            }
+
+            const active = !req.tagged || child.is_not_zero
+
+            if (active && req.counts[child].is_not_zero) {
+                state.found = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
 }

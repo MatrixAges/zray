@@ -1,7 +1,11 @@
 import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
+import fieldMasks from "../uniqueness/function/summary/field_masks"
+import { locate } from "../uniqueness/slots"
 import callReturnAliased from "./call_return_aliased"
 import classifyReadonly from "./classify_readonly"
 import isTransferred from "./is_transferred"
@@ -141,6 +145,21 @@ function inspectSlot(
 
     const root = peelRoot({ expressions: source.expressions, expr_id: offender })
 
+    const resolved = match {
+        root.has_root && root.root_field.is_null => resolveObjectField({
+            source,
+            arg_expr,
+            offender,
+            off_slot: offender_res.slot,
+            callee
+        }),
+        _ => ({ suppressed: false, field: root.root_field })
+    }
+
+    if (resolved.suppressed) {
+        return null
+    }
+
     const witness = match {
         root.has_root => subsequentWitness({
             symbols: source.symbols,
@@ -150,7 +169,7 @@ function inspectSlot(
             loop_expr: source.loop_expr,
             loop_body: source.loop_body,
             root_symbol: root.root_symbol,
-            root_field: root.root_field,
+            root_field: resolved.field,
             op_expr_id: source.expr_id
         }),
         _ => ({
@@ -232,4 +251,82 @@ function inspectSlot(
         alias_span_start: witness.found ? witness.span_start : empty_u64,
         function_index: source.fn_index
     }
+}
+
+function resolveObjectField(
+    req: {
+        source: Input,
+        arg_expr: u32,
+        offender: u32,
+        off_slot: u32,
+        callee: u64
+    }
+): { suppressed: bool, field?: u32 } {
+    const empty_u32: u32? = null
+    const no_field = { suppressed: false, field: empty_u32 }
+
+    const { source, arg_expr, offender, off_slot, callee } = req
+
+    const off_i: u64 = offender
+
+    if (callee >= source.written.length || off_i >= source.expressions.types.length) {
+        return no_field
+    }
+
+    const off_type: u64 = source.expressions.types[off_i]
+
+    const owner: u64 = match {
+        off_type < source.slot_layout.unwrapped.length =>
+            source.slot_layout.unwrapped[off_type],
+        _ => off_type
+    }
+
+    const type_ok =
+        owner < source.types.kinds.length &&
+        typeKind(source.types.kinds[owner]) == Kind.Object
+
+    const offsets_ok =
+        owner < source.slot_layout.offsets.length &&
+        source.slot_layout.offsets[owner].is_not_empty
+
+    if (!type_ok || !offsets_ok) {
+        return no_field
+    }
+
+    const field_idx = locate({
+        offsets: source.slot_layout.offsets[owner],
+        slot: off_slot
+    })
+
+    if (offender == arg_expr) {
+        const arg_i: u64 = arg_expr
+
+        const masks = fieldMasks({
+            types: source.types,
+            layout: source.slot_layout,
+            counts: source.slot_counts,
+            input_type: source.expressions.types[arg_i],
+            written: source.written[callee]
+        })
+
+        if (!masks.wide && masks.write_mask.is_zero) {
+            return { suppressed: true, field: empty_u32 }
+        }
+
+        const field_written =
+            masks.wide ||
+            (
+                field_idx < 64 &&
+                    integers.andBits(
+                        masks.write_mask,
+                        integers.shiftLeft(1, field_idx)
+                    ).is_not_zero
+            )
+
+        if (!field_written) {
+            return { suppressed: true, field: empty_u32 }
+        }
+    }
+
+    return { suppressed: false, field: field_idx }
 }
