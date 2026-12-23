@@ -45,8 +45,13 @@ export default function (in: Input): Output {
     const compiled = in.compiled_context_digest
 
     const init_cols = match {
-        compiled.is_null => [in.source_digest],
-        _ => [in.source_digest, compiled]
+        compiled.is_null => [in.source_digest, in.interface_digest, in.body_digest],
+        _ => [
+            in.source_digest,
+            in.interface_digest,
+            in.body_digest,
+            compiled
+        ]
     }
 
     const c0: Chunk = {

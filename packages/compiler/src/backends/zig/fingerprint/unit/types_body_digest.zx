@@ -1,0 +1,17 @@
+import crypto from "std:crypto"
+
+import { body_domain, regular, types } from "../const"
+import { Unit } from "../model"
+
+export type Input = Unit
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const label = match in {
+        Unit.Types => types,
+        _ => regular
+    }
+
+    return crypto.sha256Parts([body_domain, label])
+}

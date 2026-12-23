@@ -28,7 +28,9 @@
                     "names",
                     "unit"
                 ),
-                digest: $ctx.entry
+                digest: $ctx.entry.digest,
+                interface_digest: $ctx.entry.interface_digest,
+                body_digest: $ctx.entry.body_digest
             }}
         />
 
@@ -46,6 +48,8 @@
         }}
     />
 
+    <Call fn="../types_body_digest" in={$in.unit} />
+
     <Call
         fn="identity"
         in={{
@@ -55,7 +59,9 @@
                 "names",
                 "unit"
             ),
-            digest: $ctx.build
+            digest: $ctx.build,
+            interface_digest: $ctx.build,
+            body_digest: $ctx.types_body_digest
         }}
     />
 

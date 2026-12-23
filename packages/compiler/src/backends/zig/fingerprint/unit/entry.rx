@@ -2,16 +2,25 @@
     <Type from="model" as="Unit" />
     <Type from="../model" as="Fingerprint" />
 
-    <Args in={Unit.Entry} out={u8[]} />
+    <Args in={Unit.Entry} out={Unit.DualDigest} />
 
-    <Call
-        fn="../header"
-        in={{
-            unit: Fingerprint.Unit.Entry,
-            version: $in.version,
-            entry_flags: $in.entry_flags
-        }}
-    />
+    <Task name="iface_header" out={$ctx.header}>
+        <Call
+            fn="../header"
+            in={{ unit: Fingerprint.Unit.Entry, version: $in.version }}
+        />
+    </Task>
+
+    <Task name="body_header" out={$ctx.header}>
+        <Call
+            fn="../header"
+            in={{
+                unit: Fingerprint.Unit.Entry,
+                version: $in.version,
+                entry_flags: $in.entry_flags
+            }}
+        />
+    </Task>
 
     <Call
         module="../plan"
@@ -54,27 +63,27 @@
             prefix: $in.context.prefix,
             constants: $in.constants,
             parts: [
-                $ctx.header,
-                $ctx.plan,
+                $ctx.task.iface_header,
                 $ctx.ports,
-                $ctx.build,
                 $ctx.exports,
-                $ctx.contracts,
                 $ctx.entry_state
             ]
         }}
     />
 
-    <Call fn="../hash.digest" />
+    <Call
+        fn="dual_digest"
+        in={{
+            interface_parts: $ctx.constants,
+            body_parts: [
+                $ctx.task.body_header,
+                $ctx.plan,
+                $ctx.build,
+                $ctx.contracts
+            ],
+            members: $in.members
+        }}
+    />
 
-    <If on={$in.members.is_not_null}>
-        <Call
-            fn="../members"
-            in={[$in.members, $ctx.digest]}
-        />
-
-        <Return value={$ctx.members} />
-    </If>
-
-    <Return value={$ctx.digest} />
+    <Return value={$ctx.dual_digest} />
 </Module>

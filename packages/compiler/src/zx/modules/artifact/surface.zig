@@ -75,6 +75,8 @@ pub const Owned = struct {
         return .{
             .path = published.path,
             .source_digest = digest,
+            .interface_digest = published.interface_digest[0..32].*,
+            .body_digest = published.body_digest[0..32].*,
             .dependencies = try Record.materializedImports(allocator, published.dependencies),
             .types = zx.columns.view(ir.TypeTable, published.table),
             .nominal_types = zx.columns.view(Origins, published.origins),

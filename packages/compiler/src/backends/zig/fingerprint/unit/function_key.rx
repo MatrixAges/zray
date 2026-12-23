@@ -5,15 +5,24 @@
 
     <Call fn="request/context" in={$in} />
 
-    <Call
-        fn="../header"
-        in={{
-            unit: $in.unit,
-            version: $in.version,
-            value_function: $in.value.values[$in.index],
-            thread_needed: $in.thread_needed
-        }}
-    />
+    <Task name="iface_header" out={$ctx.header}>
+        <Call
+            fn="../header"
+            in={{ unit: $in.unit, version: $in.version }}
+        />
+    </Task>
+
+    <Task name="body_header" out={$ctx.header}>
+        <Call
+            fn="../header"
+            in={{
+                unit: $in.unit,
+                version: $in.version,
+                value_function: $in.value.values[$in.index],
+                thread_needed: $in.thread_needed
+            }}
+        />
+    </Task>
 
     <Call
         module="../plan"
@@ -70,16 +79,21 @@
     />
 
     <Call
-        fn="../hash.digest"
-        in={[
-            $ctx.header,
-            $ctx.plan,
-            $ctx.function_state,
-            $ctx.contracts,
-            $ctx.external,
-            $ctx.ports,
-            $ctx.build
-        ]}
+        fn="dual_digest"
+        in={{
+            interface_parts: [
+                $ctx.task.iface_header,
+                $ctx.function_state,
+                $ctx.external,
+                $ctx.ports
+            ],
+            body_parts: [
+                $ctx.task.body_header,
+                $ctx.plan,
+                $ctx.contracts,
+                $ctx.build
+            ]
+        }}
     />
 
     <Call
@@ -91,7 +105,9 @@
                 "names",
                 "unit"
             ),
-            digest: $ctx.digest
+            digest: $ctx.dual_digest.digest,
+            interface_digest: $ctx.dual_digest.interface_digest,
+            body_digest: $ctx.dual_digest.body_digest
         }}
     />
 

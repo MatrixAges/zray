@@ -113,6 +113,8 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         .context_digest = &context_digest,
         .path = module.path,
         .source_digest = &module.source_digest,
+        .interface_digest = &module.interface_digest,
+        .body_digest = &module.body_digest,
         .compiled_context_digest = if (module.compiled_context_digest) |*digest| digest else null,
         .dependencies = dependencies.input,
         .table = table,

@@ -66,6 +66,19 @@
                 <Call fn="../path" in={$in.views.path} />
                 <Call fn="../dependencies/publish" in={$in.views.dependencies} />
 
+                <Call
+                    fn="@/zx/modules/semantic_cache/fingerprint/module_digests"
+                    in={{
+                        path: $ctx.path,
+                        table: $ctx.materialize.table,
+                        origins: $ctx.materialize.origins,
+                        signatures: $ctx.signatures,
+                        surface: $ctx.extract,
+                        stores: $ctx.content.stores,
+                        function: $ctx.content.function
+                    }}
+                />
+
                 <Return
                     value={{
                         table: $ctx.materialize.table,
@@ -76,7 +89,9 @@
                         stores: $ctx.content.stores,
                         path: $ctx.path,
                         surface: $ctx.extract,
-                        dependencies: $ctx.publish
+                        dependencies: $ctx.publish,
+                        interface_digest: $ctx.module_digests.interface_digest,
+                        body_digest: $ctx.module_digests.body_digest
                     }}
                 />
             </If>

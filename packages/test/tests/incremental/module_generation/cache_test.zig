@@ -77,3 +77,46 @@ test "helper body edit regenerates only helper and retains its stable name" {
     try std.testing.expectEqual(@as(usize, 4), cache.generated);
     try std.testing.expectEqual(@as(usize, 2), cache.reused);
 }
+
+test "BT-11: dual generation fingerprints keep helper interface_digest and caller digests stable on helper body edit" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const scratch = arena.allocator();
+    var original = try f.analyze(std.testing.allocator, false);
+
+    defer original.deinit();
+
+    var body_edited = try f.analyze(std.testing.allocator, true);
+
+    defer body_edited.deinit();
+
+    var sig_edited = try f.analyzeSignatureEdit(std.testing.allocator);
+
+    defer sig_edited.deinit();
+
+    const orig_helper_id = try f.helperFunctionId(original);
+    const body_helper_id = try f.helperFunctionId(body_edited);
+    const sig_helper_id = try f.helperFunctionId(sig_edited);
+    const orig_helper = try f.compiler.zig.GenerationCache.identify(scratch, &original, .{ .function = orig_helper_id });
+    const body_helper = try f.compiler.zig.GenerationCache.identify(scratch, &body_edited, .{ .function = body_helper_id });
+    const sig_helper = try f.compiler.zig.GenerationCache.identify(scratch, &sig_edited, .{ .function = sig_helper_id });
+    const orig_entry = try f.compiler.zig.GenerationCache.identify(scratch, &original, .entry);
+    const body_entry = try f.compiler.zig.GenerationCache.identify(scratch, &body_edited, .entry);
+    const sig_entry = try f.compiler.zig.GenerationCache.identify(scratch, &sig_edited, .entry);
+
+    try std.testing.expect(!std.mem.allEqual(u8, &orig_helper.interface_digest, 0));
+    try std.testing.expect(!std.mem.allEqual(u8, &orig_helper.body_digest, 0));
+    try std.testing.expect(!std.mem.allEqual(u8, &orig_entry.interface_digest, 0));
+    try std.testing.expect(!std.mem.allEqual(u8, &orig_entry.body_digest, 0));
+    try std.testing.expectEqualSlices(u8, &orig_helper.interface_digest, &body_helper.interface_digest);
+    try std.testing.expect(!std.mem.eql(u8, &orig_helper.body_digest, &body_helper.body_digest));
+    try std.testing.expect(!std.mem.eql(u8, &orig_helper.digest, &body_helper.digest));
+    try std.testing.expectEqualSlices(u8, &orig_entry.interface_digest, &body_entry.interface_digest);
+    try std.testing.expectEqualSlices(u8, &orig_entry.body_digest, &body_entry.body_digest);
+    try std.testing.expectEqualSlices(u8, &orig_entry.digest, &body_entry.digest);
+    try std.testing.expect(!std.mem.eql(u8, &orig_helper.interface_digest, &sig_helper.interface_digest));
+    try std.testing.expect(!std.mem.eql(u8, &orig_helper.digest, &sig_helper.digest));
+    try std.testing.expect(!std.mem.eql(u8, &orig_entry.digest, &sig_entry.digest));
+}

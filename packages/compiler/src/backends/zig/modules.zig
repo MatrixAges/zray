@@ -73,6 +73,45 @@ pub const Bundle = struct {
     }
 };
 
+const OpenedBatch = struct {
+    prepared: std.heap.ArenaAllocator,
+    batch: Batch,
+    graph: references.Reachability,
+    fn open(owned: std.mem.Allocator, allocator: std.mem.Allocator, analysis: *const Analysis, cache: ?*Cache) Error!OpenedBatch {
+        var prepared = std.heap.ArenaAllocator.init(allocator);
+
+        errdefer prepared.deinit();
+
+        const program = try @import("genz").zx.prepareWithWorkspace(prepared.allocator(), allocator, analysis.value.ir);
+
+        var batch = batch: {
+            var facts = try generating.Analysis.create(allocator, program);
+
+            errdefer facts.deinit();
+
+            const identities = try names.createWith(owned, allocator, program, analysis.nominal_types, .{ .io = facts.value.io, .process = facts.value.process });
+
+            break :batch Batch.fromAnalysis(allocator, program, identities, cache, facts);
+        };
+
+        errdefer batch.deinit();
+
+        const graph = try references.plan(allocator, allocator, program.functions, &.{&program}, &.{});
+
+        errdefer allocator.free(graph.needed);
+
+        batch.thread_needed = try references.thread(allocator, allocator, program, &.{&program}, batch.names.functions, graph.needed, batch.analysis.value.value.values);
+
+        return .{ .prepared = prepared, .batch = batch, .graph = graph };
+    }
+    fn deinit(self: *OpenedBatch, allocator: std.mem.Allocator) void {
+        allocator.free(self.batch.thread_needed);
+        allocator.free(self.graph.needed);
+        self.batch.deinit();
+        self.prepared.deinit();
+    }
+};
+
 pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cache: ?*Cache) Error!Bundle {
     if (analysis.value != .ir) return error.InvalidAnalysis;
 
@@ -81,45 +120,23 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
     errdefer arena.deinit();
 
     const owned = arena.allocator();
-    var prepared_arena = std.heap.ArenaAllocator.init(allocator);
+    var opened = try OpenedBatch.open(owned, allocator, analysis, cache);
 
-    defer prepared_arena.deinit();
+    defer opened.deinit(allocator);
 
-    const program = try @import("genz").zx.prepareWithWorkspace(prepared_arena.allocator(), allocator, analysis.value.ir);
-
-    var batch = batch: {
-        var facts = try generating.Analysis.create(allocator, program);
-
-        errdefer facts.deinit();
-
-        const identities = try names.createWith(owned, allocator, program, analysis.nominal_types, .{ .io = facts.value.io, .process = facts.value.process });
-
-        break :batch Batch.fromAnalysis(allocator, program, identities, cache, facts);
-    };
-
-    defer batch.deinit();
-
+    const batch = &opened.batch;
+    const program = batch.program;
     const identities = batch.names;
-    const graph = try references.plan(allocator, allocator, program.functions, &.{&program}, &.{});
-
-    defer allocator.free(graph.needed);
-
-    const thread_needed = try references.thread(allocator, allocator, program, &.{&program}, identities.functions, graph.needed, batch.analysis.value.value.values);
-
-    defer allocator.free(thread_needed);
-
-    batch.thread_needed = thread_needed;
-
     const rendered = try batch.emitWithDeps(owned, default_backing, .entry);
     const imports = try references.imports(owned, allocator, program.expressions, program.contracts, identities.functions, &.{});
     const entry = File{ .name = "application", .source = rendered.source, .imports = try support.appendImportIfNeeded(owned, imports, "zxc_standard", rendered.uses_standard) };
     const native_modules = try nativeModules(owned, program);
-    const units = try publishFunctionUnits(batch.backing, graph, &.{}, batch.analysis.value.value.values);
+    const units = try publishFunctionUnits(batch.backing, opened.graph, &.{}, batch.analysis.value.value.values);
 
     defer batch.backing.free(units);
 
     const root_sources = [_][]const u8{entry.source};
-    const modules = try functionFilesFrom(owned, &batch, units, native_modules.import_names, &root_sources, &.{});
+    const modules = try functionFilesFrom(owned, batch, units, native_modules.import_names, &root_sources, &.{});
     const type_source = try batch.emit(owned, .types);
     const type_names = try typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
     const signature: Signature = .{ .types = try @import("frontend").type_table.copy(owned, program.types), .input = program.input_type, .output = program.output_type };
@@ -1228,6 +1245,23 @@ pub const Backend = struct {
         try trusted(allocator, analysis.value.ir);
 
         return modules.createCached(allocator, analysis, cache);
+    }
+
+    pub fn identifyUnit(allocator: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult, unit: generating.Unit) (modules.Error || error{ InvalidIr, UnverifiedContracts })!fingerprint.Identity {
+        if (analysis.value != .ir) return error.InvalidAnalysis;
+        try trusted(allocator, analysis.value.ir);
+
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        var opened = try OpenedBatch.open(allocator, scratch.allocator(), analysis, null);
+
+        defer opened.deinit(scratch.allocator());
+
+        const batch = &opened.batch;
+
+        return fingerprint.identify(allocator, batch.program, batch.names, unit, batch.analysis.value, batch.public_members, batch.needsThread(unit));
     }
     pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle, InternalOverflow })![]u8 {
         try validate(allocator, program);

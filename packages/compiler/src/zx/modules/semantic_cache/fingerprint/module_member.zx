@@ -1,0 +1,160 @@
+import bytes from "std:bytes"
+import { Ownership } from "core/symbol_table/model"
+
+import hashType from "./hash_type"
+import appendExternal from "./module_external"
+
+import type { Table as Signatures } from "core/signature_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type {
+    Output as Origins
+} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+import type { Published as Member } from "../../artifact/surface"
+
+export type Input = {
+    parts: u8[][],
+    member: Member,
+    table: TypeTable,
+    origins: Origins,
+    signatures: Signatures
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const bindings: Bindings = in.origins.omit("names")
+    const origin_names = in.origins.names
+    const table = in.table
+
+    const { member, signatures } = in
+
+    const ns = member.namespace
+    const intr = member.intrinsic
+    const in_t = member.input_type
+    const out_t = member.output_type
+    const fid = member.id
+
+    const p0 = in.parts
+        .push(bytes.encodeU64Le(member.name.bytes.length)).value
+        .push(member.name.bytes).value
+
+    const p1 = match {
+        ns.is_null => p0.push([0]).value,
+        _ => p0
+            .push([1]).value
+            .push(bytes.encodeU64Le(ns.bytes.length)).value
+            .push(ns.bytes).value
+    }
+
+    const p2 = match {
+        intr.is_null => p1.push([0]).value,
+        _ => p1.push([1, intr]).value
+    }
+
+    const p3 = match {
+        in_t.is_null => p2.push([0]).value,
+        _ => p2.push([1]).value.push(
+            hashType({
+                table,
+                origins: bindings,
+                origin_names,
+                id: in_t
+            })
+        ).value
+    }
+
+    const p4 = match {
+        out_t.is_null => p3.push([0]).value,
+        _ => p3.push([1]).value.push(
+            hashType({
+                table,
+                origins: bindings,
+                origin_names,
+                id: out_t
+            })
+        ).value
+    }
+
+    if (fid.is_null) {
+        return p4.push([0]).value
+    }
+
+    if (fid >= signatures.files.length) {
+        return p4.push([2]).value
+    }
+
+    const own_byte: u8 = match signatures.ownership[fid] {
+        Ownership.Copy => 0,
+        Ownership.Borrowed => 1,
+        _ => 2
+    }
+
+    const sig_file = signatures.files[fid].bytes
+
+    const sig_in = hashType({
+        table,
+        origins: bindings,
+        origin_names,
+        id: signatures.input_types[fid]
+    })
+
+    const sig_out = hashType({
+        table,
+        origins: bindings,
+        origin_names,
+        id: signatures.output_types[fid]
+    })
+
+    const p5 = p4
+        .push([1, own_byte]).value
+        .push(bytes.encodeU64Le(sig_file.length)).value
+        .push(sig_file).value
+        .push(sig_in).value
+        .push(sig_out).value
+
+    const ext_slot = signatures.externals[fid]
+
+    if (ext_slot.is_null) {
+        return p5.push([0]).value
+    }
+
+    const ext = signatures.external
+
+    if (ext_slot >= ext.modules.length) {
+        return p5.push([2]).value
+    }
+
+    const ext_bits = packFlags([
+        ext.allocators[ext_slot],
+        ext.io[ext_slot],
+        ext.process[ext_slot],
+        ext.tuples[ext_slot],
+        ext.fallible[ext_slot],
+        ext.concurrent[ext_slot]
+    ])
+
+    return appendExternal({
+        parts: p5.push([1, ext_bits]).value,
+        ext: {
+            members: ext.members[ext_slot],
+            errors: ext.errors[ext_slot],
+            export_name: ext.exports[ext_slot],
+            parameters: ext.inputs[ext_slot]
+        }
+    })
+}
+
+function packFlags(flags: bool[]): u8 {
+    return loop({ i: 0, bits: 0 }, {
+        while: s => s.i < flags.length,
+        next: s => {
+            if (flags[s.i]) {
+                s.bits = s.bits | (1 << s.i.trunc_u8)
+            }
+
+            s.i += 1
+        },
+        return: s => s.bits.trunc_u8
+    })
+}

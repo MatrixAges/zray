@@ -9,10 +9,10 @@ export type Input = Request.Pick(
     "index",
     "names",
     "unit"
-) & { digest: u8[] }
+) & { digest: u8[], interface_digest: u8[], body_digest: u8[] }
 
 export default function (in: Input): Output {
-    const { digest, file, index, names, unit } = in
+    const { digest, interface_digest, body_digest, file, index, names, unit } = in
 
     const name = match unit {
         Unit.Entry => strings.join(":", ["entry", file]),
@@ -24,5 +24,10 @@ export default function (in: Input): Output {
         _ => names[index]
     }
 
-    return { name, digest }
+    return {
+        name,
+        digest,
+        interface_digest,
+        body_digest
+    }
 }

@@ -53,6 +53,8 @@ pub fn init(allocator: std.mem.Allocator) Self {
     return .{ .allocator = allocator };
 }
 
+pub const identify = @import("modules.zig").Backend.identifyUnit;
+
 pub fn initPersistent(allocator: std.mem.Allocator, io: std.Io, directory: []const u8, compiler_digest: [32]u8) std.mem.Allocator.Error!Self {
     const owned_directory = try allocator.dupe(u8, directory);
 
@@ -624,7 +626,13 @@ pub const Fingerprint = struct {
     const Uniqueness = @import("genz").zx.function_analysis.Uniqueness;
     const Facts = @import("genz").zx.modules.Analysis;
     pub const Unit = @import("genz").zx.modules.Unit;
-    const Identity = struct { name: ?[]const u8 = null, digest: [32]u8 };
+
+    pub const Identity = struct {
+        name: ?[]const u8 = null,
+        digest: [32]u8,
+        interface_digest: [32]u8 = @splat(0),
+        body_digest: [32]u8 = @splat(0),
+    };
 
     pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
         return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed);
@@ -749,7 +757,12 @@ pub const Fingerprint = struct {
             // Ordinary function names borrow names.functions; formatted names borrow the temporary arena.
             const name = if (unit == .function) identity.name else try allocator.dupe(u8, identity.name);
 
-            return .{ .name = name, .digest = identity.digest[0..32].* };
+            return .{
+                .name = name,
+                .digest = identity.digest[0..32].*,
+                .interface_digest = identity.interface_digest[0..32].*,
+                .body_digest = identity.body_digest[0..32].*,
+            };
         }
     };
 };

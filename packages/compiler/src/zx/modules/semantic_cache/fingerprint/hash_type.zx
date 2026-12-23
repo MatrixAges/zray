@@ -1,0 +1,252 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+import { max_recursion_depth } from "core/const"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+
+export type Input = {
+    table: TypeTable,
+    origins: Bindings,
+    origin_names: string[],
+    id: u32,
+    path?: u32[]
+}
+
+export type Output = u8[]
+
+export default function hashType(in: Input): Output {
+    const { table, origins, origin_names, id } = in
+
+    const empty_path: u32[] = []
+    const path = in.path ?? empty_path
+
+    if (path.length >= max_recursion_depth) {
+        return crypto.sha256Parts(["zxc.type.depth".bytes])
+    }
+
+    const cycle_pos = path.indexOf(id)
+
+    if (cycle_pos.is_not_null) {
+        return crypto.sha256Parts(["zxc.type.cycle".bytes, bytes.encodeU64Le(cycle_pos)])
+    }
+
+    const index: u64 = id
+    const kinds_ok = index < table.kinds.length && index < table.first.length
+    const rest_ok = index < table.second.length && index < table.labels.length
+
+    if (!kinds_ok || !rest_ok) {
+        return crypto.sha256Parts(["zxc.type.oob".bytes])
+    }
+
+    const next_path = copy(path).push(id).value
+    const code = table.kinds[index]
+    const first: u64 = table.first[index]
+    const second: u64 = table.second[index]
+    const label = table.labels[index]
+    const kind = kindOf(code)
+    const base_parts = originParts(id, origins, origin_names)
+
+    const head_parts = base_parts
+        .push([code]).value
+        .push(bytes.encodeU64Le(label.bytes.length)).value
+        .push(label.bytes).value
+
+    if (kind == Kind.Scalar || kind == Kind.NativeReference) {
+        return crypto.sha256Parts(
+            head_parts
+                .push(bytes.encodeU64Le(first)).value
+                .push(bytes.encodeU64Le(second)).value
+        )
+    }
+
+    if (kind == Kind.PageRegion) {
+        return crypto.sha256Parts(head_parts)
+    }
+
+    const sized = match kind {
+        Kind.Vector => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        Kind.Atomic => true,
+        _ => false
+    }
+
+    if (sized) {
+        const child = hashType({
+            table,
+            origins,
+            origin_names,
+            id: table.first[index],
+            path: next_path
+        })
+
+        return crypto.sha256Parts(
+            head_parts.push(child).value.push(bytes.encodeU64Le(second)).value
+        )
+    }
+
+    const single_child = match kind {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        _ => false
+    }
+
+    if (single_child) {
+        const child = hashType({
+            table,
+            origins,
+            origin_names,
+            id: table.first[index],
+            path: next_path
+        })
+
+        return crypto.sha256Parts(head_parts.push(child).value)
+    }
+
+    if (kind == Kind.Task || kind == Kind.Map) {
+        const left = hashType({
+            table,
+            origins,
+            origin_names,
+            id: table.first[index],
+            path: next_path
+        })
+
+        const right = hashType({
+            table,
+            origins,
+            origin_names,
+            id: table.second[index],
+            path: next_path
+        })
+
+        return crypto.sha256Parts(head_parts.push(left).value.push(right).value)
+    }
+
+    if (kind == Kind.Tuple) {
+        if (first > table.children.length || second > table.children.length - first) {
+            return crypto.sha256Parts(["zxc.type.oob".bytes])
+        }
+
+        const parts = loop({
+            row: 0,
+            parts: head_parts.push(bytes.encodeU64Le(second)).value
+        }, {
+            while: state => state.row < second,
+            next: state => {
+                const child = hashType({
+                    table,
+                    origins,
+                    origin_names,
+                    id: table.children[first + state.row],
+                    path: next_path
+                })
+
+                state.parts = state.parts.push(child).value
+                state.row += 1
+            },
+            return: state => state.parts
+        })
+
+        return crypto.sha256Parts(parts)
+    }
+
+    if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
+        if (first > table.names.length || second > table.names.length - first) {
+            return crypto.sha256Parts(["zxc.type.oob".bytes])
+        }
+
+        const parts = loop({
+            row: 0,
+            parts: head_parts.push(bytes.encodeU64Le(second)).value
+        }, {
+            while: state => state.row < second,
+            next: state => {
+                const raw = table.names[first + state.row].bytes
+
+                state.parts = state.parts
+                    .push(bytes.encodeU64Le(raw.length)).value
+                    .push(raw).value
+                state.row += 1
+            },
+            return: state => state.parts
+        })
+
+        return crypto.sha256Parts(parts)
+    }
+
+    const types_ok =
+        first <= table.field_types.length && second <= table.field_types.length - first
+
+    const names_ok =
+        first <= table.field_names.length && second <= table.field_names.length - first
+
+    if (!types_ok || !names_ok) {
+        return crypto.sha256Parts(["zxc.type.oob".bytes])
+    }
+
+    const field_parts = loop({
+        row: 0,
+        parts: head_parts.push(bytes.encodeU64Le(second)).value
+    }, {
+        while: state => state.row < second,
+        next: state => {
+            const slot = first + state.row
+            const raw = table.field_names[slot].bytes
+            const child = hashType({
+                table,
+                origins,
+                origin_names,
+                id: table.field_types[slot],
+                path: next_path
+            })
+
+            state.parts = state.parts
+                .push(bytes.encodeU64Le(raw.length)).value
+                .push(raw).value
+                .push(child).value
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    return crypto.sha256Parts(field_parts)
+}
+
+function originParts(id: u32, origins: Bindings, origin_names: string[]): u8[][] {
+    const slot = origins.ids.indexOf(id)
+
+    if (slot.is_null) {
+        return [[0]]
+    }
+
+    const ok =
+        slot < origins.kinds.length
+    && slot < origins.owners.length
+    && slot < origins.members.length
+
+    if (!ok) {
+        return [[2]]
+    }
+
+    const owner = origins.owners[slot].bytes
+    const member = origins.members[slot].bytes
+    const name = slot < origin_names.length ? origin_names[slot] : ""
+
+    return [
+        [
+            1,
+            origins.kinds[slot]
+        ],
+        bytes.encodeU64Le(owner.length),
+        owner,
+        bytes.encodeU64Le(member.length),
+        member,
+        bytes.encodeU64Le(name.bytes.length),
+        name.bytes
+    ]
+}

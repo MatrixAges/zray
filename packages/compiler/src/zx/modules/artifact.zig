@@ -158,6 +158,8 @@ pub fn publicationError(err: anyerror) Error {
 pub const Module = struct {
     path: []const u8,
     source_digest: [32]u8,
+    interface_digest: [32]u8 = @splat(0),
+    body_digest: [32]u8 = @splat(0),
     // The library-qualified cache key, checked after lookup by the base context.
     compiled_context_digest: ?[32]u8 = null,
     dependencies: []const @import("module_record.zig").Import,

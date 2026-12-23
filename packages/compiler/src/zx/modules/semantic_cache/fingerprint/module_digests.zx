@@ -1,0 +1,351 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+import { StoreMode } from "core/function_table/complete"
+import { Ownership } from "core/symbol_table/model"
+
+import {
+    encodeContracts,
+    encodeControl,
+    encodeExpressions,
+    encodeSymbols
+} from "../binary"
+import { module_body_domain, module_interface_domain } from "./const"
+import hashType from "./hash_type"
+import appendExternal from "./module_external"
+import appendMember from "./module_member"
+
+import type { Table as Signatures } from "core/signature_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type {
+    Output as Origins
+} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+import type { Owned as FunctionOwned } from "../../artifact/materializing"
+import type { Extracted as Surface } from "../../artifact/surface"
+import type { Chunk } from "../binary"
+
+export type Input = {
+    path: string,
+    table: TypeTable,
+    origins: Origins,
+    signatures: Signatures,
+    surface: Surface,
+    stores?: Stores,
+    function?: FunctionOwned
+}
+
+export type Output = { interface_digest: u8[], body_digest: u8[] }
+
+export default function (in: Input): Output {
+    return {
+        interface_digest: computeInterface(in),
+        body_digest: computeBody(in.function)
+    }
+}
+
+function computeInterface(ctx: Input): u8[] {
+    const bindings: Bindings = ctx.origins.omit("names")
+    const origin_names = ctx.origins.names
+    const table = ctx.table
+
+    const { exported, members } = ctx.surface
+
+    const init_parts: u8[][] = [
+        module_interface_domain.bytes,
+        bytes.encodeU64Le(ctx.path.bytes.length),
+        ctx.path.bytes,
+        bytes.encodeU64Le(exported.types.length)
+    ]
+
+    const after_types = loop({ row: 0, parts: init_parts }, {
+        while: s => s.row < exported.types.length,
+        next: s => {
+            const item = exported.types[s.row]
+            const t_hash = hashType({
+                table,
+                origins: bindings,
+                origin_names,
+                id: item.type_id
+            })
+
+            s.parts = s.parts
+                .push(bytes.encodeU64Le(item.name.bytes.length)).value
+                .push(item.name.bytes).value
+                .push(t_hash).value
+            s.row += 1
+        },
+        return: s => s.parts.push(bytes.encodeU64Le(exported.constants.length)).value
+    })
+
+    const after_consts = loop({ row: 0, parts: after_types }, {
+        while: s => s.row < exported.constants.length,
+        next: s => {
+            const item = exported.constants[s.row]
+            const val = item.value
+            const t_hash = hashType({
+                table,
+                origins: bindings,
+                origin_names,
+                id: val.type_id
+            })
+            const flags: u8[] = [
+                val.kind.ordinal.trunc_u8,
+                val.negative ? 1 : 0,
+                val.boolean ? 1 : 0
+            ]
+            const nums = bytes.encodeU64sLe([
+                val.integer,
+                val.floating.bits,
+                val.enumeration
+            ])
+            const sizes = bytes.encodeU64sLe([val.text.bytes.length, val.items.length])
+
+            s.parts = s.parts
+                .push(bytes.encodeU64Le(item.name.bytes.length)).value
+                .push(item.name.bytes).value
+                .push(t_hash).value
+                .push(flags).value
+                .push(nums).value
+                .push(sizes).value
+                .push(val.text.bytes).value
+
+            s.parts = loop({ i: 0, parts: s.parts }, {
+                while: it => it.i < val.items.length,
+                next: it => {
+                    const elem = val.items[it.i]
+                    const e_flags: u8[] = [
+                        elem.kind.ordinal.trunc_u8,
+                        elem.negative ? 1 : 0,
+                        elem.boolean ? 1 : 0
+                    ]
+                    const e_nums = bytes.encodeU64sLe([
+                        elem.integer,
+                        elem.floating.bits,
+                        elem.enumeration
+                    ])
+
+                    it.parts = it.parts
+                        .push(e_flags).value
+                        .push(e_nums).value
+                        .push(bytes.encodeU64Le(elem.text.bytes.length)).value
+                        .push(elem.text.bytes).value
+                    it.i += 1
+                },
+                return: it => it.parts
+            })
+            s.row += 1
+        },
+        return: s => s.parts.push(bytes.encodeU64Le(members.length)).value
+    })
+
+    const after_members = loop({ row: 0, parts: after_consts }, {
+        while: s => s.row < members.length,
+        next: s => {
+            s.parts = appendMember({
+                parts: s.parts,
+                member: members[s.row],
+                table: ctx.table,
+                origins: ctx.origins,
+                signatures: ctx.signatures
+            })
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const stores = ctx.stores
+
+    const after_stores = match {
+        stores.is_null => after_members.push([0]).value,
+        _ => appendStores(after_members.push([1]).value, stores, ctx)
+    }
+
+    const fn_val = ctx.function
+
+    if (fn_val.is_null) {
+        return crypto.sha256Parts(after_stores.push([0]).value)
+    }
+
+    const own_byte: u8 = match fn_val.ownership {
+        Ownership.Copy => 0,
+        Ownership.Borrowed => 1,
+        _ => 2
+    }
+
+    const mode_byte: u8 = fn_val.store_mode == StoreMode.transaction ? 0 : 1
+
+    const fn_bits = packFlags([
+        fn_val.allocator_argument,
+        fn_val.io_argument,
+        fn_val.process_argument,
+        fn_val.expand_tuple,
+        fn_val.fallible,
+        fn_val.concurrent
+    ])
+
+    const in_hash = hashType({
+        table,
+        origins: bindings,
+        origin_names,
+        id: fn_val.ports.input
+    })
+
+    const out_hash = hashType({
+        table,
+        origins: bindings,
+        origin_names,
+        id: fn_val.ports.output
+    })
+
+    const with_fn = after_stores
+        .push([
+            1,
+            own_byte,
+            mode_byte,
+            fn_bits
+        ]).value
+        .push(bytes.encodeU64Le(fn_val.file.bytes.length)).value
+        .push(fn_val.file.bytes).value
+        .push(in_hash).value
+        .push(out_hash).value
+
+    const ext = fn_val.external
+
+    const with_ext = match {
+        ext.is_null => with_fn.push([0]).value,
+        _ => appendExternal({ parts: with_fn.push([1]).value, ext })
+    }
+
+    const st_tbl = fn_val.store_table
+
+    const final_parts = match {
+        st_tbl.is_null => with_ext.push([0]).value,
+        _ => appendStores(with_ext.push([1]).value, st_tbl, ctx)
+    }
+
+    return crypto.sha256Parts(final_parts)
+}
+
+function computeBody(fn_value: FunctionOwned?): u8[] {
+    if (fn_value.is_null) {
+        return crypto.sha256Parts([module_body_domain.bytes, [0]])
+    }
+
+    const root = fn_value.root
+
+    const root_part: u8[] = match {
+        root.is_null => [0],
+        _ => bytes.concatAll([[1], bytes.encodeU32Le(root)])
+    }
+
+    const init_parts: u8[][] = [
+        module_body_domain.bytes,
+        [1],
+        root_part,
+        bytes.encodeU32sLe(fn_value.stores)
+    ]
+
+    const empty_meta: u8[][] = []
+    const empty_strings: string[] = []
+    const empty_cols: u8[][] = []
+    const c0: Chunk = { meta: empty_meta, strings: empty_strings, cols: empty_cols }
+    const c1 = encodeSymbols({ into: c0, symbols: fn_value.symbols })
+    const c2 = encodeExpressions({ into: c1, expressions: fn_value.expressions })
+    const ctrl = fn_value.control
+
+    const c3 = match {
+        ctrl.is_null => {
+            meta: c2.meta.push([0]).value,
+            strings: c2.strings,
+            cols: c2.cols
+        },
+        _ => encodeControl({
+            into: { meta: c2.meta.push([1]).value, strings: c2.strings, cols: c2.cols },
+            control: ctrl
+        })
+    }
+
+    const c4 = encodeContracts({ into: c3, contracts: fn_value.contracts })
+
+    const with_meta = init_parts
+        .push(bytes.encodeU64Le(c4.meta.length)).value
+        .push(bytes.concatAll(c4.meta)).value
+
+    const with_strings = loop({
+        i: 0,
+        parts: with_meta.push(bytes.encodeU64Le(c4.strings.length)).value
+    }, {
+        while: s => s.i < c4.strings.length,
+        next: s => {
+            const raw = c4.strings[s.i].bytes
+
+            s.parts = s.parts.push(bytes.encodeU64Le(raw.length)).value.push(raw).value
+            s.i += 1
+        },
+        return: s => s.parts
+    })
+
+    const with_cols = loop({
+        i: 0,
+        parts: with_strings.push(bytes.encodeU64Le(c4.cols.length)).value
+    }, {
+        while: s => s.i < c4.cols.length,
+        next: s => {
+            const col = c4.cols[s.i]
+
+            s.parts = s.parts.push(bytes.encodeU64Le(col.length)).value.push(col).value
+            s.i += 1
+        },
+        return: s => s.parts
+    })
+
+    return crypto.sha256Parts(with_cols)
+}
+
+function appendStores(parts: u8[][], stores: Stores, ctx: Input): u8[][] {
+    const origins: Bindings = ctx.origins.omit("names")
+    const origin_names = ctx.origins.names
+
+    return loop({ i: 0, parts: parts.push(bytes.encodeU64Le(stores.paths.length)).value }, {
+        while: s => s.i < stores.paths.length,
+        next: s => {
+            const path = stores.paths[s.i].bytes
+            const handle = stores.handles[s.i].bytes
+            const t_hash = hashType({
+                table: ctx.table,
+                origins,
+                origin_names,
+                id: stores.types[s.i]
+            })
+            const rw: u8[] = [
+                stores.readable[s.i] ? 1 : 0,
+                stores.writable[s.i] ? 1 : 0
+            ]
+
+            s.parts = s.parts
+                .push(bytes.encodeU64Le(path.length)).value
+                .push(path).value
+                .push(bytes.encodeU64Le(handle.length)).value
+                .push(handle).value
+                .push(t_hash).value
+                .push(rw).value
+            s.i += 1
+        },
+        return: s => s.parts
+    })
+}
+
+function packFlags(flags: bool[]): u8 {
+    return loop({ i: 0, bits: 0 }, {
+        while: s => s.i < flags.length,
+        next: s => {
+            if (flags[s.i]) {
+                s.bits = s.bits | (1 << s.i.trunc_u8)
+            }
+
+            s.i += 1
+        },
+        return: s => s.bits.trunc_u8
+    })
+}

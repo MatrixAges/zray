@@ -28,6 +28,19 @@ const helper =
     \\}}
 ;
 
+const helper_signature_changed =
+    \\import type { Count } from "./shared"
+    \\
+    \\export type Input = void
+    \\export type Output = u32
+    \\
+    \\export default function (in: Input): Output {
+    \\    const marker: Count = 1
+    \\
+    \\    return marker == 1 ? 1 : 2
+    \\}
+;
+
 pub fn analyze(allocator: std.mem.Allocator, changed: bool) !compiler.AnalysisResult {
     var sources = source.sources;
     sources[0].source = main;
@@ -39,6 +52,28 @@ pub fn analyze(allocator: std.mem.Allocator, changed: bool) !compiler.AnalysisRe
     try source.check(result);
 
     return result;
+}
+
+pub fn analyzeSignatureEdit(allocator: std.mem.Allocator) !compiler.AnalysisResult {
+    var sources = source.sources;
+    sources[0].source = main;
+    sources[3].source = helper_signature_changed;
+
+    var result = try compiler.project.analyze(allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    errdefer result.deinit();
+
+    try source.check(result);
+
+    return result;
+}
+
+pub fn helperFunctionId(analysis: compiler.AnalysisResult) !compiler.ir.FunctionId {
+    for (analysis.value.ir.functions.files, 0..) |file_name, index| {
+        if (std.mem.endsWith(u8, file_name, "helper.zx")) return @enumFromInt(@as(u32, @intCast(index)));
+    }
+
+    return error.MissingHelperFunction;
 }
 
 pub fn same(left: Bundle, right: Bundle) !void {

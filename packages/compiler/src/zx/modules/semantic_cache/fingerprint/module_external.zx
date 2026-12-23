@@ -1,0 +1,78 @@
+import bytes from "std:bytes"
+
+import type { CopyExternalOutput as External } from "../../artifact/materializing"
+
+export type Input = { parts: u8[][], ext: External }
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const { ext } = in
+
+    const exp = ext.export_name
+
+    const p0 = match {
+        exp.is_null => in.parts.push([0]).value,
+        _ => in.parts
+            .push([1]).value
+            .push(bytes.encodeU64Le(exp.bytes.length)).value
+            .push(exp.bytes).value
+    }
+
+    const p1 = loop({ i: 0, parts: p0.push(bytes.encodeU64Le(ext.members.length)).value }, {
+        while: s => s.i < ext.members.length,
+        next: s => {
+            const raw = ext.members[s.i].bytes
+
+            s.parts = s.parts.push(bytes.encodeU64Le(raw.length)).value.push(raw).value
+            s.i += 1
+        },
+        return: s => s.parts
+    })
+
+    const errs = ext.errors
+
+    const p2 = match {
+        errs.is_null => p1.push([0]).value,
+        _ => loop({
+            i: 0,
+            parts: p1.push([1]).value.push(bytes.encodeU64Le(errs.length)).value
+        }, {
+            while: s => s.i < errs.length,
+            next: s => {
+                const raw = errs[s.i].bytes
+
+                s.parts =
+                    s.parts.push(bytes.encodeU64Le(raw.length)).value.push(raw).value
+                s.i += 1
+            },
+            return: s => s.parts
+        })
+    }
+
+    const params = ext.parameters
+
+    if (params.is_null) {
+        return p2.push([0]).value
+    }
+
+    return loop({
+        i: 0,
+        parts: p2.push([1]).value.push(bytes.encodeU64Le(params.length)).value
+    }, {
+        while: s => s.i < params.length,
+        next: s => {
+            const p = params[s.i]
+
+            s.parts = match {
+                p.is_null => s.parts.push([0]).value,
+                _ => s.parts
+                    .push([1]).value
+                    .push(bytes.encodeU64Le(p.bytes.length)).value
+                    .push(p.bytes).value
+            }
+            s.i += 1
+        },
+        return: s => s.parts
+    })
+}

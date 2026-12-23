@@ -24,6 +24,8 @@ export type Input = { source: u8[], layout: Layout }
 export type Output = {
     valid: bool,
     source_digest: u8[],
+    interface_digest: u8[],
+    body_digest: u8[],
     compiled_context_digest?: u8[],
     artifact?: Materialized
 }
@@ -50,10 +52,12 @@ export default function (in: Input): Output {
     const has_fn = readBool(has_compiled.stream)
     const path = readStr(has_fn.stream)
     const source_digest = readU8s(path.stream)
+    const iface_digest = readU8s(source_digest.stream)
+    const body_digest = readU8s(iface_digest.stream)
 
     const compiled_res = match has_compiled.value {
-        true => readU8s(source_digest.stream),
-        _ => { stream: source_digest.stream, values: [] }
+        true => readU8s(body_digest.stream),
+        _ => { stream: body_digest.stream, values: [] }
     }
 
     const deps = decodeDeps(compiled_res.stream)
@@ -79,8 +83,17 @@ export default function (in: Input): Output {
 
     const s_end = fn_res.stream
 
-    const digests_ok = source_digest.values.length == 32 &&
-        (compiled_digest.is_null || compiled_digest.length == 32)
+    const src_ok = source_digest.values.length == 32
+    const iface_ok = iface_digest.values.length == 32
+    const body_ok = body_digest.values.length == 32
+    const compiled_ok = compiled_digest.is_null || compiled_digest.length == 32
+
+    const digests_ok = (
+        - src_ok
+        - and iface_ok
+        - and body_ok
+        - and compiled_ok
+    )
 
     const consumed_ok = s_end.meta_pos == metadata.length &&
         s_end.str_pos == strings.length &&
@@ -92,6 +105,8 @@ export default function (in: Input): Output {
         return {
             valid: false,
             source_digest: [],
+            interface_digest: [],
+            body_digest: [],
             compiled_context_digest: empty_digest,
             artifact: null
         }
@@ -102,6 +117,8 @@ export default function (in: Input): Output {
     return {
         valid: true,
         source_digest: source_digest.values,
+        interface_digest: iface_digest.values,
+        body_digest: body_digest.values,
         compiled_context_digest: compiled_digest,
         artifact: {
             table: types.table,
@@ -117,7 +134,9 @@ export default function (in: Input): Output {
                 function_imports: exported.members,
                 members: imported.members
             },
-            dependencies: deps.dependencies
+            dependencies: deps.dependencies,
+            interface_digest: iface_digest.values,
+            body_digest: body_digest.values
         }
     }
 }
