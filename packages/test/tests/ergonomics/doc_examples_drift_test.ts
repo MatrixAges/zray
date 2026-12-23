@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 
 type BlockKind = 'zx' | 'rx'
@@ -32,7 +32,8 @@ const NEGATIVE_PATTERN = /❌|反例|\b(?:invalid|negative)\b/i
 const ELLIPSIS_PLACEHOLDER_PATTERN = /(?:^\s*\.\.\.\s*$|\/\/\s*\.\.\.|\/\*\s*\.\.\.\s*\*\/|\.\.\.\s*;)/m
 const ZX_TOP_LEVEL_EXPORT_PATTERN = /^export\s+(?:default|type|enum|const|capability|extern)\b/m
 const FICTITIOUS_IMPORT_PATTERN = /\b(?:import|export)\b[^;\n]*\bfrom\s+["'](?:\.\.?\/|pkg:|@app\/|@\/)/
-const RX_DEPENDENCY_PATTERN = /<(?:Call|Module|Type|State|Provider)\b[^>]*\b(?:fn|module|from)\s*=/
+const WEBSITE = 'packages/website/content/docs'
+const LOCALES = ['en', 'zh', 'ja', 'ko']
 
 function collectMarkdownFiles(dir: string): string[] {
     if (!existsSync(dir)) return []
@@ -55,6 +56,7 @@ function getMarkdownTargets(root: string): string[] {
         const full = join(root, rel)
         if (existsSync(full)) files.push(full)
     }
+    files.push(...collectMarkdownFiles(join(root, WEBSITE)))
     return files
 }
 
@@ -106,10 +108,73 @@ function extractFencedBlocks(filePath: string, root: string): CodeBlock[] {
 
 function isStandaloneBlock(block: CodeBlock): boolean {
     if (ELLIPSIS_PLACEHOLDER_PATTERN.test(block.code)) return false
+    if (block.kind === 'rx') return /<Module\b/.test(block.code)
     if (FICTITIOUS_IMPORT_PATTERN.test(block.code)) return false
     if (block.negative && block.code.includes('...')) return false
-    if (block.kind === 'zx') return ZX_TOP_LEVEL_EXPORT_PATTERN.test(block.code)
-    return /<Module\b/.test(block.code)
+    return ZX_TOP_LEVEL_EXPORT_PATTERN.test(block.code)
+}
+
+const identityZx = `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in
+}
+`
+
+const identityRx = `<Module>
+    <Args in={u64} out={u64} />
+
+    <Return value={$in} />
+</Module>
+`
+
+// A projected field, composed argument or provider needs a schema the snippet doesn't supply.
+function prepareDependencies(code: string, dir: string): boolean {
+    const references = code.matchAll(/<(Call|Module|Import|Type|State|Provider)\b([^>]*)>/g)
+    const files = new Map<string, string>()
+
+    for (const [, tag, attributes] of references) {
+        if (tag === 'Provider') return false
+        const target = attributes.match(/\b(fn|module|from)\s*=\s*["']([^"']+)["']/)
+        if (!target) continue
+
+        const [, attr, name] = target
+        const local = tag === 'State' ? name.replace(/\.state$/, '') : name
+        if (!/^(?:\.\/)?(?:\w+\/)*\w+$/.test(local)) return false
+
+        if (tag === 'State') {
+            files.set(
+                join(dir, local + '.state.zx'),
+                `import { createState } from "std:state"
+
+export default createState({
+    name: "slice_${files.size}",
+    initialState: { value: 0 }
+})
+`
+            )
+            continue
+        }
+
+        const zx = attr === 'fn' || tag === 'Type'
+        const path = join(dir, local + (zx ? '.zx' : '.rx'))
+        if (path === join(dir, 'example.rx')) return false
+        files.set(path, zx ? identityZx : identityRx)
+    }
+
+    const body = code.replace(/<Args\b[^>]*>/g, '')
+    if (files.size && /\$state\.|\$in\.|\$ctx\.\w+\.|\bin=\{(?!\$(?:in|ctx\.\w+)\})/.test(body)) {
+        return false
+    }
+
+    for (const [file, source] of files) {
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, source)
+    }
+
+    return true
 }
 
 function firstFiveLines(output: string): string {
@@ -155,7 +220,8 @@ test('standalone ZX/RX documentation examples match their expected check and lin
     let matchCount = 0
     let rejected = 0
     let skipped = 0
-    let syntaxOnly = 0
+    let lintOnly = 0
+    const website = new Map(LOCALES.map(locale => [locale, 0]))
     const failures: Failure[] = []
 
     const tempRoot = mkdtempSync(join(tmpdir(), 'zxc-doc-examples-'))
@@ -167,7 +233,7 @@ test('standalone ZX/RX documentation examples match their expected check and lin
             }
 
             const nestedDir = mkdtempSync(join(tempRoot, 'block-'))
-            const state = block.kind === 'zx' && /\bcreateState\s*\(/.test(block.code)
+            const state = block.kind === 'zx' && /\bcreateState(?:<[^>]+>)?\s*\(/.test(block.code)
             const fileName = state ? 'example.state.zx' : `example.${block.kind}`
             writeFileSync(join(nestedDir, fileName), block.code, 'utf8')
 
@@ -181,12 +247,15 @@ test('standalone ZX/RX documentation examples match their expected check and lin
                 })
             }
 
-            if (block.kind === 'rx' && RX_DEPENDENCY_PATTERN.test(block.code)) {
-                const format = runZxc(['format', fileName], nestedDir)
-                if (!format.ok) report('format', format.output)
-                syntaxOnly++
-                continue
+            if (block.file.startsWith(WEBSITE + '/')) {
+                const locale = block.file.slice(WEBSITE.length + 1).split('/')[0]
+                website.set(locale, (website.get(locale) ?? 0) + 1)
             }
+
+            const canCheck = block.kind !== 'rx' || prepareDependencies(block.code, nestedDir)
+            if (!canCheck) lintOnly++
+
+            const format = block.kind === 'rx' ? runZxc(['format', '--check', fileName], nestedDir) : undefined
 
             // State and Cursor exports need a caller because neither is an application entry.
             let entry = fileName
@@ -213,11 +282,11 @@ export default function (in: Input): Output {
                 )
             }
 
-            const check = runZxc(['check', entry], nestedDir)
+            const check = canCheck ? runZxc(['check', entry], nestedDir) : undefined
             const lint = runZxc(['lint', '--no-comments', fileName], nestedDir)
 
             if (block.negative) {
-                if (check.ok && lint.ok) report('expected-error', 'Both check and lint accepted this example')
+                if ((check ?? format)?.ok && lint.ok) report('expected-error', 'No diagnostic for negative example')
                 else rejected++
                 continue
             }
@@ -235,7 +304,8 @@ export default function (in: Input): Output {
                 if (!format.ok) report('format', format.output)
             }
 
-            if (!check.ok) report('check', check.output)
+            if (format && !format.ok) report('format', format.output)
+            if (check && !check.ok) report('check', check.output)
             if (!lint.ok) report('lint', lint.output)
         }
     } finally {
@@ -244,8 +314,11 @@ export default function (in: Input): Output {
 
     const checked = zxCount + rxCount
     console.log(
-        `doc_examples_drift: checked=${checked} zx=${zxCount} rx=${rxCount} skipped=${skipped} syntax_only=${syntaxOnly} lint_checked=${checked + rejected} rejected=${rejected}`
+        `doc_examples_drift: checked=${checked} zx=${zxCount} rx=${rxCount} skipped=${skipped} lint_format_only=${lintOnly} lint_checked=${checked + rejected} rejected=${rejected}`
     )
+
+    console.log('website:', Object.fromEntries(website))
+    for (const locale of LOCALES) assert.ok(website.get(locale), 'missing website examples for ' + locale)
 
     if (failures.length > 0) {
         const formatted = failures

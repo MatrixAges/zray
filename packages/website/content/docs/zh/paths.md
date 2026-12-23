@@ -17,13 +17,13 @@
 
 ### 声明依赖
 
-```xml
+```rx
 <Module>
-  <Import from="shared/validate" />
+    <Import from="shared/validate" />
 
-  <Call module="orders/create" in={$in} />
+    <Call module="orders/create" in={$in} />
 
-  <Return value={$ctx.create} />
+    <Return value={$ctx.create} />
 </Module>
 ```
 

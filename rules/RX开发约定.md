@@ -104,14 +104,14 @@ RX 使用 `<Type from="totals" as="Total" />` 后，通过 `Total.Input`、`Tota
 
 ```xml
 <Module>
-  <Call module="users/load" in={$in.user_id} />
+    <Call module="users/load" in={$in.user_id} />
 
-  <Call
-    module="orders/create"
-    in={{user:$ctx.load,items:$in.items}}
-  />
+    <Call
+        module="orders/create"
+        in={{ user: $ctx.load, items: $in.items }}
+    />
 
-  <Return value={$ctx.create} />
+    <Return value={$ctx.create} />
 </Module>
 ```
 
@@ -269,10 +269,13 @@ export default function (in: Input): Output {
 ```rx
 <Module>
     <Call fn="./workflow" in={$in} />
+
     <Call fn="./workflow.start" />
+
     <Call fn="./decode" in={$ctx.start.part} />
 
     <Call module="./drive" in={{ cursor: $ctx.start.value, step: $ctx.decode }} />
+
     <Return value={$ctx.drive.step.found} />
 </Module>
 ```
@@ -367,21 +370,21 @@ inventory/reserve.rx
 
 ```xml
 <Module>
-  <Type from="checkout_types" as="Checkout" />
+    <Type from="checkout_types" as="Checkout" />
 
-  <Args in={Checkout.Input} out={void} />
+    <Args in={Checkout.Input} out={void} />
 
-  <Call module="orders/prepare" in={$in} />
+    <Call module="orders/prepare" in={$in} />
 
-  <Call
-    module="inventory/reserve"
-    in={$ctx.prepare.items}
-  />
+    <Call
+        module="inventory/reserve"
+        in={$ctx.prepare.items}
+    />
 
-  <Call
-    module="orders/commit"
-    in={{order:$ctx.prepare,reservation:$ctx.reserve}}
-  />
+    <Call
+        module="orders/commit"
+        in={{ order: $ctx.prepare, reservation: $ctx.reserve }}
+    />
 </Module>
 ```
 

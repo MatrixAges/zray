@@ -10,17 +10,13 @@ TypeScript 유사 구문은 완전한 호환성을 뜻하지 않습니다. ZX는
 
 ZX는 TypeScript와 비슷한 언어이며 JavaScript는 아닙니다. 입력과 출력 타입을 선언하고 기본 함수를 내보내세요. 다음 최소 계산은 입력 금액을 그대로 반환합니다.
 
-```typescript
-export type Input = {
-  amount: u64
-}
+```zx
+export type Input = { amount: u64 }
 
-export type Output = {
-  amount: u64
-}
+export type Output = { amount: u64 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount }
+    return { amount: in.amount }
 }
 ```
 

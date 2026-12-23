@@ -40,15 +40,15 @@ export fn probeHash(ptr: [*]const u8, len: usize) u64 {
 )
 
 
-def host_target() -> str:
-    machine = platform.machine().lower()
+def target_name(machine: str, system: str) -> str:
+    machine = machine.lower()
     arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(machine, machine)
-    system = platform.system().lower()
+    system = system.lower()
     os_name = "macos" if system == "darwin" else system
     return f"{arch}-{os_name}"
 
 
-def run_probes(zig: str, target: str | None) -> list[dict]:
+def run_probes(zig: str, target: str | None, *, cases=CASES) -> list[dict]:
     if os.path.dirname(zig):
         zig = os.path.abspath(zig)
 
@@ -63,7 +63,7 @@ def run_probes(zig: str, target: str | None) -> list[dict]:
         )
 
         results = []
-        for name, action, source, output, code in CASES:
+        for name, action, source, output, code in cases:
             (root / source).write_text(code + "\n", encoding="utf-8")
             cmd = [
                 sys.executable, str(RUN_BOUNDED),
@@ -93,15 +93,18 @@ def run_probes(zig: str, target: str | None) -> list[dict]:
         workspace.cleanup()
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zig", default="zig", help="Zig executable")
     parser.add_argument("--target", help="Zig target triple (default: host)")
     parser.add_argument("--json", action="store_true", help="Print a JSON report")
     parser.add_argument("--require-pass", action="store_true", help="Exit 1 if any probe fails")
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
 
-    target = args.target or host_target()
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    target = args.target or target_name(platform.machine(), platform.system())
     arch = target.partition("-")[0]
     cases = run_probes(args.zig, args.target)
     passed = all(case["exit_code"] == 0 for case in cases)

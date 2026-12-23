@@ -2,14 +2,15 @@ RX は処理をまとめ、選択します。その中の型付き計算は ZX �
 
 ### 一連の処理をまとめる
 
-```xml
+```rx
 <Module>
-  <Task name="prepare" out={$ctx.quote}>
-    <Call module="users/load" in={$in.user_id} />
-    <Call fn="quote" in={$in} />
-  </Task>
+    <Task name="prepare" out={$ctx.quote}>
+        <Call module="users/load" in={$in.user_id} />
 
-  <Return value={$ctx.task.prepare} />
+        <Call fn="quote" in={$in} />
+    </Task>
+
+    <Return value={$ctx.task.prepare} />
 </Module>
 ```
 

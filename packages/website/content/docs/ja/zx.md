@@ -10,17 +10,13 @@ TypeScript 風であることは完全互換を意味しません。ZX は TypeS
 
 ZX は TypeScript に似ていますが、JavaScript ではありません。入出力型を宣言し、関数をデフォルトエクスポートします。次の最小例は入力の金額をそのまま返します。
 
-```typescript
-export type Input = {
-  amount: u64
-}
+```zx
+export type Input = { amount: u64 }
 
-export type Output = {
-  amount: u64
-}
+export type Output = { amount: u64 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount }
+    return { amount: in.amount }
 }
 ```
 

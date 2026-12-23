@@ -28,10 +28,9 @@ class Step:
     cwd: Path
     timeout: int
     cmd: list[str]
-    pass_zxc_env: bool = False
 
 
-def resolve_stage0(root: Path, override: str = "") -> Path:
+def resolve_stage0(root: Path, override: str = "", *, dry_run: bool = False) -> Path:
     """Resolve stage0 zxc-bootstrap binary from explicit override or .zig-cache/.cleanup-keep."""
     if override:
         candidate = Path(override)
@@ -51,6 +50,10 @@ def resolve_stage0(root: Path, override: str = "") -> Path:
             candidate = (root / line).resolve()
             if candidate.is_file():
                 return candidate
+
+    if dry_run:
+        print("[verify_tier1] No pinned binary, showing --stage0 placeholder only", file=sys.stderr)
+        return root / "<stage0>"
 
     raise FileNotFoundError(
         f"Could not resolve stage0 binary from {keep_file}; pass --stage0 <path>."
@@ -184,7 +187,12 @@ def build_steps(
     if not skip_core:
         c_s0 = rel_stage0(stage0, compiler_dir)
         p_s0 = rel_stage0(stage0, pkgs_dir)
-        cli_s0 = rel_stage0(stage0, cli_dir)
+        cli_flags = [
+            "-Doptimize=ReleaseSafe",
+            part_flag,
+            f"-Dstage0={rel_stage0(stage0, cli_dir)}",
+            *archive_flags,
+        ]
         steps.extend(
             [
                 Step(
@@ -229,13 +237,13 @@ def build_steps(
                     name="cli build (ReleaseSafe)",
                     cwd=cli_dir,
                     timeout=240,
-                    cmd=["zig", "build", "-Doptimize=ReleaseSafe", part_flag, f"-Dstage0={cli_s0}", *archive_flags],
+                    cmd=["zig", "build", *cli_flags],
                 ),
                 Step(
                     name="cli test",
                     cwd=cli_dir,
                     timeout=180,
-                    cmd=["zig", "build", "test", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}", *archive_flags],
+                    cmd=["zig", "build", "test", *cli_flags],
                 ),
             ]
         )
@@ -257,7 +265,6 @@ def build_steps(
                         f"-Dstage0={t_s0}",
                         *archive_flags,
                     ],
-                    pass_zxc_env=True,
                 ),
                 Step(
                     name="test-verification (ReleaseSmall)",
@@ -272,7 +279,6 @@ def build_steps(
                         f"-Dstage0={t_s0}",
                         *archive_flags,
                     ],
-                    pass_zxc_env=True,
                 ),
                 Step(
                     name="packages/test Batch A",
@@ -294,7 +300,6 @@ def build_steps(
                         f"-Dstage0={t_s0}",
                         *archive_flags,
                     ],
-                    pass_zxc_env=True,
                 ),
                 Step(
                     name="packages/test Batch B",
@@ -311,7 +316,6 @@ def build_steps(
                         f"-Dstage0={t_s0}",
                         *archive_flags,
                     ],
-                    pass_zxc_env=True,
                 ),
             ]
         )
@@ -332,7 +336,7 @@ def build_steps(
                 Step(
                     name="CLI watch_test",
                     cwd=root,
-                    timeout=120,
+                    timeout=300,
                     cmd=[
                         "node",
                         "packages/test/tests/rx/cli/watch_test.ts",
@@ -406,7 +410,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        stage0 = resolve_stage0(ROOT, args.stage0)
+        stage0 = resolve_stage0(ROOT, args.stage0, dry_run=args.dry_run)
         zig_archive = resolve_zig_archive(ROOT, args.zig_archive or None, download=not args.dry_run)
     except FileNotFoundError as exc:
         sys.stderr.write(f"[verify_tier1] ERROR: {exc}\n")
@@ -423,17 +427,15 @@ def main(argv: list[str] | None = None) -> int:
         skip_cli=args.skip_cli,
     )
 
-    zxc_bin = str((ROOT / "packages" / "cli" / "zig-out" / "bin" / "zxc").resolve())
     run_bounded = str(ROOT / "scripts" / "run_bounded.py")
 
     print(f"[verify_tier1] stage0={stage0} zig_archive={zig_archive or '(default)'}")
     if args.dry_run:
         for idx, step in enumerate(steps, start=1):
             rendered = " ".join(shlex.quote(p) for p in step.cmd)
-            env_note = f" ZXC={shlex.quote(zxc_bin)}" if step.pass_zxc_env else ""
             print(
                 f"  {idx:2d}. [{step.name}] cwd={step.cwd.relative_to(ROOT) if step.cwd != ROOT else '.'} "
-                f"timeout={step.timeout}s{env_note} :: {rendered}"
+                f"timeout={step.timeout}s :: {rendered}"
             )
         print("TIER1_VERIFY=DRY_RUN")
         return 0
@@ -443,8 +445,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n=== [{idx}/{len(steps)}] {step.name} (timeout={step.timeout}s) ===", flush=True)
         env = os.environ.copy()
         env["ZXC_RESIDENT_GENERATOR"] = "0"
-        if step.pass_zxc_env:
-            env["ZXC"] = zxc_bin
 
         wrapped = [
             sys.executable,

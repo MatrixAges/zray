@@ -10,17 +10,13 @@ TypeScript-like does not mean full TypeScript compatibility. ZX does not depend 
 
 ZX is TypeScript-like, not JavaScript. Declare the input and output types and export a default function. This minimal computation preserves its input amount:
 
-```typescript
-export type Input = {
-  amount: u64
-}
+```zx
+export type Input = { amount: u64 }
 
-export type Output = {
-  amount: u64
-}
+export type Output = { amount: u64 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount }
+    return { amount: in.amount }
 }
 ```
 

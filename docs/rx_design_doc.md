@@ -87,10 +87,11 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 ```xml
 <Module>
-  <Type from="./get_user_types" as="User" />
-  <Args in={User.Input} out={User.Output} />
+    <Type from="./get_user_types" as="User" />
 
-  <Call fn="query_user" in={{ id: $in.id }} />
+    <Args in={User.Input} out={User.Output} />
+
+    <Call fn="query_user" in={{ id: $in.id }} />
 </Module>
 ```
 
@@ -117,10 +118,11 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 ```xml
 <Module>
-  <State from="./scheduler.state" as="scheduler" />
+    <State from="./scheduler.state" as="scheduler" />
 
-  <Call fn="next_batch" in={{ batch_size: $in.batch_size }} />
-  <Return value={$ctx.next_batch} />
+    <Call fn="next_batch" in={{ batch_size: $in.batch_size }} />
+
+    <Return value={$ctx.next_batch} />
 </Module>
 ```
 
@@ -136,8 +138,8 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 ```xml
 <Module>
-  <State from="./scheduler.state" as="scheduler" />
-  <State from="./backup.state" as="backup_state" />
+    <State from="./scheduler.state" as="scheduler" />
+    <State from="./backup.state" as="backup_state" />
 </Module>
 ```
 
@@ -222,13 +224,14 @@ State 只在 Module 根节点经 `<State from="..." as="..." />` 声明，不在
 
 ```xml
 <Module>
-  <State from="./scheduler.state" as="scheduler" />
+    <State from="./scheduler.state" as="scheduler" />
 
-  <Call
-    fn="advance_dispatch_cursor"
-    in={{ batch_size: $in.batch_size }}
-  />
-  <Return value={$ctx.advance_dispatch_cursor} />
+    <Call
+        fn="advance_dispatch_cursor"
+        in={{ batch_size: $in.batch_size }}
+    />
+
+    <Return value={$ctx.advance_dispatch_cursor} />
 </Module>
 ```
 
@@ -564,24 +567,29 @@ export default function (in: Input): Output {
 
 ```xml
 <Module>
-  <Type from="./create_order_types" as="Order" />
-  <Args in={Order.Input} out={Order.Output} />
+    <Type from="./create_order_types" as="Order" />
 
-  <Task name="validate">
-    <Call fn="validate_order" in={$in} />
-  </Task>
+    <Args in={Order.Input} out={Order.Output} />
 
-  <Parallel>
-    <Call fn="query_user" in={{ id: $in.user_id }} />
-    <Call fn="query_inventory" in={$in.items} />
-  </Parallel>
+    <Task name="validate">
+        <Call fn="validate_order" in={$in} />
+    </Task>
 
-  <Call
-    fn="create_order_record"
-    in={{ order: $ctx.validate, user: $ctx.query_user, inventory: $ctx.query_inventory }}
-  />
+    <Parallel>
+        <Call fn="query_user" in={{ id: $in.user_id }} />
+        <Call fn="query_inventory" in={$in.items} />
+    </Parallel>
 
-  <Emit event="order.created" value={$ctx.create_order_record} />
+    <Call
+        fn="create_order_record"
+        in={{
+            order: $ctx.validate,
+            user: $ctx.query_user,
+            inventory: $ctx.query_inventory
+        }}
+    />
+
+    <Emit event="order.created" value={$ctx.create_order_record} />
 </Module>
 ```
 

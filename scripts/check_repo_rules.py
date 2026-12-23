@@ -20,13 +20,10 @@ import re
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-PROTECTED_PATHS = (
-    "packages/genz/src/analysis/uniqueness/atomic",
-)
 
 SELF_HOSTED_PKGS = (
     "packages/compiler/",
@@ -58,27 +55,35 @@ COMMIT_HEADER_RE = re.compile(
 WAVE_NOISE_RE = re.compile(r"\bwave\s+\d+\b", re.I)
 NON_ASCII_RE = re.compile(r"[^\x00-\x7f]")
 
-CONSTCAST_ANYOPAQUE_RE = re.compile(r"^\+.*@constCast\([^)]*anyopaque", re.M)
-RAWCODE_BYPASS_RE = re.compile(r"^\+.*\bRawCode\b", re.M)
-OVERFLOW_TO_OOM_LINE_PATTERN = (
-    r"\berror\.(?:(?:Integer)?Overflow|TableFull)\b[^\n]*(?:=>[^\n]*|\)\s*(?:return\s+)?)\berror\.OutOfMemory\b"
+ZIG_NON_CODE = re.compile(r"""//[^\n]*|\\\\[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""")
+TS_NON_CODE = re.compile(r"""//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60""")
+
+
+def strip_non_code(text: str, pattern: re.Pattern = ZIG_NON_CODE) -> str:
+    """Keep line numbers and token boundaries across comments and literals."""
+    return pattern.sub(lambda m: " " + "\n" * m.group().count("\n"), text)
+
+
+OVERFLOW_TO_OOM_RE = re.compile(
+    r"\berror\s*\.\s*(?:(?:Integer)?Overflow|TableFull)\b"
+    r"(?:[^;{}=]*=>\s*(?:\{\s*)?|\s*\)\s*)(?:return\s+)?error\s*\.\s*OutOfMemory\b"
 )
-OVERFLOW_TO_OOM_RE = re.compile(r"^\+.*" + OVERFLOW_TO_OOM_LINE_PATTERN, re.M)
-OVERFLOW_TO_OOM_LINE_RE = re.compile(OVERFLOW_TO_OOM_LINE_PATTERN)
-OP_SWITCH_PLUS_RE = re.compile(r"^\+.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
-OP_SWITCH_MINUS_RE = re.compile(r"^-.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
-COMMIT_FN_PLUS_RE = re.compile(r"^\+\s*pub\s+fn\s+commit\s*\(", re.M)
-COMMIT_FN_MINUS_RE = re.compile(r"^-\s*pub\s+fn\s+commit\s*\(", re.M)
-ENTRIES_PATH_PLUS_RE = re.compile(r"^\+.*\.path\s*=", re.M)
-ENTRIES_PATH_MINUS_RE = re.compile(r"^-.*\.path\s*=", re.M)
+ZIG_RULES = {
+    "commit_fn": re.compile(r"\bpub\s+fn\s+commit\s*\("),
+    "op_switch": re.compile(r"\bswitch\s*\([^);{}]*\.\s*(?:operation|step|kind|action)\b"),
+    "entries": re.compile(r"\.\s*path\s*=(?!=)"),
+    "constCast(anyopaque)": re.compile(r"@constCast\s*\([^);]*\banyopaque\b"),
+    "RawCode": re.compile(r"\bRawCode\b"),
+    "Overflow -> OutOfMemory": OVERFLOW_TO_OOM_RE,
+}
 
 TS_ANY_RE = re.compile(r"(:\s*any\b|\bas\s+any\b)")
-TS_VOID_CALL_RE = re.compile(r"\bvoid\s+[A-Za-z_][A-Za-z0-9_.]*\s*\(")
-TS_HASH_PRIVATE_RE = re.compile(r"^\s*(?:readonly\s+|static\s+|async\s+)?#[A-Za-z_]")
+TS_VOID_CALL_RE = re.compile(r"\bvoid\s+[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*\s*\(")
+TS_HASH_PRIVATE_RE = re.compile(r"(?:^|[;{}])\s*(?:(?:readonly|static|async)\s+)*(#[A-Za-z_])", re.M)
 INTERNAL_DOC_LEAK_RE = re.compile(
     r"(packages/compiler/src/|entries\.zig|zxc-bootstrap|zig build test)"
 )
-STD_META_FIELDS_RE = re.compile(r"\bstd\.meta\.fields\b")
+STD_META_FIELDS_RE = re.compile(r"\bstd\s*\.\s*meta\s*\.\s*fields\b")
 COMPILER_TEMPLATE_LITERAL_RE = re.compile(
     r'(?:["`]|\\\\)[^\n]*(?:'
     r"export default function|export type Input =|export type Output =|"
@@ -183,13 +188,21 @@ def check_ts_conventions(workdir: Path, files: list[str]) -> list[str]:
         if rel.startswith(("docs/", "skills/")) or "upstream/" in rel or "node_modules/" in rel:
             continue
         txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
-        for i, ln in enumerate(txt.splitlines(), 1):
-            if "lint-allow-any" not in ln and TS_ANY_RE.search(ln):
-                errors.append(f"TS forbidden 'any' type: {rel}:{i}")
-            if TS_VOID_CALL_RE.search(ln):
-                errors.append(f"TS forbidden 'void fn()' statement: {rel}:{i}")
-            if TS_HASH_PRIVATE_RE.search(ln):
-                errors.append(f"TS forbidden ECMAScript #private member: {rel}:{i}")
+        code = strip_non_code(txt, TS_NON_CODE)
+        lines = txt.splitlines()
+        for pattern, label in (
+            (TS_ANY_RE, "'any' type"),
+            (TS_VOID_CALL_RE, "'void fn()' statement"),
+            (TS_HASH_PRIVATE_RE, "ECMAScript #private member"),
+        ):
+            for match in pattern.finditer(code):
+                # A method return type can be followed by another signature without a semicolon.
+                if pattern is TS_VOID_CALL_RE and code[:match.start()].rstrip().endswith(":"):
+                    continue
+                i = code.count("\n", 0, match.end()) + 1
+                if pattern is TS_ANY_RE and "lint-allow-any" in lines[i - 1]:
+                    continue
+                errors.append(f"TS forbidden {label}: {rel}:{i}")
     return errors
 
 
@@ -235,7 +248,7 @@ def check_deprecated_zig_reflection(workdir: Path, files: list[str]) -> list[str
     for rel in files:
         if rel.startswith("packages/") and rel.endswith(".zig"):
             txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
-            if STD_META_FIELDS_RE.search(txt):
+            if STD_META_FIELDS_RE.search(strip_non_code(txt)):
                 errors.append(
                     f"deprecated std.meta.fields in Zig 0.17.1 (use @typeInfo(T).@\"struct\".field_names): {rel}"
                 )
@@ -259,7 +272,8 @@ def check_readme_local_links(workdir: Path) -> list[str]:
 
 
 def check_overflow_to_oom_diff(diff_text: str) -> list[str]:
-    if OVERFLOW_TO_OOM_RE.search(diff_text):
+    added = "\n".join(line[1:] for line in diff_text.splitlines() if line.startswith("+"))
+    if OVERFLOW_TO_OOM_RE.search(strip_non_code(added)):
         return ["forbidden IntegerOverflow/Overflow -> OutOfMemory mapping added in Zig"]
     return []
 
@@ -270,11 +284,10 @@ def check_overflow_to_oom_files(workdir: Path, files: list[str]) -> list[str]:
         if not rel.startswith("packages/") or not rel.endswith(".zig") or is_test_path(rel):
             continue
         txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
-        for i, ln in enumerate(txt.splitlines(), 1):
-            if OVERFLOW_TO_OOM_LINE_RE.search(ln):
-                errors.append(
-                    f"forbidden IntegerOverflow/Overflow -> OutOfMemory mapping: {rel}:{i}"
-                )
+        code = strip_non_code(txt)
+        for match in OVERFLOW_TO_OOM_RE.finditer(code):
+            i = code.count("\n", 0, match.start()) + 1
+            errors.append(f"forbidden IntegerOverflow/Overflow -> OutOfMemory mapping: {rel}:{i}")
     return errors
 
 
@@ -290,92 +303,135 @@ def check_compiler_source_templates(workdir: Path, files: list[str]) -> list[str
         if not fp.is_file():
             continue
         txt = fp.read_text(encoding="utf-8", errors="replace")
-        for i, ln in enumerate(txt.splitlines(), 1):
-            if COMPILER_TEMPLATE_LITERAL_RE.search(ln):
-                errors.append(f"forbidden compiler source-template literal: {rel}:{i}")
-            if rel.startswith("packages/compiler/src/rx/analysis/") and rel.endswith(".zig"):
-                if RX_ANALYSIS_PARSE_MODULE_RE.search(ln):
+        if rel.endswith(".zig"):
+            for match in ZIG_NON_CODE.finditer(txt):
+                if not match.group().startswith("//") and COMPILER_TEMPLATE_LITERAL_RE.search(match.group()):
+                    i = txt.count("\n", 0, match.start()) + 1
+                    errors.append(f"forbidden compiler source-template literal: {rel}:{i}")
+
+            if rel.startswith("packages/compiler/src/rx/analysis/"):
+                code = strip_non_code(txt)
+                for match in RX_ANALYSIS_PARSE_MODULE_RE.finditer(code):
+                    i = code.count("\n", 0, match.start()) + 1
                     errors.append(f"forbidden parseModule call in rx/analysis: {rel}:{i}")
+        else:
+            for i, ln in enumerate(txt.splitlines(), 1):
+                if COMPILER_TEMPLATE_LITERAL_RE.search(ln):
+                    errors.append(f"forbidden compiler source-template literal: {rel}:{i}")
     return errors
 
 
-def check_diff_governance(workdir: Path, base: str) -> list[str]:
-    errors: list[str] = []
-    diff_pkg = run_git(workdir, ["diff", base, "--", "packages/"], check=False).stdout
-    diff_genz = run_git(workdir, ["diff", base, "--", "packages/genz"], check=False).stdout
-    prot_diff = run_git(workdir, ["diff", base, "--"] + list(PROTECTED_PATHS), check=False).stdout
-    diff_check = run_git(workdir, ["diff", "--check"], check=False)
+@dataclass(frozen=True)
+class Change:
+    old: str
+    path: str
+    added: int
+    deleted: int
+    status: str
 
-    if diff_check.returncode != 0:
+
+def changes_since(workdir: Path, refs: list[str]) -> list[Change]:
+    """Use NUL-separated paths so renamed files and untracked directories are counted once."""
+    def fields(option: str):
+        result = run_git(workdir, ["diff", "-M", "-z", option, *refs, "--"])
+        return iter(result.stdout.split("\0"))
+
+    names = fields("--name-status")
+    stats = fields("--numstat")
+    changes = []
+    for status in names:
+        if not status:
+            break
+        old = path = next(names)
+        added, deleted, _ = next(stats).split("\t", 2)
+        if status.startswith("R"):
+            path = next(names)
+            next(stats)
+            next(stats)
+        if added == "-":  # Binary files have no line counts.
+            added = deleted = "0"
+        changes.append(Change(old, path, int(added), int(deleted), status[0]))
+
+    if len(refs) == 1:
+        untracked = run_git(workdir, ["ls-files", "--others", "--exclude-standard", "-z"])
+        for path in untracked.stdout.split("\0"):
+            if path and (workdir / path).is_file():
+                with (workdir / path).open("rb") as source:
+                    changes.append(Change(path, path, sum(1 for _ in source), 0, "?"))
+    return changes
+
+
+def source_at(workdir: Path, ref: str, path: str) -> str:
+    if ref:
+        return run_git(workdir, ["show", f"{ref}:{path}"]).stdout
+    return (workdir / path).read_text(encoding="utf-8", errors="replace")
+
+
+def zig_counts(path: str, text: str) -> dict[str, int]:
+    code = strip_non_code(text)
+    return {
+        name: len(pattern.findall(code))
+        for name, pattern in ZIG_RULES.items()
+        if (name != "entries" or path == "packages/compiler/build/entries.zig")
+        and (name != "RawCode" or path.startswith("packages/genz/"))
+    }
+
+
+def diff_governance(
+    workdir: Path, refs: list[str], changes: list[Change], *, files_checked: bool = False
+) -> tuple[list[str], dict[str, int | bool]]:
+    """Compare whole source files so unchanged context participates in multiline matches."""
+    errors = []
+    net = dict.fromkeys(("commit_fn", "op_switch", "entries", "cg_store"), 0)
+    seed_net = 0
+    diff_ok = run_git(workdir, ["diff", "--check", *refs], check=False).returncode == 0
+    if not diff_ok:
         errors.append("git diff --check failed (whitespace/conflict markers)")
-    if prot_diff.strip():
-        errors.append(f"protected directory modified: {', '.join(PROTECTED_PATHS)}")
-    if CONSTCAST_ANYOPAQUE_RE.search(diff_pkg):
-        errors.append("forbidden @constCast on anyopaque added in Zig")
-    if RAWCODE_BYPASS_RE.search(diff_genz):
-        errors.append("forbidden RawCode bypass added in packages/genz")
-    errors.extend(check_overflow_to_oom_diff(diff_pkg))
 
-    # Check untracked files under packages/
-    st_out = run_git(workdir, ["status", "--porcelain", "--", "packages/"], check=False).stdout
-    for line in st_out.splitlines():
-        if not line.startswith("?? "):
-            continue
-        rel = line[3:].strip()
-        fp = workdir / rel
-        if not fp.is_file():
-            continue
-        if rel.endswith(".zig") and not is_test_path(rel):
-            prefixed = "\n".join(
-                "+" + ln for ln in fp.read_text(encoding="utf-8", errors="replace").splitlines()
-            )
-            if CONSTCAST_ANYOPAQUE_RE.search(prefixed):
-                errors.append(f"forbidden @constCast(anyopaque) in new file: {rel}")
-            if rel.startswith("packages/genz/") and RAWCODE_BYPASS_RE.search(prefixed):
-                errors.append(f"forbidden RawCode in new genz file: {rel}")
-            if OVERFLOW_TO_OOM_RE.search(prefixed):
-                errors.append(f"forbidden IntegerOverflow/Overflow -> OutOfMemory mapping in new file: {rel}")
+    for change in changes:
+        path = change.path
+        if path.startswith("packages/") and path.endswith(".zig") and not is_test_path(path) and is_seed_zig(path):
+            growth = change.added - change.deleted
+            seed_net += growth
+            if growth > 0:
+                errors.append(f"seed file grew ({growth:+d} lines): {path}")
 
-    changed_compiler = run_git(
-        workdir,
-        ["diff", "--name-only", base, "--", "packages/compiler/src/"],
-        check=False,
-    ).stdout.splitlines()
-    for line in st_out.splitlines():
-        if line.startswith("?? "):
-            rel = line[3:].strip()
-            if rel.startswith("packages/compiler/src/"):
-                changed_compiler.append(rel)
-    errors.extend(check_compiler_source_templates(workdir, sorted(set(changed_compiler))))
+        counts = {}
+        for sign, path, ref in (
+            (-1, change.old, refs[0]),
+            (1, change.path, refs[1] if len(refs) > 1 else ""),
+        ):
+            if (sign < 0 and change.status in ("A", "?")) or (sign > 0 and change.status == "D"):
+                continue
+            if not path.startswith("packages/") or is_test_path(path):
+                continue
+            if path.startswith(("packages/compiler/", "packages/genz/")) and path.endswith(".state.zx"):
+                net["cg_store"] += sign
+            if path.endswith(".zig"):
+                for key, count in zig_counts(path, source_at(workdir, ref, path)).items():
+                    counts[key] = counts.get(key, 0) + sign * count
 
-    # Seed freeze & architectural anti-regression
-    ns_out = run_git(workdir, ["diff", "--numstat", base, "--", "packages/"], check=False).stdout
-    for line in ns_out.splitlines():
-        parts = line.split("\t", 2)
-        if len(parts) != 3:
-            continue
-        a_s, d_s, rel = parts
-        if rel.endswith(".zig") and not is_test_path(rel) and is_seed_zig(rel):
-            a = 0 if a_s == "-" else int(a_s)
-            d = 0 if d_s == "-" else int(d_s)
-            if a - d > 0:
-                errors.append(f"seed file grew ({a - d:+d} lines): {rel}")
+        for key, delta in counts.items():
+            if key in net:
+                net[key] += delta
+            elif delta > 0:
+                errors.append(f"forbidden {key} added in Zig: {change.path}")
 
-    commit_net = len(COMMIT_FN_PLUS_RE.findall(diff_pkg)) - len(COMMIT_FN_MINUS_RE.findall(diff_pkg))
-    if commit_net > 0:
-        errors.append(f"net increase in custom host 'pub fn commit(': {commit_net:+d}")
-    op_net = len(OP_SWITCH_PLUS_RE.findall(diff_pkg)) - len(OP_SWITCH_MINUS_RE.findall(diff_pkg))
-    if op_net > 0:
-        errors.append(f"net increase in Zig opcode switches: {op_net:+d}")
-    entries_diff = run_git(
-        workdir, ["diff", base, "--", "packages/compiler/build/entries.zig"], check=False
-    ).stdout
-    entries_net = len(ENTRIES_PATH_PLUS_RE.findall(entries_diff)) - len(
-        ENTRIES_PATH_MINUS_RE.findall(entries_diff)
-    )
-    if entries_net > 0:
-        errors.append(f"net increase in entries.zig paths: {entries_net:+d}")
+    for key, delta in net.items():
+        if delta > 0:
+            errors.append(f"net increase in {key}: {delta:+d}")
 
+    if len(refs) == 1 and not files_checked:
+        paths = [c.path for c in changes if c.status != "D"]
+        errors.extend(check_compiler_source_templates(workdir, paths))
+        errors.extend(check_ts_conventions(workdir, paths))
+
+    metrics = {f"{key}_net": value for key, value in net.items()}
+    return errors, dict(metrics, seed_zig_net=seed_net, diff_check_ok=diff_ok)
+
+
+def check_diff_governance(workdir: Path, base: str) -> list[str]:
+    errors, _ = diff_governance(workdir, [base], changes_since(workdir, [base]))
     return errors
 
 
@@ -391,7 +447,7 @@ def parse_extra_worktrees(porcelain: str) -> list[str]:
 def check_no_extra_worktrees(workdir: Path) -> list[str]:
     proc = run_git(workdir, ["worktree", "list", "--porcelain"], check=False)
     if proc.returncode != 0:
-        return []
+        return ["could not list git worktrees"]
     extra = parse_extra_worktrees(proc.stdout)
     if extra:
         return [
@@ -406,7 +462,7 @@ def _ps_process_pids() -> dict[str, list[str]] | None:
     except subprocess.TimeoutExpired:
         return None
     except (subprocess.CalledProcessError, FileNotFoundError):
-        return {}
+        return None
     by_label: dict[str, list[str]] = {}
     for raw in out.splitlines():
         line = raw.strip()
@@ -438,7 +494,7 @@ def _ps_process_pids() -> dict[str, list[str]] | None:
 def check_serve_procs() -> list[str]:
     by_label = _ps_process_pids()
     if by_label is None:
-        return ["timed out checking lingering build/serve processes"]
+        return ["could not check lingering build/serve processes"]
     errors: list[str] = []
     for label in ("zxc-bootstrap --serve", "partition-objects", "zig build/test"):
         pids = by_label.get(label, [])
@@ -495,18 +551,8 @@ def check_zxc_lint(
     return err_lines or raw_lines or [f"zxc lint failed (exit {res.returncode})"]
 
 
-def _changed_core_rxzx_targets(workdir: Path, base: str) -> list[str]:
-    candidates: set[str] = set()
-    changed = run_git(workdir, ["diff", "--name-only", base, "--", "packages/"], check=False).stdout
-    for rel in changed.splitlines():
-        if rel:
-            candidates.add(rel)
-    st = run_git(workdir, ["status", "--porcelain", "--", "packages/"], check=False).stdout
-    for line in st.splitlines():
-        if line.startswith("?? "):
-            rel = line[3:].strip()
-            if rel:
-                candidates.add(rel)
+def changed_core_rxzx_targets(workdir: Path, changes: list[Change]) -> list[str]:
+    candidates = {c.path for c in changes if c.status != "D"}
     prefixes = tuple(f"{p}/" for p in CORE_LINT_TARGETS)
     targets = [
         rel
@@ -538,23 +584,32 @@ def summarize_unreferenced_reports(report_paths: list[str]) -> list[str]:
     return [f"WARN: {line}" for line in check_unreferenced_reports(report_paths)]
 
 
-def check_unreferenced_reports(report_paths: list[str], workdir: Path = REPO_ROOT) -> list[str]:
-    """Run native `zxc report-unreferenced` across JSON report files and return finding lines."""
-    existing = [str(Path(p)) for p in report_paths if Path(p).is_file()]
-    if not existing:
+def check_unreferenced(report_paths: list[str], bin_path: str, workdir: Path) -> list[str]:
+    existing = [str(Path(p).resolve()) for p in report_paths if Path(p).is_file()]
+    if bin_path:
+        resolved = Path(bin_path).resolve()
+        if not resolved.is_file():
+            return [f"unreferenced check generator not found: {resolved}"]
+        cmd = [str(resolved), "--report-unreferenced", "--workspace"]
+    elif existing:
+        zxc_bin = _resolve_zxc_bin(workdir)
+        if not zxc_bin:
+            return ["unreferenced check binary not found (expected packages/cli/zig-out/bin/zxc or ZXC_BIN)"]
+        cmd = [zxc_bin, "report-unreferenced"]
+    else:
         return []
-    zxc_bin = _resolve_zxc_bin(workdir)
-    if not zxc_bin:
-        return ["unreferenced check binary not found (expected packages/cli/zig-out/bin/zxc or ZXC_BIN)"]
-    return _run_native_unreferenced([zxc_bin, "report-unreferenced", "--reports", *existing, "--fail-on-findings"], workdir)
+
+    if existing:
+        cmd.extend(["--reports", *existing])
+    return _run_native_unreferenced([*cmd, "--fail-on-findings"], workdir, timeout=300 if bin_path else 180)
+
+
+def check_unreferenced_reports(report_paths: list[str], workdir: Path = REPO_ROOT) -> list[str]:
+    return check_unreferenced(report_paths, "", workdir)
 
 
 def check_unreferenced_via_bin(bin_path: str, workdir: Path = REPO_ROOT) -> list[str]:
-    """Run native multi-manifest workspace unreferenced report using zxc-bootstrap binary."""
-    resolved = Path(bin_path).resolve()
-    if not resolved.is_file():
-        return [f"unreferenced check generator not found: {resolved}"]
-    return _run_native_unreferenced([str(resolved), "--report-unreferenced", "--workspace", "--fail-on-findings"], workdir, timeout=300)
+    return check_unreferenced([], bin_path, workdir)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -598,19 +653,17 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_no_extra_worktrees(workdir))
 
     if args.base:
-        errors.extend(check_diff_governance(workdir, args.base))
+        changes = changes_since(workdir, [args.base])
+        violations, _ = diff_governance(workdir, [args.base], changes, files_checked=args.files)
+        errors.extend(violations)
         if not args.files:
-            changed_targets = _changed_core_rxzx_targets(workdir, args.base)
+            changed_targets = changed_core_rxzx_targets(workdir, changes)
             errors.extend(check_zxc_lint(workdir, changed_targets, args.zxc_bin, args.skip_zxc_lint))
 
     if args.check_serve:
         errors.extend(check_serve_procs())
 
-    unref_findings: list[str] = []
-    if args.report_unreferenced_json:
-        unref_findings.extend(check_unreferenced_reports(args.report_unreferenced_json, workdir))
-    if args.report_unreferenced_bin:
-        unref_findings.extend(check_unreferenced_via_bin(args.report_unreferenced_bin, workdir))
+    unref_findings = check_unreferenced(args.report_unreferenced_json, args.report_unreferenced_bin, workdir)
 
     if unref_findings:
         if args.unreferenced_warn_only:

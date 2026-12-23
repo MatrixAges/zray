@@ -22,21 +22,26 @@ def find_latest_main_manifest(cache_o_dir: Path) -> Path | None:
     """Return the newest depth-1 */manifests/main.pkg.yaml inside cache_o_dir without recursive walking."""
     if not cache_o_dir.is_dir():
         return None
-    newest_path: Path | None = None
-    newest_mtime = -1
+    candidates = []
     with os.scandir(cache_o_dir) as entries:
         for entry in entries:
             if not entry.is_dir(follow_symlinks=False):
                 continue
             candidate = Path(entry.path) / "manifests" / "main.pkg.yaml"
-            try:
-                mtime = candidate.stat().st_mtime_ns
-            except OSError:
-                continue
-            if mtime > newest_mtime:
-                newest_mtime = mtime
-                newest_path = candidate
-    return newest_path
+            if candidate.is_file():
+                candidates.append((candidate.stat().st_mtime_ns, candidate))
+
+    if not candidates:
+        return None
+
+    _, newest = max(candidates)
+    if len(candidates) > 1:
+        print(
+            f"[smoke_stage1] WARNING: {len(candidates)} cached manifests, selected {newest} "
+            "by mtime then path. Use --manifest to select explicitly.",
+            file=sys.stderr,
+        )
+    return newest
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -80,7 +85,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--allow-perf-regression",
         action="store_true",
-        help="Warn instead of failing when wall or peak RSS exceeds hard ceilings.",
+        help="Warn instead of failing when wall, binary size or peak RSS exceeds hard ceilings.",
     )
     return parser.parse_args(argv)
 
@@ -88,7 +93,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def _parse_time_l_rss_mb(stderr_text: str) -> float | None:
     match = re.search(r"(\d+)\s+maximum resident set size", stderr_text)
     if not match:
-        return None
+        match = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", stderr_text)
+        return int(match.group(1)) / 1024.0 if match else None
     raw = int(match.group(1))
     # macOS `/usr/bin/time -l` reports bytes; Linux reports KiB.
     if sys.platform == "darwin":
@@ -209,10 +215,12 @@ def main(argv: list[str] | None = None) -> int:
         msg = f"[smoke_stage1] PERF/RSS GATE BREACH: {', '.join(breaches)}\n"
         if args.allow_perf_regression:
             sys.stderr.write(msg + "[smoke_stage1] bypassed via --allow-perf-regression\n")
-        else:
-            sys.stderr.write(msg)
-            print("STAGE1_SMOKE=FAIL")
-            return 1
+            print("STAGE1_SMOKE=WARN")
+            return 0
+
+        sys.stderr.write(msg)
+        print("STAGE1_SMOKE=FAIL")
+        return 1
 
     print("STAGE1_SMOKE=PASS")
     return 0

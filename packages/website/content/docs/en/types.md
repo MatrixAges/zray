@@ -29,20 +29,20 @@ Choose widths at boundaries deliberately. Existing integer variables do not impl
 
 ### Shape structured data
 
-```typescript
+```zx
 export type Input = {
-  amount: u64
-  label?: string
-  adjustments: u64[]
+    amount: u64
+    label?: string
+    adjustments: u64[]
 }
 
 export type Output = {
-  amount: u64
-  label: string
+    amount: u64
+    label: string
 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount, label: in.label ?? 'untitled' }
+    return { amount: in.amount, label: in.label ?? "untitled" }
 }
 ```
 

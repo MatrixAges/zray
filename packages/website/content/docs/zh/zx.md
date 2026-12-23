@@ -10,17 +10,13 @@ ZX 同时收紧语法与语义：使用明确的数值宽度、可检查的所�
 
 ZX 的语法类似 TypeScript，但它不是 JavaScript。声明输入输出类型，并默认导出一个函数。下面的最小计算原样返回输入金额：
 
-```typescript
-export type Input = {
-  amount: u64
-}
+```zx
+export type Input = { amount: u64 }
 
-export type Output = {
-  amount: u64
-}
+export type Output = { amount: u64 }
 
 export default function (in: Input): Output {
-  return { amount: in.amount }
+    return { amount: in.amount }
 }
 ```
 

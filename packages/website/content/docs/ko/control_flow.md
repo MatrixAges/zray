@@ -2,14 +2,15 @@ RX는 작업을 묶고 선택하며, ZX는 그 안에서 타입이 있는 계산
 
 ### 순차 작업 묶기
 
-```xml
+```rx
 <Module>
-  <Task name="prepare" out={$ctx.quote}>
-    <Call module="users/load" in={$in.user_id} />
-    <Call fn="quote" in={$in} />
-  </Task>
+    <Task name="prepare" out={$ctx.quote}>
+        <Call module="users/load" in={$in.user_id} />
 
-  <Return value={$ctx.task.prepare} />
+        <Call fn="quote" in={$in} />
+    </Task>
+
+    <Return value={$ctx.task.prepare} />
 </Module>
 ```
 

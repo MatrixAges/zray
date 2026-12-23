@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -54,6 +57,43 @@ class SmokeStage1Tests(unittest.TestCase):
             os.utime(json_manifest, (5000, 5000))
 
             self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
+
+            os.utime(old_manifest, (2000, 2000))
+            with redirect_stderr(io.StringIO()) as warning:
+                self.assertEqual(smoke_stage1.find_latest_main_manifest(cache_o), new_manifest)
+            self.assertIn("--manifest", warning.getvalue())
+
+    def test_rss_units(self):
+        with patch.object(sys, "platform", "darwin"):
+            self.assertEqual(smoke_stage1._parse_time_l_rss_mb("2097152 maximum resident set size"), 2)
+        with patch.object(sys, "platform", "linux"):
+            self.assertEqual(smoke_stage1._parse_time_l_rss_mb("2048 maximum resident set size"), 2)
+            self.assertEqual(smoke_stage1._parse_time_l_rss_mb("Maximum resident set size (kbytes): 2048"), 2)
+            self.assertIsNone(smoke_stage1._parse_time_l_rss_mb("no metrics"))
+
+    def test_ceiling_status(self):
+        defaults = smoke_stage1.parse_args([])
+        self.assertEqual((defaults.max_rss_mb, defaults.max_wall_s), (1200.0, 12.0))
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "probe"
+            binary.write_text("#!/bin/sh\nexit 0\n")
+            binary.chmod(0o755)
+            manifest = Path(tmp) / "main.pkg.yaml"
+            manifest.write_text("{}")
+            args = ["--bin", str(binary), "--manifest", str(manifest)]
+            allow = "--allow-perf-regression"
+            for flags, status, expected in (
+                ([], "PASS", 0),
+                ([allow], "PASS", 0),
+                (["--max-wall-s", "0.000001"], "FAIL", 1),
+                ([allow, "--max-wall-s", "0.000001"], "WARN", 0),
+                ([allow, "--max-bin-mb", "0.000001"], "WARN", 0),
+                ([allow, "--max-rss-mb", "0.000001"], "WARN", 0),
+            ):
+                with self.subTest(flags=flags), redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+                    self.assertEqual(smoke_stage1.main(args + flags), expected)
+                    markers = [line for line in out.getvalue().splitlines() if line.startswith("STAGE1_SMOKE=")]
+                    self.assertEqual(markers, ["STAGE1_SMOKE=" + status])
 
     def test_missing_binary_or_manifest_exits_two(self) -> None:
         res_bin = subprocess.run(
@@ -143,11 +183,15 @@ class VerifyTier1Tests(unittest.TestCase):
             self.assertIn("[CLI ReleaseSafe zxc check (std:* >16 roots)]", out)
             self.assertIn("[cli build (ReleaseSafe)]", out)
 
+            self.assertIn("[cli test]", out)
+            self.assertNotIn(" ZXC=", out)
             for line in out.splitlines():
+                if "[CLI watch_test]" in line:
+                    self.assertIn("timeout=300s", line)
                 if "test-expression-bindings" in line:
                     self.assertIn("-Doptimize=ReleaseSmall", line)
                     self.assertNotIn("ReleaseSafe", line)
-                if "cli build (ReleaseSafe)" in line:
+                if "cli build (ReleaseSafe)" in line or "[cli test]" in line:
                     self.assertIn("-Doptimize=ReleaseSafe", line)
 
     def test_resolve_zig_archive_checksum_and_override(self) -> None:
