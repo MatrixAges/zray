@@ -19,6 +19,7 @@ import { resolveTypeConstant } from "./builtin"
 import enumOwner from "./enum_owner"
 import member from "./member"
 import specialError from "./special_error"
+import typeOnlyError from "./type_only_error"
 
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
 import type { Span } from "@/zx/frontend/lexer"
@@ -181,6 +182,15 @@ export default function (in: Input): Output {
             })
         ) {
             return capTypeError(in.state, node.span)
+        }
+
+        if (type_id.type_only) {
+            const diagnostic = typeOnlyError(root.text, node.span)
+
+            return {
+                handled: true,
+                result: { state: { ...in.state, diagnostic }, value: 0 }
+            }
         }
 
         return enumMember(in.state, {

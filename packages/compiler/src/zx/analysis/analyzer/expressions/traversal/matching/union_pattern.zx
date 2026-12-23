@@ -8,7 +8,7 @@ import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
-import { enumOwner } from "../../projections"
+import { enumOwner, typeOnlyError } from "../../projections"
 
 import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
 import type { Work } from "../model"
@@ -81,6 +81,21 @@ export default function (in: Input): Output {
             expected: null,
             node: variant_expr.first
         })
+
+        if (owner.found && owner.type_only) {
+            const root = readName({
+                source: in.source,
+                kind: NameKind.Expression,
+                index: variant_expr.first
+            })
+
+            return {
+                variant_id: 0,
+                payload_type: 0,
+                is_field: false,
+                diagnostic: typeOnlyError(root.text, pat.span)
+            }
+        }
 
         if (!owner.found || owner.id != frame.subject_type) {
             return {

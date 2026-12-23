@@ -1,3 +1,5 @@
+import { typeOnlyImports } from "../source"
+
 import type { Values } from "core/constant/model"
 import type { ModuleInput } from "../context"
 import type { Source as Output } from "../expressions"
@@ -13,6 +15,7 @@ export default function (in: Input): Output {
         tree: module.syntax.expressions,
         blocks: module.syntax.blocks,
         constant_values,
+        type_only_imports: typeOnlyImports(module.pick("bytes", "syntax", "native")),
         native: module.native
     }
 }

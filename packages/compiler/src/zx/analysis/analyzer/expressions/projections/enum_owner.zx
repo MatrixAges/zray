@@ -20,13 +20,13 @@ import type { Request } from "../request"
 
 export type Input = Request
 
-export type Output = Search
+export type Output = Search & { type_only: bool }
 
 export default function (in: Input): Output {
     const owner = in.source.tree.nodes[in.node]
     const qualified = owner.kind == ExprKind.Field
 
-    const missing: Search = { found: false, id: 0 }
+    const missing: Output = { found: false, id: 0, type_only: false }
 
     if (owner.kind != ExprKind.Identifier && !qualified) {
         return missing
@@ -116,14 +116,17 @@ export default function (in: Input): Output {
             matched_kind == Kind.Enumeration || matched_kind == Kind.TaggedUnion
 
         if (type_id.found && owner_kind) {
-            return type_id
+            const names = in.source.type_only_imports
+            const type_only = names.is_not_null && names.includes(root.text)
+
+            return { ...type_id, type_only }
         }
 
         if (!type_id.found && root.text == memory_order_label) {
             const mo = findMemoryOrder(tables)
 
             if (mo.is_not_null) {
-                return { found: true, id: mo }
+                return { found: true, id: mo, type_only: false }
             }
         }
 
@@ -162,7 +165,7 @@ export default function (in: Input): Output {
     return match {
         candidate.found &&
             (candidate_kind == Kind.Enumeration || candidate_kind == Kind.TaggedUnion) =>
-            { found: true, id: candidate.id },
+            { found: true, id: candidate.id, type_only: false },
         _ => missing
     }
 }

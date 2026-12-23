@@ -1,5 +1,6 @@
 import { borrowedValues } from "../../constants"
 import collectGenImports from "./collect_gen_imports"
+import expressionSource from "./expression_source"
 import { resolve as resolvePrivates } from "./privates"
 
 import type { FunctionBinding } from "@/zx/modules/binding"
@@ -116,14 +117,7 @@ export default function (in: Input): Output {
         diagnostic: res_privs.state.diagnostic,
         module: {
             path: ext.path,
-            source: {
-                bytes: ext.bytes,
-                file_name: ext.path,
-                tree: ext.syntax.expressions,
-                blocks: ext.syntax.blocks,
-                constant_values: borrowedValues(ext.constant_rows),
-                native: null
-            },
+            source: expressionSource(ext_mod, borrowedValues(ext.constant_rows)),
             imports,
             generators: sub_gens,
             types_context

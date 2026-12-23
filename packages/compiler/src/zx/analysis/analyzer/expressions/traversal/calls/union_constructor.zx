@@ -13,7 +13,7 @@ import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import items from "../../items"
-import { enumOwner } from "../../projections"
+import { enumOwner, typeOnlyError } from "../../projections"
 import { Phase, Action } from "../model"
 
 import type { Work } from "../model"
@@ -45,9 +45,23 @@ export default function (in: Input): Output {
 
     const target = row({ tables, id: owner.id })
 
-    if (target.kind == Kind.Enumeration) {
-        const is_cap = isCapability({ tables, id: owner.id })
+    const is_enum = target.kind == Kind.Enumeration
+    const is_cap = is_enum && isCapability({ tables, id: owner.id })
 
+    if (!is_cap && owner.type_only) {
+        const root = readName({
+            source: in.source,
+            kind: NameKind.Expression,
+            index: callee.first
+        })
+
+        return {
+            handled: true,
+            work: { ...in, state.diagnostic: typeOnlyError(root.text, node.span) }
+        }
+    }
+
+    if (is_enum) {
         return {
             handled: true,
             work: {

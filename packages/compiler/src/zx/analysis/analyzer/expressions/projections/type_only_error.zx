@@ -1,0 +1,18 @@
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = [string, Span]
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const [name, span] = in
+
+    return {
+        code: "module",
+        message:
+            `'${name}' was imported with 'import type' and cannot be used as a value; remove 'type' from the import`,
+        start: span.start,
+        end: span.end
+    }
+}

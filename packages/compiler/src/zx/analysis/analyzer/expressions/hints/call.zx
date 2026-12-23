@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 node: callee.first
             })
 
-            if (qualified.found) {
+            if (qualified.found && !qualified.type_only) {
                 const owner_row = row({
                     tables: {
                         base: in.context.state.types.context.base,
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
         node: callee.first
     })
 
-    if (!union_owner.found) {
+    if (!union_owner.found || union_owner.type_only) {
         return null
     }
 

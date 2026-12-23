@@ -312,7 +312,7 @@ const enum_types =
 ;
 
 const decode =
-    \\import type { Cmd } from "./types"
+    \\import { Cmd } from "./types"
     \\
     \\export type Input = CursorStep<Cmd, bool>
     \\
@@ -602,8 +602,7 @@ fn driveState(comptime workflow: []const Source) !void {
         \\import { useState } from "std:state"
         \\
         \\import { kv } from "./kv.state"
-        \\
-        \\import type { Reply } from "./types"
+        \\import { Reply } from "./types"
         \\
         \\export type Input = u64
         \\
@@ -619,8 +618,7 @@ fn driveState(comptime workflow: []const Source) !void {
         \\import { useState } from "std:state"
         \\
         \\import { kv } from "./kv.state"
-        \\
-        \\import type { Reply } from "./types"
+        \\import { Reply } from "./types"
         \\
         \\export type Input = { key: u64, val: u64 }
         \\

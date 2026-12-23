@@ -1,0 +1,49 @@
+import { ImportKind } from "@/zx/frontend/parser/imports"
+
+import { text } from "../../semantic/resolving/source"
+
+import type { ModuleInput } from "../context"
+
+export type Input = ModuleInput.Pick("bytes", "syntax", "native")
+
+export type Output = string[]?
+
+export default function (in: Input): Output {
+    const imports = in.syntax.imports
+
+    const first =
+        imports.findIndex(item => !item.exported && item.kind == ImportKind.TypeOnly)
+
+    if (first.is_null) {
+        return null
+    }
+
+    const names: string[] = []
+    const native = in.native
+
+    return loop({ index: first, offset: 0, names }, {
+        while: s => s.index < imports.length,
+        next: s => {
+            const item = imports[s.index]
+            const local = !item.exported && item.kind == ImportKind.TypeOnly
+
+            if (local && s.offset < item.count) {
+                const index = item.first + s.offset
+                const name = match {
+                    native.is_not_null => native.import_names[index],
+                    _ => text({
+                        source: in.bytes,
+                        span: in.syntax.import_names[index]
+                    }).text
+                }
+
+                s.names = s.names.push(name).value
+                s.offset += 1
+            } else {
+                s.index += 1
+                s.offset = 0
+            }
+        },
+        return: s => s.names
+    })
+}

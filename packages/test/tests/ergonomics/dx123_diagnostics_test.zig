@@ -1961,3 +1961,193 @@ test "DX-33: verification reports the call depth limit for an acyclic chain" {
     try testing.expectEqual(.unsupported, generated.value.diagnostic.code);
     try testing.expectEqualStrings("verification call depth exceeds 128", generated.value.diagnostic.message);
 }
+
+fn analyzeDx35(main: []const u8) !compiler.AnalysisResult {
+    return compiler.project.analyze(testing.allocator, &.{
+        .{ .path = "json.zx", .source =
+        \\export enum JsonValue { Null, Num(u64) }
+        \\
+        \\export enum Color { Red, Blue }
+        },
+        .{ .path = "main.zx", .source = main },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+}
+
+fn expectDx35Ok(main: []const u8) !void {
+    var result = try analyzeDx35(main);
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print("{s}\n{s}\n", .{ main, result.value.diagnostic.message });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+
+    try testing.expect(result.value == .ir);
+}
+
+fn expectDx35Rejected(main: []const u8, comptime name: []const u8) !void {
+    var result = try analyzeDx35(main);
+
+    defer result.deinit();
+    errdefer std.debug.print("{s}\n", .{main});
+
+    try testing.expect(result.value == .diagnostic);
+
+    const issue = result.value.diagnostic;
+    const message = "'" ++ name ++ "' was imported with 'import type' and cannot be used as a value; remove 'type' from the import";
+
+    try testing.expectEqual(.module, issue.code);
+    try testing.expect(std.mem.indexOf(u8, issue.message, message) != null);
+}
+
+test "DX-35: a value import supplies the type, constructors and match patterns" {
+    try expectDx35Ok(
+        \\import { JsonValue } from "./json"
+        \\
+        \\export type Input = JsonValue
+        \\
+        \\export type Output = JsonValue
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in {
+        \\        JsonValue.Null => JsonValue.Num(1),
+        \\        JsonValue.Num(n) => JsonValue.Null
+        \\    }
+        \\}
+    );
+}
+
+test "DX-35: type-only imports are valid in aliases and annotations" {
+    try expectDx35Ok(
+        \\import type { JsonValue } from "./json"
+        \\
+        \\export type Input = JsonValue
+        \\
+        \\export type Output = JsonValue
+        \\
+        \\export default function (in: Input): Output {
+        \\    const value: JsonValue = in
+        \\
+        \\    return identity(value)
+        \\}
+        \\
+        \\function identity(x: JsonValue): JsonValue {
+        \\    return x
+        \\}
+    );
+}
+
+test "DX-35: a type-only alias does not share the original name's value binding" {
+    const imports =
+        \\import { JsonValue } from "./json"
+        \\
+        \\import type { JsonValue as JV } from "./json"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = JV
+        \\
+    ;
+
+    try expectDx35Ok(imports ++ "\nexport default function (in: Input): Output { return JsonValue.Null }\n");
+    try expectDx35Rejected(imports ++ "\nexport default function (in: Input): Output { return JV.Null }\n", "JV");
+}
+
+test "DX-35: type-only union imports reject unit values, payload constructors and patterns" {
+    const imports = "import type { JsonValue as JV } from \"./json\"\n\n";
+    const constructor = imports ++ "export type Input = void\n\nexport type Output = JV\n\n";
+
+    try expectDx35Rejected(constructor ++ "export default function (in: Input): Output { return JV.Null }\n", "JV");
+    try expectDx35Rejected(constructor ++ "export default function (in: Input): Output { return JV.Num(1) }\n", "JV");
+
+    try expectDx35Rejected(imports ++
+        \\export type Input = JV
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return match in {
+        \\        JV.Null => 0,
+        \\        JV.Num(n) => n
+        \\    }
+        \\}
+    , "JV");
+}
+
+test "DX-35: enum values, switch cases, count and exported constants require a value import" {
+    const cases = [_][]const u8{
+        \\export type Input = void
+        \\
+        \\export type Output = Color
+        \\
+        \\export default function (in: Input): Output { return Color.Red }
+        ,
+        \\export type Input = Color
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    switch (in) {
+        \\        case Color.Red: return 1
+        \\        case Color.Blue: return 2
+        \\    }
+        \\}
+        ,
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output { return Color.count }
+        ,
+        \\export const DEFAULT: Color = Color.Red
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = Color
+        \\
+        \\export default function (in: Input): Output { return DEFAULT }
+        ,
+    };
+
+    inline for (cases) |body| {
+        try expectDx35Ok("import { Color } from \"./json\"\n\n" ++ body);
+        try expectDx35Rejected("import type { Color } from \"./json\"\n\n" ++ body, "Color");
+    }
+}
+
+test "DX-35: Clock.capability retains the capability diagnostic" {
+    var result = try compiler.project.analyze(testing.allocator, &.{
+        .{ .path = "now.zx", .source =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output { return 1 }
+        },
+        .{ .path = "cap.zx", .source =
+        \\import now from "./now"
+        \\
+        \\export capability Clock { now }
+        },
+        .{ .path = "main.zx", .source =
+        \\import type { Clock } from "./cap"
+        \\
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const clock = Clock.capability
+        \\
+        \\    return clock.now()
+        \\}
+        },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer result.deinit();
+
+    try testing.expect(result.value == .diagnostic);
+    try testing.expectEqual(.capability, result.value.diagnostic.code);
+}
