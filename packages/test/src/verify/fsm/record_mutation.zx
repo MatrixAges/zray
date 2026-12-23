@@ -1,0 +1,28 @@
+import type { MutationReport } from "./model"
+
+export type Input = {
+    report: MutationReport,
+    name: string,
+    failed_as_expected: bool,
+    detail: string
+}
+
+export type Output = MutationReport
+
+export default function recordMutation(in: Input): Output {
+    const r = in.report
+    const total = r.total + 1
+
+    if (in.failed_as_expected) {
+        return { ...r, total, caught: r.caught + 1 }
+    }
+
+    const escaped = copy(r.escaped).push(in.name).value
+
+    return {
+        ...r,
+        total,
+        ok: false,
+        escaped
+    }
+}

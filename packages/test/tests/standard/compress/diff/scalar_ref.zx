@@ -1,0 +1,47 @@
+export type Input = u8[]
+
+export type Output = { crc: u32, adler: u32 }
+
+export default function (in: Input): Output {
+    return { crc: scalarCrc32(in), adler: scalarAdler32(in) }
+}
+
+function scalarCrc32(data: u8[]): u32 {
+    const mask: u32 = 4294967295
+    const polynomial: u32 = 3988292384
+
+    return loop({ i: 0, crc: mask }, {
+        while: s => s.i < data.length,
+        next: s => {
+            const byte: u32 = data[s.i]
+
+            s.crc = loop({ bit: 0, word: s.crc ^ byte }, {
+                while: b => b.bit < 8,
+                next: b => {
+                    const shifted = b.word >> 1
+
+                    b.word = (b.word & 1).is_zero ? shifted : shifted ^ polynomial
+                    b.bit += 1
+                },
+                return: b => b.word
+            })
+            s.i += 1
+        },
+        return: s => s.crc ^ mask
+    })
+}
+
+function scalarAdler32(data: u8[]): u32 {
+    const a: u32 = 1
+    const b: u32 = 0
+
+    return loop({ i: 0, a, b }, {
+        while: s => s.i < data.length,
+        next: s => {
+            s.a = (s.a + data[s.i]) % 65521
+            s.b = (s.b + s.a) % 65521
+            s.i += 1
+        },
+        return: s => (s.b << 16) | s.a
+    })
+}

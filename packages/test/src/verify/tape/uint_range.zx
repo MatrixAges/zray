@@ -1,0 +1,18 @@
+import drawU64 from "./draw_u64"
+
+import type { Tape, U64Draw } from "./model"
+
+export type Input = { tape: Tape, min: u64, max: u64 }
+
+export type Output = U64Draw
+
+export default function uintRange(in: Input): Output {
+    const draw = drawU64(in.tape)
+    const width = (in.max - in.min) +% 1
+
+    if (width.is_zero) {
+        return draw
+    }
+
+    return { value: in.min + (draw.value % width), next: draw.next }
+}

@@ -1,0 +1,266 @@
+import csv from "std:csv"
+import process from "std:process"
+
+import {
+    emptyDiffReport,
+    recordPass,
+    recordMismatch,
+    buildSuiteOutput,
+    bytesEqual
+} from "../../../../src/verify/compare"
+import {
+    createReach,
+    hit,
+    allReached,
+    emptyMutationReport,
+    recordMutation
+} from "../../../../src/verify/fsm"
+import {
+    fromSeed,
+    encodeToken,
+    decodeToken,
+    parseReplayArg,
+    initShrink,
+    nextCandidate,
+    reportOutcome,
+    isShortLexSmaller
+} from "../../../../src/verify/tape"
+import scalarRef from "./scalar_ref"
+
+import type { CsvDocument } from "std:csv"
+import type { SuiteOutput } from "../../../../src/verify/compare"
+import type { ReachTracker } from "../../../../src/verify/fsm"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export type Result = { reach: ReachTracker, detail: string, caught: bool }
+
+export default function (in: Input): Output {
+    const replay = parseReplayArg(process.argv())
+
+    const tags: string[] = [
+        "len_0",
+        "quoted_field",
+        "escaped_quote",
+        "crlf_row",
+        "comma_in_quotes",
+        "boundary_64"
+    ]
+
+    const none: string[] = []
+    const required = replay.is_null ? tags : none
+    const reach = createReach(required)
+    const limit = replay.is_null ? 131 : 1
+    const diff = emptyDiffReport()
+
+    const results = loop({ i: 0, reach, diff }, {
+        while: s => s.i < limit,
+        next: s => {
+            const data = caseData(s.i, replay)
+            const result = check(data, s.reach)
+
+            s.reach = result.reach
+
+            if (result.detail.is_empty) {
+                s.diff = recordPass(s.diff)
+            } else {
+                s.diff = recordMismatch({
+                    report: s.diff,
+                    tape: data,
+                    detail: result.detail
+                })
+            }
+
+            s.i += 1
+        }
+    })
+
+    const failure = results.diff.first_failure
+    const report = emptyMutationReport()
+    const suite = "diff_csv"
+
+    if (replay.is_not_null) {
+        return buildSuiteOutput({
+            suite,
+            diff: results.diff,
+            reach: results.reach,
+            mutations: report,
+            replay_token: replay
+        })
+    }
+
+    const original = sample(16)
+    const reduced = shrink(original)
+    const smaller = isShortLexSmaller({ a: reduced, b: original })
+
+    const caught = (
+        - smaller
+        - and breaks(original)
+        - and breaks(reduced)
+    )
+
+    const mutations = recordMutation({
+        report,
+        name: "keep_doubled_quotes",
+        failed_as_expected: caught,
+        detail: "keep_doubled_quotes"
+    })
+
+    const token = encodeToken(failure.is_not_null ? failure.tape : reduced)
+
+    const output = buildSuiteOutput({
+        suite,
+        diff: results.diff,
+        reach: results.reach,
+        mutations,
+        replay_token: token
+    })
+
+    return { ...output, ok: output.ok && allReached(results.reach) }
+}
+
+function caseData(i: u64, token: string?): u8[] {
+    if (token.is_null) {
+        return sample(i)
+    }
+
+    const data = decodeToken(token)
+
+    if (data.is_null) {
+        throw error.InvalidReplayToken
+    }
+
+    return data
+}
+
+function breaks(data: u8[]): bool {
+    const result = check(data, createReach([]))
+
+    return result.detail.is_empty && result.caught
+}
+
+function shrink(failure: u8[]): u8[] {
+    const state = initShrink({ failure, max_steps: 512 })
+
+    return loop({ state, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const step = nextCandidate(s.state)
+            const candidate = step.candidate
+
+            if (candidate.is_null) {
+                s.done = true
+            } else {
+                s.state = reportOutcome({
+                    state: step.state,
+                    candidate,
+                    still_fails: breaks(candidate)
+                })
+            }
+        },
+        return: s => s.state.best
+    })
+}
+
+function sample(i: u64): u8[] {
+    return fromSeed({ seed: 871 + i, length: i }).bytes
+}
+
+function check(data: u8[], tracker: ReachTracker): Result {
+    const n = data.length
+
+    const suffix = match {
+        n >= 16 && (n % 2).is_zero => ",\"x,\"\"y\nz\",,\r\na,",
+        n >= 9 => ",\"a,\"\"b\",",
+        n == 4 => "\"\"\"\"",
+        n >= 2 => ",\n",
+        _ => ""
+    }
+
+    const prefix = data.slice(0, n - suffix.length)
+    const letters: u8[] = prefix.map(b => letter(b)).value
+    const source = letters.concatText(suffix).value
+    const options = { delimiter: ',', quote: '"', strict_quotes: true }
+    const doc = csv.parseCsv({ source, options })
+    const rows = scalarRef({ data: source, mutant: false })
+    const buggy = scalarRef({ data: source, mutant: true })
+    const detail = compareRows(doc, source, rows)
+    const caught = compareRows(doc, source, buggy).is_not_empty
+
+    const empty = mark(tracker, n.is_zero, "len_0")
+    const edge = mark(empty, n == 64, "boundary_64")
+    const reach = markFeatures(edge, suffix)
+
+    return { reach, detail, caught }
+}
+
+function markFeatures(tracker: ReachTracker, suffix: string): ReachTracker {
+    if (!suffix.bytes.includes('"')) {
+        return tracker
+    }
+
+    const quoted = hit({ tracker, tag: "quoted_field" })
+    const escaped = hit({ tracker: quoted, tag: "escaped_quote" })
+
+    if (!suffix.bytes.includes(',')) {
+        return escaped
+    }
+
+    const comma = hit({ tracker: escaped, tag: "comma_in_quotes" })
+
+    if (suffix.bytes.includes('\r')) {
+        return hit({ tracker: comma, tag: "crlf_row" })
+    }
+
+    return comma
+}
+
+function compareRows(doc: CsvDocument, source: u8[], rows: string[][]): string {
+    if (csv.rowCount(doc) != rows.length) {
+        return "row count"
+    }
+
+    return loop({ row: 0, detail: "" }, {
+        while: s => s.row < rows.length && s.detail.is_empty,
+        next: s => {
+            const expected = rows[s.row]
+            const fields = csv.rowFields({ doc, row: s.row })
+
+            if (fields.length != expected.length) {
+                s.detail = "field count"
+            } else {
+                const same = fields.every((field, i) => {
+                    const a = csv.fieldBytes({ doc, source, field })
+                    return bytesEqual({
+                        a,
+                        b: expected[i].bytes
+                    })
+                })
+
+                if (!same) {
+                    s.detail = "field bytes"
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.detail
+    })
+}
+
+function letter(b: u8): u8 {
+    const alphabet: u8[] = "abcdefghijklmnopqrstuvwxyz"
+
+    return alphabet[b % 26]
+}
+
+function mark(tracker: ReachTracker, condition: bool, tag: string): ReachTracker {
+    if (condition) {
+        return hit({ tracker, tag })
+    }
+
+    return tracker
+}
+ 

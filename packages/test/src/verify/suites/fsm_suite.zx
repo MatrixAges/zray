@@ -1,0 +1,71 @@
+import process from "std:process"
+
+import { decodeToken, encodeToken, parseReplayArg } from "../tape"
+import fsmGateway from "./fsm_gateway"
+import fsmStateTx from "./fsm_state_tx"
+
+import type { SuiteOutput } from "../compare"
+
+export type Input = void
+
+export type Output = SuiteOutput
+
+export default function fsmSuite(in: Input): Output {
+    const token = parseReplayArg(process.argv())
+
+    if (token.is_not_null) {
+        return replay(token)
+    }
+
+    const tx = fsmStateTx({ replay: [] })
+    const gateway = fsmGateway({ replay: [] })
+    const reach_ok = tx.reach_ok && gateway.reach_ok
+    const missing_tags = copy(tx.missing_tags).concat(gateway.missing_tags).value
+    const a = tx.mutations
+    const b = gateway.mutations
+    const trace = tx.trace.is_empty ? gateway.trace : tx.trace
+
+    const ok = (
+        - tx.ok
+        - and gateway.ok
+        - and reach_ok
+    )
+
+    return {
+        suite: "fsm",
+        ok,
+        cases: tx.cases + gateway.cases,
+        reach_ok,
+        missing_tags,
+        mutations_caught: a.caught + b.caught,
+        mutations_total: a.total + b.total,
+        escaped_mutations: copy(a.escaped).concat(b.escaped).value,
+        replay_token: encodeToken(trace.bytes),
+        failure_detail: tx.detail.is_empty ? gateway.detail : tx.detail
+    }
+}
+
+function replay(token: string): SuiteOutput {
+    const bytes = decodeToken(token).or_empty
+    const tx = bytes.is_not_empty && bytes[0] == 'B'
+    const gateway = bytes.is_not_empty && bytes[0] == 'q'
+
+    const detail = match {
+        tx => fsmStateTx({ replay: bytes }).detail,
+        gateway => fsmGateway({ replay: bytes }).detail,
+        _ => "invalid token"
+    }
+
+    return {
+        suite: "fsm",
+        ok: tx || gateway,
+        cases: 1,
+        reach_ok: true,
+        missing_tags: [],
+        mutations_caught: 0,
+        mutations_total: 0,
+        escaped_mutations: [],
+        replay_token: token,
+        failure_detail: detail
+    }
+}

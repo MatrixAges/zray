@@ -1,0 +1,18 @@
+import uintRange from "./uint_range"
+
+import type { Tape, BytesDraw } from "./model"
+
+export type Input = { tape: Tape, max_len: u64 }
+
+export type Output = BytesDraw
+
+export default function drawBytes(in: Input): Output {
+    const length = uintRange({ tape: in.tape, min: 0, max: in.max_len })
+    const tape = length.next
+    const remaining = tape.bytes.length - tape.offset
+    const short = length.value > remaining
+    const end = short ? tape.bytes.length : tape.offset + length.value
+    const next = { ...tape, offset: end, exhausted: tape.exhausted || short }
+
+    return { value: tape.bytes.slice(tape.offset, end), next }
+}

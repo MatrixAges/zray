@@ -1,0 +1,23 @@
+import encoding from "std:encoding"
+
+import drawBytes from "./draw_bytes"
+
+import type { Tape, StringDraw } from "./model"
+
+export type Input = { tape: Tape, max_len: u64 }
+
+export type Output = StringDraw
+
+export default function drawAscii(in: Input): Output {
+    const draw = drawBytes(in)
+    const bytes: u8[] = Array.filled(draw.value.length, 0)
+
+    return loop({ i: 0, bytes }, {
+        while: s => s.i < draw.value.length,
+        next: s => {
+            s.bytes[s.i] = ' ' + (draw.value[s.i] % 95)
+            s.i += 1
+        },
+        return: s => { value: encoding.decodeUtf8(s.bytes), next: draw.next }
+    })
+}

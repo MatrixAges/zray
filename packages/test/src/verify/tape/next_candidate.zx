@@ -1,0 +1,103 @@
+import { ShrinkPhase } from "./model"
+
+import type { ShrinkState, ShrinkStep } from "./model"
+
+export type Input = ShrinkState
+
+export type Output = ShrinkStep
+
+export default function nextCandidate(in: Input): Output {
+    if (in.steps >= in.max_steps) {
+        return { state: { ...in, phase: ShrinkPhase.Done }, candidate: null }
+    }
+
+    const state = loop({ st: in }, {
+        while: s => !ready(s.st),
+        next: s => {
+            s.st = advance(s.st)
+        },
+        return: s => s.st
+    })
+
+    if (state.phase == ShrinkPhase.Done) {
+        return { state, candidate: null }
+    }
+
+    return { state: { ...state, steps: state.steps + 1 }, candidate: propose(state) }
+}
+
+function ready(st: ShrinkState): bool {
+    const i = st.index
+    const n = st.best.length
+
+    if (st.phase == ShrinkPhase.Done) {
+        return true
+    }
+
+    if (st.phase == ShrinkPhase.DeleteChunk) {
+        return i + st.stride <= n
+    }
+
+    if (st.phase == ShrinkPhase.SwapAdjacent) {
+        return i + 1 < n && st.best[i] > st.best[i + 1]
+    }
+
+    return i < n && st.low < st.best[i]
+}
+
+function advance(st: ShrinkState): ShrinkState {
+    if (st.phase == ShrinkPhase.DeleteChunk) {
+        if (st.stride > 1) {
+            return { ...st, index: 0, stride: st.stride / 2 }
+        }
+
+        return { ...st, index: 0, phase: ShrinkPhase.ZeroBytes }
+    }
+
+    if (st.index < st.best.length) {
+        return { ...st, index: st.index + 1, low: 0 }
+    }
+
+    if (st.phase == ShrinkPhase.ZeroBytes) {
+        return { ...st, index: 0, phase: ShrinkPhase.BinaryReduce }
+    }
+
+    if (st.phase == ShrinkPhase.BinaryReduce) {
+        return { ...st, index: 0, phase: ShrinkPhase.SwapAdjacent }
+    }
+
+    if (!st.changed) {
+        return { ...st, phase: ShrinkPhase.Done }
+    }
+
+    const half = st.best.length / 2
+
+    return {
+        ...st,
+        phase: ShrinkPhase.DeleteChunk,
+        changed: false,
+        index: 0,
+        stride: half.is_zero ? 1 : half
+    }
+}
+
+function propose(st: ShrinkState): u8[] {
+    const i = st.index
+    const bytes = copy(st.best)
+
+    if (st.phase == ShrinkPhase.DeleteChunk) {
+        return bytes.splice(i, st.stride, []).value
+    }
+
+    if (st.phase == ShrinkPhase.ZeroBytes) {
+        return bytes.with(i, 0)
+    }
+
+    if (st.phase == ShrinkPhase.BinaryReduce) {
+        const mid = (st.low + st.best[i]) / 2
+
+        return bytes.with(i, mid.trunc_u8)
+    }
+
+    return bytes.with(i, st.best[i + 1]).with(i + 1, st.best[i])
+}

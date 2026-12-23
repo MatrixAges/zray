@@ -1,0 +1,16 @@
+import type { ExploreState, ExploreSummary } from "./model"
+
+export type Input = ExploreState
+
+export type Output = ExploreSummary
+
+export default function exploreSummary(in: Input): Output {
+    const ok = in.violation.is_null && !in.truncated
+
+    return {
+        ok,
+        explored: in.head,
+        unique_states: in.queue_keys.length,
+        violation: in.violation
+    }
+}

@@ -8,12 +8,12 @@
 
 ## Latest Completed Wave
 
-- [wave-585.md](waves/wave-585.md)：完成 `BT-6`（官方确定性内存测试替身套件 `std:test/{fs,clock,random,http,log}` 与编译器有状态 `*.state.zx` `<Provider>` 静态单态化、RX `std:*` 自动发现与命名导出调用、统一能力描述表 `capability_descriptors.zx` 及基于 `<Provider>` 绑定的结构化状态授权，同步消除路径前缀特判）；`packages/{compiler,cli}`、`test-library-publish`、`test-state`、`test-m4`、`test-standard-test-doubles` (9/9)、`pnpm run test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-586.md](waves/wave-586.md)：完成 `BT-7`（纯 ZX/RX `Tape` 属性测试、四阶段 ShortLex 缩减器、`bt1_<base32>` 与 `--replay` 回放、多 slice `State` 与网关协议 BFS `Explore`/`ReachTracker`/`breaks` 状态机模型检测，以及 `std:bytes_scan`/`json`/`csv`/`compress`/`regex` 五套 SIMD vs 独立标量参考差分对拍）；`test-verify` (8/8, 41.6s)、`pnpm run test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **中期属性测试/安全/分级缓存与硬件布局性能里程碑（`BT-7..9` → `BT-10..25`）**：
-    - `BT-7`（纯 ZX `Tape`/ShortLex 缩减/SIMD 标量对拍/FSM `Explore`）、`BT-8`（`IoKind`/`std:fs` 原始字节路径/`std:secure_map`/网关头加固）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
+1. **中期安全/分级缓存与硬件布局性能里程碑（`BT-8..9` → `BT-10..25`）**：
+    - `BT-8`（跨平台 `IoKind` 细粒度错误、`std:fs` 原始字节路径、`std:secure_map` SipHash-1-3 与网关头 `max_header_bytes` 加固）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
     - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：

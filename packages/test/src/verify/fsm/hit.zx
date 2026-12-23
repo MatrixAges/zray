@@ -1,0 +1,13 @@
+import type { ReachTracker } from "./model"
+
+export type Input = { tracker: ReachTracker, tag: string }
+
+export type Output = ReachTracker
+
+export default function hit(in: Input): Output {
+    if (in.tracker.seen.has(in.tag)) {
+        return in.tracker
+    }
+
+    return { ...in.tracker, seen: copy(in.tracker.seen).add(in.tag).value }
+}

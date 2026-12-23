@@ -1,0 +1,76 @@
+import encoding from "std:encoding"
+
+export type Input = { data: u8[], mutant: bool }
+
+export type Output = string[][]
+
+export default function (in: Input): Output {
+    const data = in.data
+    const rows: string[][] = []
+    const row: string[] = []
+    const field: u8[] = []
+
+    return loop({
+        i: 0,
+        rows,
+        row,
+        field,
+        quoted: false,
+        pending: false
+    }, {
+        while: s => s.i < data.length,
+        next: s => {
+            const b = data[s.i]
+            s.i += 1
+            s.pending = true
+
+            if (b == '"') {
+                const doubled = s.i < data.length && data[s.i] == '"'
+
+                if (s.quoted && doubled) {
+                    s.field = s.field.push(b).value
+
+                    if (in.mutant) {
+                        s.field = s.field.push(b).value
+                    }
+
+                    s.i += 1
+                } else {
+                    s.quoted = !s.quoted
+                }
+            } else {
+                const newline = b == '\r' || b == '\n'
+                const separator = newline || b == ','
+
+                if (!s.quoted && separator) {
+                    const text = encoding.trustValidatedUtf8Slice(s.field)
+                    s.row = s.row.push(text).value
+                    s.field = []
+
+                    if (newline) {
+                        s.rows = s.rows.push(s.row).value
+                        s.row = []
+                        s.pending = false
+
+                        const cr = b == '\r' && s.i < data.length
+
+                        if (cr && data[s.i] == '\n') {
+                            s.i += 1
+                        }
+                    }
+                } else {
+                    s.field = s.field.push(b).value
+                }
+            }
+        },
+        return: s => {
+            if (!s.pending) {
+                return s.rows
+            } else {
+                const last = encoding.trustValidatedUtf8Slice(s.field)
+
+                return s.rows.push(s.row.push(last).value).value
+            }
+        }
+    })
+}

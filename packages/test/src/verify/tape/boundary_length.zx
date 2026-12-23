@@ -1,0 +1,21 @@
+import uintRange from "./uint_range"
+
+import type { Tape, U64Draw } from "./model"
+
+export type Input = { index: u64, tape: Tape, max_len: u64 }
+
+export type Output = U64Draw
+
+export default function boundaryLength(in: Input): Output {
+    const sizes: u64[] = [
+        0, 1, 15, 16, 31, 32, 63, 64, 65
+    ]
+
+    if (in.index >= sizes.length) {
+        return uintRange({ tape: in.tape, min: 0, max: in.max_len })
+    }
+
+    const n = sizes[in.index]
+
+    return { value: n > in.max_len ? in.max_len : n, next: in.tape }
+}

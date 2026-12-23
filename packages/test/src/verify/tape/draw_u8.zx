@@ -1,0 +1,16 @@
+import type { Tape, U8Draw } from "./model"
+
+export type Input = Tape
+
+export type Output = U8Draw
+
+export default function drawU8(in: Input): Output {
+    if (in.offset >= in.bytes.length) {
+        return { value: 0, next: { ...in, exhausted: true } }
+    }
+
+    return {
+        value: in.bytes[in.offset],
+        next: { ...in, offset: in.offset + 1 }
+    }
+}

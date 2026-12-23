@@ -1,0 +1,15 @@
+import type { DiffReport } from "./model"
+
+export type Input = { report: DiffReport, tape: u8[], detail: string }
+
+export type Output = DiffReport
+
+export default function recordMismatch(in: Input): Output {
+    const cases = in.report.cases + 1
+
+    if (in.report.first_failure.is_not_null) {
+        return { ...in.report, cases }
+    }
+
+    return { ok: false, cases, first_failure: { tape: in.tape, detail: in.detail } }
+}

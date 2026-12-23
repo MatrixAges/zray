@@ -1,0 +1,14 @@
+import missing from "./missing"
+
+import type { ReachTracker, ReachSummary } from "./model"
+
+export type Input = ReachTracker
+
+export type Output = ReachSummary
+
+export default function reachSummary(in: Input): Output {
+    const absent = missing(in)
+    const total = in.tags.length
+
+    return { total, reached: total - absent.length, missing: absent }
+}

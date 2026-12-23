@@ -1,0 +1,325 @@
+import {
+    allReached,
+    createReach,
+    emptyMutationReport,
+    exploreSummary,
+    hit,
+    initExplore,
+    missing,
+    popFrontier,
+    pushTransition,
+    recordMutation,
+    recordViolation
+} from "../fsm"
+
+import type { ExploreSummary, MutationReport, ReachTracker } from "../fsm"
+
+export type Input = { replay: u8[] }
+
+export type Output = {
+    ok: bool,
+    cases: u64,
+    reach_ok: bool,
+    missing_tags: string[],
+    mutations: MutationReport,
+    trace: string,
+    detail: string
+}
+
+export type Search = { summary: ExploreSummary, reach: ReachTracker }
+
+export type State = {
+    phase: string,
+    has_cl: bool,
+    has_te: bool,
+    header_bytes: u64,
+    body_rem: u64
+}
+
+export default function fsmGateway(in: Input): Output {
+    const initial: State = {
+        phase: "Idle",
+        has_cl: false,
+        has_te: false,
+        header_bytes: 0,
+        body_rem: 0
+    }
+
+    const tags: string[] = [
+        "req_line",
+        "cl_body",
+        "te_body",
+        "oversize_reject",
+        "smuggle_reject",
+        "complete_keepalive"
+    ]
+
+    const actions: string[] = [
+        "q",
+        "c",
+        "t",
+        "o",
+        "e",
+        "b",
+        "f",
+        "r"
+    ]
+
+    const reach = createReach(tags)
+
+    if (in.replay.is_not_empty) {
+        const result = follow(initial, in.replay, true)
+
+        return {
+            ok: true,
+            cases: 1,
+            reach_ok: true,
+            missing_tags: [],
+            mutations: emptyMutationReport(),
+            trace: "",
+            detail: result.failed ? "replayed:fail" : "replayed:pass"
+        }
+    }
+
+    const normal = explore({
+        initial,
+        reach,
+        actions,
+        mutant: false
+    })
+
+    const mutant = explore({
+        initial,
+        reach,
+        actions,
+        mutant: true
+    })
+
+    const failure = mutant.summary.violation
+    const problem = normal.summary.violation
+
+    const mutations = recordMutation({
+        report: emptyMutationReport(),
+        name: "allow_cl_and_te_smuggle",
+        failed_as_expected: failure.is_not_null,
+        detail: failure.is_not_null ? failure.invariant : ""
+    })
+
+    return {
+        ok: normal.summary.ok && mutations.ok,
+        cases: normal.summary.explored,
+        reach_ok: allReached(normal.reach),
+        missing_tags: missing(normal.reach),
+        mutations,
+        trace: failure.is_not_null ? failure.trace : "",
+        detail: problem.is_not_null ? problem.invariant : ""
+    }
+}
+
+function explore(cfg: {
+    initial: State,
+    reach: ReachTracker,
+    actions: string[],
+    mutant: bool
+}): Search {
+    const state = initExplore({
+        initial_key: key(cfg.initial),
+        max_depth: 6,
+        max_states: 256
+    })
+
+    return loop({ state, reach: cfg.reach }, {
+        while: s => s.state.head < s.state.queue_keys.length && s.state.violation.is_null,
+        next: s => {
+            const popped = popFrontier(s.state)
+            const item = popped.current
+
+            if (item.is_not_null) {
+                const prior = follow(cfg.initial, item.trace.bytes, cfg.mutant)
+                const count = item.depth < state.max_depth ? cfg.actions.length : 0
+                const expanded = loop({ i: 0, queue: popped.state, reach: s.reach }, {
+                    while: t => t.i < count,
+                    next: t => {
+                        const code = cfg.actions[t.i]
+                        const action = code.bytes[0]
+                        const next = step(prior.state, action, cfg.mutant)
+                        const trace = `${item.trace}${code}`
+                        const name = tag(prior.state, action, next)
+                        const reason = violation(prior.state, action, next)
+
+                        t.reach = match {
+                            name.is_empty => t.reach,
+                            _ => hit({ tracker: t.reach, tag: name })
+                        }
+
+                        if (reason.is_empty) {
+                            t.queue = pushTransition({
+                                state: t.queue,
+                                next_key: key(next),
+                                depth: item.depth + 1,
+                                trace
+                            })
+                        } else {
+                            t.queue = recordViolation({
+                                state: t.queue,
+                                state_key: key(next),
+                                trace,
+                                invariant: reason
+                            })
+                        }
+
+                        t.i += 1
+                    },
+                    return: t => t
+                })
+
+                s.state = expanded.queue
+                s.reach = expanded.reach
+            } else {
+                s.state = popped.state
+            }
+        },
+        return: s => { summary: exploreSummary(s.state), reach: s.reach }
+    })
+}
+
+function follow(
+    initial: State,
+    bytes: u8[],
+    mutant: bool
+): { state: State, failed: bool } {
+    return loop({ i: 0, state: initial, failed: false }, {
+        while: s => s.i < bytes.length && !s.failed,
+        next: s => {
+            const action = bytes[s.i]
+            const next = step(s.state, action, mutant)
+            const reason = violation(s.state, action, next)
+
+            s.failed = reason.is_not_empty
+            s.state = next
+            s.i += 1
+        },
+        return: s => { state: s.state, failed: s.failed }
+    })
+}
+
+function key(s: State): string {
+    const flags = `${s.has_cl}:${s.has_te}`
+
+    return `${s.phase}:${flags}:${s.header_bytes}:${s.body_rem}`
+}
+
+function step(s: State, action: u8, mutant: bool): State {
+    const req_line = action == 'q'
+    const header_cl = action == 'c'
+    const header_te = action == 't'
+    const header_oversize = action == 'o'
+    const end_headers = action == 'e'
+    const body_chunk = action == 'b'
+    const eof = action == 'f'
+    const reset_keepalive = action == 'r'
+
+    if (s.phase == "Complete" || s.phase == "Error") {
+        if (reset_keepalive) {
+            return {
+                phase: "Idle",
+                has_cl: false,
+                has_te: false,
+                header_bytes: 0,
+                body_rem: 0
+            }
+        }
+
+        return s
+    }
+
+    const rejected = { ...s, phase: "Error" }
+
+    if (eof) {
+        return rejected
+    }
+
+    if (s.phase == "Idle") {
+        if (req_line) {
+            return { ...s, phase: "RequestLine" }
+        }
+
+        return s
+    }
+
+    if (s.phase == "Body") {
+        if (!body_chunk) {
+            return s
+        }
+
+        const phase = s.body_rem == 1 ? "Complete" : "Body"
+
+        return { ...s, phase, body_rem: s.body_rem - 1 }
+    }
+
+    if (header_oversize) {
+        return { ...rejected, header_bytes: 65 }
+    }
+
+    if (end_headers) {
+        const conflict = s.has_cl && s.has_te
+
+        if (conflict && !mutant) {
+            return rejected
+        }
+
+        if (s.has_cl || s.has_te) {
+            return { ...s, phase: "Body", body_rem: 1 }
+        }
+
+        return { ...s, phase: "Complete" }
+    }
+
+    if (!header_cl && !header_te) {
+        return s
+    }
+
+    const duplicate = header_cl ? s.has_cl : s.has_te
+
+    if (duplicate) {
+        return rejected
+    }
+
+    return {
+        ...s,
+        phase: "Headers",
+        has_cl: s.has_cl || header_cl,
+        has_te: s.has_te || header_te,
+        header_bytes: s.header_bytes + (header_cl ? 19 : 28)
+    }
+}
+
+function tag(s: State, action: u8, next: State): string {
+    const rejected = s.phase != "Error" && next.phase == "Error"
+    const conflict = s.has_cl && s.has_te
+    const smuggle = conflict && action == 'e'
+
+    return match {
+        s.phase == "Idle" && next.phase == "RequestLine" => "req_line",
+        rejected && action == 'o' => "oversize_reject",
+        rejected && smuggle => "smuggle_reject",
+        s.phase == "Complete" && next.phase == "Idle" => "complete_keepalive",
+        next.phase == "Body" && next.has_cl => "cl_body",
+        next.phase == "Body" && next.has_te => "te_body",
+        _ => ""
+    }
+}
+
+function violation(s: State, action: u8, next: State): string {
+    const max_header_bytes: u64 = 64
+    const accepted = next.phase == "Body" || next.phase == "Complete"
+    const conflict = next.has_cl && next.has_te
+    const sticky = s.phase == "Error" && action != 'r'
+
+    return match {
+        conflict && next.phase == "Complete" => "ambiguous framing",
+        accepted && next.header_bytes > max_header_bytes => "oversize headers",
+        sticky && next.phase != "Error" => "error cleared without reset",
+        _ => ""
+    }
+}

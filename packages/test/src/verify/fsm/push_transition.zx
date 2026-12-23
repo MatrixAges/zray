@@ -1,0 +1,30 @@
+import type { ExploreState } from "./model"
+
+export type Input = {
+    state: ExploreState,
+    next_key: string,
+    depth: u64,
+    trace: string
+}
+
+export type Output = ExploreState
+
+export default function pushTransition(in: Input): Output {
+    const st = in.state
+
+    if (st.visited.has(in.next_key)) {
+        return st
+    }
+
+    if (in.depth > st.max_depth || st.queue_keys.length >= st.max_states) {
+        return { ...st, truncated: true }
+    }
+
+    return {
+        ...st,
+        visited: copy(st.visited).add(in.next_key).value,
+        queue_keys: copy(st.queue_keys).push(in.next_key).value,
+        queue_depths: copy(st.queue_depths).push(in.depth).value,
+        queue_traces: copy(st.queue_traces).push(in.trace).value
+    }
+}

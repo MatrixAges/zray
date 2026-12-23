@@ -1,0 +1,80 @@
+export type Input = {
+    data: u8[],
+    needle: u8,
+    pattern: u8[],
+    mutant: bool
+}
+
+export type Output = {
+    first_hit?: u64,
+    count: u64,
+    substring?: u64,
+    any_hit?: u64,
+    lower: u8[],
+    upper: u8[],
+    offsets: u64[]
+}
+
+export default function (in: Input): Output {
+    const data = in.data
+    const empty: u64? = null
+    const lower: u8[] = Array.withCapacity(data.length)
+    const upper: u8[] = Array.withCapacity(data.length)
+    const offsets: u64[] = []
+
+    return loop({
+        i: 0,
+        first_hit: empty,
+        count: 0,
+        substring: empty,
+        any_hit: empty,
+        lower,
+        upper,
+        offsets
+    }, {
+        while: s => s.i < data.length,
+        next: s => {
+            const b = data[s.i]
+
+            if (b == in.needle) {
+                s.count += 1
+
+                if (s.first_hit.is_null) {
+                    s.first_hit = s.i
+                }
+            }
+
+            const member = b == in.needle || b == '\n'
+
+            if (member && s.any_hit.is_null) {
+                s.any_hit = s.i
+            }
+
+            if (s.substring.is_null && matches(data, s.i, in.pattern)) {
+                s.substring = s.i
+            }
+
+            if (b == '\n') {
+                s.offsets = s.offsets.push(s.i).value
+            }
+
+            const upper_end = in.mutant ? 'Y' : 'Z'
+            const down = b >= 'A' && b <= upper_end
+            const up = b >= 'a' && b <= 'z'
+            const delta: u8 = 32
+
+            s.lower = s.lower.appendAssumeCapacity(down ? b + delta : b)
+            s.upper = s.upper.appendAssumeCapacity(up ? b - delta : b)
+            s.i += 1
+        },
+        return: s => s.omit("i")
+    })
+}
+
+function matches(data: u8[], at: u64, pattern: u8[]): bool {
+    if (pattern.length > data.length - at) {
+        return false
+    }
+
+    return pattern.every((b, i) => data[at + i] == b)
+}

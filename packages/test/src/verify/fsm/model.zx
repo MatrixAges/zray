@@ -1,0 +1,35 @@
+export type ReachTracker = { tags: string[], seen: Set<string> }
+
+export type ReachSummary = { total: u64, reached: u64, missing: string[] }
+
+export type MutationReport = {
+    ok: bool,
+    total: u64,
+    caught: u64,
+    escaped: string[]
+}
+
+export type Violation = { state_key: string, trace: string, invariant: string }
+
+export type FrontierItem = { key: string, depth: u64, trace: string }
+
+export type ExploreState = {
+    visited: Set<string>,
+    queue_keys: string[],
+    queue_depths: u64[],
+    queue_traces: string[],
+    head: u64,
+    max_states: u64,
+    max_depth: u64,
+    violation?: Violation,
+    truncated: bool
+}
+
+export type PopResult = { current?: FrontierItem, state: ExploreState }
+
+export type ExploreSummary = {
+    ok: bool,
+    explored: u64,
+    unique_states: u64,
+    violation?: Violation
+}
