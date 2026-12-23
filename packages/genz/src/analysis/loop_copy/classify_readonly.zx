@@ -1,5 +1,4 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeOptional from "core/expression_table/decode/optional"
 import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
@@ -53,7 +52,6 @@ export default function (in: Input): Output {
                     const pending = s.pending_field
 
                     if (pending.is_not_null) {
-                        const lhs: u64 = in.expressions.lhs[id]
                         const target = objectMember({
                             expressions: in.expressions,
                             first: in.expressions.lhs[id] + 1,
@@ -65,16 +63,6 @@ export default function (in: Input): Output {
                             s.cur = target
                             s.pending_field = null
                             s.steps += 1
-                        } else if (lhs < in.expressions.extra.length) {
-                            const spread =
-                                decodeOptional(in.expressions.extra[lhs])
-
-                            if (spread.is_not_null) {
-                                s.cur = spread
-                                s.steps += 1
-                            } else {
-                                s.done = true
-                            }
                         } else {
                             s.done = true
                         }

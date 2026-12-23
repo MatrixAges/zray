@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-21 22:05–23:05（无新提交，显示最近 1 波）</span
+                            >本周期 12-22 18:05–19:05（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-21 23:05 · HEAD <code class="text-blue-300">33a7360ec</code> · 历史共 280 波 ·
+                        生成于 12-22 19:05 · HEAD <code class="text-blue-300">05f3b318d</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -164,35 +164,35 @@ docs/自举执行计划/waves/wave-*.md"
                             >⚠ 跑偏，已纠偏</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-21 23:05</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 19:05</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 在收敛 plan-563，已清重复辅助，发现超限文件与 2 处编译器缺陷。
+                        11aa87e1 在收尾返回别名与清单改造，热路径堆拷贝偏多，需轻度纠偏。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-3 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                step.rx(383L)、handle_regular_result.zx(375L) 超 360L，modes 有 11 个微碎片。
+                                返回别名改为硬拒绝，迫使热路径新增 23 处 copy 与 1 处双倍 cloneMap，违背零拷贝原则。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                HANDOFF.md:7 与 plan-563.md:11,91 仍留 &gt;=3,000 行旧门槛，与现行规则冲突。
+                                smoke 耗时从 11.31s 升至 13.94s，去重后仍 11.70s，距 12.0s 上限仅剩 0.30s。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                TypeMerge bisimulate_object.zx:124 漏判结构化联合，易致重复 TypeId。
+                                连续 6 轮重建修复共享冲突，当前 dx123 失败 6/16、dx46 失败 4/13。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                known/register.zx:57 命中缓存未解包 optional，与 step.zx:24 不一致。
+                                slot_origin 与 trace_return 深度上限 16 静默放行，深层嵌套有漏报隐患。
                             </li>
                         </ul>
                     </div>
@@ -202,32 +202,17 @@ docs/自举执行计划/waves/wave-*.md"
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                覆写 behavior_health_diagnosis.md 并刷新 AGENTS.md 日期至 23:05。
+                                已排入 DX-32（共享降级替代硬拒绝拷贝、补齐深度保守策略与复杂度优化）。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                todos_self_hosted.md 有改动，2 处缺陷暂挂诊断文档待活跃会话合入。
+                                已更新诊断文档与 AGENTS.md 日期，给出不中断收尾及停扩堆拷贝的纠偏指令。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                追加巡检记录至 .zig-cache/hourly_monitor.log 并生成本报告。
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">用户新指令</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                用户已移除 3,000 行提交下限，改按完整模块验收；极简泛型先量化试点。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                bd226b0c 已更新 AR-1..31 清单，11aa87e1 先收口 plan-563。
+                                已追加巡检日志并生成本期 HTML 报告。
                             </li>
                         </ul>
                     </div>

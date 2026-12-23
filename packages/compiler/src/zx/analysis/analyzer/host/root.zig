@@ -230,6 +230,14 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
 
             var checked = program.*;
 
+            // The generator signature belongs to consumer fusion, not to an executable entry.
+            if (syntax.generator and checked.type_only) {
+                const void_type = @import("../../types.zig").scalarId(.void);
+
+                checked.input_type = void_type;
+                checked.output_type = void_type;
+            }
+
             if (checked.c_exports.len != 0 and checked.types.kinds.len == 0) checked.types = analyzer.types.view();
             if (result.suffix) |rows| checked.functions = try @import("../../../modules/link/function_table.zig").join(temporary.allocator(), program.functions, rows.*);
             if (try checks.validateExtending(temporary.allocator(), checked, verified)) |issue| return analyzer.reporter.fail(issue.code, issue.span, issue.message);

@@ -295,7 +295,9 @@ export default function qualify(in: Input): Output {
                             slot: cur_slot
                         })
 
-                        if (!held.mode.is_zero) {
+                        if (held.is_null) {
+                            state.valid = false
+                        } else if (!held.mode.is_zero) {
                             const arg = expressions.extra[offset + 1]
                             const use_matrix = held.mode == 1
 

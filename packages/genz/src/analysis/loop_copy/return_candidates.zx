@@ -5,126 +5,47 @@ import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
     expressions: Expressions,
-    slot_counts: u32[],
-    results: u32[]
+    node: u32
 }
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
+    const { expressions, node } = in
 
-    const { expressions, slot_counts } = in
+    const kind = expressions.kinds[node]
+    const off: u64 = expressions.lhs[node]
 
-    return loop({
-        stack: in.results,
-        leaves: empty
-    }, {
-        while: c => c.stack.is_not_empty && c.leaves.length < 32,
-        next: c => {
-            const popped = c.stack.pop()
-            const cur = popped[1]
+    if (kind == ExpressionKind.Conditional) {
+        return [expressions.extra[off], expressions.extra[off + 1]]
+    }
 
-            c.stack = popped[0]
+    if (kind != ExpressionKind.Match && kind != ExpressionKind.UnionMatch) {
+        return []
+    }
 
-            if (cur.is_not_null) {
-                const ci: u64 = cur
+    const count: u64 = expressions.rhs[node]
 
-                if (ci < expressions.kinds.length) {
-                    const k = expressions.kinds[ci]
-                    const off: u64 = expressions.lhs[ci]
+    const first = match {
+        kind == ExpressionKind.UnionMatch => off + 2 + 2 * count,
+        _ => off + 2 + count
+    }
 
-                    if (k == ExpressionKind.Scope) {
-                        c.stack = c.stack.push(expressions.extra[off]).value
-                    } else if (k == ExpressionKind.Conditional) {
-                        c.stack = c.stack.push(expressions.extra[off]).value
-                        c.stack = c.stack.push(expressions.extra[off + 1]).value
-                    } else if (
-                        k == ExpressionKind.Match ||
-                            k == ExpressionKind.UnionMatch
-                    ) {
-                        const count: u64 = expressions.rhs[ci]
-                        const first = match {
-                            k == ExpressionKind.UnionMatch =>
-                                off + 2 + 2 * count,
-                            _ => off + 2 + count
-                        }
-                        const fb = decodeOptional(expressions.extra[off + 1])
+    const ids: u32[] = []
 
-                        if (fb.is_not_null) {
-                            c.stack = c.stack.push(fb).value
-                        }
-
-                        c.stack = loop({
-                            idx: 0,
-                            st: c.stack
-                        }, {
-                            while: a => a.idx < count,
-                            next: a => {
-                                a.st =
-                                    a.st.push(expressions.extra[first + a.idx]).value
-                                a.idx += 1
-                            },
-                            return: a => a.st
-                        })
-                    } else {
-                        const keep = match k {
-                            ExpressionKind.Tuple => true,
-                            ExpressionKind.Reference => true,
-                            ExpressionKind.Object => match {
-                                decodeOptional(expressions.extra[off]).is_null =>
-                                    true,
-                                _ => objectHasMultiSlotField({
-                                    expressions,
-                                    slot_counts,
-                                    ci,
-                                    off
-                                })
-                            },
-                            _ => false
-                        }
-
-                        if (keep) {
-                            c.leaves = c.leaves.push(cur).value
-                        }
-                    }
-                }
-            }
+    const arms = loop({ index: 0, ids }, {
+        while: s => s.index < count,
+        next: s => {
+            s.ids = s.ids.push(expressions.extra[first + s.index]).value
+            s.index += 1
         },
-        return: c => c.leaves
+        return: s => s.ids
     })
-}
 
-function objectHasMultiSlotField(req: {
-    expressions: Expressions,
-    slot_counts: u32[],
-    ci: u64,
-    off: u64
-}): bool {
-    const { expressions, slot_counts, ci, off } = req
+    const fallback = decodeOptional(expressions.extra[off + 1])
 
-    const count: u64 = expressions.rhs[ci]
-
-    return loop({
-        fi: 0,
-        count,
-        base: off + 1 + count,
-        any: false
-    }, {
-        while: f => !f.any && f.fi < f.count,
-        next: f => {
-            const val: u64 = expressions.extra[f.base + f.fi]
-
-            if (val < expressions.types.length) {
-                const vt: u64 = expressions.types[val]
-
-                if (vt < slot_counts.length && slot_counts[vt].is_not_zero) {
-                    f.any = true
-                }
-            }
-
-            f.fi += 1
-        },
-        return: f => f.any
-    })
+    return match {
+        fallback.is_null => arms,
+        _ => arms.push(fallback).value
+    }
 }

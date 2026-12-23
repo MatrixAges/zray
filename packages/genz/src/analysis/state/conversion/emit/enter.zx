@@ -8,12 +8,13 @@ import bind from "./bind_operand"
 import operandOriginal from "./operand_original"
 import project from "./project"
 
-import type { Step as Input, State as Output } from "./model"
+import type { Frame, Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const projected = project(in)
     const category = in.source.plan.kinds[in.node]
     const aggregate = category == Operation.Object || category == Operation.Tuple
+    const saves_outer = category == Operation.Optional || aggregate
     const mode = in.source.plan.modes[in.node]
 
     const step = {
@@ -23,7 +24,7 @@ export default function (in: Input): Output {
 
     const abi_view_pair = mode == Mode.AbiView || mode == Mode.ViewAbi
     const outbound = !isInput(mode) && !isView(mode) && !abi_view_pair
-    const tracks_origin = outbound && (aggregate || category == Operation.Optional)
+    const tracks_origin = outbound && saves_outer
 
     const original: u32? = match {
         tracks_origin => operandOriginal({
@@ -46,33 +47,30 @@ export default function (in: Input): Output {
         absent_origin
     })
 
-    const frame = {
+    const frame: Frame = {
         ...in.state.nodes[in.node],
         input: value.id,
         original,
         absent_origin,
         result: value.id,
-        outer: body
-    }
-
-    const state = {
-        ...in.state,
-        context: value.state,
-        body,
-        nodes: in.state.nodes.with(in.node, frame)
+        outer: {
+            tags: [],
+            offsets: []
+        }
     }
 
     if (category == Operation.Optional) {
         const payload = unwrap({
-            state: state.context,
+            state: value.state,
             value: value.id
         })
 
         return {
-            ...state,
+            ...in.state,
             context: payload.state,
-            nodes: state.nodes.with(in.node, {
+            nodes: in.state.nodes.with(in.node, {
                 ...frame,
+                outer: body,
                 child: payload.id
             }),
             body: {
@@ -82,14 +80,25 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...state,
-        body: match {
-            aggregate => {
+    if (aggregate) {
+        return {
+            ...in.state,
+            context: value.state,
+            body: {
                 tags: [],
                 offsets: []
             },
-            _ => state.body
+            nodes: in.state.nodes.with(in.node, {
+                ...frame,
+                outer: body
+            })
         }
+    }
+
+    return {
+        ...in.state,
+        context: value.state,
+        body,
+        nodes: in.state.nodes.with(in.node, frame)
     }
 }

@@ -4,6 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { bits_per_word, visited as empty } from "../../flow/body"
 import { Usage } from "../../sites/model"
 import guardIterations from "./guard_iterations"
+import outputAliased from "./output_aliased"
 import precomputeBodies from "./precompute_bodies"
 import qualify from "./qualify"
 
@@ -204,9 +205,65 @@ export default function (in: Input): Output {
         return: state => state.transfers
     })
 
-    return guardIterations({
+    const transfers_with_guards = guardIterations({
         body,
         repeated: in.repeated,
         transfers: op_transfers
+    })
+
+    const { results } = body.facts
+
+    const index = body.index
+
+    if (index.is_null || results.is_empty) {
+        return transfers_with_guards
+    }
+
+    const callee: u64 = index
+    const start = symbols + results[0]
+    const count = first[start + 1] - first[start]
+
+    if (count <= 1) {
+        return transfers_with_guards
+    }
+
+    return loop({ slot: 0, transfers: transfers_with_guards }, {
+        while: s => s.slot < count,
+        next: s => {
+            const slot = s.slot
+
+            if (outputAliased({
+                rows: body.output,
+                lengths: body.output_lengths,
+                callee,
+                slot: integers.narrow(slot)
+            })) {
+                s.transfers = loop({ i: 0, transfers: s.transfers }, {
+                    while: r => r.i < results.length,
+                    next: r => {
+                        const node = symbols + results[r.i]
+                        const base = first[node]
+
+                        if (slot < first[node + 1] - base) {
+                            const bit = base - first[symbols] + slot
+                            const word = bit / bits_per_word
+                            const mask = integers.bitMask(bit % bits_per_word)
+                            const flags = r.transfers[word]
+
+                            r.transfers[word] = integers.xorBits(
+                                flags,
+                                integers.andBits(flags, mask)
+                            )
+                        }
+
+                        r.i += 1
+                    },
+                    return: r => r.transfers
+                })
+            }
+
+            s.slot += 1
+        },
+        return: s => s.transfers
     })
 }

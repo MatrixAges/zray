@@ -1,0 +1,148 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { peelResult, resultAliases, traceReturn } from "@/analysis/loop_copy"
+
+import { Definition } from "../../order"
+import outputAliased from "../transfer/output_aliased"
+
+import type { Body } from "../levels"
+
+export type Input = {
+    body: Body,
+    results: u32[],
+    count: u64
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { body, results, count } = in
+
+    if (count <= 1 || results.is_empty) {
+        return []
+    }
+
+    const { expressions, counts } = body
+
+    const source = { expressions, slot_counts: counts }
+
+    const scan = loop({ index: 0, calls: false, complex: false }, {
+        while: s => !s.complex && s.index < results.length,
+        next: s => {
+            const node = peelResult({ ...source, expr_id: results[s.index] })
+
+            if (expressions.kinds[node] == ExpressionKind.Call) {
+                s.calls = true
+            } else {
+                s.complex = !unbound(body, node)
+            }
+
+            s.index += 1
+        },
+        return: s => s
+    })
+
+    if (!scan.calls && !scan.complex) {
+        return []
+    }
+
+    const definitions = body.facts.definitions
+    const empty: bool[] = []
+
+    const bindings = {
+        is_local: empty,
+        has_rhs: match {
+            scan.complex => definitions.kind.map(kind => kind == Definition.Value).value,
+            _ => empty
+        },
+        rhs: definitions.value,
+        is_part: match {
+            scan.complex => definitions.kind.map(kind => kind == Definition.Part).value,
+            _ => empty
+        },
+        part_rhs: definitions.value,
+        part_index: definitions.index
+    }
+
+    const initial: bool[] = Array.filled(count, false)
+    const outputs = { rows: body.output, lengths: body.output_lengths }
+
+    const flags = loop({ index: 0, flags: initial }, {
+        while: s => s.index < results.length,
+        next: s => {
+            const node = peelResult({ ...source, expr_id: results[s.index] })
+            const kind = expressions.kinds[node]
+            const lhs: u64 = expressions.lhs[node]
+
+            if (kind == ExpressionKind.Call) {
+                const callee: u64 = expressions.extra[lhs]
+
+                s.flags = loop({ slot: 0, flags: s.flags }, {
+                    while: r => r.slot < count,
+                    next: r => {
+                        r.flags[r.slot] = r.flags[r.slot] || outputAliased({
+                            ...outputs,
+                            callee,
+                            slot: integers.narrow(r.slot)
+                        })
+                        r.slot += 1
+                    },
+                    return: r => r.flags
+                })
+            } else if (!unbound(body, node)) {
+                const selection = {
+                    ...source,
+                    slot_layout: body.layout,
+                    bindings,
+                    expr_id: node
+                }
+
+                const direct = resultAliases(selection)
+
+                s.flags = loop({ slot: 0, flags: s.flags }, {
+                    while: r => r.slot < count,
+                    next: r => {
+                        const slot = integers.narrow(r.slot)
+                        const shared = slot < direct.length && direct[slot]
+
+                        if (shared) {
+                            r.flags[slot] = true
+                        } else if (!r.flags[slot]) {
+                            r.flags[slot] = traceReturn({
+                                ...selection,
+                                depth: 0,
+                                outputs,
+                                fn_return_aliases: [],
+                                loop_expr: null,
+                                slot_offset: slot
+                            })
+                        }
+
+                        r.slot += 1
+                    },
+                    return: r => r.flags
+                })
+            }
+
+            s.index += 1
+        },
+        return: s => s.flags
+    })
+
+    const any = flags.some(flag => flag)
+
+    return any ? flags : empty
+}
+
+function unbound(body: Body, node: u32): bool {
+    if (body.expressions.kinds[node] != ExpressionKind.Reference) {
+        return false
+    }
+
+    const sym = body.expressions.lhs[node]
+    const kinds = body.facts.definitions.kind
+
+    return sym >= kinds.length ||
+        kinds[sym] != Definition.Value && kinds[sym] != Definition.Part
+}

@@ -1,0 +1,217 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import peelResult from "./peel_result"
+import slotOrigin from "./slot_origin"
+
+import type { Origin } from "./slot_origin"
+import type { Input as Selection } from "./step_slot"
+
+export type Input = Selection.Omit("slot")
+
+export type Output = bool[]
+
+export type Candidate = {
+    slot: u64,
+    root: Origin
+}
+
+export default function (in: Input): Output {
+    const { expressions, bindings, slot_counts } = in
+
+    const count: u64 = slot_counts[expressions.types[in.expr_id]]
+
+    if (count <= 1) {
+        return []
+    }
+
+    const expr_id = peelResult({ expressions, slot_counts, expr_id: in.expr_id })
+    const kind = expressions.kinds[expr_id]
+
+    if (kind == ExpressionKind.Call) {
+        return []
+    }
+
+    if (kind == ExpressionKind.Reference) {
+        const sym = expressions.lhs[expr_id]
+        const bound = sym < bindings.has_rhs.length && bindings.has_rhs[sym]
+        const part = sym < bindings.is_part.length && bindings.is_part[sym]
+
+        const direct =
+            !bound || expressions.kinds[bindings.rhs[sym]] == ExpressionKind.Call
+
+        if (!part && direct) {
+            return []
+        }
+    }
+
+    const rows: Origin[][] = []
+    const symbol: u32? = null
+
+    const scan = loop({
+        slot: 0,
+        rows,
+        total: 0,
+        symbol,
+        trivial: true
+    }, {
+        while: s => s.slot < count,
+        next: s => {
+            const roots = slotOrigin({
+                ...in,
+                expr_id,
+                depth: 0,
+                slot: integers.narrow(s.slot),
+                path: [],
+                embedded: false,
+                contents_only: false,
+                origins: []
+            })
+
+            if (roots.is_not_empty && s.trivial) {
+                const root = roots[0]
+                const prior = s.symbol
+                const same = prior.is_null || prior == root.root_sym
+                const aligned = !root.embedded && root.root_slot == s.slot
+
+                s.trivial = roots.is_single && aligned && same
+                s.symbol = root.root_sym
+            }
+
+            s.rows = s.rows.push(roots).value
+            s.total += roots.length
+            s.slot += 1
+        },
+        return: s => s
+    })
+
+    if (scan.trivial) {
+        return []
+    }
+
+    const size = loop({ n: 8 }, {
+        while: s => s.n < 2 * scan.total + 8,
+        next: s => {
+            s.n = s.n * 2
+        },
+        return: s => s.n
+    })
+
+    const keys: u64[] = Array.filled(size, 0)
+    const owners: u32[] = Array.filled(size, 0)
+    const shared: u32 = 4294967295
+
+    const table = loop({
+        slot: 0,
+        index: 0,
+        keys,
+        owners,
+        duplicate: false
+    }, {
+        while: s => s.slot < count,
+        next: s => {
+            const roots = scan.rows[s.slot]
+
+            if (s.index < roots.length) {
+                const root = roots[s.index]
+                const key = integers.orBits(
+                    integers.shiftLeft(root.root_sym, 32),
+                    root.root_slot
+                )
+                const pos = bucket(key, s.keys, s.owners)
+                const owner = integers.narrow(s.slot + 1)
+
+                if (s.owners[pos].is_zero) {
+                    s.keys[pos] = key
+                    s.owners[pos] = owner
+                } else if (s.owners[pos] != owner) {
+                    s.owners[pos] = shared
+                    s.duplicate = true
+                }
+
+                s.index += 1
+            } else {
+                s.index = 0
+                s.slot += 1
+            }
+        },
+        return: s => s
+    })
+
+    if (!table.duplicate) {
+        return []
+    }
+
+    const items: Candidate[] = []
+
+    const candidates = loop({ slot: 0, index: 0, items }, {
+        while: s => s.slot < count,
+        next: s => {
+            const roots = scan.rows[s.slot]
+
+            if (s.index < roots.length) {
+                const root = roots[s.index]
+                const key = integers.orBits(
+                    integers.shiftLeft(root.root_sym, 32),
+                    root.root_slot
+                )
+                const pos = bucket(key, table.keys, table.owners)
+
+                if (table.owners[pos] == shared) {
+                    s.items = s.items.push({ slot: s.slot, root }).value
+                }
+
+                s.index += 1
+            } else {
+                s.index = 0
+                s.slot += 1
+            }
+        },
+        return: s => s.items
+    })
+
+    const empty: bool[] = []
+
+    return loop({ index: 0, flags: empty }, {
+        while: s => s.index < candidates.length,
+        next: s => {
+            const item = candidates[s.index]
+            const alias = !item.root.embedded && candidates.some(other =>
+                item.slot != other.slot && shares(item.root, other.root)
+            )
+
+            if (alias) {
+                if (s.flags.is_empty) {
+                    s.flags = Array.filled(count, false)
+                }
+
+                s.flags[item.slot] = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.flags
+    })
+}
+
+function bucket(key: u64, keys: u64[], owners: u32[]): u64 {
+    const mask = keys.length - 1
+    const sym = integers.shiftRight(key, 32)
+    const hash = integers.xorBits(sym * 2654435761, key)
+
+    return loop({ pos: integers.andBits(hash, mask) }, {
+        while: s => owners[s.pos].is_not_zero && keys[s.pos] != key,
+        next: s => {
+            s.pos = integers.andBits(s.pos + 1, mask)
+        },
+        return: s => s.pos
+    })
+}
+
+function shares(left: Origin, right: Origin): bool {
+    const same = left.root_sym == right.root_sym && left.root_slot == right.root_slot
+
+    return same && !left.path.some(a =>
+        right.path.some(b => a.branch == b.branch && a.value != b.value)
+    )
+}

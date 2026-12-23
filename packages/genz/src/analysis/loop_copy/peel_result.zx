@@ -1,0 +1,40 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    slot_counts: u32[],
+    expr_id: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { expressions, slot_counts, expr_id } = in
+
+    const slots = slot_counts[expressions.types[expr_id]]
+
+    return loop({ node: expr_id, depth: 0 }, {
+        while: s => s.depth < 16,
+        next: s => {
+            const node = s.node
+            const lhs = expressions.lhs[node]
+
+            const child = match expressions.kinds[node] {
+                ExpressionKind.Some => lhs,
+                ExpressionKind.OptionalValue => lhs,
+                ExpressionKind.Scope => expressions.extra[lhs],
+                _ => node
+            }
+
+            if (child == node || slot_counts[expressions.types[child]] != slots) {
+                s.depth = 16
+            } else {
+                s.node = child
+                s.depth += 1
+            }
+        },
+        return: s => s.node
+    })
+}

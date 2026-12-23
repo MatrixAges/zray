@@ -1,14 +1,11 @@
-import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import localBindings from "./local_bindings"
-import returnCandidates from "./return_candidates"
-import slotOrigin from "./slot_origin"
+import resultAliases from "./result_aliases"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Layout } from "../uniqueness/slots"
-import type { Output as SlotOrigin } from "./slot_origin"
 
 export type Input = {
     slot_counts: u32[],
@@ -68,16 +65,6 @@ export default function (in: Input): Output {
         return empty_bools
     }
 
-    const candidates = returnCandidates({
-        expressions,
-        slot_counts: in.slot_counts,
-        results: scan.results
-    })
-
-    if (candidates.is_empty) {
-        return empty_bools
-    }
-
     const bindings = localBindings({
         control,
         expressions,
@@ -87,82 +74,32 @@ export default function (in: Input): Output {
 
     const init_aliased: bool[] = Array.filled(scan.max_out, false)
 
-    const checked = loop({
-        ci: 0,
-        found: false,
-        aliased: init_aliased
-    }, {
-        while: lc => lc.ci < candidates.length,
-        next: lc => {
-            const cand = candidates[lc.ci]
-            const cand_i: u64 = cand
-            const ot: u64 = expressions.types[cand_i]
-            const oc: u64 = match {
-                ot < in.slot_counts.length => in.slot_counts[ot],
-                _ => 0
-            }
-            const empty_origins: SlotOrigin[] = []
-
-            const origins = loop({
-                s: 0,
-                items: empty_origins
-            }, {
-                while: o => o.s < oc,
-                next: o => {
-                    o.items = o.items.push(slotOrigin({
-                        expressions,
-                        slot_counts: in.slot_counts,
-                        slot_layout: in.slot_layout,
-                        bindings,
-                        expr_id: cand,
-                        slot: integers.narrow(o.s)
-                    })).value
-                    o.s += 1
-                },
-                return: o => o.items
+    const flags = loop({ index: 0, flags: init_aliased }, {
+        while: s => s.index < scan.results.length,
+        next: s => {
+            const row = resultAliases({
+                expressions,
+                slot_counts: in.slot_counts,
+                slot_layout: in.slot_layout,
+                bindings,
+                expr_id: scan.results[s.index]
             })
 
-            const pair_res = loop({
-                i: 0,
-                j: 1,
-                found: lc.found,
-                aliased: lc.aliased
-            }, {
-                while: p => p.i + 1 < origins.length,
-                next: p => {
-                    if (p.j >= origins.length) {
-                        p.i += 1
-                        p.j = p.i + 1
-                    } else {
-                        const o1 = origins[p.i]
-                        const o2 = origins[p.j]
-                        const same_root =
-                            o1.has_root &&
-                            o2.has_root &&
-                            o1.root_sym == o2.root_sym
-                        const same = same_root && o1.root_slot == o2.root_slot
-
-                        if (same) {
-                            p.aliased[p.i] = true
-                            p.aliased[p.j] = true
-                            p.found = true
-                        }
-
-                        p.j += 1
+            s.flags = loop({ slot: 0, flags: s.flags }, {
+                while: r => r.slot < row.length,
+                next: r => {
+                    if (row[r.slot]) {
+                        r.flags[r.slot] = true
                     }
-                },
-                return: p => p
-            })
 
-            lc.found = pair_res.found
-            lc.aliased = pair_res.aliased
-            lc.ci += 1
+                    r.slot += 1
+                },
+                return: r => r.flags
+            })
+            s.index += 1
         },
-        return: lc => lc
+        return: s => s.flags
     })
 
-    return match {
-        checked.found => checked.aliased,
-        _ => empty_bools
-    }
+    return match { flags.some(flag => flag) => flags, _ => empty_bools }
 }

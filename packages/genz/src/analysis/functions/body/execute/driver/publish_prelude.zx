@@ -5,7 +5,7 @@ import type { EmitState } from "@/analysis/lower_state/emit"
 
 export type Input = {
     emit: EmitState,
-    prelude: Published
+    prelude: Published.Omit("emit")
 }
 
 export type Output = {
@@ -49,6 +49,6 @@ export default function (in: Input): Output {
                 flags.uses_io: in.prelude.uses_io
             }
         },
-        references: lower.reference_storage
+        references: copy(lower.reference_storage)
     }
 }

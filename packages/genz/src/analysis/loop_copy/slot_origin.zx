@@ -1,133 +1,167 @@
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import integers from "std:integer"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
-    BinaryOperator,
-    UnaryOperator,
-    ExpressionKind
+    ExpressionKind,
+    UnaryOperator
 } from "core/expression_table/kinds"
 
+import returnCandidates from "./return_candidates"
 import stepSlot from "./step_slot"
+import storedElements from "./stored_elements"
 
-import type { Expressions } from "core/expression_table/model"
-import type { Layout } from "../uniqueness/slots"
-import type { BindingsState } from "./control_bindings"
+import type { Input as Selection } from "./step_slot"
 
-export type Input = {
-    expressions: Expressions,
-    slot_counts: u32[],
-    slot_layout: Layout,
-    bindings: BindingsState,
-    expr_id: u32,
-    slot: u32
+export type Arm = {
+    branch: u32,
+    value: u32
 }
 
-export type Output = {
-    has_root: bool,
+export type Origin = {
     root_sym: u32,
-    root_slot: u32
+    root_slot: u32,
+    embedded: bool,
+    path: Arm[]
 }
 
-export default function (in: Input): Output {
-    const zero_u32: u32 = 0
+export type Input = Selection & {
+    depth: u32,
+    embedded: bool,
+    contents_only: bool,
+    path: Arm[],
+    origins: Origin[]
+}
 
-    return loop({
-        expr_id: in.expr_id,
-        slot: in.slot,
-        depth: zero_u32,
-        done: false,
-        has_root: false,
-        root_sym: zero_u32,
-        root_slot: zero_u32
-    }, {
-        while: s => !s.done && s.depth < 16,
+export type Output = Origin[]
+
+export default function collect(in: Input): Output {
+    if (in.depth >= 16) {
+        return in.origins
+    }
+
+    const depth = in.depth + 1
+
+    const { expressions, expr_id, slot, bindings } = in
+
+    const kind = expressions.kinds[expr_id]
+
+    const selected = stepSlot(in.pick(
+        "expressions",
+        "slot_counts",
+        "slot_layout",
+        "bindings",
+        "expr_id",
+        "slot"
+    ))
+
+    if (selected.stepped) {
+        return collect({
+            ...in,
+            depth,
+            expr_id: selected.expr_id,
+            slot: selected.slot
+        })
+    }
+
+    if (kind == ExpressionKind.Reference) {
+        const sym = expressions.lhs[expr_id]
+        const bound = sym < bindings.has_rhs.length && bindings.has_rhs[sym]
+        const rhs = bound ? bindings.rhs[sym] : expr_id
+        const rhs_kind = expressions.kinds[rhs]
+
+        const independent = match rhs_kind {
+            ExpressionKind.List => expressions.rhs[rhs].is_zero,
+            ExpressionKind.Map => expressions.rhs[rhs].is_zero,
+            ExpressionKind.Unary =>
+                decodeUnaryOperator(expressions.rhs[rhs]) ==
+                UnaryOperator.ArrayWithCapacity,
+            _ => false
+        }
+
+        if (independent) {
+            return in.origins
+        }
+
+        const forwarded = match rhs_kind {
+            ExpressionKind.Reference => true,
+            ExpressionKind.Field => true,
+            ExpressionKind.TupleField => true,
+            ExpressionKind.Scope => true,
+            ExpressionKind.Some => true,
+            ExpressionKind.OptionalValue => true,
+            _ => false
+        }
+
+        const origins = match {
+            in.contents_only || forwarded && bound => in.origins,
+            _ => in.origins.push({
+                root_sym: sym,
+                root_slot: slot,
+                embedded: in.embedded,
+                path: in.path
+            }).value
+        }
+
+        return match {
+            bound => collect({
+                ...in,
+                depth,
+                expr_id: rhs,
+                origins
+            }),
+            _ => origins
+        }
+    }
+
+    const arms = returnCandidates({ expressions, node: expr_id })
+
+    if (arms.is_not_empty) {
+        return loop({ index: 0, origins: in.origins }, {
+            while: s => s.index < arms.length,
+            next: s => {
+                const value = arms[s.index]
+
+                s.origins = collect({
+                    ...in,
+                    depth,
+                    expr_id: value,
+                    path: copy(in.path).push({ branch: expr_id, value }).value,
+                    origins: s.origins
+                })
+                s.index += 1
+            },
+            return: s => s.origins
+        })
+    }
+
+    const { elements, sources } = storedElements({ expressions, node: expr_id, slot })
+
+    return loop({ index: 0, offset: 0, origins: in.origins }, {
+        while: s => s.index < elements.length + sources.length,
         next: s => {
-            const peeled = stepSlot({
-                expressions: in.expressions,
-                slot_counts: in.slot_counts,
-                slot_layout: in.slot_layout,
-                bindings: in.bindings,
-                expr_id: s.expr_id,
-                slot: s.slot
-            })
+            const source = s.index >= elements.length
+            const child = match {
+                source => sources[s.index - elements.length],
+                _ => elements[s.index]
+            }
 
-            if (peeled.stepped) {
-                s.expr_id = peeled.expr_id
-                s.slot = peeled.slot
-                s.depth += 1
+            const count = in.slot_counts[expressions.types[child]]
+
+            if (s.offset < count) {
+                s.origins = collect({
+                    ...in,
+                    depth,
+                    expr_id: child,
+                    slot: integers.narrow(s.offset),
+                    embedded: true,
+                    contents_only: source,
+                    origins: s.origins
+                })
+                s.offset += 1
             } else {
-                const id: u64 = s.expr_id
-                const is_ref =
-                    id < in.expressions.kinds.length &&
-                    in.expressions.kinds[id] == ExpressionKind.Reference
-
-                if (!is_ref) {
-                    s.done = true
-                } else {
-                    const sym = in.expressions.lhs[id]
-                    const si: u64 = sym
-
-                    if (
-                        si < in.bindings.has_rhs.length && in.bindings.has_rhs[si]
-                    ) {
-                        const rhs_id = in.bindings.rhs[si]
-                        const rhs_i: u64 = rhs_id
-                        const rk = match {
-                            rhs_i < in.expressions.kinds.length =>
-                                in.expressions.kinds[rhs_i],
-                            _ => ExpressionKind.Unit
-                        }
-
-                        const is_empty_kind =
-                            rk == ExpressionKind.List || rk == ExpressionKind.Map
-                        const empty_coll =
-                            is_empty_kind &&
-                            rhs_i < in.expressions.rhs.length &&
-                            in.expressions.rhs[rhs_i].is_zero
-
-                        const fresh = match rk {
-                            ExpressionKind.Unary =>
-                                decodeUnaryOperator(in.expressions.rhs[rhs_i]) ==
-                                UnaryOperator.ArrayWithCapacity,
-                            ExpressionKind.Binary =>
-                                decodeBinaryOperator(in.expressions.rhs[rhs_i]) ==
-                                BinaryOperator.ArrayFilled,
-                            _ => false
-                        }
-
-                        if (empty_coll || fresh) {
-                            s.done = true
-                        } else {
-                            const passthrough = match rk {
-                                ExpressionKind.Reference => true,
-                                ExpressionKind.Field => true,
-                                ExpressionKind.TupleField => true,
-                                ExpressionKind.Object => true,
-                                ExpressionKind.Tuple => true,
-                                ExpressionKind.Scope => true,
-                                ExpressionKind.OptionalValue => true,
-                                ExpressionKind.Some => true,
-                                _ => false
-                            }
-
-                            if (passthrough) {
-                                s.expr_id = rhs_id
-                                s.depth += 1
-                            } else {
-                                s.has_root = true
-                                s.root_sym = sym
-                                s.root_slot = s.slot
-                                s.done = true
-                            }
-                        }
-                    } else {
-                        s.has_root = true
-                        s.root_sym = sym
-                        s.root_slot = s.slot
-                        s.done = true
-                    }
-                }
+                s.offset = 0
+                s.index += 1
             }
         },
-        return: s => s.pick("has_root", "root_sym", "root_slot")
+        return: s => s.origins
     })
 }

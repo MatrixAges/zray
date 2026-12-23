@@ -2,7 +2,10 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 import memory from "memory"
 
-import { level_modulus } from "@/analysis/uniqueness/replay/ordered"
+import {
+    level_modulus,
+    output_level_modulus
+} from "@/analysis/uniqueness/replay/ordered"
 
 import { readU32 as readListWord } from "../../../../../../core/column_view/list"
 import { true_byte } from "../const"
@@ -15,6 +18,7 @@ export default function (in: Input): Output {
     const { table, index } = in
     const { callees, levels } = table
 
+    const output_mask = output_level_modulus - true_byte
     const mask = level_modulus - true_byte
     const count = memory.listLength(callees, index)
 
@@ -54,7 +58,7 @@ export default function (in: Input): Output {
     return bytes.join("", [
         bytes.join("", collected),
         bytes.encodeU32Le(integers.narrow(output.length)),
-        bytes.mask(output, mask),
+        bytes.mask(output, output_mask),
         bytes.repeat(1, true_byte)
     ])
 }

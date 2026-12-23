@@ -1,3 +1,4 @@
+import { empty as emptyExpressionMap } from "../expression_map"
 import { ScopeKind } from "../scope"
 
 import type { LowerState as Output } from "../model"
@@ -7,20 +8,31 @@ import type { PushScopeInput as Input } from "./model"
 export default function (in: Input): Output {
     const { state, kind } = in
 
+    const saves_cache =
+        kind == ScopeKind.Represented ||
+        kind == ScopeKind.Adapter ||
+        kind == ScopeKind.Regular
+
     const frame: ScopeFrame = {
         kind,
         state_active: state.flags.state_active,
-        cache: match kind {
-            ScopeKind.Represented => state.cache,
-            ScopeKind.Adapter => state.cache,
-            ScopeKind.Regular => state.cache,
-            _ => null
-        },
+        cache: null,
         value_output: state.flags.value_output,
         iteration_depth: state.iteration_stack.length,
         loop_fields: state.loop_fields,
         deferred_lists: state.flags.deferred_lists,
         local_regular_function: state.flags.local_regular_function
+    }
+
+    if (saves_cache) {
+        return {
+            ...state,
+            cache: emptyExpressionMap({}),
+            scope_stack: state.scope_stack.push({
+                ...frame,
+                cache: state.cache
+            }).value
+        }
     }
 
     return {

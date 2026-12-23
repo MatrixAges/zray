@@ -5,6 +5,10 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
+        nodes: in.state.nodes.with(in.node, {
+            ...in.state.nodes[in.node],
+            outer: { tags: [], offsets: [] }
+        }),
         body: {
             tags: outer.tags.concat(in.state.body.tags).value,
             offsets: outer.offsets.concat(in.state.body.offsets).value

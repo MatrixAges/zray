@@ -414,3 +414,194 @@ test "ownership locations count bytes before the position and clamp both spans a
         try testing.expect(std.mem.indexOf(u8, buf.written(), witness) != null);
     }
 }
+
+fn expectSnapshotConflict(source: []const u8, shared: bool) !void {
+    const result = try compileVerified(source);
+
+    defer result.deinit(testing.allocator);
+
+    if (!shared) {
+        try testing.expect(result == .source);
+
+        return;
+    }
+
+    try testing.expect(result == .diagnostic);
+    try testing.expectEqual(.ownership, result.diagnostic.code);
+    try testing.expect(std.mem.indexOf(u8, result.diagnostic.message, "error[ownership-conflict]") != null);
+}
+
+test "updates require independent storage when a helper returns a list and a snapshot" {
+    const prefix =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const res = pair(xs)
+    ;
+
+    const suffix =
+        \\
+        \\    return updated[0] + updated.length + res.b[0][0]
+        \\}
+        \\
+        \\function pair(xs: u64[]): { a: u64[], b: u64[][] } {
+    ;
+
+    inline for (.{
+        "    const updated = res.a.with(0, 99)\n",
+        "    const updated = res.a.push(4).value\n",
+    }) |update| {
+        const caller = prefix ++ "\n" ++ update ++ suffix ++ "\n";
+
+        try expectSnapshotConflict(caller ++ "    return { a: xs, b: [xs] }\n}\n", true);
+        try expectSnapshotConflict(caller ++ "    return { a: xs, b: [copy(xs)] }\n}\n", false);
+
+        try expectSnapshotConflict(caller ++
+            \\    return match {
+            \\        xs.is_empty => { a: xs, b: [copy(xs)] },
+            \\        _ => { a: copy(xs), b: [xs] }
+            \\    }
+            \\}
+            \\
+        , false);
+    }
+}
+
+test "a loop carries the return alias of a saved state into the next update" {
+    const prefix =
+        \\export type Input = void
+        \\
+        \\export type Output = bool
+        \\
+        \\export type Snapshot = { xs: u64[], other: u64[] }
+        \\
+        \\export type Work = { state: Snapshot, frames: { snap: Snapshot[] }[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const work: Work = { state: { xs, other: [5] }, frames: [] }
+        \\
+        \\    return loop({ i: 0, w: work }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            if (s.i.is_zero) {
+    ;
+
+    const suffix =
+        \\            } else {
+        \\                s.w.state.xs = s.w.state.xs.with(0, 99)
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const old = s.w.frames[0].snap[0].xs
+        \\
+        \\            const preserved = old[0] == 1 && old[1] == 2 && old[2] == 3
+        \\
+        \\            return s.w.state.xs[0] == 99 && old.length == 3 && preserved
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function enter(w: Work): Work {
+    ;
+
+    const direct = prefix ++ "\n                s.w = enter(s.w)\n" ++ suffix;
+    const wrapped = prefix ++ "\n                s.w = outer(s.w)\n" ++ suffix;
+
+    const outer =
+        \\
+        \\function outer(w: Work): Work {
+        \\    return enter(w)
+        \\}
+        \\
+    ;
+
+    const result = "\n\n    return { ...w, frames: w.frames.push(frame).value }\n}\n";
+
+    try expectSnapshotConflict(direct ++ "\n    const frame = { snap: [w.state] }" ++ result, true);
+    try expectSnapshotConflict(direct ++ "\n    const frame = { snap: [copy(w.state)] }" ++ result, false);
+    try expectSnapshotConflict(wrapped ++ "\n    const frame = { snap: [w.state] }" ++ result ++ outer, true);
+}
+
+test "a zero-argument constructor returns a list shared with its snapshot" {
+    const source =
+        \\export type Input = void
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = make()
+        \\    const replaced = res.a.with(0, 99)
+        \\    const updated = replaced.push(4).value
+        \\    const old = res.b[0]
+        \\    const preserved = old.length == 3 && old[0] == 1
+        \\
+        \\    return updated[0] == 99 && updated[3] == 4 && preserved
+        \\}
+        \\
+        \\function make(): { a: u64[], b: u64[][] } {
+        \\    const w: u64[] = Array.withCapacity(8)
+        \\    const xs = w.appendSliceAssumeCapacity([1, 2, 3])
+        \\
+        \\    return { a: xs, b: [xs] }
+        \\}
+        \\
+    ;
+
+    try expectSnapshotConflict(source, true);
+}
+
+test "saving and resetting state keeps the active list exclusive across loop iterations" {
+    const source =
+        \\export type Input = void
+        \\
+        \\export type Output = bool
+        \\
+        \\export type Snapshot = { xs: u64[], other: u64[] }
+        \\
+        \\export type Work = { state: Snapshot, frames: { snap: Snapshot[] }[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const work: Work = { state: { xs, other: [5] }, frames: [] }
+        \\
+        \\    return loop({ i: 0, w: work }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.w = maybeSave(s.w, s.i.is_zero)
+        \\            s.w.state.xs = s.w.state.xs.push(99).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const old = s.w.frames[0].snap[0].xs
+        \\
+        \\            return old[0] == 1 && s.w.state.xs.length == 2 && s.w.state.xs[1] == 99
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function maybeSave(w: Work, save: bool): Work {
+        \\    if (save) {
+        \\        const frame = { snap: [w.state] }
+        \\
+        \\        return {
+        \\            state: { xs: [], other: [] },
+        \\            frames: w.frames.push(frame).value
+        \\        }
+        \\    }
+        \\
+        \\    return w
+        \\}
+        \\
+    ;
+
+    try expectSnapshotConflict(source, false);
+}

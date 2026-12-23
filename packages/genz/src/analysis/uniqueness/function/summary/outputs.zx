@@ -1,11 +1,18 @@
 import integers from "std:integer"
 
 import { meet, Knowledge, visitLevels } from "../levels"
+import outputAliases from "./output_aliases"
 
 import type { VisitFrame, VisitLevelsOutput } from "../levels"
 import type { ReturnStage as Input, Returned as Output } from "./model"
 
 export default function (in: Input): Output {
+    const aliased = outputAliases({
+        body: in.source.context.body,
+        results: in.source.results,
+        count: in.source.count
+    })
+
     const initial = in.source.results.is_empty ? Knowledge.None : Knowledge.All
     const empty_values: Knowledge[] = []
 
@@ -15,7 +22,10 @@ export default function (in: Input): Output {
     }, {
         while: state => state.remaining.is_positive,
         next: state => {
-            state.items = state.items.push(initial).value
+            const slot = state.items.length
+            const shared = slot < aliased.length && aliased[slot]
+
+            state.items = state.items.push(shared ? Knowledge.None : initial).value
             state.remaining -= 1
         },
         return: state => state.items
@@ -139,6 +149,6 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => state.pick("known", "reads", "levels")
+        return: state => ({ ...state.pick("known", "reads", "levels"), aliased })
     })
 }

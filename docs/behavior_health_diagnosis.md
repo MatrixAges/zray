@@ -1,23 +1,32 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-22 17:08`
-- **当前状态**：**健康（`15:05` 事项与 `AR-15`/`DX-24` 已合入；无止损指令，继续按 `plan-570` 正常收尾；严禁切新会话）**
+- **最新更新时间**：`2026-12-22 19:08`
+- **当前状态**：**轻度偏航（无硬止损指令；先稳妥收尾 `plan-571` 并严守耗时红线，禁止继续在业务热路径扩散手动 `copy(...)`，后续立即按 `DX-32` 收口零拷贝共享降级；严禁切新会话）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 当前进展核实
+## 1. 实证异常核实
 
-- `ac6d0869f` 已合入 `AR-15` + `DX-24`（全仓净删 `-1,314` 行），三阶段逐字节一致晋升 `w569-stage3`（`14.25 MB`）；空闲 3× `smoke_stage1.py` 为 `11.39s / 11.34s / 11.29s`（均值 **`11.34s`**，峰值 RSS **`425–428 MB`**），较上次 `11.26s` 慢 `0.08s`，距 `12.0s` 红线余量 **`0.66s`**，后续需持续留意耗时余量。
-- `plan-570` 先建计划再按 4 轨并发推进并回收销毁全部子会话，首轮定向验证已通过 297/298 项，仅余 `dx123:1734`（`DX-28` 枚举穷举测试）正在定位。
+1. **硬拒绝替代共享降级引发热路径堆拷贝扩散（核心 `(g)` 信号）**：
+    - `plan-571` 的 `DX-29` 在 `packages/genz/src/analysis/uniqueness/function/summary/outputs.zx:24-31` 与 `transfer/call_held_slots.zx:26-33` 对跨字段/容器元素自别名槽位一律置 `aliased_bit = 8`、`Knowledge.None` 并返回 `null` 硬拒绝，未走 `docs/todos_self_hosted.md` `DX-29` 原先给出的 `.cap = 0` 写时复制共享降级路径。
+    - 截至目前工作树已在 `genz`/`compiler` 热路径新增 **23 处 `copy(...)`**（含每步执行的 `read_sync.zx`、`save_symbols.zx`、`apply_scope_setup.zx`、`handle_start_borrow.zx`、`sort_transform_input.zx`、`finalize_reply.zx`、`publish_prelude.zx` 及 `advance.zx`/`apply_statement.zx`/`resume_scan.zx`），且 `owned_iter_cache.zx:21,24` 将原本单次 `cloneMap(iter)` 改成了双倍 `cloneMap(iter)`。
+2. **冷启动耗时余量明显收窄与多轮返工**：
+    - `05f3b318d`（`w570-stage3`）空闲 3× `smoke_stage1.py` 为 `11.32s / 11.34s / 11.27s`（均值 **`11.31s`**，峰值 RSS **`432–434 MB`**）。
+    - `w571-stage1` 一度飙升至 **`13.94s / 13.80s`**（越过 `12.0s` 红线），去重扫描后回落至 **`11.70s`**（峰值 RSS `425 MB`），仍比 `w570-stage3` 慢 **`+0.39s`**、距 `12.0s` 红线仅余 **`0.30s`**（且尚未在最新 23 处 `copy(...)` 合入后重新 3× 空闲实测）。
+    - 过去约 75 分钟内已连续执行 **6+ 轮**重建与定向重测追修共享冲突，当前最新一轮 `test-dx123` 失败 **6/16**（注意先确认 `cli/zig-out/bin/zxc` 已用新 `w571` 构建）、`test-dx46` 失败 **4/13**（含测试夹具 `.spacing`/`.style` 与循环用例）。
+3. **新检测器两处局部隐患**：
+    - `packages/genz/src/analysis/loop_copy/slot_origin.zx:37` 与 `trace_return.zx:31` 在 `depth >= 16` 时静默返回 `in.origins` / `false`，深层嵌套可能漏报真实别名。
+    - `packages/genz/src/analysis/loop_copy/result_aliases.zx:179-216` 在重复候选分支仍留有 `candidates.some(...) × path.some(...)` 嵌套扫描。
 
-## 2. 本轮新增待办与轻量提醒（不打断在途 `plan-570`）
+## 2. 纠偏与后续指令（不打断在途修复，严守零拷贝北极星）
 
-1. **已自动排入 `DX-30`（[docs/todos_self_hosted.md](todos_self_hosted.md)）：自举 `std:*` 打包声明化（含 `std:bytes/scan`）、误导诊断修正与重复 `buildLineOffsets` 收口**：
-    - 经源码核查，`packages/compiler/build/standard.zig:97-116` 硬编码 17 个 `bootstrap` 模块名单并漏掉 `packages/std/modules.json:22-25` 已注册的 `std:bytes/scan`（导致 `ST-2` 声称接入后编译器/`genz` 仍零调用方）。
-    - `packages/compiler/src/zx/modules/project/execution/delivery/constants/const.zx:11,13` 对未入自举包的 `std:*` 误报 `external interfaces require a default function import` / `this module has no registered pure interfaces`，迫使本批在 `packages/genz/src/analysis/loop_copy/line_map.zx:28-45`（标量 `indexOfScalar` + `found.try_u32.or_zero` 静默截断）与 `packages/genz/src/zx/render.zig:158-170`（`+33` 行 Zig + `@intCast`）双份重写行首表。
-    - **处置**：**严禁打断或在途 `plan-570` 中夹带修改 `standard.zig` / `delivery/`**；先完成 `dx123:1734` 与 `plan-570` 正常收口，晋升 `w570-stage3` 后再按 `DX-30` 独立处理。
-2. **两项非阻断轻量提醒**：
-    - **编辑前先做局部格式与 lint 检查**：本批集成期曾在 `line_map.zx` 上连续触发 4 次 `stage1` 重建才逐个清掉语法/lint 报错；后续修改 `.zx` 后先跑局部 `zxc format --write` 与 `zxc lint` 再启动 `stage1` 构建。
-    - **后续顺手清理 `advisory.zx` 两处小债**：`packages/lint/src/policy/advisory.zx:281-283` 中 `throws()` 遇到嵌套 `Branch`/`Switch` 会提前停止下探（漏报 `if (s.err != 0) { if (...) throw ... }`），且第 `98`/`137` 行魔法数字 `13`/`14` 与 `packages/cli/src/cli/lint/policy/const.zx:27-29` 重复；待后续独立 lint 整理时收口。
+1. **先稳妥验证收口当前 `plan-571`（`DX-28`/`AR-12`/`DX-29` soundness/`DX-30` Phase 1/`DX-31`）**：
+    - 优先修完 `test-dx123`（6 处）与 `test-dx46`（4 处，注意夹具排版与风格）失败；
+    - 在最新代码上做 **空闲隔离 3× `smoke_stage1.py`**，确认每轮严格 `<= 12.0s / <= 1200 MB`（**严禁**以 `--max-wall-s 60.0` 或 `--allow-perf-regression` 作为验收口径）；若超过 `12.0s` 则立即暂停业务热路径 `copy(...)` 扩面并先处理 `DX-32`；
+    - **禁止**继续为通过新检测器在更多业务热路径机械追加 `copy(...)` / 双倍 `cloneMap`。
+2. **已自动排入 `DX-32`（[docs/todos_self_hosted.md](todos_self_hosted.md)）**：
+    - `plan-571` 收口（并完成 `DX-30` Phase 2）后，优先推进 `DX-32`：在 `genz` 接通 `.cap = 0` 自动共享降级替代硬拒绝、回退 `read_sync`/`save_symbols`/`apply_scope_setup`/`owned_iter_cache` 等热路径非必要堆拷贝，并把 `depth >= 16` 改为保守标记/去环记忆化、消除 `result_aliases.zx` 嵌套扫描。
+3. **非阻断小债提示**：
+    - `packages/lint/src/policy/advisory.zx:265,282` 的局部常量 `13`/`14` 仍与 `packages/cli/src/cli/lint/policy/const.zx:27-29`（`large_input`/`prefer_loop_throw`）重复，后续顺手收口到单一共享常量文件即可。
 
 ## 3. 使用说明
 

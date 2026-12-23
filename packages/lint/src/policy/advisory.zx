@@ -24,6 +24,7 @@ export type Output = Finding[]
 export default function (in: Input): Output {
     const { source, header } = in
 
+    const kind_prefer_loop_throw: u8 = 14
     const rows = header.blocks
     const initial = largeInput(in)
 
@@ -95,7 +96,7 @@ export default function (in: Input): Output {
             s.column = pos.line == 1 ? s.column + pos.column - 1 : pos.column
             s.offset = start
             s.items = s.items.push({
-                kind: 14,
+                kind: kind_prefer_loop_throw,
                 line: s.line,
                 column: s.column,
                 start,
@@ -111,6 +112,8 @@ export default function (in: Input): Output {
 
 function largeInput(req: Parsed): Finding[] {
     const { source, header } = req
+
+    const kind_large_input: u8 = 13
 
     const decl = header.declarations.find(item =>
         bytes.equals(source.slice(item.name.start, item.name.end), "Input")
@@ -134,7 +137,7 @@ function largeInput(req: Parsed): Finding[] {
 
     return [finding({
         source,
-        kind: 13,
+        kind: kind_large_input,
         span: decl.name,
         text: "Input",
         extra: ""
@@ -272,17 +275,11 @@ function throws(tables: Body.Pick("blocks", "expressions"), body: u64): bool {
                     ) {
                         s.work = expression({ tree, node, work: s.work })
                     }
-                } else if (visit.kind == Kind.Statement) {
-                    const stmt = rows.statements[visit.row]
-
-                    if (stmt.kind == StatementKind.Throw) {
-                        s.found = true
-                    } else if (
-                        stmt.kind != StatementKind.Branch &&
-                            stmt.kind != StatementKind.Switch
-                    ) {
-                        s.work = statement({ rows, visit, work: s.work })
-                    }
+                } else if (
+                    visit.kind == Kind.Statement &&
+                        rows.statements[visit.row].kind == StatementKind.Throw
+                ) {
+                    s.found = true
                 } else {
                     s.work = statement({ rows, visit, work: s.work })
                 }

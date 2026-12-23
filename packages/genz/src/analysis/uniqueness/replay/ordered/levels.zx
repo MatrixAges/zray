@@ -1,4 +1,4 @@
-import { level_modulus } from "./const"
+import { output_level_modulus } from "./const"
 
 export type Input = {
     left: u8[],
@@ -18,8 +18,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.equal && state.index < in.left.length,
         next: state => {
-            state.equal = (in.left[state.index] % level_modulus) ==
-                (in.right[state.index] % level_modulus)
+            state.equal = (in.left[state.index] % output_level_modulus) ==
+                (in.right[state.index] % output_level_modulus)
             state.index += 1
         },
         return: state => state.equal

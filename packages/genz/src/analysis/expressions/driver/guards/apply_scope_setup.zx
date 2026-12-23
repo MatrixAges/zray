@@ -26,37 +26,7 @@ export default function (in: Input): Output {
     const { lower, setup } = in
 
     const existing = in.existing
-
-    const saved_state = match {
-        existing.is_not_null => existing.saved_state,
-        _ => lower.symbols.state_symbols
-    }
-
-    const saved_stack = match {
-        existing.is_not_null => existing.saved_stack,
-        _ => lower.symbols.stack_symbols
-    }
-
     const storage = setup.storage
-
-    const next_state = match {
-        storage.is_not_null => {
-            count: storage.state_count,
-            keys: storage.state_keys,
-            buckets: storage.state_buckets
-        },
-        _ => lower.symbols.state_symbols
-    }
-
-    const next_stack = match {
-        storage.is_not_null => {
-            count: storage.stack_count,
-            keys: storage.stack_keys,
-            buckets: storage.stack_buckets
-        },
-        _ => lower.symbols.stack_symbols
-    }
-
     const name_setup = setup.names
 
     const with_names = match {
@@ -76,12 +46,55 @@ export default function (in: Input): Output {
         setup.borrow_aliases
     )
 
+    const names_restore = match {
+        name_setup.is_not_null => name_setup.restore,
+        _ => []
+    }
+
+    if (storage.is_not_null) {
+        return {
+            lower: {
+                ...lower,
+                names: alias_res.names,
+                symbols.state_symbols: {
+                    count: storage.state_count,
+                    keys: storage.state_keys,
+                    buckets: storage.state_buckets
+                },
+                symbols.stack_symbols: {
+                    count: storage.stack_count,
+                    keys: storage.stack_keys,
+                    buckets: storage.stack_buckets
+                },
+                symbols.borrowed_symbols: alias_res.borrowed,
+                symbols.mutable_symbols: next_mutable,
+                flags.loop_state_in_place: setup.in_place_loop_state ||
+                    lower.flags.loop_state_in_place
+            },
+            guard: {
+                has_symbols: true,
+                saved_state: match {
+                    existing.is_not_null => existing.saved_state,
+                    _ => lower.symbols.state_symbols
+                },
+                saved_stack: match {
+                    existing.is_not_null => existing.saved_stack,
+                    _ => lower.symbols.stack_symbols
+                },
+                mutable_restore: setup.mutable_restore,
+                names_restore,
+                borrows_restore: alias_res.restore
+            }
+        }
+    }
+
+    const cur_state = lower.symbols.state_symbols
+    const cur_stack = lower.symbols.stack_symbols
+
     return {
         lower: {
             ...lower,
             names: alias_res.names,
-            symbols.state_symbols: next_state,
-            symbols.stack_symbols: next_stack,
             symbols.borrowed_symbols: alias_res.borrowed,
             symbols.mutable_symbols: next_mutable,
             flags.loop_state_in_place: setup.in_place_loop_state ||
@@ -89,13 +102,24 @@ export default function (in: Input): Output {
         },
         guard: {
             has_symbols: true,
-            saved_state,
-            saved_stack,
-            mutable_restore: setup.mutable_restore,
-            names_restore: match {
-                name_setup.is_not_null => name_setup.restore,
-                _ => []
+            saved_state: match {
+                existing.is_not_null => existing.saved_state,
+                _ => ({
+                    count: cur_state.count,
+                    keys: copy(cur_state.keys),
+                    buckets: copy(cur_state.buckets)
+                })
             },
+            saved_stack: match {
+                existing.is_not_null => existing.saved_stack,
+                _ => ({
+                    count: cur_stack.count,
+                    keys: copy(cur_stack.keys),
+                    buckets: copy(cur_stack.buckets)
+                })
+            },
+            mutable_restore: setup.mutable_restore,
+            names_restore,
             borrows_restore: alias_res.restore
         }
     }

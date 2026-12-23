@@ -6,8 +6,19 @@ export type Input = LowerState
 export type Output = SavedSymbols
 
 export default function (in: Input): Output {
+    const st = in.symbols.state_symbols
+    const sk = in.symbols.stack_symbols
+
     return {
-        state_symbols: in.symbols.state_symbols,
-        stack_symbols: in.symbols.stack_symbols
+        state_symbols: {
+            count: st.count,
+            keys: copy(st.keys),
+            buckets: copy(st.buckets)
+        },
+        stack_symbols: {
+            count: sk.count,
+            keys: copy(sk.keys),
+            buckets: copy(sk.buckets)
+        }
     }
 }

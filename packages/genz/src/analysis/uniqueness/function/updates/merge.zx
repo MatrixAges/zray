@@ -1,3 +1,6 @@
+import integers from "std:integer"
+
+import { aliased_bit, packed_mask } from "../levels"
 import cell from "./cell"
 import { grow, load, lookup } from "./pending"
 
@@ -56,11 +59,15 @@ export default function (in: Input): Output {
                 })
             }
             const incoming = levels[slot]
+            const before_low = integers.andBits(previous.before, packed_mask)
             const same_settled =
                 previous.before == incoming &&
-                previous.before != 5 &&
-                previous.before != 7
-            const skip = previous.before == 4 || same_settled
+                before_low != 5 &&
+                before_low != 7
+            const before_aliased = integers.andBits(previous.before, aliased_bit)
+            const incoming_aliased = integers.andBits(incoming, aliased_bit)
+            const alias_settled = before_aliased.is_not_zero || incoming_aliased.is_zero
+            const skip = (before_low == 4 && alias_settled) || same_settled
 
             if (!skip) {
                 const next = cell({

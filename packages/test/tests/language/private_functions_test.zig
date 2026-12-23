@@ -1184,3 +1184,65 @@ test "file-private helpers: zero-parameter pure functions execution, throwing, a
         \\}
     , "contract", "private pure functions cannot perform capability effects");
 }
+
+test "lint hints at a nested throw after a loop error flag without blocking" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+
+    const source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = loop({
+        \\        i: 0,
+        \\        err: 0
+        \\    }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            if (s.i == 1) {
+        \\                s.err = 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s
+        \\    })
+        \\
+        \\    if (res.err.is_not_zero) {
+        \\        if (in > 1) {
+        \\            throw error.Bad
+        \\        }
+        \\    }
+        \\
+        \\    return res.i
+        \\}
+        \\
+    ;
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(io, .{ .sub_path = "nested.zx", .data = source });
+
+    const path = try tmp.dir.realPathFileAlloc(io, "nested.zx", allocator);
+
+    defer allocator.free(path);
+
+    const result = try std.process.run(allocator, io, .{
+        .argv = &.{ "../cli/zig-out/bin/zxc", "lint", path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(30), .clock = .awake } },
+    });
+
+    defer allocator.free(result.stdout);
+    defer allocator.free(result.stderr);
+
+    try std.testing.expect(result.term == .exited and result.term.exited == 0);
+
+    const hint = "hint[prefer-loop-throw]";
+
+    try std.testing.expect(std.mem.indexOf(u8, result.stdout, hint) != null or
+        std.mem.indexOf(u8, result.stderr, hint) != null);
+}

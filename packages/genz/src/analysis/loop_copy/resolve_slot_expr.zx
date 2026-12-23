@@ -78,7 +78,6 @@ export default function (in: Input): Output {
                         ) {
                             state.done = true
                         } else if (kind == ExpressionKind.Object) {
-                            const lhs: u64 = in.expressions.lhs[id]
                             const count = in.expressions.rhs[id]
                             const target = objectMember({
                                 expressions: in.expressions,
@@ -92,15 +91,7 @@ export default function (in: Input): Output {
                                 state.slot -= member_offset
                                 state.depth += 1
                             } else {
-                                const spread =
-                                    decodeOptional(in.expressions.extra[lhs])
-
-                                if (spread.is_not_null) {
-                                    state.expr_id = spread
-                                    state.depth += 1
-                                } else {
-                                    state.done = true
-                                }
+                                state.done = true
                             }
                         } else if (member_index < in.expressions.rhs[id]) {
                             const lhs: u64 = in.expressions.lhs[id]

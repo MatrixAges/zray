@@ -168,6 +168,13 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
     program.native_modules = state.native_modules.view();
     program.exports, program.constant_exports = .{ analyzed.signature.signature.exports, analyzed.signature.signature.constant_exports };
 
+    const is_gen = isGenerator(analyzed.parsed);
+    const gen_input, const gen_output = .{ program.input_type, program.output_type };
+
+    if (is_gen and program.type_only) {
+        program.input_type, program.output_type = .{ @fromBackingInt(@as(u32, 0)), @fromBackingInt(@as(u32, 0)) };
+    }
+
     const first_function = state.functions.count();
 
     const body: Source.Input = .{
@@ -260,7 +267,12 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
         state.noteTypesRemapped();
     };
 
-    if (isGenerator(analyzed.parsed)) try registerGenModule(state, analyzed, program, first_function);
+    if (is_gen) {
+        program.input_type, program.output_type = .{ gen_input, gen_output };
+
+        try registerGenModule(state, analyzed, program, first_function);
+    }
+
     try publishSourceCapabilitiesAndHooks(state, analyzed, surface);
 }
 

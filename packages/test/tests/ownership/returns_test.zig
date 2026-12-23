@@ -6326,3 +6326,179 @@ comptime {
     _ = @import("reduce/tuple.zig");
     _ = @import("reduce/receiver.zig");
 }
+
+test "a returned list snapshot survives with and push, including explicit copy" {
+    const caller =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const res = pair(xs)
+        \\    const updated = res.a.with(0, 99).push(4).value
+        \\    const old = res.b[0]
+        \\
+        \\    const preserved = old[0] == 1 && old[1] == 2 && old[2] == 3
+        \\    const changed = updated[0] == 99 && updated[3] == 4
+        \\
+        \\    return changed && old.length == 3 && preserved
+        \\}
+        \\
+        \\function pair(xs: u64[]): { a: u64[], b: u64[][] } {
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\test "original and updated contents" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ "\n    return { a: xs, b: [xs] }\n}\n" },
+    }, null, runner);
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ "\n    return { a: xs, b: [copy(xs)] }\n}\n" },
+    }, expectNoWeakenInEntry, runner);
+}
+
+test "a loop update preserves the state captured by a helper in an earlier iteration" {
+    const prefix =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export type Snapshot = { xs: u64[], other: u64[] }
+        \\export type Work = { state: Snapshot, frames: { snap: Snapshot[] }[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const work: Work = { state: { xs, other: [5] }, frames: [] }
+        \\
+        \\    return loop({ i: 0, w: work }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            if (s.i.is_zero) {
+    ;
+
+    const suffix =
+        \\            } else {
+        \\                s.w.state.xs = s.w.state.xs.with(0, 99)
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const old = s.w.frames[0].snap[0].xs
+        \\
+        \\            const preserved = old[0] == 1 && old[1] == 2 && old[2] == 3
+        \\
+        \\            return s.w.state.xs[0] == 99 && old.length == 3 && preserved
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function enter(w: Work): Work {
+        \\    const frame = { snap: [w.state] }
+        \\
+        \\    return { ...w, frames: w.frames.push(frame).value }
+        \\}
+    ;
+
+    const direct = prefix ++ "\n                s.w = enter(s.w)\n" ++ suffix;
+    const wrapped = prefix ++ "\n                s.w = outer(s.w)\n" ++ suffix;
+    const outer = "\nfunction outer(w: Work): Work { return enter(w) }\n";
+
+    inline for (.{ direct, wrapped ++ outer }) |program| {
+        try runEmittedModulesTest(std.testing.allocator, &.{
+            .{ .path = "main.zx", .source = program },
+        }, null,
+            \\const std = @import("std");
+            \\test "saved state" {
+            \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+            \\}
+        );
+    }
+}
+
+test "a zero-argument constructor returns a list shared with its snapshot" {
+    const program =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const res = make()
+        \\    const updated = res.a.with(0, 99).push(4).value
+        \\    const old = res.b[0]
+        \\
+        \\    return updated[0] == 99 && updated[3] == 4 && old.length == 3 && old[0] == 1
+        \\}
+        \\
+        \\function make(): { a: u64[], b: u64[][] } {
+        \\    const w: u64[] = Array.withCapacity(8)
+        \\    const xs = w.appendSliceAssumeCapacity([1, 2, 3])
+        \\
+        \\    return { a: xs, b: [xs] }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, null,
+        \\const std = @import("std");
+        \\test "saved contents" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}
+
+test "saving and resetting state keeps the active list exclusive across loop iterations" {
+    const program =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export type Snapshot = { xs: u64[], other: u64[] }
+        \\export type Work = { state: Snapshot, frames: { snap: Snapshot[] }[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendSliceAssumeCapacity([1, 2, 3])
+        \\    const work: Work = { state: { xs, other: [5] }, frames: [] }
+        \\
+        \\    return loop({ i: 0, w: work }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.w = maybeSave(s.w, s.i.is_zero)
+        \\            s.w.state.xs = s.w.state.xs.push(99).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const old = s.w.frames[0].snap[0].xs
+        \\
+        \\            return old[0] == 1 && s.w.state.xs.length == 2 && s.w.state.xs[1] == 99
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function maybeSave(w: Work, save: bool): Work {
+        \\    if (save) {
+        \\        const frame = { snap: [w.state] }
+        \\
+        \\        return { state: { xs: [], other: [] }, frames: w.frames.push(frame).value }
+        \\    }
+        \\
+        \\    return w
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "saved contents" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}

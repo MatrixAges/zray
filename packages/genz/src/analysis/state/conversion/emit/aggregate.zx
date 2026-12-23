@@ -39,6 +39,7 @@ export default function (in: Input): Output {
             },
             nodes: in.state.nodes.with(in.node, {
                 ...in.state.nodes[in.node],
+                outer: { tags: [], offsets: [] },
                 result: in.state.nodes[child0].result
             })
         }
@@ -141,16 +142,7 @@ export default function (in: Input): Output {
     }
 
     if (view || mode == Mode.AbiView) {
-        const joined = {
-            ...state,
-            body: {
-                tags: state.nodes[in.node].outer.tags.concat(state.body.tags).value,
-                offsets:
-                    state.nodes[in.node].outer.offsets.concat(
-                        state.body.offsets
-                    ).value
-            }
-        }
+        const joined = borrow({ ...in, state })
 
         return match mode {
             Mode.ViewValue => reference({
@@ -177,15 +169,6 @@ export default function (in: Input): Output {
 
     return reference({
         ...in,
-        state: {
-            ...state,
-            body: {
-                tags: state.nodes[in.node].outer.tags.concat(state.body.tags).value,
-                offsets:
-                    state.nodes[in.node].outer.offsets.concat(
-                        state.body.offsets
-                    ).value
-            }
-        }
+        state: borrow({ ...in, state })
     })
 }

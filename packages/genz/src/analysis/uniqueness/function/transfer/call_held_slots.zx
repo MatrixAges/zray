@@ -1,3 +1,5 @@
+import outputAliased from "./output_aliased"
+
 import type { Body } from "../levels"
 
 export type Input = {
@@ -6,22 +8,42 @@ export type Input = {
     slot: u32
 }
 
-export type Output = {
+export type Range = {
     mode: u8,
     callee: u64,
     start: u64,
     end: u64
 }
 
+export type Output = Range?
+
 export default function (in: Input): Output {
-    const { body, node } = in
+    const { body, node, slot } = in
+
+    const callee: u64 = body.expressions.extra[body.expressions.lhs[node]]
+    const count: u64 = body.counts[body.expressions.types[node]]
+
+    if (count > 1 && outputAliased({
+        rows: body.output,
+        lengths: body.output_lengths,
+        callee,
+        slot
+    })) {
+        return null
+    }
+
+    return heldRange(in)
+}
+
+function heldRange(request: Input): Range {
+    const { body, node } = request
 
     const expressions = body.expressions
     const offset: u64 = expressions.lhs[node]
     const callee: u64 = expressions.extra[offset]
     const out_type: u64 = expressions.types[node]
     const out_count: u64 = body.counts[out_type]
-    const slot: u64 = in.slot
+    const slot: u64 = request.slot
 
     const mode_none: u8 = 0
     const mode_csr: u8 = 1

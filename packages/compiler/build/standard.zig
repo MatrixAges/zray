@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 const Module = struct {
+    bootstrap: bool = false,
     internal: bool = false,
     internal_exports: []const []const u8 = &.{},
     specifier: []const u8,
@@ -94,24 +95,7 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
 
         try collected_modules.append(b.allocator, collected);
 
-        if (std.mem.eql(u8, module.specifier, "std:cli") or
-            std.mem.eql(u8, module.specifier, "std:path") or
-            std.mem.eql(u8, module.specifier, "std:crypto") or
-            std.mem.eql(u8, module.specifier, "std:crypto/blake3") or
-            std.mem.eql(u8, module.specifier, "std:float") or
-            std.mem.eql(u8, module.specifier, "std:encoding") or
-            std.mem.eql(u8, module.specifier, "std:integer") or
-            std.mem.eql(u8, module.specifier, "std:string") or
-            std.mem.eql(u8, module.specifier, "std:bytes") or
-            std.mem.eql(u8, module.specifier, "std:utf") or
-            std.mem.eql(u8, module.specifier, "std:url") or
-            std.mem.eql(u8, module.specifier, "std:os") or
-            std.mem.eql(u8, module.specifier, "std:time") or
-            std.mem.eql(u8, module.specifier, "std:process") or
-            std.mem.eql(u8, module.specifier, "std:child_process") or
-            std.mem.eql(u8, module.specifier, "std:fs") or
-            std.mem.eql(u8, module.specifier, "std:http"))
-        {
+        if (module.bootstrap) {
             try bootstrap_modules.append(b.allocator, collected);
         }
     }

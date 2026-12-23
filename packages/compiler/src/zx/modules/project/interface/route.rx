@@ -1,4 +1,5 @@
 <Module>
+    <Type from="../../specifier/model" as="Specifier" />
     <Type from="model" as="Interface" />
 
     <Args in={Interface.Import} out={Interface.Selection} />
@@ -9,17 +10,6 @@
         <Return
             value={{
                 route: Interface.Route.Duplicate
-            }}
-        />
-    </If>
-
-    <If
-        on={$ctx.lookup.selected.is_null &&
-            (!$in.function_import || $in.binding_count != 1)}
-    >
-        <Return
-            value={{
-                route: Interface.Route.InvalidLegacy
             }}
         />
     </If>
@@ -46,6 +36,26 @@
             value={{
                 route: Interface.Route.Native,
                 native: $ctx.lookup.selected
+            }}
+        />
+    </If>
+
+    <If on={$ctx.select.first.is_null}>
+        <Call fn="../../specifier/check" in={$in.native.name} />
+
+        <If on={$ctx.check == Specifier.Kind.Standard}>
+            <Return
+                value={{
+                    route: Interface.Route.MissingStandard
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={!$in.function_import || $in.binding_count != 1}>
+        <Return
+            value={{
+                route: Interface.Route.InvalidLegacy
             }}
         />
     </If>

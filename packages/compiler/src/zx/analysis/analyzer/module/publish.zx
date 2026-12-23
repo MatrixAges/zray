@@ -1,5 +1,9 @@
+import emptyControl from "core/control_table/empty"
+import emptyExpressions from "core/expression_table/empty"
+
 import present from "@/zx/frontend/diagnostic/present"
 
+import type { Body } from "core/ir/body"
 import type { ModuleOutput } from "../output"
 import type { Analysis } from "./model"
 
@@ -17,16 +21,33 @@ export default function (in: Input): Output {
         _ => []
     }
 
-    return {
-        type_delta: in.state.types.delta,
-        nominal_delta: in.state.types.nominal_delta,
-        body: {
+    const body: Body = match in.is_generator_module {
+        true => {
+            stores: in.state.local.stores,
+            symbols: {
+                names: [],
+                types: [],
+                span_start: [],
+                span_end: [],
+                ownership: []
+            },
+            expressions: emptyExpressions(),
+            control: emptyControl(),
+            root: null
+        },
+        _ => {
             stores: in.state.local.stores,
             symbols: in.state.local.symbols,
             expressions: in.state.local.expressions,
             control: in.state.local.control,
-            root: diagnostic.is_null && !in.is_generator_module ? in.root : null
-        },
+            root: diagnostic.is_null ? in.root : null
+        }
+    }
+
+    return {
+        type_delta: in.state.types.delta,
+        nominal_delta: in.state.types.nominal_delta,
+        body,
         private_functions: diagnostic.is_null ? in.privates : null,
         contracts: in.contracts,
         export_names: in.names,

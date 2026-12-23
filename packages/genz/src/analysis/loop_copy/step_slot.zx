@@ -167,16 +167,6 @@ export default function (in: Input): Output {
                     slot: in.slot - member_offset
                 }
             }
-
-            const spread = decodeOptional(in.expressions.extra[lhs])
-
-            if (spread.is_not_null) {
-                return {
-                    stepped: true,
-                    expr_id: spread,
-                    slot: in.slot
-                }
-            }
         } else if (member_index < in.expressions.rhs[id]) {
             return {
                 stepped: true,

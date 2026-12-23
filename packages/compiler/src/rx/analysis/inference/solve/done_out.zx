@@ -72,7 +72,14 @@ export default function (in: Input): Output {
     const node_sites: SpanSite[]? = in.state.meta.sites.node_sites
 
     return {
-        outcome,
+        outcome: {
+            ...outcome,
+            graph: null,
+            parents: null,
+            tables: null,
+            base_index: null,
+            resolved_nodes: null
+        },
         nodes,
         node_sites,
         tables: outcome.tables ?? in.state.meta.env.tables,

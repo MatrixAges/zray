@@ -1765,3 +1765,53 @@ test "DX-28: exhaustive enum match without fallback emits exhaustive Zig switch"
     try expectDiagContains(prefix ++ "Color.Purple => 1" ++ suffix, .name, "unknown enum member");
     try expectDiagContains(prefix ++ "Red => 1" ++ suffix, .type_mismatch, "match arm on enum must be a member pattern");
 }
+
+test "DX-30: std:bytes/scan resolves cleanly and unknown std:* reports clear module diagnostic" {
+    const source =
+        \\import scan from "std:bytes/scan"
+        \\
+        \\export type Input = {
+        \\    bytes: u8[]
+        \\}
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return scan.buildLineOffsets({
+        \\        haystack: in.bytes,
+        \\        delimiter: 10
+        \\    })
+        \\}
+    ;
+
+    try expectAnalyzesOk(source);
+    try expectCompilesVerified(source);
+
+    const body =
+        \\
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return foo(in)
+        \\}
+    ;
+
+    for ([_][]const u8{
+        "import { foo } from \"std:nonexistent\"" ++ body,
+        "import foo from \"std:nonexistent\"" ++ body,
+    }) |invalid| {
+        var result = try analyzeSingle(invalid);
+
+        defer result.deinit();
+
+        try testing.expect(result.value == .diagnostic);
+
+        const issue = result.value.diagnostic;
+
+        try testing.expectEqual(.module, issue.code);
+        try testing.expectEqualStrings("unknown or unbundled standard library module", issue.message);
+    }
+}

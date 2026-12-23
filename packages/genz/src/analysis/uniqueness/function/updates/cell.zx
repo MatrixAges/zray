@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import {
+    aliased_bit,
     code_all,
     code_deferred,
     code_headered,
@@ -22,13 +23,18 @@ export default function (in: Input): Output {
     const incoming = integers.andBits(in.level, packed_mask)
     const either = integers.orBits(before, incoming)
 
+    const before_aliased = integers.andBits(in.before, aliased_bit)
+    const incoming_aliased = integers.andBits(in.level, aliased_bit)
+    const next_aliased = integers.orBits(before_aliased, incoming_aliased)
+
     if (in.joining) {
         const headered = integers.andBits(either, code_headered).is_not_zero
         const mask = headered ? code_all : packed_mask
 
         const next = integers.andBits(either, mask)
+        const combined = integers.orBits(next, next_aliased)
 
-        return next == before ? null : integers.narrowByte(next)
+        return combined == in.before ? null : integers.narrowByte(combined)
     }
 
     const both = integers.andBits(before, incoming)
@@ -41,5 +47,7 @@ export default function (in: Input): Output {
         _ => retained
     }
 
-    return next == before ? null : integers.narrowByte(next)
+    const combined = integers.orBits(next, next_aliased)
+
+    return combined == in.before ? null : integers.narrowByte(combined)
 }

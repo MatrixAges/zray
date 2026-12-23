@@ -1,0 +1,94 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    node: u32,
+    slot: u32
+}
+
+export type Output = {
+    elements: u32[],
+    sources: u32[]
+}
+
+export default function (in: Input): Output {
+    const { expressions, node } = in
+
+    const kind = expressions.kinds[node]
+    const off: u64 = expressions.lhs[node]
+    const count: u64 = expressions.rhs[node]
+    const extra = expressions.extra
+    const empty: Output = { elements: [], sources: [] }
+
+    if (kind == ExpressionKind.List || kind == ExpressionKind.Map) {
+        if (count.is_zero) {
+            return empty
+        }
+
+        const size = kind == ExpressionKind.Map ? count * 2 : count
+
+        return { ...empty, elements: extra.slice(off, off + size) }
+    }
+
+    if (kind == ExpressionKind.ListUpdate) {
+        return {
+            sources: [expressions.rhs[node]],
+            elements: [extra[off + 1]]
+        }
+    }
+
+    if (kind == ExpressionKind.Transform) {
+        return match decodeTransformKind(extra[off]) {
+            TransformKind.Map => { ...empty, elements: [extra[off + 2]] },
+            TransformKind.Filter => { ...empty, sources: [extra[off + 1]] },
+            TransformKind.Sort => { ...empty, sources: [extra[off + 1]] },
+            _ => empty
+        }
+    }
+
+    if (kind != ExpressionKind.ListOperation) {
+        return empty
+    }
+
+    const operation = decodeCollectionKind(extra[off])
+    const target = extra[off + 1]
+    const original: Output = { ...empty, sources: [target] }
+
+    if (in.slot.is_not_zero) {
+        return operation == CollectionKind.Splice ? original : empty
+    }
+
+    const args = extra.slice(off + 2, off + 2 + count)
+
+    const inserts = match operation {
+        CollectionKind.Push => true,
+        CollectionKind.Append => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.MapSet => true,
+        CollectionKind.SetAdd => true,
+        _ => false
+    }
+
+    if (inserts) {
+        return { ...original, elements: args }
+    }
+
+    const combines = operation == CollectionKind.Concat ||
+        operation == CollectionKind.AppendSliceAssumeCapacity
+
+    if (combines || operation == CollectionKind.Splice) {
+        const index: u64 = operation == CollectionKind.Splice ? 2 : 0
+
+        return { ...empty, sources: [target, args[index]] }
+    }
+
+    return original
+}

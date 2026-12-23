@@ -1,6 +1,6 @@
 import type { Probe } from "@/analysis/expressions/cache"
 import type { BufferedModelInput } from "@/analysis/expressions/evaluate"
-import type { Environment as ReadEnv, SpliceSource } from "@/analysis/expressions/read"
+import type { Environment as ReadEnv } from "@/analysis/expressions/read"
 import type { ActiveBody, ProgramContext } from "@/analysis/lower_state"
 import type { LowerSnapshot } from "./model"
 
@@ -13,7 +13,7 @@ export type Input = {
     allow_pointer: bool
 }
 
-export type Output = BufferedModelInput.Omit("emit")
+export type Output = BufferedModelInput.Omit("emit", "splice", "cache")
 
 export default function (in: Input): Output {
     const { snapshot, program, body, id } = in
@@ -32,13 +32,6 @@ export default function (in: Input): Output {
         borrow_input: flags.borrow_input,
         borrowed_symbols: snapshot.borrowed_symbols,
         allow_pointer: in.allow_pointer
-    }
-
-    const iter_cache = snapshot.iter_cache ?? snapshot.cache
-
-    const splice: SpliceSource = {
-        regular: snapshot.cache,
-        iteration: iter_cache
     }
 
     const no_u32: u32? = null
@@ -64,12 +57,10 @@ export default function (in: Input): Output {
 
     return {
         references,
-        splice,
         id,
         types: program.types,
         shared: program.shared_types,
         buffered,
-        cache: iter_cache,
         expressions: {
             kinds: exprs.kinds,
             types: exprs.types,

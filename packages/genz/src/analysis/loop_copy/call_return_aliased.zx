@@ -1,86 +1,15 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import traceReturn from "./trace_return"
 
-import stepSlot from "./step_slot"
+import type { Input as Trace } from "./trace_return"
 
-import type { Expressions } from "core/expression_table/model"
-import type { Layout } from "../uniqueness/slots"
-import type { BindingsState } from "./control_bindings"
-
-export type Input = {
-    expressions: Expressions,
-    slot_counts: u32[],
-    slot_layout: Layout,
-    bindings: BindingsState,
-    fn_return_aliases: bool[][],
-    expr_id: u32,
-    slot_offset: u32
-}
+export type Input = Trace.Omit("outputs", "depth")
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const zero_u32: u32 = 0
-
-    return loop({
-        expr_id: in.expr_id,
-        slot: in.slot_offset,
-        depth: zero_u32,
-        done: false,
-        aliased: false
-    }, {
-        while: s => !s.done && s.depth < 16,
-        next: s => {
-            const peeled = stepSlot({
-                expressions: in.expressions,
-                slot_counts: in.slot_counts,
-                slot_layout: in.slot_layout,
-                bindings: in.bindings,
-                expr_id: s.expr_id,
-                slot: s.slot
-            })
-
-            if (peeled.stepped) {
-                s.expr_id = peeled.expr_id
-                s.slot = peeled.slot
-                s.depth += 1
-            } else {
-                const id: u64 = s.expr_id
-
-                if (id >= in.expressions.kinds.length) {
-                    s.done = true
-                } else {
-                    const kind = in.expressions.kinds[id]
-
-                    if (kind == ExpressionKind.Call) {
-                        const lhs: u64 = in.expressions.lhs[id]
-                        const callee: u64 = in.expressions.extra[lhs]
-
-                        if (callee < in.fn_return_aliases.length) {
-                            const row = in.fn_return_aliases[callee]
-                            const slot_i: u64 = s.slot
-
-                            s.aliased = slot_i < row.length && row[slot_i]
-                        }
-
-                        s.done = true
-                    } else if (kind == ExpressionKind.Reference) {
-                        const sym: u64 = in.expressions.lhs[id]
-
-                        if (
-                            sym < in.bindings.has_rhs.length &&
-                                in.bindings.has_rhs[sym]
-                        ) {
-                            s.expr_id = in.bindings.rhs[sym]
-                            s.depth += 1
-                        } else {
-                            s.done = true
-                        }
-                    } else {
-                        s.done = true
-                    }
-                }
-            }
-        },
-        return: s => s.aliased
+    return traceReturn({
+        ...in,
+        outputs: null,
+        depth: 0
     })
 }

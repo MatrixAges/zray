@@ -36,6 +36,10 @@ export default function (in: Input): Output {
     if (fallback_only) {
         return {
             ...state,
+            nodes: state.nodes.with(in.node, {
+                ...state.nodes[in.node],
+                outer: { tags: [], offsets: [] }
+            }),
             body: {
                 tags: outer.tags.concat(state.body.tags).value,
                 offsets: outer.offsets.concat(state.body.offsets).value
@@ -93,6 +97,7 @@ export default function (in: Input): Output {
         body: outer,
         nodes: state.nodes.with(in.node, {
             ...state.nodes[in.node],
+            outer: { tags: [], offsets: [] },
             result: result.id
         })
     }
