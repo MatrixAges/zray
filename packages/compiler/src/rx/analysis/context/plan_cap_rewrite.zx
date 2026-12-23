@@ -1,10 +1,14 @@
+import emptyTypes from "core/type_table/empty"
+
 import { Kind } from "@/rx/analysis/project/flow/traversal"
 
 import buildCapClones from "./build_cap_clones"
 import stepCapCall from "./cap_step_call"
+import widenCapCaptures from "./widen_cap_captures"
 
 import type {
     ActiveProvider,
+    CapClone,
     CallRewrite,
     CapFrame,
     CapScanState,
@@ -48,7 +52,7 @@ export default function (in: Input): Output {
         memo_res: empty_u
     }
 
-    return loop(init_state, {
+    const scan = loop(init_state, {
         while: st => st.ok && st.frames.is_not_empty,
         next: st => {
             const [rest_frames, top] = st.frames.pop()
@@ -73,19 +77,33 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: st => ({
-            ok: st.ok,
-            error_call_idx: st.error_call_idx,
-            error_code: st.error_code,
-            error_message: st.error_message,
-            clones: buildCapClones({
-                specs: st.clones,
-                stores: in.fn_stores,
-                bodies: in.fn_expressions
-            }),
-            rewrites: st.rewrites
-        })
+        return: st => st
     })
+
+    const clones: CapClone[] = match {
+        scan.ok => buildCapClones({
+            specs: scan.clones,
+            stores: in.fn_stores,
+            bodies: in.fn_expressions
+        }),
+        _ => []
+    }
+
+    const result: Output = {
+        ok: scan.ok,
+        error_call_idx: scan.error_call_idx,
+        error_code: scan.error_code,
+        error_message: scan.error_message,
+        clones,
+        added_types: emptyTypes({}),
+        rewrites: scan.rewrites
+    }
+
+    if (scan.ok && clones.is_not_empty) {
+        return widenCapCaptures({ src: in, result })
+    }
+
+    return result
 }
 
 function stepCapItem(src: Input, st: CapScanState, target: CapStepTarget): CapScanState {

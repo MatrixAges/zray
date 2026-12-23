@@ -41,6 +41,15 @@ export declare capability SysIo {
         SocketUnconnected, StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources,
         Timeout, Unexpected, WouldBlock
     } concurrent,
+    readFileBytes(allocator, io, in: { path: u8[], max_bytes: u64 }): u8[] throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, ConnectionResetByPeer,
+        DeviceBusy, FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, NotOpenForReading, OutOfMemory, PathAlreadyExists,
+        PermissionDenied, PipeBusy, ProcessFdQuotaExceeded, ReadOnlyFileSystem,
+        SocketUnconnected, StreamTooLong, SymLinkLoop, SystemFdQuotaExceeded, SystemResources,
+        Timeout, Unexpected, WouldBlock
+    } concurrent,
     readFilePrefix(allocator, io, in: { path: string, max_bytes: u64 }): u8[]? throws {
         AccessDenied, AntivirusInterference, BadPathName, Canceled, ConnectionResetByPeer,
         DeviceBusy, FileBusy, FileLocksUnsupported, FileTooBig, InputOutput, InvalidPath,
@@ -61,6 +70,14 @@ export declare capability SysIo {
         AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled, DeviceBusy,
         DiskQuota, FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput,
         InvalidPath, InvalidUtf8, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, NotOpenForWriting, PathAlreadyExists, PermissionDenied, PipeBusy,
+        ProcessFdQuotaExceeded, ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded,
+        SystemResources, Timeout, Unexpected, WouldBlock
+    } concurrent,
+    writeFileBytes(io, in: { path: u8[], data: u8[] }): void throws {
+        AccessDenied, AntivirusInterference, BadPathName, BrokenPipe, Canceled, DeviceBusy,
+        DiskQuota, FileBusy, FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput,
+        InvalidPath, IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice,
         NoSpaceLeft, NotDir, NotOpenForWriting, PathAlreadyExists, PermissionDenied, PipeBusy,
         ProcessFdQuotaExceeded, ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded,
         SystemResources, Timeout, Unexpected, WouldBlock
@@ -157,6 +174,11 @@ export declare capability SysIo {
         InvalidUtf8, IsDir, NameTooLong, NetworkNotFound, NotDir, PermissionDenied,
         ReadOnlyFileSystem, SymLinkLoop, SystemResources, Unexpected
     } concurrent,
+    unlinkBytes(io, path: u8[]): void throws {
+        AccessDenied, BadPathName, Canceled, FileBusy, FileNotFound, FileSystem, InvalidPath,
+        IsDir, NameTooLong, NetworkNotFound, NotDir, PermissionDenied,
+        ReadOnlyFileSystem, SymLinkLoop, SystemResources, Unexpected
+    } concurrent,
     remove(io, in: { path: string, recursive: bool }): void throws {
         AccessDenied, BadPathName, Canceled, DirNotEmpty, FileBusy, FileNotFound, FileSystem,
         InputOutput, InvalidPath, InvalidUtf8, IsDir, NameTooLong, NetworkNotFound, NotDir,
@@ -166,6 +188,13 @@ export declare capability SysIo {
         AccessDenied, AntivirusInterference, BadPathName, Canceled, CrossDevice, DirNotEmpty,
         DiskQuota, FileBusy, FileNotFound, HardwareFailure, InputOutput, InvalidPath,
         InvalidUtf8, IsDir, LinkQuotaExceeded, NameTooLong, NetworkNotFound, NoDevice,
+        NoSpaceLeft, NotDir, PermissionDenied, PipeBusy, ReadOnlyFileSystem, SymLinkLoop,
+        SystemResources, Timeout, Unexpected
+    } concurrent,
+    renameBytes(io, in: { from: u8[], to: u8[] }): void throws {
+        AccessDenied, AntivirusInterference, BadPathName, Canceled, CrossDevice, DirNotEmpty,
+        DiskQuota, FileBusy, FileNotFound, HardwareFailure, InputOutput, InvalidPath,
+        IsDir, LinkQuotaExceeded, NameTooLong, NetworkNotFound, NoDevice,
         NoSpaceLeft, NotDir, PermissionDenied, PipeBusy, ReadOnlyFileSystem, SymLinkLoop,
         SystemResources, Timeout, Unexpected
     } concurrent,

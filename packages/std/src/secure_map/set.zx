@@ -1,0 +1,79 @@
+import probe from "./probe"
+
+import type { SecureMap, SetInput } from "./model"
+
+export type Input = SetInput
+
+export type Output = SecureMap
+
+export default function set(in: Input): Output {
+    const map = in.map
+    const slot = probe({ map, key: in.key })
+    const pos = slot.pos
+
+    if (map.occupied[pos]) {
+        return { ...map, values: copy(map.values).with(pos, in.value) }
+    }
+
+    const count = map.count + 1
+
+    if (count * 10 > map.occupied.length * 7) {
+        return grow(in, slot.hash)
+    }
+
+    return {
+        ...map,
+        occupied: copy(map.occupied).with(pos, true),
+        hashes: copy(map.hashes).with(pos, slot.hash),
+        keys: copy(map.keys).with(pos, in.key),
+        values: copy(map.values).with(pos, in.value),
+        count
+    }
+}
+
+function grow(input: SetInput, hash: u64): SecureMap {
+    const map = input.map
+    const capacity = map.occupied.length * 2
+    const mask = capacity - 1
+    const first = hash & mask
+
+    const slots = loop({
+        i: 0,
+        occupied: Array.filled(capacity, false).with(first, true),
+        hashes: Array.filled(capacity, 0).with(first, hash),
+        keys: Array.filled(capacity, "").with(first, input.key),
+        values: Array.filled(capacity, "").with(first, input.value)
+    }, {
+        while: s => s.i < map.occupied.length,
+        next: s => {
+            const i = s.i
+
+            if (map.occupied[i]) {
+                const stored = map.hashes[i]
+                const pos = loop({ p: stored & mask }, {
+                    while: t => s.occupied[t.p],
+                    next: t => {
+                        t.p = (t.p + 1) & mask
+                    },
+                    return: t => t.p
+                })
+
+                s.occupied = s.occupied.with(pos, true)
+                s.hashes = s.hashes.with(pos, stored)
+                s.keys = s.keys.with(pos, map.keys[i])
+                s.values = s.values.with(pos, map.values[i])
+            }
+
+            s.i = i + 1
+        }
+    })
+
+    return {
+        ...map,
+        occupied: slots.occupied,
+        hashes: slots.hashes,
+        keys: slots.keys,
+        values: slots.values,
+        count: map.count + 1
+    }
+}

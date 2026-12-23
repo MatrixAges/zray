@@ -1,0 +1,61 @@
+import { IoKind } from "./model"
+
+export type Input = string
+
+export type Output = IoKind
+
+export default function classifyError(in: Input): Output {
+    return match in {
+        "FileNotFound" => IoKind.NotFound,
+        "NetworkNotFound" => IoKind.NotFound,
+        "CurrentDirUnlinked" => IoKind.NotFound,
+        "UnknownHostName" => IoKind.NotFound,
+        "HostUnreachable" => IoKind.NotFound,
+        "NetworkUnreachable" => IoKind.NotFound,
+        "NoAddressReturned" => IoKind.NotFound,
+        "AccessDenied" => IoKind.PermissionDenied,
+        "PermissionDenied" => IoKind.PermissionDenied,
+        "ReadOnlyFileSystem" => IoKind.PermissionDenied,
+        "BrokenPipe" => IoKind.BrokenPipe,
+        "ConnectionResetByPeer" => IoKind.BrokenPipe,
+        "ConnectionRefused" => IoKind.BrokenPipe,
+        "HttpConnectionClosing" => IoKind.BrokenPipe,
+        "SocketUnconnected" => IoKind.BrokenPipe,
+        "WouldBlock" => IoKind.WouldBlock,
+        "DeviceBusy" => IoKind.WouldBlock,
+        "FileBusy" => IoKind.WouldBlock,
+        "PipeBusy" => IoKind.WouldBlock,
+        "LockViolation" => IoKind.WouldBlock,
+        "PathAlreadyExists" => IoKind.AlreadyExists,
+        "AddressInUse" => IoKind.AlreadyExists,
+        "BadPathName" => IoKind.InvalidInput,
+        "InvalidPath" => IoKind.InvalidInput,
+        "InvalidUtf8" => IoKind.InvalidInput,
+        "InvalidWtf8" => IoKind.InvalidInput,
+        "InvalidFileName" => IoKind.InvalidInput,
+        "InvalidUrl" => IoKind.InvalidInput,
+        "InvalidHttpHeader" => IoKind.InvalidInput,
+        "ManagedHttpHeader" => IoKind.InvalidInput,
+        "HttpHeadersInvalid" => IoKind.InvalidInput,
+        "InvalidEnvironmentKey" => IoKind.InvalidInput,
+        "InvalidEnvironmentName" => IoKind.InvalidInput,
+        "InvalidProcessArgument" => IoKind.InvalidInput,
+        "NameTooLong" => IoKind.InvalidInput,
+        "EmptyCommand" => IoKind.InvalidInput,
+        "NotDir" => IoKind.InvalidInput,
+        "NotLink" => IoKind.InvalidInput,
+        "UnsupportedUriScheme" => IoKind.InvalidInput,
+        "UriMissingHost" => IoKind.InvalidInput,
+        "InvalidHostName" => IoKind.InvalidInput,
+        "InvalidPort" => IoKind.InvalidInput,
+        "InvalidFormat" => IoKind.InvalidInput,
+        "UnexpectedCharacter" => IoKind.InvalidInput,
+        "UrlCredentialsUnsupported" => IoKind.InvalidInput,
+        "Timeout" => IoKind.TimedOut,
+        "ConnectionTimedOut" => IoKind.TimedOut,
+        "Canceled" => IoKind.TimedOut,
+        "IsDir" => IoKind.IsDirectory,
+        "DirNotEmpty" => IoKind.NotEmpty,
+        _ => IoKind.Unexpected
+    }
+}

@@ -1,13 +1,7 @@
 import { useState } from "std:state"
-import strings from "std:string"
 
-import children from "./children"
-import ensureDirs from "./ensure_dirs"
 import state from "./fs.state"
-import move from "./move"
-import parent from "./parent"
-import remove from "./remove"
-import resolve from "./resolve"
+import renamePath from "./rename_path"
 
 export type Input = { from: string, to: string }
 
@@ -16,44 +10,5 @@ export type Output = void
 export default function rename(in: Input): Output {
     const [fs, set_fs] = useState(state)
 
-    const source = resolve(fs, in.from, false)
-    const dest = resolve(fs, in.to, false)
-
-    if (source == "/" || dest == "/") {
-        throw error.FileBusy
-    }
-
-    if (!fs.mtimes.has(source)) {
-        throw error.FileNotFound
-    }
-
-    if (source == dest) {
-        return
-    }
-
-    if (strings.startsWith(dest, `${source}/`)) {
-        throw error.InvalidPath
-    }
-
-    const tree = ensureDirs(fs, parent(dest), false)
-
-    if (!tree.mtimes.has(dest)) {
-        set_fs(move(tree, source, dest))
-
-        return
-    }
-
-    if (tree.dirs.has(dest)) {
-        if (!tree.dirs.has(source)) {
-            throw error.IsDir
-        }
-
-        if (children(tree, dest).is_not_empty) {
-            throw error.DirNotEmpty
-        }
-    } else if (tree.dirs.has(source)) {
-        throw error.NotDir
-    }
-
-    set_fs(move(remove(tree, dest), source, dest))
+    set_fs(renamePath(fs, in.from, in.to))
 }

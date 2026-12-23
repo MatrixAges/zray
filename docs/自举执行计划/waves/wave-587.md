@@ -1,0 +1,9 @@
+# Wave 587: 完成 `BT-8` 跨平台 `IoKind`、原始字节路径贯通、抗 HashDoS `std:secure_map` 与网关头加固
+
+**结论**：完成 `BT-8`（`--wave-gate`，零新语言语法、免重编 `stage0`）：落地平台无关 10 类 `IoKind` 错误分类、补齐 `std:fs` / `std:test/fs` / `std:process` / `std:cli` 原始 `u8[]` 字节路径全链路、实现纯 ZX SipHash-1-3（`std:hash`）与抗碰撞 `std:secure_map`、修复 `<Provider>` `Capture`/`Task` 错误集扩宽与 `StoreContext` 捕获边界泄漏，并对 HTTP/1.1 与 WebSocket 网关完成防 DoS 加固。
+
+- **指标**：`PROD_ZIG=+135/-21`（`NET=+114`，单文件最大 `+32`，`CAP<=50`）、`SEED_NET=+0`、`EFF_RX_ZX=+823`（`prod_add=+1494`，`new_files=33`）、`smoke_stage1.py` `wall=11.67s max_rss=429MB bin=14.58MB STAGE1_SMOKE=PASS`、`AUDIT=PASS PLAN=OK GATE=wave`、`REPO_RULES=PASS`。
+- **平台无关 `IoKind` 与系统错误保真**：新增 `std:io_error`（10 类 `IoKind` 枚举 + 50 项错误名映射 `classifyError`）并由 `std:fs` / `std:http` / `std:process` 统一再导出；`sys/process.zig` 与 `sys/http.zig`/`http_request.zig` 停止折叠 `BrokenPipe`/`WouldBlock`。
+- **原始 `u8[]` 字节路径全链路与 `<Provider>` 兼容**：在 `sys/io*`、`std:fs` 与 `std:test/fs` 补齐 `*Bytes` 四方法并接入 `std:process.argvBytes` + `std:cli.parseBytes`；同时补齐 `widen_cap_captures.zx`/`remap_cap_types.zx`（`<Provider>` 克隆 `Capture`/`Task` 错误集子集扩宽）与 `store/adapter/initialize.zx`（清除 `StoreContext` 内层方法对 `capture` 块的跨函数跳转）。
+- **纯 ZX SipHash-1-3 与 `std:secure_map`**：在 `std:hash` 实现 SipHash-1-3，新增基于 128 位 `std:random` 随机密钥 + 2 的幂 `& mask` 开放寻址 + 无墓碑后移删除的纯 ZX `std:secure_map`，并在 `docs/zx_design_doc.md` 明示内建 `Map`/`Set`（Wyhash）与 `std:secure_map` 安全边界。
+- **网关防 DoS 加固与验证**：`http1_parse.zig` 与 `ws_codec.zig` 增加 `max_header_count=128`（431）、目标控制字符/空格校验（400）、重复 `Host`/`Transfer-Encoding` 拒绝及 `ChunkedDecoder` `max_trailer_bytes=8192` 上限；`packages/{compiler,cli}`、`smoke_stage1`、`test-gateway-reactor` (80/80)、`test-gateway` (105/105)、`test-standard-test-doubles` (9/9)、`test-standard-bt8-security` (4/4)、`test-state`、`format:check`、`test:rules` (53/53)、`check_repo_rules.py` 与 `audit_wave.py` 全绿；计划 [plan-587.md](../plans/plan-587.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

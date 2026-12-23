@@ -11,6 +11,14 @@ pub fn readFile(allocator: Allocator, io: std.Io, input: anytype) ![]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(io, input.path, allocator, .limited64(max_bytes +| 1));
 }
 
+pub fn readFileBytes(allocator: Allocator, io: std.Io, input: anytype) ![]const u8 {
+    try path_util.validateBytes(input.path);
+
+    const max_bytes: u64 = input.max_bytes;
+
+    return std.Io.Dir.cwd().readFileAlloc(io, input.path, allocator, .limited64(max_bytes +| 1));
+}
+
 pub fn readFilePrefix(allocator: Allocator, io: std.Io, input: anytype) !?[]const u8 {
     try path_util.validate(input.path);
 
@@ -43,6 +51,11 @@ pub fn readFileOptional(allocator: Allocator, io: std.Io, path: []const u8) !?[]
 
 pub fn writeFile(io: std.Io, input: anytype) !void {
     try path_util.validate(input.path);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = input.path, .data = input.data });
+}
+
+pub fn writeFileBytes(io: std.Io, input: anytype) !void {
+    try path_util.validateBytes(input.path);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = input.path, .data = input.data });
 }
 

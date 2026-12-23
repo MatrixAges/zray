@@ -1,0 +1,13 @@
+import probe from "./probe"
+
+import type { KeyInput } from "./model"
+
+export type Input = KeyInput
+
+export type Output = string?
+
+export default function get(in: Input): Output {
+    const slot = probe(in)
+
+    return in.map.occupied[slot.pos] ? in.map.values[slot.pos] : null
+}

@@ -4,6 +4,7 @@ import lstat from "./lstat"
 import mkdir from "./mkdir"
 import mkdtemp from "./mkdtemp"
 import readFile from "./read_file"
+import readFileBytes from "./read_file_bytes"
 import readFileOptional from "./read_file_optional"
 import readFilePrefix from "./read_file_prefix"
 import readRange from "./read_range"
@@ -14,15 +15,20 @@ import readdirMetadataBytes from "./readdir_metadata_bytes"
 import readlink from "./readlink"
 import realpath from "./realpath"
 import rename from "./rename"
+import renameBytes from "./rename_bytes"
 import rmdir from "./rmdir"
 import stat from "./stat"
 import statBytes from "./stat_bytes"
 import truncate from "./truncate"
 import unlink from "./unlink"
+import unlinkBytes from "./unlink_bytes"
 import unlinkIfExists from "./unlink_if_exists"
 import writeFile from "./write_file"
 import writeFileAtomic from "./write_file_atomic"
+import writeFileBytes from "./write_file_bytes"
 import writeText from "./write_text"
+
+export { IoKind, classifyError } from "std:io_error"
 
 export { Kind } from "./model"
 
@@ -30,10 +36,12 @@ export type { DirectoryEntry, Stat, TimestampNs } from "./model"
 
 export capability Fs {
     readFile,
+    readFileBytes,
     readFilePrefix,
     readFileOptional,
     readText,
     writeFile,
+    writeFileBytes,
     writeFileAtomic,
     writeText,
     truncate,
@@ -49,8 +57,10 @@ export capability Fs {
     statBytes,
     lstat,
     unlink,
+    unlinkBytes,
     unlinkIfExists,
     rename,
+    renameBytes,
     copyFile,
     realpath,
     readlink

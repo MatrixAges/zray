@@ -1,0 +1,11 @@
+import siphash13 from "./siphash13"
+
+import type { SipKey } from "./model"
+
+export type Input = { key: SipKey, text: string }
+
+export type Output = u64
+
+export default function siphash13Text(in: Input): Output {
+    return siphash13({ key: in.key, data: in.text.bytes })
+}

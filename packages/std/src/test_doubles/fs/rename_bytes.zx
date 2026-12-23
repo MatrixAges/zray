@@ -1,0 +1,14 @@
+import { useState } from "std:state"
+
+import state from "./fs.state"
+import renamePath from "./rename_path"
+
+export type Input = { from: u8[], to: u8[] }
+
+export type Output = void
+
+export default function renameBytes(in: Input): Output {
+    const [fs, set_fs] = useState(state)
+
+    set_fs(renamePath(fs, in.from.unsafe_utf8_string, in.to.unsafe_utf8_string))
+}

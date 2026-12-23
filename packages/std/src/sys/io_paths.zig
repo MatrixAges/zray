@@ -9,6 +9,12 @@ pub fn rename(io: std.Io, input: anytype) !void {
     try std.Io.Dir.cwd().rename(input.from, .cwd(), input.to, io);
 }
 
+pub fn renameBytes(io: std.Io, input: anytype) !void {
+    try path_util.validateBytes(input.from);
+    try path_util.validateBytes(input.to);
+    try std.Io.Dir.cwd().rename(input.from, .cwd(), input.to, io);
+}
+
 pub fn copyFile(io: std.Io, input: anytype) !void {
     try path_util.validate(input.from);
     try path_util.validate(input.to);

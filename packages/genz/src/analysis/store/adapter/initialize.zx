@@ -11,9 +11,11 @@ export type Input = [Execute.Omit("emit"), Bases, u32]
 export default function (in: Input): Output {
     const [request, bases, declaration_base] = in
 
+    const clean: Bases = { ...bases, capture: null }
+
     return {
-        source: { ...request, bases, declaration_base },
-        context: initialize(bases),
+        source: { ...request, bases: clean, declaration_base },
+        context: initialize(clean),
         extra: {
             optional_type: [],
             error_union_payload: [],

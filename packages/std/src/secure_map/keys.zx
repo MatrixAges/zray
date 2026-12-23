@@ -1,0 +1,21 @@
+import type { SecureMap } from "./model"
+
+export type Input = SecureMap
+
+export type Output = string[]
+
+export default function keys(in: Input): Output {
+    return loop({ i: 0, items: [] }, {
+        while: s => s.i < in.occupied.length,
+        next: s => {
+            const i = s.i
+
+            if (in.occupied[i]) {
+                s.items = s.items.push(in.keys[i]).value
+            }
+
+            s.i = i + 1
+        },
+        return: s => s.items
+    })
+}

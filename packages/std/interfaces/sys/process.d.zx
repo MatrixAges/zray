@@ -46,6 +46,7 @@ export type BatchFailure = {
 }
 
 export declare capability SysProcess {
+    argvBytes(allocator, process): u8[][] throws { OutOfMemory } concurrent,
     argv(allocator, process): string[] throws { InvalidUtf8, OutOfMemory } concurrent,
     getEnv(allocator, process, key: string): string? throws {
         InvalidEnvironmentKey, InvalidUtf8, OutOfMemory
@@ -61,7 +62,7 @@ export declare capability SysProcess {
         stdin: u8[],
         timeout_ms: u64
     }): i32 throws {
-        AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput,
+        AccessDenied, BadPathName, BrokenPipe, Canceled, FileNotFound, InputOutput,
         InvalidPath, InvalidUtf8, NameTooLong, OutOfMemory,
         PermissionDenied, SystemResources, Timeout, Unexpected
     } concurrent,
@@ -72,7 +73,7 @@ export declare capability SysProcess {
         max_output_bytes: u64,
         timeout_ms: u64
     }): u8[] throws {
-        AccessDenied, BadPathName, Canceled, ChildFailed, FileNotFound, InputOutput,
+        AccessDenied, BadPathName, BrokenPipe, Canceled, ChildFailed, FileNotFound, InputOutput,
         InvalidPath, InvalidUtf8, NameTooLong, OutOfMemory,
         PermissionDenied, StreamTooLong, SystemResources, Timeout, Unexpected
     } concurrent,

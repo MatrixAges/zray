@@ -208,6 +208,12 @@ ZX 共提供 11 个基础标量类型：
 
 不提供 `bigint`、`symbol`、`any`、`unknown`、动态 `object`、独立 `undefined` / `null` 类型或 `never`。`null` 继续作为 `T?` 的空值；不能将任意精度 `bigint` 偷换为定宽 `i64`。
 
+#### 按键的来源选择哈希表
+
+内置 `Map<K, V>` 和 `Set<K>` 使用快速、确定性的非加密哈希算法 Wyhash，无需在运行时生成随机种子，适合可信的内部键。
+
+当键来自 HTTP 请求头、查询参数或用户可控的字典等不可信输入时，应用必须使用 `std:secure_map`。其 `create` 为每个实例从 `std:random` 获取独立的 128 位随机密钥，配合 SipHash-1-3 防范攻击者利用大量哈希碰撞造成拒绝服务（HashDoS）。
+
 ### 4.2 可选值
 
 独立可选类型使用 `T?`：

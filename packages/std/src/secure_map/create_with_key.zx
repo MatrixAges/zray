@@ -1,0 +1,19 @@
+import type { SecureMap, SipKey } from "./model"
+
+export type Input = SipKey
+
+export type Output = SecureMap
+
+export default function createWithKey(in: Input): Output {
+    const capacity: u64 = 16
+
+    return {
+        k0: in.k0,
+        k1: in.k1,
+        occupied: Array.filled(capacity, false),
+        hashes: Array.filled(capacity, 0),
+        keys: Array.filled(capacity, ""),
+        values: Array.filled(capacity, ""),
+        count: 0
+    }
+}

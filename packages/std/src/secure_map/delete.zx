@@ -1,0 +1,56 @@
+import probe from "./probe"
+
+import type { KeyInput, SecureMap } from "./model"
+
+export type Input = KeyInput
+
+export type Output = SecureMap
+
+export default function delete(in: Input): Output {
+    const map = in.map
+    const slot = probe(in)
+
+    if (!map.occupied[slot.pos]) {
+        return map
+    }
+
+    const mask = map.occupied.length - 1
+
+    const shifted = loop({
+        hole: slot.pos,
+        cur: (slot.pos + 1) & mask,
+        hashes: copy(map.hashes),
+        keys: copy(map.keys),
+        values: copy(map.values)
+    }, {
+        while: s => map.occupied[s.cur],
+        next: s => {
+            const cur = s.cur
+            const ideal = map.hashes[cur] & mask
+
+            if (distance(ideal, cur, mask) >= distance(s.hole, cur, mask)) {
+                s.hashes = s.hashes.with(s.hole, map.hashes[cur])
+                s.keys = s.keys.with(s.hole, map.keys[cur])
+                s.values = s.values.with(s.hole, map.values[cur])
+                s.hole = cur
+            }
+
+            s.cur = (cur + 1) & mask
+        }
+    })
+
+    const hole = shifted.hole
+
+    return {
+        ...map,
+        occupied: copy(map.occupied).with(hole, false),
+        hashes: shifted.hashes.with(hole, 0),
+        keys: shifted.keys.with(hole, ""),
+        values: shifted.values.with(hole, ""),
+        count: map.count - 1
+    }
+}
+
+function distance(start: u64, end: u64, mask: u64): u64 {
+    return (end -% start) & mask
+}

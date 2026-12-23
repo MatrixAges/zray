@@ -1,0 +1,126 @@
+import integers from "std:integer"
+import {
+    kind_error_set,
+    kind_object,
+    kind_tagged_union,
+    kind_tuple
+} from "core/type_table/const"
+
+import type { Table, Tables } from "core/type_table/model"
+
+export type Candidate = {
+    code: u8,
+    label: string,
+    first: u32,
+    second: u32,
+    ids: u32[],
+    names: string[]
+}
+
+export type Input = { tables: Tables, row: Candidate }
+
+export type Output = { delta: Table, id: u32 }
+
+export default function (in: Input): Output {
+    const { tables, row } = in
+
+    const base = lookup(tables.base, row)
+
+    if (base.is_not_null) {
+        return { delta: tables.delta, id: integers.narrow(base) }
+    }
+
+    const offset = tables.base.kinds.length
+    const found = lookup(tables.delta, row)
+
+    if (found.is_not_null) {
+        return { delta: tables.delta, id: integers.narrow(offset + found) }
+    }
+
+    const d = tables.delta
+    const fields = row.code == kind_object || row.code == kind_tagged_union
+    const tuple = row.code == kind_tuple
+    const errors = row.code == kind_error_set
+
+    const first = match {
+        fields => integers.narrow(d.field_types.length),
+        tuple => integers.narrow(d.children.length),
+        errors => integers.narrow(d.names.length),
+        _ => row.first
+    }
+
+    const id = integers.narrow(offset + d.kinds.length)
+
+    return {
+        id,
+        delta: {
+            kinds: copy(d.kinds).push(row.code).value,
+            labels: copy(d.labels).push(row.label).value,
+            first: copy(d.first).push(first).value,
+            second: copy(d.second).push(row.second).value,
+            children: match {
+                tuple => copy(d.children).concat(row.ids).value,
+                _ => d.children
+            },
+            field_names: match {
+                fields => copy(d.field_names).concat(row.names).value,
+                _ => d.field_names
+            },
+            field_types: match {
+                fields => copy(d.field_types).concat(row.ids).value,
+                _ => d.field_types
+            },
+            names: match {
+                errors => copy(d.names).concat(row.names).value,
+                _ => d.names
+            }
+        }
+    }
+}
+
+function lookup(table: Table, row: Candidate): u64? {
+    const index = loop({ pos: 0, found: false }, {
+        while: s => !s.found && s.pos < table.kinds.length,
+        next: s => {
+            const pos = s.pos
+            const same = table.kinds[pos] == row.code &&
+                table.second[pos] == row.second && table.labels[pos] == row.label
+
+            s.found = same && equalPayload(table, table.first[pos], row)
+
+            if (!s.found) {
+                s.pos += 1
+            }
+        },
+        return: s => s.pos
+    })
+
+    return index < table.kinds.length ? index : null
+}
+
+function equalPayload(table: Table, start: u64, row: Candidate): bool {
+    const fields = row.code == kind_object || row.code == kind_tagged_union
+    const tuple = row.code == kind_tuple
+    const errors = row.code == kind_error_set
+    const inline_row = !fields && !tuple && !errors
+
+    if (inline_row) {
+        return start == row.first
+    }
+
+    const names = fields ? table.field_names : table.names
+    const ids = fields ? table.field_types : table.children
+
+    return loop({ i: 0, same: true }, {
+        while: s => s.same && s.i < row.second,
+        next: s => {
+            const pos = start + s.i
+            const same_name = tuple || names[pos] == row.names[s.i]
+            const same_id = errors || ids[pos] == row.ids[s.i]
+
+            s.same = same_name && same_id
+            s.i += 1
+        },
+        return: s => s.same
+    })
+}

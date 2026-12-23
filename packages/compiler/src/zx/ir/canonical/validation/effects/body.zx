@@ -90,13 +90,14 @@ export default function (in: Input): Output {
                 if (members.is_null) {
                     current.valid = false
                 } else {
-                    current.valid = members.length == count
+                    current.valid = members.length <= count
 
                     if (current.valid) {
+                        const allowed = table.names.slice(first, first + count)
+
                         current.valid = loop({
-                            names: table.names,
+                            allowed,
                             members,
-                            first,
                             index: 0,
                             valid: true
                         }, {
@@ -104,11 +105,10 @@ export default function (in: Input): Output {
                                 compared.valid &&
                                 compared.index < compared.members.length,
                             next: compared => {
-                                const slot = compared.first + compared.index
-
                                 compared.valid =
-                                    compared.names[slot] ==
-                                    compared.members[compared.index]
+                                    compared.allowed.includes(
+                                        compared.members[compared.index]
+                                    )
                                 compared.index += 1
                             },
                             return: state => state.valid

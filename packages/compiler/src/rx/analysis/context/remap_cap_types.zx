@@ -1,0 +1,191 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import {
+    kind_error_set,
+    kind_map,
+    kind_object,
+    kind_tagged_union,
+    kind_task,
+    kind_tuple
+} from "core/type_table/const"
+import isUnary from "core/type_table/is_unary"
+import typeKind from "core/type_table/kind"
+
+import typeOrder from "./cap_type_order"
+import intern from "./intern_cap_type"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table, Tables } from "core/type_table/model"
+import type { CapClone } from "./cap_rewrite_model"
+import type { Candidate } from "./intern_cap_type"
+
+export type Changes = { ids: u32[], members: string[][] }
+
+export type Input = {
+    tables: Tables,
+    changes: Changes,
+    clone: CapClone,
+    body: Expressions,
+    symbols: u32[]
+}
+
+export type Output = { delta: Table, clone: CapClone, body: Expressions }
+
+export default function (in: Input): Output {
+    const { tables, changes, clone, body, symbols } = in
+
+    const base = tables.base
+
+    const order = typeOrder({
+        table: base,
+        roots: copy(body.types).concat(symbols).value
+    })
+
+    const mapped: u32?[] = Array.filled(base.kinds.length, null)
+
+    const result = loop({ pos: 0, mapped, delta: tables.delta }, {
+        while: s => s.pos < order.length,
+        next: s => {
+            const id = order[s.pos]
+            const slot = changes.ids.indexOf(id)
+            const row: Candidate? = match {
+                slot.is_not_null => errorRow(changes.members[slot]),
+                _ => compound(base, id, s.mapped)
+            }
+
+            if (row.is_not_null) {
+                const added = intern({ tables: { base, delta: s.delta }, row })
+
+                s.mapped[id] = added.id
+                s.delta = added.delta
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const types = copy(body.types).map(id => result.mapped[id] ?? id).value
+    const symbol_types = copy(symbols).map(id => result.mapped[id] ?? id).value
+    const lhs = remapValues(base, body, changes)
+
+    return {
+        delta: result.delta,
+        clone: {
+            ...clone,
+            lhs,
+            expr_types: types,
+            symbol_types
+        },
+        body: { ...body, types, lhs }
+    }
+}
+
+function errorRow(names: string[]): Candidate {
+    return {
+        code: kind_error_set,
+        label: "",
+        first: 0,
+        second: integers.narrow(names.length),
+        ids: [],
+        names
+    }
+}
+
+function compound(base: Table, id: u32, mapped: u32?[]): Candidate? {
+    const code = base.kinds[id]
+    const label = base.labels[id]
+    const first = base.first[id]
+    const second = base.second[id]
+    const pair = code == kind_map || code == kind_task
+
+    if (pair || isUnary(typeKind(code))) {
+        const left = mapped[first] ?? first
+        const right = pair ? (mapped[second] ?? second) : second
+
+        if (left == first && right == second) {
+            return null
+        }
+
+        return {
+            code,
+            label,
+            first: left,
+            second: right,
+            ids: [],
+            names: []
+        }
+    }
+
+    const fields = code == kind_object || code == kind_tagged_union
+
+    if (!fields && code != kind_tuple) {
+        return null
+    }
+
+    const start: u64 = first
+    const end = start + second
+    const source = fields ? base.field_types : base.children
+    const children = source.slice(start, end)
+
+    if (children.every(child => mapped[child].is_null)) {
+        return null
+    }
+
+    const names: string[] = match {
+        fields => base.field_names.slice(start, end),
+        _ => []
+    }
+
+    return {
+        code,
+        label,
+        first,
+        second,
+        ids: copy(children).map(child => mapped[child] ?? child).value,
+        names
+    }
+}
+
+function remapValues(base: Table, body: Expressions, changes: Changes): u32[] {
+    const needed = loop({ pos: 0, found: false }, {
+        while: s => !s.found && s.pos < body.kinds.length,
+        next: s => {
+            if (body.kinds[s.pos] == ExpressionKind.ErrorValue) {
+                s.found = changes.ids.includes(body.types[s.pos])
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+
+    if (!needed) {
+        return body.lhs
+    }
+
+    return loop({ pos: 0, lhs: copy(body.lhs) }, {
+        while: s => s.pos < body.kinds.length,
+        next: s => {
+            const pos = s.pos
+
+            if (body.kinds[pos] == ExpressionKind.ErrorValue) {
+                const id = body.types[pos]
+                const slot = changes.ids.indexOf(id)
+
+                if (slot.is_not_null) {
+                    const first: u64 = base.first[id]
+                    const name = base.names[first + s.lhs[pos]]
+                    const index = changes.members[slot].indexOf(name)
+
+                    if (index.is_not_null) {
+                        s.lhs[pos] = integers.narrow(index)
+                    }
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.lhs
+    })
+}

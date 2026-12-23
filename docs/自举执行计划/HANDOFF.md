@@ -4,16 +4,16 @@
 
 - **Binary**: `.zig-cache/verification-tmp/w579-stage3/bin/zxc-bootstrap` (`14.28 MB`, `14,978,352 B`, `-Dgenerated-partitions=4` 默认；完成 `EX-1` + `EX-2` ZX `const expression` 列表语法、格式化与三阶段晋升，3× 空闲隔离 `smoke_stage1.py` `wall=11.37–11.39s`、`max_rss=427 MB`)
 - **SHA-256**: `cba6d75ad3890a70b7101494a081cb4f1aa40aa046dc9f4252970e3c9ee1fd44`
-- **Mode**: 手动 `/goal` 会话（严禁自动开新会话、严禁调 `relay_goal_session.py`）；`CODEX_DELEGATION=on`（`CODEX_SPEED_TIER=default`、`CODEX_CONCURRENT=6`，经轻量 `codex-worker` 壳代理转发 `skills/codex-executor/scripts/run_codex.sh` 并发推进严格互斥 `--owns` 轨道，主控亲自串行构建、验证与提交）；遵循先做计划再执行、第一性原理完善 `genz`/编译器、编译器优化与业务迁移严格分提交（`AR-31`）、全仓 ≥94%（≤6% 误差）单独隔离性能对齐与按完整模块/子系统验收提交原则；所有新写 ZX/RX 内建属性必须使用 `snake_case`；严禁放宽 `smoke_stage1.py` `12.0s / 1200MB` 红线。
+- **Mode**: 手动 `/goal` 会话（严禁自动开新会话、严禁调 `relay_goal_session.py`）；`CODEX_DELEGATION=off`（启用内置 `invoke_subagent` `Gemini Hydrogen (High)` `Workspace="inherit"` 2–3 路严格互斥 `--owns` 并发推进，子代理禁跑 `zig build`，主控亲自串行构建、验证与提交）；遵循先做计划再执行、第一性原理完善 `genz`/编译器、编译器优化与业务迁移严格分提交（`AR-31`）、全仓 ≥94%（≤6% 误差）单独隔离性能对齐与按完整模块/子系统验收提交原则；所有新写 ZX/RX 内建属性必须使用 `snake_case`；严禁放宽 `smoke_stage1.py` `12.0s / 1200MB` 红线。
 
 ## Latest Completed Wave
 
-- [wave-586.md](waves/wave-586.md)：完成 `BT-7`（纯 ZX/RX `Tape` 属性测试、四阶段 ShortLex 缩减器、`bt1_<base32>` 与 `--replay` 回放、多 slice `State` 与网关协议 BFS `Explore`/`ReachTracker`/`breaks` 状态机模型检测，以及 `std:bytes_scan`/`json`/`csv`/`compress`/`regex` 五套 SIMD vs 独立标量参考差分对拍）；`test-verify` (8/8, 41.6s)、`pnpm run test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-587.md](waves/wave-587.md)：完成 `BT-8`（平台无关 `IoKind` 10 类错误分类、`std:fs`/`std:test/fs`/`std:process.argvBytes`/`std:cli.parseBytes` 原始 `u8[]` 字节路径全链路、`<Provider>` `Capture`/`Task` 错误集扩宽与 `StoreContext` 捕获边界修复、纯 ZX SipHash-1-3 与抗 HashDoS `std:secure_map`、HTTP/1.1 & WS 防 DoS 加固）；`packages/{compiler,cli}`、`smoke_stage1.py` (`11.67s / 429MB`)、`test-gateway-reactor` (80/80)、`test-gateway` (105/105)、`test-standard-test-doubles` (9/9)、`test-standard-bt8-security` (4/4)、`test-state`、`test:rules` (53/53)、`format:check`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **中期安全/分级缓存与硬件布局性能里程碑（`BT-8..9` → `BT-10..25`）**：
-    - `BT-8`（跨平台 `IoKind` 细粒度错误、`std:fs` 原始字节路径、`std:secure_map` SipHash-1-3 与网关头 `max_header_bytes` 加固）、`BT-9`（`TestTier` 5 级测试纯度缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + `genz` 调试运行时去重）；
+1. **分级测试缓存、薄宿主去重与硬件布局性能里程碑（`BT-9` + `DX-37` → `BT-10..25`）**：
+    - `BT-9`（`TestTier` 5 级测试纯度自动分级缓存与 1-Hop 增量路由）、`DX-37`（`audit_wave.py` 豁免说明 + 统一 `ZXC_RT_*` 调试运行时去重）；
     - `BT-10..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：

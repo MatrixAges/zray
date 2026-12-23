@@ -1,0 +1,11 @@
+import hash from "std:hash"
+
+import type { KeyInput } from "./model"
+
+export type Input = KeyInput
+
+export type Output = u64
+
+export default function hashKey(in: Input): Output {
+    return hash.siphash13Text({ key: { k0: in.map.k0, k1: in.map.k1 }, text: in.key })
+}

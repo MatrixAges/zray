@@ -1,0 +1,258 @@
+import analyze from "core/error_effects/analyze"
+import normalizeNames from "core/error_effects/names"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import typeOrder from "./cap_type_order"
+import remapTypes from "./remap_cap_types"
+
+import type { Context } from "core/error_effects/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Table } from "core/type_table/model"
+import type { CapClone, Input as Plan, Output } from "./cap_rewrite_model"
+import type { Changes } from "./remap_cap_types"
+
+export type Input = { src: Plan, result: Output }
+
+export default function (in: Input): Output {
+    const { src, result } = in
+
+    const needed = result.clones.some(
+        cl => captures(src.fn_expressions[cl.orig_fn_id].kinds)
+    )
+
+    if (!needed) {
+        return result
+    }
+
+    const functions = extend(src.functions, result.clones)
+    const clones: CapClone[] = []
+
+    const state = loop({
+        functions,
+        clones,
+        delta: result.added_types,
+        message: ""
+    }, {
+        while: s => s.message.is_empty && s.clones.length < result.clones.length,
+        next: s => {
+            const clone = result.clones[s.clones.length]
+            const id = clone.new_fn_id
+            const tables = { base: src.types, delta: s.delta }
+            const context = { types: tables, functions: s.functions }
+            const changes = collect(context, id)
+
+            if (changes.is_null) {
+                s.message =
+                    "Provider capability method has unbounded error effects under try/spawn"
+            } else if (changes.ids.is_empty) {
+                s.clones = s.clones.push(clone).value
+            } else if (!compatible(context, id, changes.ids)) {
+                s.message =
+                    "Provider capability method throws additional errors incompatible with exhaustive match or function signature"
+            } else {
+                const updated = remapTypes({
+                    tables,
+                    changes,
+                    clone,
+                    body: s.functions.expressions[id],
+                    symbols: src.fn_symbols[clone.orig_fn_id].types
+                })
+
+                s.delta = updated.delta
+                s.clones = s.clones.push(updated.clone).value
+                s.functions.expressions[id] = updated.body
+            }
+        },
+        return: s => s
+    })
+
+    if (state.message.is_not_empty) {
+        return {
+            ...result,
+            ok: false,
+            error_call_idx: 0,
+            error_code: "capability",
+            error_message: state.message,
+            clones: [],
+            rewrites: []
+        }
+    }
+
+    return { ...result, clones: state.clones, added_types: state.delta }
+}
+
+function captures(kinds: ExpressionKind[]): bool {
+    return kinds.some(
+        kind => kind == ExpressionKind.Capture || kind == ExpressionKind.Task
+    )
+}
+
+function extend(base: Functions, clones: CapClone[]): Functions {
+    return loop({
+        pos: 0,
+        input_types: copy(base.input_types),
+        output_types: copy(base.output_types),
+        ownership: copy(base.ownership),
+        stores: copy(base.stores),
+        expressions: copy(base.expressions),
+        control: copy(base.control),
+        roots: copy(base.roots),
+        contracts: copy(base.contracts),
+        externals: copy(base.externals),
+        external: base.external
+    }, {
+        while: s => s.pos < clones.length,
+        next: s => {
+            const clone = clones[s.pos]
+            const orig = clone.orig_fn_id
+            const body = s.expressions[orig]
+            const expressions = {
+                ...body,
+                lhs: clone.lhs,
+                rhs: clone.rhs,
+                extra: clone.extra
+            }
+
+            s.input_types = s.input_types.push(s.input_types[orig]).value
+            s.output_types = s.output_types.push(s.output_types[orig]).value
+            s.ownership = s.ownership.push(s.ownership[orig]).value
+            s.stores = s.stores.push(clone.stores).value
+            s.expressions = s.expressions.push(expressions).value
+            s.control = s.control.push(s.control[orig]).value
+            s.roots = s.roots.push(s.roots[orig]).value
+            s.contracts = s.contracts.push(s.contracts[orig]).value
+            s.externals = s.externals.push(null).value
+            s.pos += 1
+        },
+        return: s => s.omit("pos")
+    })
+}
+
+function collect(context: Context, id: u32): Changes? {
+    const functions = context.functions
+    const expressions = functions.expressions[id]
+    const changes: Changes = { ids: [], members: [] }
+
+    return loop({ pos: 0, bounded: true, changes }, {
+        while: s => s.bounded && s.pos < expressions.kinds.length,
+        next: s => {
+            const row = s.pos
+            const kind = expressions.kinds[row]
+
+            if (kind == ExpressionKind.Capture || kind == ExpressionKind.Task) {
+                const task = kind == ExpressionKind.Task
+                const lhs = expressions.lhs[row]
+                const members = analyze({
+                    context,
+                    expressions,
+                    control: functions.control[id],
+                    root: functions.roots[id],
+                    contracts: functions.contracts[id],
+                    stores: false,
+                    expression: task ? expressions.extra[lhs] : lhs,
+                    program: false
+                })
+
+                if (members.is_null) {
+                    s.bounded = false
+                } else {
+                    const table = context.types.base
+                    const type_id = expressions.types[row]
+                    const error_id = match {
+                        task => table.second[type_id],
+                        _ => table.first[table.children[table.first[type_id]]]
+                    }
+
+                    s.changes = merge(s.changes, table, { error_id, members })
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.bounded ? s.changes : null
+    })
+}
+
+function merge(
+    changes: Changes,
+    table: Table,
+    incoming: { error_id: u32, members: string[] }
+): Changes {
+    const { error_id, members } = incoming
+
+    const first: u64 = table.first[error_id]
+    const slot = changes.ids.indexOf(error_id)
+
+    const names = match {
+        slot.is_not_null => changes.members[slot],
+        _ => table.names.slice(first, first + table.second[error_id])
+    }
+
+    if (members.every(name => names.includes(name))) {
+        return changes
+    }
+
+    const merged = normalizeNames(copy(names).concat(members).value)
+
+    if (slot.is_not_null) {
+        return { ...changes, members: changes.members.with(slot, merged) }
+    }
+
+    return {
+        ids: changes.ids.push(error_id).value,
+        members: changes.members.push(merged).value
+    }
+}
+
+function compatible(context: Context, id: u32, errors: u32[]): bool {
+    const f = context.functions
+    const body = f.expressions[id]
+    const control = f.control[id]
+
+    const signature: u32[] = [
+        f.input_types[id],
+        f.output_types[id]
+    ]
+
+    const initial = signature.concat(f.stores[id].types).value
+
+    const roots = loop({ pos: 0, ids: initial }, {
+        while: s => s.pos < body.kinds.length,
+        next: s => {
+            if (body.kinds[s.pos] == ExpressionKind.Call) {
+                const target = body.extra[body.lhs[s.pos]]
+
+                s.ids = s.ids.push(f.input_types[target]).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.ids
+    })
+
+    const reachable = typeOrder({ table: context.types.base, roots })
+
+    if (errors.some(error_id => reachable.includes(error_id))) {
+        return false
+    }
+
+    return loop({ pos: 0, safe: true }, {
+        while: s => s.safe && s.pos < control.selection_subjects.length,
+        next: s => {
+            const pos = s.pos
+            const subject = control.selection_subjects[pos]
+
+            if (control.selection_exhaustive[pos] &&
+                errors.includes(body.types[subject])) {
+                    const first: u64 = control.selection_first[pos]
+                    const end = first + control.selection_count[pos]
+                    const cases = control.case_values.slice(first, end)
+
+                    s.safe = cases.some(value => value.is_null)
+                }
+
+            s.pos += 1
+        },
+        return: s => s.safe
+    })
+}

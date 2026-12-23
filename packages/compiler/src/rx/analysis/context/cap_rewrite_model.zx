@@ -1,5 +1,8 @@
 import type { Expressions } from "core/expression_table/model"
+import type { Table as FunctionTable } from "core/function_table/model"
 import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
 import type { Kind } from "@/rx/analysis/project/flow/traversal"
 import type { Unit } from "./scan_flow_model"
 
@@ -68,6 +71,9 @@ export type Input = {
     known_capabilities: string[],
     extra_known_capabilities?: string[],
     native_cap_sources: u8[][],
+    types: TypeTable,
+    functions: FunctionTable,
+    fn_symbols: Symbols[],
     fn_stores: Stores[],
     fn_expressions: Expressions[],
     fn_inputs: u32[],
@@ -88,6 +94,8 @@ export type CapClone = {
     stores: Stores,
     lhs: u32[],
     rhs: u32[],
+    expr_types?: u32[],
+    symbol_types?: u32[],
     extra: u32[]
 }
 
@@ -96,6 +104,7 @@ export type Output = {
     error_call_idx: u32,
     error_code: string,
     error_message: string,
+    added_types: TypeTable,
     clones: CapClone[],
     rewrites: CallRewrite[]
 }
