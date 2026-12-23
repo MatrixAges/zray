@@ -1,0 +1,239 @@
+import strings from "std:string"
+
+import { quote } from "@/package/manifest/write/json"
+
+import parseBaseline from "./baseline"
+import tokenEnd from "./token_end"
+
+import type { StaticInput, StaticOutput } from "./model"
+
+export type Input = StaticInput
+
+export type Output = StaticOutput
+
+export default function (in: Input): Output {
+    const names = [
+        "from_slice_zero",
+        "duplicates",
+        "loop_heap_allocs",
+        "bounds_checks"
+    ]
+
+    const base = in.baseline_json
+
+    const [failure, previous] = try parseBaseline({ source: base, names })
+
+    if (failure.is_not_null) {
+        return {
+            text: "",
+            json: "",
+            regressed: false,
+            error: "invalid baseline JSON"
+        }
+    }
+
+    const totals = loop({
+        i: 0,
+        lines: 0,
+        size: 0,
+        counts: [
+            0, 0, 0, 0
+        ]
+    }, {
+        while: s => s.i < in.sources.length,
+        next: s => {
+            const text = in.sources[s.i].text
+            const result = scan(text)
+            s.lines += result.lines
+            s.size += text.length
+            s.counts = s.counts.map((v, j) => v + result.counts[j]).value
+            s.i += 1
+        }
+    })
+
+    const files = in.sources.length
+
+    const header =
+        `[static] ${in.entry} files=${files} lines=${totals.lines} bytes=${totals.size}\n`
+
+    const full = "metric\tcurrent\tbaseline\tdelta\n"
+    const columns = base.is_null ? "metric\tcurrent\n" : full
+
+    const rows = loop({
+        i: 0,
+        lines: [],
+        deltas: [],
+        worse: false
+    }, {
+        while: s => s.i < names.length,
+        next: s => {
+            const key = names[s.i]
+            const now = totals.counts[s.i]
+            const old = previous[s.i]
+            const delta = match { now < old => `-${old - now}`, _ => `${now - old}` }
+            const extra = match { base.is_null => "", _ => `\t${old}\t${delta}` }
+            s.lines = s.lines.push(`${key}\t${now}${extra}\n`).value
+            s.deltas = s.deltas.push(`"${key}":${delta}`).value
+            s.worse = s.worse || now > old
+            s.i += 1
+        }
+    })
+
+    const regressed = base.is_not_null && rows.worse
+    const deltas = strings.join(",", rows.deltas)
+    const before = metrics(names, previous)
+    const detail = `"baseline":${before},"deltas":{${deltas}},"regressed":${regressed}`
+    const comparison = match { base.is_null => "null", _ => `{${detail}}` }
+    const a = `"entry":${quote(in.entry)},"files":${files},"total_lines":${totals.lines}`
+    const b = `"total_bytes":${totals.size},"metrics":${metrics(names, totals.counts)}`
+    const body = strings.join("", rows.lines)
+    const status = match { base.is_null => "", _ => `regressed: ${regressed}\n` }
+
+    return {
+        text: `${header}${columns}${body}${status}`,
+        json: `{${a},${b},"comparison":${comparison}}\n`,
+        regressed,
+        error: null
+    }
+}
+
+function metrics(names: string[], values: u64[]): string {
+    const parts = names.map((key, i) => `"${key}":${values[i]}`).value
+    const body = strings.join(",", parts)
+
+    return `{${body}}`
+}
+
+function scan(text: string): { lines: u64, counts: u64[] } {
+    const raw = text.bytes
+    const tail_line = text.is_not_empty && raw.last != '\n'
+
+    const lines = loop({ i: 0, n: tail_line ? 1 : 0 }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            if (raw[s.i] == '\n') {
+                s.n += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.n
+    })
+
+    const slices: u64[] = []
+
+    const initial = {
+        i: 0,
+        depth: 0,
+        parens: 0,
+        active: 0,
+        pending: false,
+        header: 0,
+        prev: "",
+        older: "",
+        prefix: "",
+        slices,
+        zero: 0,
+        duplicates: 0,
+        heap: 0,
+        bounds: 0
+    }
+
+    return loop(initial, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const start = s.i
+            s.i = tokenEnd({ raw, start })
+            const t = text.slice(start, s.i)
+            const skip = raw[start].is_whitespace || strings.startsWith(t, "//")
+
+            if (!skip) {
+                if (t == "while" || t == "for") {
+                    s.pending = true
+                    s.header = s.parens
+                }
+
+                if (t == "{") {
+                    s.depth += 1
+                    const body = s.pending && s.header == s.parens
+
+                    if (body && s.active.is_zero) {
+                        s.active = s.depth
+                    }
+
+                    if (body) {
+                        s.pending = false
+                    }
+                }
+
+                if (t == "}") {
+                    if (s.depth == s.active) {
+                        s.active = 0
+                    }
+
+                    s.depth = s.depth -| 1
+                }
+
+                if (t == ";") {
+                    s.pending = false
+                }
+
+                if (t == "IndexOutOfBounds" || t == "boundsCheck") {
+                    s.bounds += 1
+                }
+
+                if (t == "(") {
+                    s.parens += 1
+                    const name = s.prev
+                    const method = s.older == "."
+                    const dupe = method && (name == "duplicate" || name == "dupe")
+                    const copied = method && name == "copy" && s.prefix == "zx"
+                    const grow = method && (name == "alloc" || name == "append")
+                    const alloc = name == "reserveExclusive" || name == "allocPrint"
+                    const heap = grow || alloc || dupe
+
+                    if (dupe || copied) {
+                        s.duplicates += 1
+                    }
+
+                    if (heap && s.active.is_positive) {
+                        s.heap += 1
+                    }
+
+                    if (name == "panic" && s.older == "@") {
+                        s.bounds += 1
+                    }
+
+                    if (name == "fromSlice") {
+                        s.slices = s.slices.push(s.parens).value
+                    }
+                }
+
+                if (t == ")") {
+                    if (s.slices.last == s.parens) {
+                        if (s.prev == "0" && s.older == ",") {
+                            s.zero += 1
+                        }
+
+                        s.slices = s.slices.pop().value
+                    }
+
+                    s.parens = s.parens -| 1
+                }
+
+                s.prefix = s.older
+                s.older = s.prev
+                s.prev = t
+            }
+        },
+        return: s => ({
+            lines,
+            counts: [
+                s.zero,
+                s.duplicates,
+                s.heap,
+                s.bounds
+            ]
+        })
+    })
+}

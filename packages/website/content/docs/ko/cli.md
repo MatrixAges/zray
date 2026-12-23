@@ -25,13 +25,16 @@ zxc check-rx --entry main.rx --project pkg.yaml
 zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 ```
 
-| 명령                      | 용도                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| `zxc format`              | `.zx`, `.rx`, 설정 파일 포맷（`--check`, `--write`, `--kind`）                  |
-| `zxc lint`                | 단일 파일, 설정, 의미 그래프（`--semantic`）, 워크스페이스（`--workspace`）검사 |
-| `zxc check`               | 소유권, 복사 경고, 미참조 코드를 포함해 `.zx`/`.rx` 파일과 디렉터리 검사        |
-| `zxc check-rx`            | RX 모듈 또는 `--entry` 기반 RX/Gateway/State 프로젝트 검증                      |
-| `zxc report-unreferenced` | 여러 패키지의 미참조 코드 JSON 리포트 병합                                      |
+| 명령                      | 용도                                                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `zxc format`              | `.zx`, `.rx`, 설정 파일 포맷（`--check`, `--write`, `--kind`）                                                                          |
+| `zxc lint`                | 단일 파일, 설정, 의미 그래프（`--semantic`）, 워크스페이스（`--workspace`）검사                                                         |
+| `zxc check`               | 소유권, 복사 경고, 미참조 코드를 포함해 `.zx`/`.rx` 파일과 디렉터리 검사                                                                |
+| `zxc check-rx`            | RX 모듈 또는 `--entry` 기반 RX/Gateway/State 프로젝트 검증                                                                              |
+| `zxc map`                 | 모듈 경로, 내보낸 시그니처(`--sig`), 의존성과 부수 효과(`--deps`) 목록 표시. `--json`으로 JSON 출력                                     |
+| `zxc show`                | 모듈 정보를 확인하고 `--callers`로 호출 위치 검색. `--json`으로 JSON 출력                                                               |
+| `zxc profile`             | 생성된 Zig 코드의 복사, 메모리 할당, 경계 검사 횟수를 정적으로 집계(`--static`). `--compare`로 기준값과 비교하고 `--json`으로 JSON 출력 |
+| `zxc report-unreferenced` | 여러 패키지의 미참조 코드 JSON 리포트 병합                                                                                              |
 
 ### 형식 검증 및 하드웨어
 

@@ -28,6 +28,8 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         .{ "src/cli/rx/checking", "rx/checking" },
         .{ "src/cli/rx/execution", "rx/execution" },
         .{ "src/cli/compilation", "compilation" },
+        .{ "src/cli/inspect", "inspect" },
+        .{ "src/cli/profile", "profile" },
         .{ "src/cli/lint", "lint" },
         .{ "src/cli/configuration", "configuration" },
         .{ "src/cli/build/lru", "build_lru" },

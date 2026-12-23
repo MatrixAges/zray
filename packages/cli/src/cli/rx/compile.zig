@@ -12,9 +12,23 @@ const library = @import("../library/analyze.zig");
 const layouts = @import("cli_abi").layouts.@"zig:rx_execution_host";
 const Text = layouts.ApplicationText;
 const ApplicationLoad = layouts.ApplicationLoad;
+const profile = @import("../profile_cmd.zig");
+
+pub fn emitForProfile(allocator: std.mem.Allocator, options: compiler.CompileOptions) !?compiler.Result {
+    var prepared = try analyze.run(allocator, .{ .io = options.io, .project = options.project, .writer = options.writer, .parse_cache = options.parse_cache.? }) orelse return null;
+
+    defer prepared.analysis.deinit();
+
+    var config = options;
+
+    config.sources = prepared.sources;
+
+    return try compiler.emitProgramVerified(allocator, config, &prepared.analysis);
+}
 
 pub const State = struct {
     context: *const Compile.Context,
+    timing: ?Compile.Timing = null,
     loaded: project.Loaded = undefined,
     parsing: ?compiler.project.ParseCache = null,
     prepared: ?analyze.Result = null,
@@ -96,6 +110,8 @@ pub fn run(context: Compile.Context) !Compile.Status {
     defer arena.deinit();
     defer state.deinit();
 
+    if (context.options.self_profile or context.options.self_profile_json) state.timing = .{ .start = profile.nowNs(context.io) };
+
     const outcome = execute(&state, arena.allocator()) catch |err| {
         if (state.gateway == null) return err;
 
@@ -106,6 +122,13 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
     if (outcome.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
     if (outcome.stdout) |source| try context.stdout.writeAll(source);
+
+    if (state.timing) |timing| {
+        const hits = if (state.cache) |*cache| cache.reused else 0;
+        const misses = if (state.cache) |*cache| cache.generated else 0;
+
+        try timing.report(context, "rx_infer", hits, misses);
+    }
 
     return outcome.status;
 }
@@ -127,6 +150,19 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
         const step = try entry.executeIn(allocator, input, context.io);
 
         input.phase = step.phase;
+
+        const start = if (self.timing != null) profile.nowNs(context.io) else 0;
+
+        defer if (self.timing) |*timing| {
+            const phase: Compile.Timing.Phase = switch (step.phase) {
+                .Load, .GatewayLoad, .Cache, .GatewayCache => .load,
+                .Analyze, .Verify, .GatewayAnalyzeServices, .GatewayLink => .analyze,
+                .Backend => .zig_build,
+                else => .emit,
+            };
+
+            timing.add(phase, start, profile.nowNs(context.io));
+        };
 
         switch (step.phase) {
             .Load => input.loaded = try loadRxApplication(self),

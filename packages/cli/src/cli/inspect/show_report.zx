@@ -1,0 +1,44 @@
+import strings from "std:string"
+
+import { quote } from "../profile"
+import render from "./render"
+
+import type { Result, ShowRequest, Site, Summary } from "./model"
+
+export type Input = { summary: Summary, sites: Site[], request: ShowRequest }
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const json_mode = in.request.json_mode
+
+    const head = render({
+        summary: in.summary,
+        sig: true,
+        deps: true,
+        json_mode
+    })
+
+    const rows = in.sites.map(site => formatSite(site, json_mode)).value
+    const sep = json_mode ? "," : ""
+    const body = strings.join(sep, rows)
+
+    const stdout = match {
+        json_mode => `{"module":${head},"callers":[${body}]}\n`,
+        in.request.callers => `${head}callers (${rows.length}):\n${body}`,
+        _ => head
+    }
+
+    return { ok: true, stdout, stderr: "" }
+}
+
+function formatSite(site: Site, json_mode: bool): string {
+    if (json_mode) {
+        const a = `"file":${quote(site.file)},"line":${site.line}`
+        const b = `"column":${site.column},"snippet":${quote(site.snippet)}`
+
+        return `{${a},${b}}`
+    }
+
+    return `  ${site.file}:${site.line}:${site.column}: ${site.snippet}\n`
+}

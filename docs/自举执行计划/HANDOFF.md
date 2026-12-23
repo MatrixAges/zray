@@ -8,12 +8,11 @@
 
 ## Latest Completed Wave
 
-- [wave-581.md](waves/wave-581.md)：完成 `BT-1`（8 条语义与性能防踩坑 `zxc lint` 规则接入 `warning[pitfall]`，`packages/std`+`packages/lint` 试点 `PILOT_PITFALLS=0`，`pitfalls_test.ts` 31/31 全绿）与 `BT-3`（`benchmarks/receipts/*.json` Schema v1、`scripts/bench_receipts.py` 隐私扫描/陈旧检测/防漂移渲染与 8/8 单测）；`packages/{compiler,cli}`、`test-semantic-lint`、`pnpm run test:rules` (53/53)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- [wave-582.md](waves/wave-582.md)：完成 `BT-2`（纯 ZX/RX `zxc map`/`show` 代码图谱与反查、`check|build --self-profile[-json]` 阶段耗时/RSS 与 `zxc profile --static [--compare]` 静态 Zig 剖析与基线回退校验，同步 5 语 CLI 文档与 `inspect_profile_test.ts` 6/6）；`packages/cli`、`test-semantic-lint`、`doc_examples_drift_test.ts`、`pnpm run test:rules` (53/53)、`format:check`、`unref == 0`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
 
 ## Next Queue
 
-1. **工具链与验证速赢里程碑收尾（`BT-2`、`BT-4`；零新语法、免 `stage0`）**：
-    - `BT-2`（`zxc map [--sig] [--deps] [--json]`、`zxc show [--callers]`、`zxc check|build --self-profile[-json]`、`zxc profile --static [--compare]`）；
+1. **工具链与验证速赢里程碑收尾（`BT-4`；零新语法、免 `stage0`）**：
     - `BT-4`（测试期分配器三调试开关 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD` 与 `expectZeroHeapAllocs`/`expectZeroCopies` 预算断言）。
 2. **中期安全/替身/属性测试与硬件布局性能里程碑**：
     - `BT-5..9`（包能力防火墙与 `grants`、`std:test/*` 内存替身、纯 ZX `Tape`/模型检测、`IoKind`/`SecureMap`、`TestTier` 缓存）；

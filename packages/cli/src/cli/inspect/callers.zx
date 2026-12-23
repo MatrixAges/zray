@@ -1,0 +1,159 @@
+import fs from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+import { maximum_source_bytes } from "../sources/const"
+import references from "./references"
+import tokens from "./tokens"
+
+import type { Query, Reference, Site } from "./model"
+
+export type Target = {
+    file: string,
+    root: string,
+    symbol: string,
+    unique: bool
+}
+
+export type Input = { query: Query, files: string[] }
+
+export type Output = { sites: Site[], error: string }
+
+export default function (in: Input): Output {
+    const cwd = fs.realpath(".")
+    const root = path.resolve({ cwd, paths: [in.query.root] })
+    const file = path.resolve({ cwd, paths: [in.query.file] })
+    const name = path.basename(stem(file))
+    const same = in.files.filter(f => path.basename(stem(f)) == name).value
+
+    const target: Target = {
+        file,
+        root,
+        symbol: in.query.symbol,
+        unique: same.is_single && path.resolve({ cwd, paths: same }) == file
+    }
+
+    const sites: Site[] = []
+
+    return loop({ i: 0, sites, error: "" }, {
+        while: s => s.i < in.files.length && s.error.is_empty,
+        next: s => {
+            const caller = in.files[s.i]
+            const absolute = path.resolve({ cwd, paths: [caller] })
+            const [err, text] = try fs.readText({
+                path: caller,
+                max_bytes: maximum_source_bytes
+            })
+
+            if (err.is_not_null) {
+                s.error = `error: cannot read file: ${caller}\n`
+            } else {
+                const refs = references(tokens(text))
+                const hits = refs.filter(r => matches(target, absolute, r)).value
+                const rows = hits.map(r => location(caller, text, r.offset)).value
+
+                s.sites = s.sites.concat(rows).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ sites: s.sites, error: s.error })
+    })
+}
+
+function stem(file: string): string {
+    if (strings.endsWith(file, ".rx") || strings.endsWith(file, ".zx")) {
+        return file.slice(0, file.length - 3)
+    }
+
+    return file
+}
+
+function matches(target: Target, caller: string, ref: Reference): bool {
+    const symbol = target.symbol
+    const spec = ref.spec
+    const suffix = path.extname(spec)
+    const member = ref.function_call && suffix == `.${symbol}`
+    const named = symbol.is_empty || member || ref.symbols.includes(symbol)
+
+    if (!named) {
+        return false
+    }
+
+    if (resolve(target, caller, spec)) {
+        return true
+    }
+
+    const qualified = suffix.is_not_empty && suffix != ".zx" && suffix != ".rx"
+
+    const can_strip = ref.function_call && (member || symbol.is_empty)
+
+    if (qualified && can_strip) {
+        return resolve(target, caller, spec.slice(0, spec.length - suffix.length))
+    }
+
+    return false
+}
+
+function resolve(target: Target, caller: string, spec: string): bool {
+    const file = target.file
+
+    if (strings.startsWith(spec, "@/")) {
+        const local = spec.slice(2, spec.length)
+        const src = path.join([target.root, "src", local])
+        const base = path.join([target.root, local])
+
+        return equivalent(file, src) || equivalent(file, base)
+    }
+
+    if (path.isAbsolute(spec)) {
+        return equivalent(file, path.normalize(spec))
+    }
+
+    if (strings.startsWith(spec, ".") || strings.indexOf(spec, "/").is_not_null) {
+        const local = path.join([path.dirname(caller), spec])
+
+        return equivalent(file, local)
+    }
+
+    return target.unique && equivalent(path.basename(file), spec)
+}
+
+function equivalent(file: string, spec: string): bool {
+    if (file == spec || stem(file) == spec) {
+        return true
+    }
+
+    return path.basename(file) == "index.zx" && path.dirname(file) == spec
+}
+
+function location(file: string, text: string, offset: u64): Site {
+    const raw = text.bytes
+
+    const pos = loop({ i: 0, start: 0, line: 1 }, {
+        while: s => s.i < offset,
+        next: s => {
+            if (raw[s.i] == '\n') {
+                s.line += 1
+                s.start = s.i + 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    const end = loop({ i: offset }, {
+        while: s => s.i < raw.length && raw[s.i] != '\n',
+        next: s => { s.i += 1 },
+        return: s => s.i
+    })
+
+    const snippet = text.slice(pos.start, end).trimmed
+
+    return {
+        file,
+        line: pos.line,
+        column: offset - pos.start + 1,
+        snippet
+    }
+}

@@ -129,7 +129,43 @@ pub const State = struct {
     }
 };
 
+const profile = @import("../profile_cmd.zig");
+
+pub const Timing = struct {
+    pub const Phase = enum { load, analyze, emit, zig_build };
+    start: i96,
+    stats: ?layouts.SemanticCacheStats = null,
+    rx: bool = false,
+    ns: [4]i96 = @splat(0),
+    pub fn add(self: *Timing, phase: Phase, start: i96, end: i96) void {
+        self.ns[@intFromEnum(phase)] += end - start;
+    }
+    pub fn report(self: Timing, context: Context, analysis: []const u8, hits: u64, misses: u64) !void {
+        const total = profile.elapsedMs(self.start, profile.nowNs(context.io));
+        var phases: [4]profile.Phase = undefined;
+
+        for (&phases, self.ns, [_][]const u8{ "load", analysis, "emit", "zig_build" }) |*phase, ns, name| {
+            phase.* = .{ .name = name, .ms = profile.elapsedMs(0, ns) };
+        }
+
+        try profile.emitSelfProfile(context.allocator, context.stderr, "build", context.options.input, context.options.self_profile_json, total, hits, misses, &phases);
+    }
+};
+
 pub fn run(context: Context) !Status {
+    if (!context.options.self_profile and !context.options.self_profile_json) return runStages(context, null);
+
+    var timing = Timing{ .start = profile.nowNs(context.io) };
+    const status = try runStages(context, &timing);
+    const hits = if (timing.stats) |stats| stats.reused + stats.native_reused else 0;
+    const misses = if (timing.stats) |stats| stats.analyzed + stats.native_analyzed else 0;
+
+    if (!timing.rx) try timing.report(context, "analyze", hits, misses);
+
+    return status;
+}
+
+fn runStages(context: Context, timing: ?*Timing) !Status {
     var state: State = .{ .context = context };
     const emit = @import("emit.zig");
     const cache_digest = @import("cache_identity").digest();
@@ -156,6 +192,8 @@ pub fn run(context: Context) !Status {
     try cache_state.initialize();
 
     const result = while (true) {
+        const start = if (timing != null) profile.nowNs(context.io) else 0;
+
         const step = Entry.executeIn(allocator, request, context.io) catch |err| {
             if (request.stage != .Configuration) return err;
 
@@ -166,6 +204,13 @@ pub fn run(context: Context) !Status {
         if (step.statistics) |statistics| try context.stderr.writeAll(statistics);
 
         request.stage = step.status;
+
+        defer if (timing) |timer| timer.add(switch (step.status) {
+            .BuildModules => .zig_build,
+            .Analyze, .Verify => .analyze,
+            .EmitText, .EmitModules, .GenerationReport, .PublishText => .emit,
+            else => .load,
+        }, start, profile.nowNs(context.io));
 
         switch (step.status) {
             .ResolveEntry => request.input = try resolveEntry(&state, step.track_library orelse false),
@@ -204,6 +249,8 @@ pub fn run(context: Context) !Status {
 
                 request.cache_error = cache.error_name;
                 request.cache_stats = cache.stats;
+
+                if (timing) |timer| timer.stats = cache.stats;
             },
             .GenerationReport => request.generation_stats = try emit.finishCompilationGeneration(allocator, &state, settings.cache_stats),
             .ResolveToolchain => request.toolchain_error = try emit.resolveCompilationToolchain(&state),
@@ -225,6 +272,7 @@ pub fn run(context: Context) !Status {
         return reportOperationFailure(context, "configuration", err, false);
     };
 
+    if (timing) |timer| timer.rx = result.status == .RunRx;
     if (result.completed) |status| return status;
 
     return switch (result.status) {

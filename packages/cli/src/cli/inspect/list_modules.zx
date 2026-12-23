@@ -1,0 +1,54 @@
+import strings from "std:string"
+
+import { quote } from "../profile"
+import describe from "./describe"
+import render from "./render"
+
+import type { Listing, MapRequest, Result } from "./model"
+
+export type Input = { request: MapRequest, listing: Listing }
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const files = in.listing.files
+    const sig = in.request.sig
+    const deps = in.request.deps
+    const json_mode = in.request.json_mode
+    const rows: string[] = []
+
+    const result = loop({ i: 0, rows, error: "" }, {
+        while: s => s.i < files.length && s.error.is_empty,
+        next: s => {
+            const info = describe({
+                file: files[s.i],
+                sig,
+                deps
+            })
+            s.error = info.error
+            const row = render({
+                summary: info.summary,
+                sig,
+                deps,
+                json_mode
+            })
+            s.rows = s.rows.push(row).value
+            s.i += 1
+        }
+    })
+
+    if (result.error.is_not_empty) {
+        return { ok: false, stdout: "", stderr: result.error }
+    }
+
+    const sep = json_mode ? "," : ""
+    const body = strings.join(sep, result.rows)
+    const root = quote(in.listing.root)
+
+    const stdout = match {
+        json_mode => `{"root":${root},"count":${files.length},"modules":[${body}]}\n`,
+        _ => body
+    }
+
+    return { ok: true, stdout, stderr: "" }
+}

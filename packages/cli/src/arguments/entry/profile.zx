@@ -1,0 +1,20 @@
+import { getBool, getString } from "std:cli"
+
+import { Action } from "./model"
+
+import type { ParseSuccess as Input } from "std:cli"
+import type { Request as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        action: Action.Profile,
+        profile: {
+            entry: getString({ success: in, name: "entry" }).or_empty,
+            static_mode: getBool({ success: in, name: "static" }),
+            project: getString({ success: in, name: "project" }),
+            compare: getString({ success: in, name: "compare" }),
+            out_json: getString({ success: in, name: "out-json" }),
+            json_mode: getBool({ success: in, name: "json" })
+        }
+    }
+}

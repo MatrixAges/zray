@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Graph" />
+
+    <Args in={Graph.ShowRequest} out={Graph.Result} />
+
+    <Call fn="query" in={$in} />
+    <Call fn="describe" in={{ file: $ctx.query.file, sig: true, deps: true }} />
+
+    <If on={$ctx.describe.error.is_not_empty}>
+        <Return value={{ ok: false, stdout: "", stderr: $ctx.describe.error }} />
+    </If>
+
+    <If on={!$in.callers}>
+        <Call
+            fn="show_report"
+            in={{ summary: $ctx.describe.summary, sites: [], request: $in }}
+        />
+
+        <Return value={$ctx.show_report} />
+    </If>
+
+    <Call fn="discover" in={$ctx.query.root} />
+
+    <If on={$ctx.discover.error.is_not_empty}>
+        <Return value={{ ok: false, stdout: "", stderr: $ctx.discover.error }} />
+    </If>
+
+    <Call fn="callers" in={{ query: $ctx.query, files: $ctx.discover.files }} />
+
+    <If on={$ctx.callers.error.is_not_empty}>
+        <Return value={{ ok: false, stdout: "", stderr: $ctx.callers.error }} />
+    </If>
+
+    <Call
+        fn="show_report"
+        in={{ summary: $ctx.describe.summary, sites: $ctx.callers.sites, request: $in }}
+    />
+
+    <Return value={$ctx.show_report} />
+</Module>

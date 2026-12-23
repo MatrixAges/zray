@@ -1,0 +1,28 @@
+import strings from "std:string"
+
+import { quote } from "@/package/manifest/write/json"
+
+import type { SelfProfileInput } from "./model"
+
+export type Input = SelfProfileInput
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.json_mode) {
+        const rows = in.phases.map(p => `{"name":${quote(p.name)},"ms":${p.ms}}`).value
+        const a = `"command":${quote(in.command)},"entry":${quote(in.entry)}`
+        const b = `"total_ms":${in.total_ms},"rss_kb":${in.rss_kb}`
+        const c = `"cache_hits":${in.cache_hits},"cache_misses":${in.cache_misses}`
+        const phases = strings.join(",", rows)
+
+        return `{${a},${b},${c},"phases":[${phases}]}\n`
+    }
+
+    const title = `[self-profile] ${in.command} ${in.entry} total=${in.total_ms}ms`
+    const cache = `${in.cache_hits}/${in.cache_hits + in.cache_misses}`
+    const lines = in.phases.map(p => `  ${p.name}: ${p.ms}ms\n`).value
+    const body = strings.join("", lines)
+
+    return `${title} peak_rss=${in.rss_kb}KB cache=${cache}\n${body}`
+}

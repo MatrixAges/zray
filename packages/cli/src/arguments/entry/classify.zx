@@ -1,20 +1,28 @@
-import { formatHelp, parse, ParseResult } from "std:cli"
+import { formatError, formatHelp, formatUsage, parse, ParseResult } from "std:cli"
 import strings from "std:string"
 
 import commandsInfoJson from "../commands_info"
 import prepareArgv from "../prepare_argv"
-import { buildCliSpec, cmd_root } from "../spec"
+import { buildCliSpec, cmd_map, cmd_profile, cmd_root, cmd_show } from "../spec"
 import check from "./check"
 import {
     command_check,
+    command_map,
     command_package,
+    command_profile,
+    command_show,
     command_report_unreferenced,
     flag_help
 } from "./const"
+import dupFlags from "./dup_flags"
+import mapRequest from "./map"
 import { Action } from "./model"
 import packageRequest from "./package"
+import profileRequest from "./profile"
 import reportUnreferenced from "./report_unreferenced"
+import showRequest from "./show"
 
+import type { CliSpec, ParseSuccess } from "std:cli"
 import type { Request } from "./model"
 
 export type Input = string[]
@@ -47,6 +55,18 @@ export default function (in: Input): Output {
         return reportUnreferenced(in)
     }
 
+    if (head == command_map) {
+        return parseTool(in, cmd_map, [])
+    }
+
+    if (head == command_show) {
+        return parseTool(in, cmd_show, ["--root"])
+    }
+
+    if (head == command_profile) {
+        return parseTool(in, cmd_profile, ["--project", "--compare", "--out-json"])
+    }
+
     if (!hasHelpFlag(in)) {
         return { action: Action.Compilation }
     }
@@ -73,6 +93,64 @@ export default function (in: Input): Output {
     }
 }
 
+function parseTool(argv: string[], command_id: u64, value_flags: string[]): Output {
+    const spec = buildCliSpec(0)
+    const parsed = parse({ spec, argv })
+
+    return match parsed {
+        ParseResult.Help(cid) => ({
+            action: Action.Help,
+            diagnostic: strings.concatAll([
+                formatHelp({ spec, command_id: cid }),
+                "\n"
+            ])
+        }),
+        ParseResult.Error(err) => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([formatError({ error: err, spec }), "\n"])
+        }),
+        ParseResult.Matched(ok) => matchedTool(
+            spec,
+            argv,
+            value_flags,
+            ok
+        ),
+        _ => ({
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([formatUsage({ spec, command_id }), "\n"])
+        })
+    }
+}
+
+function matchedTool(
+    spec: CliSpec,
+    argv: string[],
+    value_flags: string[],
+    ok: ParseSuccess
+): Output {
+    const command_id = ok.command_id
+    const dup = dupFlags({ argv: argv.tail, value_flags, repeatable_flags: [] })
+
+    if (dup.is_not_null) {
+        return {
+            action: Action.UsageError,
+            diagnostic: strings.concatAll([
+                "error: duplicate option '",
+                dup,
+                "'\n",
+                formatUsage({ spec, command_id }),
+                "\n"
+            ])
+        }
+    }
+
+    return match {
+        command_id == cmd_map => mapRequest(ok),
+        command_id == cmd_show => showRequest(ok),
+        _ => profileRequest(ok)
+    }
+}
+
 function hasHelpFlag(args: string[]): bool {
     return loop({ index: 0, found: false, done: false }, {
         while: s => !s.found && !s.done && s.index < args.length,
@@ -96,6 +174,9 @@ function hasHelpFlag(args: string[]): bool {
 function isValueFlag(token: string): bool {
     const flags: string[] = [
         "--out",
+        "--compare",
+        "--out-json",
+        "--root",
         "--project",
         "--solver",
         "--mode",

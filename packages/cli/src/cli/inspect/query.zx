@@ -1,0 +1,16 @@
+import path from "std:path"
+import strings from "std:string"
+
+import type { Query, ShowRequest } from "./model"
+
+export type Input = ShowRequest
+
+export type Output = Query
+
+export default function (in: Input): Output {
+    const parts = strings.split(in.target, "#")
+    const file = strings.replaceAll(path.normalize(parts[0]), "\\", "/")
+    const root = in.root ?? "."
+
+    return { file, root, symbol: parts.second.or_empty }
+}

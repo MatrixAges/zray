@@ -23,6 +23,9 @@ pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options,
 }
 
 fn inspectInputs(io: std.Io, backing: std.mem.Allocator, options: Options, strict: bool, stderr: *std.Io.Writer) !bool {
+    const profile = @import("profile_cmd.zig");
+    const enabled = strict and (options.self_profile or options.self_profile_json);
+    const start = if (enabled) profile.nowNs(io) else 0;
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -52,9 +55,19 @@ fn inspectInputs(io: std.Io, backing: std.mem.Allocator, options: Options, stric
     if (collected.rejected_input) |path| _ = try failure(allocator, stderr, path, true, .Unsupported, "");
 
     var ok = collected.files.len != 0;
+    const analyze = if (enabled) profile.nowNs(io) else 0;
 
     for (collected.files) |path| {
         if (!try inspectFile(io, backing, path, options.project, plan, stderr)) ok = false;
+    }
+
+    if (enabled) {
+        const end = profile.nowNs(io);
+
+        try profile.emitSelfProfile(allocator, stderr, "check", options.input, options.self_profile_json, profile.elapsedMs(start, end), 0, 0, &.{
+            .{ .name = "load", .ms = profile.elapsedMs(start, analyze) },
+            .{ .name = "analyze", .ms = profile.elapsedMs(analyze, end) },
+        });
     }
 
     try stderr.flush();
@@ -310,4 +323,38 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
     }
 
     return reportProgram(allocator, backing, input, analyzed, plan, unreferenced, stderr);
+}
+
+pub fn emitForProfile(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, opts: anytype, stderr: *std.Io.Writer) !?[]const u8 {
+    const loaded = try project_loader.load(io, allocator, opts.entry, opts.project);
+
+    if (loaded.diagnostic) |message| {
+        try stderr.print("{s}\n", .{message});
+
+        return null;
+    }
+
+    const project = loaded.project;
+    var cache = compiler.project.ParseCache{ .allocator = allocator };
+    var libs: Libraries = .{ .allocator = allocator };
+
+    defer cache.deinit();
+    defer libs.deinit();
+
+    const kind = try api.loop_source_path(allocator, project.entry);
+    const detected: sources.Detected = if (kind.rx) .{ .sources = &.{}, .has_rx = true } else try sources.readDetectingRx(io, allocator, (try sources.readText(io, allocator, project.entry, null)).source, project, &cache, null, &libs);
+    var types: std.Io.Writer.Allocating = .init(allocator);
+    var config = compiler.CompileOptions{ .io = io, .sources = detected.sources, .project = project, .writer = stderr, .verification_allocator = backing, .parse_cache = &cache, .type_output = &types.writer };
+
+    config.project.compiled_libraries = libs.libraries.items;
+
+    const result = if (detected.has_rx)
+        try @import("rx/compile.zig").emitForProfile(allocator, config) orelse return null
+    else
+        try compiler.compileProjectVerified(allocator, config);
+
+    if (result == .source) return result.source;
+    try stderr.print("{s}\n", .{result.diagnostic.message});
+
+    return null;
 }

@@ -1,0 +1,18 @@
+import { getBool, getString } from "std:cli"
+
+import { Action } from "./model"
+
+import type { ParseSuccess as Input } from "std:cli"
+import type { Request as Output } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        action: Action.Map,
+        map: {
+            path: getString({ success: in, name: "path" }) ?? ".",
+            sig: getBool({ success: in, name: "sig" }),
+            deps: getBool({ success: in, name: "deps" }),
+            json_mode: getBool({ success: in, name: "json" })
+        }
+    }
+}

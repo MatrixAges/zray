@@ -25,24 +25,27 @@ zig build test
 
 CLI 全部命令与子命令统一注册在 `"std:cli"` 命令树中；支持在任意层级附加 `-h` / `--help` 查看结构化帮助，并通过 `zxc --commands-json`（基于 `std:cli` `commandsInfo`）输出当前全量命令清单：
 
-| 命令                      | 说明                                                    |
-| ------------------------- | ------------------------------------------------------- |
-| `zxc <source>`            | 编译单个 ZX 或 RX 模块并生成 Zig 源码                   |
-| `zxc build`               | 构建本机可执行程序、Node 原生插件或发布库产物           |
-| `zxc format`              | 格式化 ZX、RX 或包配置与锁文件（`--check` / `--write`） |
-| `zxc lint`                | 对源码、清单、整包语义图或工作区执行静态检查            |
-| `zxc check`               | 检查 ZX/RX 源码的所有权、循环复制与未引用项             |
-| `zxc verify`              | 对 ZX 模块或清单公开模块执行 SMT 形式化验证             |
-| `zxc fpga`                | 从 ZX 硬件模块生成 SystemVerilog 内核                   |
-| `zxc pkg init`            | 创建新的 `pkg.yaml` 清单                                |
-| `zxc pkg install`         | 安装包依赖并更新 `pkg.lock.json`                        |
-| `zxc pkg inspect`         | 以 JSON 输出清单摘要                                    |
-| `zxc pkg workspace`       | 检查工作区成员与共享配置                                |
-| `zxc pkg graph`           | 打印解析后的依赖拓扑图                                  |
-| `zxc pkg index`           | 查看索引中可用的包元数据                                |
-| `zxc pkg resolve`         | 按版本范围解析索引中的目标包版本                        |
-| `zxc check-rx`            | 独立检查一组 RX 模块或 RX 入口项目                      |
-| `zxc report-unreferenced` | 合并跨包未引用分析 JSON 报告                            |
+| 命令                      | 说明                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `zxc <source>`            | 编译单个 ZX 或 RX 模块并生成 Zig 源码                                                                 |
+| `zxc build`               | 构建本机可执行程序、Node 原生插件或发布库产物                                                         |
+| `zxc format`              | 格式化 ZX、RX 或包配置与锁文件（`--check` / `--write`）                                               |
+| `zxc lint`                | 对源码、清单、整包语义图或工作区执行静态检查                                                          |
+| `zxc check`               | 检查 ZX/RX 源码的所有权、循环复制与未引用项                                                           |
+| `zxc verify`              | 对 ZX 模块或清单公开模块执行 SMT 形式化验证                                                           |
+| `zxc fpga`                | 从 ZX 硬件模块生成 SystemVerilog 内核                                                                 |
+| `zxc pkg init`            | 创建新的 `pkg.yaml` 清单                                                                              |
+| `zxc pkg install`         | 安装包依赖并更新 `pkg.lock.json`                                                                      |
+| `zxc pkg inspect`         | 以 JSON 输出清单摘要                                                                                  |
+| `zxc pkg workspace`       | 检查工作区成员与共享配置                                                                              |
+| `zxc pkg graph`           | 打印解析后的依赖拓扑图                                                                                |
+| `zxc pkg index`           | 查看索引中可用的包元数据                                                                              |
+| `zxc pkg resolve`         | 按版本范围解析索引中的目标包版本                                                                      |
+| `zxc check-rx`            | 独立检查一组 RX 模块或 RX 入口项目                                                                    |
+| `zxc map`                 | 列出模块路径、导出签名（`--sig`）、依赖和副作用（`--deps`），支持 `--json`                            |
+| `zxc show`                | 查看模块信息，用 `--callers` 查找调用位置，支持 `--json`                                              |
+| `zxc profile`             | 用 `--static` 统计生成的 Zig 代码中的复制、内存分配和边界检查，用 `--compare` 对比基线，支持 `--json` |
+| `zxc report-unreferenced` | 合并跨包未引用分析 JSON 报告                                                                          |
 
 可通过 `zxc pkg --help`、`zxc <command> --help` 或 `zxc pkg <subcommand> --help` 查看每一级完整参数与互斥规则说明。
 

@@ -1,0 +1,57 @@
+import strings from "std:string"
+
+import { quote } from "../profile"
+
+import type { Summary } from "./model"
+
+export type Input = {
+    summary: Summary,
+    sig: bool,
+    deps: bool,
+    json_mode: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const m = in.summary
+
+    if (in.json_mode) {
+        const a = `"path":${quote(m.path)},"kind":${quote(m.kind)}`
+        const b = `"input":${quote(m.input)},"output":${quote(m.output)}`
+        const c = `"exports":${array(m.exports)},"deps":${array(m.deps)}`
+        const d = `"effects":${array(m.effects)},"states":${array(m.states)}`
+
+        return `{${a},${b},${c},${d}}`
+    }
+
+    const title = `${m.path} [${m.kind}]`
+
+    const signature = match {
+        in.sig => `  sig: ${m.input} -> ${m.output}${field("exports", m.exports)}`,
+        _ => ""
+    }
+
+    const deps = in.deps ? field("deps", m.deps) : ""
+    const effects = in.deps ? field("effects", m.effects) : ""
+    const states = field("states", m.states)
+
+    return `${title}${signature}${deps}${effects}${states}\n`
+}
+
+function array(items: string[]): string {
+    const escaped = items.map(item => quote(item)).value
+    const body = strings.join(",", escaped)
+
+    return `[${body}]`
+}
+
+function field(name: string, items: string[]): string {
+    if (items.is_empty) {
+        return ""
+    }
+
+    const body = strings.join(", ", items)
+
+    return `  ${name}: ${body}`
+}

@@ -5,6 +5,29 @@ export type ReportUnreferencedOptions = {
     fail_on_findings: bool
 }
 
+export type MapOptions = {
+    path: string,
+    sig: bool,
+    deps: bool,
+    json_mode: bool
+}
+
+export type ShowOptions = {
+    target: string,
+    callers: bool,
+    root?: string,
+    json_mode: bool
+}
+
+export type ProfileOptions = {
+    entry: string,
+    static_mode: bool,
+    project?: string,
+    compare?: string,
+    out_json?: string,
+    json_mode: bool
+}
+
 export enum Action {
     Compilation,
     Help,
@@ -18,7 +41,10 @@ export enum Action {
     PackageResolve,
     RxEntry,
     RxSources,
-    ReportUnreferenced
+    ReportUnreferenced,
+    Map,
+    Show,
+    Profile
 }
 
 export type Request = {
@@ -28,5 +54,8 @@ export type Request = {
     name?: string,
     range?: string,
     diagnostic?: string,
-    report_unreferenced?: ReportUnreferencedOptions
+    report_unreferenced?: ReportUnreferencedOptions,
+    map?: MapOptions,
+    show?: ShowOptions,
+    profile?: ProfileOptions
 }

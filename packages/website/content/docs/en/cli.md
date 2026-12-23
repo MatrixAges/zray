@@ -25,13 +25,16 @@ zxc check-rx --entry main.rx --project pkg.yaml
 zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 ```
 
-| Command                   | Purpose                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| `zxc format`              | Format `.zx`, `.rx`, or configuration files (`--check`, `--write`, `--kind`)               |
-| `zxc lint`                | Lint sources, manifests, semantic graphs (`--semantic`), or workspaces (`--workspace`)     |
-| `zxc check`               | Check `.zx`/`.rx` files or directories for ownership, copy warnings, and unreferenced code |
-| `zxc check-rx`            | Validate RX modules or an `--entry` RX/Gateway/State project                               |
-| `zxc report-unreferenced` | Merge unreferenced-code JSON reports across packages                                       |
+| Command                   | Purpose                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `zxc format`              | Format `.zx`, `.rx`, or configuration files (`--check`, `--write`, `--kind`)                                                               |
+| `zxc lint`                | Lint sources, manifests, semantic graphs (`--semantic`), or workspaces (`--workspace`)                                                     |
+| `zxc check`               | Check `.zx`/`.rx` files or directories for ownership, copy warnings, and unreferenced code                                                 |
+| `zxc check-rx`            | Validate RX modules or an `--entry` RX/Gateway/State project                                                                               |
+| `zxc map`                 | List module paths, exported signatures (`--sig`), dependencies and effects (`--deps`). Use `--json` for JSON output                        |
+| `zxc show`                | Inspect a module and locate callers (`--callers`). Use `--json` for JSON output                                                            |
+| `zxc profile`             | Count copies, allocations and bounds checks in generated Zig (`--static`). Compare with a baseline (`--compare`) or output JSON (`--json`) |
+| `zxc report-unreferenced` | Merge unreferenced-code JSON reports across packages                                                                                       |
 
 ### Verification and Hardware
 

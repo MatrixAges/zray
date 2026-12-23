@@ -59,6 +59,23 @@ pub fn main(init: std.process.Init) !void {
                 std.process.exit(2);
             };
         },
+        .Map => map: {
+            const result = try rules.inspect_map.executeIn(allocator, request.map.?, init.io);
+
+            try stdout.writeAll(result.stdout);
+            try stderr.writeAll(result.stderr);
+
+            break :map result.ok;
+        },
+        .Show => show: {
+            const result = try rules.inspect_show.executeIn(allocator, request.show.?, init.io);
+
+            try stdout.writeAll(result.stdout);
+            try stderr.writeAll(result.stderr);
+
+            break :show result.ok;
+        },
+        .Profile => try @import("cli/profile_cmd.zig").runStatic(init.io, allocator, init.gpa, request.profile.?, stdout, stderr),
         else => packageCommand(init, request, args[2..], stdout, stderr) catch |err| switch (@as(anyerror, err)) {
             error.InternalOverflow => try reportInternalOverflow(stderr, "package command"),
             else => return err,

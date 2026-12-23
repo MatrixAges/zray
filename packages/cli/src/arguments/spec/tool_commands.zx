@@ -186,6 +186,114 @@ export default function (in: Input): Output {
                 { name: "path", kind: OptionKind.Positional, value_name: "index.json" }
             ],
             rules: [OptionRule.Required("name"), OptionRule.Required("range")]
+        },
+        {
+            name: "map",
+            summary: "List module signatures, dependencies, and effect boundaries",
+            description: "List module signatures, dependencies, and effect boundaries",
+            parent: 0,
+            options: [
+                {
+                    name: "path",
+                    kind: OptionKind.Positional,
+                    value_name: "path",
+                    default_value: ".",
+                    description: "Directory or module path to map"
+                },
+                {
+                    name: "sig",
+                    kind: OptionKind.Flag,
+                    description: "Include exported Input/Output and type signatures"
+                },
+                {
+                    name: "deps",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Include direct imports, std effects, and State boundaries"
+                },
+                {
+                    name: "json",
+                    kind: OptionKind.Flag,
+                    description: "Emit structured JSON output"
+                }
+            ]
+        },
+        {
+            name: "show",
+            summary: "Inspect a module and optionally find its callers",
+            description: "Inspect a module and optionally find its callers",
+            parent: 0,
+            options: [
+                {
+                    name: "target",
+                    kind: OptionKind.Positional,
+                    value_name: "target",
+                    description: "Target module path (or path#symbol)"
+                },
+                {
+                    name: "callers",
+                    kind: OptionKind.Flag,
+                    description: "List callers referencing the target module"
+                },
+                {
+                    name: "root",
+                    kind: OptionKind.String,
+                    value_name: "dir",
+                    description: "Project root directory for caller search"
+                },
+                {
+                    name: "json",
+                    kind: OptionKind.Flag,
+                    description: "Emit structured JSON output"
+                }
+            ],
+            rules: [OptionRule.Required("target")]
+        },
+        {
+            name: "profile",
+            summary: "Analyze generated Zig for copies, allocations, and bounds checks",
+            description:
+                "Analyze generated Zig for copies, allocations, and bounds checks",
+            parent: 0,
+            options: [
+                {
+                    name: "entry",
+                    kind: OptionKind.Positional,
+                    value_name: "entry",
+                    description: "Entry .zx or .rx source module"
+                },
+                {
+                    name: "static",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Count copies, loop allocations, and bounds checks in generated Zig"
+                },
+                {
+                    name: "project",
+                    kind: OptionKind.String,
+                    value_name: "pkg.yaml",
+                    description: "Optional package manifest path"
+                },
+                {
+                    name: "compare",
+                    kind: OptionKind.String,
+                    value_name: "baseline.json",
+                    description:
+                        "Fail if any static metric regresses against baseline JSON"
+                },
+                {
+                    name: "out-json",
+                    kind: OptionKind.String,
+                    value_name: "path",
+                    description: "Write JSON report to file"
+                },
+                {
+                    name: "json",
+                    kind: OptionKind.Flag,
+                    description: "Emit JSON report to stdout"
+                }
+            ],
+            rules: [OptionRule.Required("entry"), OptionRule.Required("static")]
         }
     ]
 }

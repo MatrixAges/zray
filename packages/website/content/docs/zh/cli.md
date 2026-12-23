@@ -25,13 +25,16 @@ zxc check-rx --entry main.rx --project pkg.yaml
 zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 ```
 
-| 命令                      | 用途                                                                        |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `zxc format`              | 格式化 `.zx`、`.rx` 或包配置文件（`--check`、`--write`、`--kind`）          |
-| `zxc lint`                | 对单文件、配置、整包语义图（`--semantic`）或工作区（`--workspace`）静态检查 |
-| `zxc check`               | 检查 `.zx`/`.rx` 文件或目录的所有权、循环复制告警及未引用代码               |
-| `zxc check-rx`            | 检查 RX 模块集合或 `--entry` 指定的 RX/Gateway/State 项目                   |
-| `zxc report-unreferenced` | 合并跨包未引用分析 JSON 报告                                                |
+| 命令                      | 用途                                                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `zxc format`              | 格式化 `.zx`、`.rx` 或包配置文件（`--check`、`--write`、`--kind`）                                    |
+| `zxc lint`                | 对单文件、配置、整包语义图（`--semantic`）或工作区（`--workspace`）静态检查                           |
+| `zxc check`               | 检查 `.zx`/`.rx` 文件或目录的所有权、循环复制告警及未引用代码                                         |
+| `zxc check-rx`            | 检查 RX 模块集合或 `--entry` 指定的 RX/Gateway/State 项目                                             |
+| `zxc map`                 | 列出模块路径、导出签名（`--sig`）、依赖和副作用（`--deps`），支持 `--json`                            |
+| `zxc show`                | 查看模块信息，用 `--callers` 查找调用位置，支持 `--json`                                              |
+| `zxc profile`             | 用 `--static` 统计生成的 Zig 代码中的复制、内存分配和边界检查，用 `--compare` 对比基线，支持 `--json` |
+| `zxc report-unreferenced` | 合并跨包未引用分析 JSON 报告                                                                          |
 
 ### 形式化验证与硬件输出
 

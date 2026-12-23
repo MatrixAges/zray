@@ -1,0 +1,52 @@
+export type Input = { raw: u8[], start: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const raw = in.raw
+    const start = in.start
+    const c = raw[start]
+    const next = start + 1
+    const pair = next < raw.length && raw[next] == c
+    const line = c == '/' || c == '\\'
+
+    if (line && pair) {
+        return loop({ i: next + 1 }, {
+            while: s => s.i < raw.length && raw[s.i] != '\n',
+            next: s => { s.i += 1 },
+            return: s => s.i
+        })
+    }
+
+    const quoted = c == '"' || c == '\'' || c == '`'
+
+    if (quoted) {
+        return loop({ i: next, done: false }, {
+            while: s => !s.done && s.i < raw.length,
+            next: s => {
+                const b = raw[s.i]
+                s.i += 1
+                s.done = b == c
+
+                if (b == '\\' && s.i < raw.length) {
+                    s.i += 1
+                }
+            },
+            return: s => s.i
+        })
+    }
+
+    if (!word(c)) {
+        return next
+    }
+
+    return loop({ i: next }, {
+        while: s => s.i < raw.length && word(raw[s.i]),
+        next: s => { s.i += 1 },
+        return: s => s.i
+    })
+}
+
+function word(c: u8): bool {
+    return c.is_alnum || c == '_' || c >= 128
+}

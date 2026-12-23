@@ -1,0 +1,114 @@
+import { Kind, member, skip, space } from "@/package/manifest/json"
+
+export type Input = { source?: string, names: string[] }
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { source, names } = in
+
+    if (source.is_null) {
+        return names.map(name => 0).value
+    }
+
+    const root = fields(source.trimmed, ["metrics"])
+    const metrics = fields(root[0], names)
+
+    return loop({ i: 0, values: [] }, {
+        while: s => s.i < metrics.length,
+        next: s => {
+            const value = count(metrics[s.i].bytes)
+
+            s.values = s.values.push(value).value
+            s.i += 1
+        },
+        return: s => s.values
+    })
+}
+
+function fields(source: string, names: string[]): string[] {
+    const object = source.length >= 2 && source[0] == '{'
+
+    if (!object || source.bytes.last != '}') {
+        throw error.InvalidBaseline
+    }
+
+    const values = names.map(name => "").value
+
+    const result = loop({ offset: 1, done: false, values }, {
+        while: s => !s.done,
+        next: s => {
+            const item = member({
+                source,
+                offset: s.offset,
+                first: s.offset == 1,
+                closing: Kind.CloseObject
+            })
+
+            if (item.error_name.is_not_null) {
+                throw error.InvalidBaseline
+            }
+
+            s.done = item.done
+            s.offset = item.offset
+
+            if (!item.done) {
+                const offset = space({ source, offset: item.offset })
+                const value = skip({ source, offset })
+
+                if (value.error_name.is_not_null) {
+                    throw error.InvalidBaseline
+                }
+
+                if (item.name.is_null) {
+                    throw error.InvalidBaseline
+                }
+
+                const field_name = item.name
+                const index = names.findIndex(name => name == field_name)
+
+                if (index.is_not_null) {
+                    if (s.values[index].is_not_empty) {
+                        throw error.InvalidBaseline
+                    }
+
+                    s.values = s.values.with(index, source.slice(offset, value.after))
+                }
+
+                s.offset = value.after
+            }
+        }
+    })
+
+    if (result.offset != source.length || result.values.some(v => v.is_empty)) {
+        throw error.InvalidBaseline
+    }
+
+    return result.values
+}
+
+function count(raw: u8[]): u64 {
+    const maximum: u64 = 18446744073709551615
+
+    return loop({ i: 0, value: 0 }, {
+        while: s => s.i < raw.length,
+        next: s => {
+            const byte = raw[s.i]
+
+            if (!byte.is_digit) {
+                throw error.InvalidBaseline
+            }
+
+            const code: u64 = byte
+            const digit = code - 48
+
+            if (s.value > (maximum - digit) / 10) {
+                throw error.InvalidBaseline
+            }
+
+            s.value = s.value * 10 + digit
+            s.i += 1
+        },
+        return: s => s.value
+    })
+}
