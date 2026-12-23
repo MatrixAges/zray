@@ -2,7 +2,7 @@
 
 读取 [llms.txt](/llms.txt) 获取章节索引，或读取 [llms-full.txt](/llms-full.txt) 获取完整文档。每个章节都有原始 Markdown 入口，均不需要客户端 JavaScript。
 
-应用开发约定也可参考仓库中的 [Agent 指南](https://github.com/MatrixAges/zray/tree/master/packages/skills)。这些是 Markdown 指导文档，不是已经发布的可执行软件包。
+应用开发约定也可参考仓库中的 [RX 与编码规范](https://github.com/MatrixAges/zray/tree/master/rules)。这些是 Markdown 指导文档，不是已经发布的可执行软件包。
 
 ### 任务契约
 

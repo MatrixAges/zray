@@ -2,7 +2,7 @@
 
 [llms.txt](/llms.txt)에서 장별 색인을, [llms-full.txt](/llms-full.txt)에서 전체 문서를 읽을 수 있습니다. 각 장에는 원본 Markdown 엔드포인트가 있으며 클라이언트 JavaScript가 필요하지 않습니다.
 
-애플리케이션 규칙은 저장소의 [에이전트 가이드](https://github.com/MatrixAges/zray/tree/master/packages/skills)도 참고하세요. 이 자료는 Markdown 지침이며, 배포된 실행 패키지가 아닙니다.
+애플리케이션 규칙은 저장소의 [RX 및 코딩 규칙](https://github.com/MatrixAges/zray/tree/master/rules)도 참고하세요. 이 자료는 Markdown 지침이며, 배포된 실행 패키지가 아닙니다.
 
 ### 작업 계약
 

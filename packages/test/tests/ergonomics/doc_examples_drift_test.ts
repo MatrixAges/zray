@@ -13,14 +13,14 @@ interface CodeBlock {
     tag: string
     kind: BlockKind
     code: string
-    precedingLines: string[]
+    negative: boolean
 }
 
 interface Failure {
     file: string
     line: number
     tag: string
-    phase: 'check' | 'lint' | 'syntax-rx' | 'syntax-state' | 'lint-cursor'
+    phase: 'check' | 'lint' | 'format' | 'expected-error'
     diagnostic: string
 }
 
@@ -28,11 +28,11 @@ const zxcBin = process.argv[2] ? resolve(process.argv[2]) : ''
 const repoRoot = resolve(process.argv[3] ?? process.cwd())
 
 const FENCE_OPEN_PATTERN = /^(`{3,})(zx|rx|ts|typescript|xml)(?:\s.*)?$/i
-const NEGATIVE_OR_PSEUDO_PATTERN = /❌|错误|禁止|反例|非法|违规|不要|伪代码|片段|\b(?:illegal|invalid|wrong|bad)\b/i
+const NEGATIVE_PATTERN = /❌|反例|\b(?:invalid|negative)\b/i
 const ELLIPSIS_PLACEHOLDER_PATTERN = /(?:^\s*\.\.\.\s*$|\/\/\s*\.\.\.|\/\*\s*\.\.\.\s*\*\/|\.\.\.\s*;)/m
 const ZX_TOP_LEVEL_EXPORT_PATTERN = /^export\s+(?:default|type|enum|const|capability|extern)\b/m
 const FICTITIOUS_IMPORT_PATTERN = /\b(?:import|export)\b[^;\n]*\bfrom\s+["'](?:\.\.?\/|pkg:|@app\/|@\/)/
-const LINT_TARGET_REL_PATHS = new Set(['packages/skills/rx/语法与检查速查.md', 'packages/skills/rx/编码约定.md'])
+const RX_DEPENDENCY_PATTERN = /<(?:Call|Module|Type|State|Provider)\b[^>]*\b(?:fn|module|from)\s*=/
 
 function collectMarkdownFiles(dir: string): string[] {
     if (!existsSync(dir)) return []
@@ -50,7 +50,7 @@ function collectMarkdownFiles(dir: string): string[] {
 }
 
 function getMarkdownTargets(root: string): string[] {
-    const files = collectMarkdownFiles(join(root, 'packages/skills'))
+    const files = collectMarkdownFiles(join(root, 'rules'))
     for (const rel of ['docs/zx_design_doc.md', 'docs/rx_design_doc.md']) {
         const full = join(root, rel)
         if (existsSync(full)) files.push(full)
@@ -74,11 +74,10 @@ function extractFencedBlocks(filePath: string, root: string): CodeBlock[] {
         const fence = openMatch[1]
         const tag = openMatch[2].toLowerCase()
         const kind: BlockKind = tag === 'rx' || tag === 'xml' ? 'rx' : 'zx'
-        const precedingLines: string[] = []
-        for (let p = i - 1; p >= 0 && precedingLines.length < 2; p--) {
-            const trimmed = lines[p].trim()
-            if (trimmed.length > 0) precedingLines.unshift(trimmed)
-        }
+        let previous = i - 1
+        while (previous >= 0 && !lines[previous].trim()) previous--
+        const caption = lines[previous] ?? ''
+        const label = lines[i].slice(fence.length + tag.length).trim() || caption
 
         const startLine = i + 2
         const codeLines: string[] = []
@@ -90,13 +89,15 @@ function extractFencedBlocks(filePath: string, root: string): CodeBlock[] {
         }
         if (i < lines.length) i++
 
+        if (/伪代码|片段|\bpseudocode\b/i.test(label)) continue
+
         blocks.push({
             file: relPath,
             line: startLine,
             tag,
             kind,
             code: codeLines.join('\n') + '\n',
-            precedingLines
+            negative: NEGATIVE_PATTERN.test(label)
         })
     }
 
@@ -104,11 +105,11 @@ function extractFencedBlocks(filePath: string, root: string): CodeBlock[] {
 }
 
 function isStandaloneBlock(block: CodeBlock): boolean {
-    if (block.precedingLines.some(line => NEGATIVE_OR_PSEUDO_PATTERN.test(line))) return false
     if (ELLIPSIS_PLACEHOLDER_PATTERN.test(block.code)) return false
     if (FICTITIOUS_IMPORT_PATTERN.test(block.code)) return false
+    if (block.negative && block.code.includes('...')) return false
     if (block.kind === 'zx') return ZX_TOP_LEVEL_EXPORT_PATTERN.test(block.code)
-    return block.code.includes('<Module')
+    return /<Module\b/.test(block.code)
 }
 
 function firstFiveLines(output: string): string {
@@ -130,26 +131,30 @@ function runZxc(args: string[], cwd: string): { ok: boolean; output: string } {
         })
         return { ok: true, output: stdout }
     } catch (error) {
-        const err = error as { stdout?: string | Buffer; stderr?: string | Buffer; message?: string }
+        const err = error as { status?: number; stdout?: string | Buffer; stderr?: string | Buffer }
+        if (err.status !== 1) throw error
+
         const stderr = err.stderr ? String(err.stderr) : ''
         const stdout = err.stdout ? String(err.stdout) : ''
         const combined = [stderr, stdout].filter(Boolean).join('\n').trim()
-        return { ok: false, output: combined || err.message || 'unknown error' }
+        if (!combined) throw error
+
+        return { ok: false, output: combined }
     }
 }
 
-test('official documentation standalone ZX/RX code examples pass zxc check and lint', () => {
+test('standalone ZX/RX documentation examples match their expected check and lint results', () => {
     assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
     assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
 
     const markdownFiles = getMarkdownTargets(repoRoot)
     const allBlocks = markdownFiles.flatMap(file => extractFencedBlocks(file, repoRoot))
 
-    let checked = 0
     let zxCount = 0
     let rxCount = 0
+    let rejected = 0
     let skipped = 0
-    let lintChecked = 0
+    let syntaxOnly = 0
     const failures: Failure[] = []
 
     const tempRoot = mkdtempSync(join(tmpdir(), 'zxc-doc-examples-'))
@@ -161,98 +166,75 @@ test('official documentation standalone ZX/RX code examples pass zxc check and l
             }
 
             const nestedDir = mkdtempSync(join(tempRoot, 'block-'))
-            const fileName = `example.${block.kind}`
+            const state = block.kind === 'zx' && /\bcreateState\s*\(/.test(block.code)
+            const fileName = state ? 'example.state.zx' : `example.${block.kind}`
             writeFileSync(join(nestedDir, fileName), block.code, 'utf8')
 
-            checked++
-            if (block.kind === 'zx') zxCount++
-            else rxCount++
-
-            const isCursorLib =
-                block.kind === 'zx' && /export\s+default\s+function\s*\([^)]*\)\s*:\s*Cursor</.test(block.code)
-            const isStateFile = block.kind === 'zx' && /\bcreateState\s*\(/.test(block.code)
-            const effectiveFile = isStateFile ? 'example.state.zx' : fileName
-            if (effectiveFile !== fileName) {
-                writeFileSync(join(nestedDir, effectiveFile), block.code, 'utf8')
-            }
-
-            if (block.kind === 'rx') {
-                const formatResult = runZxc(['format', effectiveFile], nestedDir)
-                if (!formatResult.ok) {
-                    failures.push({
-                        file: block.file,
-                        line: block.line,
-                        tag: block.tag,
-                        phase: 'syntax-rx',
-                        diagnostic: firstFiveLines(formatResult.output)
-                    })
-                }
-                continue
-            }
-
-            if (isStateFile) {
-                const formatResult = runZxc(['format', effectiveFile], nestedDir)
-                if (!formatResult.ok) {
-                    failures.push({
-                        file: block.file,
-                        line: block.line,
-                        tag: block.tag,
-                        phase: 'syntax-state',
-                        diagnostic: firstFiveLines(formatResult.output)
-                    })
-                }
-                continue
-            }
-
-            if (isCursorLib) {
-                lintChecked++
-                const lintResult = runZxc(['lint', '--no-comments', effectiveFile], nestedDir)
-                if (!lintResult.ok) {
-                    failures.push({
-                        file: block.file,
-                        line: block.line,
-                        tag: block.tag,
-                        phase: 'lint-cursor',
-                        diagnostic: firstFiveLines(lintResult.output)
-                    })
-                }
-                continue
-            }
-
-            const checkResult = runZxc(['check', effectiveFile], nestedDir)
-            if (!checkResult.ok) {
+            const report = (phase: Failure['phase'], output: string) => {
                 failures.push({
                     file: block.file,
                     line: block.line,
                     tag: block.tag,
-                    phase: 'check',
-                    diagnostic: firstFiveLines(checkResult.output)
+                    phase,
+                    diagnostic: firstFiveLines(output)
                 })
             }
 
-            if (block.kind === 'zx' && LINT_TARGET_REL_PATHS.has(block.file)) {
-                lintChecked++
-                const lintResult = runZxc(['lint', '--no-comments', effectiveFile], nestedDir)
-                if (!lintResult.ok) {
-                    failures.push({
-                        file: block.file,
-                        line: block.line,
-                        tag: block.tag,
-                        phase: 'lint',
-                        diagnostic: firstFiveLines(lintResult.output)
-                    })
-                }
+            if (block.kind === 'rx' && RX_DEPENDENCY_PATTERN.test(block.code)) {
+                const format = runZxc(['format', fileName], nestedDir)
+                if (!format.ok) report('format', format.output)
+                syntaxOnly++
+                continue
             }
+
+            // State and Cursor exports need a caller because neither is an application entry.
+            let entry = fileName
+            if (state) {
+                entry = 'main.rx'
+                writeFileSync(
+                    join(nestedDir, entry),
+                    '<Module><State from="./example.state" as="data" /><Return value={true} /></Module>'
+                )
+            } else if (/export default function[^)]*\)\s*:\s*Cursor</.test(block.code)) {
+                entry = 'main.zx'
+                writeFileSync(
+                    join(nestedDir, entry),
+                    `import produce from "./example"
+
+import type { Input } from "./example"
+
+export type Output = void
+
+export default function (in: Input): Output {
+    const cursor = produce(in)
+}
+`
+                )
+            }
+
+            const check = runZxc(['check', entry], nestedDir)
+            const lint = runZxc(['lint', '--no-comments', fileName], nestedDir)
+
+            if (block.negative) {
+                if (check.ok && lint.ok) report('expected-error', 'Both check and lint accepted this example')
+                else rejected++
+                continue
+            }
+
+            if (block.kind === 'zx') zxCount++
+            else rxCount++
+
+            if (!check.ok) report('check', check.output)
+            if (!lint.ok) report('lint', lint.output)
         }
     } finally {
         rmSync(tempRoot, { recursive: true, force: true })
     }
 
+    const checked = zxCount + rxCount
     console.log(
-        `doc_examples_drift: checked=${checked} zx=${zxCount} rx=${rxCount} skipped=${skipped} lint_checked=${lintChecked}`
+        `doc_examples_drift: checked=${checked} zx=${zxCount} rx=${rxCount} skipped=${skipped} syntax_only=${syntaxOnly} lint_checked=${checked + rejected} rejected=${rejected}`
     )
-
-    assert.ok(checked >= 15, `expected at least 15 standalone doc blocks, got ${checked}`)
 
     if (failures.length > 0) {
         const formatted = failures
@@ -262,4 +244,8 @@ test('official documentation standalone ZX/RX code examples pass zxc check and l
             .join('\n\n')
         assert.fail(`${failures.length} doc example check/lint failure(s):\n\n${formatted}`)
     }
+
+    assert.ok(zxCount >= 22, `expected at least 22 standalone ZX examples, got ${zxCount}`)
+    assert.ok(rxCount > 0, 'missing standalone RX examples')
+    assert.ok(rejected >= 2, 'missing standalone negative examples')
 })

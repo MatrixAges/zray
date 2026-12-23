@@ -221,7 +221,7 @@ def check_user_docs_boundary(workdir: Path, files: list[str]) -> list[str]:
     for rel in files:
         if not rel.endswith(".md"):
             continue
-        if rel.startswith(("packages/website/content/", "packages/skills/")):
+        if rel.startswith("packages/website/content/"):
             txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
             m = INTERNAL_DOC_LEAK_RE.search(txt)
             if m:
