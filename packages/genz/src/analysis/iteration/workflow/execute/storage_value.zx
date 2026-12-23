@@ -1,7 +1,5 @@
-import { StateValueMode } from "ast_rows"
-
 import { emitDereference } from "@/analysis/expressions/read"
-import { convertStateValue } from "@/analysis/state/conversion"
+import { clipLoop } from "@/analysis/state/ownership"
 import { withoutStatements } from "@/ast/statements"
 
 import { Storage } from "../../initial/model"
@@ -13,6 +11,13 @@ import type { StorageInput } from "./update_model"
 export type Input =
     StorageInput.Pick(
         "emit",
+        "renewals",
+        "flags",
+        "parameters",
+        "ownership_facts",
+        "renewal_source",
+        "expressions",
+        "type_id",
         "initial_plan",
         "initial",
         "initial_value"
@@ -27,21 +32,25 @@ export default function (in: Input): Output {
     const { emit, initial_plan, initial_value } = in
 
     if (initial_plan.storage == Storage.Clip) {
-        const clipped = convertStateValue({
-            state: emit,
-            type_id: null,
-            value: initial_value,
-            mode: StateValueMode.ProjectOwnership,
-            bind: false,
-            ownership: {
-                origin: in.initial,
-                slot: null
-            }
+        const clipped = clipLoop({
+            ...in.omit(
+                "initial_plan",
+                "initial",
+                "initial_value",
+                "parameters",
+                "renewals"
+            ),
+            renewals: in.renewals.pick("first", "end"),
+            step: in.parameters.step,
+            origin: in.initial,
+            entry: true,
+            borrowed: null,
+            value: initial_value
         })
 
         return {
-            emit: clipped.state,
-            value: clipped.conversion
+            emit: clipped.emit,
+            value: withoutStatements(clipped.value)
         }
     }
 

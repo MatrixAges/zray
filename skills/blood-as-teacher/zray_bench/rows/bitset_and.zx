@@ -1,0 +1,29 @@
+export type Input = {
+    a: u64[],
+    b: u64[]
+}
+
+export type Output = u64
+
+export default function bitsetAnd(in: Input): Output {
+    const n = in.a.length < in.b.length ? in.a.length : in.b.length
+    const c0: u64[] = Array.filled(n, 0)
+
+    const out = loop({ i: 0, c: c0 }, {
+        while: s => s.i < n,
+        next: s => {
+            s.c[s.i] = in.a[s.i] & in.b[s.i]
+            s.i += 1
+        },
+        return: s => s.c
+    })
+
+    return loop({ i: 0, ones: 0 }, {
+        while: s => s.i < n,
+        next: s => {
+            s.ones += out[s.i].ones_count
+            s.i += 1
+        },
+        return: s => s.ones
+    })
+}

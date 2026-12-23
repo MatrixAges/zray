@@ -30,7 +30,6 @@ export default function (in: Input): Output {
             _ => { lower, spans: no_spans }
         }
 
-    const cache = drained.lower.cache
     const sa_idx = guard.sa_index
 
     const sa_used = match {
@@ -47,13 +46,7 @@ export default function (in: Input): Output {
             reply: {
                 expression: in.child_expr,
                 in_place: in.in_place,
-                spans: drained.spans,
-                cache: {
-                    count: cache.count,
-                    current_gen: cache.current_gen,
-                    gens: copy(cache.gens),
-                    values: copy(cache.values)
-                }
+                spans: drained.spans
             },
             string_append_used: sa_used
         }

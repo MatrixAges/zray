@@ -1,0 +1,36 @@
+import fold from "../fold"
+import fpStep from "./fails_step"
+import { EvalStep } from "./fails_step"
+
+export type Input = {
+    n: u64,
+    depth: u32
+}
+
+export type Output = u64
+
+export default function failsPropagate(in: Input): Output {
+    return loop({ i: 0, acc: 0xcbf29ce484222325 }, {
+        while: s => s.i < in.n,
+        next: s => {
+            const trigger = (s.i % 50) == 0
+            const res = fpStep({
+                depth: in.depth,
+                x: (s.i *% 0x9e3779b97f4a7c15) +% 17,
+                trigger,
+                tag: s.i.trunc_u32
+            })
+
+            const v: u64 = match res {
+                EvalStep.Ok(val) => val,
+                EvalStep.DivZero(at) => at ^ 0x1111,
+                EvalStep.Overflow(code) => code ^ 0x2222,
+                EvalStep.OutOfRange(val) => val ^ 0x3333
+            }
+
+            s.acc = fold({ acc: s.acc, x: v })
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

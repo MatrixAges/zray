@@ -1,64 +1,88 @@
+import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
 
-import { emitPublish } from "@/analysis/lower_state/emit"
-import { empty as emptyStatements } from "@/ast/statements"
-import { StatementsKind } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { clipState } from "@/analysis/state/ownership"
+import { assignment, evaluate } from "@/ast/body"
+import { initialize } from "@/ast/context"
+import { packSpan } from "@/ast/log"
 
-import type { StatementRows } from "ast_rows"
-import type { EmitState as LowerEmit } from "@/analysis/lower_state/emit"
-import type { Tracker } from "../../state/model"
-
-export type Input = {
-    emit: LowerEmit,
-    value: u32,
-    mark?: Tracker
-}
-
-export type Output = {
-    emit: LowerEmit,
-    count: u32
-}
+import type { Assigned as Output, Assignment as Input } from "./emission_model"
 
 export default function (in: Input): Output {
-    const { emit, value, mark } = in
+    const { emit, update, fields } = in
 
-    const base = emptyStatements({})
+    const mark = update.mark
 
-    const stmt_rows: StatementRows = match {
-        mark.is_not_null => {
-            ...base,
-            tags: [
-                StatementsKind.Discard,
-                StatementsKind.Assignment
-            ],
-            offsets: [
-                0,
-                0
-            ],
-            discard: [value],
-            assignment_target: [mark.target],
-            assignment_value: [mark.value]
+    const step = evaluate({
+        state: {
+            context: initialize(emitOrigin(emit)),
+            body: { tags: [], offsets: [] }
         },
-        _ => {
-            ...base,
-            tags: [StatementsKind.Discard],
-            offsets: [0],
-            discard: [value]
-        }
+        value: update.value,
+        discard: true
+    })
+
+    const marked = match {
+        mark.is_not_null => assignment(
+            { state: step, target: mark.target, value: mark.value }
+        ),
+        _ => step
     }
 
-    const next_emit = emitPublish({
+    const cleared = match {
+        emit.lower.flags.state_active => clipState({
+            query: {
+                ...in.pick(
+                    "expressions",
+                    "flags",
+                    "ownership_facts",
+                    "renewal_source",
+                    "type_id"
+                ),
+                step: in.parameters.step,
+                renewals: in.renewals.pick("first", "end"),
+                origin: in.body,
+                entry: false
+            },
+            borrowed: fields.is_null ? null : fields.borrowed,
+            borrowed_types: emit.cache.borrowed,
+            value: in.state,
+            state: marked
+        }),
+        _ => marked
+    }
+
+    const { context, body } = cleared
+
+    const rows = context.statements
+    const start = integers.narrow(emit.log.stmt_count + rows.tags.length)
+
+    requireAllocation(context.valid)
+
+    const published = emitPublish({
         state: emit,
         publication: {
+            expression: {
+                source: context.expressions,
+                forms: context.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
             statement: {
-                source: stmt_rows,
-                ownership: AstPayloadOwnership.Borrowed
+                source: {
+                    ...rows,
+                    tags: rows.tags.concat(body.tags).value,
+                    offsets: rows.offsets.concat(body.offsets).value
+                },
+                ownership: AstPayloadOwnership.Owned
             }
         }
-    }).state
+    })
 
     return {
-        emit: next_emit,
-        count: mark.is_not_null ? 2 : 1
+        emit: published.state,
+        prefix: packSpan({ start, len: 0 }),
+        count: integers.narrow(body.tags.length)
     }
 }

@@ -2,13 +2,20 @@ import { Stage } from "../functions/body/execute/phase"
 import lowerMatch from "./lower_match"
 import { Form } from "./model"
 
-import type { Body, Outcome, Reply, State } from "../functions/body/execute/phase"
+import type {
+    Body,
+    Outcome,
+    Reply,
+    State,
+    StatementsSync
+} from "../functions/body/execute/phase"
 import type { InitSwitch } from "./lower_model"
 
 export type Input = {
     source: Body.Omit("emit"),
     state: State,
-    reply: Reply
+    reply: Reply,
+    sync: StatementsSync
 }
 
 export type Output = InitSwitch
@@ -16,7 +23,6 @@ export type Output = InitSwitch
 export default function (in: Input): Output {
     const fmv = in.state.fmv
     const statements = in.source.statements
-    const sync = in.reply.stmt_sync
     const empty_spans: u64[] = []
 
     const fallback: Outcome.Omit("emit") = {
@@ -29,13 +35,7 @@ export default function (in: Input): Output {
         read_prelude: true
     }
 
-    const missing = (
-        - fmv.is_null
-        - or statements.is_null
-        - or sync.is_null
-    )
-
-    if (missing) {
+    if (fmv.is_null || statements.is_null) {
         return {
             match_outcome: null,
             cursor: null,
@@ -65,7 +65,6 @@ export default function (in: Input): Output {
                 block_spans: copy(fmv.block_spans)
             },
             statements,
-            sync,
             receipt: in.reply.stmt_receipt,
             running: true,
             outcome: null

@@ -2,7 +2,6 @@ import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { shallow_edge_bit } from "../../flow/body"
 import { aggregate, projection, usage } from "../levels"
 import cachedTransfer from "./cached_transfer"
 import callHeldSlots from "./call_held_slots"
@@ -23,7 +22,8 @@ export type Input = {
     rep_body_ok: u64[],
     node: u32,
     slot: u32,
-    check_body: bool
+    check_body: bool,
+    self_owner?: u32
 }
 
 export type Output = bool
@@ -75,9 +75,7 @@ export default function qualify(in: Input): Output {
             const cache_ok = cache_hit.hit && (cur_check || cache_hit.value)
 
             if (cache_ok) {
-                if (!cache_hit.value) {
-                    state.valid = false
-                }
+                state.valid = cache_hit.value
             } else {
                 const kind = expressions.kinds[node]
                 const offset: u64 = expressions.lhs[node]
@@ -97,7 +95,6 @@ export default function qualify(in: Input): Output {
                     } else {
                         state.cur_node = selected.node
                         state.cur_slot = selected.slot
-                        state.cur_check = cur_check
                         state.has_cur = true
                     }
                 } else if (kind == ExpressionKind.Reference) {
@@ -105,15 +102,14 @@ export default function qualify(in: Input): Output {
                         body,
                         node,
                         symbol: expressions.lhs[node],
+                        self_owner: cur_slot == in.slot ? in.self_owner : null,
                         slot: cur_slot,
                         check_body: cur_check,
                         rep_body_ok: in.rep_body_ok
                     })
 
                     if (step.done) {
-                        if (!step.valid) {
-                            state.valid = false
-                        }
+                        state.valid = step.valid
                     } else {
                         const step_body = step.body_node
 
@@ -126,7 +122,6 @@ export default function qualify(in: Input): Output {
 
                         state.cur_node = step.next_node
                         state.cur_slot = step.next_slot
-                        state.cur_check = cur_check
                         state.has_cur = true
                     }
                 } else if (!usage({
@@ -135,13 +130,9 @@ export default function qualify(in: Input): Output {
                     slot: cur_slot,
                     observe: false
                 })) {
-                    if (!emptyOrigin({
-                        body,
-                        node: cur_node,
-                        slot: cur_slot
-                    })) {
-                        state.valid = false
-                    }
+                    state.valid = emptyOrigin(
+                        { body, node: cur_node, slot: cur_slot }
+                    )
                 } else {
                     const is_object = kind == ExpressionKind.Object
                     const is_tuple = kind == ExpressionKind.Tuple
@@ -164,7 +155,6 @@ export default function qualify(in: Input): Output {
                         } else {
                             state.cur_node = selected.node
                             state.cur_slot = selected.slot
-                            state.cur_check = cur_check
                             state.has_cur = true
                         }
                     } else if (is_match || is_union_match) {
@@ -174,7 +164,7 @@ export default function qualify(in: Input): Output {
                             _ => offset + 2 + count
                         }
                         const fallback = decodeOptional(expressions.extra[offset + 1])
-                        const stop: u64 = fallback.is_null && count > 0 ? 1 : 0
+                        const stop: u64 = fallback.is_null && count.is_positive ? 1 : 0
 
                         const pushed = loop({
                             nodes: state.nodes,
@@ -217,7 +207,7 @@ export default function qualify(in: Input): Output {
                         if (fallback.is_not_null) {
                             state.cur_node = fallback
                             state.has_cur = true
-                        } else if (count > 0) {
+                        } else if (count.is_positive) {
                             state.cur_node = expressions.extra[first]
                             state.has_cur = true
                         }
@@ -259,7 +249,6 @@ export default function qualify(in: Input): Output {
 
                             state.cur_node = branches.left_node
                             state.cur_slot = branches.left_slot
-                            state.cur_check = cur_check
                             state.has_cur = true
                         }
                     } else if (is_iter || is_transform) {
@@ -284,77 +273,26 @@ export default function qualify(in: Input): Output {
 
                                 state.cur_node = rep.initial
                                 state.cur_slot = cur_slot
-                                state.cur_check = cur_check
                                 state.has_cur = true
                             }
                         }
                     } else if (kind == ExpressionKind.Call) {
-                        const held = callHeldSlots({
+                        const pushed = callHeldSlots({
                             body,
                             node,
-                            slot: cur_slot
+                            slot: cur_slot,
+                            check_body: cur_check,
+                            nodes: state.nodes,
+                            slots: state.slots,
+                            checks: state.checks,
+                            top: state.top
                         })
 
-                        if (held.is_null) {
-                            state.valid = false
-                        } else if (!held.mode.is_zero) {
-                            const arg = expressions.extra[offset + 1]
-                            const use_matrix = held.mode == 1
-
-                            const pushed = loop({
-                                nodes: state.nodes,
-                                slots: state.slots,
-                                checks: state.checks,
-                                top: state.top,
-                                idx: held.start
-                            }, {
-                                while: s => s.idx < held.end,
-                                next: s => {
-                                    const idx = s.idx
-                                    const entry = match {
-                                        use_matrix =>
-                                            body.out_held[held.callee][idx],
-                                        _ => 0
-                                    }
-                                    const matched = match {
-                                        use_matrix => entry >= shallow_edge_bit,
-                                        _ => body.held[held.callee][idx]
-                                    }
-
-                                    if (matched) {
-                                        const target_slot = match {
-                                            use_matrix => entry - shallow_edge_bit,
-                                            _ => integers.narrow(idx)
-                                        }
-
-                                        if (s.top < s.nodes.length) {
-                                            s.nodes[s.top] = arg
-                                            s.slots[s.top] = target_slot
-                                            s.checks[s.top] = cur_check
-                                        } else {
-                                            s.nodes = s.nodes.push(arg).value
-                                            s.slots = s.slots.push(target_slot).value
-                                            s.checks = s.checks.push(cur_check).value
-                                        }
-
-                                        s.top += 1
-                                    }
-
-                                    s.idx += 1
-                                },
-                                return: s => s.pick(
-                                    "nodes",
-                                    "slots",
-                                    "checks",
-                                    "top"
-                                )
-                            })
-
-                            state.nodes = pushed.nodes
-                            state.slots = pushed.slots
-                            state.checks = pushed.checks
-                            state.top = pushed.top
-                        }
+                        state.nodes = pushed.nodes
+                        state.slots = pushed.slots
+                        state.checks = pushed.checks
+                        state.top = pushed.top
+                        state.valid = pushed.valid
                     } else {
                         const leaf = terminalStep({
                             body,
@@ -371,7 +309,6 @@ export default function qualify(in: Input): Output {
                         } else {
                             state.cur_node = leaf.next_node
                             state.cur_slot = leaf.next_slot
-                            state.cur_check = cur_check
                             state.has_cur = true
                         }
                     }
@@ -395,7 +332,7 @@ export default function qualify(in: Input): Output {
                     state.top += 1
                 }
 
-                if (!state.has_cur && state.top > 0) {
+                if (!state.has_cur && state.top.is_positive) {
                     const next_top = state.top - 1
 
                     state.cur_node = state.nodes[next_top]

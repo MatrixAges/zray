@@ -1,0 +1,682 @@
+namespace bvr_cmp;
+
+priv const N_VEC: u64 = 4000000u64
+priv const N_HEAPSORT: u64 = 1048576u64
+priv const N_PARTICLES: u64 = 4096u64
+priv const STEPS_PARTICLES: u64 = 20000u64
+priv const N_HASHMAP: u64 = 262144u64
+priv const N_AST_TREES: u64 = 1000u64
+priv const N_AST_TREE_SIZE: u64 = 100u64
+priv const N_AST_ROUNDS: u64 = 4u64
+priv const N_MAP_STR: u64 = 100000u64
+priv const N_STR_JOIN: u64 = 200000u64
+priv const N_CHURN: u64 = 200000u64
+priv const N_CHURN_RING: u64 = 256u64
+priv const PARTICLE_W: i64 = 1048576i64
+
+@inline
+@overflow(wrap)
+priv fn mix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn fold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * 0x100000001b3u64
+}
+
+@inline
+@overflow(wrap)
+priv fn absorb(acc: u64, x: u64) -> u64 {
+    mix(fold(acc, x))
+}
+
+@overflow(wrap)
+priv fn lcg_raw(mut s: u64) -> u64 {
+    s = s * 6364136223846793005u64 + 1442695040888963407u64
+    s
+}
+
+@overflow(wrap)
+priv fn lcg_next31(mut s: u64) -> u64 {
+    lcg_raw(mut s) >> 33
+}
+
+@overflow(wrap)
+priv fn gen_words(n: u64) -> std.Vec<u64> {
+    let v: std.Vec<u64> = std.Vec.with_capacity<u64>(n)
+    for i: u64 in 0..n { v.push(mix(i)) }
+    v
+}
+
+@overflow(wrap)
+priv fn row_vec_sum_i64(data: [u64], n: u64) -> u64 {
+    let s: u64 = 0u64
+    let lim: u64 = if n < data.len { n } else { data.len }
+    for i: u64 in 0..lim { s = s + data[i] }
+    s
+}
+
+@overflow(wrap)
+priv fn row_vec_index_write(n: u64) -> u64 {
+    let v: std.Vec<u64> = std.Vec.filled<u64>(4096u64, 0u64)
+    for i: u64 in 0..n { v[(i * 7u64) & 4095u64] = i }
+    v[0] ^ v[4095]
+}
+
+@overflow(wrap)
+priv fn row_vec_push_pop(n: u64) -> u64 {
+    let v: std.Vec<u64> = std.Vec.new<u64>()
+    for i: u64 in 0..n { v.push(i) }
+    let sum: u64 = 0u64
+    for _i: u64 in 0..n { sum = sum + (v.pop() ?? 0u64) }
+    sum
+}
+
+@overflow(wrap)
+priv fn heap_sift_down(mut a: [i64], root0: u64, end: u64) {
+    loop (root: u64 = root0) {
+        let c0: u64 = 2u64 * root + 1u64
+        if c0 >= end { break }
+        let child: u64 = if c0 + 1u64 < end && a[c0] < a[c0 + 1u64] { c0 + 1u64 } else { c0 }
+        let ar: i64 = a[root]
+        let ac: i64 = a[child]
+        if ar >= ac { break }
+        a[root] = ac
+        a[child] = ar
+        continue(child)
+    }
+}
+
+@overflow(wrap)
+priv fn row_heapsort(n: u64) -> u64 {
+    let v: std.Vec<i64> = std.Vec.filled<i64>(n, 0i64)
+    let a: [i64] = v.items.slice_mut(0u64, n)
+    let rng: u64 = 2u64
+    for i: u64 in 0..a.len {
+        a[i] = lcg_next31(mut rng).to_i64() - 1073741824i64
+    }
+    loop (i: u64 = n / 2u64) {
+        if i > 0u64 {
+            let i1: u64 = i - 1u64
+            heap_sift_down(mut a, i1, n)
+            continue(i1)
+        } else { break }
+    }
+    loop (end: u64 = n) {
+        if end > 1u64 {
+            let end1: u64 = end - 1u64
+            let t0: i64 = a[0]
+            a[0] = a[end1]
+            a[end1] = t0
+            heap_sift_down(mut a, 0u64, end1)
+            continue(end1)
+        } else { break }
+    }
+    let h: u64 = 0u64
+    for i: u64 in 0..a.len {
+        h = h + a[i].to_u64() * (i + 1u64)
+    }
+    h
+}
+
+@derive(Copy)
+priv struct Particle { x: i64, y: i64, vx: i64, vy: i64 }
+
+@overflow(wrap)
+priv fn row_particles(n: u64, steps: u64) -> u64 {
+    let pv: std.Vec<Particle> = std.Vec.filled<Particle>(n, Particle { x: 0, y: 0, vx: 0, vy: 0 })
+    let ps: [Particle] = pv.items.slice_mut(0u64, n)
+    let rng: u64 = 1u64
+    for i: u64 in 0..ps.len {
+        let x: i64 = (lcg_next31(mut rng) % PARTICLE_W.to_u64()).to_i64()
+        let y: i64 = (lcg_next31(mut rng) % PARTICLE_W.to_u64()).to_i64()
+        let vx: i64 = (lcg_next31(mut rng) % 2001u64).to_i64() - 1000i64
+        let vy: i64 = (lcg_next31(mut rng) % 2001u64).to_i64() - 1000i64
+        ps[i] = Particle { x, y, vx, vy }
+    }
+    for _s: u64 in 0..steps {
+        for i: u64 in 0..ps.len {
+            let p: Particle = ps[i]
+            p.vy = p.vy + 1i64
+            p.x = p.x + p.vx
+            p.y = p.y + p.vy
+            if p.x < 0i64 { p.x = -p.x; p.vx = -p.vx }
+            if p.x >= PARTICLE_W { p.x = 2i64 * (PARTICLE_W - 1i64) - p.x; p.vx = -p.vx }
+            if p.y < 0i64 { p.y = -p.y; p.vy = -p.vy }
+            if p.y >= PARTICLE_W { p.y = 2i64 * (PARTICLE_W - 1i64) - p.y; p.vy = -p.vy }
+            ps[i] = p
+        }
+    }
+    let h: u64 = 0u64
+    for i: u64 in 0..ps.len {
+        let p: Particle = ps[i]
+        h = (((h * 1000003u64 + p.x.to_u64()) * 1000003u64 + p.y.to_u64()) * 1000003u64 + p.vx.to_u64()) * 1000003u64 + p.vy.to_u64()
+    }
+    h
+}
+
+@overflow(wrap)
+priv fn hm_slot(key: u64, mask: u64) -> u64 {
+    (key * 11400714819323198485u64 >> 44) & mask
+}
+
+@overflow(wrap)
+priv fn row_hashmap(n: u64) -> u64 {
+    let iv: std.Vec<u64> = std.Vec.filled<u64>(n, 0u64)
+    let inputs: [u64] = iv.items.slice_mut(0u64, n)
+    let rng: u64 = 3u64
+    for i: u64 in 0..inputs.len { inputs[i] = lcg_raw(mut rng) | 1u64 }
+    let kv: std.Vec<u64> = std.Vec.filled<u64>(1048576u64, 0u64)
+    let vv: std.Vec<u64> = std.Vec.filled<u64>(1048576u64, 0u64)
+    let keys: [u64] = kv.items.slice_mut(0u64, 1048576u64)
+    let vals: [u64] = vv.items.slice_mut(0u64, 1048576u64)
+    let mask: u64 = 1048575u64
+    for i: u64 in 0..inputs.len {
+        let k: u64 = inputs[i]
+        loop (slot: u64 = hm_slot(k, mask)) {
+            let ki: u64 = keys[slot]
+            if ki == 0u64 { keys[slot] = k; vals[slot] = i; break }
+            else if ki == k { vals[slot] = i; break }
+            else { continue((slot + 1u64) & mask) }
+        }
+    }
+    let h: u64 = 14695981039346656037u64
+    for j: u64 in 0..(2u64 * inputs.len) {
+        let k: u64 = inputs[(j * 7u64) % inputs.len] ^ (if j % 2u64 == 1u64 { 2u64 } else { 0u64 })
+        let res: u64 = loop (slot: u64 = hm_slot(k, mask)) {
+            let ki: u64 = keys[slot]
+            if ki == 0u64 { break 0u64 }
+            else if ki == k { break vals[slot] + 1u64 }
+            else { continue((slot + 1u64) & mask) }
+        }
+        h = (h ^ res) * 1099511628211u64
+    }
+    h
+}
+
+@derive(Copy)
+priv enum AstNode {
+    LitInt { v: i64 }, LitBool { b: bool }, LitByte { b: u8 }, Var { id: u32 },
+    Neg { a: u32 }, Not { a: u32 }, BitNot { a: u32 }, Abs { a: u32 },
+    Add { a: u32, b: u32 }, Sub { a: u32, b: u32 }, Mul { a: u32, b: u32 }, Xor { a: u32, b: u32 },
+    And { a: u32, b: u32 }, Or { a: u32, b: u32 }, Shl { a: u32, shift: u8 }, Shr { a: u32, shift: u8 },
+    CmpEq { a: u32, b: u32 }, CmpLt { a: u32, b: u32 },
+    IfElse { cond: u32, t: u32, e: u32 },
+    LetBind { id: u32, init: u32, body: u32, is_mut: bool },
+}
+
+priv struct AstForest { nodes: std.Vec<AstNode>, roots: std.Vec<u32> }
+
+@overflow(wrap)
+priv fn build_ast_node(mut nodes: std.Vec<AstNode>, mut rng: u64, budget: u64) -> u32 {
+    rng = lcg_raw(mut rng)
+    let r: u64 = rng >> 32
+    let node: AstNode = if budget <= 1u64 {
+        let kind: u64 = r & 3u64
+        if kind == 0u64 { AstNode.LitInt { v: ((r.to_i64() - 1073741824i64) & 65535i64) - 32768i64 } }
+        else if kind == 1u64 { AstNode.LitBool { b: ((r >> 2) & 1u64) != 0u64 } }
+        else if kind == 2u64 { AstNode.LitByte { b: ((r >> 3) & 255u64).to_u8() } }
+        else { AstNode.Var { id: ((r >> 4) & 63u64).to_u32() } }
+    } else if budget == 2u64 {
+        let child: u32 = build_ast_node(mut nodes, mut rng, 1u64)
+        let kind: u64 = r % 6u64
+        if kind == 0u64 { AstNode.Neg { a: child } }
+        else if kind == 1u64 { AstNode.Not { a: child } }
+        else if kind == 2u64 { AstNode.BitNot { a: child } }
+        else if kind == 3u64 { AstNode.Abs { a: child } }
+        else if kind == 4u64 { AstNode.Shl { a: child, shift: ((r >> 4) & 7u64).to_u8() } }
+        else { AstNode.Shr { a: child, shift: ((r >> 4) & 7u64).to_u8() } }
+    } else if budget == 3u64 {
+        let la: u32 = build_ast_node(mut nodes, mut rng, 1u64)
+        let lb: u32 = build_ast_node(mut nodes, mut rng, 1u64)
+        let kind: u64 = r & 7u64
+        if kind == 0u64 { AstNode.Add { a: la, b: lb } }
+        else if kind == 1u64 { AstNode.Sub { a: la, b: lb } }
+        else if kind == 2u64 { AstNode.Mul { a: la, b: lb } }
+        else if kind == 3u64 { AstNode.Xor { a: la, b: lb } }
+        else if kind == 4u64 { AstNode.And { a: la, b: lb } }
+        else if kind == 5u64 { AstNode.Or { a: la, b: lb } }
+        else if kind == 6u64 { AstNode.CmpEq { a: la, b: lb } }
+        else { AstNode.CmpLt { a: la, b: lb } }
+    } else {
+        let rem: u64 = budget - 1u64
+        let kind: u64 = r % 16u64
+        if kind < 6u64 {
+            let child: u32 = build_ast_node(mut nodes, mut rng, rem)
+            if kind == 0u64 { AstNode.Neg { a: child } }
+            else if kind == 1u64 { AstNode.Not { a: child } }
+            else if kind == 2u64 { AstNode.BitNot { a: child } }
+            else if kind == 3u64 { AstNode.Abs { a: child } }
+            else if kind == 4u64 { AstNode.Shl { a: child, shift: ((r >> 5) & 7u64).to_u8() } }
+            else { AstNode.Shr { a: child, shift: ((r >> 5) & 7u64).to_u8() } }
+        } else if kind < 14u64 {
+            rng = lcg_raw(mut rng)
+            let split: u64 = 1u64 + ((rng >> 32) % (rem - 1u64))
+            let la: u32 = build_ast_node(mut nodes, mut rng, split)
+            let lb: u32 = build_ast_node(mut nodes, mut rng, rem - split)
+            let bk: u64 = kind - 6u64
+            if bk == 0u64 { AstNode.Add { a: la, b: lb } }
+            else if bk == 1u64 { AstNode.Sub { a: la, b: lb } }
+            else if bk == 2u64 { AstNode.Mul { a: la, b: lb } }
+            else if bk == 3u64 { AstNode.Xor { a: la, b: lb } }
+            else if bk == 4u64 { AstNode.And { a: la, b: lb } }
+            else if bk == 5u64 { AstNode.Or { a: la, b: lb } }
+            else if bk == 6u64 { AstNode.CmpEq { a: la, b: lb } }
+            else { AstNode.CmpLt { a: la, b: lb } }
+        } else {
+            rng = lcg_raw(mut rng)
+            let s1: u64 = 1u64 + ((rng >> 32) % (rem - 2u64))
+            rng = lcg_raw(mut rng)
+            let s2: u64 = 1u64 + ((rng >> 32) % (rem - s1 - 1u64))
+            let s3: u64 = rem - s1 - s2
+            let c1: u32 = build_ast_node(mut nodes, mut rng, s1)
+            let c2: u32 = build_ast_node(mut nodes, mut rng, s2)
+            let c3: u32 = build_ast_node(mut nodes, mut rng, s3)
+            if kind == 14u64 { AstNode.IfElse { cond: c1, t: c2, e: c3 } }
+            else { AstNode.LetBind { id: ((r >> 6) & 63u64).to_u32(), init: c1, body: c2, is_mut: ((r >> 12) & 1u64) != 0u64 } }
+        }
+    }
+    let idx: u32 = nodes.len().to_u32()
+    nodes.push(node)
+    idx
+}
+
+@overflow(wrap)
+priv fn gen_ast_forest() -> AstForest {
+    let nodes: std.Vec<AstNode> = std.Vec.with_capacity<AstNode>(N_AST_TREES * N_AST_TREE_SIZE)
+    let roots: std.Vec<u32> = std.Vec.with_capacity<u32>(N_AST_TREES)
+    let rng: u64 = 0x123456789abcdef0u64
+    for _t: u64 in 0..N_AST_TREES {
+        roots.push(build_ast_node(mut nodes, mut rng, N_AST_TREE_SIZE))
+    }
+    AstForest { nodes, roots }
+}
+
+@overflow(wrap)
+priv fn eval_ast(nodes: [AstNode], idx: u32, env: u64) -> u64 {
+    match nodes[idx.to_u64()] {
+        AstNode.LitInt { v } => v.to_u64(),
+        AstNode.LitBool { b } => if b { 1u64 } else { 0u64 },
+        AstNode.LitByte { b } => b.to_u64(),
+        AstNode.Var { id } => (env ^ (id.to_u64() * 0x9e3779b97f4a7c15u64)) & 0xffffffffu64,
+        AstNode.Neg { a } => 0u64 - eval_ast(nodes, a, env),
+        AstNode.Not { a } => if eval_ast(nodes, a, env) == 0u64 { 1u64 } else { 0u64 },
+        AstNode.BitNot { a } => eval_ast(nodes, a, env) ^ 0xffffffffffffffffu64,
+        AstNode.Abs { a } => {
+            let v: i64 = eval_ast(nodes, a, env).to_i64()
+            if v < 0i64 { (0i64 - v).to_u64() } else { v.to_u64() }
+        },
+        AstNode.Add { a, b } => eval_ast(nodes, a, env) + eval_ast(nodes, b, env),
+        AstNode.Sub { a, b } => eval_ast(nodes, a, env) - eval_ast(nodes, b, env),
+        AstNode.Mul { a, b } => eval_ast(nodes, a, env) * (eval_ast(nodes, b, env) | 1u64),
+        AstNode.Xor { a, b } => eval_ast(nodes, a, env) ^ eval_ast(nodes, b, env),
+        AstNode.And { a, b } => eval_ast(nodes, a, env) & eval_ast(nodes, b, env),
+        AstNode.Or { a, b } => eval_ast(nodes, a, env) | eval_ast(nodes, b, env),
+        AstNode.Shl { a, shift } => eval_ast(nodes, a, env) << (shift & 31u8).to_u64(),
+        AstNode.Shr { a, shift } => eval_ast(nodes, a, env) >> (shift & 31u8).to_u64(),
+        AstNode.CmpEq { a, b } => if eval_ast(nodes, a, env) == eval_ast(nodes, b, env) { 1u64 } else { 0u64 },
+        AstNode.CmpLt { a, b } => if eval_ast(nodes, a, env).to_i64() < eval_ast(nodes, b, env).to_i64() { 1u64 } else { 0u64 },
+        AstNode.IfElse { cond, t, e } => if (eval_ast(nodes, cond, env) & 1u64) != 0u64 { eval_ast(nodes, t, env) } else { eval_ast(nodes, e, env) },
+        AstNode.LetBind { id, init, body, is_mut } => {
+            let iv: u64 = eval_ast(nodes, init, env)
+            eval_ast(nodes, body, env ^ (iv + id.to_u64() + (if is_mut { 17u64 } else { 3u64 })))
+        },
+    }
+}
+
+@overflow(wrap)
+priv fn ast_const_fold_check(nodes: [AstNode]) -> u64 {
+    let hits: u64 = 0u64
+    for i: u64 in 0..nodes.len {
+        let delta: u64 = match nodes[i] {
+            AstNode.Add { a, b } => match nodes[a.to_u64()] {
+                AstNode.LitInt { v: va } => match nodes[b.to_u64()] { AstNode.LitInt { v: vb } => (va + vb).to_u64() ^ 1u64, _ => 0u64 },
+                _ => 0u64,
+            },
+            AstNode.Sub { a, b } => match nodes[a.to_u64()] {
+                AstNode.LitInt { v: va } => match nodes[b.to_u64()] { AstNode.LitInt { v: vb } => (va - vb).to_u64() ^ 2u64, _ => 0u64 },
+                _ => 0u64,
+            },
+            AstNode.Mul { a, b } => match nodes[a.to_u64()] {
+                AstNode.LitInt { v: va } => match nodes[b.to_u64()] { AstNode.LitInt { v: vb } => (va * vb).to_u64() ^ 3u64, _ => 0u64 },
+                _ => 0u64,
+            },
+            AstNode.Neg { a } => match nodes[a.to_u64()] { AstNode.LitInt { v } => (0i64 - v).to_u64() ^ 4u64, _ => 0u64 },
+            AstNode.IfElse { cond, t, e } => match nodes[cond.to_u64()] { AstNode.LitBool { b } => if b { t.to_u64() + 5u64 } else { e.to_u64() + 6u64 }, _ => 0u64 },
+            AstNode.Not { a } => match nodes[a.to_u64()] { AstNode.LitBool { b } => if b { 7u64 } else { 8u64 }, _ => 0u64 },
+            _ => 0u64,
+        }
+        hits = hits + delta
+    }
+    hits
+}
+
+@overflow(wrap)
+priv fn row_ast_enum_fold(nodes: [AstNode], roots: [u32]) -> u64 {
+    let acc: u64 = 0xcbf29ce484222325u64
+    for r: u64 in 0..N_AST_ROUNDS {
+        let env: u64 = mix(r + 1u64)
+        for i: u64 in 0..roots.len { acc = fold(acc, eval_ast(nodes, roots[i], env)) }
+    }
+    fold(acc, ast_const_fold_check(nodes))
+}
+
+@overflow(wrap)
+priv fn gen_map_keys(n: u64) -> std.Vec<str> {
+    let out: std.Vec<str> = std.Vec.with_capacity<str>(n)
+    for i: u64 in 0..n {
+        let h: u64 = mix(i + 777u64)
+        let s: str = "k_"
+        s.push_u64(i)
+        s.push("_")
+        s.push_u64(h & 65535u64)
+        out.push(s)
+    }
+    out
+}
+
+@overflow(wrap)
+priv fn row_map_str_insert(keys: [str]) -> u64 {
+    let m: std.Map<str, u64> = std.Map.new<str, u64>()
+    for i: u64 in 0..keys.len { m.insert(keys[i].clone(), i) }
+    let h: u64 = fold(m.len(), keys[0].len)
+    for j: u64 in 0..(keys.len + 7u64) / 8u64 {
+        let idx: u64 = j * 8u64
+        let v: u64 = match m.get_view_str(keys[idx]) {
+            .Some(sv) => sv.to_owned(),
+            .None => std.u64.MAX,
+        }
+        h = absorb(h, v ^ idx)
+    }
+    h
+}
+
+@overflow(wrap)
+priv fn row_str_join(n: u64) -> u64 {
+    let parts: std.Vec<str> = []
+    for i: u64 in 0..8u64 { let p: str = "part"; p.push_u64(i); parts.push(p) }
+    let seps: std.Vec<str> = []
+    for k: u64 in 0..64u64 { let sp: str = ","; sp.push_u64(k); seps.push(sp) }
+    let h: u64 = 0xcbf29ce484222325u64
+    for i: u64 in 0..n {
+        let joined: str = std.text.join(parts, seps[i & 63u64])
+        h = fold(h, joined.len ^ i)
+        for bi: u64 in 0..joined.len { h = fold(h, joined.byte(bi).to_u64()) }
+    }
+    h
+}
+
+priv struct ChurnSlot { nums: std.Vec<u64>, label: str, left: std.Vec<u64>, right: std.Vec<u64> }
+
+@overflow(wrap)
+priv fn make_churn_slot(step: u64) -> ChurnSlot {
+    let h: u64 = mix(step + 0x243f6a8885a308d3u64)
+    let bucket: u64 = h & 3u64
+    let vlen: u64 = if bucket < 2u64 { 4u64 + ((h >> 2) % 29u64) } else if bucket == 2u64 { 33u64 + ((h >> 2) % 96u64) } else { 129u64 + ((h >> 2) % 128u64) }
+    let nums: std.Vec<u64> = std.Vec.with_capacity<u64>(vlen)
+    for k: u64 in 0..vlen { nums.push(h ^ (k * 0x9e3779b9u64)) }
+    let slen: u64 = 8u64 + ((h >> 12) % 57u64)
+    let label: str = std.text.with_capacity(slen)
+    for j: u64 in 0..slen { std.text.push_byte(mut label, (97u64 + ((h + j) & 15u64)).to_u8()) }
+    let left: std.Vec<u64> = std.Vec.with_capacity<u64>(2u64)
+    left.push(h); left.push(h ^ step)
+    let right: std.Vec<u64> = std.Vec.with_capacity<u64>(2u64)
+    right.push(h + 1u64); right.push(step)
+    ChurnSlot { nums, label, left, right }
+}
+
+@overflow(wrap)
+priv fn digest_churn_slot(s: view ChurnSlot) -> u64 {
+    let n: u64 = s.nums.len()
+    let sl: u64 = s.label.len
+    let nv: u64 = s.nums[0] ^ s.nums[n / 2u64] ^ s.nums[n - 1u64] ^ n
+    let sv: u64 = sl ^ (s.label.byte(0u64).to_u64() << 8) ^ (s.label.byte(sl - 1u64).to_u64() << 16)
+    let pv: u64 = s.left[0] ^ s.left[1] ^ s.right[0] ^ s.right[1]
+    nv + sv + pv
+}
+
+@overflow(wrap)
+priv fn row_alloc_churn_mixed(steps: u64) -> u64 {
+    let ring: std.Vec<ChurnSlot> = std.Vec.with_capacity<ChurnSlot>(N_CHURN_RING)
+    for i: u64 in 0..N_CHURN_RING { ring.push(make_churn_slot(i)) }
+    let acc: u64 = 0xcbf29ce484222325u64
+    let i: u64 = N_CHURN_RING
+    while i < steps + N_CHURN_RING {
+        let idx: u64 = i & (N_CHURN_RING - 1u64)
+        acc = fold(acc, digest_churn_slot(ring[idx]))
+        let next: ChurnSlot = make_churn_slot(i)
+        let _ = try { ring.set(idx, move next)?; true } catch { std.NotFound {} => false }
+        i += 1u64
+    }
+    for j: u64 in 0..N_CHURN_RING { acc = fold(acc, digest_churn_slot(ring[j])) }
+    acc
+}
+
+priv fn print_row(name: str, ck: u64, mut times: std.Vec<u64>) needs { std.sys.Stdio } {
+    times.sort_u64()
+    let min_ns: u64 = times[0]
+    let med_ns: u64 = times[2]
+    let line: str = "ROW $name $ck $med_ns $min_ns\n"
+    let _ = (try std.sys.Stdio.write_out(line)).ok()
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() < 1u64 { return 2u8 }
+    let name: str = args[0]
+    let times: std.Vec<u64> = []
+    let ck: u64 = 0u64
+
+    if name == "vec_sum_i64" {
+        let words = gen_words(N_VEC)
+        let rn: u64 = N_VEC + (std.perf.now_ns() >> 63)
+        ck = row_vec_sum_i64(words.view_of(), rn)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            let r_n: u64 = N_VEC + (std.perf.now_ns() >> 63)
+            ck = row_vec_sum_i64(words.view_of(), r_n)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "vec_index_write" {
+        ck = row_vec_index_write(N_VEC)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_vec_index_write(N_VEC)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "vec_push_pop" {
+        ck = row_vec_push_pop(N_VEC)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_vec_push_pop(N_VEC)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "heapsort" {
+        ck = row_heapsort(N_HEAPSORT)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_heapsort(N_HEAPSORT)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "particles" {
+        ck = row_particles(N_PARTICLES, STEPS_PARTICLES)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_particles(N_PARTICLES, STEPS_PARTICLES)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "hashmap" {
+        ck = row_hashmap(N_HASHMAP)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_hashmap(N_HASHMAP)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "ast_enum_fold" {
+        let forest: AstForest = gen_ast_forest()
+        ck = row_ast_enum_fold(forest.nodes.view_of(), forest.roots.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_ast_enum_fold(forest.nodes.view_of(), forest.roots.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "map_str_insert" {
+        let keys = gen_map_keys(N_MAP_STR)
+        ck = row_map_str_insert(keys.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_map_str_insert(keys.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "str_join" {
+        ck = row_str_join(N_STR_JOIN)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_str_join(N_STR_JOIN)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "alloc_churn_mixed" {
+        ck = row_alloc_churn_mixed(N_CHURN)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_alloc_churn_mixed(N_CHURN)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "forest_lru_64x64" {
+        let fd: ForestData = build_forest_data()
+        ck = run_forest_lru(fd)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = run_forest_lru(fd)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "vec_push" {
+        ck = row_vec_push(4000000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_vec_push(4000000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bytes_push" {
+        ck = row_bytes_push(4000000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bytes_push(4000000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "str_push" {
+        ck = row_str_push(1000000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_str_push(1000000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "u64_to_str" {
+        let words = gen_u64_words(4000000u64)
+        ck = row_u64_to_str(words.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_u64_to_str(words.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "vec_sort_u64" {
+        ck = row_vec_sort_u64(262144u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_vec_sort_u64(262144u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "vec_sort_str" {
+        ck = row_vec_sort_str(51200u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_vec_sort_str(51200u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "map_u64_lookup" {
+        let m = build_map_u64(200000u64)
+        ck = row_map_u64_lookup(m, 200000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_map_u64_lookup(m, 200000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "map_insert_u64" {
+        ck = row_map_insert_u64(4194304u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_map_insert_u64(4194304u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "map_count_words" {
+        ck = row_map_count_words(2000000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_map_count_words(2000000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "nested_map_vec_mut" {
+        let skeys = gen_symbol_keys(2000u64)
+        ck = row_nested_map_vec_mut(skeys.view_of(), 200000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_nested_map_vec_mut(skeys.view_of(), 200000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "nbody" {
+        ck = row_nbody(2000000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_nbody(2000000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "closure_hof_chain" {
+        let xs = gen_hof_data(500000u64)
+        ck = row_closure_hof_chain(xs)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_closure_hof_chain(xs)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "fails_propagate" {
+        ck = row_fails_propagate(200000u64)
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_fails_propagate(200000u64)
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "diff_10k" {
+        let pair = gen_diff_corpus(10000u64)
+        ck = row_diff_10k(pair.a.view_of(), pair.b.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_diff_10k(pair.a.view_of(), pair.b.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "bitset_and" {
+        let bp = gen_bitset_pair()
+        ck = row_bitset_and(bp.a.view_of(), bp.b.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_bitset_and(bp.a.view_of(), bp.b.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else if name == "arena_alloc_20k" {
+        ck = row_arena_alloc_20k()
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_arena_alloc_20k()
+            times.push(std.perf.now_ns() - t0)
+        }
+    } else {
+        return 2u8
+    }
+
+    print_row(name, ck, mut times)
+    0u8
+}

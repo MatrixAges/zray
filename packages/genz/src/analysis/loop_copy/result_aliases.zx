@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { Alias } from "./model"
 import peelResult from "./peel_result"
 import slotOrigin from "./slot_origin"
 
@@ -9,10 +10,11 @@ import type { Input as Selection } from "./step_slot"
 
 export type Input = Selection.Omit("slot")
 
-export type Output = bool[]
+export type Output = Alias[]
 
 export type Candidate = {
     slot: u64,
+    next: u64,
     root: Origin
 }
 
@@ -48,25 +50,37 @@ export default function (in: Input): Output {
     const rows: Origin[][] = []
     const symbol: u32? = null
 
+    const empty: Alias[] = []
+
     const scan = loop({
         slot: 0,
         rows,
+        flags: empty,
         total: 0,
         symbol,
         trivial: true
     }, {
         while: s => s.slot < count,
         next: s => {
-            const roots = slotOrigin({
+            const collected = slotOrigin({
                 ...in,
                 expr_id,
-                depth: 0,
                 slot: integers.narrow(s.slot),
                 path: [],
                 embedded: false,
                 contents_only: false,
-                origins: []
+                result: { origins: [], overflow: false }
             })
+
+            const roots = collected.origins
+
+            if (collected.overflow) {
+                if (s.flags.is_empty) {
+                    s.flags = Array.filled(count, Alias.None)
+                }
+
+                s.flags[s.slot] = Alias.Direct
+            }
 
             if (roots.is_not_empty && s.trivial) {
                 const root = roots[0]
@@ -86,7 +100,7 @@ export default function (in: Input): Output {
     })
 
     if (scan.trivial) {
-        return []
+        return scan.flags
     }
 
     const size = loop({ n: 8 }, {
@@ -139,12 +153,19 @@ export default function (in: Input): Output {
     })
 
     if (!table.duplicate) {
-        return []
+        return scan.flags
     }
 
     const items: Candidate[] = []
 
-    const candidates = loop({ slot: 0, index: 0, items }, {
+    const heads: u64[] = Array.filled(size, 0)
+
+    const candidates = loop({
+        slot: 0,
+        index: 0,
+        items,
+        heads
+    }, {
         while: s => s.slot < count,
         next: s => {
             const roots = scan.rows[s.slot]
@@ -158,7 +179,12 @@ export default function (in: Input): Output {
                 const pos = bucket(key, table.keys, table.owners)
 
                 if (table.owners[pos] == shared) {
-                    s.items = s.items.push({ slot: s.slot, root }).value
+                    s.items = s.items.push({
+                        slot: s.slot,
+                        root,
+                        next: s.heads[pos]
+                    }).value
+                    s.heads[pos] = s.items.length
                 }
 
                 s.index += 1
@@ -167,25 +193,47 @@ export default function (in: Input): Output {
                 s.slot += 1
             }
         },
-        return: s => s.items
+        return: s => s
     })
 
-    const empty: bool[] = []
-
-    return loop({ index: 0, flags: empty }, {
-        while: s => s.index < candidates.length,
+    return loop({ index: 0, flags: scan.flags }, {
+        while: s => s.index < candidates.items.length,
         next: s => {
-            const item = candidates[s.index]
-            const alias = !item.root.embedded && candidates.some(other =>
-                item.slot != other.slot && shares(item.root, other.root)
+            const item = candidates.items[s.index]
+            const key = integers.orBits(
+                integers.shiftLeft(item.root.root_sym, 32),
+                item.root.root_slot
             )
+            const pos = bucket(key, table.keys, table.owners)
+            const alias = loop({
+                cursor: candidates.heads[pos],
+                found: Alias.None
+            }, {
+                while: p =>
+                    !item.root.embedded && p.found != Alias.Direct &&
+                    p.cursor.is_not_zero,
+                next: p => {
+                    const other = candidates.items[p.cursor - 1]
 
-            if (alias) {
+                    if (
+                        item.slot != other.slot && shares(item.root, other.root)
+                    ) {
+                        p.found = other.root.embedded ? Alias.Snapshot : Alias.Direct
+                    }
+
+                    p.cursor = other.next
+                },
+                return: p => p.found
+            })
+
+            if (alias != Alias.None) {
                 if (s.flags.is_empty) {
-                    s.flags = Array.filled(count, false)
+                    s.flags = Array.filled(count, Alias.None)
                 }
 
-                s.flags[item.slot] = true
+                if (s.flags[item.slot] != Alias.Direct) {
+                    s.flags[item.slot] = alias
+                }
             }
 
             s.index += 1
@@ -209,9 +257,25 @@ function bucket(key: u64, keys: u64[], owners: u32[]): u64 {
 }
 
 function shares(left: Origin, right: Origin): bool {
-    const same = left.root_sym == right.root_sym && left.root_slot == right.root_slot
+    return loop({ i: 0, j: 0, compatible: true }, {
+        while: s =>
+            s.compatible && s.i < left.path.length && s.j < right.path.length,
+        next: s => {
+            const a = left.path[s.i]
+            const b = right.path[s.j]
 
-    return same && !left.path.some(a =>
-        right.path.some(b => a.branch == b.branch && a.value != b.value)
-    )
+            if (a.branch == b.branch) {
+                s.compatible = a.value == b.value
+            }
+
+            if (a.branch <= b.branch) {
+                s.i += 1
+            }
+
+            if (b.branch <= a.branch) {
+                s.j += 1
+            }
+        },
+        return: s => s.compatible
+    })
 }

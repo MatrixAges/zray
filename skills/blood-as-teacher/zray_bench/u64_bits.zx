@@ -1,0 +1,17 @@
+export type Input = u64
+
+export type Output = i64
+
+export default function u64Bits(in: Input): Output {
+    if ((in & 0x8000000000000000).is_zero) {
+        return in.try_i64.or_zero
+    }
+
+    const mag = 0 -% in
+
+    if (mag == 0x8000000000000000) {
+        return i64.min
+    }
+
+    return -(mag.try_i64.or_zero)
+}

@@ -1,8 +1,20 @@
+import integers from "std:integer"
+
+import { shallow_edge_bit } from "../../flow/body"
+import { Alias } from "../levels"
 import outputAliased from "./output_aliased"
 
 import type { Body } from "../levels"
 
-export type Input = {
+export type Pending = {
+    nodes: u32[],
+    slots: u32[],
+    checks: bool[],
+    top: u64
+}
+
+export type Input = Pending & {
+    check_body: bool,
     body: Body,
     node: u64,
     slot: u32
@@ -15,7 +27,7 @@ export type Range = {
     end: u64
 }
 
-export type Output = Range?
+export type Output = Pending & { valid: bool }
 
 export default function (in: Input): Output {
     const { body, node, slot } = in
@@ -28,11 +40,63 @@ export default function (in: Input): Output {
         lengths: body.output_lengths,
         callee,
         slot
-    })) {
-        return null
+    }) != Alias.None) {
+        return {
+            nodes: in.nodes,
+            slots: in.slots,
+            checks: in.checks,
+            top: in.top,
+            valid: false
+        }
     }
 
-    return heldRange(in)
+    const held = heldRange(in)
+    const arg = body.expressions.extra[body.expressions.lhs[node] + 1]
+    const use_matrix = held.mode == 1
+
+    return loop({
+        nodes: in.nodes,
+        slots: in.slots,
+        checks: in.checks,
+        top: in.top,
+        idx: held.start
+    }, {
+        while: s => s.idx < held.end,
+        next: s => {
+            const idx = s.idx
+            const entry = match {
+                use_matrix =>
+                    body.out_held[held.callee][idx],
+                _ => 0
+            }
+            const matched = match {
+                use_matrix => entry >= shallow_edge_bit,
+                _ => body.held[held.callee][idx]
+            }
+
+            if (matched) {
+                const target_slot = match {
+                    use_matrix => entry - shallow_edge_bit,
+                    _ => integers.narrow(idx)
+                }
+
+                if (s.top < s.nodes.length) {
+                    s.nodes[s.top] = arg
+                    s.slots[s.top] = target_slot
+                    s.checks[s.top] = in.check_body
+                } else {
+                    s.nodes = s.nodes.push(arg).value
+                    s.slots = s.slots.push(target_slot).value
+                    s.checks = s.checks.push(in.check_body).value
+                }
+
+                s.top += 1
+            }
+
+            s.idx += 1
+        },
+        return: s => ({ ...s.omit("idx"), valid: true })
+    })
 }
 
 function heldRange(request: Input): Range {

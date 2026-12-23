@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
-import { aliased_bit } from "../levels"
+import { Alias, aliased_bit, snapshot_alias_bit } from "../levels"
 import { load } from "../updates/pending"
 
 import type { AtomicRows, ReadColumn } from "memory"
@@ -13,13 +13,13 @@ export type Input = {
     slot: u32
 }
 
-export type Output = bool
+export type Output = Alias
 
 export default function (in: Input): Output {
     const { rows, lengths, callee, slot } = in
 
     if (callee >= lengths.count || slot >= memory.readColumnIndex(lengths, callee)) {
-        return false
+        return Alias.None
     }
 
     const raw = load({
@@ -30,5 +30,9 @@ export default function (in: Input): Output {
         output: true
     })
 
-    return integers.andBits(raw, aliased_bit).is_not_zero
+    return match {
+        integers.andBits(raw, snapshot_alias_bit).is_not_zero => Alias.Snapshot,
+        integers.andBits(raw, aliased_bit).is_not_zero => Alias.Direct,
+        _ => Alias.None
+    }
 }

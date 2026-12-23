@@ -1,5 +1,9 @@
-import functionReturnAliases from "./function_return_aliases"
+import { ExpressionKind } from "core/expression_table/kinds"
 
+import functionReturnAliases from "./function_return_aliases"
+import { Alias } from "./model"
+
+import type { Expressions } from "core/expression_table/model"
 import type { Table as FunctionTable } from "core/function_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Layout } from "../uniqueness/slots"
@@ -15,10 +19,10 @@ export type Input = {
 export type Output = ReturnAliases
 
 export default function (in: Input): Output {
-    const empty_rows: bool[][] = []
-    const empty_bools: bool[] = []
+    const empty_rows: Alias[][] = []
+    const empty_aliases: Alias[] = []
 
-    return loop({
+    const direct = loop({
         pos: 0,
         any: false,
         rows: empty_rows
@@ -28,9 +32,10 @@ export default function (in: Input): Output {
             const root = in.functions.roots[f.pos]
 
             if (root.is_null) {
-                f.rows = f.rows.push(empty_bools).value
+                f.rows = f.rows.push(empty_aliases).value
             } else {
                 const row = functionReturnAliases({
+                    rows: empty_rows,
                     slot_counts: in.slot_counts,
                     slot_layout: in.slot_layout,
                     control: in.functions.control[f.pos],
@@ -49,5 +54,96 @@ export default function (in: Input): Output {
             f.pos += 1
         },
         return: f => f.pick("any", "rows")
+    })
+
+    if (!direct.any) {
+        return direct
+    }
+
+    const dirty = direct.rows.map(row => row.is_not_empty).value
+
+    return loop({ rows: direct.rows, dirty }, {
+        while: s => s.dirty.some(changed => changed),
+        next: s => {
+            const prior = s.rows
+            const changed: bool[] = Array.filled(prior.length, false)
+
+            const expanded = loop({ pos: 0, rows: empty_rows, changed }, {
+                while: f => f.pos < prior.length,
+                next: f => {
+                    const root = in.functions.roots[f.pos]
+                    const expressions = in.functions.expressions[f.pos]
+                    const current = prior[f.pos]
+
+                    if (
+                        root.is_not_null &&
+                            callsChanged(expressions, s.dirty)
+                    ) {
+                        const propagated = functionReturnAliases({
+                            rows: prior,
+                            slot_counts: in.slot_counts,
+                            slot_layout: in.slot_layout,
+                            control: in.functions.control[f.pos],
+                            expressions,
+                            root_block: root,
+                            symbol_count: in.function_symbols[f.pos].names.length
+                        })
+
+                        const merged = loop({
+                            i: 0,
+                            row: propagated,
+                            added: false
+                        }, {
+                            while: m => m.i < m.row.length,
+                            next: m => {
+                                const old = match {
+                                    m.i < current.length => current[m.i],
+                                    _ => Alias.None
+                                }
+
+                                if (
+                                    old == Alias.Direct || m.row[m.i] == Alias.None
+                                ) {
+                                    m.row[m.i] = old
+                                } else if (m.row[m.i] != old) {
+                                    m.added = true
+                                }
+
+                                m.i += 1
+                            },
+                            return: m => m
+                        })
+
+                        f.changed[f.pos] = merged.added
+                        f.rows = f.rows.push(merged.added ? merged.row : current).value
+                    } else {
+                        f.rows = f.rows.push(current).value
+                    }
+
+                    f.pos += 1
+                },
+                return: f => f
+            })
+
+            s.rows = expanded.rows
+            s.dirty = expanded.changed
+        },
+        return: s => ({ any: true, rows: s.rows })
+    })
+}
+
+function callsChanged(table: Expressions, dirty: bool[]): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.i] == ExpressionKind.Call) {
+                const callee = table.extra[table.lhs[s.i]]
+
+                s.found = callee < dirty.length && dirty[callee]
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
     })
 }

@@ -28,7 +28,6 @@
             />
 
             <Else>
-                <Call fn="read_sync" in={$ctx.handleReturnFast.lower} />
                 <Call fn="empty_reply" in={{}} />
 
                 <Return
@@ -46,7 +45,7 @@
                         reply: {
                             ...$ctx.empty_reply,
                             stmt_receipt: $ctx.handleReturnFast.result_receipt,
-                            stmt_sync: $ctx.read_sync
+                            has_stmt_sync: true
                         }
                     }}
                 />
@@ -79,7 +78,6 @@
                 />
 
                 <Else>
-                    <Call fn="read_sync" in={$ctx.handleReturn.lower} />
                     <Call fn="empty_reply" in={{}} />
 
                     <Return
@@ -97,7 +95,7 @@
                             reply: {
                                 ...$ctx.empty_reply,
                                 stmt_receipt: $ctx.handleReturn.result_receipt,
-                                stmt_sync: $ctx.read_sync
+                                has_stmt_sync: true
                             }
                         }}
                     />

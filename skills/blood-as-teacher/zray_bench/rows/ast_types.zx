@@ -1,0 +1,32 @@
+export enum AstNode {
+    LitInt(i64),
+    LitBool(bool),
+    LitByte(u8),
+    Var(u32),
+    Neg(u32),
+    Not(u32),
+    BitNot(u32),
+    Abs(u32),
+    Add({ a: u32, b: u32 }),
+    Sub({ a: u32, b: u32 }),
+    Mul({ a: u32, b: u32 }),
+    Xor({ a: u32, b: u32 }),
+    And({ a: u32, b: u32 }),
+    Or({ a: u32, b: u32 }),
+    Shl({ a: u32, shift: u8 }),
+    Shr({ a: u32, shift: u8 }),
+    CmpEq({ a: u32, b: u32 }),
+    CmpLt({ a: u32, b: u32 }),
+    IfElse({ cond: u32, t: u32, e: u32 }),
+    LetBind({
+        id: u32,
+        init: u32,
+        body: u32,
+        is_mut: bool
+    })
+}
+
+export type AstForest = {
+    nodes: AstNode[],
+    roots: u32[]
+}

@@ -326,3 +326,10 @@ sub agent模型从hydrogen换成helium high；orchestrator的执行者model也�
 subagent 改成 hydrogen
 根目录独立维护一份详细完整的 SKILL.md 说明 zray 语言标准用法和设计理念（不要到处引用），并在交接给 subagent 的提示词中明确提及先读取并遵循根目录 SKILL.md
 开启codex执行者
+静态分析与编译器求解采用 Rust 与 Swift 结合的方案：所有权/别名/写时复制分析改为前向数据流不动点或显式栈全局去重（无小深度硬截断，触及安全预算时 fail-closed 保守降级为共享/写时复制）；类型/契约/求解等必须给出精确结论的场景，触发递归上限（默认 128 层）时直接报明确的编译错误，绝不静默当成通过
+参考 const condition 新增 const expression 列表语法（const value_name = ( - a - add b )），消除难看的二元运算折行，支持 add/sub/mul/div 等多种原语并在 lint 层面限制和提示；同时在 lint 层面限制和优化 match 表达式（禁止 match value { value == true => ... } 应写为 match value { true => ... }，并将同主体等值 match { value == a => ..., value == b => ... } 收敛为 match value { a => ..., b => ... }），安排到事项列表上
+修复格式化器对原本已换行但很短的 2-3 项数组（如 [view_prefix, state]）、对象与短函数调用参数（如 strings.join("", [view_prefix, state])）不自动折叠回单行的问题，并清理全仓存量冗余折行，安排到事项列表上
+完善 blood_as_teacher.md，补充可借鉴特性的执行细节，并安排到待办事项列表中
+你列出的性能都是simd特调出来的 我要的是看能不能学习blood的逻辑与内存层：一棵按内容哈希寻址的 64×64 稀疏基数 Merkle 森林（forest.blood），所有对象不可变、按需缺页加载；热查询结果放在 compiler/query/cache/blobs.blood 的数组索引 O(1) 双向链表 LRU 里（默认 256 MiB 上限）。来实现所有代码硬件层面的进一步性能提升和内存布局优化 并且用相同的benchmark进行测试对比
+再跑一下blood仓库下bench中能直接用来测试的case对比zray和blood结果，反思zray性能低于blood的点并给出优化建议，同时上面和后面提出的改进建议都要关联具体的benchmark代码与达标标准，并做成名为 Blood as teacher（以blood为师）的skill
+性能优化千万别头疼医头，要用第一性原理思考本质原因和本质解决方案

@@ -24,6 +24,8 @@
         />
     </If>
 
+    <Call fn="../functions/body/execute/driver.readSync" in={$in.emit.lower} />
+
     <Call
         fn="lower_request"
         in={{
@@ -31,7 +33,7 @@
             source: $in.source,
             abi_state: $in.state.abi_state,
             statements: $in.statements,
-            sync: $in.sync,
+            sync: $ctx.readSync,
             first: $in.fmv.arms[$in.fmv.current_arm].block_first,
             count: $in.fmv.arms[$in.fmv.current_arm].block_count,
             prior: $in.fmv.stmt,

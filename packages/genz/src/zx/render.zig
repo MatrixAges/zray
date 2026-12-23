@@ -155,24 +155,30 @@ pub const loop_copy = struct {
     pub const LineOffsets = []const u32;
     pub const LineCache = std.StringHashMapUnmanaged(LineOffsets);
 
-    pub fn buildLineOffsets(allocator: std.mem.Allocator, source: []const u8) !LineOffsets {
-        var offsets: std.ArrayList(u32) = .empty;
-        var start: usize = 0;
+    pub fn buildLineOffsets(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!LineOffsets {
+        if (source.len == 0) return &.{};
+        if (source.len > std.math.maxInt(u32)) return error.OutOfMemory;
 
-        errdefer offsets.deinit(allocator);
+        var arena: std.heap.ArenaAllocator = .init(allocator);
 
-        while (std.mem.indexOfScalarPos(u8, source, start, '\n')) |pos| {
-            try offsets.append(allocator, @intCast(pos));
+        defer arena.deinit();
 
-            start = pos + 1;
-        }
+        const view = exports.loop_copy_line_offsets(arena.allocator(), source) catch return error.OutOfMemory;
 
-        return offsets.toOwnedSlice(allocator);
+        return try allocator.dupe(u32, view);
     }
-    pub fn cachedLines(cache: *LineCache, arena: std.mem.Allocator, path: []const u8, source: []const u8) !LineOffsets {
+    pub fn cachedLines(cache: *LineCache, arena: std.mem.Allocator, path: []const u8, source: []const u8) std.mem.Allocator.Error!LineOffsets {
         const entry = try cache.getOrPut(arena, path);
 
-        if (!entry.found_existing) entry.value_ptr.* = try buildLineOffsets(arena, source);
+        if (!entry.found_existing) {
+            if (source.len == 0) {
+                entry.value_ptr.* = &.{};
+            } else if (source.len > std.math.maxInt(u32)) {
+                return error.OutOfMemory;
+            } else {
+                entry.value_ptr.* = exports.loop_copy_line_offsets(arena, source) catch return error.OutOfMemory;
+            }
+        }
 
         return entry.value_ptr.*;
     }

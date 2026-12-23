@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { meet, Knowledge, visitLevels } from "../levels"
+import { Alias, meet, Knowledge, visitLevels } from "../levels"
 import outputAliases from "./output_aliases"
 
 import type { VisitFrame, VisitLevelsOutput } from "../levels"
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         while: state => state.remaining.is_positive,
         next: state => {
             const slot = state.items.length
-            const shared = slot < aliased.length && aliased[slot]
+            const shared = slot < aliased.length && aliased[slot] != Alias.None
 
             state.items = state.items.push(shared ? Knowledge.None : initial).value
             state.remaining -= 1

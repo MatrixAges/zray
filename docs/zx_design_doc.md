@@ -95,11 +95,11 @@ function computeRate(is_vip: bool): u64 {
 - `Input` 和 `Output` 都可以直接使用任意受支持类型，不强制包装为对象；
 - 单个值优先直接使用标量、字符串、枚举、可选值或只读列表；需要组合多个字段时再使用对象；
 - `Input` 还可以包含由 Call `in` 精确传入的内置 Runtime capability；`Output` 可以是 `void` 或内置 effect 类型；
-- 默认导出必须是匿名函数，文件名承担函数语义；
+- 默认导出通常匿名。普通函数可写成 `export default function name(in: Input): Output`，在函数体内用该名称自递归，不增加具名导出；
 - 参数名固定为 `in`；
 - 可执行文件默认函数签名统一固定为 `(in: Input): Output`；
 - 共享 State 通过 `import { useState, useSelector, useDispatch } from "std:state"` 访问，旧式 `{ store }` / `{ $store }` 第二参数与 `$name` 句柄注入已移除；
-- 文件内可选声明位于 `export default function` 之后的文件内私有纯函数 `function name(a: T1, ...): R { ... }`（1–3 个显式标注类型的简单位置参数，禁止 0 参数——仅 `export extern "c"` 除外；禁止 `export`、`async`、泛型、`requires`/`ensures` 契约、`$store` 参数、直接/间接递归与调用默认导出函数；必须被调用，文件内呈无环 DAG；超过 6 个触发非致命 lint 提示）；除此之外不再允许其他顶层或嵌套函数（受限集合 lambda 除外）；
+- 文件内可选声明位于 `export default function` 之后的文件内私有纯函数 `function name(a: T1, ...): R { ... }`（0–5 个显式标注类型的具名位置参数，≥6 参数收束为单对象参数；禁止 `export`、`async`、泛型、`requires`/`ensures` 契约、`$store` 参数、直接/间接递归与调用默认导出函数；必须被调用，私有调用图无环；超过 6 个触发非致命 lint 提示）；除此之外不再允许其他顶层或嵌套函数（受限集合 lambda 除外）；
 - 不允许具名函数导出（`export extern "c"` C-ABI 导出除外）；
 - 不允许在 `.rx` 中内联 `.zx` 代码。
 
@@ -111,7 +111,7 @@ export type Input = u64
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in > 0
+    return in.is_positive
 }
 ```
 
@@ -168,7 +168,7 @@ export enum Currency {
 - 文件名、字段名和局部变量推荐 `snake_case`；
 - 导入的可调用符号推荐 `camelCase`；
 - 类型和枚举使用 `PascalCase`；
-- 双引号字符串仅支持 `\"`、`\\`、`\n`、`\r`、`\t` 转义；动态字符串使用反引号模板；单引号为单字节 ASCII `u8` 字符字面量（仅支持 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`）；
+- 双引号字符串仅支持 `\"`、`\\`、`\n`、`\r`、`\t`、`\0`、`\xNN` 转义；动态字符串使用反引号模板；单引号为单字节 ASCII `u8` 字符字面量（仅支持 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`）；
 - 导出的 `Input`、`Output` 以及函数参数 `in` 是固定名称，不能重命名。
 
 ---
@@ -203,6 +203,7 @@ ZX 共提供 11 个基础标量类型：
 
 - **键值集合**：`Map<K, V>`（字面量 `#{ k: v }`）与 `Set<T>`；
 - **SIMD 向量**：`Vec<T, N>`（如 `const v: Vec<u8, 16> = Vec.splat(0)`，调用省略 `<T, N>` 由目标类型推导；不提供 `Vec.from`；支持 `cond.select(a, b)` 及零参数规约属性 `.reduce_or` / `.reduce_max` / `.reduce_min` / `.reduce_add` / `.reduce_and`）；
+- **数值转换**：内建属性用 `snake_case`。整数和浮点数支持 `.to_f32` / `.to_f64`，以及返回可空整数的 `.try_u8` / `.try_u16` / `.try_u32` / `.try_u64` / `.try_i32` / `.try_i64`。整数截取低位用 `.trunc_u8` / `.trunc_u16` / `.trunc_u32`。
 - **系统与 C-ABI 原语**：`u32.to_f32_bits` / `u64.to_f64_bits`、`.sameStorage`、`std/src/` 限定的 `.unsafe_utf8_string`、`Atomic<T>`、`MemoryOrder`、`AlignedSlice<T, Align>`、`PageRegion`、`spinLoopHint` 以及 `export extern "c"`。
 
 不提供 `bigint`、`symbol`、`any`、`unknown`、动态 `object`、独立 `undefined` / `null` 类型或 `never`。`null` 继续作为 `T?` 的空值；不能将任意精度 `bigint` 偷换为定宽 `i64`。
@@ -289,7 +290,7 @@ const [next_items, _] = items.push(3)
 
 前置内建 `copy(x)`（无 `clone()` 方法）显式获得独立所有权。输入、`$state.*` 只读快照及借用的嵌套列表均保持只读；读取它们不需要 `copy`。只有要对共享容器执行消费操作时，才需要取得独占所有权。
 
-赋值和容器构造会转移本地独占所有者；包含列表的字段被提取时，当前实现保守地移动整个根所有者。分支中任一继续执行的路径消费了值，后续不得继续使用旧绑定。详见[不可变值与 Store 句柄契约](2026-09-22/不可变值与存储句柄契约.md)。
+只读提取字段时直接借用对应存储，不复制整个对象。独占对象的静态字段可分别转移，消费 `pair.left` 后仍可使用独立的 `pair.right`，但不能再次消费 `left` 或使用完整的旧 `pair`。借用对象的字段仍是借用。若某条继续执行的分支消费了值，汇合后不能再用旧绑定。
 
 ### 4.6 内置 effect 类型
 
@@ -379,7 +380,7 @@ import crypto from 'lib:crypto'
 
 支持：
 
-- 整数（十进制与 `0x...` 十六进制，不支持 `0b` / `0o`）和浮点数字面量；
+- 整数（十进制与 `0x...` 十六进制，也支持 `0b` 二进制与 `0o` 八进制）和浮点数字面量；
 - ASCII 字符字面量 `'a'`（仅单引号 ASCII `0–127` 与 `\'`、`\"`、`\\`、`\n`、`\r`、`\t`、`\xNN`，固定类型 `u8`，可按整数 Lattice 无损隐式拓宽）；
 - `true`、`false`；
 - 双引号字符串（仅支持 `\"`、`\\`、`\n`、`\r`、`\t`；支持零拷贝隐式视图转换为只读 `u8[]`，无目标类型处可用显式 `: u8[]` 或 `.bytes`，禁止反向 `u8[] -> string`）；
@@ -458,7 +459,7 @@ const normalized_price = normalizePrice({
 })
 ```
 
-文件内私有纯函数允许声明 1–3 个具名位置参数；`std:*` / `zig:*` / `lib:*` 提供的编译器已知 API 拥有各自固定签名，其中 State hooks 与 Effect Module 的 effect 行与权限由编译器沿调用图自动推断。
+文件内私有纯函数允许声明 0–5 个具名位置参数；`std:*` / `zig:*` / `lib:*` 提供的编译器已知 API 拥有各自固定签名，其中 State hooks 与 Effect Module 的 effect 行与权限由编译器沿调用图自动推断。
 
 ---
 
@@ -577,15 +578,17 @@ set_state({
 
 ```ts
 export type Input = {
-  scores: u64[]
+    scores: u64[]
 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-  return in.scores
-    .filter((score) => score >= 60).value
-    .map((score) => score + 10).value
+    const scores = copy(in.scores)
+
+    return scores
+        .filter((score) => score >= 60).value
+        .map((score) => score + 10).value
 }
 ```
 
@@ -638,37 +641,37 @@ const out = walk({
 
 ## 9. 错误处理与错误作为值
 
-业务失败优先作为普通 `Output` 返回；有限错误通道支持 `throw error.<Name>` / `throw <err>`、`const [err, val] = try ...`（平坦双槽）与 `try!`（无空格），禁止在 `loop` / `walk` / `cursor` 内部使用 `throw`，仍禁止动态异常对象与 `try { ... } catch` / `finally`：
+业务失败优先作为普通 `Output` 返回；有限错误通道支持 `throw error.<Name>` / `throw <err>`、`const [err, val] = try ...`（平坦双槽）与 `try!`（无空格），`loop` 的 `next` 与 `walk` 的 `step` 支持直接 `throw`，`cursor` 块内仍禁止 `throw`，仍禁止动态异常对象与 `try { ... } catch` / `finally`：
 
 ```ts
 export enum ErrorCode {
-  InsufficientBalance,
-  AccountLocked,
+    InsufficientBalance,
+    AccountLocked
 }
 
 export type Input = {
-  balance: u64
-  amount: u64
+    balance: u64,
+    amount: u64
 }
 
 export type Output = {
-  ok: bool
-  remaining_balance?: u64
-  error?: ErrorCode
+    ok: bool,
+    remaining_balance?: u64,
+    error?: ErrorCode
 }
 
 export default function (in: Input): Output {
-  if (in.amount > in.balance) {
-    return {
-      ok: false,
-      error: ErrorCode.InsufficientBalance,
+    if (in.amount > in.balance) {
+        return {
+            ok: false,
+            error: ErrorCode.InsufficientBalance
+        }
     }
-  }
 
-  return {
-    ok: true,
-    remaining_balance: in.balance - in.amount,
-  }
+    return {
+        ok: true,
+        remaining_balance: in.balance - in.amount
+    }
 }
 ```
 
@@ -677,7 +680,7 @@ export default function (in: Input): Output {
 需要区分两类失败：
 
 - **业务失败**：属于 `Output`，必须显式建模并正常返回；
-- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出，或使用 `try!`（无空格）向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装，不可用于 `loop`/`walk`/`cursor` 内部）；禁止动态异常对象、`try { ... } catch` 或 `finally`。
+- **有限类型化错误通道**：支持通过 `throw error.<Name>` 或 `throw <err>`（`<err>` 须为有限错误集类型，通常源自 `const [err, value] = try ...` 判空窄化）提前退出，或使用 `try!`（无空格）向上传播（`core/error_effects` 静态推导全量错误集合并合并至外层 `try` / Zig `error{...}!T`，触发出错路径时跳过事务提交与 `Output` 包装）；禁止动态异常对象、`try { ... } catch` 或 `finally`。
 
 ---
 
@@ -835,7 +838,7 @@ Runtime 负责：
 
 - 动态异常对象（`throw "msg"` / `new Error()`）、`try { ... } catch`、`finally`（仅支持有限静态错误集的 `throw error.<Name>` / `throw <err>` 与 `const [err, val] = try ...`）；
 - `for`、`while`、`do while`；
-- 递归；
+- 私有函数和生成器递归、互递归或跨文件循环调用（树和 DAG 用 `walk`）；
 - 闭包捕获和可逃逸 lambda；
 - 嵌套函数、具名函数导出以及导出多个函数（文件内私有纯函数允许，禁止导出与递归）；
 - `function*`、`yield*` 及生成器外的 `yield`；
@@ -859,7 +862,7 @@ Runtime 负责：
 `zxc` 至少执行以下检查：
 
 1. 文件角色只能是可执行文件、纯类型/导出文件或 `*.state.zx` / `*.listener.zx`；
-2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 1–3 个简单位置参数（禁止 0 参数，`export extern "c"` 除外）、呈无环 DAG 且均被默认导出可达调用；
+2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 0–5 个具名位置参数、呈无环 DAG 且均被默认导出可达调用；
 3. 默认函数统一使用 `(in: Input): Output`（不支持旧 `{ $store }` 参数）；
 4. `Input` 和 `Output` 都是受支持的有效类型，不要求对象结构；
 5. 所有非 `void` 路径都返回与 `Output` 匹配的值；
@@ -891,7 +894,7 @@ ConstOnlyFile  := ExportConstDecl+
 ExportConstDecl:= "export const" Identifier (":" Type)? "=" ConstExpr
 InputDecl      := "export type Input =" Type
 OutputDecl     := "export type Output =" Type
-DefaultFunction:= "export default function" FunctionParams ":" ("Output" | GeneratorType) Block
+DefaultFunction:= "export default function" Identifier? FunctionParams ":" ("Output" | GeneratorType) Block
 FunctionParams := "(in: Input)"
 
 Type           := Scalar

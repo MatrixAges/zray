@@ -1,0 +1,86 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { fresh } from "@/ast"
+import { block } from "@/ast/body"
+import { identifier, initialize, operand_prefix, variable } from "@/ast/context"
+import { effects } from "@/ast/rows"
+
+import clearSlots from "./clear_slots"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Facts } from "./model"
+
+export type Output = {
+    emit: EmitState,
+    value: u32
+}
+
+export type Input = Output & {
+    ownership_facts: Facts,
+    borrowed?: bool[],
+    type_id: u32,
+    slots: bool[]
+}
+
+export default function (in: Input): Output {
+    const { slots } = in
+
+    const context = initialize(emitOrigin(in.emit))
+    const name = fresh({ serial: context.serial, prefix: operand_prefix })
+
+    const declared = variable({
+        state: { ...context, serial: name.serial },
+        name: name.name,
+        value: in.value
+    })
+
+    const local = identifier({ state: declared, name: name.name })
+
+    const cleared = clearSlots({
+        facts: in.ownership_facts,
+        slots,
+        borrowed: in.borrowed,
+        borrowed_types: in.emit.cache.borrowed,
+        type_id: in.type_id,
+        slot: 0,
+        value: local.id,
+        state: {
+            context: {
+                ...local.state,
+                statements.tags: [],
+                statements.offsets: []
+            },
+            body: declared.statements.pick("tags", "offsets")
+        }
+    })
+
+    if (cleared.body.tags.length == declared.statements.tags.length) {
+        return in.pick("emit", "value")
+    }
+
+    const result = block({ state: cleared, value: local.id })
+    const state = result.state
+
+    requireAllocation(state.valid)
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: state.expressions,
+                forms: state.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: state.statements,
+                variables: state.variables,
+                ownership: AstPayloadOwnership.Selected
+            },
+            effects: effects([state.serial, false])
+        }
+    })
+
+    return { emit: published.state, value: result.id }
+}

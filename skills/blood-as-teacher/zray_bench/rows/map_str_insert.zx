@@ -1,0 +1,35 @@
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = string[]
+
+export type Output = u64
+
+export default function mapStrInsert(in: Input): Output {
+    const m0: Map<string, u64> = Map.empty()
+
+    const built = loop({ i: 0, m: m0 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            s.m = s.m.set(in[s.i], s.i).value
+            s.i += 1
+        },
+        return: s => s.m
+    })
+
+    const h0 = fold({ acc: built.size, x: in[0].length })
+    const checks = (in.length + 7) / 8
+
+    return loop({ j: 0, h: h0 }, {
+        while: s => s.j < checks,
+        next: s => {
+            const idx = s.j * 8
+            const got = built.get(in[idx])
+            const v: u64 = got ?? u64.max
+
+            s.h = mix(fold({ acc: s.h, x: v ^ idx }))
+            s.j += 1
+        },
+        return: s => s.h
+    })
+}

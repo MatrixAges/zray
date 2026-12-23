@@ -1,0 +1,81 @@
+import i64Bits from "../i64_bits"
+import u64Bits from "../u64_bits"
+import { AstNode } from "./ast_types"
+
+export type Input = { nodes: AstNode[], idx: u32, env: u64 }
+
+export type Output = u64
+
+export default function evalAst(in: Input): Output {
+    const node = in.nodes[in.idx]
+    const zero_u64: u64 = 0
+
+    return match node {
+        AstNode.LitInt(v) => i64Bits(v),
+        AstNode.LitBool(b) => b.to_u64,
+        AstNode.LitByte(b) => b,
+        AstNode.Var(id) =>
+            (in.env ^ ((id + zero_u64) *% 0x9e3779b97f4a7c15)) & 0xffffffff,
+        AstNode.Neg(a) => 0 -% evalAst({ nodes: in.nodes, idx: a, env: in.env }),
+        AstNode.Not(a) =>
+            evalAst({ nodes: in.nodes, idx: a, env: in.env }).is_zero.to_u64,
+        AstNode.BitNot(a) =>
+            evalAst({ nodes: in.nodes, idx: a, env: in.env }) ^ 0xffffffffffffffff,
+        AstNode.Abs(a) =>
+            u64Bits(evalAst({ nodes: in.nodes, idx: a, env: in.env })).abs,
+        AstNode.Add(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) +%
+            evalAst({ nodes: in.nodes, idx: p.b, env: in.env }),
+        AstNode.Sub(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) -%
+            evalAst({ nodes: in.nodes, idx: p.b, env: in.env }),
+        AstNode.Mul(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) *%
+            (evalAst({ nodes: in.nodes, idx: p.b, env: in.env }) | 1),
+        AstNode.Xor(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) ^
+            evalAst({ nodes: in.nodes, idx: p.b, env: in.env }),
+        AstNode.And(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) &
+            evalAst({ nodes: in.nodes, idx: p.b, env: in.env }),
+        AstNode.Or(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) |
+            evalAst({ nodes: in.nodes, idx: p.b, env: in.env }),
+        AstNode.Shl(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) << (p.shift & 31),
+        AstNode.Shr(p) =>
+            evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) >> (p.shift & 31),
+        AstNode.CmpEq(p) =>
+            (
+                evalAst({ nodes: in.nodes, idx: p.a, env: in.env }) ==
+                    evalAst({ nodes: in.nodes, idx: p.b, env: in.env })
+            ).to_u64,
+        AstNode.CmpLt(p) =>
+            (
+                u64Bits(evalAst({ nodes: in.nodes, idx: p.a, env: in.env })) <
+                    u64Bits(
+                        evalAst({
+                            nodes: in.nodes,
+                            idx: p.b,
+                            env: in.env
+                        })
+                    )
+            ).to_u64,
+        AstNode.IfElse(p) =>
+            match (
+                evalAst({ nodes: in.nodes, idx: p.cond, env: in.env }) & 1
+            ).is_not_zero {
+                true => evalAst({ nodes: in.nodes, idx: p.t, env: in.env }),
+                _ => evalAst({ nodes: in.nodes, idx: p.e, env: in.env })
+            },
+        AstNode.LetBind(p) => evalAst({
+            nodes: in.nodes,
+            idx: p.body,
+            env: in.env ^ (
+                evalAst({ nodes: in.nodes, idx: p.init, env: in.env }) +%
+                    p.id +%
+                    (p.is_mut ? 17 : 3)
+            )
+        })
+    }
+}

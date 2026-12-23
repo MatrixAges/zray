@@ -1,0 +1,647 @@
+namespace bvr_cmp;
+
+priv const N_DIFF: u64 = 10000u64
+priv const N_BITS: u64 = 10000000u64
+priv const N_ARENA: u64 = 20000u64
+priv const N_MAP: u64 = 200000u64
+priv const N_NBODY: u64 = 2000000u64
+
+@inline
+@overflow(wrap)
+priv fn emix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn efold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * 0x100000001b3u64
+}
+
+@inline
+@overflow(wrap)
+priv fn eabsorb(acc: u64, x: u64) -> u64 {
+    emix(efold(acc, x))
+}
+
+@inline
+@overflow(wrap)
+priv fn eopaque(x: u64) -> u64 {
+    x + (std.perf.now_ns() >> 63)
+}
+
+@overflow(wrap)
+pub fn gen_u64_words(n: u64) -> std.Vec<u64> {
+    let out: std.Vec<u64> = std.Vec.with_capacity<u64>(n)
+    for i: u64 in 0..n {
+        out.push(emix(i))
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn row_vec_push(n: u64) -> u64 {
+    let v: std.Vec<u64> = std.Vec.new<u64>()
+    for i: u64 in 0..n {
+        v.push(i)
+    }
+    v.len() ^ (if v.len() > 0u64 { v[v.len() - 1u64] } else { 7u64 })
+}
+
+@overflow(wrap)
+pub fn row_bytes_push(n: u64) -> u64 {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i: u64 in 0..n {
+        b.push_byte((i & 255u64).to_u8())
+    }
+    b.len() ^ (if n > 0u64 { b.byte(n / 2u64).to_u64() } else { 0u64 })
+}
+
+@overflow(wrap)
+pub fn row_str_push(n: u64) -> u64 {
+    let s: str = ""
+    let sum: u64 = 0u64
+    for i: u64 in 0..n {
+        s.push("abcdefgh")
+        if s.len == 4096u64 {
+            sum = sum.wrapping_add(s.byte(i & 4095u64).to_u64())
+            s.clear()
+        }
+    }
+    sum ^ s.len
+}
+
+@overflow(wrap)
+pub fn row_u64_to_str(vals: [u64]) -> u64 {
+    let acc: u64 = 0u64
+    for i: u64 in 0..vals.len {
+        let s: str = ""
+        s.push_u64(vals[i])
+        acc = efold(acc, s.len)
+        let n: u64 = s.len
+        if n > 0u64 {
+            let first: u8 = s.byte(0u64)
+            let last: u8 = s.byte(n - 1u64)
+            acc = efold(acc, first.to_u64() + last.to_u64())
+        }
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn row_vec_sort_u64(n: u64) -> u64 {
+    let sum: u64 = 0u64
+    for p: u64 in 0..n / 4096u64 {
+        let v: std.Vec<u64> = std.Vec.with_capacity<u64>(4096u64)
+        for i: u64 in 0..4096u64 {
+            v.push(emix((p << 12) | i))
+        }
+        v.sort_u64()
+        let word: u64 = 0u64
+        for i: u64 in 0..4095u64 {
+            word = word.wrapping_mul(31u64).wrapping_add(v[i])
+            if v[i] > v[i + 1u64] {
+                word = word.wrapping_add(i + 1u64)
+            }
+        }
+        word = word.wrapping_mul(31u64).wrapping_add(v[4095u64])
+        sum = sum.wrapping_add(word)
+    }
+    sum
+}
+
+@overflow(wrap)
+pub fn row_vec_sort_str(n: u64) -> u64 {
+    let base: std.Vec<str> = std.Vec.new<str>()
+    for i: u64 in 0..256u64 {
+        let k: str = "key_"
+        k.push_u64((i * 2654435761u64) % 1000003u64 + 1000000u64)
+        base.push(k)
+    }
+    let sum: u64 = 0u64
+    for p: u64 in 0..n / 256u64 {
+        let v: std.Vec<str> = base.clone()
+        v.sort_by(|a: str, b: str| -> std.Ordering { a.cmp(b) })
+        let word: u64 = 0u64
+        for i: u64 in 0..256u64 {
+            let s_len: u64 = v[i].len
+            for bi: u64 in 0..s_len {
+                word = word.wrapping_mul(31u64).wrapping_add(v[i].byte(bi).to_u64())
+            }
+            if i < 255u64 && v[i].cmp(v[i + 1u64]) is std.Ordering.Greater {
+                word = word.wrapping_add(i + 1u64)
+            }
+        }
+        sum = sum.wrapping_add(word)
+    }
+    sum
+}
+
+@overflow(wrap)
+pub fn build_map_u64(n: u64) -> std.Map<u64, u64> {
+    let m: std.Map<u64, u64> = std.Map.new<u64, u64>()
+    for i: u64 in 0..n {
+        m.insert(i, emix(i))
+    }
+    m
+}
+
+@overflow(wrap)
+pub fn row_map_u64_lookup(m: view std.Map<u64, u64>, n: u64) -> u64 {
+    let s: u64 = 0u64
+    for i: u64 in 0..n {
+        let v: u64 = match m.get_view(i) {
+            .Some(sv) => sv.to_owned(),
+            .None => 0u64,
+        }
+        s = s + v
+    }
+    s
+}
+
+@overflow(wrap)
+pub fn row_map_insert_u64(n: u64) -> u64 {
+    let sum: u64 = 0u64
+    for p: u64 in 0..n / 4096u64 {
+        let m: std.Map<u64, u64> = std.Map.new<u64, u64>()
+        for i: u64 in 0..4096u64 {
+            m.insert((i + p) * 2654435761u64, i)
+        }
+        let hit: u64 = match m.get_view((p + 5u64) * 2654435761u64) {
+            .Some(sv) => sv.to_owned(),
+            .None => 0u64,
+        }
+        sum = sum.wrapping_add(m.len() + hit)
+    }
+    sum
+}
+
+@overflow(wrap)
+pub fn row_map_count_words(n: u64) -> u64 {
+    let words: std.Vec<str> = std.Vec.new<str>()
+    for i: u64 in 0..256u64 {
+        let w: str = "word"
+        w.push_u64(i + 100u64)
+        words.push(w)
+    }
+    let wv: [str] = words.view_of()
+    let m: std.Map<str, u64> = std.Map.new<str, u64>()
+    for i: u64 in 0..n {
+        let idx: u64 = (i * 7u64) & 255u64
+        let slot: u64 = m.ensure_str(wv[idx], 0u64)
+        m.with_value_mut(slot, |mut c: u64| { c = c + 1u64 })
+    }
+    let c3: u64 = match m.get_view_str(wv[3]) {
+        .Some(sv) => sv.to_owned(),
+        .None => 0u64,
+    }
+    m.len() ^ c3
+}
+
+@overflow(wrap)
+pub fn gen_symbol_keys(n: u64) -> std.Vec<str> {
+    let out: std.Vec<str> = std.Vec.with_capacity<str>(n)
+    for i: u64 in 0..n {
+        let h: u64 = emix(i + 777u64)
+        let extra: u64 = h % 8u64
+        let s: str = std.text.with_capacity(18u64)
+        s.push("sym_")
+        s.push_u64(i)
+        if extra > 0u64 {
+            s.push("_")
+            for k: u64 in 0..extra {
+                std.text.push_byte(mut s, (97u64 + ((h >> (k * 4u64)) & 15u64)).to_u8())
+            }
+        }
+        out.push(s)
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn row_nested_map_vec_mut(keys: [str], ops: u64) -> u64 {
+    let nkeys: u64 = keys.len
+    let m: std.Map<str, std.Vec<u64>> = std.Map.new<str, std.Vec<u64>>()
+    let i: u64 = 0u64
+    while i < ops {
+        let ki: u64 = emix(i) % nkeys
+        let val: u64 = emix(i + 0x9e3779b9u64)
+        let slot: u64 = m.ensure_str(keys[ki], std.Vec.new<u64>())
+        m.push_at(slot, val)
+        if (i & 7u64) == 0u64 {
+            m.with_value_mut(slot, |mut v: std.Vec<u64>| {
+                v[0] = v[0].wrapping_add(val)
+            })
+        }
+        i = i + 1u64
+    }
+    let acc: u64 = 0xcbf29ce484222325u64
+    for k: u64 in 0..nkeys {
+        match m.index_of_str_opt(keys[k]) {
+            std.Option.Some { value: slot } => {
+                let bucket_sig: u64 = 0u64
+                m.with_value_mut(slot, |mut v: std.Vec<u64>| {
+                    v.sort<u64>()
+                    let len: u64 = v.len()
+                    let sum: u64 = 0u64
+                    for j: u64 in 0..len {
+                        sum = sum.wrapping_add(v[j])
+                    }
+                    bucket_sig = efold(efold(efold(len, v[0]), v[len / 2u64]), v[len - 1u64] ^ sum)
+                })
+                acc = efold(acc, k ^ bucket_sig)
+            },
+            std.Option.None {} => (),
+        }
+    }
+    acc
+}
+
+@derive(Copy)
+pub struct Body {
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    mass: f64,
+}
+
+priv const NBODY_DT: f64 = 0.01
+priv const NBODY_PI: f64 = 3.141592653589793
+priv const NBODY_SOLAR: f64 = 4.0 * NBODY_PI * NBODY_PI
+priv const NBODY_DAYS: f64 = 365.24
+
+priv fn nbody_init() -> [Body; 5] {
+    let b: [Body; 5] = [Body { x: 0.0, y: 0.0, z: 0.0, vx: 0.0, vy: 0.0, vz: 0.0, mass: NBODY_SOLAR }; 5]
+    b[1] = Body { x: 4.841431442464721, y: -1.1603200440274284, z: -0.10362204447112311, vx: 0.001660076642744037 * NBODY_DAYS, vy: 0.007699011184197404 * NBODY_DAYS, vz: -6.90460016972063e-5 * NBODY_DAYS, mass: 0.0009547919384243266 * NBODY_SOLAR }
+    b[2] = Body { x: 8.34336671824458, y: 4.124798564124305, z: -0.4035234171143214, vx: -0.002767425107268624 * NBODY_DAYS, vy: 0.004998528012349172 * NBODY_DAYS, vz: 2.3041729757376393e-5 * NBODY_DAYS, mass: 0.0002858859806661308 * NBODY_SOLAR }
+    b[3] = Body { x: 12.894369562139131, y: -15.111151401698631, z: -0.22330757889265573, vx: 0.002964601375647616 * NBODY_DAYS, vy: 0.0023784717395948095 * NBODY_DAYS, vz: -2.9658956854023756e-5 * NBODY_DAYS, mass: 4.366244043351563e-5 * NBODY_SOLAR }
+    b[4] = Body { x: 15.379697114850917, y: -25.919314609987964, z: 0.17925877295037118, vx: 0.0026806777249038932 * NBODY_DAYS, vy: 0.001628241700382423 * NBODY_DAYS, vz: -9.515922545197159e-5 * NBODY_DAYS, mass: 5.1513890204661145e-5 * NBODY_SOLAR }
+    let px: f64 = 0.0
+    let py: f64 = 0.0
+    let pz: f64 = 0.0
+    for i: u64 in 0..5u64 {
+        px = px + b[i].vx * b[i].mass
+        py = py + b[i].vy * b[i].mass
+        pz = pz + b[i].vz * b[i].mass
+    }
+    b[0].vx = -px / NBODY_SOLAR
+    b[0].vy = -py / NBODY_SOLAR
+    b[0].vz = -pz / NBODY_SOLAR
+    b
+}
+
+priv fn nbody_energy(b: [Body; 5]) -> f64 {
+    let e: f64 = 0.0
+    for i: u64 in 0..5u64 {
+        e = e + 0.5 * b[i].mass * (b[i].vx * b[i].vx + b[i].vy * b[i].vy + b[i].vz * b[i].vz)
+        for j: u64 in (i + 1u64)..5u64 {
+            let dx: f64 = b[i].x - b[j].x
+            let dy: f64 = b[i].y - b[j].y
+            let dz: f64 = b[i].z - b[j].z
+            let dist: f64 = (dx * dx + dy * dy + dz * dz).sqrt()
+            e = e - b[i].mass * b[j].mass / dist
+        }
+    }
+    e
+}
+
+priv fn nbody_advance(mut b: [Body; 5]) {
+    for i: u64 in 0..5u64 {
+        for j: u64 in (i + 1u64)..5u64 {
+            let dx: f64 = b[i].x - b[j].x
+            let dy: f64 = b[i].y - b[j].y
+            let dz: f64 = b[i].z - b[j].z
+            let d2: f64 = dx * dx + dy * dy + dz * dz
+            let mag: f64 = NBODY_DT / (d2 * d2.sqrt())
+            let mi: f64 = b[i].mass
+            let mj: f64 = b[j].mass
+            b[i].vx = b[i].vx - dx * mj * mag
+            b[i].vy = b[i].vy - dy * mj * mag
+            b[i].vz = b[i].vz - dz * mj * mag
+            b[j].vx = b[j].vx + dx * mi * mag
+            b[j].vy = b[j].vy + dy * mi * mag
+            b[j].vz = b[j].vz + dz * mi * mag
+        }
+    }
+    for k: u64 in 0..5u64 {
+        b[k].x = b[k].x + NBODY_DT * b[k].vx
+        b[k].y = b[k].y + NBODY_DT * b[k].vy
+        b[k].z = b[k].z + NBODY_DT * b[k].vz
+    }
+}
+
+@overflow(wrap)
+pub fn row_nbody(steps: u64) -> u64 {
+    let sb: u64 = eopaque(steps)
+    let b: [Body; 5] = nbody_init()
+    let e0: f64 = nbody_energy(b)
+    for _s: u64 in 0..sb {
+        nbody_advance(mut b)
+    }
+    let e1: f64 = nbody_energy(b)
+    eopaque(efold(e0.to_bits(), e1.to_bits()))
+}
+
+@overflow(wrap)
+pub fn gen_hof_data(n: u64) -> std.Vec<u64> {
+    let xs: std.Vec<u64> = std.Vec.with_capacity<u64>(n)
+    for i: u64 in 0..n {
+        xs.push(emix(i + 0x517cc1b7u64))
+    }
+    xs
+}
+
+pub fn row_closure_hof_chain(xs: std.Vec<u64>) -> u64 {
+    let thresh: u64 = eopaque(16384u64)
+    let factor: u64 = eopaque(0x9e3779b97f4a7c15u64)
+    let salt: u64 = eopaque(0xbf58476d1ce4e5b9u64)
+    provide { Arena } {
+        std.iter.filter_map_fold<u64, u64, u64>(
+            xs.view_of(),
+            0xcbf29ce484222325u64,
+            |x: u64| -> bool { (x & 0xffffu64) >= thresh },
+            |x: u64| -> u64 { x.wrapping_mul(factor) ^ salt },
+            |move acc: u64, move x: u64| -> u64 { (acc ^ x).wrapping_mul(0x100000001b3u64) },
+        )
+    }
+}
+
+@derive(Copy)
+pub enum EvalErr {
+    DivZero { at: u32 },
+    Overflow { code: u32 },
+    OutOfRange { val: u64 },
+}
+
+@overflow(wrap)
+priv fn fp_step(depth: u32, x: u64, trigger: bool, tag: u32) -> u64 fails { EvalErr } {
+    if depth == 0u32 {
+        if trigger {
+            let kind: u32 = tag % 3u32
+            if kind == 0u32 {
+                fail EvalErr.DivZero { at: tag }
+            } else if kind == 1u32 {
+                fail EvalErr.Overflow { code: tag + 1u32 }
+            } else {
+                fail EvalErr.OutOfRange { val: x }
+            }
+        } else {
+            (x ^ 0x9e3779b97f4a7c15u64) * 0xbf58476d1ce4e5b9u64
+        }
+    } else {
+        let d: u64 = depth.to_u64()
+        let pre: u64 = (x + d * 0x517cc1b7u64) ^ (x >> 13)
+        let inner: u64 = fp_step(depth - 1u32, pre, trigger, tag)?
+        (inner ^ pre) + d * 0x100000001b3u64
+    }
+}
+
+@overflow(wrap)
+pub fn row_fails_propagate(n: u64) -> u64 {
+    let depth: u32 = eopaque(8u64).to_u32()
+    let acc: u64 = 0xcbf29ce484222325u64
+    let i: u64 = 0u64
+    while i < n {
+        let trigger: bool = (i % 50u64) == 0u64
+        let v: u64 = try {
+            fp_step(depth, i * 0x9e3779b97f4a7c15u64 + 17u64, trigger, i.to_u32())?
+        } catch {
+            EvalErr.DivZero { at } => at.to_u64() ^ 0x1111u64,
+            EvalErr.Overflow { code } => code.to_u64() ^ 0x2222u64,
+            EvalErr.OutOfRange { val } => val ^ 0x3333u64,
+        }
+        acc = efold(acc, v)
+        i = i + 1u64
+    }
+    acc
+}
+
+pub struct TwoBytes {
+    a: std.bytes.Bytes,
+    b: std.bytes.Bytes,
+}
+
+pub struct DiffLines {
+    starts: std.Vec<u64>,
+    ends: std.Vec<u64>,
+}
+
+pub struct DiffMarks {
+    deleted: std.Vec<bool>,
+    inserted: std.Vec<bool>,
+}
+
+pub fn gen_diff_corpus(n: u64) -> TwoBytes {
+    let before: std.bytes.Bytes = std.bytes.Bytes.new()
+    let after: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i: u64 in 0..n {
+        before.push_str("line ")
+        before.push_u64(i)
+        before.push_byte(10u8)
+        after.push_str("line ")
+        after.push_u64(i)
+        if i % 20u64 == 0u64 {
+            after.push_str(" changed")
+        }
+        after.push_byte(10u8)
+    }
+    after.push_str("extra tail\n")
+    TwoBytes { a: before, b: after }
+}
+
+priv fn split_lines_diff(src: [u8]) -> DiffLines {
+    let starts: std.Vec<u64> = std.Vec.new<u64>()
+    let ends: std.Vec<u64> = std.Vec.new<u64>()
+    let at: u64 = 0u64
+    while at < src.len {
+        let start: u64 = at
+        let end: u64 = std.bytes.next_line(src, mut at)
+        starts.push(start)
+        ends.push(end)
+    }
+    DiffLines { starts, ends }
+}
+
+@overflow(wrap)
+priv fn line_eq_diff(a: [u8], la: DiffLines, i: u64, b: [u8], lb: DiffLines, j: u64) -> bool {
+    let alen: u64 = la.ends[i] - la.starts[i]
+    let blen: u64 = lb.ends[j] - lb.starts[j]
+    if alen != blen {
+        false
+    } else {
+        std.bytes.eq(a[la.starts[i]..la.ends[i]], b[lb.starts[j]..lb.ends[j]])
+    }
+}
+
+@overflow(wrap)
+priv fn myers_diff(a: [u8], la: DiffLines, b: [u8], lb: DiffLines) -> DiffMarks {
+    let n: i64 = la.starts.len().to_i64()
+    let m: i64 = lb.starts.len().to_i64()
+    let max: u64 = (n + m).to_u64()
+    let off: i64 = max.to_i64() + 1
+    let total: u64 = 2u64 * max + 3u64
+    let v: std.Vec<i32> = std.Vec.filled<i32>(total, 0i32)
+    let windows: std.Vec<std.Vec<i32>> = std.Vec.new<std.Vec<i32>>()
+    let found: bool = false
+    let d: i64 = 0
+    while !found {
+        let w: std.Vec<i32> = std.Vec.with_capacity<i32>((2 * d + 3).to_u64())
+        let kk: i64 = -(d + 1)
+        while kk <= d + 1 {
+            w.push(v[(off + kk).to_u64()])
+            kk = kk + 1
+        }
+        windows.push(w)
+        let k: i64 = -d
+        while k <= d && !found {
+            let x: i64 = if k == -d || (k != d && v[(off + k - 1).to_u64()] < v[(off + k + 1).to_u64()]) {
+                v[(off + k + 1).to_u64()].to_i64()
+            } else {
+                v[(off + k - 1).to_u64()].to_i64() + 1
+            }
+            let y: i64 = x - k
+            while x < n && y < m && line_eq_diff(a, la, x.to_u64(), b, lb, y.to_u64()) {
+                x = x + 1
+                y = y + 1
+            }
+            v[(off + k).to_u64()] = x.to_i32()
+            if x >= n && y >= m {
+                found = true
+            }
+            k = k + 2
+        }
+        d = d + 1
+    }
+    let deleted: std.Vec<bool> = std.Vec.filled<bool>(la.starts.len(), false)
+    let inserted: std.Vec<bool> = std.Vec.filled<bool>(lb.starts.len(), false)
+    let x: i64 = n
+    let y: i64 = m
+    let dd: i64 = windows.len().to_i64() - 1
+    while dd >= 0 {
+        let w: std.Vec<i32> = windows[dd.to_u64()]
+        let base: i64 = dd + 1
+        let k: i64 = x - y
+        let prev_k: i64 = if k == -dd || (k != dd && w[(base + k - 1).to_u64()] < w[(base + k + 1).to_u64()]) {
+            k + 1
+        } else {
+            k - 1
+        }
+        let prev_x: i64 = w[(base + prev_k).to_u64()].to_i64()
+        let prev_y: i64 = prev_x - prev_k
+        while x > prev_x && y > prev_y {
+            x = x - 1
+            y = y - 1
+        }
+        if dd > 0 {
+            if x == prev_x {
+                inserted[(y - 1).to_u64()] = true
+                y = y - 1
+            } else {
+                deleted[(x - 1).to_u64()] = true
+                x = x - 1
+            }
+        }
+        dd = dd - 1
+    }
+    DiffMarks { deleted, inserted }
+}
+
+@overflow(wrap)
+pub fn row_diff_10k(before: [u8], after: [u8]) -> u64 {
+    let la: DiffLines = split_lines_diff(before)
+    let lb: DiffLines = split_lines_diff(after)
+    let marks: DiffMarks = myers_diff(before, la, after, lb)
+    let adds: u64 = 0u64
+    let dels: u64 = 0u64
+    let alen: u64 = 0u64
+    let dlen: u64 = 0u64
+    for i: u64 in 0..la.starts.len() {
+        if marks.deleted[i] {
+            dels = dels + 1u64
+            dlen = dlen + (la.ends[i] - la.starts[i]) + 1u64
+        }
+    }
+    for j: u64 in 0..lb.starts.len() {
+        if marks.inserted[j] {
+            adds = adds + 1u64
+            alen = alen + (lb.ends[j] - lb.starts[j]) + 1u64
+        }
+    }
+    efold(efold(efold(adds, dels), alen), dlen)
+}
+
+pub struct BitsetPair {
+    a: std.Vec<u64>,
+    b: std.Vec<u64>,
+}
+
+@overflow(wrap)
+pub fn gen_bitset_pair() -> BitsetPair {
+    let nwords: u64 = (N_BITS + 63u64) / 64u64
+    let ba: std.Vec<u64> = std.Vec.filled<u64>(nwords, 0u64)
+    let bb: std.Vec<u64> = std.Vec.filled<u64>(nwords, 0u64)
+    for i: u64 in 0..N_BITS {
+        if (emix(i) & 1u64) == 0u64 { ba[i / 64u64] = ba[i / 64u64] | (1u64 << (i % 64u64)) }
+        if (emix(i + 999u64) & 1u64) == 0u64 { bb[i / 64u64] = bb[i / 64u64] | (1u64 << (i % 64u64)) }
+    }
+    BitsetPair { a: ba, b: bb }
+}
+
+@overflow(wrap)
+pub fn row_bitset_and(a: [u64], b: [u64]) -> u64 {
+    let n: u64 = if a.len < b.len { a.len } else { b.len }
+    let c: std.Vec<u64> = std.Vec.filled<u64>(n, 0u64)
+    let cs: [u64] = c.items.slice_mut(0u64, n)
+    for i: u64 in 0..n {
+        cs[i] = a[i] & b[i]
+    }
+    let ones: u64 = 0u64
+    for i: u64 in 0..n {
+        ones = ones + std.u64.popcount(cs[i])
+    }
+    ones
+}
+
+@derive(Copy)
+pub struct ArenaNode {
+    a: u64,
+    b: u64,
+    c: u64,
+    d: u64,
+}
+
+@derive(std.Eq, std.Hash, std.Show)
+pub struct ArenaNodeId {
+    priv raw: u32,
+}
+
+impl std.arena.Ordinal for ArenaNodeId {
+    fn of(value: u64) -> Self {
+        ArenaNodeId { raw: std.arena.narrow_u32(value) }
+    }
+    fn index(id: Self) -> u64 {
+        id.raw.to_u64()
+    }
+}
+
+@overflow(wrap)
+pub fn row_arena_alloc_20k() -> u64 {
+    let ar: std.arena.Arena<ArenaNodeId, ArenaNode> = std.arena.Arena.with_capacity<ArenaNodeId, ArenaNode>(N_ARENA)
+    let last: u64 = 0u64
+    for i: u64 in 0..N_ARENA {
+        let id: ArenaNodeId = ar.alloc(ArenaNode { a: i, b: emix(i), c: i + 1u64, d: emix(i + 1u64) })
+        last = std.arena.Ordinal.index(id)
+    }
+    let h: u64 = efold(last, ar.len())
+    for j: u64 in 0..ar.len() {
+        let nd: ArenaNode = ar.at(std.arena.Ordinal.of(j))
+        h = eabsorb(eabsorb(eabsorb(eabsorb(h, nd.a), nd.b), nd.c), nd.d)
+    }
+    h
+}

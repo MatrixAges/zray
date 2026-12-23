@@ -1,19 +1,43 @@
 <Module>
     <Type from="emission_model" as="Loop" />
     <Type from="../../step/model" as="Step" />
-    <Type from="@/ast/rows" as="Ast" />
 
     <Args in={Loop.AssignmentValue} out={Loop.FieldResult} />
+
+    <If on={$in.assignment == Step.Assignment.Direct}>
+        <Return
+            value={{
+                emit: $in.emit,
+                value: $in.value,
+                spans: { parts: [], last: 0 }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="@/analysis/state/ownership.clipLoop"
+        in={{
+            ...$in.omit(
+                "assignment",
+                "fields",
+                "body",
+                "parameters",
+                "renewals"
+            ),
+            renewals: $in.renewals.pick("first", "end"),
+            step: $in.parameters.step,
+            origin: $in.body,
+            entry: false,
+            borrowed: $in.fields.is_null ? null : $in.fields.borrowed
+        }}
+    />
 
     <If on={$in.assignment == Step.Assignment.Projected && $in.fields.is_not_null}>
         <Call
             module="bind_field_value"
             in={{
-                ...$in.pick(
-                    "emit",
-                    "type_id",
-                    "value"
-                ),
+                ...$ctx.clipLoop,
+                type_id: $in.type_id,
                 fields: $in.fields,
                 spans: {
                     parts: [],
@@ -30,42 +54,10 @@
         <Return value={$ctx.bind_field_value} />
     </If>
 
-    <If on={$in.assignment == Step.Assignment.State}>
-        <Call
-            fn="@/analysis/state/conversion.convertStateValue"
-            in={{
-                state: $in.emit,
-                type_id: null,
-                value: $in.value,
-                mode: Ast.StateValueMode.ProjectOwnership,
-                bind: false,
-                ownership: {
-                    origin: $in.body,
-                    slot: null
-                }
-            }}
-        />
-
-        <Return
-            value={{
-                emit: $ctx.convertStateValue.state,
-                value: $ctx.convertStateValue.conversion.root,
-                spans: {
-                    parts: $ctx.convertStateValue.conversion.parts,
-                    last: $ctx.convertStateValue.conversion.last
-                }
-            }}
-        />
-    </If>
-
     <Return
         value={{
-            emit: $in.emit,
-            value: $in.value,
-            spans: {
-                parts: [],
-                last: 0
-            }
+            ...$ctx.clipLoop,
+            spans: { parts: [], last: 0 }
         }}
     />
 </Module>

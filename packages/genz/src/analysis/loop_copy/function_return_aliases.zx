@@ -1,13 +1,17 @@
+import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import localBindings from "./local_bindings"
+import { Alias } from "./model"
 import resultAliases from "./result_aliases"
+import traceReturn from "./trace_return"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Layout } from "../uniqueness/slots"
 
 export type Input = {
+    rows: Alias[][],
     slot_counts: u32[],
     slot_layout: Layout,
     control: Control,
@@ -16,10 +20,10 @@ export type Input = {
     symbol_count: u64
 }
 
-export type Output = bool[]
+export type Output = Alias[]
 
 export default function (in: Input): Output {
-    const empty_bools: bool[] = []
+    const empty_aliases: Alias[] = []
     const empty_u32s: u32[] = []
 
     const { control, expressions } = in
@@ -45,7 +49,7 @@ export default function (in: Input): Output {
                             _ => 0
                         }
 
-                        if (oc >= 2) {
+                        if (oc >= 1) {
                             st.results = st.results.push(rv).value
 
                             if (oc > st.max_out) {
@@ -61,8 +65,10 @@ export default function (in: Input): Output {
         return: st => st
     })
 
-    if (scan.max_out < 2) {
-        return empty_bools
+    const single = in.rows.is_empty && scan.max_out < 2
+
+    if (scan.max_out.is_zero || single) {
+        return empty_aliases
     }
 
     const bindings = localBindings({
@@ -72,24 +78,43 @@ export default function (in: Input): Output {
         symbol_count: in.symbol_count
     })
 
-    const init_aliased: bool[] = Array.filled(scan.max_out, false)
+    const init_aliased: Alias[] = Array.filled(scan.max_out, Alias.None)
 
     const flags = loop({ index: 0, flags: init_aliased }, {
         while: s => s.index < scan.results.length,
         next: s => {
-            const row = resultAliases({
+            const expr_id = scan.results[s.index]
+            const count: u64 = in.slot_counts[expressions.types[expr_id]]
+            const source = {
                 expressions,
                 slot_counts: in.slot_counts,
                 slot_layout: in.slot_layout,
                 bindings,
-                expr_id: scan.results[s.index]
-            })
+                expr_id
+            }
+
+            const row = match {
+                in.rows.is_empty => resultAliases(source),
+                _ => empty_aliases
+            }
 
             s.flags = loop({ slot: 0, flags: s.flags }, {
-                while: r => r.slot < row.length,
+                while: r => r.slot < count,
                 next: r => {
-                    if (row[r.slot]) {
-                        r.flags[r.slot] = true
+                    const aliased = match {
+                        in.rows.is_empty && r.slot < row.length => row[r.slot],
+                        in.rows.is_empty => Alias.None,
+                        _ => traceReturn({
+                            ...source,
+                            fn_return_aliases: in.rows,
+                            slot_offset: integers.narrow(r.slot)
+                        })
+                    }
+
+                    if (
+                        aliased != Alias.None && r.flags[r.slot] != Alias.Direct
+                    ) {
+                        r.flags[r.slot] = aliased
                     }
 
                     r.slot += 1
@@ -101,5 +126,8 @@ export default function (in: Input): Output {
         return: s => s.flags
     })
 
-    return match { flags.some(flag => flag) => flags, _ => empty_bools }
+    return match {
+        flags.some(flag => flag != Alias.None) => flags,
+        _ => empty_aliases
+    }
 }

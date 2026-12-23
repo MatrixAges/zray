@@ -6362,6 +6362,37 @@ test "a returned list snapshot survives with and push, including explicit copy" 
     try runEmittedModulesTest(std.testing.allocator, &.{
         .{ .path = "main.zx", .source = caller ++ "\n    return { a: xs, b: [copy(xs)] }\n}\n" },
     }, expectNoWeakenInEntry, runner);
+
+    const deep =
+        \\
+        \\    const x1 = xs
+        \\    const x2 = x1
+        \\    const x3 = x2
+        \\    const x4 = x3
+        \\    const x5 = x4
+        \\    const x6 = x5
+        \\    const x7 = x6
+        \\    const x8 = x7
+        \\    const x9 = x8
+        \\    const x10 = x9
+        \\    const x11 = x10
+        \\    const x12 = x11
+        \\    const x13 = x12
+        \\    const x14 = x13
+        \\    const x15 = x14
+        \\    const x16 = x15
+        \\    const x17 = x16
+        \\    const x18 = x17
+        \\    const x19 = x18
+        \\    const x20 = x19
+        \\    return { a: x20, b: [x20] }
+        \\}
+        \\
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ deep },
+    }, null, runner);
 }
 
 test "a loop update preserves the state captured by a helper in an earlier iteration" {

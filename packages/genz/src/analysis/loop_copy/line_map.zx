@@ -1,4 +1,4 @@
-import bytes from "std:bytes"
+import lineOffsets from "./line_offsets"
 
 export type Input = {
     source: u8[],
@@ -10,12 +10,20 @@ export type Input = {
 export type Output = { line: u64, column: u64, witness_line: u64 }
 
 export default function (in: Input): Output {
-    const offsets = in.line_offsets ?? buildOffsets(in.source)
-
     const length = in.source.length
     const start = in.start < length ? in.start : length
-    const loc = locate(offsets, start)
     const witness = in.witness ?? start
+
+    const offsets = match {
+        in.line_offsets.is_not_null => in.line_offsets,
+        _ => buildOffsets(in.source)
+    }
+
+    if (offsets.is_null) {
+        return scan(in.source, start, witness < length ? witness : length)
+    }
+
+    const loc = locate(offsets, start)
 
     const witness_line = match {
         witness == start => loc.line,
@@ -25,22 +33,45 @@ export default function (in: Input): Output {
     return { line: loc.line, column: loc.column, witness_line }
 }
 
-function buildOffsets(source: u8[]): u32[] {
-    const out: u32[] = []
+function buildOffsets(source: u8[]): u32[]? {
+    const [err, offsets] = try lineOffsets(source)
 
-    return loop({ pos: 0, done: false, out }, {
-        while: s => !s.done,
+    if (err.is_not_null) {
+        return null
+    }
+
+    return offsets
+}
+
+function scan(source: u8[], start: u64, witness: u64): Output {
+    const end = start > witness ? start : witness
+
+    return loop({
+        i: 0,
+        line: 1,
+        column: 1,
+        witness_line: 1
+    }, {
+        while: s => s.i < end,
         next: s => {
-            const found = bytes.indexOfScalar(source, s.pos, 10)
+            const newline = source[s.i] == '\n'
 
-            if (found.is_not_null) {
-                s.out = s.out.push(found.try_u32.or_zero).value
-                s.pos = found + 1
-            } else {
-                s.done = true
+            if (s.i < start) {
+                if (newline) {
+                    s.line += 1
+                    s.column = 1
+                } else {
+                    s.column += 1
+                }
             }
+
+            if (newline && s.i < witness) {
+                s.witness_line += 1
+            }
+
+            s.i += 1
         },
-        return: s => s.out
+        return: s => s.omit("i")
     })
 }
 

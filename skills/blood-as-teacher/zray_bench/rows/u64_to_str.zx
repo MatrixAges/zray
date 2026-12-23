@@ -1,0 +1,28 @@
+import fold from "../fold"
+
+export type Input = u64[]
+
+export type Output = u64
+
+export default function u64ToStr(in: Input): Output {
+    return loop({ i: 0, acc: 0 }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const text = `${in[s.i]}`
+            const bs = text.bytes
+            const n = bs.length
+
+            s.acc = fold({ acc: s.acc, x: n })
+
+            if (n > 0) {
+                const b0: u64 = bs[0]
+                const b1: u64 = bs[n - 1]
+
+                s.acc = fold({ acc: s.acc, x: b0 +% b1 })
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}

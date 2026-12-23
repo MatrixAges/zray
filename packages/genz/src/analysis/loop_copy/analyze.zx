@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import { facts as slotFacts, layout as slotLayout } from "../uniqueness/slots"
 import collectBody from "./collect_body"
+import { Alias } from "./model"
 import returnAliases from "./return_aliases"
 
 import type { Layout } from "../uniqueness/slots"
@@ -15,7 +16,7 @@ export default function (in: Input): Output {
     const empty_warnings: Warning[] = []
     const none_fn: u32? = null
     const slots = resolveSlots(in)
-    const empty_alias_rows: bool[][] = []
+    const empty_alias_rows: Alias[][] = []
 
     const ret_aliases: ReturnAliases = match {
         !in.include_non_loop => {

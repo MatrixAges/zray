@@ -3,6 +3,7 @@ import encoding from "std:encoding"
 
 import parse from "../../rx/syntax/document/parse"
 import decode from "../../rx/syntax/document/value/decode"
+import { rx_boundary, rx_deep, rx_self, rx_explicit } from "./const"
 
 import type { Attribute } from "../../rx/syntax/document"
 import type { Finding } from "./model"
@@ -97,7 +98,7 @@ function inspect(req: {
     const { val, attr, items } = req
 
     const base: Finding = {
-        kind: 1,
+        kind: rx_boundary,
         line: attr.value_location.line,
         column: attr.value_location.column,
         start: 0,
@@ -116,7 +117,7 @@ function inspect(req: {
         }).value,
         deep => items.push({
             ...base,
-            kind: 2
+            kind: rx_deep
         }).value,
         _ => items
     }
@@ -124,7 +125,7 @@ function inspect(req: {
     if (selfImport(val)) {
         return first.push({
             ...base,
-            kind: 3
+            kind: rx_self
         }).value
     }
 
@@ -133,7 +134,7 @@ function inspect(req: {
     if (suffix || bytes.indexOfText(val, 0, "/index.").is_not_null) {
         return first.push({
             ...base,
-            kind: 4
+            kind: rx_explicit
         }).value
     }
 

@@ -4,6 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { peelResult, resultAliases, traceReturn } from "@/analysis/loop_copy"
 
 import { Definition } from "../../order"
+import { Alias } from "../levels"
 import outputAliased from "../transfer/output_aliased"
 
 import type { Body } from "../levels"
@@ -14,7 +15,7 @@ export type Input = {
     count: u64
 }
 
-export type Output = bool[]
+export type Output = Alias[]
 
 export default function (in: Input): Output {
     const { body, results, count } = in
@@ -47,6 +48,9 @@ export default function (in: Input): Output {
         return []
     }
 
+    const has_calls =
+        scan.calls || expressions.kinds.some(tag => tag == ExpressionKind.Call)
+
     const definitions = body.facts.definitions
     const empty: bool[] = []
 
@@ -65,7 +69,7 @@ export default function (in: Input): Output {
         part_index: definitions.index
     }
 
-    const initial: bool[] = Array.filled(count, false)
+    const initial: Alias[] = Array.filled(count, Alias.None)
     const outputs = { rows: body.output, lengths: body.output_lengths }
 
     const flags = loop({ index: 0, flags: initial }, {
@@ -81,11 +85,18 @@ export default function (in: Input): Output {
                 s.flags = loop({ slot: 0, flags: s.flags }, {
                     while: r => r.slot < count,
                     next: r => {
-                        r.flags[r.slot] = r.flags[r.slot] || outputAliased({
+                        const alias = outputAliased({
                             ...outputs,
                             callee,
                             slot: integers.narrow(r.slot)
                         })
+
+                        if (
+                            alias != Alias.None && r.flags[r.slot] != Alias.Direct
+                        ) {
+                            r.flags[r.slot] = alias
+                        }
+
                         r.slot += 1
                     },
                     return: r => r.flags
@@ -104,19 +115,23 @@ export default function (in: Input): Output {
                     while: r => r.slot < count,
                     next: r => {
                         const slot = integers.narrow(r.slot)
-                        const shared = slot < direct.length && direct[slot]
-
-                        if (shared) {
-                            r.flags[slot] = true
-                        } else if (!r.flags[slot]) {
-                            r.flags[slot] = traceReturn({
+                        const alias = match {
+                            slot < direct.length && direct[slot] != Alias.None =>
+                                direct[slot],
+                            !has_calls || r.flags[slot] == Alias.Direct => Alias.None,
+                            _ => traceReturn({
                                 ...selection,
-                                depth: 0,
                                 outputs,
                                 fn_return_aliases: [],
                                 loop_expr: null,
                                 slot_offset: slot
                             })
+                        }
+
+                        if (
+                            alias != Alias.None && r.flags[slot] != Alias.Direct
+                        ) {
+                            r.flags[slot] = alias
                         }
 
                         r.slot += 1
@@ -130,9 +145,12 @@ export default function (in: Input): Output {
         return: s => s.flags
     })
 
-    const any = flags.some(flag => flag)
+    const any = flags.some(flag => flag != Alias.None)
 
-    return any ? flags : empty
+    return match {
+        any => flags,
+        _ => []
+    }
 }
 
 function unbound(body: Body, node: u32): bool {

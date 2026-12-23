@@ -3,12 +3,9 @@ import {
     restoreExpressionBinding
 } from "@/analysis/lower_state"
 
-import readSync from "./read_sync"
-
 import type { Binding } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { SelectionBinding } from "@/analysis/statements/traversal/execute"
-import type { StatementsSync } from "../phase"
 
 export type Input = {
     emit: EmitState,
@@ -18,8 +15,7 @@ export type Input = {
 
 export type Output = {
     emit: EmitState,
-    selections: Binding[],
-    stmt_sync: StatementsSync
+    selections: Binding[]
 }
 
 export default function (in: Input): Output {
@@ -38,8 +34,7 @@ export default function (in: Input): Output {
                 cache: in.emit.cache,
                 lower: bound.state
             },
-            selections: in.selections.push(bound.binding).value,
-            stmt_sync: readSync(bound.state)
+            selections: in.selections.push(bound.binding).value
         }
     }
 
@@ -57,7 +52,6 @@ export default function (in: Input): Output {
             cache: in.emit.cache,
             lower: restored
         },
-        selections: in.selections.slice(0, last_idx),
-        stmt_sync: readSync(restored)
+        selections: in.selections.slice(0, last_idx)
     }
 }

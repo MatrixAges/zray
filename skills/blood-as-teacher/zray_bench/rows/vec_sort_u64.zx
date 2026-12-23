@@ -1,0 +1,45 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function vecSortU64(in: Input): Output {
+    const passes = in / 4096
+
+    return loop({ p: 0, sum: 0 }, {
+        while: s => s.p < passes,
+        next: s => {
+            const v0: u64[] = Array.withCapacity(4096)
+
+            const filled = loop({ i: 0, out: v0 }, {
+                while: a => a.i < 4096,
+                next: a => {
+                    a.out = a.out.appendAssumeCapacity(mix((s.p << 12) | a.i))
+                    a.i += 1
+                },
+                return: a => a.out
+            })
+
+            const sorted = filled.sort().value
+
+            const word = loop({ i: 0, w: 0 }, {
+                while: c => c.i < 4095,
+                next: c => {
+                    c.w = (c.w *% 31) +% sorted[c.i]
+
+                    if (sorted[c.i] > sorted[c.i + 1]) {
+                        c.w = c.w +% (c.i + 1)
+                    }
+
+                    c.i += 1
+                },
+                return: c => (c.w *% 31) +% sorted[4095]
+            })
+
+            s.sum = s.sum +% word
+            s.p += 1
+        },
+        return: s => s.sum
+    })
+}

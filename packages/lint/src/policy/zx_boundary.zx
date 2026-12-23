@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import { ImportKind } from "../../zx/frontend/parser/imports"
+import { zig_import } from "./const"
 import finding from "./finding"
 import { Kind } from "./model"
 import traverse from "./traverse"
@@ -64,7 +65,7 @@ export default function (in: Input): Output {
 
                     state.items = state.items.push(finding({
                         source,
-                        kind: 10,
+                        kind: zig_import,
                         span: imp.span,
                         text: encoding.decodeUtf8(raw),
                         extra: encoding.decodeUtf8(module_name)

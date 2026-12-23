@@ -1,11 +1,18 @@
 import { Stage } from "../functions/body/execute/phase"
 
-import type { Body, Outcome, Reply, State } from "../functions/body/execute/phase"
+import type {
+    Body,
+    Outcome,
+    Reply,
+    State,
+    StatementsSync
+} from "../functions/body/execute/phase"
 
 export type Input = {
     source: Body.Omit("emit"),
     state: State,
-    reply: Reply
+    reply: Reply,
+    sync: StatementsSync
 }
 
 export type Output = Outcome.Omit("emit")
@@ -13,9 +20,9 @@ export type Output = Outcome.Omit("emit")
 export default function (in: Input): Output {
     const fmv = in.state.fmv
     const receipt = in.reply.stmt_receipt
-    const sync = in.reply.stmt_sync
+    const sync = in.sync
 
-    if (fmv.is_null || sync.is_null) {
+    if (fmv.is_null) {
         return {}
     }
 

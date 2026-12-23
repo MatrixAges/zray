@@ -74,11 +74,11 @@ export default function (in: Input): Output {
             guard: {
                 has_symbols: true,
                 saved_state: match {
-                    existing.is_not_null => existing.saved_state,
+                    existing.is_not_null && existing.has_symbols => existing.saved_state,
                     _ => lower.symbols.state_symbols
                 },
                 saved_stack: match {
-                    existing.is_not_null => existing.saved_stack,
+                    existing.is_not_null && existing.has_symbols => existing.saved_stack,
                     _ => lower.symbols.stack_symbols
                 },
                 mutable_restore: setup.mutable_restore,
@@ -87,9 +87,6 @@ export default function (in: Input): Output {
             }
         }
     }
-
-    const cur_state = lower.symbols.state_symbols
-    const cur_stack = lower.symbols.stack_symbols
 
     return {
         lower: {
@@ -101,22 +98,14 @@ export default function (in: Input): Output {
                 lower.flags.loop_state_in_place
         },
         guard: {
-            has_symbols: true,
+            has_symbols: existing.is_not_null && existing.has_symbols,
             saved_state: match {
                 existing.is_not_null => existing.saved_state,
-                _ => ({
-                    count: cur_state.count,
-                    keys: copy(cur_state.keys),
-                    buckets: copy(cur_state.buckets)
-                })
+                _ => { count: 0, keys: [], buckets: [] }
             },
             saved_stack: match {
                 existing.is_not_null => existing.saved_stack,
-                _ => ({
-                    count: cur_stack.count,
-                    keys: copy(cur_stack.keys),
-                    buckets: copy(cur_stack.buckets)
-                })
+                _ => { count: 0, keys: [], buckets: [] }
             },
             mutable_restore: setup.mutable_restore,
             names_restore,
@@ -130,7 +119,7 @@ function applyMutableFlags(mutable: bool[], indices: u32[]): bool[] {
         return mutable
     }
 
-    return loop({ idx: 0, items: copy(mutable) }, {
+    return loop({ idx: 0, items: mutable }, {
         while: s => s.idx < indices.length,
         next: s => {
             const pos: u64 = indices[s.idx]
@@ -159,7 +148,7 @@ function applyBorrowAliases(
     const updates = aliases.updates
     const restore_entries = aliases.restore
 
-    const upd = loop({ idx: 0, names: copy(names), borrowed: copy(borrowed) }, {
+    const upd = loop({ idx: 0, names, borrowed }, {
         while: s => s.idx < updates.length,
         next: s => {
             const u = updates[s.idx]

@@ -1,3 +1,4 @@
+import { const_function } from "./const"
 import finding from "./finding"
 
 import type { Span } from "@/source"
@@ -25,7 +26,7 @@ export default function (in: Input): Output {
     const initial = match {
         has_default => empty.push(finding({
             source,
-            kind: 12,
+            kind: const_function,
             span: header.function_name ?? fallback,
             text: "default",
             extra: ""
@@ -35,7 +36,7 @@ export default function (in: Input): Output {
 
     const private_items = header.private_functions.map(fn_item => finding({
         source,
-        kind: 12,
+        kind: const_function,
         span: fn_item.span,
         text: "private",
         extra: ""

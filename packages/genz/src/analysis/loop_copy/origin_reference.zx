@@ -1,0 +1,57 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { BindingsState } from "./control_bindings"
+
+export type Input = {
+    expressions: Expressions,
+    bindings: BindingsState,
+    expr_id: u32
+}
+
+export type Output = { symbol: u32, record: bool, next?: u32 }
+
+export default function (in: Input): Output {
+    const { expressions, bindings, expr_id } = in
+
+    const symbol = expressions.lhs[expr_id]
+    const bound = symbol < bindings.has_rhs.length && bindings.has_rhs[symbol]
+    const rhs = bound ? bindings.rhs[symbol] : expr_id
+
+    if (independent(expressions, rhs)) {
+        return { symbol, record: false, next: null }
+    }
+
+    return {
+        symbol,
+        record: !bound || !forwarding(expressions.kinds[rhs]),
+        next: bound ? rhs : null
+    }
+}
+
+function independent(expressions: Expressions, rhs: u32): bool {
+    return match expressions.kinds[rhs] {
+        ExpressionKind.List => expressions.rhs[rhs].is_zero,
+        ExpressionKind.Map => expressions.rhs[rhs].is_zero,
+        ExpressionKind.Unary =>
+            decodeUnaryOperator(expressions.rhs[rhs]) ==
+            UnaryOperator.ArrayWithCapacity,
+        _ => false
+    }
+}
+
+function forwarding(tag: ExpressionKind): bool {
+    return match tag {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Scope => true,
+        ExpressionKind.Some => true,
+        ExpressionKind.OptionalValue => true,
+        _ => false
+    }
+}

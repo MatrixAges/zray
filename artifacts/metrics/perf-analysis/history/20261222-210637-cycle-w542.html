@@ -116,7 +116,7 @@
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-22 00:05–01:05（无新提交，显示最近 1 波）</span
+                            >本周期 12-22 20:06–21:06（无新提交，显示最近 1 波）</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-22 01:05 · HEAD <code class="text-blue-300">426f97bcd</code> · 历史共 280 波 ·
+                        生成于 12-22 21:06 · HEAD <code class="text-blue-300">32cd3d9ba</code> · 历史共 280 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -156,43 +156,63 @@ docs/自举执行计划/waves/wave-*.md"
                     </div>
                 </div>
             </header>
-            <section class="bg-[#111216] border border-emerald-400/35 rounded-xl px-4 py-4 flex flex-col gap-3.5">
+            <section class="bg-[#111216] border border-red-400/45 rounded-xl px-4 py-4 flex flex-col gap-3.5">
                 <div class="flex flex-col gap-2">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span
-                            class="inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-[13px] font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
-                            >✓ 正常</span
+                            class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[13px] font-semibold bg-red-400/15 border border-red-400/40 text-red-400 whitespace-nowrap"
+                            >⚠ 跑偏，已纠偏</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 01:05</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-22 21:06</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 已收口 426f97bcd 并推进 plan-564（删 29 个 Zig），运行健康。
+                        11aa87e1 正收尾 DX-32 零拷贝，严格检查报 10 处冲突，需先补齐根因。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-1 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                上次纠偏已闭环：driver 最大 358L、modes 减至 8 文件，2 处编译器缺陷已修复。
+                                smoke 均值从 11.31s 升至 11.87s（+0.56s，峰值 11.93s），距 12s 上限仅剩 0.07s。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                smoke 均值从 10.03s 升至 10.34s（+0.31s），RSS 升至 450MB，余量充足。
+                                DX-32 仅放行 loop_copy 警告，未改 outputs.zx 与非循环 .cap=0 降级，自编译报 10 处冲突。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                在途 lower_state 有 23/62 个 ≤20L 微文件，建议后续随 AR-25 合并。
+                                slot_origin/trace_return 仍逐路径 copy(visited)，菱形分支存在指数回溯风险。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                在途 w564 联调遇 format_test 失败泄漏与临时调试打印，提交前需清理。
+                                line_map/render.zig 静默吞掉非 OOM 溢出错误，且 render.zig 多一层 arena+dupe。
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="text-sm font-semibold text-zinc-100">已处理</div>
+                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                细化 todos 中 DX-30 与 DX-32 的非循环降级、全局记忆化与溢出处理条目。
+                            </li>
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                覆写行为健康诊断并刷新 AGENTS.md 日期，要求先补根因再撤热路径拷贝。
+                            </li>
+                            <li
+                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
+                            >
+                                向 .zig-cache/hourly_monitor.log 追加本轮异常记录。
                             </li>
                         </ul>
                     </div>

@@ -1,0 +1,28 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function vecPushPop(in: Input): Output {
+    const empty: u64[] = []
+
+    const built = loop({ i: 0, v: empty }, {
+        while: s => s.i < in,
+        next: s => {
+            s.v = s.v.push(s.i).value
+            s.i += 1
+        },
+        return: s => s.v
+    })
+
+    return loop({ i: 0, sum: 0, v: built }, {
+        while: s => s.i < in,
+        next: s => {
+            const [next_v, popped] = s.v.pop()
+
+            s.v = next_v
+            s.sum = s.sum +% popped.or_zero
+            s.i += 1
+        },
+        return: s => s.sum
+    })
+}

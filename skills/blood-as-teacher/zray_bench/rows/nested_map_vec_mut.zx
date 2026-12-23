@@ -1,0 +1,71 @@
+import fold from "../fold"
+import mix from "../mix"
+
+export type Input = {
+    keys: string[],
+    ops: u64
+}
+
+export type Output = u64
+
+export default function nestedMapVecMut(in: Input): Output {
+    const nkeys = in.keys.length
+    const m0: Map<string, u64[]> = Map.empty()
+
+    const built = loop({ i: 0, m: m0 }, {
+        while: s => s.i < in.ops,
+        next: s => {
+            const ki = mix(s.i) % nkeys
+            const val = mix(s.i +% 0x9e3779b9)
+            const k = in.keys[ki]
+            const existing = s.m.get(k)
+
+            if (existing.is_not_null) {
+                const next0 = copy(existing).push(val).value
+
+                if ((s.i & 7) == 0) {
+                    const updated = next0.with(0, next0[0] +% val)
+
+                    s.m = s.m.set(k, updated).value
+                } else {
+                    s.m = s.m.set(k, next0).value
+                }
+            } else {
+                const first: u64 = (s.i & 7) == 0 ? (val +% val) : val
+
+                s.m = s.m.set(k, [first]).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.m
+    })
+
+    return loop({ k: 0, acc: 0xcbf29ce484222325 }, {
+        while: s => s.k < nkeys,
+        next: s => {
+            const got = built.get(in.keys[s.k])
+
+            if (got.is_not_null) {
+                const v = copy(got).sort().value
+                const vlen = v.length
+                const sum = loop({ j: 0, total: 0 }, {
+                    while: p => p.j < vlen,
+                    next: p => {
+                        p.total = p.total +% v[p.j]
+                        p.j += 1
+                    },
+                    return: p => p.total
+                })
+                const s0 = fold({ acc: vlen, x: v[0] })
+                const s1 = fold({ acc: s0, x: v[vlen / 2] })
+                const sig = fold({ acc: s1, x: v[vlen - 1] ^ sum })
+
+                s.acc = fold({ acc: s.acc, x: s.k ^ sig })
+            }
+
+            s.k += 1
+        },
+        return: s => s.acc
+    })
+}

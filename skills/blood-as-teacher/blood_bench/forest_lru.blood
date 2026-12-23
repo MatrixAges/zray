@@ -1,0 +1,225 @@
+namespace bvr_cmp;
+
+priv const LRU_NONE: u64 = 18446744073709551615u64
+priv const N_RECS: u64 = 65536u64
+priv const N_QUERIES: u64 = 500000u64
+priv const LRU_CAP_BYTES: u64 = 2097152u64
+
+@derive(Copy)
+pub struct LeafEntry {
+    key: u64
+    off: u64
+    len: u64
+}
+
+@derive(Copy)
+pub struct LeafSpan {
+    start: u64
+    count: u64
+}
+
+pub struct ForestData {
+    backing: std.Vec<u8>
+    top_present: std.Vec<u32>
+    mid_spans: std.Vec<LeafSpan>
+    entries: std.Vec<LeafEntry>
+}
+
+priv struct LruNode {
+    key: u64
+    prev: u64
+    next: u64
+    bytes: u64
+    payload: std.Vec<u8>
+    active: bool
+}
+
+priv struct LruCache {
+    nodes: std.Vec<LruNode>
+    free: std.Vec<u64>
+    index: std.Map<u64, u64>
+    head: u64
+    tail: u64
+    bytes: u64
+}
+
+@inline
+@overflow(wrap)
+priv fn fmix(x0: u64) -> u64 {
+    let x: u64 = x0
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u64
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebu64
+    x ^ (x >> 31)
+}
+
+@inline
+@overflow(wrap)
+priv fn ffold(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * 0x100000001b3u64
+}
+
+@inline
+@overflow(wrap)
+priv fn route_of(k: u64) -> u64 {
+    fmix(k ^ 0x517cc1b727220a95u64) & 4095u64
+}
+
+@overflow(wrap)
+pub fn build_forest_data() -> ForestData {
+    let backing: std.Vec<u8> = std.Vec.with_capacity<u8>(9500000u64)
+    let counts: std.Vec<u64> = std.Vec.filled<u64>(4096u64, 0u64)
+    let raw_offs: std.Vec<u64> = std.Vec.with_capacity<u64>(N_RECS)
+    let raw_lens: std.Vec<u64> = std.Vec.with_capacity<u64>(N_RECS)
+
+    for k: u64 in 0..N_RECS {
+        let len: u64 = 16u64 + (fmix(k + 11u64) % 241u64)
+        let off: u64 = backing.len()
+        raw_offs.push(off)
+        raw_lens.push(len)
+        for j: u64 in 0..len {
+            backing.push(((fmix(k ^ j) >> 8) & 255u64).to_u8())
+        }
+        let r: u64 = route_of(k)
+        counts[r] = counts[r] + 1u64
+    }
+
+    let top_present: std.Vec<u32> = std.Vec.filled<u32>(64u64, 1u32)
+    let mid_spans: std.Vec<LeafSpan> = std.Vec.with_capacity<LeafSpan>(4096u64)
+    let cursors: std.Vec<u64> = std.Vec.with_capacity<u64>(4096u64)
+    let total: u64 = 0u64
+    for r: u64 in 0..4096u64 {
+        let c: u64 = counts[r]
+        mid_spans.push(LeafSpan { start: total, count: c })
+        cursors.push(total)
+        total += c
+    }
+
+    let entries: std.Vec<LeafEntry> = std.Vec.filled<LeafEntry>(total, LeafEntry { key: 0u64, off: 0u64, len: 0u64 })
+    for k: u64 in 0..N_RECS {
+        let r: u64 = route_of(k)
+        let pos: u64 = cursors[r]
+        entries[pos] = LeafEntry { key: k, off: raw_offs[k], len: raw_lens[k] }
+        cursors[r] = pos + 1u64
+    }
+
+    ForestData { backing, top_present, mid_spans, entries }
+}
+
+priv fn LruCache.unlink(mut lru: LruCache, slot: u64) {
+    let prev = lru.nodes[slot].prev
+    let next = lru.nodes[slot].next
+    if prev == LRU_NONE { lru.head = next } else { lru.nodes[prev].next = next }
+    if next == LRU_NONE { lru.tail = prev } else { lru.nodes[next].prev = prev }
+    lru.nodes[slot].prev = LRU_NONE
+    lru.nodes[slot].next = LRU_NONE
+}
+
+priv fn LruCache.link_head(mut lru: LruCache, slot: u64) {
+    let old_head = lru.head
+    lru.nodes[slot].prev = LRU_NONE
+    lru.nodes[slot].next = old_head
+    if old_head == LRU_NONE { lru.tail = slot } else { lru.nodes[old_head].prev = slot }
+    lru.head = slot
+}
+
+priv fn lookup_leaf(fd: view ForestData, key: u64) -> LeafEntry {
+    let r: u64 = route_of(key)
+    let top: u64 = r >> 6
+    let mid: u64 = r & 63u64
+    if fd.top_present[top] == 0u32 { return LeafEntry { key: 0u64, off: 0u64, len: 0u64 } }
+    let sp: LeafSpan = fd.mid_spans[(top << 6) | mid]
+    let lo: u64 = 0u64
+    let hi: u64 = sp.count
+    while lo < hi {
+        let m: u64 = lo + ((hi - lo) >> 1)
+        let e: LeafEntry = fd.entries[sp.start + m]
+        if e.key == key { return e }
+        if e.key < key { lo = m + 1u64 } else { hi = m }
+    }
+    LeafEntry { key: 0u64, off: 0u64, len: 0u64 }
+}
+
+@overflow(wrap)
+pub fn run_forest_lru(fd: view ForestData) -> u64 {
+    let lru: LruCache = LruCache {
+        nodes: [],
+        free: [],
+        index: Map.new<u64, u64>(),
+        head: LRU_NONE,
+        tail: LRU_NONE,
+        bytes: 0u64,
+    }
+    let acc: u64 = 0xcbf29ce484222325u64
+    let hits: u64 = 0u64
+    let evictions: u64 = 0u64
+
+    for q: u64 in 0..N_QUERIES {
+        let r: u64 = fmix(q + 0x9e3779b97f4a7c15u64)
+        let key: u64 = if (r % 10u64) < 8u64 { r & 4095u64 } else { (r >> 12) & 65535u64 }
+        if lru.index.get_view(key) is .Some(slot_v) {
+            let slot: u64 = slot_v.to_owned()
+            if lru.head != slot {
+                lru.unlink(slot)
+                lru.link_head(slot)
+            }
+            let plen: u64 = lru.nodes[slot].bytes
+            let b0: u64 = lru.nodes[slot].payload[0].to_u64()
+            let b1: u64 = lru.nodes[slot].payload[plen - 1u64].to_u64()
+            acc = ffold(acc, plen ^ (b0 << 8) ^ (b1 << 16))
+            hits += 1u64
+        } else {
+            let entry: LeafEntry = lookup_leaf(fd, key)
+            let plen: u64 = entry.len
+            let payload: std.Vec<u8> = std.Vec.with_capacity<u8>(plen)
+            for j: u64 in 0..plen {
+                payload.push(fd.backing[entry.off + j])
+            }
+            let b0: u64 = payload[0].to_u64()
+            let b1: u64 = payload[plen - 1u64].to_u64()
+            acc = ffold(acc, plen ^ (b0 << 8) ^ (b1 << 16))
+
+            let slot: u64 = if lru.free.len() > 0u64 {
+                let idx: u64 = (try lru.free.pop()).ok() ?? lru.nodes.len()
+                lru.nodes[idx] = LruNode {
+                    key,
+                    prev: LRU_NONE,
+                    next: LRU_NONE,
+                    bytes: plen,
+                    payload: move payload,
+                    active: true,
+                }
+                idx
+            } else {
+                let idx: u64 = lru.nodes.len()
+                lru.nodes.push(LruNode {
+                    key,
+                    prev: LRU_NONE,
+                    next: LRU_NONE,
+                    bytes: plen,
+                    payload: move payload,
+                    active: true,
+                })
+                idx
+            }
+            lru.index.insert(key, slot)
+            lru.link_head(slot)
+            lru.bytes += plen
+
+            while lru.bytes > LRU_CAP_BYTES {
+                let ev_slot: u64 = lru.tail
+                if ev_slot == LRU_NONE { break }
+                let ev_key: u64 = lru.nodes[ev_slot].key
+                lru.unlink(ev_slot)
+                lru.bytes -= lru.nodes[ev_slot].bytes
+                lru.nodes[ev_slot].bytes = 0u64
+                lru.nodes[ev_slot].payload = []
+                lru.nodes[ev_slot].active = false
+                let _ = lru.index.remove(ev_key)
+                lru.free.push(ev_slot)
+                evictions += 1u64
+            }
+        }
+    }
+
+    acc ^ hits ^ (evictions << 20) ^ (lru.bytes << 40)
+}

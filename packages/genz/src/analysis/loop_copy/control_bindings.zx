@@ -14,7 +14,7 @@ export type BindingsState = {
 
 export type Input = {
     control: Control,
-    root_block: u32,
+    root_block?: u32,
     symbol_count: u64
 }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     })
 
     return loop({
-        blocks: [in.root_block],
+        blocks: [in.root_block ?? zero_u32],
         is_local: init.is_local,
         has_rhs: init.has_rhs,
         rhs: init.rhs,
@@ -63,8 +63,12 @@ export default function (in: Input): Output {
 
             if (blk_opt.is_not_null) {
                 const blk: u64 = blk_opt
-                const first: u64 = in.control.block_first[blk]
-                const end = first + in.control.block_count[blk]
+                const flat = in.root_block.is_null
+                const first: u64 = flat ? 0 : in.control.block_first[blk]
+                const end = match {
+                    flat => in.control.statement_kinds.length,
+                    _ => first + in.control.block_count[blk]
+                }
 
                 b = loop({
                     pos: first,
@@ -165,11 +169,11 @@ export default function (in: Input): Output {
                             s.is_local = po.is_local
                             s.has_rhs = po.has_rhs
                             s.rhs = po.rhs
-                        } else if (sk == StatementKind.Branch) {
+                        } else if (!flat && sk == StatementKind.Branch) {
                             s.blocks =
                                 s.blocks.push(in.control.branch_yes[pl]).value
                             s.blocks = s.blocks.push(in.control.branch_no[pl]).value
-                        } else if (sk == StatementKind.Switch) {
+                        } else if (!flat && sk == StatementKind.Switch) {
                             const cf: u64 = in.control.selection_first[pl]
                             const ce = cf +
                                 in.control.selection_count[pl]

@@ -13,6 +13,7 @@ export type Input = {
     symbol: u32,
     slot: u32,
     check_body: bool,
+    self_owner?: u32,
     rep_body_ok: u64[]
 }
 
@@ -145,6 +146,18 @@ export default function (in: Input): Output {
                         node: integers.narrow(in.node),
                         slot: in.slot
                     }),
+                    next_node: 0,
+                    next_slot: 0,
+                    body_node: null
+                }
+            }
+
+            const owner = in.self_owner
+
+            if (owner.is_not_null && owner == target) {
+                return {
+                    done: true,
+                    valid: true,
                     next_node: 0,
                     next_slot: 0,
                     body_node: null

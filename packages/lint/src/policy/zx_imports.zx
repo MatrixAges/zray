@@ -1,5 +1,6 @@
 import collect from "@/imports/barrel/collect"
 
+import { zx_deep, zx_syntax, zx_import } from "./const"
 import finding from "./finding"
 
 import type { ShortcutIssue } from "@/syntax/style/shortcut/model"
@@ -26,8 +27,8 @@ export default function (in: Input): Output {
         mode: in.is_index ? 3 : 1
     })
 
-    const first = issues(source, deep, 6)
-    const second = issues(source, syntax, 7)
+    const first = issues(source, deep, zx_deep)
+    const second = issues(source, syntax, zx_syntax)
 
     return loop({
         row: 0,
@@ -40,7 +41,7 @@ export default function (in: Input): Output {
             if (span.end > span.start + 2) {
                 state.items = state.items.push(finding({
                     source,
-                    kind: 8,
+                    kind: zx_import,
                     span,
                     text: "",
                     extra: ""

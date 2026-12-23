@@ -54,6 +54,12 @@
         />
     </If>
 
+    <If on={$in.update.in_place.or_false}>
+        <Call fn="discard_step" in={$in} />
+
+        <Return value={$ctx.discard_step} />
+    </If>
+
     <Call
         module="assignment_value"
         in={{
@@ -61,6 +67,11 @@
                 "emit",
                 "body",
                 "type_id",
+                "renewals",
+                "flags",
+                "parameters",
+                "renewal_source",
+                "expressions",
                 "ownership_facts",
                 "fields"
             ),
@@ -81,31 +92,6 @@
             declarations: false
         }}
     />
-
-    <If on={$in.update.in_place.or_false}>
-        <If
-            on={$ctx.assignment_value.value == $in.update.value &&
-                $ctx.assignment_value.spans.parts.is_empty &&
-                $ctx.assignment_value.spans.last.is_zero}
-        >
-            <Call
-                fn="discard_step"
-                in={{
-                    emit: $ctx.collectAstSpans.emit,
-                    value: $in.update.value,
-                    mark: $in.update.mark
-                }}
-            />
-
-            <Return
-                value={{
-                    emit: $ctx.discard_step.emit,
-                    prefix: $ctx.collectAstSpans.span,
-                    count: $ctx.discard_step.count
-                }}
-            />
-        </If>
-    </If>
 
     <Call fn="@/analysis/statements/rows.readAstOrigin" in={$ctx.collectAstSpans.emit} />
 

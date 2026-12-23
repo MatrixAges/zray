@@ -1,0 +1,307 @@
+import integers from "std:integer"
+
+import u64Bits from "../u64_bits"
+import { AstNode } from "./ast_types"
+
+import type { AstForest } from "./ast_types"
+
+export type Input = { n_trees: u64, tree_size: u64 }
+
+export type Output = AstForest
+
+export type BuildState = {
+    nodes: AstNode[],
+    rng: u64,
+    budget: u64
+}
+
+export type BuildOut = {
+    nodes: AstNode[],
+    rng: u64,
+    root: u32
+}
+
+export type Frame = {
+    kind: u64,
+    rem_nodes: u64,
+    children_needed: u64,
+    c0: u32,
+    c1: u32,
+    c2: u32,
+    b0: u64,
+    b1: u64,
+    b2: u64,
+    var_id: u32,
+    shift: u8,
+    is_mut: bool
+}
+
+export default function (in: Input): Output {
+    const nodes: AstNode[] = Array.withCapacity(in.n_trees * in.tree_size)
+    const roots: u32[] = Array.withCapacity(in.n_trees)
+
+    return loop({
+        t: 0,
+        rng: 0x123456789abcdef0,
+        nodes,
+        roots
+    }, {
+        while: s => s.t < in.n_trees,
+        next: s => {
+            const built = buildTree({
+                nodes: s.nodes,
+                rng: s.rng,
+                budget: in.tree_size
+            })
+
+            s.nodes = built.nodes
+            s.rng = built.rng
+            s.roots = s.roots.appendAssumeCapacity(built.root)
+            s.t += 1
+        },
+        return: s => ({ nodes: s.nodes, roots: s.roots })
+    })
+}
+
+function lcg(rng: u64): u64 {
+    return rng *% 6364136223846793005 +% 1442695040888963407
+}
+
+function buildTree(st: BuildState): BuildOut {
+    const empty_frames: Frame[] = []
+
+    const root_frame = {
+        kind: 0,
+        rem_nodes: st.budget,
+        children_needed: 0,
+        c0: 0.trunc_u32,
+        c1: 0.trunc_u32,
+        c2: 0.trunc_u32,
+        b0: 0,
+        b1: 0,
+        b2: 0,
+        var_id: 0.trunc_u32,
+        shift: 0.trunc_u8,
+        is_mut: false
+    }
+
+    const frames0 = empty_frames.push(root_frame).value
+
+    return loop({
+        nodes: st.nodes,
+        rng: st.rng,
+        frames: frames0,
+        has_ret: false,
+        ret_idx: 0.trunc_u32
+    }, {
+        while: s => s.frames.is_not_empty,
+        next: s => {
+            const top_idx = s.frames.length - 1
+            const fr = s.frames[top_idx]
+
+            if (fr.children_needed.is_zero) {
+                const next_rng = lcg(s.rng)
+                const r = next_rng >> 32
+
+                if (fr.rem_nodes <= 1) {
+                    const kind = r & 3
+                    const node: AstNode = match kind {
+                        0 => AstNode.LitInt(
+                            u64Bits(
+                                ((r -% 1073741824) & 65535) -% 32768
+                            )
+                        ),
+                        1 => AstNode.LitBool(((r >> 2) & 1).is_not_zero),
+                        2 => AstNode.LitByte(((r >> 3) & 255).trunc_u8),
+                        _ => AstNode.Var(((r >> 4) & 63).trunc_u32)
+                    }
+                    const idx = integers.narrow(s.nodes.length)
+
+                    s.nodes = s.nodes.appendAssumeCapacity(node)
+                    s.rng = next_rng
+                    s.frames = s.frames.pop().value
+                    s.has_ret = true
+                    s.ret_idx = idx
+                } else if (fr.rem_nodes == 2) {
+                    const kind = r % 6
+                    const unary_frame: Frame = {
+                        ...fr,
+                        kind: kind,
+                        children_needed: 1,
+                        b0: 1,
+                        shift: ((r >> 4) & 7).trunc_u8
+                    }
+                    const child_frame: Frame = {
+                        ...unary_frame,
+                        rem_nodes: 1,
+                        children_needed: 0
+                    }
+
+                    s.rng = next_rng
+                    s.frames[top_idx] = unary_frame
+                    s.frames = s.frames.push(child_frame).value
+                } else if (fr.rem_nodes == 3) {
+                    const bin_frame: Frame = {
+                        ...fr,
+                        kind: 6 + (r & 7),
+                        children_needed: 2,
+                        b0: 1,
+                        b1: 1
+                    }
+                    const child_frame: Frame = {
+                        ...bin_frame,
+                        rem_nodes: 1,
+                        children_needed: 0
+                    }
+
+                    s.rng = next_rng
+                    s.frames[top_idx] = bin_frame
+                    s.frames = s.frames.push(child_frame).value
+                } else {
+                    const rem = fr.rem_nodes - 1
+                    const kind = r % 16
+
+                    if (kind < 6) {
+                        const uf: Frame = {
+                            ...fr,
+                            kind: kind,
+                            children_needed: 1,
+                            b0: rem,
+                            shift: ((r >> 5) & 7).trunc_u8
+                        }
+                        const cf: Frame = { ...uf, rem_nodes: rem, children_needed: 0 }
+
+                        s.rng = next_rng
+                        s.frames[top_idx] = uf
+                        s.frames = s.frames.push(cf).value
+                    } else if (kind < 14) {
+                        const rng2 = lcg(next_rng)
+                        const split = 1 + ((rng2 >> 32) % (rem - 1))
+                        const bf: Frame = {
+                            ...fr,
+                            kind: kind,
+                            children_needed: 2,
+                            b0: split,
+                            b1: rem - split
+                        }
+                        const cf: Frame = {
+                            ...bf,
+                            rem_nodes: split,
+                            children_needed: 0
+                        }
+
+                        s.rng = rng2
+                        s.frames[top_idx] = bf
+                        s.frames = s.frames.push(cf).value
+                    } else {
+                        const rng2 = lcg(next_rng)
+                        const s1 = 1 + ((rng2 >> 32) % (rem - 2))
+                        const rng3 = lcg(rng2)
+                        const s2 = 1 + ((rng3 >> 32) % (rem - s1 - 1))
+                        const s3 = rem - s1 - s2
+                        const tf: Frame = {
+                            ...fr,
+                            kind: kind,
+                            children_needed: 3,
+                            b0: s1,
+                            b1: s2,
+                            b2: s3,
+                            var_id: ((r >> 6) & 63).trunc_u32,
+                            is_mut: ((r >> 12) & 1).is_not_zero
+                        }
+                        const cf: Frame = { ...tf, rem_nodes: s1, children_needed: 0 }
+
+                        s.rng = rng3
+                        s.frames[top_idx] = tf
+                        s.frames = s.frames.push(cf).value
+                    }
+                }
+            } else if (s.has_ret) {
+                s.has_ret = false
+
+                if (fr.children_needed == 1) {
+                    const node = makeUnary(fr.kind, s.ret_idx, fr.shift)
+                    const idx = integers.narrow(s.nodes.length)
+
+                    s.nodes = s.nodes.appendAssumeCapacity(node)
+                    s.frames = s.frames.pop().value
+                    s.has_ret = true
+                    s.ret_idx = idx
+                } else if (fr.children_needed == 2 && fr.b2 == 999999) {
+                    const node = makeBinary(fr.kind - 6, fr.c0, s.ret_idx)
+                    const idx = integers.narrow(s.nodes.length)
+
+                    s.nodes = s.nodes.appendAssumeCapacity(node)
+                    s.frames = s.frames.pop().value
+                    s.has_ret = true
+                    s.ret_idx = idx
+                } else if (fr.children_needed == 2) {
+                    const upd: Frame = { ...fr, c0: s.ret_idx, b2: 999999 }
+                    const cf: Frame = { ...fr, rem_nodes: fr.b1, children_needed: 0 }
+
+                    s.frames[top_idx] = upd
+                    s.frames = s.frames.push(cf).value
+                } else if (fr.b0 > 0) {
+                    const upd: Frame = { ...fr, c0: s.ret_idx, b0: 0 }
+                    const cf: Frame = { ...fr, rem_nodes: fr.b1, children_needed: 0 }
+
+                    s.frames[top_idx] = upd
+                    s.frames = s.frames.push(cf).value
+                } else if (fr.b1 > 0) {
+                    const upd: Frame = { ...fr, c1: s.ret_idx, b1: 0 }
+                    const cf: Frame = { ...fr, rem_nodes: fr.b2, children_needed: 0 }
+
+                    s.frames[top_idx] = upd
+                    s.frames = s.frames.push(cf).value
+                } else {
+                    const node: AstNode = match {
+                        fr.kind == 14 =>
+                            AstNode.IfElse({
+                                cond: fr.c0,
+                                t: fr.c1,
+                                e: s.ret_idx
+                            }),
+                        _ =>
+                            AstNode.LetBind({
+                                id: fr.var_id,
+                                init: fr.c0,
+                                body: fr.c1,
+                                is_mut: fr.is_mut
+                            })
+                    }
+                    const idx = integers.narrow(s.nodes.length)
+
+                    s.nodes = s.nodes.appendAssumeCapacity(node)
+                    s.frames = s.frames.pop().value
+                    s.has_ret = true
+                    s.ret_idx = idx
+                }
+            }
+        },
+        return: s => ({ nodes: s.nodes, rng: s.rng, root: s.ret_idx })
+    })
+}
+
+function makeUnary(kind: u64, a: u32, shift: u8): AstNode {
+    return match kind {
+        0 => AstNode.Neg(a),
+        1 => AstNode.Not(a),
+        2 => AstNode.BitNot(a),
+        3 => AstNode.Abs(a),
+        4 => AstNode.Shl({ a, shift }),
+        _ => AstNode.Shr({ a, shift })
+    }
+}
+
+function makeBinary(bk: u64, a: u32, b: u32): AstNode {
+    return match bk {
+        0 => AstNode.Add({ a, b }),
+        1 => AstNode.Sub({ a, b }),
+        2 => AstNode.Mul({ a, b }),
+        3 => AstNode.Xor({ a, b }),
+        4 => AstNode.And({ a, b }),
+        5 => AstNode.Or({ a, b }),
+        6 => AstNode.CmpEq({ a, b }),
+        _ => AstNode.CmpLt({ a, b })
+    }
+}

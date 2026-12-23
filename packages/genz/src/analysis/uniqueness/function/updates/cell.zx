@@ -1,7 +1,7 @@
 import integers from "std:integer"
 
 import {
-    aliased_bit,
+    alias_bits,
     code_all,
     code_deferred,
     code_headered,
@@ -23,8 +23,8 @@ export default function (in: Input): Output {
     const incoming = integers.andBits(in.level, packed_mask)
     const either = integers.orBits(before, incoming)
 
-    const before_aliased = integers.andBits(in.before, aliased_bit)
-    const incoming_aliased = integers.andBits(in.level, aliased_bit)
+    const before_aliased = integers.andBits(in.before, alias_bits)
+    const incoming_aliased = integers.andBits(in.level, alias_bits)
     const next_aliased = integers.orBits(before_aliased, incoming_aliased)
 
     if (in.joining) {

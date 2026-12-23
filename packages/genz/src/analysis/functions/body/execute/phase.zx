@@ -104,7 +104,7 @@ export type State = {
 export type Reply = {
     predicate?: u32,
     statements: u64,
-    stmt_sync?: StatementsSync,
+    has_stmt_sync: bool,
     stmt_receipt?: Receipt,
     prelude?: PreludeState,
     references: u64[]
@@ -119,6 +119,8 @@ export type Input = {
 export type Resume = Input.Omit("state") & {
     state: State
 }
+
+export type SyncedResume = Resume & { sync: StatementsSync }
 
 export type Lower = {
     source: Body,

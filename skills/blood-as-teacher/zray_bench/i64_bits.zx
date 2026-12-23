@@ -1,0 +1,15 @@
+export type Input = i64
+
+export type Output = u64
+
+export default function i64Bits(in: Input): Output {
+    if (in >= 0) {
+        return in.try_u64.or_zero
+    }
+
+    if (in == i64.min) {
+        return 0x8000000000000000
+    }
+
+    return 0 -% ((-in).try_u64.or_zero)
+}

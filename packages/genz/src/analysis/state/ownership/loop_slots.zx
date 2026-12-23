@@ -1,0 +1,170 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import {
+    body_local_plane,
+    loop_reuse_plane,
+    loop_write_plane,
+    shared_entry_plane
+} from "@/analysis/uniqueness/function/plan"
+
+import eligible from "./eligible"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Source } from "@/analysis/iteration/deferred/model"
+import type { Facts } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    flags: u8[],
+    step: u32,
+    ownership_facts: Facts,
+    renewal_source?: Source,
+    type_id: u32,
+    renewals: { first: u64, end: u64 },
+    origin: u32,
+    entry: bool
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { ownership_facts: facts, renewal_source } = in
+
+    const count = facts.counts[in.type_id]
+
+    if (count.is_zero) {
+        return []
+    }
+
+    const slots: bool[] = Array.filled(count, false)
+
+    const owner = facts.loop_id
+    const plan = facts.pick("first", "transfers")
+
+    const writes = loop({ i: 0, slots }, {
+        while: s => s.i < count,
+        next: s => {
+            const slot = integers.narrow(s.i)
+
+            if (owner.is_not_null) {
+                const query = { ...plan, node: owner, slot }
+                const written = eligible({ ...query, plane: loop_write_plane })
+
+                if (written) {
+                    if (in.entry) {
+                        const origin = { ...plan, node: in.origin, slot }
+                        const shared = eligible({ ...query, plane: shared_entry_plane })
+                        const reusable = eligible({ ...origin, plane: null }) ||
+                            eligible({ ...origin, plane: loop_reuse_plane })
+
+                        s.slots[s.i] = shared || !reusable
+                    } else {
+                        s.slots[s.i] = !eligible(
+                            { ...query, plane: body_local_plane }
+                        )
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.slots
+    })
+
+    if (renewal_source.is_null) {
+        return writes
+    }
+
+    const records = renewal_source.records
+    const span = in.renewals
+
+    return loop({ i: span.first, slots: writes }, {
+        while: s => s.i < span.end,
+        next: s => {
+            const path = records.paths[s.i]
+            const zero: u32 = 0
+            const leaf = loop({ i: 0, row: in.type_id, slot: zero }, {
+                while: p => p.i < path.length &&
+                    facts.selected[unwrap(facts.types, p.row)],
+                next: p => {
+                    const part = member(facts, p.row, path[p.i])
+
+                    p.slot += part.offset
+                    p.row = part.child
+                    p.i += 1
+                },
+                return: p => p
+            })
+
+            const complete = leaf.i == path.length && represented(facts, leaf.row)
+
+            if (complete && !eligible({
+                ...facts.pick("first", "transfers"),
+                node: in.origin,
+                slot: leaf.slot
+            })) {
+                const written = match {
+                    owner.is_not_null => eligible({
+                        ...plan,
+                        node: owner,
+                        slot: leaf.slot,
+                        plane: loop_write_plane
+                    }),
+                    _ => false
+                }
+
+                if (!written) {
+                    s.slots[leaf.slot] = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.slots
+    })
+}
+
+function member(facts: Facts, row: u32, index: u32): { child: u32, offset: u32 } {
+    const types = facts.types
+
+    const owner = unwrap(types, row)
+
+    const children = match {
+        kind(types.kinds[owner]) == Kind.Object => types.field_types,
+        _ => types.children
+    }
+
+    const first: u64 = types.first[owner]
+    const zero: u32 = 0
+
+    const offset = loop({ i: 0, offset: zero }, {
+        while: s => s.i < index,
+        next: s => {
+            s.offset += facts.counts[children[first + s.i]]
+            s.i += 1
+        },
+        return: s => s.offset
+    })
+
+    return { child: children[first + index], offset }
+}
+
+function represented(facts: Facts, row: u32): bool {
+    const types = facts.types
+    const id = unwrap(types, row)
+
+    return facts.selected[id] && kind(types.kinds[id]) == Kind.List
+}
+
+function unwrap(types: Table, row: u32): u32 {
+    return loop({ id: row }, {
+        while: s => kind(types.kinds[s.id]) == Kind.Optional,
+        next: s => {
+            s.id = types.first[s.id]
+        },
+        return: s => s.id
+    })
+}

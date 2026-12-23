@@ -9,7 +9,7 @@ import inspectCall from "./inspect_call"
 import isEmptyList from "./is_empty_list"
 import isTransferred from "./is_transferred"
 import localBindings from "./local_bindings"
-import { ConflictReason, WarningKind } from "./model"
+import { Alias, ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
 import subsequentWitness from "./subsequent_witness"
@@ -33,7 +33,7 @@ export type Input = {
     written: bool[][],
     bindings: BindingsState,
     has_return_aliases: bool,
-    fn_return_aliases: bool[][],
+    fn_return_aliases: Alias[][],
     root_block: u32,
     loop_expr?: u32,
     loop_body?: u32,
@@ -110,20 +110,23 @@ export default function (in: Input): Output {
     const check_ret_alias = in.include_non_loop && in.has_return_aliases
 
     const aliased_return =
-        check_ret_alias &&
-        base_transferred &&
-        callReturnAliased({
-            expressions: in.expressions,
-            slot_counts: in.slot_counts,
-            slot_layout: in.slot_layout,
-            bindings: in.bindings,
-            fn_return_aliases: in.fn_return_aliases,
-            loop_expr: in.loop_expr,
-            expr_id: classified.target,
-            slot_offset: zero_u32
-        })
+        match {
+            check_ret_alias =>
+                callReturnAliased({
+                    cow: !classified.requires_unique,
+                    expressions: in.expressions,
+                    slot_counts: in.slot_counts,
+                    slot_layout: in.slot_layout,
+                    bindings: in.bindings,
+                    fn_return_aliases: in.fn_return_aliases,
+                    loop_expr: in.loop_expr,
+                    expr_id: classified.target,
+                    slot_offset: zero_u32
+                }),
+            _ => Alias.None
+        }
 
-    const transferred = base_transferred && !aliased_return
+    const transferred = base_transferred && aliased_return == Alias.None
 
     const is_empty_append =
         (classified.warn_kind == WarningKind.AppendAssumeCapacity ||
@@ -213,6 +216,14 @@ export default function (in: Input): Output {
             name: "",
             span_start: 0
         }
+    }
+
+    const shared = !witness.found && witness.reason == ConflictReason.SharedStorage
+
+    const can_detach = aliased_return == Alias.Snapshot && !classified.requires_unique
+
+    if (can_detach && shared) {
+        return null
     }
 
     const missing_capacity =

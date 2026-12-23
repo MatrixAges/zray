@@ -8,14 +8,13 @@ import {
 
 import type { Receipt } from "@/analysis/expressions/evaluate"
 import type {
-    RequestEnvelope,
     Input as StmtInput
 } from "@/analysis/statements/traversal/execute"
 import type { Input as Body, StatementsSource } from "../model"
 import type { StatementsSync, TransactionPlan } from "../phase"
 
 export type Input = {
-    source: Body,
+    source: Body.Omit("emit"),
     abi_state: bool,
     statements: StatementsSource,
     sync: StatementsSync,
@@ -24,7 +23,7 @@ export type Input = {
     receipt?: Receipt
 }
 
-export type Output = RequestEnvelope
+export type Output = StmtRequest
 
 export default function (in: Input): Output {
     const { source, statements, sync, tx_plan, prior, receipt } = in
@@ -51,6 +50,9 @@ export default function (in: Input): Output {
             control: source.transaction.control,
             expressions: source.placement.expressions,
             types: source.placement.types,
+            slot_counts: statements.slot_counts,
+            slot_first: statements.slot_first,
+            transfers: statements.transfers,
             function_modes: statements.function_modes,
             function_inputs: source.error_source.functions.input_types,
             function_outputs: source.error_source.functions.output_types,
@@ -99,13 +101,10 @@ export default function (in: Input): Output {
     }
 
     if (prior.is_null) {
-        return {
-            emit: source.emit,
-            request: StmtRequest.Start(start)
-        }
+        return StmtRequest.Start(start)
     }
 
-    const request = match prior {
+    return match prior {
         StmtOutcome.FlatWork(fw) =>
             match {
                 receipt.is_null => StmtRequest.Start(start),
@@ -158,10 +157,5 @@ export default function (in: Input): Output {
                     }
             },
         StmtOutcome.Result(_) => StmtRequest.Start(start)
-    }
-
-    return {
-        emit: source.emit,
-        request
     }
 }

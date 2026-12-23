@@ -3,6 +3,7 @@ import encoding from "std:encoding"
 
 import { StatementKind } from "../../zx/frontend/parser/body"
 import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import { micro_wrapper } from "./const"
 import finding from "./finding"
 
 import type { Finding, Parsed } from "./model"
@@ -70,7 +71,7 @@ export default function (in: Input): Output {
     return {
         candidate: finding({
             source,
-            kind: 9,
+            kind: micro_wrapper,
             span: stmt.span,
             text: encoding.decodeUtf8(name),
             extra: ""

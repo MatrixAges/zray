@@ -114,6 +114,8 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
         _ = files.addCopyDirectory(lint.path(b, directory), b.fmt("lint_rules/{s}", .{directory}), .{ .include_extensions = &.{".zx"} });
     }
 
+    _ = files.addCopyFile(lint.path(b, "policy/const.zx"), "lint_rules/policy/const.zx");
+
     const generated = generate(b, compiler, files, "build/pkg.yaml", "cli");
     const abi = b.createModule(.{ .root_source_file = generated.path(b, "types.zig"), .target = target, .optimize = optimize });
 

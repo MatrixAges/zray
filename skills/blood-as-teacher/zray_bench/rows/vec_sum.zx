@@ -1,0 +1,19 @@
+export type Input = {
+    words: u64[],
+    n: u64
+}
+
+export type Output = u64
+
+export default function vecSumI64(in: Input): Output {
+    const lim = in.n < in.words.length ? in.n : in.words.length
+
+    return loop({ i: 0, s: 0 }, {
+        while: s => s.i < lim,
+        next: s => {
+            s.s = s.s +% in.words[s.i]
+            s.i += 1
+        },
+        return: s => s.s
+    })
+}

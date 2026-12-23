@@ -164,6 +164,22 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 如果 Pipeline 声明了非空 `out`，但某条路径没有产生值，则编译失败。编译器不能用 `null`、空对象或其他猜测补齐结果。
 
+只返回固定值的模块可以直接写：
+
+```rx
+<Module>
+    <Return value={true} />
+</Module>
+```
+
+反例：`$ctx` 只能引用已经产生的结果。
+
+```rx
+<Module>
+    <Return value={$ctx.missing} />
+</Module>
+```
+
 ### 4.2 必须显式使用 Return 的场景
 
 以下情况应使用 `<Return>`：

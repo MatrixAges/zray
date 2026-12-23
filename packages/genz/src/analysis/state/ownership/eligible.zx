@@ -22,7 +22,9 @@ export default function (in: Input): Output {
     }
 
     const bit: u64 = first - base + in.slot
-    const word = bit / bits_per_word
+    const width: u64 = in.first[in.first.length - 1] - base
+    const stride = (width + bits_per_word - 1) / bits_per_word
+    const word = in.plane.or_zero * stride + bit / bits_per_word
 
     return word < in.transfers.length &&
         integers.andBits(

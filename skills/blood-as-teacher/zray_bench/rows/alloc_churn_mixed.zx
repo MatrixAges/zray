@@ -1,0 +1,117 @@
+import encoding from "std:encoding"
+
+import fold from "../fold"
+import mix from "../mix"
+
+export type ChurnSlot = {
+    nums: u64[],
+    label: string,
+    left: u64[],
+    right: u64[]
+}
+
+export type Input = u64
+
+export type Output = u64
+
+export default function allocChurnMixed(in: Input): Output {
+    const ring_n: u64 = 256
+    const ring0: ChurnSlot[] = Array.withCapacity(ring_n)
+
+    const init_ring = loop({ i: 0, ring: ring0 }, {
+        while: s => s.i < ring_n,
+        next: s => {
+            s.ring = s.ring.appendAssumeCapacity(makeSlot(s.i))
+            s.i += 1
+        },
+        return: s => s.ring
+    })
+
+    const stepped = loop({
+        i: ring_n,
+        acc: 0xcbf29ce484222325,
+        ring: init_ring
+    }, {
+        while: s => s.i < in + ring_n,
+        next: s => {
+            const idx = s.i & (ring_n - 1)
+
+            s.acc = fold({ acc: s.acc, x: digestSlot(s.ring[idx]) })
+            s.ring[idx] = makeSlot(s.i)
+            s.i += 1
+        },
+        return: s => ({ acc: s.acc, ring: s.ring })
+    })
+
+    return loop({ j: 0, acc: stepped.acc }, {
+        while: s => s.j < ring_n,
+        next: s => {
+            s.acc = fold({ acc: s.acc, x: digestSlot(stepped.ring[s.j]) })
+            s.j += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function makeSlot(step: u64): ChurnSlot {
+    const h = mix(step +% 0x243f6a8885a308d3)
+    const bucket = h & 3
+
+    const vlen: u64 = match {
+        bucket < 2 => 4 + ((h >> 2) % 29),
+        bucket == 2 => 33 + ((h >> 2) % 96),
+        _ => 129 + ((h >> 2) % 128)
+    }
+
+    const nums0: u64[] = Array.withCapacity(vlen)
+
+    const nums = loop({ k: 0, out: nums0 }, {
+        while: s => s.k < vlen,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(h ^ (s.k *% 0x9e3779b9))
+            s.k += 1
+        },
+        return: s => s.out
+    })
+
+    const slen = 8 + ((h >> 12) % 57)
+    const buf0: u8[] = Array.withCapacity(slen)
+
+    const label_bytes = loop({ j: 0, out: buf0 }, {
+        while: s => s.j < slen,
+        next: s => {
+            const ch = (97 + ((h +% s.j) & 15)).trunc_u8
+
+            s.out = s.out.appendAssumeCapacity(ch)
+            s.j += 1
+        },
+        return: s => s.out
+    })
+
+    const label = try! encoding.decodeUtf8(label_bytes)
+
+    const left0: u64[] = Array.withCapacity(2)
+    const left = left0.appendAssumeCapacity(h).appendAssumeCapacity(h ^ step)
+    const right0: u64[] = Array.withCapacity(2)
+    const right = right0.appendAssumeCapacity(h +% 1).appendAssumeCapacity(step)
+
+    return {
+        nums,
+        label,
+        left,
+        right
+    }
+}
+
+function digestSlot(s: ChurnSlot): u64 {
+    const n = s.nums.length
+    const bs = s.label.bytes
+    const sl = bs.length
+    const b0: u64 = bs[0]
+    const b1: u64 = bs[sl - 1]
+    const nv = s.nums[0] ^ s.nums[n / 2] ^ s.nums[n - 1] ^ n
+    const sv = sl ^ (b0 << 8) ^ (b1 << 16)
+    const pv = s.left[0] ^ s.left[1] ^ s.right[0] ^ s.right[1]
+
+    return nv +% sv +% pv
+}

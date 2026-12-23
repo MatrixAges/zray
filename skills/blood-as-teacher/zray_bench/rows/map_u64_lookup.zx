@@ -1,0 +1,19 @@
+export type Input = {
+    m: Map<u64, u64>,
+    n: u64
+}
+
+export type Output = u64
+
+export default function mapU64Lookup(in: Input): Output {
+    return loop({ i: 0, sum: 0 }, {
+        while: s => s.i < in.n,
+        next: s => {
+            const got = in.m.get(s.i)
+
+            s.sum = s.sum +% got.or_zero
+            s.i += 1
+        },
+        return: s => s.sum
+    })
+}

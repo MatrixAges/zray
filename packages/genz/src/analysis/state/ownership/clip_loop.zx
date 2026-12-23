@@ -1,0 +1,35 @@
+import clipValue from "./clip_value"
+import loopSlots from "./loop_slots"
+
+import type { Output } from "./clip_value"
+import type { Input as Query } from "./loop_slots"
+
+export type { Output } from "./clip_value"
+
+export type Input = Query & Output & { borrowed?: bool[] }
+
+export default function (in: Input): Output {
+    if (
+        !in.emit.lower.flags.state_active ||
+            !in.ownership_facts.selected[in.type_id]
+    ) {
+        return in.pick("emit", "value")
+    }
+
+    const slots = loopSlots(in.omit("emit", "value", "borrowed"))
+
+    if (!slots.some(selected => selected)) {
+        return in.pick("emit", "value")
+    }
+
+    return clipValue({
+        ...in.pick(
+            "emit",
+            "value",
+            "type_id",
+            "ownership_facts",
+            "borrowed"
+        ),
+        slots
+    })
+}

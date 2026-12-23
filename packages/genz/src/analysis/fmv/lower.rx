@@ -1,14 +1,15 @@
 <Module>
     <Type from="../functions/body/execute/phase" as="Phase" />
 
-    <Args in={Phase.Resume} out={Phase.Outcome} />
+    <Args in={Phase.SyncedResume} out={Phase.Outcome} />
 
     <Call
         fn="init_switch"
         in={{
             source: $in.source.omit("emit"),
             state: $in.state,
-            reply: $in.reply
+            reply: $in.reply,
+            sync: $in.sync
         }}
     />
 

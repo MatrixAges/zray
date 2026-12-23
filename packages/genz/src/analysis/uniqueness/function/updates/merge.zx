@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { aliased_bit, packed_mask } from "../levels"
+import { alias_bits, packed_mask } from "../levels"
 import cell from "./cell"
 import { grow, load, lookup } from "./pending"
 
@@ -64,9 +64,10 @@ export default function (in: Input): Output {
                 previous.before == incoming &&
                 before_low != 5 &&
                 before_low != 7
-            const before_aliased = integers.andBits(previous.before, aliased_bit)
-            const incoming_aliased = integers.andBits(incoming, aliased_bit)
-            const alias_settled = before_aliased.is_not_zero || incoming_aliased.is_zero
+            const before_aliased = integers.andBits(previous.before, alias_bits)
+            const incoming_aliased = integers.andBits(incoming, alias_bits)
+            const alias_settled =
+                integers.andBits(before_aliased, incoming_aliased) == incoming_aliased
             const skip = (before_low == 4 && alias_settled) || same_settled
 
             if (!skip) {

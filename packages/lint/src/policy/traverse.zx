@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import { ExprKind } from "../../zx/frontend/parser/expressions/state"
+import { memory_escape } from "./const"
 import expression from "./expression"
 import finding from "./finding"
 import { Kind } from "./model"
@@ -99,7 +100,7 @@ function escape(req: {
 
     return finding({
         source,
-        kind: 11,
+        kind: memory_escape,
         span: node.span,
         text: encoding.decodeUtf8(name),
         extra: encoding.decodeUtf8(member)

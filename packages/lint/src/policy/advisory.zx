@@ -6,6 +6,7 @@ import { locate } from "@/comments"
 import { StatementKind } from "../../zx/frontend/parser/body"
 import { ExprKind } from "../../zx/frontend/parser/expressions/state"
 import { TypeKind } from "../../zx/frontend/parser/types/model"
+import { large_input, prefer_loop_throw } from "./const"
 import expression from "./expression"
 import finding from "./finding"
 import { Kind } from "./model"
@@ -24,7 +25,6 @@ export type Output = Finding[]
 export default function (in: Input): Output {
     const { source, header } = in
 
-    const kind_prefer_loop_throw: u8 = 14
     const rows = header.blocks
     const initial = largeInput(in)
 
@@ -96,7 +96,7 @@ export default function (in: Input): Output {
             s.column = pos.line == 1 ? s.column + pos.column - 1 : pos.column
             s.offset = start
             s.items = s.items.push({
-                kind: kind_prefer_loop_throw,
+                kind: prefer_loop_throw,
                 line: s.line,
                 column: s.column,
                 start,
@@ -112,8 +112,6 @@ export default function (in: Input): Output {
 
 function largeInput(req: Parsed): Finding[] {
     const { source, header } = req
-
-    const kind_large_input: u8 = 13
 
     const decl = header.declarations.find(item =>
         bytes.equals(source.slice(item.name.start, item.name.end), "Input")
@@ -137,7 +135,7 @@ function largeInput(req: Parsed): Finding[] {
 
     return [finding({
         source,
-        kind: kind_large_input,
+        kind: large_input,
         span: decl.name,
         text: "Input",
         extra: ""

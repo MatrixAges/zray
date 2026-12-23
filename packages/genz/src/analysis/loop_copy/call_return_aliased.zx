@@ -1,15 +1,15 @@
+import { Alias } from "./model"
 import traceReturn from "./trace_return"
 
 import type { Input as Trace } from "./trace_return"
 
-export type Input = Trace.Omit("outputs", "depth")
+export type Input = Trace.Omit("outputs")
 
-export type Output = bool
+export type Output = Alias
 
 export default function (in: Input): Output {
     return traceReturn({
         ...in,
-        outputs: null,
-        depth: 0
+        outputs: null
     })
 }

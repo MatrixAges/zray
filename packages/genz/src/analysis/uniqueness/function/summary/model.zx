@@ -1,5 +1,5 @@
 import type { AtomicRows, ReadColumn } from "memory"
-import type { Carried, Context, Knowledge, Read } from "../levels"
+import type { Alias, Carried, Context, Knowledge, Read } from "../levels"
 import type { Batch, Pending } from "../updates/state/model"
 
 export type Working = {
@@ -22,7 +22,7 @@ export type ReturnStage = {
 export type Returned = {
     known: Knowledge[],
     reads: Read[],
-    aliased: bool[],
+    aliased: Alias[],
     levels: Knowledge[]
 }
 
@@ -66,6 +66,6 @@ export type Settlement = {
 export type Settled = Batch & {
     reads: Read[],
     passed: Contributions,
-    aliased: bool[],
+    aliased: Alias[],
     levels: Knowledge[]
 }

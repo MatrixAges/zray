@@ -1,0 +1,174 @@
+import time from "std:time"
+
+import arenaAlloc20k from "./rows/arena_alloc_20k"
+import bitsetAnd from "./rows/bitset_and"
+import closureHofChain from "./rows/closure_hof_chain"
+import diff10k from "./rows/diff_10k"
+import failsPropagate from "./rows/fails_propagate"
+import genBitsetPair from "./rows/gen_bitset"
+import genDiffCorpus from "./rows/gen_diff"
+import genHofData from "./rows/gen_hof"
+import nbody from "./rows/nbody"
+
+export type Input = string
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in == "nbody") {
+        const n0: u64 = 2000000 + (time.monotonicNs() >> 63)
+        const w = nbody(n0)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const n_steps: u64 = 2000000 + (t0 >> 63)
+                const ck = nbody(n_steps)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        return formatRow(in, res.ck, res.times)
+    }
+
+    if (in == "closure_hof_chain") {
+        const xs = genHofData(500000)
+        const r_ns = time.monotonicNs()
+        const thresh: u64 = 16384 + (r_ns >> 63)
+        const factor: u64 = 0x9e3779b97f4a7c15 + (r_ns >> 63)
+        const salt: u64 = 0xbf58476d1ce4e5b9 + (r_ns >> 63)
+
+        const w = closureHofChain({
+            xs,
+            thresh,
+            factor,
+            salt
+        })
+
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = closureHofChain({
+                    xs,
+                    thresh: 16384 + (t0 >> 63),
+                    factor: 0x9e3779b97f4a7c15 + (t0 >> 63),
+                    salt: 0xbf58476d1ce4e5b9 + (t0 >> 63)
+                })
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        return formatRow(in, res.ck, res.times)
+    }
+
+    if (in == "fails_propagate") {
+        const d0: u32 = (8 + (time.monotonicNs() >> 63)).trunc_u32
+        const w = failsPropagate({ n: 200000, depth: d0 })
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const d: u32 = (8 + (t0 >> 63)).trunc_u32
+                const ck = failsPropagate({ n: 200000, depth: d })
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        return formatRow(in, res.ck, res.times)
+    }
+
+    if (in == "diff_10k") {
+        const pair = genDiffCorpus(10000)
+        const w = diff10k(pair)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = diff10k(pair)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        return formatRow(in, res.ck, res.times)
+    }
+
+    if (in == "bitset_and") {
+        const pair = genBitsetPair(10000000)
+        const w = bitsetAnd(pair)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = bitsetAnd(pair)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        return formatRow(in, res.ck, res.times)
+    }
+
+    if (in == "arena_alloc_20k") {
+        const w = arenaAlloc20k(20000)
+        const times0: u64[] = []
+
+        const res = loop({ r: 0, ck: w, times: times0 }, {
+            while: s => s.r < 5,
+            next: s => {
+                const t0 = time.monotonicNs()
+                const ck = arenaAlloc20k(20000)
+                const t1 = time.monotonicNs()
+
+                s.ck = ck
+                s.times = s.times.push(t1 > t0 ? t1 - t0 : 1).value
+                s.r += 1
+            },
+            return: s => ({ ck: s.ck, times: s.times })
+        })
+
+        return formatRow(in, res.ck, res.times)
+    }
+
+    return null
+}
+
+function formatRow(name: string, ck: u64, times: u64[]): string {
+    const sorted = copy(times).sort().value
+
+    return `ROW ${name} ${ck} ${sorted[2]} ${sorted[0]}\n`
+}

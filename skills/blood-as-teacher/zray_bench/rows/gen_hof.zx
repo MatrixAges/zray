@@ -1,0 +1,18 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = u64[]
+
+export default function genHofData(in: Input): Output {
+    const out0: u64[] = Array.withCapacity(in)
+
+    return loop({ i: 0, out: out0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(mix(s.i +% 0x517cc1b7))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -1,0 +1,35 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = {
+    a: u64[],
+    b: u64[]
+}
+
+export default function genBitsetPair(in: Input): Output {
+    const nwords = (in + 63) / 64
+    const a0: u64[] = Array.filled(nwords, 0)
+    const b0: u64[] = Array.filled(nwords, 0)
+    const one: u64 = 1
+
+    return loop({ i: 0, a: a0, b: b0 }, {
+        while: s => s.i < in,
+        next: s => {
+            const wi = s.i / 64
+            const sh = (s.i % 64).trunc_u8
+            const bit = one << sh
+
+            if ((mix(s.i) & 1).is_zero) {
+                s.a[wi] = s.a[wi] | bit
+            }
+
+            if ((mix(s.i +% 999) & 1).is_zero) {
+                s.b[wi] = s.b[wi] | bit
+            }
+
+            s.i += 1
+        },
+        return: s => ({ a: s.a, b: s.b })
+    })
+}

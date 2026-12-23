@@ -3,9 +3,11 @@
 
     <Args in={Phase.Resume} out={Phase.Outcome} />
 
-    <If on={$in.source.statements.is_not_null && $in.reply.stmt_sync.is_not_null}>
+    <If on={$in.source.statements.is_not_null && $in.reply.has_stmt_sync}>
+        <Call fn="../driver.readSync" in={$in.source.emit.lower} />
+
         <If on={$in.state.fmv.is_not_null}>
-            <Call module="@/analysis/fmv/lower" in={$in} />
+            <Call module="@/analysis/fmv/lower" in={{ ...$in, sync: $ctx.readSync }} />
 
             <Return value={$ctx.lower} />
         </If>
@@ -13,10 +15,10 @@
         <Call
             fn="request"
             in={{
-                source: $in.source,
+                source: $in.source.omit("emit"),
                 abi_state: $in.state.abi_state,
                 statements: $in.source.statements,
-                sync: $in.reply.stmt_sync,
+                sync: $ctx.readSync,
                 tx_plan: $in.state.tx_plan,
                 prior: $in.state.stmt,
                 receipt: $in.reply.stmt_receipt
@@ -25,6 +27,7 @@
 
         <Call
             module="@/analysis/statements/traversal/execute/run"
+            in={{ emit: $in.source.emit, request: $ctx.request }}
         />
 
         <Call fn="outcome" in={$ctx.run.outcome} />

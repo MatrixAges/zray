@@ -1,0 +1,95 @@
+import i64Bits from "../i64_bits"
+
+export type Particle = {
+    x: i64,
+    y: i64,
+    vx: i64,
+    vy: i64
+}
+
+export type Input = { n: u64, steps: u64 }
+
+export type Output = u64
+
+export default function particles(in: Input): Output {
+    const w: i64 = 1048576
+    const max_twice: i64 = 2097150
+    const w_u: u64 = 1048576
+
+    const init: Particle[] = Array.filled(in.n, {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0
+    })
+
+    const populated = loop({ i: 0, rng: 1, ps: init }, {
+        while: s => s.i < in.n,
+        next: s => {
+            const r1 = s.rng *% 6364136223846793005 +% 1442695040888963407
+            const r2 = r1 *% 6364136223846793005 +% 1442695040888963407
+            const r3 = r2 *% 6364136223846793005 +% 1442695040888963407
+            const r4 = r3 *% 6364136223846793005 +% 1442695040888963407
+            const x = ((r1 >> 33) % w_u).try_i64.or_zero
+            const y = ((r2 >> 33) % w_u).try_i64.or_zero
+            const vx = ((r3 >> 33) % 2001).try_i64.or_zero - 1000
+            const vy = ((r4 >> 33) % 2001).try_i64.or_zero - 1000
+
+            s.ps[s.i] = {
+                x,
+                y,
+                vx,
+                vy
+            }
+            s.rng = r4
+            s.i += 1
+        },
+        return: s => s.ps
+    })
+
+    const stepped = loop({ step: 0, i: 0, ps: populated }, {
+        while: s => s.step < in.steps,
+        next: s => {
+            if (s.i < s.ps.length) {
+                const p = s.ps[s.i]
+                const vy1 = p.vy + 1
+                const x1 = p.x + p.vx
+                const y1 = p.y + vy1
+                const x2 = x1 < 0 ? -x1 : x1
+                const vx1 = x1 < 0 ? -p.vx : p.vx
+                const x3 = x2 >= w ? max_twice - x2 : x2
+                const vx2 = x2 >= w ? -vx1 : vx1
+                const y2 = y1 < 0 ? -y1 : y1
+                const vy2 = y1 < 0 ? -vy1 : vy1
+                const y3 = y2 >= w ? max_twice - y2 : y2
+                const vy3 = y2 >= w ? -vy2 : vy2
+
+                s.ps[s.i] = {
+                    x: x3,
+                    y: y3,
+                    vx: vx2,
+                    vy: vy3
+                }
+                s.i += 1
+            } else {
+                s.i = 0
+                s.step += 1
+            }
+        },
+        return: s => s.ps
+    })
+
+    return loop({ i: 0, h: 0, ps: stepped }, {
+        while: s => s.i < s.ps.length,
+        next: s => {
+            const p = s.ps[s.i]
+            const h1 = s.h *% 1000003 +% i64Bits(p.x)
+            const h2 = h1 *% 1000003 +% i64Bits(p.y)
+            const h3 = h2 *% 1000003 +% i64Bits(p.vx)
+
+            s.h = h3 *% 1000003 +% i64Bits(p.vy)
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}

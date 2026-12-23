@@ -1,11 +1,10 @@
 import fillBools from "./fill_bools"
 import fillU64s from "./fill_u64s"
-import readSync from "./read_sync"
 import saveSymbols from "./save_symbols"
 
 import type { ActiveBody, LowerState } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
-import type { Preparation, StatementsSync } from "../phase"
+import type { Preparation } from "../phase"
 import type { SavedSymbols } from "./model"
 
 export type Input = {
@@ -20,7 +19,7 @@ export type Output = {
     emit: EmitState,
     body: ActiveBody,
     saved_symbols?: SavedSymbols,
-    stmt_sync?: StatementsSync
+    has_stmt_sync: bool
 }
 
 export default function (in: Input): Output {
@@ -88,7 +87,7 @@ export default function (in: Input): Output {
             emit: next_emit,
             body: next_body,
             saved_symbols: saveSymbols(next_lower),
-            stmt_sync: readSync(next_lower)
+            has_stmt_sync: true
         }
     }
 
@@ -96,7 +95,7 @@ export default function (in: Input): Output {
         emit: next_emit,
         body: next_body,
         saved_symbols: in.prev_saved_symbols,
-        stmt_sync: null
+        has_stmt_sync: false
     }
 }
 

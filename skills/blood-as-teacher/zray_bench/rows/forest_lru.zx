@@ -1,0 +1,234 @@
+import fold from "../fold"
+import mix from "../mix"
+
+import type { ForestData, LeafEntry } from "./build_forest"
+
+export type Input = ForestData
+
+export type Output = u64
+
+export type LruNode = {
+    key: u64,
+    prev: u64,
+    next: u64,
+    bytes: u64,
+    payload: u8[],
+    active: bool
+}
+
+export default function runForestLru(in: Input): Output {
+    const lru_none = u64.max
+    const cap_bytes: u64 = 2097152
+    const n_queries: u64 = 500000
+    const empty_nodes: LruNode[] = []
+    const empty_free: u64[] = []
+    const empty_index: Map<u64, u64> = Map.empty()
+
+    return loop({
+        q: 0,
+        acc: 0xcbf29ce484222325,
+        hits: 0,
+        evictions: 0,
+        nodes: empty_nodes,
+        free: empty_free,
+        index: empty_index,
+        head: lru_none,
+        tail: lru_none,
+        ins_slot: lru_none,
+        bytes: 0,
+        evicting: false
+    }, {
+        while: s => s.q < n_queries,
+        next: s => {
+            if (s.evicting) {
+                const ev_slot = s.tail
+
+                if (s.bytes <= cap_bytes || ev_slot == lru_none) {
+                    s.evicting = false
+                    s.q += 1
+                } else {
+                    const ev_key = s.nodes[ev_slot].key
+                    const ev_prev = s.nodes[ev_slot].prev
+                    const ev_next = s.nodes[ev_slot].next
+
+                    if (ev_prev == lru_none) {
+                        s.head = ev_next
+                    } else {
+                        s.nodes[ev_prev].next = ev_next
+                    }
+
+                    if (ev_next == lru_none) {
+                        s.tail = ev_prev
+                    } else {
+                        s.nodes[ev_next].prev = ev_prev
+                    }
+
+                    s.bytes -= s.nodes[ev_slot].bytes
+                    s.nodes[ev_slot] = {
+                        key: 0,
+                        prev: lru_none,
+                        next: lru_none,
+                        bytes: 0,
+                        payload: [],
+                        active: false
+                    }
+                    s.index = s.index.delete(ev_key).value
+                    s.free = s.free.push(ev_slot).value
+                    s.evictions += 1
+                }
+            } else {
+                const r = mix(s.q +% 0x9e3779b97f4a7c15)
+                const key: u64 = match {
+                    (r % 10) < 8 => r & 4095,
+                    _ => (r >> 12) & 65535
+                }
+                const got = s.index.get(key)
+
+                if (got.is_not_null) {
+                    const slot = got
+
+                    if (s.head != slot) {
+                        const prev = s.nodes[slot].prev
+                        const next = s.nodes[slot].next
+
+                        if (prev == lru_none) {
+                            s.head = next
+                        } else {
+                            s.nodes[prev].next = next
+                        }
+
+                        if (next == lru_none) {
+                            s.tail = prev
+                        } else {
+                            s.nodes[next].prev = prev
+                        }
+
+                        const old_head = s.head
+
+                        s.nodes[slot].prev = lru_none
+                        s.nodes[slot].next = old_head
+
+                        if (old_head == lru_none) {
+                            s.tail = slot
+                        } else {
+                            s.nodes[old_head].prev = slot
+                        }
+
+                        s.head = slot
+                    }
+
+                    const plen = s.nodes[slot].bytes
+                    const b0: u64 = s.nodes[slot].payload[0]
+                    const b1: u64 = s.nodes[slot].payload[plen - 1]
+
+                    s.acc = fold({ acc: s.acc, x: plen ^ (b0 << 8) ^ (b1 << 16) })
+                    s.hits += 1
+                    s.q += 1
+                } else {
+                    const entry = lookupLeaf(in, key)
+                    const plen = entry.len
+                    const p0: u8[] = Array.withCapacity(plen)
+                    const payload = loop({ j: 0, out: p0 }, {
+                        while: p => p.j < plen,
+                        next: p => {
+                            p.out = p.out.appendAssumeCapacity(
+                                in.backing[entry.off + p.j]
+                            )
+                            p.j += 1
+                        },
+                        return: p => p.out
+                    })
+                    const b0: u64 = payload[0]
+                    const b1: u64 = payload[plen - 1]
+
+                    s.acc = fold({ acc: s.acc, x: plen ^ (b0 << 8) ^ (b1 << 16) })
+
+                    const old_head = s.head
+                    const node: LruNode = {
+                        key,
+                        prev: lru_none,
+                        next: old_head,
+                        bytes: plen,
+                        payload,
+                        active: true
+                    }
+
+                    s.ins_slot = s.nodes.length
+
+                    if (s.free.is_not_empty) {
+                        const [next_free, popped] = s.free.pop()
+
+                        s.free = next_free
+
+                        if (popped.is_not_null) {
+                            s.ins_slot = popped
+                            s.nodes[popped] = node
+                        } else {
+                            s.nodes = s.nodes.push(node).value
+                        }
+                    } else {
+                        s.nodes = s.nodes.push(node).value
+                    }
+
+                    const slot = s.ins_slot
+
+                    if (old_head == lru_none) {
+                        s.tail = slot
+                    } else {
+                        s.nodes[old_head].prev = slot
+                    }
+
+                    s.head = slot
+                    s.index = s.index.set(key, slot).value
+                    s.bytes += plen
+
+                    if (s.bytes > cap_bytes) {
+                        s.evicting = true
+                    } else {
+                        s.q += 1
+                    }
+                }
+            }
+        },
+        return: s => s.acc ^ s.hits ^ (s.evictions << 20) ^ (s.bytes << 40)
+    })
+}
+
+function routeOf(k: u64): u64 {
+    return mix(k ^ 0x517cc1b727220a95) & 4095
+}
+
+function lookupLeaf(fd: ForestData, key: u64): LeafEntry {
+    const r = routeOf(key)
+    const top = r >> 6
+    const mid = r & 63
+
+    if (fd.top_present[top].is_zero) {
+        return { key: 0, off: 0, len: 0 }
+    }
+
+    const sp = fd.mid_spans[(top << 6) | mid]
+
+    return loop({
+        lo: 0,
+        hi: sp.count,
+        hit: false,
+        res: { key: 0, off: 0, len: 0 }
+    }, {
+        while: s => !s.hit && s.lo < s.hi,
+        next: s => {
+            const m = s.lo + ((s.hi - s.lo) >> 1)
+            const e = fd.entries[sp.start + m]
+
+            if (e.key == key) {
+                s.res = e
+                s.hit = true
+            } else if (e.key < key) {
+                s.lo = m + 1
+            } else {
+                s.hi = m
+            }
+        },
+        return: s => s.res
+    })
+}

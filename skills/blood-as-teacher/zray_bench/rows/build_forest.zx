@@ -1,0 +1,128 @@
+import mix from "../mix"
+
+export type LeafEntry = {
+    key: u64,
+    off: u64,
+    len: u64
+}
+
+export type LeafSpan = {
+    start: u64,
+    count: u64
+}
+
+export type ForestData = {
+    backing: u8[],
+    top_present: u32[],
+    mid_spans: LeafSpan[],
+    entries: LeafEntry[]
+}
+
+export type Input = void
+
+export type Output = ForestData
+
+export default function buildForestData(in: Input): Output {
+    const n_recs: u64 = 65536
+    const backing0: u8[] = Array.withCapacity(9500000)
+    const counts0: u64[] = Array.filled(4096, 0)
+    const offs0: u64[] = Array.withCapacity(n_recs)
+    const lens0: u64[] = Array.withCapacity(n_recs)
+
+    const pass1 = loop({
+        k: 0,
+        backing: backing0,
+        counts: counts0,
+        offs: offs0,
+        lens: lens0
+    }, {
+        while: s => s.k < n_recs,
+        next: s => {
+            const len = 16 + (mix(s.k + 11) % 241)
+            const off = s.backing.length
+
+            s.offs = s.offs.appendAssumeCapacity(off)
+            s.lens = s.lens.appendAssumeCapacity(len)
+            s.backing = loop({ j: 0, out: s.backing }, {
+                while: b => b.j < len,
+                next: b => {
+                    const byte_val = ((mix(s.k ^ b.j) >> 8) & 255).trunc_u8
+
+                    b.out = b.out.appendAssumeCapacity(byte_val)
+                    b.j += 1
+                },
+                return: b => b.out
+            })
+            const r = routeOf(s.k)
+
+            s.counts[r] = s.counts[r] + 1
+            s.k += 1
+        },
+        return: s => ({
+            backing: s.backing,
+            counts: s.counts,
+            offs: s.offs,
+            lens: s.lens
+        })
+    })
+
+    const top_present: u32[] = Array.filled(64, 1.trunc_u32)
+    const mid0: LeafSpan[] = Array.withCapacity(4096)
+    const curs0: u64[] = Array.withCapacity(4096)
+
+    const pass2 = loop({
+        r: 0,
+        total: 0,
+        mid: mid0,
+        curs: curs0
+    }, {
+        while: s => s.r < 4096,
+        next: s => {
+            const c = pass1.counts[s.r]
+
+            s.mid = s.mid.appendAssumeCapacity({ start: s.total, count: c })
+            s.curs = s.curs.appendAssumeCapacity(s.total)
+            s.total += c
+            s.r += 1
+        },
+        return: s => ({
+            total: s.total,
+            mid_spans: s.mid,
+            cursors: s.curs
+        })
+    })
+
+    const entries0: LeafEntry[] = Array.filled(pass2.total, {
+        key: 0,
+        off: 0,
+        len: 0
+    })
+
+    const entries = loop({ k: 0, es: entries0, curs: pass2.cursors }, {
+        while: s => s.k < n_recs,
+        next: s => {
+            const r = routeOf(s.k)
+            const pos = s.curs[r]
+
+            s.es[pos] = {
+                key: s.k,
+                off: pass1.offs[s.k],
+                len: pass1.lens[s.k]
+            }
+            s.curs[r] = pos + 1
+            s.k += 1
+        },
+        return: s => s.es
+    })
+
+    return {
+        backing: pass1.backing,
+        top_present,
+        mid_spans: pass2.mid_spans,
+        entries
+    }
+}
+
+function routeOf(k: u64): u64 {
+    return mix(k ^ 0x517cc1b727220a95) & 4095
+}

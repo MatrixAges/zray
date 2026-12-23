@@ -1,0 +1,107 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Definition } from "../../order"
+import { aggregate, projection, usage } from "../levels"
+
+import type { Body } from "../levels"
+
+export type Input = {
+    body: Body,
+    target: u32,
+    slot: u32,
+    entry: bool
+}
+
+export type Output = { owner: u32, slot: u32, linear: bool }?
+
+export default function (in: Input): Output {
+    const { body, target, slot, entry } = in
+
+    const table = body.expressions
+    const defs = body.facts.definitions
+    const owner: u32? = null
+    const repeated = body.facts.nodes.repeated[target]
+
+    return loop({
+        node: target,
+        slot,
+        linear: true,
+        owner,
+        active: true,
+        steps: 0
+    }, {
+        while: s => s.active && s.steps < table.kinds.length,
+        next: s => {
+            const tag = table.kinds[s.node]
+            const lhs = table.lhs[s.node]
+
+            if (tag == ExpressionKind.Field || tag == ExpressionKind.TupleField) {
+                const part = projection({
+                    body,
+                    target: lhs,
+                    slot: s.slot,
+                    index: table.rhs[s.node]
+                })
+
+                if (part.is_null) {
+                    s.active = false
+                } else {
+                    s.node = part.node
+                    s.slot = part.slot
+                }
+            } else if (tag == ExpressionKind.Object || tag == ExpressionKind.Tuple) {
+                const part = aggregate({ body, node: s.node, slot: s.slot })
+
+                if (part.is_null) {
+                    s.active = false
+                } else {
+                    s.linear = s.linear && entry && usage({
+                        body,
+                        root: integers.narrow(body.symbols + s.node),
+                        slot: s.slot,
+                        observe: false
+                    })
+
+                    s.node = part.node
+                    s.slot = part.slot
+                }
+            } else if (tag == ExpressionKind.OptionalValue) {
+                s.node = lhs
+            } else if (tag == ExpressionKind.Reference) {
+                const definition = defs.kind[lhs]
+
+                s.linear = s.linear && usage({
+                    body,
+                    root: lhs,
+                    slot: s.slot,
+                    observe: false
+                })
+
+                if (definition == Definition.Value) {
+                    s.node = defs.value[lhs]
+                } else {
+                    const loop_id = defs.value[lhs]
+
+                    if (
+                        definition == Definition.Carried &&
+                            table.kinds[loop_id] == ExpressionKind.Iteration
+                    ) {
+                        s.owner = loop_id
+                        s.linear = s.linear && defs.repeated[lhs] == repeated
+                    }
+
+                    s.active = false
+                }
+            } else {
+                s.active = false
+            }
+
+            s.steps += 1
+        },
+        return: s => match {
+            s.owner.is_not_null => { owner: s.owner, slot: s.slot, linear: s.linear },
+            _ => null
+        }
+    })
+}

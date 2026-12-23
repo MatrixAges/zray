@@ -431,7 +431,7 @@ fn expectSnapshotConflict(source: []const u8, shared: bool) !void {
     try testing.expect(std.mem.indexOf(u8, result.diagnostic.message, "error[ownership-conflict]") != null);
 }
 
-test "updates require independent storage when a helper returns a list and a snapshot" {
+test "updates detach on write when a helper returns a list and a snapshot" {
     const prefix =
         \\export type Input = void
         \\
@@ -451,13 +451,75 @@ test "updates require independent storage when a helper returns a list and a sna
         \\function pair(xs: u64[]): { a: u64[], b: u64[][] } {
     ;
 
+    const shared = "\n    return { a: xs, b: [xs] }\n}\n";
+    const append = "\n    const updated = res.a.appendAssumeCapacity(4)\n";
+
+    try expectSnapshotConflict(prefix ++ append ++ suffix ++ shared, true);
+
+    const alias = "\n    const alias = res.a\n    const updated = res.a.with(0, 99)\n";
+
+    const read_alias =
+        \\
+        \\    return updated[0] + alias[0] + res.b[0][0]
+        \\}
+        \\
+        \\function pair(xs: u64[]): { a: u64[], b: u64[][] } {
+    ;
+
+    try expectSnapshotConflict(prefix ++ alias ++ read_alias ++ shared, true);
+
+    const deep =
+        \\
+        \\    const x1 = xs
+        \\    const x2 = x1
+        \\    const x3 = x2
+        \\    const x4 = x3
+        \\    const x5 = x4
+        \\    const x6 = x5
+        \\    const x7 = x6
+        \\    const x8 = x7
+        \\    const x9 = x8
+        \\    const x10 = x9
+        \\    const x11 = x10
+        \\    const x12 = x11
+        \\    const x13 = x12
+        \\    const x14 = x13
+        \\    const x15 = x14
+        \\    const x16 = x15
+        \\    const x17 = x16
+        \\    const x18 = x17
+        \\    const x19 = x18
+        \\    const x20 = x19
+        \\
+        \\    return { a: x20, b: [x20] }
+        \\}
+        \\
+    ;
+
+    try expectSnapshotConflict(prefix ++ append ++ suffix ++ deep, true);
+
+    const diamond = comptime blk: {
+        @setEvalBranchQuota(100_000);
+
+        var body: []const u8 = "\n    const x0 = xs\n";
+
+        for (1..21) |i| {
+            body = body ++ std.fmt.comptimePrint("    const x{d} = xs.length > {d} ? x{d} : x{d}\n", .{ i, i, i - 1, i - 1 });
+        }
+
+        break :blk body ++ "\n    return { a: x20, b: [x20] }\n}\n";
+    };
+
+    try expectSnapshotConflict(prefix ++ append ++ suffix ++ diamond, true);
+    try expectSnapshotConflict(prefix ++ "\n    const updated = res.a.with(0, 99)\n" ++ suffix ++ diamond, false);
+
     inline for (.{
         "    const updated = res.a.with(0, 99)\n",
         "    const updated = res.a.push(4).value\n",
     }) |update| {
         const caller = prefix ++ "\n" ++ update ++ suffix ++ "\n";
 
-        try expectSnapshotConflict(caller ++ "    return { a: xs, b: [xs] }\n}\n", true);
+        try expectSnapshotConflict(caller ++ "    return { a: xs, b: [xs] }\n}\n", false);
         try expectSnapshotConflict(caller ++ "    return { a: xs, b: [copy(xs)] }\n}\n", false);
 
         try expectSnapshotConflict(caller ++
@@ -493,8 +555,6 @@ test "a loop carries the return alias of a saved state into the next update" {
     ;
 
     const suffix =
-        \\            } else {
-        \\                s.w.state.xs = s.w.state.xs.with(0, 99)
         \\            }
         \\
         \\            s.i += 1
@@ -504,16 +564,17 @@ test "a loop carries the return alias of a saved state into the next update" {
         \\
         \\            const preserved = old[0] == 1 && old[1] == 2 && old[2] == 3
         \\
-        \\            return s.w.state.xs[0] == 99 && old.length == 3 && preserved
+        \\            return
+    ;
+
+    const ending =
+        \\ && old.length == 3 && preserved
         \\        }
         \\    })
         \\}
         \\
         \\function enter(w: Work): Work {
     ;
-
-    const direct = prefix ++ "\n                s.w = enter(s.w)\n" ++ suffix;
-    const wrapped = prefix ++ "\n                s.w = outer(s.w)\n" ++ suffix;
 
     const outer =
         \\
@@ -525,9 +586,18 @@ test "a loop carries the return alias of a saved state into the next update" {
 
     const result = "\n\n    return { ...w, frames: w.frames.push(frame).value }\n}\n";
 
-    try expectSnapshotConflict(direct ++ "\n    const frame = { snap: [w.state] }" ++ result, true);
-    try expectSnapshotConflict(direct ++ "\n    const frame = { snap: [copy(w.state)] }" ++ result, false);
-    try expectSnapshotConflict(wrapped ++ "\n    const frame = { snap: [w.state] }" ++ result ++ outer, true);
+    inline for (.{
+        .{ "with(0, 99)", "s.w.state.xs[0] == 99" },
+        .{ "push(4).value", "s.w.state.xs[3] == 4" },
+    }) |update| {
+        const step = "\n            } else {\n                s.w.state.xs = s.w.state.xs." ++ update[0] ++ "\n";
+        const direct = prefix ++ "\n                s.w = enter(s.w)" ++ step ++ suffix ++ " " ++ update[1] ++ ending;
+        const wrapped = prefix ++ "\n                s.w = outer(s.w)" ++ step ++ suffix ++ " " ++ update[1] ++ ending;
+
+        try expectSnapshotConflict(direct ++ "\n    const frame = { snap: [w.state] }" ++ result, false);
+        try expectSnapshotConflict(direct ++ "\n    const frame = { snap: [copy(w.state)] }" ++ result, false);
+        try expectSnapshotConflict(wrapped ++ "\n    const frame = { snap: [w.state] }" ++ result ++ outer, false);
+    }
 }
 
 test "a zero-argument constructor returns a list shared with its snapshot" {
@@ -555,7 +625,7 @@ test "a zero-argument constructor returns a list shared with its snapshot" {
         \\
     ;
 
-    try expectSnapshotConflict(source, true);
+    try expectSnapshotConflict(source, false);
 }
 
 test "saving and resetting state keeps the active list exclusive across loop iterations" {

@@ -3,6 +3,8 @@ import encoding from "std:encoding"
 
 import { locate } from "@/comments"
 
+import { std_boundary } from "./const"
+
 import type { Finding } from "./model"
 
 export type Input = u8[]
@@ -45,7 +47,7 @@ export default function (in: Input): Output {
 
                     state.items = state.items.push({
                         ...position,
-                        kind: 5,
+                        kind: std_boundary,
                         start: 0,
                         end: 0,
                         text: encoding.decodeUtf8(ident),

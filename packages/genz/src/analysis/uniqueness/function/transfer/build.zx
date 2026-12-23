@@ -3,7 +3,10 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word, visited as empty } from "../../flow/body"
 import { Usage } from "../../sites/model"
+import { Alias } from "../levels"
+import { return_alias_plane } from "../plan"
 import guardIterations from "./guard_iterations"
+import loopWrites from "./loop_writes"
 import outputAliased from "./output_aliased"
 import precomputeBodies from "./precompute_bodies"
 import qualify from "./qualify"
@@ -12,6 +15,8 @@ import type { Finish } from "../plan"
 
 export type Input = Finish.Pick(
     "body",
+    "flags",
+    "type_kinds",
     "needed",
     "operations",
     "repeated"
@@ -25,9 +30,16 @@ export default function (in: Input): Output {
     const first = body.facts.usage.slot_first
     const symbols = body.symbols
     const slots = first[first.length - 1] - first[symbols]
-    const transfers = empty(slots)
 
-    const rep_body_ok = precomputeBodies({
+    const stride = (slots + bits_per_word - 1) / bits_per_word
+
+    const transfers: u64[] = match {
+        in.repeated.is_empty => empty(slots),
+        _ => Array.filled(return_alias_plane * stride, 0)
+    }
+
+    const prepared = precomputeBodies({
+        transfers,
         body,
         needed,
         repeated: in.repeated,
@@ -35,7 +47,7 @@ export default function (in: Input): Output {
     })
 
     const loop_initial = {
-        transfers,
+        transfers: prepared.transfers,
         node: 0,
         slot: 0
     }
@@ -43,7 +55,7 @@ export default function (in: Input): Output {
     const loop_scope = {
         body,
         needed,
-        rep_body_ok,
+        rep_body_ok: prepared.rep_body_ok,
         first,
         symbols
     }
@@ -69,6 +81,7 @@ export default function (in: Input): Output {
                     rep_body_ok: loop_scope.rep_body_ok,
                     node: integers.narrow(state.node),
                     slot: integers.narrow(state.slot),
+                    self_owner: null,
                     check_body: true
                 })) {
                     const bit = (base - loop_scope.first[loop_scope.symbols]) + state.slot
@@ -211,12 +224,26 @@ export default function (in: Input): Output {
         transfers: op_transfers
     })
 
+    const planned = match {
+        in.repeated.is_empty => transfers_with_guards,
+        _ => loopWrites({
+            ...in.pick(
+                "body",
+                "operations",
+                "flags",
+                "type_kinds"
+            ),
+            stride,
+            transfers: transfers_with_guards
+        })
+    }
+
     const { results } = body.facts
 
     const index = body.index
 
     if (index.is_null || results.is_empty) {
-        return transfers_with_guards
+        return planned
     }
 
     const callee: u64 = index
@@ -224,20 +251,36 @@ export default function (in: Input): Output {
     const count = first[start + 1] - first[start]
 
     if (count <= 1) {
-        return transfers_with_guards
+        return planned
     }
 
-    return loop({ slot: 0, transfers: transfers_with_guards }, {
+    return loop({ slot: 0, transfers: planned }, {
         while: s => s.slot < count,
         next: s => {
             const slot = s.slot
 
-            if (outputAliased({
+            const alias = outputAliased({
                 rows: body.output,
                 lengths: body.output_lengths,
                 callee,
                 slot: integers.narrow(slot)
-            })) {
+            })
+
+            if (alias != Alias.None) {
+                const snapshot = alias == Alias.Snapshot
+                const offset = return_alias_plane * stride
+
+                if (snapshot && s.transfers.length <= offset) {
+                    const size = offset + stride
+                    s.transfers = loop({ words: s.transfers }, {
+                        while: p => p.words.length < size,
+                        next: p => {
+                            p.words = p.words.push(0).value
+                        },
+                        return: p => p.words
+                    })
+                }
+
                 s.transfers = loop({ i: 0, transfers: s.transfers }, {
                     while: r => r.i < results.length,
                     next: r => {
@@ -254,6 +297,13 @@ export default function (in: Input): Output {
                                 flags,
                                 integers.andBits(flags, mask)
                             )
+
+                            if (snapshot) {
+                                r.transfers[offset + word] = integers.orBits(
+                                    r.transfers[offset + word],
+                                    mask
+                                )
+                            }
                         }
 
                         r.i += 1

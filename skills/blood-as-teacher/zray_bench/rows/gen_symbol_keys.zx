@@ -1,0 +1,44 @@
+import encoding from "std:encoding"
+
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = string[]
+
+export default function genSymbolKeys(in: Input): Output {
+    const out0: string[] = Array.withCapacity(in)
+
+    return loop({ i: 0, out: out0 }, {
+        while: s => s.i < in,
+        next: s => {
+            const h = mix(s.i + 777)
+            const extra = h % 8
+
+            if (extra == 0) {
+                s.out = s.out.appendAssumeCapacity(`sym_${s.i}`)
+            } else {
+                const buf0: u8[] = Array.withCapacity(extra)
+
+                const suffix_bytes = loop({ k: 0, buf: buf0 }, {
+                    while: p => p.k < extra,
+                    next: p => {
+                        const sh = (p.k * 4).trunc_u8
+                        const ch = (97 + ((h >> sh) & 15)).trunc_u8
+
+                        p.buf = p.buf.appendAssumeCapacity(ch)
+                        p.k += 1
+                    },
+                    return: p => p.buf
+                })
+
+                const suffix = try! encoding.decodeUtf8(suffix_bytes)
+
+                s.out = s.out.appendAssumeCapacity(`sym_${s.i}_${suffix}`)
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

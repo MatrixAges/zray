@@ -8,20 +8,6 @@
     />
 
     <Call
-        module="storage"
-        in={{
-            ...$in[0].pick(
-                "emit",
-                "conversion",
-                "type_id",
-                "initial",
-                "initial_plan"
-            ),
-            initial_value: $in[1].value
-        }}
-    />
-
-    <Call
         module="../../step/plan"
         in={{
             ...$in[0].pick(
@@ -42,6 +28,26 @@
             renewal_source: $in[0].renewal_source,
             owner: $in[0].id,
             schedule: $ctx.plan
+        }}
+    />
+
+    <Call
+        module="storage"
+        in={{
+            ...$in[0].pick(
+                "emit",
+                "conversion",
+                "type_id",
+                "initial",
+                "flags",
+                "parameters",
+                "ownership_facts",
+                "renewal_source",
+                "expressions",
+                "initial_plan"
+            ),
+            renewals: $ctx.renewals,
+            initial_value: $in[1].value
         }}
     />
 

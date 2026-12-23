@@ -1,0 +1,188 @@
+import fold from "../fold"
+
+export type Body = {
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    mass: f64
+}
+
+export type Input = u64
+
+export type Output = u64
+
+export default function nbody(in: Input): Output {
+    const dt: f64 = 0.01
+    const pi: f64 = 3.141592653589793
+    const solar: f64 = 4.0 * pi * pi
+    const days: f64 = 365.24
+    const b0 = initBodies(solar, days)
+    const e0 = energy(b0)
+
+    const stepped = loop({ step: 0, b: b0 }, {
+        while: s => s.step < in,
+        next: s => {
+            s.b = advance(s.b, dt)
+            s.step += 1
+        },
+        return: s => s.b
+    })
+
+    const e1 = energy(stepped)
+
+    return fold({ acc: e0.bits, x: e1.bits })
+}
+
+function initBodies(solar: f64, days: f64): Body[] {
+    const raw: Body[] = [
+        {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            vx: 0.0,
+            vy: 0.0,
+            vz: 0.0,
+            mass: solar
+        },
+        {
+            x: 4.841431442464721,
+            y: -1.1603200440274284,
+            z: -0.10362204447112311,
+            vx: 0.001660076642744037 * days,
+            vy: 0.007699011184197404 * days,
+            vz: -0.0000690460016972063 * days,
+            mass: 0.0009547919384243266 * solar
+        },
+        {
+            x: 8.34336671824458,
+            y: 4.124798564124305,
+            z: -0.4035234171143214,
+            vx: -0.002767425107268624 * days,
+            vy: 0.004998528012349172 * days,
+            vz: 0.000023041729757376393 * days,
+            mass: 0.0002858859806661308 * solar
+        },
+        {
+            x: 12.894369562139131,
+            y: -15.111151401698631,
+            z: -0.22330757889265573,
+            vx: 0.002964601375647616 * days,
+            vy: 0.0023784717395948095 * days,
+            vz: -0.000029658956854023756 * days,
+            mass: 0.00004366244043351563 * solar
+        },
+        {
+            x: 15.379697114850917,
+            y: -25.919314609987964,
+            z: 0.17925877295037118,
+            vx: 0.0026806777249038932 * days,
+            vy: 0.001628241700382423 * days,
+            vz: -0.00009515922545197159 * days,
+            mass: 0.000051513890204661145 * solar
+        }
+    ]
+
+    const mom = loop({
+        i: 0,
+        px: 0.0,
+        py: 0.0,
+        pz: 0.0
+    }, {
+        while: s => s.i < 5,
+        next: s => {
+            s.px += raw[s.i].vx * raw[s.i].mass
+            s.py += raw[s.i].vy * raw[s.i].mass
+            s.pz += raw[s.i].vz * raw[s.i].mass
+            s.i += 1
+        },
+        return: s => ({ px: s.px, py: s.py, pz: s.pz })
+    })
+
+    return raw.with(0, {
+        ...raw[0],
+        vx: -mom.px / solar,
+        vy: -mom.py / solar,
+        vz: -mom.pz / solar
+    })
+}
+
+function energy(b: Body[]): f64 {
+    return loop({ i: 0, e: 0.0 }, {
+        while: s => s.i < 5,
+        next: s => {
+            const bi = b[s.i]
+
+            s.e += 0.5 * bi.mass * (bi.vx * bi.vx + bi.vy * bi.vy + bi.vz * bi.vz)
+            s.e = loop({ j: s.i + 1, e: s.e }, {
+                while: p => p.j < 5,
+                next: p => {
+                    const bj = b[p.j]
+                    const dx = bi.x - bj.x
+                    const dy = bi.y - bj.y
+                    const dz = bi.z - bj.z
+                    const dist = (dx * dx + dy * dy + dz * dz).sqrt
+
+                    p.e -= bi.mass * bj.mass / dist
+                    p.j += 1
+                },
+                return: p => p.e
+            })
+            s.i += 1
+        },
+        return: s => s.e
+    })
+}
+
+function advance(b_in: Body[], dt: f64): Body[] {
+    const stepped_vel = loop({ i: 0, j: 1, b: b_in }, {
+        while: s => s.i < 5,
+        next: s => {
+            if (s.j < 5) {
+                const bi = s.b[s.i]
+                const bj = s.b[s.j]
+                const dx = bi.x - bj.x
+                const dy = bi.y - bj.y
+                const dz = bi.z - bj.z
+                const d2 = dx * dx + dy * dy + dz * dz
+                const mag = dt / (d2 * d2.sqrt)
+
+                s.b[s.i] = {
+                    ...bi,
+                    vx: bi.vx - dx * bj.mass * mag,
+                    vy: bi.vy - dy * bj.mass * mag,
+                    vz: bi.vz - dz * bj.mass * mag
+                }
+                s.b[s.j] = {
+                    ...bj,
+                    vx: bj.vx + dx * bi.mass * mag,
+                    vy: bj.vy + dy * bi.mass * mag,
+                    vz: bj.vz + dz * bi.mass * mag
+                }
+                s.j += 1
+            } else {
+                s.i += 1
+                s.j = s.i + 1
+            }
+        },
+        return: s => s.b
+    })
+
+    return loop({ k: 0, b: stepped_vel }, {
+        while: s => s.k < 5,
+        next: s => {
+            const bk = s.b[s.k]
+
+            s.b[s.k] = {
+                ...bk,
+                x: bk.x + dt * bk.vx,
+                y: bk.y + dt * bk.vy,
+                z: bk.z + dt * bk.vz
+            }
+            s.k += 1
+        },
+        return: s => s.b
+    })
+}

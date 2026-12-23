@@ -1,0 +1,18 @@
+import mix from "../mix"
+
+export type Input = u64
+
+export type Output = Map<u64, u64>
+
+export default function buildMapU64(in: Input): Output {
+    const m0: Map<u64, u64> = Map.empty()
+
+    return loop({ i: 0, m: m0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.m = s.m.set(s.i, mix(s.i)).value
+            s.i += 1
+        },
+        return: s => s.m
+    })
+}

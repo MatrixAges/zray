@@ -1,0 +1,278 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { bits_per_word } from "../../flow/body"
+import {
+    body_local_plane,
+    buffered_flag,
+    frontier_flag,
+    in_place_flag,
+    lazy_flag,
+    loop_write_plane,
+    loop_reuse_plane,
+    shared_entry_plane,
+    retract_flag
+} from "../plan"
+import cachedTransfer from "./cached_transfer"
+import carried from "./carried_slot"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Finish } from "../plan"
+
+export type Input = Finish.Pick(
+    "body",
+    "operations",
+    "flags",
+    "type_kinds"
+) & {
+    transfers: u64[],
+    stride: u64
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { body, flags, operations } = in
+
+    const table = body.expressions
+    const first = body.facts.usage.slot_first
+    const base = first[body.symbols]
+    const stride = in.stride
+
+    const writes = loop({ i: 0, argument_slot: 0, transfers: in.transfers }, {
+        while: s => s.i < operations.length,
+        next: s => {
+            const node = operations[s.i]
+            const tag = table.kinds[node]
+            const target = mutationTarget(table, node)
+            const cursor = s.argument_slot
+
+            s.i += 1
+            s.argument_slot = 0
+
+            if (
+                target.is_not_null &&
+                    kind(in.type_kinds[table.types[target]]) == Kind.List
+            ) {
+                const root = carried({
+                    body,
+                    target,
+                    slot: 0,
+                    entry: false
+                })
+
+                if (root.is_not_null) {
+                    const bit: u64 = first[body.symbols + root.owner] - base + root.slot
+                    const word = bit / bits_per_word
+                    const mask = integers.bitMask(bit % bits_per_word)
+                    const write = stride * loop_write_plane + word
+                    const exclusive = match tag {
+                        ExpressionKind.ListOperation => in_place_flag | frontier_flag |
+                            lazy_flag | retract_flag | buffered_flag,
+                        _ => in_place_flag
+                    }
+
+                    s.transfers[write] = integers.orBits(s.transfers[write], mask)
+
+                    if (integers.andBits(flags[node], exclusive).is_zero) {
+                        const shared = stride * shared_entry_plane + word
+
+                        s.transfers[shared] = integers.orBits(s.transfers[shared], mask)
+                    }
+
+                    const local = root.linear && tag == ExpressionKind.ListUpdate
+                    const plane = stride * body_local_plane + word
+                    const safe = integers.andBits(s.transfers[plane], mask).is_not_zero
+
+                    if (local && safe) {
+                        const target_bit: u64 = first[body.symbols + target] - base
+                        const reuse =
+                            stride * loop_reuse_plane + target_bit / bits_per_word
+
+                        s.transfers[reuse] = integers.orBits(
+                            s.transfers[reuse],
+                            integers.bitMask(target_bit % bits_per_word)
+                        )
+                    }
+                }
+            } else if (tag == ExpressionKind.Call) {
+                const offset: u64 = table.lhs[node]
+                const callee = table.extra[offset]
+                const argument = table.extra[offset + 1]
+
+                if (callee < body.written.length) {
+                    const written = body.written[callee]
+                    const count = body.counts[table.types[argument]]
+
+                    if (cursor < written.length && cursor < count) {
+                        const slot = integers.narrow(cursor)
+
+                        if (cursor + 1 < written.length && cursor + 1 < count) {
+                            s.i -= 1
+                            s.argument_slot = cursor + 1
+                        }
+
+                        if (written[cursor] && !cachedTransfer({
+                            body,
+                            node: argument,
+                            slot,
+                            transfers: s.transfers
+                        }).value) {
+                            const root = carried({
+                                body,
+                                target: argument,
+                                slot,
+                                entry: false
+                            })
+
+                            if (root.is_not_null) {
+                                const bit: u64 =
+                                    first[body.symbols + root.owner] - base + root.slot
+                                const word = bit / bits_per_word
+                                const mask = integers.bitMask(bit % bits_per_word)
+                                const write = stride * loop_write_plane + word
+                                const shared = stride * shared_entry_plane + word
+
+                                s.transfers[write] =
+                                    integers.orBits(s.transfers[write], mask)
+                                s.transfers[shared] =
+                                    integers.orBits(
+                                        s.transfers[shared],
+                                        mask
+                                    )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.transfers
+    })
+
+    const owners = body.facts.repeated.owner
+
+    return loop({ remaining: owners.length, slot: 0, transfers: writes }, {
+        while: s => s.remaining.is_positive,
+        next: s => {
+            const owner = owners[s.remaining - 1]
+            const region = body.facts.nodes.repeated[owner]
+            const nested =
+                region != max_u32 && table.kinds[owner] == ExpressionKind.Iteration
+            const start = first[body.symbols + owner]
+            const count = first[body.symbols + owner + 1] - start
+
+            if (!nested || s.slot >= count) {
+                s.remaining -= 1
+                s.slot = 0
+            } else {
+                const bit: u64 = start - base + s.slot
+                const word = bit / bits_per_word
+                const mask = integers.bitMask(bit % bits_per_word)
+                const write = stride * loop_write_plane + word
+
+                if (integers.andBits(s.transfers[write], mask).is_not_zero) {
+                    const initial = table.extra[table.lhs[owner]]
+                    const root = carried({
+                        body,
+                        target: initial,
+                        slot: integers.narrow(s.slot),
+                        entry: true
+                    })
+
+                    if (root.is_not_null && root.linear) {
+                        const outer: u64 =
+                            first[body.symbols + root.owner] - base + root.slot
+                        const index = outer / bits_per_word
+                        const outer_mask = integers.bitMask(outer % bits_per_word)
+                        const local = stride * body_local_plane + index
+                        const safe =
+                            integers.andBits(s.transfers[local], outer_mask).is_not_zero
+
+                        if (safe && root.owner == owners[region]) {
+                            const outer_write = stride * loop_write_plane + index
+                            const shared = stride * shared_entry_plane + word
+                            const init_bit: u64 =
+                                first[body.symbols + initial] - base + s.slot
+                            const reuse =
+                                stride * loop_reuse_plane + init_bit / bits_per_word
+
+                            s.transfers[outer_write] = integers.orBits(
+                                s.transfers[outer_write],
+                                outer_mask
+                            )
+                            s.transfers[reuse] = integers.orBits(
+                                s.transfers[reuse],
+                                integers.bitMask(init_bit % bits_per_word)
+                            )
+
+                            if (
+                                integers.andBits(
+                                    s.transfers[shared],
+                                    mask
+                                ).is_not_zero
+                            ) {
+                                const parent = stride * shared_entry_plane + index
+
+                                s.transfers[shared] =
+                                    integers.xorBits(s.transfers[shared], mask)
+                                s.transfers[parent] =
+                                    integers.orBits(
+                                        s.transfers[parent],
+                                        outer_mask
+                                    )
+                            }
+                        }
+                    }
+                }
+
+                s.slot += 1
+            }
+        },
+        return: s => s.transfers
+    })
+}
+
+function mutationTarget(table: Expressions, index: u64): u32? {
+    const tag = table.kinds[index]
+    const base: u64 = table.lhs[index]
+
+    if (tag == ExpressionKind.ListUpdate) {
+        return table.rhs[index]
+    }
+
+    if (tag == ExpressionKind.ListOperation) {
+        const op = decodeCollectionKind(table.extra[base])
+
+        return match op {
+            CollectionKind.Slice => null,
+            CollectionKind.MapGet => null,
+            CollectionKind.MapHas => null,
+            CollectionKind.SetHas => null,
+            _ => table.extra[base + 1]
+        }
+    }
+
+    if (tag == ExpressionKind.Transform) {
+        const target = table.extra[base + 1]
+        const op = decodeTransformKind(table.extra[base])
+
+        return match {
+            op == TransformKind.Filter => target,
+            op == TransformKind.Map && table.types[index] == table.types[target] =>
+                target,
+            _ => null
+        }
+    }
+
+    return null
+}
+

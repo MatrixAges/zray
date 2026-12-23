@@ -1,0 +1,159 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { cap_field } from "@/analysis/types/state"
+import { assignment, branch } from "@/ast/body"
+import {
+    binary,
+    field,
+    integer,
+    nullValue,
+    optionalUnwrap
+} from "@/ast/context"
+import { ExpressionsBinaryOperator } from "@/printer/model"
+import { integer as digits } from "@/printer/text"
+
+import type { StateBody } from "@/ast/body"
+import type { Facts } from "./model"
+
+export type Input = {
+    facts: Facts,
+    slots: bool[],
+    borrowed?: bool[],
+    borrowed_types?: bool[],
+    type_id: u32,
+    slot: u32,
+    value: u32,
+    state: StateBody
+}
+
+export type Output = StateBody
+
+export default function clearSlots(in: Input): Output {
+    const { state, facts, slots, borrowed, type_id, slot, value } = in
+
+    const borrowed_types = in.borrowed_types
+
+    const read_only_type = borrowed_types.is_not_null &&
+        type_id < borrowed_types.length &&
+        borrowed_types[type_id]
+
+    if (read_only_type) {
+        return state
+    }
+
+    const { context, body } = state
+
+    const types = facts.types
+    const category = kind(types.kinds[type_id])
+    const first = types.first[type_id]
+
+    if (category == Kind.Optional) {
+        if (!facts.selected[first]) {
+            return { context, body }
+        }
+
+        const absent = nullValue(context)
+
+        const condition = binary({
+            state: absent.state,
+            operator: ExpressionsBinaryOperator.NotEqual,
+            left: value,
+            right: absent.id
+        })
+
+        const payload = optionalUnwrap({ state: condition.state, value })
+
+        const inner = clearSlots({
+            facts,
+            slots,
+            borrowed: null,
+            borrowed_types,
+            type_id: first,
+            slot,
+            value: payload.id,
+            state: { context: payload.state, body: { tags: [], offsets: [] } }
+        })
+
+        if (inner.body.tags.is_empty) {
+            return { context: inner.context, body }
+        }
+
+        return branch({
+            state: { context: inner.context, body },
+            condition: condition.id,
+            yes: inner.body
+        })
+    }
+
+    if (!facts.selected[type_id]) {
+        return { context, body }
+    }
+
+    if (category == Kind.List) {
+        const cap = field({
+            state: context,
+            target: value,
+            name: cap_field.bytes
+        })
+
+        const zero = integer({ state: cap.state, value: 0 })
+
+        return assignment({
+            state: { context: zero.state, body },
+            target: cap.id,
+            value: zero.id
+        })
+    }
+
+    const object = category == Kind.Object
+
+    if (!object && category != Kind.Tuple) {
+        return { context, body }
+    }
+
+    return loop({ i: 0, offset: slot, state: { context, body } }, {
+        while: s => s.i < types.second[type_id],
+        next: s => {
+            const pos = s.i + first
+            const child = object ? types.field_types[pos] : types.children[pos]
+            const end = s.offset + facts.counts[child]
+            const changed = loop({ j: s.offset }, {
+                while: p => p.j < end && !slots[p.j],
+                next: p => {
+                    p.j += 1
+                },
+                return: p => p.j < end
+            })
+
+            const read_only = borrowed.is_not_null && borrowed[s.i]
+
+            if (changed && !read_only) {
+                const { context: cur_ctx, body: cur_body } = s.state
+
+                const part = field({
+                    state: cur_ctx,
+                    target: value,
+                    name: match {
+                        object => types.field_names[pos].bytes,
+                        _ => digits({ output: [], value: s.i })
+                    }
+                })
+
+                s.state = clearSlots({
+                    facts,
+                    slots,
+                    borrowed_types,
+                    type_id: child,
+                    slot: s.offset,
+                    value: part.id,
+                    state: { context: part.state, body: cur_body }
+                })
+            }
+
+            s.offset = end
+            s.i += 1
+        },
+        return: s => s.state
+    })
+}

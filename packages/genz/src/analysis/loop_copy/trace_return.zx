@@ -1,6 +1,9 @@
+import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import outputAliased from "../uniqueness/function/transfer/output_aliased"
+import classifyReadonly from "./classify_readonly"
+import { Alias } from "./model"
 import returnCandidates from "./return_candidates"
 import stepSlot from "./step_slot"
 
@@ -10,7 +13,7 @@ import type { Layout } from "../uniqueness/slots"
 import type { BindingsState } from "./control_bindings"
 
 export type Input = {
-    depth: u32,
+    cow?: bool,
     outputs?: {
         rows: AtomicRows,
         lengths: ReadColumn
@@ -19,99 +22,324 @@ export type Input = {
     slot_counts: u32[],
     slot_layout: Layout,
     bindings: BindingsState,
-    fn_return_aliases: bool[][],
+    fn_return_aliases: Alias[][],
     loop_expr?: u32,
     expr_id: u32,
     slot_offset: u32
 }
 
-export type Output = bool
+export type Output = Alias
 
-export default function aliased(in: Input): Output {
-    if (in.depth >= 16) {
-        return false
-    }
+export type Frame = {
+    check_input: bool,
+    expr_id: u32,
+    slot_offset: u32,
+    loop_expr?: u32
+}
 
-    const depth = in.depth + 1
+export default function (in: Input): Output {
+    const { expressions, bindings } = in
 
-    const { expressions, expr_id, slot_offset, bindings } = in
+    const cow = in.cow.or_false
 
-    const peeled = stepSlot({
-        expressions,
-        slot_counts: in.slot_counts,
-        slot_layout: in.slot_layout,
-        bindings,
-        expr_id,
-        slot: slot_offset
+    const start = loop({
+        expr_id: in.expr_id,
+        slot: in.slot_offset,
+        steps: 0,
+        running: true
+    }, {
+        while: s => s.running && s.steps < 64,
+        next: s => {
+            const expr_id = s.expr_id
+            const selected = stepSlot({
+                expressions,
+                bindings,
+                slot_counts: in.slot_counts,
+                slot_layout: in.slot_layout,
+                expr_id,
+                slot: s.slot
+            })
+
+            const lhs = expressions.lhs[expr_id]
+            const bound = lhs < bindings.has_rhs.length && bindings.has_rhs[lhs]
+
+            if (selected.stepped) {
+                s.expr_id = selected.expr_id
+                s.slot = selected.slot
+            } else if (expressions.kinds[expr_id] == ExpressionKind.Reference && bound) {
+                s.running = !loopState(expressions, in.loop_expr, lhs)
+
+                if (s.running) {
+                    s.expr_id = bindings.rhs[lhs]
+                }
+            } else {
+                s.running = false
+            }
+
+            s.steps += 1
+        },
+        return: s => s
     })
 
-    if (peeled.stepped) {
-        return aliased({
-            ...in,
-            depth,
-            expr_id: peeled.expr_id,
-            slot_offset: peeled.slot
+    const tag = expressions.kinds[start.expr_id]
+    const offset = expressions.lhs[start.expr_id]
+
+    if (tag == ExpressionKind.Call) {
+        const alias = sharedOutput(in, expressions.extra[offset], start.slot)
+        const forward = cow && alias == Alias.None && in.outputs.is_null
+
+        if (!forward) {
+            return alias
+        }
+    } else if (!start.running) {
+        const expand = match tag {
+            ExpressionKind.Match => true,
+            ExpressionKind.UnionMatch => true,
+            ExpressionKind.Conditional => true,
+            ExpressionKind.Iteration => true,
+            ExpressionKind.Binary => true,
+            ExpressionKind.Reference => loopState(expressions, in.loop_expr, offset),
+            _ => false
+        }
+
+        if (!expand) {
+            return Alias.None
+        }
+    }
+
+    const seen_keys: u64[] = []
+    const seen: Set<u64> = Set.empty()
+
+    const stack: Frame[] = [{
+        ...in.pick("expr_id", "slot_offset", "loop_expr"),
+        check_input: cow
+    }]
+
+    return loop({
+        stack,
+        seen_keys,
+        seen,
+        found: Alias.None,
+        blocked: false,
+        steps: 0
+    }, {
+        while: s => !s.blocked && s.stack.is_not_empty,
+        next: s => {
+            const frame = s.stack[s.stack.length - 1]
+            const { expr_id, slot_offset, loop_expr } = frame
+            const key = integers.orBits(integers.shiftLeft(expr_id, 32), slot_offset)
+
+            s.stack = s.stack.pop().value
+
+            const small = s.seen_keys.length < 32
+            const visited = small ? s.seen_keys.includes(key) : s.seen.has(key)
+
+            if (!visited) {
+                if (small) {
+                    s.seen_keys = s.seen_keys.push(key).value
+
+                    if (s.seen_keys.length == 32) {
+                        const keys = s.seen_keys
+
+                        s.seen = loop({ i: 0, seen: s.seen }, {
+                            while: a => a.i < keys.length,
+                            next: a => {
+                                a.seen = a.seen.add(keys[a.i]).value
+                                a.i += 1
+                            },
+                            return: a => a.seen
+                        })
+                    }
+                } else {
+                    s.seen = s.seen.add(key).value
+                }
+
+                s.steps += 1
+
+                const peeled = stepSlot({
+                    expressions,
+                    slot_counts: in.slot_counts,
+                    slot_layout: in.slot_layout,
+                    bindings,
+                    expr_id,
+                    slot: slot_offset
+                })
+
+                const kind = expressions.kinds[expr_id]
+                const lhs: u64 = expressions.lhs[expr_id]
+
+                if (s.steps > 16384) {
+                    s.blocked = cow
+                    s.found = Alias.Direct
+                    s.stack = []
+                } else if (peeled.stepped) {
+                    s.stack = s.stack.push({
+                        check_input: frame.check_input,
+                        expr_id: peeled.expr_id,
+                        slot_offset: peeled.slot,
+                        loop_expr
+                    }).value
+                } else if (kind == ExpressionKind.Call) {
+                    const direct = sharedOutput(
+                        in,
+                        expressions.extra[lhs],
+                        slot_offset
+                    )
+
+                    if (direct != Alias.None) {
+                        s.found = direct
+                    }
+
+                    const forward = direct == Alias.None && cow && in.outputs.is_null
+
+                    if (s.found == Alias.Direct) {
+                        s.stack = []
+                    } else if (forward) {
+                        s.stack = pushForwarded(
+                            expressions,
+                            expressions.extra[lhs + 1],
+                            expressions.types[expr_id],
+                            frame,
+                            s.stack
+                        )
+                    }
+                } else if (kind == ExpressionKind.Reference) {
+                    const state =
+                        loopState(expressions, loop_expr, expressions.lhs[expr_id])
+
+                    if (loop_expr.is_not_null && state) {
+                        s.stack = s.stack.push({
+                            check_input: false,
+                            expr_id: loop_expr,
+                            slot_offset,
+                            loop_expr: null
+                        }).value
+                    } else if (lhs < bindings.has_rhs.length && bindings.has_rhs[lhs]) {
+                        s.stack = s.stack.push({
+                            ...frame,
+                            expr_id: bindings.rhs[lhs]
+                        }).value
+                    } else if (frame.check_input) {
+                        s.blocked = lhs >= bindings.is_local.length ||
+                            !bindings.is_local[lhs]
+                    }
+                } else if (kind == ExpressionKind.Iteration) {
+                    s.stack = s.stack.push({
+                        ...frame,
+                        check_input: false,
+                        expr_id: expressions.extra[lhs]
+                    }).value
+
+                    s.stack = s.stack.push({
+                        check_input: false,
+                        expr_id: expressions.extra[lhs + 5],
+                        slot_offset,
+                        loop_expr: expr_id
+                    }).value
+                } else {
+                    const arms = returnCandidates({ expressions, node: expr_id })
+
+                    if (frame.check_input && arms.is_empty) {
+                        s.blocked = classifyReadonly({
+                            expressions,
+                            bindings,
+                            expr_id
+                        }).is_not_null
+                    }
+
+                    s.stack = loop({ i: 0, pending: s.stack }, {
+                        while: a => a.i < arms.length,
+                        next: a => {
+                            a.pending = a.pending.push({
+                                ...frame,
+                                expr_id: arms[a.i]
+                            }).value
+                            a.i += 1
+                        },
+                        return: a => a.pending
+                    })
+                }
+            }
+        },
+        return: s => s.blocked && s.found != Alias.None ? Alias.Direct : s.found
+    })
+}
+
+function sharedOutput(source: Input, callee: u32, slot: u32): Alias {
+    const outputs = source.outputs
+
+    if (outputs.is_not_null) {
+        return outputAliased({
+            rows: outputs.rows,
+            lengths: outputs.lengths,
+            callee,
+            slot
         })
     }
 
-    const kind = expressions.kinds[expr_id]
-    const lhs: u64 = expressions.lhs[expr_id]
-
-    if (kind == ExpressionKind.Call) {
-        const callee = expressions.extra[lhs]
-
-        const outputs = in.outputs
-
-        if (outputs.is_not_null) {
-            return outputAliased({
-                rows: outputs.rows,
-                lengths: outputs.lengths,
-                callee,
-                slot: slot_offset
-            })
-        }
-
-        if (callee >= in.fn_return_aliases.length) {
-            return false
-        }
-
-        const row = in.fn_return_aliases[callee]
-
-        return slot_offset < row.length && row[slot_offset]
+    if (callee >= source.fn_return_aliases.length) {
+        return Alias.None
     }
 
-    if (kind == ExpressionKind.Reference) {
-        const owner = in.loop_expr
+    const row = source.fn_return_aliases[callee]
 
-        if (owner.is_not_null && expressions.kinds[owner] == ExpressionKind.Iteration) {
-            const base: u64 = expressions.lhs[owner]
+    return slot < row.length ? row[slot] : Alias.None
+}
 
-            if (lhs == expressions.extra[base + 2]) {
-                return aliased({
-                    ...in,
-                    depth,
-                    expr_id: owner,
-                    loop_expr: null
-                })
-            }
-        }
-
-        const bound = lhs < bindings.has_rhs.length && bindings.has_rhs[lhs]
-
-        return bound && aliased({ ...in, depth, expr_id: bindings.rhs[lhs] })
+function pushForwarded(
+    expressions: Expressions,
+    arg: u32,
+    out_type: u32,
+    frame: Frame,
+    stack: Frame[]
+): Frame[] {
+    if (expressions.types[arg] == out_type) {
+        return stack.push({ ...frame, expr_id: arg }).value
     }
 
-    if (kind == ExpressionKind.Iteration) {
-        return aliased({ ...in, depth, expr_id: expressions.extra[lhs] }) ||
-            aliased({
-                ...in,
-                depth,
-                expr_id: expressions.extra[lhs + 5],
-                loop_expr: expr_id
-            })
+    const kind = expressions.kinds[arg]
+    const base: u64 = expressions.lhs[arg]
+    const count: u64 = expressions.rhs[arg]
+
+    if (kind == ExpressionKind.Tuple) {
+        return loop({ i: 0, pending: stack }, {
+            while: s => s.i < count,
+            next: s => {
+                const item = expressions.extra[base + s.i]
+
+                if (expressions.types[item] == out_type) {
+                    s.pending = s.pending.push({ ...frame, expr_id: item }).value
+                }
+
+                s.i += 1
+            },
+            return: s => s.pending
+        })
     }
 
-    const arms = returnCandidates({ expressions, node: expr_id })
+    if (kind == ExpressionKind.Object) {
+        return loop({ i: 0, pending: stack }, {
+            while: s => s.i < count,
+            next: s => {
+                const item = expressions.extra[base + 1 + 2 * s.i + 1]
 
-    return arms.some(arm => aliased({ ...in, depth, expr_id: arm }))
+                if (expressions.types[item] == out_type) {
+                    s.pending = s.pending.push({ ...frame, expr_id: item }).value
+                }
+
+                s.i += 1
+            },
+            return: s => s.pending
+        })
+    }
+
+    return stack
+}
+
+function loopState(expressions: Expressions, owner: u32?, symbol: u32): bool {
+    return match {
+        owner.is_not_null && expressions.kinds[owner] == ExpressionKind.Iteration =>
+            symbol == expressions.extra[expressions.lhs[owner] + 2],
+        _ => false
+    }
 }

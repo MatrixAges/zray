@@ -1,0 +1,20 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function vecPush(in: Input): Output {
+    const empty: u64[] = []
+
+    const built = loop({ i: 0, v: empty }, {
+        while: s => s.i < in,
+        next: s => {
+            s.v = s.v.push(s.i).value
+            s.i += 1
+        },
+        return: s => s.v
+    })
+
+    const tail = built.length > 0 ? built[built.length - 1] : 7
+
+    return built.length ^ tail
+}

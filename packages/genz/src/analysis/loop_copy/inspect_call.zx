@@ -6,7 +6,7 @@ import callReturnAliased from "./call_return_aliased"
 import classifyReadonly from "./classify_readonly"
 import isTransferred from "./is_transferred"
 import localBindings from "./local_bindings"
-import { ConflictReason, WarningKind } from "./model"
+import { Alias, ConflictReason, WarningKind } from "./model"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
 import resolveSlotExpr from "./resolve_slot_expr"
@@ -32,7 +32,7 @@ export type Input = {
     written: bool[][],
     bindings: BindingsState,
     has_return_aliases: bool,
-    fn_return_aliases: bool[][],
+    fn_return_aliases: Alias[][],
     root_block: u32,
     loop_expr?: u32,
     loop_body?: u32,
@@ -65,12 +65,10 @@ export default function (in: Input): Output {
 
     const cal_written = in.written[callee]
 
-    const bad_slot = loop({
-        slot: 0,
-        found: false,
-        value: 0
-    }, {
-        while: s => !s.found && s.slot < cal_written.length,
+    const warning: Warning? = null
+
+    return loop({ slot: 0, warning }, {
+        while: s => s.warning.is_null && s.slot < cal_written.length,
         next: s => {
             if (cal_written[s.slot]) {
                 const xfer = isTransferred({
@@ -78,83 +76,97 @@ export default function (in: Input): Output {
                     target_id: arg_idx,
                     slot_offset: s.slot
                 })
-                const check_ret = xfer && in.has_return_aliases
-                const ret_aliased =
-                    check_ret &&
-                    callReturnAliased({
-                        expressions: in.expressions,
-                        slot_counts: in.slot_counts,
-                        slot_layout: in.slot_layout,
-                        bindings: in.bindings,
-                        fn_return_aliases: in.fn_return_aliases,
-                        loop_expr: in.loop_expr,
-                        expr_id: arg_expr,
-                        slot_offset: integers.narrow(s.slot)
-                    })
 
-                if (!xfer || ret_aliased) {
-                    s.found = true
-                    s.value = s.slot
-                } else {
-                    s.slot += 1
+                if (!xfer || in.has_return_aliases) {
+                    const slot = integers.narrow(s.slot)
+                    const aliased = match {
+                        in.has_return_aliases => callReturnAliased({
+                            cow: true,
+                            expressions: in.expressions,
+                            slot_counts: in.slot_counts,
+                            slot_layout: in.slot_layout,
+                            bindings: in.bindings,
+                            fn_return_aliases: in.fn_return_aliases,
+                            loop_expr: in.loop_expr,
+                            expr_id: arg_expr,
+                            slot_offset: slot
+                        }),
+                        _ => Alias.None
+                    }
+
+                    if (!xfer || aliased != Alias.None) {
+                        s.warning = inspectSlot(
+                            in,
+                            arg_expr,
+                            slot,
+                            aliased == Alias.Snapshot
+                        )
+                    }
                 }
-            } else {
-                s.slot += 1
             }
-        },
-        return: s => s
-    })
 
-    if (!bad_slot.found) {
-        return null
-    }
+            s.slot += 1
+        },
+        return: s => s.warning
+    })
+}
+
+function inspectSlot(
+    source: Input,
+    arg_expr: u32,
+    slot: u32,
+    aliased: bool
+): Output {
+    const id: u64 = source.expr_id
+    const lhs: u64 = source.expressions.lhs[id]
+    const callee: u64 = source.expressions.extra[lhs]
 
     const offender_res = resolveSlotExpr({
-        expressions: in.expressions,
-        counts: in.slot_counts,
-        layout: in.slot_layout,
+        expressions: source.expressions,
+        counts: source.slot_counts,
+        layout: source.slot_layout,
         expr_id: arg_expr,
-        slot_offset: integers.narrow(bad_slot.value)
+        slot_offset: slot
     })
 
     const offender = offender_res.expr_id
     const off_i: u64 = offender
 
     if (
-        in.expressions.kinds[off_i] == ExpressionKind.Unary &&
-            decodeUnaryOperator(in.expressions.rhs[off_i]) == UnaryOperator.Copy
+        source.expressions.kinds[off_i] == ExpressionKind.Unary &&
+            decodeUnaryOperator(source.expressions.rhs[off_i]) == UnaryOperator.Copy
     ) {
         return null
     }
 
     const root = peelRoot({
-        expressions: in.expressions,
+        expressions: source.expressions,
         expr_id: offender
     })
 
     const witness = match {
         root.has_root => subsequentWitness({
-            symbols: in.symbols,
-            expressions: in.expressions,
-            control: in.control,
-            root_block: in.root_block,
-            loop_expr: in.loop_expr,
-            loop_body: in.loop_body,
+            symbols: source.symbols,
+            expressions: source.expressions,
+            control: source.control,
+            root_block: source.root_block,
+            loop_expr: source.loop_expr,
+            loop_body: source.loop_body,
             root_symbol: root.root_symbol,
             root_field: root.root_field,
-            op_expr_id: in.expr_id
+            op_expr_id: source.expr_id
         }),
         _ => ({
             reason: classifyReadonly({
-                expressions: in.expressions,
+                expressions: source.expressions,
                 bindings: match {
-                    in.bindings.is_local.length == in.symbols.names.length =>
-                        in.bindings,
+                    source.bindings.is_local.length == source.symbols.names.length =>
+                        source.bindings,
                     _ => localBindings({
-                        control: in.control,
-                        expressions: in.expressions,
-                        root_block: in.root_block,
-                        symbol_count: in.symbols.names.length
+                        control: source.control,
+                        expressions: source.expressions,
+                        root_block: source.root_block,
+                        symbol_count: source.symbols.names.length
                     })
                 },
                 expr_id: offender
@@ -165,25 +177,31 @@ export default function (in: Input): Output {
         })
     }
 
-    const span_valid = id * 2 + 1 < in.expressions.spans.length
-    const span_start = span_valid ? in.expressions.spans[id * 2] : 0
-    const span_end = span_valid ? in.expressions.spans[id * 2 + 1] : 0
+    const shared = !witness.found && witness.reason == ConflictReason.SharedStorage
+
+    if (aliased && shared) {
+        return null
+    }
+
+    const span_valid = id * 2 + 1 < source.expressions.spans.length
+    const span_start = span_valid ? source.expressions.spans[id * 2] : 0
+    const span_end = span_valid ? source.expressions.spans[id * 2 + 1] : 0
     const empty_str: string? = null
     const empty_u64: u64? = null
 
     const base_name = resolveName({
-        types: in.types,
-        symbols: in.symbols,
-        expressions: in.expressions,
+        types: source.types,
+        symbols: source.symbols,
+        expressions: source.expressions,
         expr_id: offender
     })
 
     const slot_suffix = match {
-        off_i < in.expressions.types.length => resolveSlotPath({
-            types: in.types,
-            counts: in.slot_counts,
-            layout: in.slot_layout,
-            type_id: in.expressions.types[off_i],
+        off_i < source.expressions.types.length => resolveSlotPath({
+            types: source.types,
+            counts: source.slot_counts,
+            layout: source.slot_layout,
+            type_id: source.expressions.types[off_i],
             slot: offender_res.slot
         }),
         _ => ""
@@ -191,9 +209,10 @@ export default function (in: Input): Output {
 
     const callee_file: string? = match {
         witness.reason == ConflictReason.BorrowedInput &&
-            in.function_files.is_not_null &&
-            callee < in.function_files.length => match {
-                in.function_files[callee].is_not_empty => in.function_files[callee],
+            source.function_files.is_not_null &&
+            callee < source.function_files.length => match {
+                source.function_files[callee].is_not_empty =>
+                    source.function_files[callee],
                 _ => empty_str
             },
         _ => empty_str
@@ -208,12 +227,12 @@ export default function (in: Input): Output {
     return {
         kind: WarningKind.MutatingCall,
         reason: witness.reason,
-        in_loop: in.loop_body.is_not_null,
+        in_loop: source.loop_body.is_not_null,
         target_name: `${base_name}${slot_suffix}`,
         span_start,
         span_end,
         alias_name,
         alias_span_start: witness.found ? witness.span_start : empty_u64,
-        function_index: in.fn_index
+        function_index: source.fn_index
     }
 }

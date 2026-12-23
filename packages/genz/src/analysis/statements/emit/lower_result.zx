@@ -1,6 +1,11 @@
+import integers from "std:integer"
 import { StateValueMode } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import { convertStateValue } from "@/analysis/state/conversion"
+import { clipValue, eligible } from "@/analysis/state/ownership"
+import { bits_per_word } from "@/analysis/uniqueness/flow/body"
+import { return_alias_plane } from "@/analysis/uniqueness/function/plan"
 
 import requireRow from "../../expressions/require_row"
 import { policy as transactionMode } from "../../store/transaction"
@@ -62,47 +67,25 @@ export default function (in: Input): Output {
 
     const lowered = requireRow(value)
 
-    const owned: EmitConvertOutput = match {
-        context.state_active => convertStateValue({
-            state: emit,
-            type_id: null,
-            value: lowered,
-            mode: StateValueMode.ProjectOwnership,
-            bind: false,
-            ownership: {
-                origin: source,
-                slot: null
-            }
-        }),
-        _ => ({
-            state: emit,
-            conversion: {
-                root: lowered,
-                parts: [],
-                last: 0
-            }
-        })
-    }
+    const owned = clipReturn(
+        emit,
+        context,
+        source,
+        lowered
+    )
 
     const output = convertOutput(
-        owned.state,
+        owned.emit,
         context.pick(
             "state_active",
             "public_value_output",
             "abi_state",
             "output_type"
         ),
-        owned.conversion.root
+        owned.value
     )
 
-    const parts = copy(owned.conversion.parts)
-        .push(owned.conversion.last).value
-        .concat(
-            output.conversion.parts
-        ).value
-        .push(
-            output.conversion.last
-        ).value
+    const parts = copy(output.conversion.parts).push(output.conversion.last).value
 
     const res = resultPublish({
         emit: output.state,
@@ -159,4 +142,76 @@ function convertOutput(
             last: 0
         }
     }
+}
+
+function clipReturn(
+    emit: EmitState,
+    context: Context,
+    source: u32,
+    value: u32
+): { emit: EmitState, value: u32 } {
+    const { expressions, types } = context
+
+    const type_id = expressions.types[source]
+    const selected = emit.cache.selected
+
+    if (!context.state_active || !selected[type_id]) {
+        return { emit, value }
+    }
+
+    const { slot_counts, slot_first, transfers } = context
+
+    if (transfers.is_empty || slot_first.length < 2) {
+        return { emit, value }
+    }
+
+    const base = slot_first[0]
+    const width: u64 = slot_first[slot_first.length - 1] - base
+    const stride = (width + bits_per_word - 1) / bits_per_word
+
+    if (stride.is_zero || transfers.length <= return_alias_plane * stride) {
+        return { emit, value }
+    }
+
+    if (expressions.kinds[source] == ExpressionKind.Call) {
+        return { emit, value }
+    }
+
+    const count: u64 = slot_counts[type_id]
+    const flags: bool[] = Array.withCapacity(count)
+
+    const slots = loop({ flags, slot: 0 }, {
+        while: s => s.slot < count,
+        next: s => {
+            const aliased = eligible({
+                first: slot_first,
+                transfers,
+                node: source,
+                slot: integers.narrow(s.slot),
+                plane: return_alias_plane
+            })
+
+            s.flags = s.flags.push(aliased).value
+            s.slot += 1
+        },
+        return: s => s.flags
+    })
+
+    if (!slots.some(flag => flag)) {
+        return { emit, value }
+    }
+
+    return clipValue({
+        emit,
+        value,
+        type_id,
+        ownership_facts: {
+            types,
+            selected,
+            counts: slot_counts,
+            first: slot_first,
+            transfers
+        },
+        slots
+    })
 }
