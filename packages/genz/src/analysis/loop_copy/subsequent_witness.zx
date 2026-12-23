@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import children from "../ir/children"
 import aliasWitness from "./alias_witness"
 import aliasesRelated from "./aliases_related"
 import boundInLoop from "./bound_in_loop"
@@ -9,6 +10,7 @@ import exprMask from "./expr_mask"
 import findSubsequentRef from "./find_subsequent_ref"
 import localBindings from "./local_bindings"
 import { ConflictReason } from "./model"
+import seedFrames from "./seed_frames"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -119,11 +121,14 @@ export default function (in: Input): Output {
             op_expr_id: in.op_expr_id
         })
 
+        const reachable = reachableExprs(in.control, in.expressions, in.root_block)
+
         const sub = findSubsequentRef({
             symbols: in.symbols,
             expressions: in.expressions,
             in_op_subtree: op_mask,
             excluded_branch,
+            reachable,
             op_span_end: op_end,
             related,
             root_field: in.root_field
@@ -192,4 +197,44 @@ export default function (in: Input): Output {
         name: "",
         span_start: zero_u64
     }
+}
+
+function reachableExprs(
+    control: Control,
+    expressions: Expressions,
+    root_block: u32
+): bool[] {
+    const count = expressions.kinds.length
+    const seed = seedFrames({ control, root_block })
+    const initial_stack: u32[] = Array.withCapacity(seed.length)
+
+    const stack = loop({ pos: 0, items: initial_stack }, {
+        while: s => s.pos < seed.length,
+        next: s => {
+            s.items = s.items.appendAssumeCapacity(seed[s.pos].expr)
+            s.pos += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({ stack, mask: Array.filled(count, false) }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, id_opt] = s.stack.pop()
+
+            s.stack = rest
+
+            if (id_opt.is_not_null) {
+                const idx: u64 = id_opt
+
+                if (idx < count && !s.mask[idx]) {
+                    s.mask[idx] = true
+                    const kids = children({ table: expressions, id: idx })
+
+                    s.stack = s.stack.concat(kids).value
+                }
+            }
+        },
+        return: s => s.mask
+    })
 }

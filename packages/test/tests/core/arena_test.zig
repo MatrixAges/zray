@@ -349,3 +349,67 @@ test "ScratchArena guarded page ends at a page boundary and bypasses the child" 
     @memset(buffer, 0x5a);
     for (buffer) |byte| try std.testing.expectEqual(@as(u8, 0x5a), byte);
 }
+
+test "ScratchArena scrub.grow verifies poisoned prefix and poisons grown tail" {
+    if (comptime !rt.enabled) return error.SkipZigTest;
+
+    const MockChild = struct {
+        reserved: [4096]u8 align(16) = undefined,
+        used: bool = false,
+        fn allocator(self: *@This()) std.mem.Allocator {
+            return .{
+                .ptr = self,
+                .vtable = &.{
+                    .alloc = rawAlloc,
+                    .resize = rawResize,
+                    .remap = rawRemap,
+                    .free = rawFree,
+                },
+            };
+        }
+        fn rawAlloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (self.used or alignment.toByteUnits() > 16 or len > self.reserved.len) return null;
+
+            self.used = true;
+
+            return self.reserved[0..len].ptr;
+        }
+        fn rawResize(ctx: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            return @intFromPtr(memory.ptr) == @intFromPtr(&self.reserved) and new_len <= self.reserved.len;
+        }
+        fn rawRemap(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) ?[*]u8 {
+            return null;
+        }
+        fn rawFree(ctx: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (@intFromPtr(memory.ptr) == @intFromPtr(&self.reserved)) self.used = false;
+        }
+    };
+
+    rt.setTestOverride(rt.scrub_bit);
+    defer zx.memory.debug_rt.setTestOverride(null);
+
+    var mock: MockChild = .{};
+    var arena = Arena.initSmall(mock.allocator());
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    const buf = try allocator.alloc(u8, 64);
+
+    @memset(buf[0..16], 0x42);
+
+    try std.testing.expect(allocator.resize(buf, 16));
+
+    const grown = allocator.remap(buf[0..16], 96) orelse return error.TestUnexpectedResult;
+
+    try std.testing.expectEqual(buf.ptr, grown.ptr);
+
+    for (grown[0..16]) |byte| try std.testing.expectEqual(@as(u8, 0x42), byte);
+    for (grown[16..]) |byte| try std.testing.expectEqual(@as(u8, 0xdd), byte);
+}

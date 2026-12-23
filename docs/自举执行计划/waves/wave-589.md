@@ -1,0 +1,8 @@
+# Wave 589: 完成 `DX-37`（`ZXC_RT_*` 调试运行时统一与内聚文件归并）与 `DX-38(2)` 局部清理
+
+**结论**：完成 `DX-37`（`--wave-gate`，零新语法、免重编 `stage0`）：抽取 `genz` 共享 `rt_debug_flags` AST 辅助消除两套重复生成逻辑、合并 `packages/core/src/memory/` 4 份碎裂 Zig 为单一 `debug_rt.zig` 并在 `audit_wave.py` 落地内聚宿主放宽机制；同步推进 `DX-38(2)`，补齐 `loop_copy` 不可达展开字段过滤与同型 `.map()` 严格所有权放行并净删 14 处（+`fresh` 重排）冗余 `copy(...)`（`DX-38` 仍保持 `[ ]` 以待后续路径敏感摘要与 `BorrowedInput` COW 降级）。
+
+- **指标**：`PROD_ZIG=+172/-178`（`NET=-6`，`DEL_FILES=4`，`SEED_NET=+0`）、`EFF_RX_ZX=-25`（净删两份重复 AST 构建约 350 行）、`smoke_stage1.py` `wall=11.60s max_rss=425MB bin=14.60MB STAGE1_SMOKE=PASS`、`AUDIT=PASS PLAN=OK`、`REPO_RULES=PASS`。
+- **`DX-37` 调试运行时统一**：新增 `packages/genz/src/analysis/rt_debug_flags/` 统一解析 `ZXC_RT_SCRUB`/`NOCACHE`/`GUARD`（兼容 `1`/`true`/`0`、`.acquire`/`.release` 与 `& 127` 去高比特掩码）；`packages/core/src/memory/debug_rt.zig`（216L）合并原 `arena_debug_hooks`/`arena_scrub_hooks`/`guard_pages`/`guard_registry` 并修复 `scrub.grow` 越界重检；`audit_wave.py` 新增同目录内聚减量豁免与 `--cohesive-host`（上限 200）。
+- **`DX-38(2)` 阶段成果**：`subsequent_witness.zx` + `find_subsequent_ref.zx` 新增按需 `reachable` 掩码跳过 dead 展开节点，`classify_expr.zx` + `inspect_expr.zx` 放行严格模式下同型 `.map()`；清除 `put.zx` (4)、`chmod.zx` (2)、`append_entry.zx` (1)、`push_transition.zx` (4)、`remap_cap_types.zx` (3) 冗余 `copy(...)`；其余路径敏感与快照 COW 保留在 `[ ] DX-38`。
+- **验证与门禁全绿**：`packages/{compiler,cli}`、`smoke_stage1.py`、`test-ownership-contracts` (161/161)、`test-function-updates`、`test-arena`、`test-rt-debug`、`test-m4`、`test-verify` (8/8)、`test-standard-test-doubles` (9/9)、`test-standard-bt8-security` (4/4)、`format:check` 与 `test:rules` (55/55) 全过；计划 [plan-589.md](../plans/plan-589.md)，pinned `stage0` 见 [HANDOFF.md](../HANDOFF.md)。

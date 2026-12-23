@@ -21,7 +21,7 @@ export default function chmod(in: Input): Output {
     set_fs({
         ...fs,
         clock_ms: now,
-        modes: copy(fs.modes).set(path, in.mode).value,
-        ctimes: copy(fs.ctimes).set(path, now).value
+        modes: fs.modes.set(path, in.mode).value,
+        ctimes: fs.ctimes.set(path, now).value
     })
 }

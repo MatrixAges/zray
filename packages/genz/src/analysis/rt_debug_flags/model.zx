@@ -1,0 +1,30 @@
+import type { State as Context } from "@/ast/context"
+import type { Table as Declarations } from "@/ast/declarations/table"
+
+export type FlagSpec = { name: string, bit: u64 }
+
+export type FlagCheck = { env_lookup: u32, active: u32, merged: u32 }
+
+export type Input = {
+    context: Context,
+    declarations: Declarations,
+    declaration_base: u32,
+    cache_name: u8[],
+    include_guard: bool
+}
+
+export type Output = {
+    context: Context,
+    declarations: Declarations,
+    decl_id: u32,
+    u8_prim: u32,
+    zero: u32,
+    load: u32,
+    ready: u32,
+    decoded: u32,
+    mask: u32,
+    env_supported: u32,
+    store: u32,
+    checks: FlagCheck[],
+    valid: bool
+}

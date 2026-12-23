@@ -27,7 +27,8 @@ export type Input = {
     types: TypeTable,
     expressions: Expressions,
     expr_id: u32,
-    raw_flags: u64
+    raw_flags: u64,
+    strict_ownership: bool
 }
 
 export type Output = {
@@ -194,7 +195,8 @@ export default function (in: Input): Output {
             in.expressions.types[id] == in.expressions.types[target]
 
         const is_filter = tk == TransformKind.Filter
-        const is_same_map = tk == TransformKind.Map && same_type
+        const allow_same_map = tk == TransformKind.Map && same_type
+        const is_same_map = allow_same_map && !in.strict_ownership
 
         if (is_filter || is_same_map) {
             return {

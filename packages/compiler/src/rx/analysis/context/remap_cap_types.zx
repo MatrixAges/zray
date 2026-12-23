@@ -65,8 +65,8 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    const types = copy(body.types).map(id => result.mapped[id] ?? id).value
-    const symbol_types = copy(symbols).map(id => result.mapped[id] ?? id).value
+    const types = body.types.map(id => result.mapped[id] ?? id).value
+    const symbol_types = symbols.map(id => result.mapped[id] ?? id).value
     const lhs = remapValues(base, body, changes)
 
     return {
@@ -142,7 +142,7 @@ function compound(base: Table, id: u32, mapped: u32?[]): Candidate? {
         label,
         first,
         second,
-        ids: copy(children).map(child => mapped[child] ?? child).value,
+        ids: children.map(child => mapped[child] ?? child).value,
         names
     }
 }

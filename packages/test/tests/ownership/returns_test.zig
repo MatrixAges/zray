@@ -6696,3 +6696,96 @@ test "snapshot before a loop append keeps the previous contents" {
         \\}
     );
 }
+
+test "spread overwriting a field does not report false subsequent-ref conflicts" {
+    const allocator = std.testing.allocator;
+
+    const owned_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\
+        \\    return { ...box, a: box.a.push(1).value }
+        \\}
+    ;
+
+    const owned_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = owned_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, owned_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), owned_conflicts.len);
+
+    const borrowed_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = { box: Box }
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { ...in.box, a: in.box.a.appendAssumeCapacity(1) }
+        \\}
+    ;
+
+    const borrowed_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = borrowed_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, borrowed_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), borrowed_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.borrowed_input, borrowed_conflicts[0].reason);
+
+    const live_spread_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\    const pushed = box.a.push(1).value
+        \\
+        \\    return { ...box, b: pushed.length }
+        \\}
+    ;
+
+    const live_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = live_spread_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, live_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), live_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, live_conflicts[0].reason);
+}
+
+test "same-type map on borrowed input and spread struct passes strict ownership without copy" {
+    const allocator = std.testing.allocator;
+
+    const strict_src =
+        \\export type Body = { types: u32[], lhs: u32[] }
+        \\export type Input = { body: Body, symbols: u32[], mapped: u32?[] }
+        \\export type Output = { body: Body, symbol_types: u32[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const { body, symbols, mapped } = in
+        \\    const types = body.types.map(id => mapped[id] ?? id).value
+        \\    const symbol_types = symbols.map(id => mapped[id] ?? id).value
+        \\
+        \\    return { body: { ...body, types }, symbol_types }
+        \\}
+    ;
+
+    const conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = strict_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), conflicts.len);
+}

@@ -5,9 +5,9 @@
 const std = @import("std");
 const Self = @This();
 const rt = @import("debug_rt.zig");
-const scrub = @import("arena_scrub_hooks.zig");
-const hooks = @import("arena_debug_hooks.zig");
-const guard = @import("guard_pages.zig");
+const scrub = rt.scrub;
+const hooks = rt.hooks;
+const guard = rt.guard;
 
 child: std.mem.Allocator,
 /// The oldest chunk; the chunks follow in the order they were made.

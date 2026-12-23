@@ -18,6 +18,8 @@ MONOLITH_FILES = (
     "packages/genz/src/zx/uniqueness/function.zig",
 )
 
+COHESIVE_HOST_CAP = 200
+
 # Effective RX/ZX line filter: exclude blanks, comments, pure punctuation/braces, closing tags,
 # pure imports, and barrel re-exports.
 NON_EFFECTIVE_RXZX_RE = re.compile(
@@ -53,6 +55,16 @@ def is_effective_rxzx_line(line: str) -> bool:
     return bool(s) and not bool(NON_EFFECTIVE_RXZX_RE.match(s))
 
 
+def _norm_rel_path(path: str) -> str:
+    norm = os.path.normpath(path.strip()).replace(os.sep, "/")
+    return norm[2:] if norm.startswith("./") else norm
+
+
+def _path_in_plan_texts(path: str, plan_texts: list[str]) -> bool:
+    pattern = re.compile(rf"(?<![A-Za-z0-9_.-]){re.escape(path)}(?![A-Za-z0-9_.-])")
+    return any(pattern.search(text) for text in plan_texts)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Compact wave self-hosting compliance audit")
     ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository directory")
@@ -69,6 +81,12 @@ def main() -> int:
     ap.add_argument("--min-zig-cut", type=int, default=0, help="Optional PoW floor: prod Zig net lines removed (default: 0, disabled; evaluated via module Proof-of-Work)")
     ap.add_argument("--min-del-zig-files", type=int, default=0, help="Optional PoW floor: prod .zig files physically deleted (default: 0, disabled; evaluated via module Proof-of-Work)")
     ap.add_argument("--monolith-exempt", action="store_true", help="Explicitly exempt +50 single-file cap for monolith assault")
+    ap.add_argument(
+        "--cohesive-host",
+        action="append",
+        default=[],
+        help=f"Cohesive host/debug prod .zig file approved in the active plan to raise single-file cap to +{COHESIVE_HOST_CAP} under --diagnosis-gate (repeatable)",
+    )
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
     ap.add_argument("--check-serve", action="store_true", help="Reject lingering build or serve processes")
     ap.add_argument("--unreferenced-json", nargs="*", default=[], help="Fail gate if compiler-graph unreferenced JSON reports have findings")
@@ -85,6 +103,7 @@ def main() -> int:
         hard_fails.extend(rules.check_zxc_lint(workdir, targets))
 
     plan_files = []
+    plan_texts = []
     prod_files = []
     deleted_prod_zig = []
     added_prod_zig = []
@@ -97,8 +116,11 @@ def main() -> int:
         p = change.path
         a, d = change.added, change.deleted
         if p.startswith("docs/自举执行计划/plans/") and p.endswith(".md"):
-            if change.status != "D" and (a or d) and rules.source_at(workdir, args.commit, p).strip():
-                plan_files.append(p)
+            if change.status != "D" and (a or d):
+                plan_text = rules.source_at(workdir, args.commit, p)
+                if plan_text.strip():
+                    plan_files.append(p)
+                    plan_texts.append(plan_text)
             continue
         if a or d:
             changed_files += 1
@@ -159,10 +181,31 @@ def main() -> int:
 
     prod_files.sort(key=lambda x: (-x[0], x[3]))
     max_single_net, _, _, max_single_file = prod_files[0] if prod_files else (0, 0, 0, "-")
-    cap_violations = [f"{p} ({net:+d})" for net, _, _, p in prod_files if net > args.cap]
     seed_net = governance["seed_zig_net"]
     prod_zig_net = z_a - z_d
     eff_rx_net = eff_rx_a - eff_rx_d
+
+    deleted_zig_dirs = {os.path.dirname(p) for p in deleted_prod_zig}
+    same_dir_consolidation = bool(deleted_prod_zig) and prod_zig_net <= 0 and seed_net <= 0
+    cohesive_hosts = {_norm_rel_path(p) for p in args.cohesive_host if p.strip()}
+    approved_cohesive_hosts = (
+        {p for p in cohesive_hosts if _path_in_plan_texts(p, plan_texts)}
+        if args.diagnosis_gate and seed_net <= 0
+        else set()
+    )
+
+    def single_file_cap(path: str) -> int | None:
+        if same_dir_consolidation and os.path.dirname(path) in deleted_zig_dirs:
+            return None
+        if path in approved_cohesive_hosts:
+            return max(args.cap, COHESIVE_HOST_CAP)
+        return args.cap
+
+    cap_violations = []
+    for net, _, _, p in prod_files:
+        file_cap = single_file_cap(p)
+        if file_cap is not None and net > file_cap:
+            cap_violations.append(f"{p} ({net:+d})")
 
     entries_net = governance["entries_net"]
     cg_store_net = governance["cg_store_net"]
@@ -196,7 +239,12 @@ def main() -> int:
     )
 
     if cap_violations and not monolith_cap_exempt:
-        hard_fails.append(f"single_zig_cap(>{args.cap}): {', '.join(cap_violations[:5])}")
+        cap_hint = (
+            f"; cohesive host/debug files up to {COHESIVE_HOST_CAP} lines can use --cohesive-host <path> once approved in the plan"
+            if args.diagnosis_gate
+            else ""
+        )
+        hard_fails.append(f"single_zig_cap(>{args.cap}): {', '.join(cap_violations[:5])}{cap_hint}")
     if args.max_ratio > 0:
         if z_a > 0 and z_d == 0:
             hard_fails.append(f"prod_zig_ratio(inf>{args.max_ratio:.2f}, +{z_a}/-0)")

@@ -1,0 +1,253 @@
+import integers from "std:integer"
+
+import {
+    binary,
+    call,
+    comptime as atCompileTime,
+    identifier,
+    importPath,
+    integer,
+    method,
+    primitive,
+    standard_name,
+    subscript,
+    text
+} from "@/ast/context"
+import { variable } from "@/ast/declarations/table"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import type { Node, State as Context } from "@/ast/context"
+import type { FlagCheck, FlagSpec, Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const u8_prim = primitive({ state: in.context, value: P.U8 })
+
+    const atomic_target = importPath({
+        state: u8_prim.state,
+        module: standard_name,
+        path: ["atomic", "Value"]
+    })
+
+    const atomic = call({
+        state: atomic_target.state,
+        callee: atomic_target.id,
+        arguments: [u8_prim.id],
+        fallible: false
+    })
+
+    const zero = integer({ state: atomic.state, value: 0 })
+
+    const init = method({
+        state: zero.state,
+        target: atomic.id,
+        path: ["init"],
+        arguments: [zero.id]
+    })
+
+    const decl_id =
+        in.declaration_base + integers.narrow(in.declarations.tags.length)
+
+    const cache_decl = variable({
+        state: in.declarations,
+        value: {
+            name: in.cache_name,
+            type_expr: atomic.id,
+            value: init.id,
+            exported: false
+        }
+    })
+
+    const cache_id = identifier({ state: init.state, name: in.cache_name })
+    const acquire = text({ state: cache_id.state, kind: K.EnumLiteral, value: "acquire" })
+
+    const load = method({
+        state: acquire.state,
+        target: cache_id.id,
+        path: ["load"],
+        arguments: [acquire.id]
+    })
+
+    const cached = identifier({ state: load.state, name: "cached" })
+
+    const ready = binary({
+        state: cached.state,
+        operator: Op.NotEqual,
+        left: cached.id,
+        right: zero.id
+    })
+
+    const payload_mask = integer({ state: ready.state, value: 127 })
+
+    const decoded = binary({
+        state: payload_mask.state,
+        operator: Op.BitAnd,
+        left: cached.id,
+        right: payload_mask.id
+    })
+
+    const mask = identifier({ state: decoded.state, name: "mask" })
+    const marker = integer({ state: mask.state, value: 128 })
+
+    const encoded = binary({
+        state: marker.state,
+        operator: Op.BitOr,
+        left: marker.id,
+        right: mask.id
+    })
+
+    const release = text({ state: encoded.state, kind: K.EnumLiteral, value: "release" })
+
+    const store = method({
+        state: release.state,
+        target: cache_id.id,
+        path: ["store"],
+        arguments: [encoded.id, release.id]
+    })
+
+    const env_supported = buildEnvSupported(store.state)
+    const active = buildValActive(env_supported.state, zero.id)
+    const specs = flagSpecs(in.include_guard)
+
+    const built = loop({ ctx: active.state, idx: 0, checks: [] }, {
+        while: cur => cur.idx < specs.length,
+        next: cur => {
+            const spec = specs[cur.idx]
+
+            const next = buildFlagCheck({
+                context: cur.ctx,
+                name: spec.name,
+                bit: spec.bit,
+                mask: mask.id,
+                active: active.id
+            })
+
+            cur.ctx = next.context
+            cur.checks = cur.checks.push(next.check).value
+            cur.idx += 1
+        }
+    })
+
+    return {
+        context: built.ctx,
+        declarations: cache_decl.state,
+        decl_id,
+        u8_prim: u8_prim.id,
+        zero: zero.id,
+        load: load.id,
+        ready: ready.id,
+        decoded: decoded.id,
+        mask: mask.id,
+        env_supported: env_supported.id,
+        store: store.id,
+        checks: built.checks,
+        valid: cache_decl.valid && built.ctx.valid
+    }
+}
+
+function flagSpecs(include_guard: bool): FlagSpec[] {
+    if (include_guard) {
+        return [
+            { name: "ZXC_RT_SCRUB", bit: 1 },
+            { name: "ZXC_RT_NOCACHE", bit: 2 },
+            { name: "ZXC_RT_GUARD", bit: 4 }
+        ]
+    }
+
+    return [{ name: "ZXC_RT_SCRUB", bit: 1 }, { name: "ZXC_RT_NOCACHE", bit: 2 }]
+}
+
+function buildEnvSupported(state: Context): Node {
+    const os = importPath({ state, module: "builtin", path: ["os", "tag"] })
+
+    const mac = text({ state: os.state, kind: K.EnumLiteral, value: "macos" })
+
+    const darwin = binary({
+        state: mac.state,
+        operator: Op.Equal,
+        left: os.id,
+        right: mac.id
+    })
+
+    const libc = importPath({
+        state: darwin.state,
+        module: "builtin",
+        path: ["link_libc"]
+    })
+
+    const available = binary({
+        state: libc.state,
+        operator: Op.LogicalOr,
+        left: darwin.id,
+        right: libc.id
+    })
+
+    return atCompileTime({ state: available.state, value: available.id })
+}
+
+function buildValActive(state: Context, zero: u32): Node {
+    const zero_char = integer({ state, value: 48 })
+    const val = identifier({ state: zero_char.state, name: "val" })
+    const first = subscript({ state: val.state, target: val.id, index: zero })
+
+    const nonempty = binary({
+        state: first.state,
+        operator: Op.NotEqual,
+        left: first.id,
+        right: zero
+    })
+
+    const enabled = binary({
+        state: nonempty.state,
+        operator: Op.NotEqual,
+        left: first.id,
+        right: zero_char.id
+    })
+
+    return binary({
+        state: enabled.state,
+        operator: Op.LogicalAnd,
+        left: nonempty.id,
+        right: enabled.id
+    })
+}
+
+function buildFlagCheck(req: {
+    context: Context,
+    name: string,
+    bit: u64,
+    mask: u32,
+    active: u32
+}): { context: Context, check: FlagCheck } {
+    const key = text({ state: req.context, kind: K.String, value: req.name.bytes })
+
+    const getenv = importPath({
+        state: key.state,
+        module: standard_name,
+        path: ["c", "getenv"]
+    })
+
+    const lookup = call({
+        state: getenv.state,
+        callee: getenv.id,
+        arguments: [key.id],
+        fallible: false
+    })
+
+    const bit_expr = integer({ state: lookup.state, value: req.bit })
+
+    const merged = binary({
+        state: bit_expr.state,
+        operator: Op.BitOr,
+        left: req.mask,
+        right: bit_expr.id
+    })
+
+    return {
+        context: merged.state,
+        check: { env_lookup: lookup.id, active: req.active, merged: merged.id }
+    }
+}

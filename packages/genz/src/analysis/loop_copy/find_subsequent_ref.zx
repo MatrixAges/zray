@@ -9,6 +9,7 @@ export type Input = {
     expressions: Expressions,
     in_op_subtree: bool[],
     excluded_branch: bool[],
+    reachable: bool[],
     op_span_end: u64,
     related: u32[],
     root_field?: u32
@@ -28,10 +29,11 @@ export default function (in: Input): Output {
         }, {
             while: s => s.idx < count,
             next: s => {
-                if (
-                    in.expressions.kinds[s.idx] == ExpressionKind.Field &&
-                        in.expressions.rhs[s.idx] != s.target_field
-                ) {
+                const is_field =
+                    in.reachable[s.idx] &&
+                    in.expressions.kinds[s.idx] == ExpressionKind.Field
+
+                if (is_field && in.expressions.rhs[s.idx] != s.target_field) {
                     const base: u64 = in.expressions.lhs[s.idx]
 
                     if (base < count) {
@@ -64,7 +66,9 @@ export default function (in: Input): Output {
                         in.excluded_branch[s.idx]
                 )
 
-            if (!in.in_op_subtree[s.idx] && !is_excluded) {
+            const is_live = in.reachable[s.idx] && !in.in_op_subtree[s.idx]
+
+            if (is_live && !is_excluded) {
                 const span_ok = s.idx * 2 + 1 < in.expressions.spans.length
                 const e_start = span_ok ? in.expressions.spans[s.idx * 2] : zero_u64
 

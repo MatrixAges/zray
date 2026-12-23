@@ -1,19 +1,5 @@
-import integers from "std:integer"
-
-import {
-    binary,
-    comptime,
-    identifier,
-    importPath,
-    integer,
-    method,
-    primitive,
-    standard,
-    subscript,
-    text,
-    unary
-} from "@/ast/context"
-import { variable } from "@/ast/declarations/table"
+import buildDebugFlags from "@/analysis/rt_debug_flags"
+import { comptime, unary } from "@/ast/context"
 import {
     assignment,
     binding,
@@ -22,17 +8,10 @@ import {
     open,
     result
 } from "@/ast/statements/builder"
-import {
-    ExpressionsBinaryOperator as Op,
-    ExpressionsKind as K,
-    ExpressionsPrimitive as P,
-    ExpressionsUnaryOperator as U
-} from "@/printer/model"
+import { ExpressionsUnaryOperator as U } from "@/printer/model"
 
 import { addFunction } from "./ast"
 
-import type { State as Context } from "@/ast/context"
-import type { State as Statements } from "@/ast/statements/builder"
 import type { State } from "./model"
 
 export type Input = { state: State, debug_mode: u32 }
@@ -41,255 +20,105 @@ export type Output = State
 
 export default function (in: Input): Output {
     const state = in.state
-    const byte = primitive({ state: state.context, value: P.U8 })
 
-    const atomic = standard({
-        state: byte.state,
-        path: ["atomic", "Value"],
-        arguments: [byte.id],
-        fallible: false
-    })
-
-    const zero = integer({ state: atomic.state, value: 0 })
-
-    const init = method({
-        state: zero.state,
-        target: atomic.id,
-        path: ["init"],
-        arguments: [zero.id]
-    })
-
-    const cache = identifier({ state: init.state, name: "rt_epoch_debug_cache" })
-
-    const decl_id =
-        state.source.declaration_base + integers.narrow(state.declarations.tags.length)
-
-    const declared = variable({
-        state: state.declarations,
-        value: {
-            name: "rt_epoch_debug_cache",
-            type_expr: atomic.id,
-            value: init.id,
-            exported: false
-        }
-    })
-
-    const disabled = unary({
-        state: cache.state,
+    const disabled_expr = unary({
+        state: state.context,
         operator: U.Not,
         operand: in.debug_mode
     })
 
-    const release = comptime({ state: disabled.state, value: disabled.id })
+    const disabled = comptime({ state: disabled_expr.state, value: disabled_expr.id })
+
+    const prepared = buildDebugFlags({
+        context: disabled.state,
+        declarations: state.declarations,
+        declaration_base: state.source.declaration_base,
+        cache_name: "rt_epoch_debug_cache",
+        include_guard: false
+    })
+
     const off = open(state.statements)
 
     const guarded = branch({
-        scope: { ...off, state: result({ state: off.state, value: zero.id }) },
-        condition: release.id
-    })
-
-    const acquire = text({ state: release.state, kind: K.EnumLiteral, value: "acquire" })
-
-    const load = method({
-        state: acquire.state,
-        target: cache.id,
-        path: ["load"],
-        arguments: [acquire.id]
-    })
-
-    const cached = identifier({ state: load.state, name: "cached" })
-
-    const ready = binary({
-        state: cached.state,
-        operator: Op.NotEqual,
-        left: cached.id,
-        right: zero.id
-    })
-
-    const payload_mask = integer({ state: ready.state, value: 127 })
-
-    const cached_flags = binary({
-        state: payload_mask.state,
-        operator: Op.BitAnd,
-        left: cached.id,
-        right: payload_mask.id
+        scope: { ...off, state: result({ state: off.state, value: prepared.zero }) },
+        condition: disabled.id
     })
 
     const loaded = binding({
         state: guarded,
         name: "cached",
         type_expr: null,
-        value: load.id,
+        value: prepared.load,
         mutable: false
     })
 
     const hit = open(loaded)
 
     const checked = branch({
-        scope: { ...hit, state: result({ state: hit.state, value: cached_flags.id }) },
-        condition: ready.id
+        scope: { ...hit, state: result({ state: hit.state, value: prepared.decoded }) },
+        condition: prepared.ready
     })
-
-    const marker = integer({ state: cached_flags.state, value: 128 })
-    const flags = identifier({ state: marker.state, name: "flags" })
 
     const initial = binding({
         state: checked,
-        name: "flags",
-        type_expr: byte.id,
-        value: marker.id,
+        name: "mask",
+        type_expr: prepared.u8_prim,
+        value: prepared.zero,
         mutable: true
     })
 
-    const os = importPath({ state: flags.state, module: "builtin", path: ["os", "tag"] })
-    const mac = text({ state: os.state, kind: K.EnumLiteral, value: "macos" })
-
-    const darwin = binary({
-        state: mac.state,
-        operator: Op.Equal,
-        left: os.id,
-        right: mac.id
-    })
-
-    const libc = importPath({
-        state: darwin.state,
-        module: "builtin",
-        path: ["link_libc"]
-    })
-
-    const supported = binary({
-        state: libc.state,
-        operator: Op.LogicalOr,
-        left: darwin.id,
-        right: libc.id
-    })
-
-    const enabled = comptime({ state: supported.state, value: supported.id })
-
     const env = open(initial)
 
-    const scrub = readFlag({
-        context: enabled.state,
-        statements: env.state,
-        flags: flags.id,
-        name: "ZXC_RT_SCRUB",
-        bit: 1
-    })
+    const checks = loop({ stmts: env.state, idx: 0 }, {
+        while: cur => cur.idx < prepared.checks.length,
+        next: cur => {
+            const check = prepared.checks[cur.idx]
+            const present = open(cur.stmts)
+            const active = open(present.state)
 
-    const nocache = readFlag({
-        ...scrub,
-        flags: flags.id,
-        name: "ZXC_RT_NOCACHE",
-        bit: 2
+            const update = assignment({
+                state: active.state,
+                target: prepared.mask,
+                value: check.merged
+            })
+
+            const matched = branch({
+                scope: { ...active, state: update },
+                condition: check.active
+            })
+
+            cur.stmts = branch({
+                scope: { ...present, state: matched },
+                condition: check.env_lookup,
+                capture: "val"
+            })
+
+            cur.idx += 1
+        },
+        return: cur => cur.stmts
     })
 
     const parsed = branch({
-        scope: { ...env, state: nocache.statements },
-        condition: enabled.id
+        scope: { ...env, state: checks },
+        condition: prepared.env_supported
     })
 
-    const release_order = text({
-        state: nocache.context,
-        kind: K.EnumLiteral,
-        value: "release"
-    })
-
-    const store = method({
-        state: release_order.state,
-        target: cache.id,
-        path: ["store"],
-        arguments: [flags.id, release_order.id]
-    })
-
-    const decoded = binary({
-        state: store.state,
-        operator: Op.BitAnd,
-        left: flags.id,
-        right: payload_mask.id
-    })
-
-    const saved = evaluate({ state: parsed, value: store.id, discard: false })
+    const saved = evaluate({ state: parsed, value: prepared.store, discard: false })
 
     return addFunction({
         state: {
             ...state,
-            context: decoded.state,
-            statements: result({ state: saved, value: decoded.id }),
-            declarations: declared.state,
-            roots: state.roots.push(decl_id).value,
-            valid: state.valid && declared.valid
+            context: prepared.context,
+            statements: result({ state: saved, value: prepared.mask }),
+            declarations: prepared.declarations,
+            roots: state.roots.push(prepared.decl_id).value,
+            valid: state.valid && prepared.valid
         },
         name: "rtEpochDebugFlags",
         names: [],
         types: [],
-        return_type: byte.id,
+        return_type: prepared.u8_prim,
         exported: false,
         root: true
     })
-}
-
-function readFlag(req: {
-    context: Context,
-    statements: Statements,
-    flags: u32,
-    name: u8[],
-    bit: u64
-}): { context: Context, statements: Statements } {
-    const key = text({ state: req.context, kind: K.String, value: req.name })
-
-    const env = standard({
-        state: key.state,
-        path: ["c", "getenv"],
-        arguments: [key.id],
-        fallible: false
-    })
-
-    const value = identifier({ state: env.state, name: "value" })
-    const zero = integer({ state: value.state, value: 0 })
-    const zero_char = integer({ state: zero.state, value: 48 })
-    const first = subscript({ state: zero_char.state, target: value.id, index: zero.id })
-
-    const non_empty = binary({
-        state: first.state,
-        operator: Op.NotEqual,
-        left: first.id,
-        right: zero.id
-    })
-
-    const non_zero = binary({
-        state: non_empty.state,
-        operator: Op.NotEqual,
-        left: first.id,
-        right: zero_char.id
-    })
-
-    const active = binary({
-        state: non_zero.state,
-        operator: Op.LogicalAnd,
-        left: non_empty.id,
-        right: non_zero.id
-    })
-
-    const bit = integer({ state: active.state, value: req.bit })
-
-    const mask = binary({
-        state: bit.state,
-        operator: Op.BitOr,
-        left: req.flags,
-        right: bit.id
-    })
-
-    const present = open(req.statements)
-    const enabled = open(present.state)
-    const set = assignment({ state: enabled.state, target: req.flags, value: mask.id })
-    const matched = branch({ scope: { ...enabled, state: set }, condition: active.id })
-
-    return {
-        context: mask.state,
-        statements: branch({
-            scope: { ...present, state: matched },
-            condition: env.id,
-            capture: "value"
-        })
-    }
 }

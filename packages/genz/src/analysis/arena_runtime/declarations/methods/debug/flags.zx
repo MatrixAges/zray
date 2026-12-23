@@ -1,28 +1,17 @@
 import integers from "std:integer"
 
+import buildDebugFlags from "@/analysis/rt_debug_flags"
 import {
     assignment,
-    binary,
     binding,
     branch,
     expressionStatement,
-    identifier,
-    importPath,
-    integer,
-    method,
     result,
-    subscript,
-    text,
-    variable as local,
-    comptime as atCompileTime
+    variable as local
 } from "@/ast/context"
-import { variable } from "@/ast/declarations/table"
-import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
 
 import { addFn, stmtPos } from "../../ast"
-import stdCall from "./std_call"
 
-import type { State as Context } from "@/ast/context"
 import type { State } from "../../model"
 
 export type Input = State
@@ -35,171 +24,67 @@ export default function (in: Input): Output {
     const base = in.context.source.statement_base
     const rest = in.omit("context", "declarations")
 
-    const { context, declarations } = in
-
-    const atomic = stdCall({
-        state: context,
-        path: ["atomic", "Value"],
-        arguments: [sym.u8_prim]
+    const prepared = buildDebugFlags({
+        context: in.context,
+        declarations: in.declarations,
+        declaration_base: in.arena_decls_start,
+        cache_name: "rt_debug_cache",
+        include_guard: true
     })
 
-    const init = method({
-        state: atomic.state,
-        target: atomic.id,
-        path: ["init"],
-        arguments: [sym.zero]
-    })
+    const off = result({ state: prepared.context, value: sym.zero })
+    const hit = result({ state: off, value: prepared.decoded })
 
-    const cache = variable({
-        state: declarations,
-        value: {
-            name: "rt_debug_cache",
-            type_expr: atomic.id,
-            value: init.id,
-            exported: false
+    const inner = loop({ ctx: hit, idx: 0, starts: [] }, {
+        while: cur => cur.idx < prepared.checks.length,
+        next: cur => {
+            const check = prepared.checks[cur.idx]
+            const pos = base + integers.narrow(cur.ctx.statements.tags.length)
+
+            const update = assignment({
+                state: cur.ctx,
+                target: prepared.mask,
+                value: check.merged
+            })
+
+            cur.ctx = branch({
+                state: update,
+                condition: check.active,
+                yes_start: pos,
+                yes_count: 1,
+                no_start: 0,
+                no_count: 0
+            })
+
+            cur.starts = cur.starts.push(pos + 1).value
+            cur.idx += 1
         }
     })
 
-    const cache_id = identifier({ state: init.state, name: "rt_debug_cache" })
-    const acquire = text({ state: cache_id.state, kind: K.EnumLiteral, value: "acquire" })
+    const checks_start = base + integers.narrow(inner.ctx.statements.tags.length)
 
-    const load = method({
-        state: acquire.state,
-        target: cache_id.id,
-        path: ["load"],
-        arguments: [acquire.id]
+    const outer = loop({ ctx: inner.ctx, idx: 0 }, {
+        while: cur => cur.idx < prepared.checks.length,
+        next: cur => {
+            cur.ctx = branch({
+                state: cur.ctx,
+                capture: "val",
+                condition: prepared.checks[cur.idx].env_lookup,
+                yes_start: inner.starts[cur.idx],
+                yes_count: 1,
+                no_start: 0,
+                no_count: 0
+            })
+
+            cur.idx += 1
+        },
+        return: cur => cur.ctx
     })
 
-    const cached = identifier({ state: load.state, name: "cached" })
-
-    const ready = binary({
-        state: cached.state,
-        operator: O.NotEqual,
-        left: cached.id,
-        right: sym.zero
-    })
-
-    const bits = integer({ state: ready.state, value: 7 })
-
-    const decoded = binary({
-        state: bits.state,
-        operator: O.BitAnd,
-        left: cached.id,
-        right: bits.id
-    })
-
-    const os = importPath({
-        state: decoded.state,
-        module: "builtin",
-        path: ["os", "tag"]
-    })
-
-    const mac = text({ state: os.state, kind: K.EnumLiteral, value: "macos" })
-
-    const darwin = binary({
-        state: mac.state,
-        operator: O.Equal,
-        left: os.id,
-        right: mac.id
-    })
-
-    const libc = importPath({
-        state: darwin.state,
-        module: "builtin",
-        path: ["link_libc"]
-    })
-
-    const available = binary({
-        state: libc.state,
-        operator: O.LogicalOr,
-        left: darwin.id,
-        right: libc.id
-    })
-
-    const env = atCompileTime({ state: available.state, value: available.id })
-
-    const mask = identifier({ state: env.state, name: "mask" })
-    const marker = integer({ state: mask.state, value: 128 })
-
-    const encoded = binary({
-        state: marker.state,
-        operator: O.BitOr,
-        left: marker.id,
-        right: mask.id
-    })
-
-    const release = text({ state: encoded.state, kind: K.EnumLiteral, value: "release" })
-
-    const store = method({
-        state: release.state,
-        target: cache_id.id,
-        path: ["store"],
-        arguments: [encoded.id, release.id]
-    })
-
-    const off = result({ state: store.state, value: sym.zero })
-    const hit = result({ state: off, value: decoded.id })
-
-    const scrub = readFlag(
-        hit,
-        "ZXC_RT_SCRUB",
-        1,
-        mask.id,
-        sym.zero
-    )
-
-    const nocache = readFlag(
-        scrub.state,
-        "ZXC_RT_NOCACHE",
-        2,
-        mask.id,
-        sym.zero
-    )
-
-    const guard = readFlag(
-        nocache.state,
-        "ZXC_RT_GUARD",
-        4,
-        mask.id,
-        sym.zero
-    )
-
-    const checks = base + integers.narrow(guard.state.statements.tags.length)
-
-    const first = branch({
-        state: guard.state,
-        capture: "val",
-        condition: scrub.condition,
-        yes_start: scrub.start,
-        yes_count: 1,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const second = branch({
-        state: first,
-        capture: "val",
-        condition: nocache.condition,
-        yes_start: nocache.start,
-        yes_count: 1,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const third = branch({
-        state: second,
-        capture: "val",
-        condition: guard.condition,
-        yes_start: guard.start,
-        yes_count: 1,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const start = base + integers.narrow(third.statements.tags.length)
+    const start = base + integers.narrow(outer.statements.tags.length)
 
     const disabled = branch({
-        state: third,
+        state: outer,
         condition: rest.debug.disabled,
         yes_start: exits,
         yes_count: 1,
@@ -207,11 +92,11 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const read = binding({ state: disabled, name: "cached", value: load.id })
+    const read = binding({ state: disabled, name: "cached", value: prepared.load })
 
     const fast = branch({
         state: read,
-        condition: ready.id,
+        condition: prepared.ready,
         yes_start: exits + 1,
         yes_count: 1,
         no_start: 0,
@@ -227,24 +112,22 @@ export default function (in: Input): Output {
 
     const checked = branch({
         state: empty,
-        condition: env.id,
-        yes_start: checks,
-        yes_count: 3,
+        condition: prepared.env_supported,
+        yes_start: checks_start,
+        yes_count: integers.narrow(prepared.checks.length),
         no_start: 0,
         no_count: 0
     })
 
-    const saved = expressionStatement({ state: checked, value: store.id })
-    const done = result({ state: saved, value: mask.id })
+    const saved = expressionStatement({ state: checked, value: prepared.store })
+    const done = result({ state: saved, value: prepared.mask })
 
     const state: State = {
         ...rest,
-        declarations: cache.state,
+        declarations: prepared.declarations,
         context: done,
-        valid: rest.valid && cache.valid && done.valid
+        valid: rest.valid && prepared.valid && done.valid
     }
-
-    const body_count = stmtPos(state) - start
 
     return addFn({
         state,
@@ -252,75 +135,7 @@ export default function (in: Input): Output {
         params: [],
         return_type: sym.u8_prim,
         body_start: start,
-        body_count,
+        body_count: stmtPos(state) - start,
         exported: false
     })
-}
-
-function readFlag(
-    state: Context,
-    name: string,
-    bit: u64,
-    mask: u32,
-    zero_id: u32
-): { state: Context, condition: u32, start: u32 } {
-    const base = state.source.statement_base
-    const start = base + integers.narrow(state.statements.tags.length)
-
-    const key = text({ state, kind: K.String, value: name.bytes })
-
-    const lookup = stdCall({
-        state: key.state,
-        path: ["c", "getenv"],
-        arguments: [key.id]
-    })
-
-    const val = identifier({ state: lookup.state, name: "val" })
-
-    const first = subscript({ state: val.state, target: val.id, index: zero_id })
-
-    const zero = integer({ state: first.state, value: 48 })
-
-    const nonempty = binary({
-        state: zero.state,
-        operator: O.NotEqual,
-        left: first.id,
-        right: zero_id
-    })
-
-    const enabled = binary({
-        state: nonempty.state,
-        operator: O.NotEqual,
-        left: first.id,
-        right: zero.id
-    })
-
-    const both = binary({
-        state: enabled.state,
-        operator: O.LogicalAnd,
-        left: nonempty.id,
-        right: enabled.id
-    })
-
-    const value = integer({ state: both.state, value: bit })
-
-    const merged = binary({
-        state: value.state,
-        operator: O.BitOr,
-        left: mask,
-        right: value.id
-    })
-
-    const update = assignment({ state: merged.state, target: mask, value: merged.id })
-
-    const test = branch({
-        state: update,
-        condition: both.id,
-        yes_start: start,
-        yes_count: 1,
-        no_start: 0,
-        no_count: 0
-    })
-
-    return { state: test, condition: lookup.id, start: start + 1 }
 }

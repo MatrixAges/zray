@@ -20,29 +20,29 @@ export default function (in: Input): Output {
         throw error.IsDir
     }
 
+    const fresh = !fs.mtimes.has(path)
     const dir = parent(path)
     const tree = ensureDirs(fs, dir, in.recursive)
     const now = tree.clock_ms + 1
-    const fresh = !fs.mtimes.has(path)
-    const times = copy(tree.mtimes).set(path, now).value
+    const times = tree.mtimes.set(path, now).value
 
     const next: FileSystem = {
         ...tree,
         clock_ms: now,
         paths: match fresh {
-            true => copy(tree.paths).push(path).value,
+            true => tree.paths.push(path).value,
             _ => tree.paths
         },
         mtimes: fresh ? times.set(dir, now).value : times
     }
 
     if (target.is_not_null) {
-        return { ...next, symlinks: copy(next.symlinks).set(path, target).value }
+        return { ...next, symlinks: next.symlinks.set(path, target).value }
     }
 
     return {
         ...next,
-        files: copy(next.files).set(path, in.data).value,
-        symlinks: copy(next.symlinks).delete(path).value
+        files: next.files.set(path, in.data).value,
+        symlinks: next.symlinks.delete(path).value
     }
 }

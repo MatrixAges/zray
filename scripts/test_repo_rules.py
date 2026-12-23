@@ -357,6 +357,76 @@ class AuditTests(unittest.TestCase):
         self.assertIn("migration_bypass", self.audit("--diagnosis-gate", expected=1))
         self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
 
+    def test_same_directory_cohesive_consolidation(self):
+        original = self.zig.read_text()
+        b_zig = self.root / "packages/example/src/b.zig"
+        other_zig = self.root / "packages/other/src/c.zig"
+        other_zig.parent.mkdir(parents=True)
+        b_zig.write_text("// b line\n" * 70)
+        other_zig.write_text("// c line\n" * 70)
+        rules.run_git(self.root, ["add", str(b_zig), str(other_zig)])
+        self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
+
+        b_zig.unlink()
+        self.zig.write_text(original + "// consolidated\n" * 65)
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only"))
+        diag_fail = self.audit("--diagnosis-gate", expected=1)
+        self.assertIn("migration_bypass", diag_fail)
+        self.assertNotIn("single_zig_cap", diag_fail)
+
+        self.zig.write_text(original + "// consolidated\n" * 75)
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", expected=1))
+
+        b_zig.write_text("// b line\n" * 70)
+        other_zig.unlink()
+        self.zig.write_text(original + "// consolidated\n" * 65)
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", expected=1))
+
+        other_zig.write_text("// c line\n" * 70)
+        b_zig.unlink()
+        seed_zig = self.root / "packages/example/src/x_seed.zig"
+        seed_zig.write_text("// seed\n")
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", expected=1))
+
+    def test_diagnosis_cohesive_host_cap(self):
+        host = self.root / "packages/example/src/host.zig"
+        host.write_text("// host\n" * 120)
+
+        fail_out = self.audit("--diagnosis-gate", expected=1)
+        self.assertIn("single_zig_cap", fail_out)
+        self.assertIn("--cohesive-host", fail_out)
+
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+        self.plan.write_text("Plan\nApprove cohesive host: packages/example/src/host.zig\n")
+        self.assertIn(
+            "AUDIT=PASS",
+            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig"),
+        )
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--wave-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+        host.write_text("// host\n" * 210)
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
+        host.write_text("// host\n" * 120)
+        (self.root / "packages/example/src/x_seed.zig").write_text("// seed\n")
+        self.assertIn(
+            "single_zig_cap",
+            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
