@@ -2151,3 +2151,123 @@ test "DX-35: Clock.capability retains the capability diagnostic" {
     try testing.expect(result.value == .diagnostic);
     try testing.expectEqual(.capability, result.value.diagnostic.code);
 }
+
+test "DX-38(3): direct ZX call to stateful helper emits boundary diagnostic with pure helper guidance" {
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "pkg.yaml",
+        .data =
+        \\name: dx38_state_boundary
+        \\version: 1.0.0
+        \\entry: main.rx
+        \\
+        ,
+    });
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "counter.state.zx",
+        .data =
+        \\import { createState } from "std:state"
+        \\
+        \\export type Counter = { value: u64 }
+        \\
+        \\export const counter = createState<Counter>({
+        \\    name: "counter",
+        \\    initialState: { value: 0 },
+        \\    reducers: {}
+        \\})
+        \\
+        ,
+    });
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "helper.zx",
+        .data =
+        \\import { useState } from "std:state"
+        \\
+        \\import { counter } from "./counter.state"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const [st, set_st] = useState(counter)
+        \\
+        \\    set_st({ value: st.value + in })
+        \\
+        \\    return st.value
+        \\}
+        \\
+        ,
+    });
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "main.zx",
+        .data =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return helper(in)
+        \\}
+        \\
+        ,
+    });
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "main.rx",
+        .data =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <State from="./counter.state" as="counter" />
+        \\
+        \\    <Call fn="main" in={$in} />
+        \\
+        \\    <Return value={$ctx.main} />
+        \\</Module>
+        \\
+        ,
+    });
+
+    const abs_rx = try tmp.dir.realPathFileAlloc(testing.io, "main.rx", testing.allocator);
+
+    defer testing.allocator.free(abs_rx);
+
+    const abs_pkg = try tmp.dir.realPathFileAlloc(testing.io, "pkg.yaml", testing.allocator);
+
+    defer testing.allocator.free(abs_pkg);
+
+    const zxc_bin = try resolveZxcPath(testing.allocator);
+
+    defer testing.allocator.free(zxc_bin);
+
+    const out = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ zxc_bin, "check", abs_rx, "--project", abs_pkg },
+        .stdout_limit = .limited(64 * 1024),
+        .stderr_limit = .limited(64 * 1024),
+    });
+
+    defer testing.allocator.free(out.stdout);
+    defer testing.allocator.free(out.stderr);
+
+    try testing.expect(out.term != .exited or out.term.exited != 0);
+
+    const combined = if (out.stderr.len > 0) out.stderr else out.stdout;
+
+    if (std.mem.indexOf(u8, combined, "State functions require an explicitly authorized orchestration Call") == null or
+        std.mem.indexOf(u8, combined, "pure helper functions") == null or
+        std.mem.indexOf(u8, combined, "useState(state)") == null)
+    {
+        std.debug.print("unexpected CLI diagnostic output:\n{s}\n", .{combined});
+
+        return error.TestExpectedCapabilityDiagnostic;
+    }
+}

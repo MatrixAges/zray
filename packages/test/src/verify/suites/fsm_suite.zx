@@ -20,7 +20,7 @@ export default function fsmSuite(in: Input): Output {
     const tx = fsmStateTx({ replay: [] })
     const gateway = fsmGateway({ replay: [] })
     const reach_ok = tx.reach_ok && gateway.reach_ok
-    const missing_tags = copy(tx.missing_tags).concat(gateway.missing_tags).value
+    const missing_tags = tx.missing_tags.concat(gateway.missing_tags).value
     const a = tx.mutations
     const b = gateway.mutations
     const trace = tx.trace.is_empty ? gateway.trace : tx.trace
@@ -39,7 +39,7 @@ export default function fsmSuite(in: Input): Output {
         missing_tags,
         mutations_caught: a.caught + b.caught,
         mutations_total: a.total + b.total,
-        escaped_mutations: copy(a.escaped).concat(b.escaped).value,
+        escaped_mutations: a.escaped.concat(b.escaped).value,
         replay_token: encodeToken(trace.bytes),
         failure_detail: tx.detail.is_empty ? gateway.detail : tx.detail
     }

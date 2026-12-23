@@ -7120,3 +7120,53 @@ test "cross-private-helper linear exclusivity loop passthrough without copy" {
 
     try std.testing.expectEqual(@as(usize, 0), conflicts.len);
 }
+
+test "DX-38: aliased struct spread overwriting mutated field passes and whole-struct escape fails" {
+    const allocator = std.testing.allocator;
+
+    const pos_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = Box
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\    const r = box
+        \\    const next = r.a.push(1).value
+        \\
+        \\    return { ...r, a: next }
+        \\}
+    ;
+
+    const pos_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = pos_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, pos_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 0), pos_conflicts.len);
+
+    const neg_src =
+        \\export type Box = { a: u64[], b: u64 }
+        \\export type Input = void
+        \\export type Output = { orig: Box, next: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\    const box: Box = { a: buf.appendAssumeCapacity(2), b: 3 }
+        \\    const next = box.a.push(1).value
+        \\
+        \\    return { orig: box, next }
+        \\}
+    ;
+
+    const neg_conflicts = try collectOwnershipConflictsForEntry(allocator, &.{
+        .{ .path = "main.zx", .source = neg_src },
+    }, "main.zx");
+
+    defer compiler.loop_copy.deinitWarnings(allocator, neg_conflicts);
+
+    try std.testing.expectEqual(@as(usize, 1), neg_conflicts.len);
+    try std.testing.expectEqual(compiler.loop_copy.Reason.subsequent_ref, neg_conflicts[0].reason);
+}

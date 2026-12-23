@@ -9,13 +9,13 @@
 
 ## Latest Completed Wave
 
-- [wave-590.md](waves/wave-590.md)：完成 `BT-10`（64 位字段级读写摘要 `field_masks.zx`、`update_flags`/`classify_expr` 唯一动态扩容与跨私有函数线性独占透传、`resolve_roles`/`call_slot_contests`/`call_slot_held`/`contested` Polonius 对称早退释放借用、`slots/{facts,layout}` + `return_only_types` 递归切片定点收敛、`std:bytes` `findPair` 64B 四路 SIMD 展开免检、`audit_wave.py` 同目录收紧）；`zoekt_q8` `254.96 us` vs Blood `391.61 us`（`0.65x`，12/12 全致）、`zoekt_build` RSS `217.41 MiB`、`smoke_stage1` `11.77s / 427MB`、`test-ownership-contracts` (165/165)、`test-bytes-index` (61/61)、`test-m4`、`test-function-updates`、`test-standard-resources` 全绿。
+- [wave-591.md](waves/wave-591.md)：完成 `DX-38`（`find_subsequent_ref.zx` `Object.evaluation` 展开基屏蔽与整结构体逃逸检查恢复、`enter.zx:55-75` 保留现状并加强纯辅助建议、`std:test/fs` 纯只读 `require_dir.zx` 与 `test_doubles/fs` + `verify` 全清 20 处冗余 `copy(...)`）；`smoke_stage1` `11.72s / 426MB`、`packages/{compiler,cli}`、`test-ownership-contracts` (166/166)、`test-dx123` (25/25)、`test-m4`、`test-standard-test-doubles` (9/9)、`test-standard-bt8-security` (4/4)、`test-verify` (8/8)、`test-library-rx-boundary` (8/8)、`test-function-updates`、`test:rules` (56/56) 全绿。
 
 ## Next Queue
 
-1. **所有权/硬件布局与性能里程碑（`DX-38(2)` 余项 + `BT-11..25`）**：
-    - `DX-38(2)` 余项（结构体展开覆写字段死性、路径敏感只读摘要与 `BorrowedInput` 自动 COW；`DX-38(3)` 用户已确认保持现状，仅加强 `enter.zx:55-75` 诊断提示与示例）；
-    - `BT-11..25`（每项硬件与性能改造均经 `skills/blood-as-teacher/scripts/run_bench.py` 与 `run_subsystems.py --group BT-XX --assert-target` 过线）；
+1. **体验收口与性能/编译器底座优化（`DX-39` + `BT-11..25`）**：
+    - `DX-39`（`standard-bitset` 300 组 fuzz 单独编为 `ReleaseSafe`，收回 `BT-10` 引入的 `smoke_stage1` 耗时增量至 `<= 11.4s` 并补 `find_subsequent_ref.zx` `lhs < count` 防御）；
+    - `BT-11..25`（双层增量指纹/`std.zxcir` 与各项经 `run_bench.py` / `run_subsystems.py --group BT-XX --assert-target` 过线的硬件/性能改造）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
     - `AR-1..3` → `AR-8`、`AR-16`+`AR-6`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；

@@ -65,8 +65,6 @@ export default function fsmStateTx(in: Input): Output {
         "S"
     ]
 
-    const reach = createReach(tags)
-
     if (in.replay.is_not_empty) {
         const result = follow(initial, in.replay, true)
 
@@ -83,14 +81,14 @@ export default function fsmStateTx(in: Input): Output {
 
     const normal = explore({
         initial,
-        reach,
+        reach: createReach(tags),
         actions,
         mutant: false
     })
 
     const mutant = explore({
         initial,
-        reach,
+        reach: createReach(tags),
         actions,
         mutant: true
     })

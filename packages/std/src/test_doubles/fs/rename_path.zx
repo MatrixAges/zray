@@ -1,10 +1,10 @@
 import strings from "std:string"
 
 import children from "./children"
-import ensureDirs from "./ensure_dirs"
 import move from "./move"
 import parent from "./parent"
 import remove from "./remove"
+import requireDir from "./require_dir"
 import resolve from "./resolve"
 
 import type { FileSystem } from "./model"
@@ -35,23 +35,23 @@ export default function (in: Input): Output {
         throw error.InvalidPath
     }
 
-    const tree = ensureDirs(fs, parent(dest), false)
+    requireDir(fs, parent(dest))
 
-    if (!tree.mtimes.has(dest)) {
-        return move(tree, source, dest)
+    if (!fs.mtimes.has(dest)) {
+        return move(fs, source, dest)
     }
 
-    if (tree.dirs.has(dest)) {
-        if (!tree.dirs.has(source)) {
+    if (fs.dirs.has(dest)) {
+        if (!fs.dirs.has(source)) {
             throw error.IsDir
         }
 
-        if (children(tree, dest).is_not_empty) {
+        if (children(fs, dest).is_not_empty) {
             throw error.DirNotEmpty
         }
-    } else if (tree.dirs.has(source)) {
+    } else if (fs.dirs.has(source)) {
         throw error.NotDir
     }
 
-    return move(remove(tree, dest), source, dest)
+    return move(remove(fs, dest), source, dest)
 }

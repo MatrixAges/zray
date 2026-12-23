@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             return fail(work, {
                 code: "capability",
                 message:
-                    "State functions require an explicitly authorized orchestration Call",
+                    "State functions require an explicitly authorized orchestration Call; keep state reads/writes in the RX-invoked ZX entry and pass plain values to pure helper functions (e.g. const [s, set_s] = useState(state); set_s(helper(s, arg)))",
                 start: node.span.start,
                 end: node.span.end
             })
