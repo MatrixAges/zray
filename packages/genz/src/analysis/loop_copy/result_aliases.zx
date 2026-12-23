@@ -4,15 +4,18 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { Alias } from "./model"
 import peelResult from "./peel_result"
 import slotOrigin from "./slot_origin"
+import traceReturn from "./trace_return"
 
 import type { Origin } from "./slot_origin"
 import type { Input as Selection } from "./step_slot"
 
-export type Input = Selection.Omit("slot")
+export type Input = Selection.Omit("slot") & { check_budget?: bool }
 
 export type Output = Alias[]
 
-export type Candidate = { slot: u64, next: u64, root: Origin }
+export type Entry = { slot: u64, root: Origin }
+
+export type Candidate = { index: u64, bucket: u64, next: u64 }
 
 export default function (in: Input): Output {
     const { expressions, bindings, slot_counts } = in
@@ -43,32 +46,29 @@ export default function (in: Input): Output {
         }
     }
 
-    const rows: Origin[][] = []
+    const selection = { ...in.omit("check_budget"), expr_id }
+    const sparse: u32[] = []
+    const pending: u32[] = []
+    const entries: Entry[] = []
     const symbol: u32? = null
-
     const empty: Alias[] = []
 
     const scan = loop({
         slot: 0,
-        rows,
+        entries,
+        contiguous: 0,
+        sparse,
+        pending,
         flags: empty,
-        total: 0,
         symbol,
         trivial: true
     }, {
         while: s => s.slot < count,
         next: s => {
-            const collected = slotOrigin({
-                ...in,
-                expr_id,
-                slot: integers.narrow(s.slot),
-                path: [],
-                embedded: false,
-                contents_only: false,
-                result: { origins: [], overflow: false }
-            })
-
-            const roots = collected.origins
+            const slot = s.slot
+            const offset = integers.narrow(slot)
+            const collected = slotOrigin({ ...selection, slot: offset })
+            const { first, rest } = collected
 
             if (collected.overflow) {
                 if (s.flags.is_empty) {
@@ -76,31 +76,122 @@ export default function (in: Input): Output {
                 }
 
                 s.flags[s.slot] = Alias.Direct
+            } else if (in.check_budget.or_false && collected.check_budget) {
+                s.pending = s.pending.push(offset).value
             }
 
-            if (roots.is_not_empty && s.trivial) {
-                const root = roots[0]
-                const prior = s.symbol
-                const same = prior.is_null || prior == root.root_sym
-                const aligned = !root.embedded && root.root_slot == s.slot
-
-                s.trivial = roots.is_single && aligned && same
-                s.symbol = root.root_sym
-            }
-
-            s.rows = s.rows.push(roots).value
-            s.total += roots.length
             s.slot += 1
+
+            if (first.is_not_null) {
+                if (s.trivial) {
+                    const prior = s.symbol
+                    const same = prior.is_null || prior == first.root_sym
+                    const aligned = !first.embedded && first.root_slot == slot
+
+                    const simple = rest.is_empty && first.path.is_empty
+                    s.trivial = simple && aligned && same
+
+                    if (s.trivial) {
+                        s.symbol = first.root_sym
+
+                        if (slot == s.contiguous) {
+                            s.contiguous += 1
+                        } else {
+                            s.sparse = s.sparse.push(offset).value
+                        }
+                    } else if (prior.is_not_null) {
+                        s.entries = expandPrefix(s.contiguous, s.sparse, prior)
+                    }
+                }
+
+                if (!s.trivial) {
+                    s.entries = s.entries.push({ slot, root: first }).value
+
+                    if (rest.is_not_empty) {
+                        s.entries = loop({ i: 0, items: s.entries }, {
+                            while: r => r.i < rest.length,
+                            next: r => {
+                                r.items = r.items.push({
+                                    slot,
+                                    root: rest[r.i]
+                                }).value
+                                r.i += 1
+                            },
+                            return: r => r.items
+                        })
+                    }
+                }
+            }
         },
         return: s => s
     })
 
-    if (scan.trivial) {
-        return scan.flags
+    const direct = match {
+        scan.trivial => scan.flags,
+        _ => classify(scan.entries, scan.flags, count)
     }
 
+    if (scan.pending.is_empty) {
+        return direct
+    }
+
+    return loop({ index: 0, flags: direct }, {
+        while: s => s.index < scan.pending.length,
+        next: s => {
+            const slot = scan.pending[s.index]
+
+            if (s.flags.is_empty || s.flags[slot] == Alias.None) {
+                const fallback = traceReturn({
+                    ...selection,
+                    fn_return_aliases: [],
+                    loop_expr: null,
+                    slot_offset: slot
+                })
+
+                if (fallback == Alias.Direct) {
+                    if (s.flags.is_empty) {
+                        s.flags = Array.filled(count, Alias.None)
+                    }
+
+                    s.flags[slot] = Alias.Direct
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.flags
+    })
+}
+
+function expandPrefix(contiguous: u64, sparse: u32[], symbol: u32): Entry[] {
+    const count = contiguous + sparse.length
+    const entries: Entry[] = Array.withCapacity(count + 1)
+
+    return loop({ index: 0, entries }, {
+        while: s => s.index < count,
+        next: s => {
+            const slot = match {
+                s.index < contiguous => integers.narrow(s.index),
+                _ => sparse[s.index - contiguous]
+            }
+
+            const root: Origin = {
+                root_sym: symbol,
+                root_slot: slot,
+                embedded: false,
+                path: []
+            }
+
+            s.entries = s.entries.appendAssumeCapacity({ slot, root })
+            s.index += 1
+        },
+        return: s => s.entries
+    })
+}
+
+function classify(entries: Entry[], flags: Alias[], count: u64): Alias[] {
     const size = loop({ n: 8 }, {
-        while: s => s.n < 2 * scan.total + 8,
+        while: s => s.n < 2 * entries.length + 8,
         next: s => {
             s.n = s.n * 2
         },
@@ -112,110 +203,87 @@ export default function (in: Input): Output {
     const shared: u32 = 4294967295
 
     const table = loop({
-        slot: 0,
         index: 0,
         keys,
         owners,
         duplicate: false
     }, {
-        while: s => s.slot < count,
+        while: s => s.index < entries.length,
         next: s => {
-            const roots = scan.rows[s.slot]
+            const { slot, root } = entries[s.index]
+            const key = integers.orBits(
+                integers.shiftLeft(root.root_sym, 32),
+                root.root_slot
+            )
+            const pos = bucket(key, s.keys, s.owners)
+            const owner = integers.narrow(slot + 1)
 
-            if (s.index < roots.length) {
-                const root = roots[s.index]
-                const key = integers.orBits(
-                    integers.shiftLeft(root.root_sym, 32),
-                    root.root_slot
-                )
-                const pos = bucket(key, s.keys, s.owners)
-                const owner = integers.narrow(s.slot + 1)
-
-                if (s.owners[pos].is_zero) {
-                    s.keys[pos] = key
-                    s.owners[pos] = owner
-                } else if (s.owners[pos] != owner) {
-                    s.owners[pos] = shared
-                    s.duplicate = true
-                }
-
-                s.index += 1
-            } else {
-                s.index = 0
-                s.slot += 1
+            if (s.owners[pos].is_zero) {
+                s.keys[pos] = key
+                s.owners[pos] = owner
+            } else if (s.owners[pos] != owner) {
+                s.owners[pos] = shared
+                s.duplicate = true
             }
+
+            s.index += 1
         },
         return: s => s
     })
 
     if (!table.duplicate) {
-        return scan.flags
+        return flags
     }
 
     const items: Candidate[] = []
 
     const heads: u64[] = Array.filled(size, 0)
 
-    const candidates = loop({
-        slot: 0,
-        index: 0,
-        items,
-        heads
-    }, {
-        while: s => s.slot < count,
+    const candidates = loop({ index: 0, items, heads }, {
+        while: s => s.index < entries.length,
         next: s => {
-            const roots = scan.rows[s.slot]
+            const root = entries[s.index].root
+            const key = integers.orBits(
+                integers.shiftLeft(root.root_sym, 32),
+                root.root_slot
+            )
+            const pos = bucket(key, table.keys, table.owners)
 
-            if (s.index < roots.length) {
-                const root = roots[s.index]
-                const key = integers.orBits(
-                    integers.shiftLeft(root.root_sym, 32),
-                    root.root_slot
-                )
-                const pos = bucket(key, table.keys, table.owners)
-
-                if (table.owners[pos] == shared) {
-                    s.items = s.items.push({
-                        slot: s.slot,
-                        root,
-                        next: s.heads[pos]
-                    }).value
-                    s.heads[pos] = s.items.length
-                }
-
-                s.index += 1
-            } else {
-                s.index = 0
-                s.slot += 1
+            if (table.owners[pos] == shared) {
+                s.items = s.items.push({
+                    index: s.index,
+                    bucket: pos,
+                    next: s.heads[pos]
+                }).value
+                s.heads[pos] = s.items.length
             }
+
+            s.index += 1
         },
         return: s => s
     })
 
-    return loop({ index: 0, flags: scan.flags }, {
+    return loop({ index: 0, flags: flags }, {
         while: s => s.index < candidates.items.length,
         next: s => {
-            const item = candidates.items[s.index]
-            const key = integers.orBits(
-                integers.shiftLeft(item.root.root_sym, 32),
-                item.root.root_slot
-            )
-            const pos = bucket(key, table.keys, table.owners)
+            const candidate = candidates.items[s.index]
+            const item = entries[candidate.index]
             const alias = loop({
-                cursor: candidates.heads[pos],
+                cursor: candidates.heads[candidate.bucket],
                 found: Alias.None
             }, {
                 while: p =>
                     !item.root.embedded && p.found != Alias.Direct &&
                     p.cursor.is_not_zero,
                 next: p => {
-                    const other = candidates.items[p.cursor - 1]
+                    const link = candidates.items[p.cursor - 1]
+                    const other = entries[link.index]
 
                     if (item.slot != other.slot && shares(item.root, other.root)) {
                         p.found = other.root.embedded ? Alias.Snapshot : Alias.Direct
                     }
 
-                    p.cursor = other.next
+                    p.cursor = link.next
                 },
                 return: p => p.found
             })

@@ -90,7 +90,10 @@ export default function (in: Input): Output {
 
                     s.loop_write[word] = integers.orBits(s.loop_write[word], mask)
 
-                    if (integers.andBits(flags[node], exclusive).is_zero) {
+                    const safe_local = root.linear && word < in.body_local.length &&
+                        integers.andBits(in.body_local[word], mask).is_not_zero
+
+                    if (!safe_local && integers.andBits(flags[node], exclusive).is_zero) {
                         if (s.shared_entry.is_empty) {
                             s.shared_entry = Array.filled(stride, 0)
                         }
@@ -101,11 +104,7 @@ export default function (in: Input): Output {
                         )
                     }
 
-                    const local = root.linear && tag == ExpressionKind.ListUpdate
-                    const safe = word < in.body_local.length &&
-                        integers.andBits(in.body_local[word], mask).is_not_zero
-
-                    if (local && safe) {
+                    if (safe_local && tag == ExpressionKind.ListUpdate) {
                         const target_bit: u64 = first[body.symbols + target] - base
                         const reuse = target_bit / bits_per_word
 
@@ -243,7 +242,7 @@ export default function (in: Input): Output {
                             const inherited = s.shared_entry.is_not_empty &&
                                 integers.andBits(s.shared_entry[word], mask).is_not_zero
 
-                            if (inherited) {
+                            if (inherited && !root.updated) {
                                 s.shared_entry[word] =
                                     integers.xorBits(s.shared_entry[word], mask)
                                 s.shared_entry[index] =

@@ -8,7 +8,6 @@ import stepSlot from "./step_slot"
 import storedElements from "./stored_elements"
 
 import type { Input as Selection } from "./step_slot"
-import type { Output as Stored } from "./stored_elements"
 
 export type Arm = { branch: u32, value: u32 }
 
@@ -25,36 +24,34 @@ export type Frame = Selection.Pick("expr_id", "slot") & {
     path: Arm[]
 }
 
-export type Input = Selection & Frame.Omit("expr_id", "slot") & { result: Output }
+export type Input = Selection
 
-export type Output = { origins: Origin[], overflow: bool }
+export type Output = {
+    first?: Origin,
+    rest: Origin[],
+    overflow: bool,
+    check_budget: bool
+}
 
 export default function (in: Input): Output {
-    const { expressions, bindings, slot_counts, slot_layout } = in
+    const { expressions, bindings, slot_counts } = in
 
-    const selection = {
-        expressions,
-        bindings,
-        slot_counts,
-        slot_layout
-    }
-
-    if (in.result.overflow) {
-        return in.result
-    }
+    const first: Origin? = null
+    const rest: Origin[] = []
 
     const start = loop({
         expr_id: in.expr_id,
         slot: in.slot,
         steps: 0,
-        origins: in.result.origins,
+        first,
+        rest,
         running: true,
         done: false
     }, {
         while: s => s.running && s.steps < 64 && s.slot < 1073741824,
         next: s => {
             const { expr_id, slot } = s
-            const selected = stepSlot({ ...selection, expr_id, slot })
+            const selected = stepSlot({ ...in, expr_id, slot })
             const kind = expressions.kinds[expr_id]
 
             if (selected.stepped) {
@@ -63,13 +60,19 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Reference) {
                 const ref_info = originReference({ expressions, bindings, expr_id })
 
-                if (ref_info.record && !in.contents_only) {
-                    s.origins = s.origins.push({
+                if (ref_info.record) {
+                    const root: Origin = {
                         root_sym: ref_info.symbol,
                         root_slot: slot,
-                        embedded: in.embedded,
-                        path: in.path
-                    }).value
+                        embedded: false,
+                        path: []
+                    }
+
+                    if (s.first.is_null) {
+                        s.first = root
+                    } else {
+                        s.rest = s.rest.push(root).value
+                    }
                 }
 
                 const target = ref_info.next
@@ -92,9 +95,9 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.ListUpdate
                 const container = literal || update || kind == ExpressionKind.Transform
 
-                if (!branches && !container) {
-                    s.done = true
-                } else if (container) {
+                s.done = !branches
+
+                if (container) {
                     const stored = storedElements({ expressions, node: expr_id, slot })
                     const types = expressions.types
 
@@ -114,13 +117,16 @@ export default function (in: Input): Output {
     const overflow = start.slot >= 1073741824
 
     if (overflow || start.done) {
-        return { origins: start.origins, overflow }
+        const check_budget = expressions.kinds[start.expr_id] == ExpressionKind.Iteration
+
+        return { ...start.pick("first", "rest"), overflow, check_budget }
     }
 
     const pending: Frame[] = [{
-        ...in.pick("embedded", "contents_only", "path"),
-        expr_id: start.expr_id,
-        slot: start.slot
+        ...start.pick("expr_id", "slot"),
+        embedded: false,
+        contents_only: false,
+        path: []
     }]
 
     const budget = 2 * expressions.kinds.length + 4096
@@ -131,6 +137,7 @@ export default function (in: Input): Output {
     const queued: bool[] = []
 
     return loop({
+        ...start.pick("first", "rest"),
         pending,
         frames,
         frame_keys,
@@ -139,7 +146,7 @@ export default function (in: Input): Output {
         queued,
         head: 0,
         expand_slots: false,
-        origins: start.origins,
+        iteration: false,
         overflow: false
     }, {
         while: s => !s.overflow && (s.pending.is_not_empty || s.head < s.queue.length),
@@ -205,7 +212,7 @@ export default function (in: Input): Output {
                 s.head += 1
                 s.queued[idx] = false
 
-                const selected = stepSlot({ ...selection, expr_id, slot })
+                const selected = stepSlot({ ...in, expr_id, slot })
 
                 if (selected.stepped) {
                     s.pending = s.pending.push({
@@ -217,12 +224,18 @@ export default function (in: Input): Output {
                     const ref_info = originReference({ expressions, bindings, expr_id })
 
                     if (ref_info.record && !frame.contents_only) {
-                        s.origins = s.origins.push({
+                        const root: Origin = {
                             root_sym: ref_info.symbol,
                             root_slot: slot,
                             embedded: frame.embedded,
                             path: frame.path
-                        }).value
+                        }
+
+                        if (s.first.is_null) {
+                            s.first = root
+                        } else {
+                            s.rest = s.rest.push(root).value
+                        }
                     }
 
                     const target = ref_info.next
@@ -250,37 +263,30 @@ export default function (in: Input): Output {
                             },
                             return: a => a.pending
                         })
+                    } else if (expressions.kinds[expr_id] == ExpressionKind.Iteration) {
+                        s.iteration = true
                     } else {
-                        const stored = storedElements({
-                            expressions,
-                            node: expr_id,
-                            slot
-                        })
-
-                        if (stored.elements.is_not_empty || stored.sources.is_not_empty) {
-                            s.expand_slots = true
-                            s.pending = enqueueStored(
-                                in,
-                                frame,
-                                stored,
-                                s.pending
-                            )
-                        }
+                        s.pending = enqueueStored(in, frame)
+                        s.expand_slots = s.pending.is_not_empty
                     }
                 }
             }
         },
-        return: s => s.pick("origins", "overflow")
+        return: s => ({
+            ...s.pick("first", "rest", "overflow"),
+            check_budget: s.iteration || start.steps + 2 * s.frames.length > 16384
+        })
     })
 }
 
-function enqueueStored(
-    source: Input,
-    frame: Frame,
-    stored: Stored,
-    pending: Frame[]
-): Frame[] {
-    const { elements, sources } = stored
+function enqueueStored(source: Input, frame: Frame): Frame[] {
+    const { elements, sources } = storedElements({
+        expressions: source.expressions,
+        node: frame.expr_id,
+        slot: frame.slot
+    })
+
+    const pending: Frame[] = []
 
     return loop({ index: 0, pending }, {
         while: s => s.index < elements.length + sources.length,

@@ -1,6 +1,8 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
+import { buffer_slot } from "../../flow/body"
 import { Definition } from "../../order"
 import { aggregate, projection, usage } from "../levels"
 
@@ -13,7 +15,12 @@ export type Input = {
     entry: bool
 }
 
-export type Output = { owner: u32, slot: u32, linear: bool }?
+export type Output = {
+    owner: u32,
+    slot: u32,
+    linear: bool,
+    updated: bool
+}?
 
 export default function (in: Input): Output {
     const { body, target, slot, entry } = in
@@ -27,6 +34,7 @@ export default function (in: Input): Output {
         node: target,
         slot,
         linear: true,
+        updated: false,
         owner,
         active: true,
         steps: 0
@@ -66,6 +74,25 @@ export default function (in: Input): Output {
                     s.node = part.node
                     s.slot = part.slot
                 }
+            } else if (
+                tag == ExpressionKind.ListOperation || tag == ExpressionKind.ListUpdate
+            ) {
+                const update = tag == ExpressionKind.ListUpdate
+                const preserves = update || preservesBuffer(table.extra[lhs])
+
+                if (s.slot != buffer_slot || !preserves) {
+                    s.active = false
+                } else {
+                    s.linear = s.linear && usage({
+                        body,
+                        root: integers.narrow(body.symbols + s.node),
+                        slot: buffer_slot,
+                        observe: false
+                    })
+
+                    s.updated = true
+                    s.node = update ? table.rhs[s.node] : table.extra[lhs + 1]
+                }
             } else if (tag == ExpressionKind.OptionalValue) {
                 s.node = lhs
             } else if (tag == ExpressionKind.Reference) {
@@ -100,8 +127,27 @@ export default function (in: Input): Output {
             s.steps += 1
         },
         return: s => match {
-            s.owner.is_not_null => { owner: s.owner, slot: s.slot, linear: s.linear },
+            s.owner.is_not_null => {
+                owner: s.owner,
+                slot: s.slot,
+                linear: s.linear,
+                updated: s.updated
+            },
             _ => null
         }
     })
+}
+
+function preservesBuffer(encoded: u32): bool {
+    return match decodeCollectionKind(encoded) {
+        CollectionKind.Pop => true,
+        CollectionKind.Push => true,
+        CollectionKind.Concat => true,
+        CollectionKind.Append => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.Reverse => true,
+        CollectionKind.Sort => true,
+        _ => false
+    }
 }

@@ -6533,3 +6533,166 @@ test "saving and resetting state keeps the active list exclusive across loop ite
         \\}
     );
 }
+
+test "linear loop appends reuse transferred capacity and isolate shared callers" {
+    const extend =
+        \\export type Input = { state: { offsets: u64[] }, count: u64 }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, offsets: in.state.offsets }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            s.offsets = s.offsets.push(s.i).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.offsets
+        \\    })
+        \\}
+    ;
+
+    const caller =
+        \\import extend from "./extend"
+        \\
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8192)
+        \\    const offsets = buf.appendAssumeCapacity(42)
+        \\
+    ;
+
+    const exclusive =
+        \\    const result = extend({ state: { offsets }, count: 8191 })
+        \\
+        \\    return result.length == 8192 && result[0] == 42 && result[8191] == 8190
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ exclusive },
+        .{ .path = "extend.zx", .source = extend },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "room for the seed but not another 8192 elements" {
+        \\    var storage: [120 * 1024]u8 = undefined;
+        \\    var pool = std.heap.FixedBufferAllocator.init(&storage);
+        \\
+        \\    try std.testing.expect(try entry.callRawValue(pool.allocator()));
+        \\}
+    );
+
+    const shared =
+        \\    const result = extend({ state: { offsets }, count: 2 })
+        \\    const sibling = offsets.push(99).value
+        \\
+        \\    const intact = sibling.length == 2 && sibling[0] == 42 && sibling[1] == 99
+        \\
+        \\    return intact && result[1] == 0 && result[2] == 1
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = caller ++ shared },
+        .{ .path = "extend.zx", .source = extend },
+    }, null,
+        \\const std = @import("std");
+        \\test "both append results survive" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}
+
+test "nested stack pushes retain the buffer returned by pop" {
+    const program =
+        \\export type Input = void
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ids: u64[] = [1]
+        \\
+        \\    return loop({ ids, i: 0 }, {
+        \\        while: s => s.i < 3 && s.ids.is_not_empty,
+        \\        next: s => {
+        \\            const popped = s.ids.pop()
+        \\            const id = popped.part
+        \\
+        \\            s.ids = popped.value
+        \\
+        \\            if (id.is_not_null) {
+        \\                const first = id + 1
+        \\                const pushed = loop({ ids: s.ids, k: 0 }, {
+        \\                    while: p => p.k < 2,
+        \\                    next: p => {
+        \\                        p.ids = p.ids.push(first + p.k).value
+        \\                        p.k += 1
+        \\                    }
+        \\                })
+        \\
+        \\                s.ids = pushed.ids
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ids
+        \\    })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, expectNoWeakenInModulesAndEntry,
+        \\const std = @import("std");
+        \\test "stack order" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const out = try entry.callRawValue(arena.allocator());
+        \\    try std.testing.expectEqualSlices(u64, &.{ 2, 4, 6, 7 }, out);
+        \\}
+    );
+}
+
+test "snapshot before a loop append keeps the previous contents" {
+    const program =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(8)
+        \\    const xs = buf.appendAssumeCapacity(42)
+        \\    const snap: u64[] = []
+        \\
+        \\    return loop({ xs, snap, i: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.snap = s.xs
+        \\            s.xs = s.xs.push(s.i).value
+        \\            s.xs = s.xs.with(0, s.i)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => {
+        \\            const saved = s.snap.length == 2 && s.snap[0] == 0 && s.snap[1] == 0
+        \\
+        \\            return saved && s.xs.length == 3 && s.xs[0] == 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    const Check = struct {
+        fn snapshot(bundle: *const compiler.zig.ModuleBundle) !void {
+            try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".xs).cap = 0") != null);
+        }
+    };
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = program },
+    }, Check.snapshot,
+        \\const std = @import("std");
+        \\test "saved prefix" {
+        \\    try std.testing.expect(try entry.callValue(std.testing.allocator));
+        \\}
+    );
+}

@@ -103,6 +103,7 @@ pub const Prepared = struct {
             .source = zx.facade.ref(@FieldType(Input, "source"), &source),
             .symbols = body.symbols.types,
             .counts = slots.counts,
+            .output_count = if (body.function != null) slots.counts[@backingInt(body.output_type)] else 0,
             .layout = zx.facade.ref(@FieldType(Input, "layout"), &layout_val),
             .held = summaries.held,
             .text_held = summaries.text_held,

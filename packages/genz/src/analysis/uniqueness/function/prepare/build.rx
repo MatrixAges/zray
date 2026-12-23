@@ -42,12 +42,25 @@
         }}
     />
 
+    <Call
+        fn="return_aliases"
+        in={{
+            expressions: $in.source.expressions,
+            counts: $in.counts,
+            layout: $in.layout,
+            definitions: $ctx.task.order.graph.definitions,
+            results: $ctx.task.order.graph.results,
+            output_count: $in.output_count
+        }}
+    />
+
     <Return
         value={{
             ...$ctx.task.order.graph.omit("edges", "setters"),
             nodes: $ctx.task.order.nodes,
             usage: $ctx.build,
-            operations: $ctx.operations
+            operations: $ctx.operations,
+            return_aliases: $ctx.return_aliases
         }}
     />
 </Module>

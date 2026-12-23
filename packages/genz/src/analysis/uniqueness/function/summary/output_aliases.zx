@@ -1,11 +1,12 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import memory from "memory"
 
-import { peelResult, resultAliases, traceReturn } from "@/analysis/loop_copy"
+import { traceReturn } from "@/analysis/loop_copy"
 
 import { Definition } from "../../order"
-import { Alias } from "../levels"
+import { Alias, alias_bits } from "../levels"
 import outputAliased from "../transfer/output_aliased"
+import { load } from "../updates/pending"
 
 import type { Body } from "../levels"
 
@@ -20,149 +21,147 @@ export default function (in: Input): Output {
         return []
     }
 
-    const { expressions, counts } = body
+    const prepared = body.facts.return_aliases
 
-    const source = { expressions, slot_counts: counts }
+    const calls_aliased = prepared.complex_nodes.is_not_empty &&
+        hasAnyAliasedCall(body, prepared.body_calls)
 
-    const scan = loop({ index: 0, calls: false, complex: false }, {
-        while: s => !s.complex && s.index < results.length,
-        next: s => {
-            const node = peelResult({
-                ...source,
-                expr_id: results[s.index]
-            })
-
-            if (expressions.kinds[node] == ExpressionKind.Call) {
-                s.calls = true
-            } else {
-                s.complex = !unbound(body, node)
-            }
-
-            s.index += 1
-        },
-        return: s => s
-    })
-
-    if (!scan.calls && !scan.complex) {
-        return []
+    if (prepared.direct_calls.is_empty && !calls_aliased) {
+        return prepared.direct
     }
 
-    const has_calls =
-        scan.calls || expressions.kinds.some(tag => tag == ExpressionKind.Call)
-
-    const definitions = body.facts.definitions
-    const empty: bool[] = []
-
-    const bindings = {
-        is_local: empty,
-        has_rhs: match {
-            scan.complex => definitions.kind.map(kind => kind == Definition.Value).value,
-            _ => empty
-        },
-        rhs: definitions.value,
-        is_part: match {
-            scan.complex => definitions.kind.map(kind => kind == Definition.Part).value,
-            _ => empty
-        },
-        part_rhs: definitions.value,
-        part_index: definitions.index
-    }
-
-    const initial: Alias[] = Array.filled(count, Alias.None)
     const outputs = { rows: body.output, lengths: body.output_lengths }
 
-    const flags = loop({ index: 0, flags: initial }, {
-        while: s => s.index < results.length,
+    const flags = loop({ index: 0, flags: prepared.direct }, {
+        while: s => s.index < prepared.direct_calls.length,
         next: s => {
-            const node = peelResult({
-                ...source,
-                expr_id: results[s.index]
-            })
-            const kind = expressions.kinds[node]
-            const lhs: u64 = expressions.lhs[node]
+            const callee: u64 = prepared.direct_calls[s.index]
 
-            if (kind == ExpressionKind.Call) {
-                const callee: u64 = expressions.extra[lhs]
+            s.flags = loop({ slot: 0, flags: s.flags }, {
+                while: r => r.slot < count,
+                next: r => {
+                    const prior = r.flags.is_empty ? Alias.None : r.flags[r.slot]
 
-                s.flags = loop({ slot: 0, flags: s.flags }, {
-                    while: r => r.slot < count,
-                    next: r => {
+                    if (prior != Alias.Direct) {
                         const alias = outputAliased({
                             ...outputs,
                             callee,
                             slot: integers.narrow(r.slot)
                         })
 
-                        if (
-                            alias != Alias.None && r.flags[r.slot] != Alias.Direct
-                        ) {
+                        if (alias != Alias.None && prior != alias) {
+                            if (r.flags.is_empty) {
+                                r.flags = Array.filled(count, Alias.None)
+                            }
+
                             r.flags[r.slot] = alias
                         }
+                    }
 
-                        r.slot += 1
-                    },
-                    return: r => r.flags
-                })
-            } else if (!unbound(body, node)) {
-                const selection = {
-                    ...source,
-                    slot_layout: body.layout,
-                    bindings,
-                    expr_id: node
-                }
-
-                const direct = resultAliases(selection)
-
-                s.flags = loop({ slot: 0, flags: s.flags }, {
-                    while: r => r.slot < count,
-                    next: r => {
-                        const slot = integers.narrow(r.slot)
-                        const alias = match {
-                            slot < direct.length && direct[slot] != Alias.None =>
-                                direct[slot],
-                            !has_calls || r.flags[slot] == Alias.Direct => Alias.None,
-                            _ => traceReturn({
-                                ...selection,
-                                outputs,
-                                fn_return_aliases: [],
-                                loop_expr: null,
-                                slot_offset: slot
-                            })
-                        }
-
-                        if (
-                            alias != Alias.None && r.flags[slot] != Alias.Direct
-                        ) {
-                            r.flags[slot] = alias
-                        }
-
-                        r.slot += 1
-                    },
-                    return: r => r.flags
-                })
-            }
+                    r.slot += 1
+                },
+                return: r => r.flags
+            })
 
             s.index += 1
         },
         return: s => s.flags
     })
 
-    const any = flags.some(flag => flag != Alias.None)
-
-    return match {
-        any => flags,
-        _ => []
+    if (!calls_aliased) {
+        return flags
     }
+
+    const definitions = body.facts.definitions
+    const empty: bool[] = []
+
+    const bindings = {
+        is_local: empty,
+        has_rhs: definitions.kind.map(kind => kind == Definition.Value).value,
+        rhs: definitions.value,
+        is_part: definitions.kind.map(kind => kind == Definition.Part).value,
+        part_rhs: definitions.value,
+        part_index: definitions.index
+    }
+
+    return loop({ index: 0, flags }, {
+        while: s => s.index < prepared.complex_nodes.length,
+        next: s => {
+            const node = prepared.complex_nodes[s.index]
+
+            s.flags = loop({ slot: 0, flags: s.flags }, {
+                while: r => r.slot < count,
+                next: r => {
+                    const prior = r.flags.is_empty ? Alias.None : r.flags[r.slot]
+
+                    if (prior != Alias.Direct) {
+                        const alias = traceReturn({
+                            expressions: body.expressions,
+                            slot_counts: body.counts,
+                            slot_layout: body.layout,
+                            bindings,
+                            expr_id: node,
+                            outputs,
+                            fn_return_aliases: [],
+                            loop_expr: null,
+                            slot_offset: integers.narrow(r.slot)
+                        })
+
+                        if (alias != Alias.None && prior != alias) {
+                            if (r.flags.is_empty) {
+                                r.flags = Array.filled(count, Alias.None)
+                            }
+
+                            r.flags[r.slot] = alias
+                        }
+                    }
+
+                    r.slot += 1
+                },
+                return: r => r.flags
+            })
+
+            s.index += 1
+        },
+        return: s => s.flags
+    })
 }
 
-function unbound(body: Body, node: u32): bool {
-    if (body.expressions.kinds[node] != ExpressionKind.Reference) {
-        return false
-    }
+function hasAnyAliasedCall(body: Body, calls: u32[]): bool {
+    const output_lengths = body.output_lengths
 
-    const sym = body.expressions.lhs[node]
-    const kinds = body.facts.definitions.kind
+    return loop({ index: 0, aliased: false }, {
+        while: s => !s.aliased && s.index < calls.length,
+        next: s => {
+            const callee = calls[s.index]
 
-    return sym >= kinds.length ||
-        kinds[sym] != Definition.Value && kinds[sym] != Definition.Part
+            if (callee < output_lengths.count) {
+                const count = memory.readColumnIndex(output_lengths, callee)
+
+                s.aliased = count > 1 && hasAliasedOutput(body, callee, count)
+            }
+
+            s.index += 1
+        },
+        return: s => s.aliased
+    })
+}
+
+function hasAliasedOutput(body: Body, callee: u64, count: u64): bool {
+    return loop({ slot: 0, found: false }, {
+        while: s => !s.found && s.slot < count,
+        next: s => {
+            const raw = load({
+                rows: body.output,
+                row: callee,
+                slot: s.slot,
+                updates: [],
+                output: true
+            })
+
+            s.found = integers.andBits(raw, alias_bits).is_not_zero
+            s.slot += 1
+        },
+        return: s => s.found
+    })
 }

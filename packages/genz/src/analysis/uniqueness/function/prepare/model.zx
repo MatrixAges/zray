@@ -1,5 +1,8 @@
 import type { Input as Order, Graph, Nodes } from "../../order"
 import type { Facts, Input as Sites } from "../../sites/model"
+import type { Alias } from "./alias"
+
+export { Alias } from "./alias"
 
 export type Input =
     Sites.Pick(
@@ -12,10 +15,18 @@ export type Input =
         "read",
         "out_held",
         "effects"
-    ) & { source: Order }
+    ) & { source: Order, output_count: u32 }
+
+export type ReturnAliases = {
+    direct: Alias[],
+    direct_calls: u32[],
+    body_calls: u32[],
+    complex_nodes: u32[]
+}
 
 export type Output = Graph.Omit("edges", "setters") & {
     nodes: Nodes,
     usage: Facts,
-    operations: u32[]
+    operations: u32[],
+    return_aliases: ReturnAliases
 }

@@ -1192,10 +1192,7 @@ test "lint hints at a nested throw after a loop error flag without blocking" {
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\    const res = loop({
-        \\        i: 0,
-        \\        err: 0
-        \\    }, {
+        \\    const res = loop({ i: 0, err: 0 }, {
         \\        while: s => s.i < in,
         \\        next: s => {
         \\            if (s.i == 1) {
@@ -1257,10 +1254,7 @@ const mark_source =
     \\export default function (in: Input): Output {
     \\    const words: u64[] = Array.filled(in + 1, 0)
     \\
-    \\    return loop({
-    \\        words,
-    \\        i: 0
-    \\    }, {
+    \\    return loop({ words, i: 0 }, {
     \\        while: s => s.i < in,
     \\        next: s => {
     \\            s.words = bump(s.words, 0, 2)
@@ -1329,10 +1323,7 @@ const cuts_source =
     \\export default function (in: Input): Output {
     \\    const cuts: u64[] = Array.filled(in + 1, 0)
     \\
-    \\    return loop({
-    \\        cuts,
-    \\        i: 0
-    \\    }, {
+    \\    return loop({ cuts, i: 0 }, {
     \\        while: s => s.i < in,
     \\        next: s => {
     \\            s.cuts = insertCut(s.cuts, s.i + 1)
@@ -1343,10 +1334,7 @@ const cuts_source =
     \\}
     \\
     \\function insertCut(cuts: u64[], value: u64): u64[] {
-    \\    return loop({
-    \\        cuts,
-    \\        i: 0
-    \\    }, {
+    \\    return loop({ cuts, i: 0 }, {
     \\        while: t => t.i < t.cuts.length,
     \\        next: t => {
     \\            t.cuts = t.cuts.with(t.i, t.cuts[t.i] + value)
@@ -1397,20 +1385,14 @@ test "borrowed slice hint distinguishes loop state writeback from borrowed and d
     try expectLintHint(cuts_source, hint, 0);
 
     const source =
-        \\export type Input = {
-        \\    xs: u64[]
-        \\}
+        \\export type Input = { xs: u64[] }
         \\
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
         \\    const xs: u64[] = Array.filled(in.xs.length, 0)
         \\
-        \\    return loop({
-        \\        xs,
-        \\        i: 0,
-        \\        total: 0
-        \\    }, {
+        \\    return loop({ xs, i: 0, total: 0 }, {
         \\        while: s => s.i < in.xs.length,
         \\        next: s => {
         \\            s.xs = mark(s.i, in.xs)
