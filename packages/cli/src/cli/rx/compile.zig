@@ -3,6 +3,7 @@ const rx_exports = @import("cli_source").rx_exports;
 const compiler = @import("compiler");
 const Compile = @import("../compilation/state.zig");
 const project = @import("../project.zig");
+const std_bundle = @import("../std_bundle/root.zig");
 const analyze = @import("preparation/project.zig");
 const generation = @import("../compilation/emit.zig");
 const toolchain = @import("toolchain_cache");
@@ -229,6 +230,8 @@ fn loadRxApplication(self: *State) !ApplicationLoad {
     if (self.loaded.diagnostic) |message| {
         return .{ .entry = null, .root = "", .diagnostic = message, .error_name = null, .has_library = null };
     }
+
+    _ = try std_bundle.apply(context.io, context.allocator, &self.loaded.project, context.options.std_bundle, context.environment);
 
     return .{ .entry = self.loaded.project.entry, .root = self.loaded.project.root_dir, .diagnostic = null, .error_name = null, .has_library = self.loaded.config.library != null };
 }

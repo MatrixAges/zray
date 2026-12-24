@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 
 const Module = struct {
     bootstrap: bool = false,
+    bundle: bool = false,
     internal: bool = false,
     internal_exports: []const []const u8 = &.{},
     specifier: []const u8,
@@ -118,6 +119,8 @@ fn generate(b: *std.Build, generator: *std.Build.Step.Compile) !Modules {
         \\    specifier: []const u8,
         \\    module: []const u8,
         \\    implementation_path: []const u8,
+        \\    bundle: bool,
+        \\    deps_mask: u64,
         \\};
         \\pub const Entry = struct {
         \\    path: []const u8,
@@ -146,6 +149,7 @@ const CollectedModule = struct {
     specifier: []const u8,
     module_entry: []const u8,
     impl_root: []const u8,
+    bundle: bool,
     files: []const CollectedFile,
 };
 
@@ -203,8 +207,45 @@ fn collectSourceModule(
         .specifier = module.specifier,
         .module_entry = b.fmt("std/{s}", .{module.entry}),
         .impl_root = b.fmt("std/{s}", .{module.root}),
+        .bundle = module.bundle,
         .files = files,
     };
+}
+
+fn computeDepsMasks(allocator: std.mem.Allocator, modules: []const CollectedModule) ![]u64 {
+    if (modules.len > 64) return error.TooManyStdModules;
+
+    const masks = try allocator.alloc(u64, modules.len);
+
+    for (modules, 0..) |module, i| {
+        var mask: u64 = @as(u64, 1) << @intCast(i);
+
+        for (module.files) |file| {
+            var lines = std.mem.splitScalar(u8, file.bytes, '\n');
+
+            while (lines.next()) |line| {
+                const trimmed = std.mem.trimStart(u8, line, " \t\r");
+
+                if (std.mem.startsWith(u8, trimmed, "//")) continue;
+
+                var pos: usize = 0;
+
+                while (std.mem.indexOfPos(u8, trimmed, pos, "\"std:")) |idx| {
+                    const end = std.mem.indexOfScalarPos(u8, trimmed, idx + 1, '"') orelse break;
+
+                    for (modules, 0..) |other, j| if (std.mem.eql(u8, trimmed[idx + 1 .. end], other.specifier)) { mask |= @as(u64, 1) << @intCast(j); };
+
+                    pos = end + 1;
+                }
+            }
+        }
+
+        masks[i] = mask;
+    }
+
+    for (0..modules.len) |k| for (masks) |*m| if ((m.* & (@as(u64, 1) << @intCast(k))) != 0) { m.* |= masks[k]; };
+
+    return masks;
 }
 
 fn writeCatalogNamespace(
@@ -217,6 +258,7 @@ fn writeCatalogNamespace(
 ) !void {
     if (collected_modules.len > std.math.maxInt(u16)) return error.CatalogOverflow;
 
+    const masks = try computeDepsMasks(b.allocator, collected_modules);
     var bundle: std.ArrayList(u8) = .empty;
 
     try catalog.print(
@@ -226,13 +268,15 @@ fn writeCatalogNamespace(
         \\
     , .{ namespace_name, bundle_name });
 
-    for (collected_modules) |module| {
+    for (collected_modules, masks) |module, deps_mask| {
         try catalog.print(
-            "        .{{ .specifier = \"{f}\", .module = \"{f}\", .implementation_path = \"{f}\" }},\n",
+            "        .{{ .specifier = \"{f}\", .module = \"{f}\", .implementation_path = \"{f}\", .bundle = {}, .deps_mask = 0x{x} }},\n",
             .{
                 std.zig.fmtString(module.specifier),
                 std.zig.fmtString(module.module_entry),
                 std.zig.fmtString(module.impl_root),
+                module.bundle,
+                deps_mask,
             },
         );
     }

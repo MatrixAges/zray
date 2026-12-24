@@ -51,13 +51,23 @@ pub fn init(self: *Self, allocator: std.mem.Allocator, graph: anytype, instance:
         .instance = instance,
         .artifact = artifact,
         .seed = seed,
+        .prevalidated = if (@hasField(@TypeOf(graph.*), "prevalidated")) graph.prevalidated else false,
         .destination = self.destination,
         .selection = if (selected != null) self.selection else null,
     };
 }
 
+pub const Binary = struct {
+    pub const origins = Origins;
+    pub const surface = @import("../../artifact/surface.zig");
+    pub const function_descriptor = @import("../../artifact.zig").FunctionPublication.Descriptors.function;
+    pub const encode = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledBinaryEncode", "compiled_binary_encode");
+    pub const inspect = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledBinaryInspect", "compiled_binary_inspect");
+    pub const decode = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledBinaryDecode", "compiled_binary_decode");
+};
+
 pub const GraphView = struct {
-    const initializer_fields = .{ .identities = "identity", .versions = "schema_version", .functions = "function" };
+    pub const initializer_fields = .{ .identities = "identity", .versions = "schema_version", .functions = "function" };
 
     pub fn View(comptime GraphShape: type) type {
         return struct {
@@ -93,7 +103,7 @@ pub const GraphView = struct {
     const type_fields = .{ .type_names = "name", .type_ids = "type_id" };
     const constant_fields = .{ .names = "name", .types = "type_id", .values = "value" };
 
-    fn ExportView(comptime Target: type) type {
+    pub fn ExportView(comptime Target: type) type {
         const Constants = @FieldType(Target, "constants");
 
         return struct {
@@ -218,7 +228,7 @@ pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) zx
     for (libraries, graphs, rows) |*library, *graph, *row| {
         try graph.init(scratch, library);
 
-        row.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = graph.input };
+        row.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = graph.input, .precomputed_hash = if (library.content_digest) |*d| d else null };
     }
 
     const result = rule.executeCanonical(scratch, .{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.Overflow or err == error.IntegerOverflow or err == error.TableFull) error.InternalOverflow else unreachable;

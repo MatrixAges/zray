@@ -12,8 +12,8 @@ export default function (in: Input): Output {
     const effective_signature = signature && !native && !intrinsic
 
     const delivery_target = match {
-        effective_signature => DeliveryTarget.Source,
         target.kind == ProjectImportKind.Compiled => DeliveryTarget.Compiled,
+        effective_signature => DeliveryTarget.Source,
         native || intrinsic => DeliveryTarget.Native,
         _ => DeliveryTarget.Source
     }

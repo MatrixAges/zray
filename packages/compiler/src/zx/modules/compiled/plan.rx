@@ -26,21 +26,43 @@
         <Return value={$ctx.empty} />
     </If>
 
-    <Call
-        module="validate"
-        in={$in.pick("graph", "index_capacity")}
-    />
+    <If on={$in.prevalidated}>
+        <Call
+            fn="validation/exports/name_index"
+            in={$in.pick("graph", "index_capacity")}
+        />
 
-    <If on={!$ctx.validate.valid}>
-        <Call fn="empty" in={Link.Status.InvalidLibrary} />
+        <If on={!$ctx.name_index.valid}>
+            <Call fn="empty" in={Link.Status.InvalidLibrary} />
 
-        <Return value={$ctx.empty} />
+            <Return value={$ctx.empty} />
+        </If>
+
+        <Call
+            module="load"
+            in={{ ...$in, export_index: $ctx.name_index.export_index }}
+        />
+
+        <Return value={$ctx.load} />
+
+        <Else>
+            <Call
+                module="validate"
+                in={$in.pick("graph", "index_capacity")}
+            />
+
+            <If on={!$ctx.validate.valid}>
+                <Call fn="empty" in={Link.Status.InvalidLibrary} />
+
+                <Return value={$ctx.empty} />
+            </If>
+
+            <Call
+                module="load"
+                in={{ ...$in, export_index: $ctx.validate.export_index }}
+            />
+
+            <Return value={$ctx.load} />
+        </Else>
     </If>
-
-    <Call
-        module="load"
-        in={{ ...$in, export_index: $ctx.validate.export_index }}
-    />
-
-    <Return value={$ctx.load} />
 </Module>

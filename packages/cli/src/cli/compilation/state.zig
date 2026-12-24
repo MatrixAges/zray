@@ -5,6 +5,7 @@ const Loaded = @import("../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
 const Libraries = @import("../library/inputs.zig");
 const sources = @import("../sources.zig");
+const std_bundle = @import("../std_bundle/root.zig");
 const toolchain = @import("toolchain_cache");
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const Dependencies = layouts.CompilationDependencies;
@@ -306,8 +307,11 @@ fn resolveEntry(self: *State, track_library: bool) ![]const u8 {
 fn loadProject(self: *State) !Loaded {
     const context = &self.context;
     const options = &context.options;
+    var loaded = try @import("../project.zig").loadWithInputs(context.io, context.allocator, options.input, options.project, self.inputs());
 
-    return @import("../project.zig").loadWithInputs(context.io, context.allocator, options.input, options.project, self.inputs());
+    if (loaded.diagnostic == null) _ = try std_bundle.apply(context.io, context.allocator, &loaded.project, options.std_bundle, context.environment);
+
+    return loaded;
 }
 
 fn reportOperationFailure(context: Context, operation: []const u8, err: anyerror, flush: bool) !Status {
@@ -540,12 +544,14 @@ fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, _: b
             }
         }
 
+        try std_bundle.ensureLoaded(context.io, &self.libraries.?, self.loaded.project, self.sources, &.{});
+
         self.loaded.project.compiled_libraries = self.libraries.?.libraries.items;
     }
 
     return .{
         .has_rx = detected.has_rx,
-        .has_compiled_libraries = !detected.has_rx and self.loaded.project.compiled_libraries.len != 0,
+        .has_compiled_libraries = !detected.has_rx and std_bundle.hasUserCompiled(self.loaded.project.compiled_libraries),
         .source_count = self.sources.len,
         .project_root = self.loaded.project.root_dir,
     };

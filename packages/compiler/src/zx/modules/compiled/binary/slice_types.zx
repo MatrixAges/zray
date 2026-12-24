@@ -1,0 +1,297 @@
+import integer from "std:integer"
+import { isUnary, Kind } from "core/type_table"
+import typeKind from "core/type_table/kind"
+
+import collectSeeds from "./collect_type_seeds"
+import rebuildTypes from "./rebuild_types"
+
+import type { Modules } from "core/native_module_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type {
+    Output as MaterializedOrigins
+} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+import type { Owned as FunctionOwned } from "../../artifact/materializing"
+import type { DecodedExport } from "./model"
+
+export type Input = {
+    scalar_count: u64,
+    table: Types,
+    origins: MaterializedOrigins,
+    natives: Modules,
+    exports: DecodedExport[],
+    functions: FunctionOwned[]
+}
+
+export type Output = {
+    ok: bool,
+    table: Types,
+    origins: MaterializedOrigins,
+    natives: Modules,
+    type_map: u32[]
+}
+
+export default function (in: Input): Output {
+    const { scalar_count, table, origins, natives, exports, functions } = in
+
+    const n = table.kinds.length
+
+    const table_shapes_ok = (
+        - scalar_count <= n
+        - and table.first.length == n
+        - and table.second.length == n
+        - and table.labels.length == n
+    )
+
+    if (!table_shapes_ok) {
+        return failed()
+    }
+
+    const seeds = collectSeeds({ exports, functions, natives })
+    const init_keep: bool[] = Array.filled(n, false)
+
+    const scalars_marked = loop({ i: 0, keep: init_keep }, {
+        while: state => state.i < scalar_count,
+        next: state => {
+            state.keep[state.i] = true
+            state.i += 1
+        },
+        return: state => state.keep
+    })
+
+    const empty_u32: u32[] = []
+
+    const seeded = loop({
+        i: 0,
+        ok: true,
+        keep: scalars_marked,
+        queue: empty_u32
+    }, {
+        while: state => state.ok && state.i < seeds.length,
+        next: state => {
+            const id = seeds[state.i]
+
+            if (id >= n) {
+                state.ok = false
+            } else if (!state.keep[id]) {
+                state.keep[id] = true
+                state.queue = state.queue.push(id).value
+            }
+
+            state.i += 1
+        }
+    })
+
+    if (!seeded.ok) {
+        return failed()
+    }
+
+    const bfs = loop({
+        head: 0,
+        ok: true,
+        keep: seeded.keep,
+        queue: seeded.queue
+    }, {
+        while: state => state.ok && state.head < state.queue.length,
+        next: state => {
+            const id: u64 = state.queue[state.head]
+            const raw_kind = table.kinds[id]
+
+            if (raw_kind > 16) {
+                state.ok = false
+            } else {
+                const k = typeKind(raw_kind)
+                const first_val = table.first[id]
+                const second_val = table.second[id]
+
+                if (isUnary(k)) {
+                    if (first_val >= n) {
+                        state.ok = false
+                    } else if (!state.keep[first_val]) {
+                        state.keep[first_val] = true
+                        state.queue = state.queue.push(first_val).value
+                    }
+                } else if (k == Kind.Task || k == Kind.Map) {
+                    if (first_val >= n || second_val >= n) {
+                        state.ok = false
+                    } else {
+                        if (!state.keep[first_val]) {
+                            state.keep[first_val] = true
+                            state.queue = state.queue.push(first_val).value
+                        }
+
+                        if (!state.keep[second_val]) {
+                            state.keep[second_val] = true
+                            state.queue = state.queue.push(second_val).value
+                        }
+                    }
+                } else if (k == Kind.Tuple) {
+                    const start: u64 = first_val
+                    const count: u64 = second_val
+
+                    if (
+                        start > table.children.length ||
+                            count > table.children.length - start
+                    ) {
+                        state.ok = false
+                    } else {
+                        const res = enqueueRange({
+                            arr: table.children,
+                            start,
+                            count,
+                            limit: n,
+                            keep: state.keep,
+                            queue: state.queue
+                        })
+
+                        state.ok = res.ok
+                        state.keep = res.keep
+                        state.queue = res.queue
+                    }
+                } else if (k == Kind.Object || k == Kind.TaggedUnion) {
+                    const start: u64 = first_val
+                    const count: u64 = second_val
+
+                    const ft_len = table.field_types.length
+                    const fn_len = table.field_names.length
+                    const ft_ok = start <= ft_len && count <= ft_len - start
+                    const fn_ok = start <= fn_len && count <= fn_len - start
+                    const bounds_ok = ft_ok && fn_ok
+
+                    if (!bounds_ok) {
+                        state.ok = false
+                    } else {
+                        const res = enqueueRange({
+                            arr: table.field_types,
+                            start,
+                            count,
+                            limit: n,
+                            keep: state.keep,
+                            queue: state.queue
+                        })
+
+                        state.ok = res.ok
+                        state.keep = res.keep
+                        state.queue = res.queue
+                    }
+                } else if (k == Kind.Enumeration || k == Kind.ErrorSet) {
+                    const start: u64 = first_val
+                    const count: u64 = second_val
+
+                    if (
+                        start > table.names.length ||
+                            count > table.names.length - start
+                    ) {
+                        state.ok = false
+                    }
+                }
+
+                state.head += 1
+            }
+        }
+    })
+
+    if (!bfs.ok) {
+        return failed()
+    }
+
+    const zero: u32 = 0
+    const init_map: u32[] = Array.filled(n, zero)
+
+    const mapped = loop({ i: 0, kept: empty_u32, type_map: init_map }, {
+        while: state => state.i < n,
+        next: state => {
+            if (bfs.keep[state.i]) {
+                const new_id = integer.narrow(state.kept.length)
+
+                state.kept = state.kept.push(integer.narrow(state.i)).value
+                state.type_map[state.i] = new_id
+            }
+
+            state.i += 1
+        }
+    })
+
+    if (!origins.ids.every(id => id < n)) {
+        return failed()
+    }
+
+    const rebuilt = rebuildTypes({
+        table,
+        origins,
+        natives,
+        keep: bfs.keep,
+        kept: mapped.kept,
+        type_map: mapped.type_map
+    })
+
+    return {
+        ok: true,
+        table: rebuilt.table,
+        origins: rebuilt.origins,
+        natives: rebuilt.natives,
+        type_map: mapped.type_map
+    }
+}
+
+function failed(): Output {
+    return {
+        ok: false,
+        table: {
+            kinds: [],
+            first: [],
+            second: [],
+            labels: [],
+            children: [],
+            field_types: [],
+            field_names: [],
+            names: []
+        },
+        origins: {
+            ids: [],
+            kinds: [],
+            owners: [],
+            members: [],
+            names: []
+        },
+        natives: {
+            identities: [],
+            import_names: [],
+            specifiers: [],
+            type_ids: [],
+            type_names: [],
+            type_namespaces: []
+        },
+        type_map: []
+    }
+}
+
+function enqueueRange(arg: {
+    arr: u32[],
+    start: u64,
+    count: u64,
+    limit: u64,
+    keep: bool[],
+    queue: u32[]
+}): { ok: bool, keep: bool[], queue: u32[] } {
+    return loop({
+        j: 0,
+        ok: true,
+        keep: arg.keep,
+        queue: arg.queue
+    }, {
+        while: state => state.ok && state.j < arg.count,
+        next: state => {
+            const id = arg.arr[arg.start + state.j]
+
+            if (id >= arg.limit) {
+                state.ok = false
+            } else if (!state.keep[id]) {
+                state.keep[id] = true
+                state.queue = state.queue.push(id).value
+            }
+
+            state.j += 1
+        },
+        return: state => ({ ok: state.ok, keep: state.keep, queue: state.queue })
+    })
+}

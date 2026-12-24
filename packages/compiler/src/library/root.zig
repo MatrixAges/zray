@@ -158,7 +158,7 @@ pub const Result = struct {
         return entry;
     }
 
-    fn buildEntries(allocator: std.mem.Allocator, base: ir.Program, exports: []const Export) (std.mem.Allocator.Error || error{InternalOverflow})![]const ir.Program {
+    pub fn buildEntries(allocator: std.mem.Allocator, base: ir.Program, exports: []const Export) (std.mem.Allocator.Error || error{InternalOverflow})![]const ir.Program {
         const entries = try allocator.alloc(ir.Program, exports.len);
 
         for (exports, entries) |exported, *slot| {
@@ -172,6 +172,13 @@ pub const Result = struct {
 
         return entries;
     }
+
+    pub fn fromGraph(arena: std.heap.ArenaAllocator, base: ir.Program, exports: []const Export, nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types"), store_initializers: []const frontend.project.compiled.StoreInitializer) (std.mem.Allocator.Error || error{InternalOverflow})!Result {
+        var owned_arena = arena;
+
+        return .{ .arena = owned_arena, .program = base, .exports = exports, .entries = try buildEntries(owned_arena.allocator(), base, exports), .nominal_types = nominal_types, .store_initializers = store_initializers };
+    }
+
     pub fn moduleMetadata(self: *const Result, index: usize) error{InvalidModule}!ir.Program {
         if (index >= self.exports.len) return error.InvalidModule;
 
@@ -184,6 +191,14 @@ pub const Result = struct {
         return result;
     }
 };
+
+pub fn buildStandardBundle(allocator: std.mem.Allocator) !Result {
+    var built = try frontend.project.std_bundle.build(allocator);
+
+    errdefer built.arena.deinit();
+
+    return Result.fromGraph(built.arena, built.program, built.exports, built.nominal_types, &.{});
+}
 
 pub fn load(allocator: std.mem.Allocator, input: compiled.Library, selected: []const PublicReference) !Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -396,6 +411,8 @@ const Link = struct {
 };
 
 pub const codec = struct {
+    const binary_encode = @import("binary/encode.zig");
+    const binary_decode = @import("binary/decode.zig");
     const ExportIndex = compiled.ExportIndex;
     const constants = @import("generated_bootstrap_constants").@"zx.constants";
     const opening = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEnvelopeOpen", "library_envelope_open", .{ .wrap_out = true });
@@ -407,6 +424,12 @@ pub const codec = struct {
     const CodecError = std.mem.Allocator.Error || error{ InternalOverflow, InvalidLibrary, IncompatibleLibraryVersion };
     pub const Error = CodecError;
     pub const Indexed = struct { library: Result, names: ExportIndex };
+    pub const BinaryToc = binary_decode.Toc;
+    pub const BinarySlice = binary_decode.Sliced;
+    pub const encodeBinary = binary_encode.encode;
+    pub const writeBinaryFile = binary_encode.writeFile;
+    pub const inspectBinary = binary_decode.inspect;
+    pub const decodeBinarySlice = binary_decode.decodeSlice;
 
     pub fn encode(allocator: std.mem.Allocator, library: *const Result) CodecError![]u8 {
         try compiled.validate(allocator, library.graph());
@@ -463,6 +486,8 @@ pub const codec = struct {
         return .{ .library = try decodePayload(allocator, bytes, &names), .names = names };
     }
     fn decodePayload(allocator: std.mem.Allocator, bytes: []const u8, names: ?*ExportIndex) CodecError!Result {
+        if (binary_decode.isBinary(bytes)) return binary_decode.decodeFull(allocator, bytes, names);
+
         var open_buf: [256 + facade_scratch.compiler + facade_scratch.bytes(opening.ValueOutput)]u8 = undefined;
         var open_scratch = std.heap.FixedBufferAllocator.init(&open_buf);
         const open_in: opening.ValueInput = .{ .source = bytes, .ir_version = zx.ir_version };

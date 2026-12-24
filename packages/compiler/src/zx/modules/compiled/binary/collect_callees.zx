@@ -1,0 +1,76 @@
+import integer from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Complete } from "core/function_table/complete"
+
+export type Input = Complete
+
+export type Output = { offsets: u32[], targets: u32[] }
+
+export default function (in: Input): Output {
+    const fn_count = in.files.length
+    const empty_u32: u32[] = []
+
+    const scanned = loop({ i: 0, offsets: empty_u32, targets: empty_u32 }, {
+        while: state => state.i < fn_count,
+        next: state => {
+            const fn_idx = state.i
+
+            state.offsets = state.offsets.push(integer.narrow(state.targets.length)).value
+
+            const exprs = in.expressions[fn_idx]
+
+            state.targets = loop({ row: 0, targets: state.targets }, {
+                while: es => es.row < exprs.kinds.length,
+                next: es => {
+                    const row = es.row
+
+                    if (exprs.kinds[row] == ExpressionKind.Call) {
+                        const slot: u64 = exprs.lhs[row]
+
+                        es.targets = es.targets.push(exprs.extra[slot]).value
+                    }
+
+                    es.row += 1
+                },
+                return: es => es.targets
+            })
+
+            const contracts = in.contracts[fn_idx].expressions
+
+            state.targets = loop({ c: 0, targets: state.targets }, {
+                while: cs => cs.c < contracts.length,
+                next: cs => {
+                    const ce = contracts[cs.c]
+
+                    cs.targets = loop({ row: 0, targets: cs.targets }, {
+                        while: es => es.row < ce.kinds.length,
+                        next: es => {
+                            const row = es.row
+
+                            if (ce.kinds[row] == ExpressionKind.Call) {
+                                const slot: u64 = ce.lhs[row]
+
+                                es.targets = es.targets.push(ce.extra[slot]).value
+                            }
+
+                            es.row += 1
+                        },
+                        return: es => es.targets
+                    })
+
+                    cs.c += 1
+                },
+                return: cs => cs.targets
+            })
+
+            state.i += 1
+        }
+    })
+
+    const final_offsets = scanned.offsets.push(
+        integer.narrow(scanned.targets.length)
+    ).value
+
+    return { offsets: final_offsets, targets: scanned.targets }
+}

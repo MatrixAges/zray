@@ -28,9 +28,9 @@ pub fn emitSelfProfile(allocator: std.mem.Allocator, stderr: *std.Io.Writer, com
     }));
 }
 
-pub fn runStatic(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, opts: anytype, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
+pub fn runStatic(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, opts: anytype, env: ?*const std.process.Environ.Map, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
     const cwd = std.Io.Dir.cwd();
-    const text = try @import("loop_copy.zig").emitForProfile(io, allocator, backing, opts, stderr) orelse return false;
+    const text = try @import("loop_copy.zig").emitForProfile(io, allocator, backing, opts, env, stderr) orelse return false;
     const baseline = if (opts.compare) |path| try cwd.readFileAlloc(io, path, allocator, .unlimited) else null;
     const res = try api.analyze_static_zig(allocator, &.{ .entry = opts.entry, .sources = &.{.{ .path = opts.entry, .text = text }}, .baseline_json = baseline });
 

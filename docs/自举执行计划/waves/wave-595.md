@@ -1,0 +1,8 @@
+# Wave 595: 完成 `BT-11b`（`"ZXSB"` 二进制索引与按需子图切片版 `std.zxcir` 分发及 `--no-std-bundle` 回退）
+
+**结论**：完成 `BT-11b` 并勾选 `[x] BT-11`（`--wave-gate`，免重编 `stage0`；同步完成 `DX-41(2)` `scan.zig` 注释/字面量免误触发）：随 `zxc`（`share/zxc/std.zxcir`，`9.2 MB` `"ZXSB"` 二进制）分发 26 个零能力纯 ZX 标准库模块预编译包，经 `<1 KB` TOC 懒检测、构建期传递依赖 `deps_mask` 闭包与函数/类型图按需切片解码、`prevalidated` 免重复全表校验及 `O(1)` 摘要透传，冷态校验/构建均优于 `--no-std-bundle`。
+
+- **指标**：`EFF_RX_ZX=+1615`、`MAX_SINGLE=+50 <= 50`、`SEED_NET=+0`、`AUDIT=PASS PLAN=OK`；3× 隔离 `smoke_stage1.py` `wall=11.38s/11.39s/11.50s`（中位 `11.39s`）、`max_rss=439/460/446MB`、`bin=14.49MB`、`STAGE1_SMOKE=PASS`。
+- **隔离冷构建对比（`std.zxcir` vs `--no-std-bundle`）**：`simple.zx check` **`184.6 ms / 56.3 MiB`** vs `283.5 ms / 67.1 MiB`（`-34.9%` / `-16.1% RSS`）；8 模块 `main.rx` **`17.21 s`**（`rx_infer 3.55s` / `emit 6.28s` / `total_rss 618.5 MiB`）vs `18.73 s`（`-1.52 s`）；纯源码含 `"std:"` 注释/字串 `pure.zx` **`17.0 ms / 36.6 MiB`** vs `55.9 ms / 39.2 MiB`（`-69.6%`）；单模块 `main.rx` `zxc` 自身 `peak_rss` `108.4 MiB` vs `183.2 MiB`（`wall 4.03s` vs `4.01s`）。
+- **核心改动**：在 `compiled/binary/` 与 `library/binary/` 落地纯 ZX `"ZXSB"` 容器（保留 `zxc.library.v2` JSON 发布与校验路径）；`standard_sources` 按 `compiled_specifiers` 跳过 `bundle.z` 解压并修复 `.rx` `.signature` 阶段命名空间透传；CLI 增加 `--no-std-bundle` 与 `std_bundle/{locate,attach,scan,lazy,root}` 并在 `compiled/plan.rx` + `compiled_context.zx` 接通预校验与 `O(1)` 摘要跳过。
+- **验证**：`packages/compiler` (`test` + `bootstrap-stage`)、`packages/cli` (`install` + `test`)、根 `zig build install`、`test-std-bundle` (2/2 + 7/7)、`test-compiled-packages`、`test-semantic-cache`、`test-ownership-contracts`、`test-library-codec`、scoped `zxc lint`、`format:check`、`test:rules` (56/56)、`check_repo_rules.py` 与 `audit_wave.py --wave-gate` 全过；详见 [plan-595.md](../plans/plan-595.md) 与 [HANDOFF.md](../HANDOFF.md)。

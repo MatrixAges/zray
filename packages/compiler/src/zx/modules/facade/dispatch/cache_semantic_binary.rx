@@ -34,6 +34,45 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.CompiledBinaryEncode}>
+            <If on={$in.compiled_binary_encode.is_not_null}>
+                <Call
+                    fn="../../compiled/binary.encode"
+                    in={$in.compiled_binary_encode}
+                />
+
+                <Return
+                    value={{ compiled_binary_encode: $ctx.encode }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledBinaryInspect}>
+            <If on={$in.compiled_binary_inspect.is_not_null}>
+                <Call
+                    fn="../../compiled/binary.inspect"
+                    in={$in.compiled_binary_inspect}
+                />
+
+                <Return
+                    value={{ compiled_binary_inspect: $ctx.inspect }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledBinaryDecode}>
+            <If on={$in.compiled_binary_decode.is_not_null}>
+                <Call
+                    fn="../../compiled/binary.decode"
+                    in={$in.compiled_binary_decode}
+                />
+
+                <Return
+                    value={{ compiled_binary_decode: $ctx.decode }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

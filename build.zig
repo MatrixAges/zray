@@ -43,12 +43,14 @@ pub fn build(b: *std.Build) void {
     b.getInstallStep().dependOn(&b.addInstallBinFile(cli_dependency.namedLazyPath("zxc"), "zxc").step);
     b.getInstallStep().dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("yaml_license"), "share/zxc/licenses/libyaml.txt").step);
     b.getInstallStep().dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("zig_license"), "share/zxc/licenses/zig.txt").step);
+    b.getInstallStep().dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("std_bundle"), "share/zxc/std.zxcir").step);
 
     const dist_step = b.step("dist", "Install the standalone compiler and licenses");
 
     dist_step.dependOn(&b.addInstallBinFile(cli_dependency.namedLazyPath("zxc"), "zxc").step);
     dist_step.dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("yaml_license"), "share/zxc/licenses/libyaml.txt").step);
     dist_step.dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("zig_license"), "share/zxc/licenses/zig.txt").step);
+    dist_step.dependOn(&b.addInstallFile(cli_dependency.namedLazyPath("std_bundle"), "share/zxc/std.zxcir").step);
     dist_step.dependOn(&b.addInstallFile(b.path("LICENSE"), "LICENSE").step);
 
     const run_zx_example = b.addRunArtifact(cli_dependency.artifact("zx-example"));

@@ -5,6 +5,7 @@ const project_loader = @import("project.zig");
 const shortcuts = @import("shortcuts.zig");
 const sources = @import("sources.zig");
 const Libraries = @import("library/inputs.zig");
+const std_bundle = @import("std_bundle/root.zig");
 const cli_source = @import("cli_source");
 const api = cli_source.cli_exports;
 const Arguments = @typeInfo(@TypeOf(api.arguments)).@"fn".return_type.?;
@@ -14,15 +15,15 @@ const MessageParam = @typeInfo(@TypeOf(api.loop_check_message)).@"fn".param_type
 const Message = zx.facade.DerefOne(MessageParam);
 const SourceInput = std.meta.Child(@typeInfo(@TypeOf(api.loop_resolve_source)).@"fn".param_types[1].?);
 
-pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, stderr: *std.Io.Writer) !bool {
-    return inspectInputs(io, backing, options, true, stderr);
+pub fn runCheck(io: std.Io, backing: std.mem.Allocator, options: Options, env: ?*const std.process.Environ.Map, stderr: *std.Io.Writer) !bool {
+    return inspectInputs(io, backing, options, env, true, stderr);
 }
 
-pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options, stderr: *std.Io.Writer) !void {
-    _ = try inspectInputs(io, backing, options, false, stderr);
+pub fn reportForInputs(io: std.Io, backing: std.mem.Allocator, options: Options, env: ?*const std.process.Environ.Map, stderr: *std.Io.Writer) !void {
+    _ = try inspectInputs(io, backing, options, env, false, stderr);
 }
 
-fn inspectInputs(io: std.Io, backing: std.mem.Allocator, options: Options, strict: bool, stderr: *std.Io.Writer) !bool {
+fn inspectInputs(io: std.Io, backing: std.mem.Allocator, options: Options, env: ?*const std.process.Environ.Map, strict: bool, stderr: *std.Io.Writer) !bool {
     const profile = @import("profile_cmd.zig");
     const enabled = strict and (options.self_profile or options.self_profile_json);
     const start = if (enabled) profile.nowNs(io) else 0;
@@ -58,7 +59,7 @@ fn inspectInputs(io: std.Io, backing: std.mem.Allocator, options: Options, stric
     const analyze = if (enabled) profile.nowNs(io) else 0;
 
     for (collected.files) |path| {
-        if (!try inspectFile(io, backing, path, options.project, plan, stderr)) ok = false;
+        if (!try inspectFile(io, backing, path, options.project, options.std_bundle, env, plan, stderr)) ok = false;
     }
 
     if (enabled) {
@@ -76,7 +77,7 @@ fn inspectInputs(io: std.Io, backing: std.mem.Allocator, options: Options, stric
 }
 
 /// Emits `--warn-loop-copy` / `--warn-shortcuts` / `--warn-redundant-widen` / `--check-ownership` diagnostics for a single source file after semantic checks succeed.
-pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
+pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, std_bundle_enabled: bool, env: ?*const std.process.Environ.Map, emit_loop_copy: bool, emit_shortcuts: bool, fail_shortcuts: bool, emit_redundant_widen: bool, fail_redundant_widen: bool, check_ownership: bool, stderr: *std.Io.Writer) !bool {
     if (!(try api.loop_source_path(.failing, path)).report) return true;
 
     var arena = std.heap.ArenaAllocator.init(backing);
@@ -95,7 +96,7 @@ pub fn reportForSource(io: std.Io, backing: std.mem.Allocator, path: []const u8,
         .fail_on_findings = false,
     });
 
-    const ok = try inspectFile(io, backing, path, project_path, plan, stderr);
+    const ok = try inspectFile(io, backing, path, project_path, std_bundle_enabled, env, plan, stderr);
 
     try stderr.flush();
 
@@ -216,7 +217,7 @@ fn failure(allocator: std.mem.Allocator, stderr: *std.Io.Writer, path: []const u
     return false;
 }
 
-fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, plan: Plan, stderr: *std.Io.Writer) !bool {
+fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project_path: ?[]const u8, std_bundle_enabled: bool, env: ?*const std.process.Environ.Map, plan: Plan, stderr: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -234,6 +235,8 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
     var project_opts = loaded.project;
 
     if (kind.source) project_opts.entry = resolved_entry;
+
+    _ = try std_bundle.apply(io, allocator, &project_opts, std_bundle_enabled, env);
 
     const entry_read = sources.readText(io, allocator, project_opts.entry, null) catch |err|
         return failure(allocator, stderr, path, plan.report_errors, .Read, @errorName(err));
@@ -264,6 +267,8 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
         source_list = prepared.sources;
         analyzed = prepared.analysis;
     } else {
+        try std_bundle.ensureLoaded(io, &libs, project_opts, source_list, &.{});
+
         project_opts.compiled_libraries = libs.libraries.items;
         analyzed = try compiler.analyzeProjectWithCache(allocator, source_list, project_opts, &parse_cache);
     }
@@ -325,7 +330,7 @@ fn inspectFile(io: std.Io, backing: std.mem.Allocator, path: []const u8, project
     return reportProgram(allocator, backing, input, analyzed, plan, unreferenced, stderr);
 }
 
-pub fn emitForProfile(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, opts: anytype, stderr: *std.Io.Writer) !?[]const u8 {
+pub fn emitForProfile(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, opts: anytype, env: ?*const std.process.Environ.Map, stderr: *std.Io.Writer) !?[]const u8 {
     const loaded = try project_loader.load(io, allocator, opts.entry, opts.project);
 
     if (loaded.diagnostic) |message| {
@@ -334,7 +339,8 @@ pub fn emitForProfile(io: std.Io, allocator: std.mem.Allocator, backing: std.mem
         return null;
     }
 
-    const project = loaded.project;
+    var project = loaded.project;
+    _ = try std_bundle.apply(io, allocator, &project, opts.std_bundle, env);
     var cache = compiler.project.ParseCache{ .allocator = allocator };
     var libs: Libraries = .{ .allocator = allocator };
 
@@ -343,6 +349,9 @@ pub fn emitForProfile(io: std.Io, allocator: std.mem.Allocator, backing: std.mem
 
     const kind = try api.loop_source_path(allocator, project.entry);
     const detected: sources.Detected = if (kind.rx) .{ .sources = &.{}, .has_rx = true } else try sources.readDetectingRx(io, allocator, (try sources.readText(io, allocator, project.entry, null)).source, project, &cache, null, &libs);
+
+    if (!detected.has_rx) try std_bundle.ensureLoaded(io, &libs, project, detected.sources, &.{});
+
     var types: std.Io.Writer.Allocating = .init(allocator);
     var config = compiler.CompileOptions{ .io = io, .sources = detected.sources, .project = project, .writer = stderr, .verification_allocator = backing, .parse_cache = &cache, .type_output = &types.writer };
 

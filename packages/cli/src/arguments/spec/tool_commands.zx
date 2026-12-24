@@ -34,6 +34,12 @@ export default function (in: Input): Output {
                     kind: OptionKind.String,
                     value_name: "pkg.yaml",
                     description: "Optional package manifest path"
+                },
+                {
+                    name: "no-std-bundle",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Disable precompiled std.zxcir bundle and compile std:* from source"
                 }
             ],
             rules: [OptionRule.Requires({ option: "project", dependency: "entry" })]
@@ -291,6 +297,12 @@ export default function (in: Input): Output {
                     name: "json",
                     kind: OptionKind.Flag,
                     description: "Emit JSON report to stdout"
+                },
+                {
+                    name: "no-std-bundle",
+                    kind: OptionKind.Flag,
+                    description:
+                        "Disable precompiled std.zxcir bundle and compile std:* from source"
                 }
             ],
             rules: [OptionRule.Required("entry"), OptionRule.Required("static")]

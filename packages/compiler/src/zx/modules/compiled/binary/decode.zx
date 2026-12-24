@@ -1,0 +1,291 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+
+import {
+    decodeNatives,
+    decodeOrigins,
+    decodeTypes,
+    readU32s,
+    readU64s
+} from "../../semantic_cache/binary"
+import { header_bytes } from "./const"
+import decodeExports from "./decode_exports"
+import decodeFrames from "./decode_frames"
+import parseHeader from "./header"
+import { Status } from "./model"
+import openFrame from "./open_frame"
+import remapDecoded from "./remap_decoded"
+import sliceFunctions from "./slice_functions"
+import sliceTypes from "./slice_types"
+
+import type { Stream } from "../../semantic_cache/binary"
+import type {
+    DecodeInput as Input,
+    DecodeOutput as Output,
+    DecodedExport
+} from "./model"
+
+export default function (in: Input): Output {
+    const hdr = parseHeader({
+        bytes: in.bytes,
+        expected_ir_version: in.expected_ir_version,
+        expected_architecture: in.expected_architecture
+    })
+
+    if (hdr.status != Status.Valid) {
+        return empty(hdr.status)
+    }
+
+    const source = in.bytes
+
+    if (in.verify_sha256) {
+        const digest = crypto.sha256(bytes.slice(source, header_bytes, source.length))
+
+        if (!bytes.equals(digest, hdr.content_digest)) {
+            return empty(Status.Invalid)
+        }
+    }
+
+    const shared_slice = bytes.slice(
+        source,
+        hdr.shared_offset,
+        hdr.shared_offset + hdr.shared_len
+    )
+
+    const shared_opened = openFrame({
+        frame: shared_slice,
+        ir_version: in.expected_ir_version,
+        architecture: in.expected_architecture
+    })
+
+    if (!shared_opened.ok) {
+        return empty(Status.Invalid)
+    }
+
+    const types_res = decodeTypes(shared_opened.stream)
+    const origins_res = decodeOrigins(types_res.stream)
+    const natives_res = decodeNatives(origins_res.stream)
+    const exports_res = decodeExports(natives_res.stream)
+    const callee_offsets_res = readU32s(exports_res.stream)
+    const callee_targets_res = readU32s(callee_offsets_res.stream)
+    const fn_offsets_res = readU64s(callee_targets_res.stream)
+    const fn_lens_res = readU32s(fn_offsets_res.stream)
+
+    if (!streamFinished(fn_lens_res.stream, shared_opened.col_count)) {
+        return empty(Status.Invalid)
+    }
+
+    const exp_ok = exports_res.exports.length == hdr.export_count
+    const off_ok = fn_offsets_res.values.length == hdr.fn_count
+    const len_ok = fn_lens_res.values.length == hdr.fn_count
+    const counts_ok = exp_ok && off_ok && len_ok
+
+    if (!counts_ok) {
+        return empty(Status.Invalid)
+    }
+
+    const bodies_start = hdr.shared_offset + hdr.shared_len
+    const bodies_len = source.length - bodies_start
+
+    const bodies_ok = loop({ i: 0, ok: true }, {
+        while: state => state.ok && state.i < hdr.fn_count,
+        next: state => {
+            const off = fn_offsets_res.values[state.i]
+            const len: u64 = fn_lens_res.values[state.i]
+
+            state.ok = off <= bodies_len && len <= bodies_len - off
+            state.i += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!bodies_ok) {
+        return empty(Status.Invalid)
+    }
+
+    const selected = in.selected_exports
+    const empty_u64: u64[] = []
+
+    if (selected.is_null) {
+        const all_indices = loop({ i: 0, items: empty_u64 }, {
+            while: state => state.i < hdr.fn_count,
+            next: state => {
+                state.items = state.items.push(state.i).value
+                state.i += 1
+            },
+            return: state => state.items
+        })
+
+        const decoded_all = decodeFrames({
+            source,
+            bodies_start,
+            offsets: fn_offsets_res.values,
+            lens: fn_lens_res.values,
+            indices: all_indices,
+            ir_version: in.expected_ir_version,
+            architecture: in.expected_architecture
+        })
+
+        if (!decoded_all.ok) {
+            return empty(Status.Invalid)
+        }
+
+        return {
+            status: Status.Valid,
+            content_digest: hdr.content_digest,
+            table: types_res.table,
+            origins: origins_res.origins,
+            natives: natives_res.modules,
+            exports: exports_res.exports,
+            initializers: exports_res.initializers,
+            functions: decoded_all.functions
+        }
+    }
+
+    const empty_selected: DecodedExport[] = []
+
+    const matched = loop({
+        i: 0,
+        ok: true,
+        indices: empty_u64,
+        exports: empty_selected
+    }, {
+        while: state => state.ok && state.i < selected.length,
+        next: state => {
+            const target = selected[state.i]
+            const found = exports_res.exports.findIndex(e => e.name == target)
+
+            if (found.is_null) {
+                state.ok = false
+            } else {
+                if (!state.indices.includes(found)) {
+                    state.indices = state.indices.push(found).value
+                    state.exports = state.exports.push(exports_res.exports[found]).value
+                }
+
+                state.i += 1
+            }
+        }
+    })
+
+    if (!matched.ok) {
+        return empty(Status.Invalid)
+    }
+
+    const sliced_fns = sliceFunctions({
+        selected_indices: matched.indices,
+        exports: exports_res.exports,
+        initializers: exports_res.initializers,
+        fn_count: hdr.fn_count,
+        offsets: callee_offsets_res.values,
+        targets: callee_targets_res.values
+    })
+
+    if (!sliced_fns.ok) {
+        return empty(Status.Invalid)
+    }
+
+    const kept_indices = sliced_fns.kept_fns.map(id => {
+        const wide: u64 = id
+
+        return wide
+    }).value
+
+    const decoded_kept = decodeFrames({
+        source,
+        bodies_start,
+        offsets: fn_offsets_res.values,
+        lens: fn_lens_res.values,
+        indices: kept_indices,
+        ir_version: in.expected_ir_version,
+        architecture: in.expected_architecture
+    })
+
+    if (!decoded_kept.ok) {
+        return empty(Status.Invalid)
+    }
+
+    const sliced_types = sliceTypes({
+        scalar_count: in.scalar_count,
+        table: types_res.table,
+        origins: origins_res.origins,
+        natives: natives_res.modules,
+        exports: matched.exports,
+        functions: decoded_kept.functions
+    })
+
+    if (!sliced_types.ok) {
+        return empty(Status.Invalid)
+    }
+
+    const remapped = remapDecoded({
+        exports: matched.exports,
+        initializers: exports_res.initializers,
+        functions: decoded_kept.functions,
+        type_map: sliced_types.type_map,
+        fn_map: sliced_fns.fn_map
+    })
+
+    if (!remapped.ok) {
+        return empty(Status.Invalid)
+    }
+
+    return {
+        status: Status.Valid,
+        content_digest: hdr.content_digest,
+        table: sliced_types.table,
+        origins: sliced_types.origins,
+        natives: sliced_types.natives,
+        exports: remapped.exports,
+        initializers: remapped.initializers,
+        functions: remapped.functions
+    }
+}
+
+function empty(status: Status): Output {
+    return {
+        status,
+        content_digest: [],
+        table: {
+            kinds: [],
+            first: [],
+            second: [],
+            labels: [],
+            children: [],
+            field_types: [],
+            field_names: [],
+            names: []
+        },
+        origins: {
+            ids: [],
+            kinds: [],
+            owners: [],
+            members: [],
+            names: []
+        },
+        natives: {
+            identities: [],
+            import_names: [],
+            specifiers: [],
+            type_ids: [],
+            type_names: [],
+            type_namespaces: []
+        },
+        exports: [],
+        initializers: [],
+        functions: []
+    }
+}
+
+function streamFinished(stream: Stream, col_count: u64): bool {
+    const meta_ok = stream.meta_pos == stream.metadata.length
+    const str_ok = stream.str_pos == stream.strings.length
+    const col_ok = stream.col_pos == col_count
+
+    return (
+        - stream.valid
+        - and meta_ok
+        - and str_ok
+        - and col_ok
+    )
+}

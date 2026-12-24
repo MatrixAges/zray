@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             const item: Entry = {
                 instance: library.instance,
                 artifact: library.artifact,
-                hash: crypto.sha256Parts(libraryParts(library))
+                hash: resolveHash(library)
             }
 
             const pos = (
@@ -92,4 +92,14 @@ function entryBefore(existing: Entry, item: Entry): bool {
     }
 
     return bytes.lessThan(existing.hash, item.hash)
+}
+
+function resolveHash(library: LibraryInput): u8[] {
+    const precomputed = library.precomputed_hash
+
+    if (precomputed.is_not_null && precomputed.length == 32) {
+        return precomputed
+    }
+
+    return crypto.sha256Parts(libraryParts(library))
 }

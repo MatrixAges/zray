@@ -1,0 +1,98 @@
+import {
+    decodeSurfaceSide,
+    readOptU32,
+    readStr,
+    readStrs,
+    readU32,
+    readU32s
+} from "../../semantic_cache/binary"
+
+import type { OwnedTypesRow } from "../../artifact/surface"
+import type { Stream } from "../../semantic_cache/binary"
+import type { Initializer } from "../model"
+import type { DecodedExport } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    exports: DecodedExport[],
+    initializers: Initializer[]
+}
+
+export default function (in: Input): Output {
+    const empty_exports: DecodedExport[] = []
+    const empty_inits: Initializer[] = []
+    const empty_types: OwnedTypesRow[] = []
+
+    const exp_count_res = readU32(in)
+    const exp_count: u64 = exp_count_res.value
+
+    const exp_loop = loop({ idx: 0, stream: exp_count_res.stream, items: empty_exports }, {
+        while: state => state.stream.valid && state.idx < exp_count,
+        next: state => {
+            const fn_res = readOptU32(state.stream)
+            const name_res = readStr(fn_res.stream)
+            const path_res = readStr(name_res.stream)
+            const t_ids_res = readU32s(path_res.stream)
+            const t_names_res = readStrs(t_ids_res.stream)
+            const side_res = decodeSurfaceSide(t_names_res.stream)
+
+            const types_ok = t_ids_res.values.length == t_names_res.values.length
+            const valid_row = side_res.stream.valid && types_ok && side_res.types.is_empty
+
+            if (!valid_row) {
+                state.stream = { ...side_res.stream, valid: false }
+            } else {
+                const types = loop({ j: 0, rows: empty_types }, {
+                    while: s => s.j < t_ids_res.values.length,
+                    next: s => {
+                        s.rows = s.rows.push({
+                            name: t_names_res.values[s.j],
+                            type_id: t_ids_res.values[s.j]
+                        }).value
+                        s.j += 1
+                    },
+                    return: s => s.rows
+                })
+
+                state.items = state.items.push({
+                    name: name_res.value,
+                    path: path_res.value,
+                    function: fn_res.value,
+                    types,
+                    constants: side_res.constants,
+                    members: side_res.members
+                }).value
+                state.stream = side_res.stream
+                state.idx += 1
+            }
+        }
+    })
+
+    const init_idents = readStrs(exp_loop.stream)
+    const init_vers = readU32s(init_idents.stream)
+    const init_fns = readU32s(init_vers.stream)
+
+    const vers_ok = init_vers.values.length == init_idents.values.length
+    const fns_ok = init_fns.values.length == init_idents.values.length
+    const valid_inits = init_fns.stream.valid && vers_ok && fns_ok
+
+    const init_loop = loop({ idx: 0, ok: valid_inits, items: empty_inits }, {
+        while: state => state.ok && state.idx < init_idents.values.length,
+        next: state => {
+            state.items = state.items.push({
+                identity: init_idents.values[state.idx],
+                schema_version: init_vers.values[state.idx],
+                function: init_fns.values[state.idx]
+            }).value
+            state.idx += 1
+        }
+    })
+
+    return {
+        stream: { ...init_fns.stream, valid: init_loop.ok },
+        exports: init_loop.ok ? exp_loop.items : empty_exports,
+        initializers: init_loop.ok ? init_loop.items : empty_inits
+    }
+}

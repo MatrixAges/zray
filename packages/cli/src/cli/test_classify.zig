@@ -1,6 +1,7 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const sources = @import("sources.zig");
+const std_bundle = @import("std_bundle/root.zig");
 const Tier = @FieldType(@import("cli_source").test_cache_check.Input, "tier");
 
 pub const Output = struct { ok: bool = false, tier: Tier = .Uncacheable, cacheable: bool = false, ir_digest: []const u8 = "", pb_digest: []const u8 = "", capabilities: []const []const u8 = &.{}, has_os: bool = false, has_state: bool = false, has_ffi: bool = false, diagnostic: []const u8 = "" };
@@ -12,6 +13,7 @@ pub fn classify(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Alloc
 
     var opts = loaded.project;
 
+    _ = try std_bundle.apply(io, allocator, &opts, true, null);
     opts.entry = try std.fs.path.resolve(allocator, &.{ try std.Io.Dir.cwd().realPathFileAlloc(io, ".", allocator), path });
 
     if (std.mem.endsWith(u8, path, ".gateway.rx")) return if (sources.readText(io, allocator, opts.entry, null)) |_| .{ .ok = true } else |err| .{ .diagnostic = @errorName(err) };
@@ -30,6 +32,8 @@ pub fn classify(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Alloc
 
         const text = (sources.readText(io, allocator, opts.entry, null) catch |err| return .{ .diagnostic = @errorName(err) }).source;
         const det = sources.readDetectingRx(io, allocator, text, opts, &cache, null, &libs) catch |err| return .{ .diagnostic = @errorName(err) };
+
+        try std_bundle.ensureLoaded(io, &libs, opts, det.sources, &.{});
 
         opts.compiled_libraries = libs.libraries.items;
 

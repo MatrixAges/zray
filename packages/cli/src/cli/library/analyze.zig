@@ -7,6 +7,7 @@ const memory = @import("zx").memory;
 const workflow = @import("cli_source").library_analyze;
 const Sources = @import("../sources.zig");
 const Libraries = @import("inputs.zig");
+const std_bundle = @import("../std_bundle/root.zig");
 const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
 const CompiledLoad = std.meta.Child(@FieldType(workflow.Output, "compiled"));
 const rules = @import("cli_source");
@@ -203,6 +204,8 @@ fn readLibraryDependencies(self: *State, path: []const u8) anyerror!bool {
 
     const options = self.options;
     const stored = try Sources.readLibrary(options.io, self.memory(), project, self.cache, options.inputs, &self.libraries.?, &self.texts.?);
+
+    try std_bundle.ensureLoaded(options.io, &self.libraries.?, project, stored.sources, &.{});
 
     project.compiled_libraries = self.libraries.?.libraries.items;
     self.active = project;

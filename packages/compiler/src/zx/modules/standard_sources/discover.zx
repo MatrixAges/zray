@@ -11,7 +11,8 @@ export type Input = {
     sources: Sources,
     packages: Packages,
     scopes: Scopes,
-    extra_specifiers?: string[]
+    extra_specifiers?: string[],
+    compiled_specifiers?: string[]
 }
 
 export type Output = u64[]
@@ -20,6 +21,7 @@ export default function (in: Input): Output {
     const { catalog, sources, packages, scopes } = in
 
     const extra = in.extra_specifiers.or_empty
+    const compiled = in.compiled_specifiers.or_empty
     const empty: u64[] = []
     const candidate_rows = collectStdSources(sources)
 
@@ -29,17 +31,21 @@ export default function (in: Input): Output {
             const idx = state.meta_idx
             const spec = memory.readTextColumn(catalog.specifiers, idx, false).or_empty
             const mod = memory.readTextColumn(catalog.modules, idx, false).or_empty
-            const by_source = referencedInSources(sources, candidate_rows, spec)
-            const by_rx =
-                extra.some(raw => raw == spec || strings.startsWith(raw, `${spec}.`))
-            const referenced = by_rx || by_source
-            const needed =
-                referenced ||
-                configuredPackages(packages, spec, mod) ||
-                configuredScopes(scopes, spec, mod)
 
-            if (needed) {
-                state.discovered = state.discovered.push(idx).value
+            if (!compiled.includes(spec)) {
+                const prefix = `${spec}.`
+                const by_source = referencedInSources(sources, candidate_rows, spec)
+                const by_rx =
+                    extra.some(raw => raw == spec || strings.startsWith(raw, prefix))
+                const referenced = by_rx || by_source
+                const needed =
+                    referenced ||
+                    configuredPackages(packages, spec, mod) ||
+                    configuredScopes(scopes, spec, mod)
+
+                if (needed) {
+                    state.discovered = state.discovered.push(idx).value
+                }
             }
 
             state.meta_idx += 1

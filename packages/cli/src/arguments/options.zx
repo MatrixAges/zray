@@ -78,6 +78,7 @@ export type Options = {
     report_unreferenced: bool,
     fail_on_findings: bool,
     check_ownership: bool,
+    std_bundle: bool,
     watch: bool,
     run: bool,
     run_args: string[]
@@ -174,6 +175,7 @@ export default function (in: Input): Output {
             report_unreferenced: getBool({ success: ok, name: "report-unreferenced" }),
             fail_on_findings: getBool({ success: ok, name: "fail-on-findings" }),
             check_ownership: getBool({ success: ok, name: "check-ownership" }),
+            std_bundle: !getBool({ success: ok, name: "no-std-bundle" }),
             watch: getBool({ success: ok, name: "watch" }),
             run: getBool({ success: ok, name: "run" }),
             run_args: ok.tail

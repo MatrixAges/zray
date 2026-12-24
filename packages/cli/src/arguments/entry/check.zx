@@ -2,6 +2,7 @@ import {
     formatError,
     formatHelp,
     formatUsage,
+    getBool,
     getString,
     parse,
     ParseResult
@@ -93,7 +94,8 @@ function matchedCheck(spec: CliSpec, rest: string[], ok: ParseSuccess): Output {
         return {
             action: Action.RxEntry,
             path: entry,
-            project: getString({ success: ok, name: "project" })
+            project: getString({ success: ok, name: "project" }),
+            std_bundle: !getBool({ success: ok, name: "no-std-bundle" })
         }
     }
 

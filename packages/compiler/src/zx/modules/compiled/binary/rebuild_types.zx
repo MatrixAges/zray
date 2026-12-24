@@ -1,0 +1,197 @@
+import integer from "std:integer"
+import { isUnary, Kind } from "core/type_table"
+import typeKind from "core/type_table/kind"
+
+import type { Modules } from "core/native_module_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type {
+    Output as MaterializedOrigins
+} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+
+export type Input = {
+    table: Types,
+    origins: MaterializedOrigins,
+    natives: Modules,
+    keep: bool[],
+    kept: u32[],
+    type_map: u32[]
+}
+
+export type Output = { table: Types, origins: MaterializedOrigins, natives: Modules }
+
+export default function (in: Input): Output {
+    return {
+        table: rebuildTable(in.table, in.kept, in.type_map),
+        origins: filterOrigins(in.origins, in.keep, in.type_map),
+        natives: remapNatives(in.natives, in.type_map)
+    }
+}
+
+function rebuildTable(table: Types, kept: u32[], type_map: u32[]): Types {
+    const empty_u8: u8[] = []
+    const empty_u32: u32[] = []
+    const empty_str: string[] = []
+
+    return loop({
+        i: 0,
+        kinds: empty_u8,
+        first: empty_u32,
+        second: empty_u32,
+        labels: empty_str,
+        children: empty_u32,
+        field_types: empty_u32,
+        field_names: empty_str,
+        names: empty_str
+    }, {
+        while: state => state.i < kept.length,
+        next: state => {
+            const old_id: u64 = kept[state.i]
+            const raw_kind = table.kinds[old_id]
+            const k = typeKind(raw_kind)
+            const old_first = table.first[old_id]
+            const old_second = table.second[old_id]
+
+            state.kinds = state.kinds.push(raw_kind).value
+            state.labels = state.labels.push(table.labels[old_id]).value
+
+            if (isUnary(k)) {
+                state.first = state.first.push(type_map[old_first]).value
+                state.second = state.second.push(old_second).value
+            } else if (k == Kind.Task || k == Kind.Map) {
+                state.first = state.first.push(type_map[old_first]).value
+                state.second = state.second.push(type_map[old_second]).value
+            } else if (k == Kind.Tuple) {
+                const new_start = integer.narrow(state.children.length)
+                const start: u64 = old_first
+                const count: u64 = old_second
+
+                state.children = loop({ j: 0, items: state.children }, {
+                    while: s => s.j < count,
+                    next: s => {
+                        s.items = s.items.push(
+                            type_map[table.children[start + s.j]]
+                        ).value
+                        s.j += 1
+                    },
+                    return: s => s.items
+                })
+
+                state.first = state.first.push(new_start).value
+                state.second = state.second.push(old_second).value
+            } else if (k == Kind.Object || k == Kind.TaggedUnion) {
+                const new_start = integer.narrow(state.field_types.length)
+                const start: u64 = old_first
+                const count: u64 = old_second
+
+                const fields = loop({
+                    j: 0,
+                    ft: state.field_types,
+                    fn_names: state.field_names
+                }, {
+                    while: s => s.j < count,
+                    next: s => {
+                        const pos = start + s.j
+
+                        s.ft = s.ft.push(type_map[table.field_types[pos]]).value
+                        s.fn_names = s.fn_names.push(table.field_names[pos]).value
+                        s.j += 1
+                    }
+                })
+
+                state.field_types = fields.ft
+                state.field_names = fields.fn_names
+                state.first = state.first.push(new_start).value
+                state.second = state.second.push(old_second).value
+            } else if (k == Kind.Enumeration || k == Kind.ErrorSet) {
+                const new_start = integer.narrow(state.names.length)
+                const start: u64 = old_first
+                const count: u64 = old_second
+
+                state.names = loop({ j: 0, items: state.names }, {
+                    while: s => s.j < count,
+                    next: s => {
+                        s.items = s.items.push(table.names[start + s.j]).value
+                        s.j += 1
+                    },
+                    return: s => s.items
+                })
+
+                state.first = state.first.push(new_start).value
+                state.second = state.second.push(old_second).value
+            } else {
+                state.first = state.first.push(old_first).value
+                state.second = state.second.push(old_second).value
+            }
+
+            state.i += 1
+        },
+        return: state => ({
+            kinds: state.kinds,
+            first: state.first,
+            second: state.second,
+            labels: state.labels,
+            children: state.children,
+            field_types: state.field_types,
+            field_names: state.field_names,
+            names: state.names
+        })
+    })
+}
+
+function filterOrigins(
+    origins: MaterializedOrigins,
+    keep: bool[],
+    type_map: u32[]
+): MaterializedOrigins {
+    const empty_u32: u32[] = []
+    const empty_u8: u8[] = []
+    const empty_str: string[] = []
+
+    return loop({
+        i: 0,
+        ids: empty_u32,
+        kinds: empty_u8,
+        owners: empty_str,
+        members: empty_str,
+        names: empty_str
+    }, {
+        while: state => state.i < origins.ids.length,
+        next: state => {
+            const old_id = origins.ids[state.i]
+
+            if (keep[old_id]) {
+                state.ids = state.ids.push(type_map[old_id]).value
+                state.kinds = state.kinds.push(origins.kinds[state.i]).value
+                state.owners = state.owners.push(origins.owners[state.i]).value
+                state.members = state.members.push(origins.members[state.i]).value
+                state.names = state.names.push(origins.names[state.i]).value
+            }
+
+            state.i += 1
+        },
+        return: state => ({
+            ids: state.ids,
+            kinds: state.kinds,
+            owners: state.owners,
+            members: state.members,
+            names: state.names
+        })
+    })
+}
+
+function remapNatives(natives: Modules, type_map: u32[]): Modules {
+    const empty_lists: u32[][] = []
+
+    const remapped = loop({ i: 0, items: empty_lists }, {
+        while: state => state.i < natives.type_ids.length,
+        next: state => {
+            const ids = natives.type_ids[state.i].map(id => type_map[id]).value
+
+            state.items = state.items.push(ids).value
+            state.i += 1
+        },
+        return: state => state.items
+    })
+
+    return { ...natives, type_ids: remapped }
+}

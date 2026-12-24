@@ -36,7 +36,7 @@ pub fn main(init: std.process.Init) !void {
             break :help true;
         },
         .UsageError => try invalid(stderr, request.diagnostic.?),
-        .RxEntry => check.entry(init.io, allocator, init.gpa, request.path.?, request.project, stderr) catch |err| switch (@as(anyerror, err)) {
+        .RxEntry => check.entry(init.io, allocator, init.gpa, request.path.?, request.project, request.std_bundle orelse true, init.environ_map, stderr) catch |err| switch (@as(anyerror, err)) {
             error.InternalOverflow => try reportInternalOverflow(stderr, "check-rx --entry"),
             else => return err,
         },
@@ -75,7 +75,7 @@ pub fn main(init: std.process.Init) !void {
 
             break :show result.ok;
         },
-        .Profile => try @import("cli/profile_cmd.zig").runStatic(init.io, allocator, init.gpa, request.profile.?, stdout, stderr),
+        .Profile => try @import("cli/profile_cmd.zig").runStatic(init.io, allocator, init.gpa, request.profile.?, init.environ_map, stdout, stderr),
         .Test => try @import("cli/test_cmd.zig").run(init, args[0], request.test_opts.?, stdout, stderr),
         else => packageCommand(init, request, args[2..], stdout, stderr) catch |err| switch (@as(anyerror, err)) {
             error.InternalOverflow => try reportInternalOverflow(stderr, "package command"),
@@ -193,12 +193,12 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
     } else if (options.watch) {
         try @import("cli/watch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
     } else if (options.checking) {
-        return @import("cli/loop_copy.zig").runCheck(init.io, backing, options, stderr);
+        return @import("cli/loop_copy.zig").runCheck(init.io, backing, options, init.environ_map, stderr);
     } else if ((options.formatting or options.linting) and !options.semantic_lint and !options.workspace_lint) {
         const ok = try @import("cli/lint/batch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
 
         if (ok and (options.warn_loop_copy or options.warn_redundant_widen or options.check_ownership)) {
-            try @import("cli/loop_copy.zig").reportForInputs(init.io, backing, options, stderr);
+            try @import("cli/loop_copy.zig").reportForInputs(init.io, backing, options, init.environ_map, stderr);
         }
 
         return ok;
@@ -219,7 +219,7 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
         });
 
         if (result == .success and (options.warn_loop_copy or options.warn_shortcuts or options.warn_redundant_widen or options.check_ownership or options.semantic_lint) and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
-            if (!try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.warn_loop_copy, options.warn_shortcuts or options.semantic_lint, options.semantic_lint, options.warn_redundant_widen, options.semantic_lint, options.check_ownership, stderr)) return false;
+            if (!try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, options.std_bundle, init.environ_map, options.warn_loop_copy, options.warn_shortcuts or options.semantic_lint, options.semantic_lint, options.warn_redundant_widen, options.semantic_lint, options.check_ownership, stderr)) return false;
         }
 
         return result == .success;

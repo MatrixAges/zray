@@ -9,13 +9,13 @@
 
 ## Latest Completed Wave
 
-- [wave-594.md](waves/wave-594.md)：完成 `BT-11a`（`semantic_cache` 升级 `zxc.module.v9` 并分离已编译库与模块结构化 `interface_digest` / `body_digest`，`backends/zig/fingerprint` 同步拆分单元双指纹；3× 空闲 `smoke_stage1` `11.21–11.36s / 442–466MB / 14.41MB`），`packages/{compiler,cli}`、`test-semantic-cache`、`test-cache-codec`、`test-module-generation`、`test-ownership-contracts`、`test:rules` (56/56) 与 `--wave-gate` 全绿。
+- [wave-595.md](waves/wave-595.md)：完成 `BT-11b` 并收口 `[x] BT-11`（`share/zxc/std.zxcir` `9.2 MB` `"ZXSB"` 二进制索引包、传递依赖 `deps_mask` + 函数/类型按需子图切片、免重复全表校验、`O(1)` 摘要透传、`--no-std-bundle` 回退与注释/字面量 `"std:"` 零误触发；3× 空闲 `smoke_stage1` `11.38–11.50s / 439–460MB / 14.49MB`），`packages/{compiler,cli}`、根 `install`、`test-std-bundle` (2/2 + 7/7)、`test-compiled-packages`、`test-semantic-cache`、`test-ownership-contracts`、`test-library-codec`、`test:rules` (56/56) 与 `--wave-gate` 全绿。
 
 ## Next Queue
 
-1. **编译器优化与性能底座（`BT-11b..25`）**：
-    - `BT-11b`（预编译只读 `std.zxcir` 随 `zxc` 分发与 `--no-std-bundle` 回退，完成后勾选 `[x] BT-11`）；
-    - `BT-12..25`（经 `run_bench.py` / `run_subsystems.py --group BT-XX --assert-target` 逐项验证的硬件/代码生成优化）；
+1. **编译器优化与性能底座（`BT-12..25`）**：
+    - `BT-12`（纯 ZX 零 SMT 确定性边界/溢出证明核 `Mode.Infer`/`Check`/`bounds/witness.zx` 与 `ZXC_BACKEND_DIFF=1` 双后端差分门禁；`run_bench.py` + `run_subsystems.py --group BT-12 --assert-target`）；
+    - `BT-13..25`（经 `run_bench.py` / `run_subsystems.py --group BT-XX --assert-target` 逐项验证的硬件/代码生成优化）；
     - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
     - `AR-1..3` → `AR-8`、`AR-16`+`AR-6`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；

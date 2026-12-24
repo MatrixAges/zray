@@ -1,0 +1,164 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+import integer from "std:integer"
+import memory from "memory"
+
+import {
+    encode,
+    encodeNatives,
+    encodeOrigins,
+    encodeTypes
+} from "../../semantic_cache/binary"
+import collectCallees from "./collect_callees"
+import { header_bytes, magic, max_u32 } from "./const"
+import encodeExports from "./encode_exports"
+import encodeFnRow from "./encode_fn_row"
+
+import type { Chunk } from "../../semantic_cache/binary"
+import type { EncodeInput as Input, EncodeOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const fn_count = in.functions.files.length
+
+    if (fn_count > max_u32 || in.exports.count > max_u32) {
+        return { bytes: null }
+    }
+
+    const empty_chunks: u8[][] = []
+
+    const toc_state = loop({ row: 0, ok: true, parts: empty_chunks }, {
+        while: state => state.ok && state.row < in.exports.count,
+        next: state => {
+            const name =
+                (memory.readTextColumn(in.exports.names, state.row, false).or_empty)
+            const fn_id = memory.readColumnOptionalU32(in.exports.functions, state.row)
+            const raw = name.bytes
+
+            if (raw.length > max_u32) {
+                state.ok = false
+            } else {
+                const one: u8 = 1
+                const zero: u8 = 0
+                const has_fn: u8 = fn_id.is_not_null ? one : zero
+
+                state.parts = state.parts
+                    .push(bytes.encodeU32Le(integer.narrow(raw.length))).value
+                    .push([has_fn]).value
+                    .push(raw).value
+                state.row += 1
+            }
+        }
+    })
+
+    if (!toc_state.ok) {
+        return { bytes: null }
+    }
+
+    const toc_bytes = bytes.concatAll(toc_state.parts)
+    const empty_lens: u32[] = []
+    const empty_offsets: u64[] = []
+
+    const fn_state = loop({
+        row: 0,
+        rel_offset: 0,
+        ok: true,
+        frames: empty_chunks,
+        lens: empty_lens,
+        offsets: empty_offsets
+    }, {
+        while: state => state.ok && state.row < fn_count,
+        next: state => {
+            const encoded = encodeFnRow({
+                functions: in.functions,
+                row: state.row,
+                ir_version: in.ir_version,
+                architecture: in.architecture
+            })
+
+            const frame = encoded.bytes
+
+            if (frame.is_null || frame.length > max_u32) {
+                state.ok = false
+            } else {
+                state.frames = state.frames.push(frame).value
+                state.lens = state.lens.push(integer.narrow(frame.length)).value
+                state.offsets = state.offsets.push(state.rel_offset).value
+                state.rel_offset += frame.length
+                state.row += 1
+            }
+        }
+    })
+
+    if (!fn_state.ok) {
+        return { bytes: null }
+    }
+
+    const callees = collectCallees(in.functions)
+    const c0: Chunk = { meta: [], strings: [], cols: [] }
+    const c1 = encodeTypes({ into: c0, table: in.table })
+    const c2 = encodeOrigins({ into: c1, bindings: in.origins, names: in.origin_names })
+    const c3 = encodeNatives({ into: c2, modules: in.natives })
+
+    const c4 = encodeExports({
+        into: c3,
+        exports: in.exports,
+        initializers: in.initializers
+    })
+
+    const shared_cols = c4.cols
+        .push(bytes.encodeU32sLe(callees.offsets)).value
+        .push(bytes.encodeU32sLe(callees.targets)).value
+        .push(bytes.encodeU64sLe(fn_state.offsets)).value
+        .push(bytes.encodeU32sLe(fn_state.lens)).value
+
+    const zero: u8 = 0
+    const zero32: u8[] = Array.filled(32, zero)
+
+    const shared_res = encode({
+        ir_version: in.ir_version,
+        architecture: in.architecture,
+        compiler_digest: zero32,
+        context_digest: zero32,
+        metadata: bytes.concatAll(c4.meta),
+        strings: c4.strings,
+        columns: shared_cols
+    })
+
+    const shared_bytes = shared_res.bytes
+
+    if (shared_bytes.is_null) {
+        return { bytes: null }
+    }
+
+    const init_payload_parts: u8[][] = [toc_bytes, shared_bytes]
+
+    const all_payload_parts = loop({ idx: 0, items: init_payload_parts }, {
+        while: state => state.idx < fn_state.frames.length,
+        next: state => {
+            state.items = state.items.push(fn_state.frames[state.idx]).value
+            state.idx += 1
+        },
+        return: state => state.items
+    })
+
+    const payload = bytes.concatAll(all_payload_parts)
+    const content_digest = crypto.sha256(payload)
+    const body_checksum = bytes.hash(payload)
+    const shared_offset = header_bytes + toc_bytes.length
+
+    const header = bytes.concatAll([
+        magic.bytes,
+        bytes.encodeU32Le(in.ir_version),
+        bytes.encodeU32Le(in.architecture),
+        bytes.encodeU32Le(integer.narrow(fn_count)),
+        bytes.encodeU32Le(integer.narrow(in.exports.count)),
+        bytes.encodeU32Le(0),
+        bytes.encodeU64Le(toc_bytes.length),
+        bytes.encodeU64Le(shared_offset),
+        bytes.encodeU64Le(shared_bytes.length),
+        content_digest,
+        bytes.encodeU64Le(body_checksum)
+    ])
+
+    return { bytes: bytes.concatAll([header, payload]) }
+}

@@ -5,6 +5,7 @@ const compiler = @import("compiler");
 const collection = @import("../rx/collection.zig");
 const Compile = @import("../compilation/state.zig");
 const project_loader = @import("../project.zig");
+const std_bundle = @import("../std_bundle/root.zig");
 const library = @import("../library/analyze.zig");
 const lint_source = @import("source.zig");
 const rule = @import("cli_source").lint_semantics;
@@ -264,6 +265,8 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
 
         return null;
     }
+
+    _ = try std_bundle.apply(context.io, context.allocator, &resources.loaded.project, context.options.std_bundle, context.environment);
 
     if (!is_manifest) resources.loaded.config.library = null;
 

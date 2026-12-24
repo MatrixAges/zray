@@ -7,6 +7,7 @@ const Inputs = @import("watch_inputs").Inputs;
 const collection = @import("../collection.zig");
 const Sources = @import("../../sources.zig");
 const Libraries = @import("../../library/inputs.zig");
+const std_bundle = @import("../../std_bundle/root.zig");
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
 const zx = @import("zx");
@@ -191,6 +192,9 @@ fn inferPreparedProject(self: *State) !bool {
     const options = self.options;
     const loaded = &self.loaded.?.data;
     var project = options.project;
+
+    try std_bundle.ensureLoaded(options.io, &self.libraries, project, self.traversal.sources.items, loaded.modules);
+
     project.compiled_libraries = self.libraries.libraries.items;
 
     self.inferred = try analysis.project.infer(self.allocator, .{

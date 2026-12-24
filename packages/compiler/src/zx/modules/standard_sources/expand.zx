@@ -11,7 +11,8 @@ export type Input = {
     catalog: Catalog,
     sources: Sources,
     initial_indices: u64[],
-    bundle: u8[]
+    bundle: u8[],
+    compiled_specifiers?: string[]
 }
 
 export type Output = Expanded
@@ -19,6 +20,7 @@ export type Output = Expanded
 export default function (in: Input): Output {
     const { catalog, sources, initial_indices, bundle } = in
 
+    const compiled_specifiers = in.compiled_specifiers.or_empty
     const empty_u64: u64[] = []
     const empty_str: string[] = []
     const existing_std_paths = collectStdSourcePaths(sources)
@@ -92,7 +94,8 @@ export default function (in: Input): Output {
                     catalog,
                     bundle,
                     added_indices: collected.iter_added,
-                    pkg_indices: state.pkg_indices
+                    pkg_indices: state.pkg_indices,
+                    compiled_specifiers
                 })
             }
 
@@ -137,9 +140,10 @@ function discoverTransitive(req: {
     catalog: Catalog,
     bundle: u8[],
     added_indices: u64[],
-    pkg_indices: u64[]
+    pkg_indices: u64[],
+    compiled_specifiers: string[]
 }): u64[] {
-    const { catalog, bundle, added_indices, pkg_indices } = req
+    const { catalog, bundle, added_indices, pkg_indices, compiled_specifiers } = req
 
     const candidate_added = collectStdAdded(catalog, bundle, added_indices)
 
@@ -159,30 +163,15 @@ function discoverTransitive(req: {
                     false
                 ).or_empty
 
-                const hit = loop({ k: 0, matched: false }, {
-                    while: inner => !inner.matched && inner.k < candidate_added.length,
-                    next: inner => {
-                        const item_idx = candidate_added[inner.k]
-                        const offset: u64 = bytes.readU32Native(
-                            memory.readFixedBytes(catalog.offsets, item_idx, 4),
-                            0
-                        )
-                        const len: u64 = bytes.readU32Native(
-                            memory.readFixedBytes(catalog.lens, item_idx, 4),
-                            0
-                        )
-                        const slice = bytes.slice(bundle, offset, offset + len)
-
-                        if (references({ source: slice, specifier: spec })) {
-                            inner.matched = true
-                        }
-
-                        inner.k += 1
-                    },
-                    return: inner => inner.matched
-                })
-
-                if (hit) {
+                if (
+                    !compiled_specifiers.includes(spec) &&
+                        referencesAdded({
+                            catalog,
+                            bundle,
+                            candidate_added,
+                            spec
+                        })
+                ) {
                     state.pkg_indices = state.pkg_indices.push(idx).value
                 }
             }
@@ -190,6 +179,38 @@ function discoverTransitive(req: {
             state.meta_idx += 1
         },
         return: state => state.pkg_indices
+    })
+}
+
+function referencesAdded(req: {
+    catalog: Catalog,
+    bundle: u8[],
+    candidate_added: u64[],
+    spec: string
+}): bool {
+    const { catalog, bundle, candidate_added, spec } = req
+
+    return loop({ k: 0, matched: false }, {
+        while: inner => !inner.matched && inner.k < candidate_added.length,
+        next: inner => {
+            const item_idx = candidate_added[inner.k]
+            const offset: u64 = bytes.readU32Native(
+                memory.readFixedBytes(catalog.offsets, item_idx, 4),
+                0
+            )
+            const len: u64 = bytes.readU32Native(
+                memory.readFixedBytes(catalog.lens, item_idx, 4),
+                0
+            )
+            const slice = bytes.slice(bundle, offset, offset + len)
+
+            if (references({ source: slice, specifier: spec })) {
+                inner.matched = true
+            }
+
+            inner.k += 1
+        },
+        return: inner => inner.matched
     })
 }
 

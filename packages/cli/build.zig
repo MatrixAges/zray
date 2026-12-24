@@ -135,6 +135,24 @@ pub fn build(b: *std.Build) void {
     b.addNamedLazyPath("zxc", binary.path());
     binary.install(b);
 
+    const host_compiler = if (target.query.isNative()) null else b.dependency("compiler", .{ .target = b.graph.host, .optimize = optimize, .stage0 = stage0 });
+
+    const std_bundle_gen = b.addExecutable(.{ .name = "std-bundle-generator", .root_module = b.createModule(.{
+        .root_source_file = b.path("build/std_bundle/main.zig"),
+        .target = if (target.query.isNative()) target else b.graph.host,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{.{ .name = "compiler", .module = if (host_compiler) |hc| hc.module("compiler") else module }},
+    }) });
+
+    if (if (host_compiler) |hc| hc.builder.modules.get("generated_objects") else generated_objects) |objects| std_bundle_gen.root_module.addImport("zxc_generated_objects", objects);
+
+    const run_std_bundle = b.addRunArtifact(std_bundle_gen);
+    const std_bundle_file = run_std_bundle.addOutputFileArg("std.zxcir");
+
+    b.addNamedLazyPath("std_bundle", std_bundle_file);
+    b.getInstallStep().dependOn(&b.addInstallFile(std_bundle_file, "share/zxc/std.zxcir").step);
+
     const runtime_tests_module = b.createModule(.{ .root_source_file = b.path("tests/runtime/generated_test.zig"), .target = target, .optimize = optimize });
 
     for ([_][]const u8{ "collections", "transforms", "optional", "enums", "spread", "spread_nested", "subscript", "modules", "splice", "arithmetic", "short_circuit", "operators", "control_flow", "aggregate_values", "string_values", "collection_boundaries", "void_return", "splice_ranges", "overwritten_evaluation", "numeric_u8", "numeric_u16", "numeric_u32", "numeric_u64", "numeric_i32", "numeric_i64", "numeric_f32", "numeric_f64" }) |case_name| {

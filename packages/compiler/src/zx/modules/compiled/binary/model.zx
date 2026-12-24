@@ -1,0 +1,76 @@
+import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type {
+    Output as MaterializedOrigins
+} from "@/zx/analysis/semantic/extracting/materializing/nominal"
+import type { Owned as FunctionOwned } from "../../artifact/materializing"
+import type {
+    Published as Member,
+    ConstantsOutput as OwnedConstants,
+    OwnedTypesOutput as OwnedTypes
+} from "../../artifact/surface"
+import type { Exports, Initializer, Initializers } from "../model"
+
+export enum Status {
+    Valid,
+    Invalid,
+    IncompatibleVersion
+}
+
+export type EncodeInput = {
+    ir_version: u32,
+    architecture: u32,
+    table: Types,
+    origins: Bindings,
+    origin_names: string[],
+    natives: Modules,
+    exports: Exports,
+    initializers: Initializers,
+    functions: Complete
+}
+
+export type EncodeOutput = { bytes?: u8[] }
+
+export type InspectInput = {
+    bytes: u8[],
+    expected_ir_version: u32,
+    expected_architecture: u32
+}
+
+export type InspectOutput = {
+    status: Status,
+    content_digest: u8[],
+    export_names: string[],
+    export_has_function: bool[]
+}
+
+export type DecodedExport = {
+    name: string,
+    path: string,
+    function?: u32,
+    types: OwnedTypes,
+    constants: OwnedConstants,
+    members: Member[]
+}
+
+export type DecodeInput = {
+    bytes: u8[],
+    expected_ir_version: u32,
+    expected_architecture: u32,
+    selected_exports?: string[],
+    scalar_count: u64,
+    verify_sha256: bool
+}
+
+export type DecodeOutput = {
+    status: Status,
+    content_digest: u8[],
+    table: Types,
+    origins: MaterializedOrigins,
+    natives: Modules,
+    exports: DecodedExport[],
+    initializers: Initializer[],
+    functions: FunctionOwned[]
+}

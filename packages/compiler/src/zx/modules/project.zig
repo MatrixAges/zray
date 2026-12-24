@@ -14,7 +14,7 @@ const TypeHashIndex = @import("../analysis/types/hash_index.zig");
 const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
 const CachePublication = SemanticCache.Publication;
-const Loading = @import("project/load/host.zig");
+pub const Loading = @import("project/load/host.zig");
 const Target = @import("project/target/host.zig");
 pub const signature_project = @import("source_signature.zig").Project;
 
@@ -66,6 +66,7 @@ pub const compiled = @import("compiled.zig");
 pub const External = @import("interface.zig").External;
 pub const standard = @import("standard_interfaces").modules;
 pub const standard_sources = @import("standard_sources.zig");
+pub const std_bundle = @import("project/std_bundle/root.zig");
 pub const NativeInterface = @import("interface.zig").Native;
 pub const package_scope = @import("package_scope.zig");
 pub const Package = package_scope.Package;
@@ -245,7 +246,7 @@ pub const Project = struct {
     pub fn scratch(self: *const Project) std.mem.Allocator {
         return self.scratch_allocator orelse self.arena.child_allocator;
     }
-    fn deinitScratch(self: *Project) void {
+    pub fn deinitScratch(self: *Project) void {
         const allocator = self.scratch();
 
         self.unit_indices.deinit(allocator);
@@ -257,6 +258,7 @@ pub const Project = struct {
         self.binding_scratch.deinit();
         self.sig_arena.deinit();
     }
+
     pub fn loadSignatureDependency(self: *Project, index: usize) zx.Error!void {
         return Loading.Walk.run(self, index, .signature);
     }
@@ -379,14 +381,13 @@ pub const Project = struct {
 
         return .{ .exports = exported.types, .constant_exports = exported.constants, .members = exported.members, .default_member = default };
     }
-    fn find(self: *Project, path: []const u8) ?usize {
+    pub fn find(self: *Project, path: []const u8) ?usize {
         const index = self.options.source_index.?.get(path) orelse return null;
 
         return if (index < self.units.len) index else null;
     }
-
     /// Indexes the unit paths for `find`; reports whether they are unique.
-    fn indexUnits(self: *Project) zx.HostError!bool {
+    pub fn indexUnits(self: *Project) zx.HostError!bool {
         self.unit_indices = try source_index.Map.init(self.scratch(), self.units.len);
 
         const paths = zx.memory.borrowTextColumn("path", self.units);
@@ -394,6 +395,7 @@ pub const Project = struct {
 
         return duplicate == null;
     }
+
     pub fn loadCachedNative(self: *Project, entry: *const NativeInterface, module: ir.NativeModuleId, span: zx.Span) zx.Error!@import("native.zig").Result {
         const current: @import("semantic_cache/native.zig").Current = .{
             .target = .{ .allocator = self.allocator, .module = module, .types = &self.types, .functions = &self.functions, .modules = &self.native_modules },
@@ -416,7 +418,7 @@ const OpenState = union(enum) {
     diagnostic: zx.Diagnostic,
 };
 
-fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) zx.HostError!OpenState {
+pub fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) zx.HostError!OpenState {
     const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectStateOpen", "project_state_open");
     const Input = generated.ValueInput;
     const table = ir.TypeTable.borrow(@FieldType(Input, "table"), context.types);

@@ -1,0 +1,79 @@
+import bytes from "std:bytes"
+
+import { header_bytes, magic } from "./const"
+import { Status } from "./model"
+
+import type { InspectInput as Input } from "./model"
+
+export type Output = {
+    status: Status,
+    fn_count: u64,
+    export_count: u64,
+    toc_len: u64,
+    shared_offset: u64,
+    shared_len: u64,
+    content_digest: u8[]
+}
+
+export default function (in: Input): Output {
+    const source = in.bytes
+
+    if (source.length < header_bytes || !bytes.startsWithText(source, 0, magic)) {
+        return failed(Status.Invalid)
+    }
+
+    const ir_version = bytes.readU32Le(source, 4)
+    const architecture = bytes.readU32Le(source, 8)
+
+    if (
+        ir_version != in.expected_ir_version ||
+            architecture != in.expected_architecture
+    ) {
+        return failed(Status.IncompatibleVersion)
+    }
+
+    const fn_count: u64 = bytes.readU32Le(source, 12)
+    const export_count: u64 = bytes.readU32Le(source, 16)
+    const toc_len = bytes.readU64Le(source, 24)
+    const shared_offset = bytes.readU64Le(source, 32)
+    const shared_len = bytes.readU64Le(source, 40)
+    const content_digest = bytes.slice(source, 48, 80)
+    const body_checksum = bytes.readU64Le(source, 80)
+
+    const toc_ok = toc_len <= source.length - header_bytes
+    const shared_at = shared_offset == header_bytes + toc_len
+    const shared_ok = shared_len <= source.length - shared_offset
+    const offsets_ok = toc_ok && shared_at && shared_ok
+
+    if (!offsets_ok) {
+        return failed(Status.Invalid)
+    }
+
+    const payload = bytes.slice(source, header_bytes, source.length)
+
+    if (body_checksum != bytes.hash(payload)) {
+        return failed(Status.Invalid)
+    }
+
+    return {
+        status: Status.Valid,
+        fn_count,
+        export_count,
+        toc_len,
+        shared_offset,
+        shared_len,
+        content_digest
+    }
+}
+
+function failed(status: Status): Output {
+    return {
+        status,
+        fn_count: 0,
+        export_count: 0,
+        toc_len: 0,
+        shared_offset: 0,
+        shared_len: 0,
+        content_digest: []
+    }
+}
