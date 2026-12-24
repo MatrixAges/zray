@@ -1,0 +1,64 @@
+import { ExpressionsBuiltinName, ExpressionsKind as E } from "../model"
+
+import type { Expressions } from "../model"
+
+export type Input = [Expressions, u32]
+
+export type Output = { leaf: bool, simple: bool, container: bool }
+
+export default function (in: Input): Output {
+    const [tree, id] = in
+
+    const kind = tree.tags[id]
+    const row = tree.offsets[id]
+
+    const leaf = match kind {
+        E.Identifier => true,
+        E.Integer => true,
+        E.Float => true,
+        E.String => true,
+        E.EnumLiteral => true,
+        E.Boolean => true,
+        E.Primitive => true,
+        _ => false
+    }
+
+    if (leaf) {
+        return { leaf, simple: true, container: false }
+    }
+
+    const container = match kind {
+        E.StructType => true,
+        E.ExternStructType => true,
+        E.UnionType => true,
+        E.NamespaceType => true,
+        E.ContainerType => true,
+        _ => false
+    }
+
+    const simple = match kind {
+        E.ErrorValue => true,
+        E.NullValue => true,
+        E.Unit => true,
+        E.UndefinedValue => true,
+        E.Pointer => true,
+        E.ConstPointer => true,
+        E.ConstSlice => true,
+        E.AlignedConstSlice => true,
+        E.MutableSlice => true,
+        E.ManyPointer => true,
+        E.OptionalType => true,
+        E.FixedArrayType => true,
+        E.Field => match tree.tags[tree.field_target[row]] {
+            E.Identifier => true,
+            E.Field => true,
+            _ => false
+        },
+        E.Tuple => true,
+        E.Object => true,
+        E.Builtin => tree.builtin_name[row] == ExpressionsBuiltinName.As,
+        _ => false
+    }
+
+    return { leaf, simple, container }
+}

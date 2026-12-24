@@ -1,9 +1,11 @@
 import { Action, ByteSource, Token } from "../model"
+import { binding_target } from "../simplify"
 
 import type { Frame } from "../model"
 
 export type Input = {
     name: Frame,
+    projection?: u64,
     type_expr?: u32,
     value: u32,
     exported: bool,
@@ -21,6 +23,7 @@ export default function (in: Input): Output {
         count: 0,
         index: 0,
         number: 0,
+        flags: 0,
         prec: 0
     }
 
@@ -46,7 +49,14 @@ export default function (in: Input): Output {
 
     return typed.concat([
         { ...frame, token: Token.Assignment },
-        { ...frame, action: Action.Expression, id: in.value },
+        {
+            ...frame,
+            action: Action.Expression,
+            id: in.value,
+            index: in.projection.or_zero,
+            flags: annotation.is_not_null ? binding_target : 0,
+            count: annotation.or_zero
+        },
         { ...frame, token: Token.StatementEnd }
     ]).value
 }

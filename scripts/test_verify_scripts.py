@@ -80,7 +80,7 @@ class SmokeStage1Tests(unittest.TestCase):
             binary.chmod(0o755)
             manifest = Path(tmp) / "main.pkg.yaml"
             manifest.write_text("{}")
-            args = ["--bin", str(binary), "--manifest", str(manifest)]
+            args = ["--bin", str(binary), "--manifest", str(manifest), "--skip-ast-check"]
             allow = "--allow-perf-regression"
             for flags, status, expected in (
                 ([], "PASS", 0),
@@ -94,6 +94,28 @@ class SmokeStage1Tests(unittest.TestCase):
                     self.assertEqual(smoke_stage1.main(args + flags), expected)
                     markers = [line for line in out.getvalue().splitlines() if line.startswith("STAGE1_SMOKE=")]
                     self.assertEqual(markers, ["STAGE1_SMOKE=" + status])
+
+    def test_check_generated_validates_signatures_and_ast(self) -> None:
+        env = os.environ.copy()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "out"
+            out_dir.mkdir()
+            (out_dir / "root.zig").write_text("pub const ok: u64 = 1;\n", encoding="utf-8")
+            (out_dir / "types.zig").write_text("pub const T = u64;\n", encoding="utf-8")
+            sig = out_dir / "signatures.zig"
+            sig.write_text('const zx_abi = @import("zxc_abi");\npub const S = zx_abi.T;\n', encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertTrue(smoke_stage1.check_generated(out_dir, env))
+
+            sig.write_text("pub const S = zx_abi.T;\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                self.assertFalse(smoke_stage1.check_generated(out_dir, env))
+            self.assertIn('@import("zxc_abi")', err.getvalue())
+
+            sig.write_text('const zx_abi = @import("zxc_abi");\npub const S = zx_abi.T;\n', encoding="utf-8")
+            (out_dir / "root.zig").write_text("pub const broken = ;\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertFalse(smoke_stage1.check_generated(out_dir, env))
 
     def test_missing_binary_or_manifest_exits_two(self) -> None:
         res_bin = subprocess.run(

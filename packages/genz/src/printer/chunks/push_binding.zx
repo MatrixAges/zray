@@ -1,4 +1,5 @@
 import { Action, ByteSource, DeclarationsKind, Token } from "../model"
+import { binding_target } from "../simplify"
 import emptyFrame from "./empty_frame"
 
 import type { Ast, Frame } from "../model"
@@ -38,7 +39,9 @@ export default function (in: Input): Output {
         in.stack.push({ ...base, token: Token.StatementEnd }).value.push({
             ...base,
             action: Action.Expression,
-            id: val_expr
+            id: val_expr,
+            flags: type_expr.is_not_null ? binding_target : 0,
+            count: type_expr.or_zero
         }).value.push({ ...base, token: Token.Assignment }).value
 
     const typed = match {

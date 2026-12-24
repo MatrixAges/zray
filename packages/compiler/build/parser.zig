@@ -251,14 +251,55 @@ fn lessThan(_: void, left: []const u8, right: []const u8) bool {
 }
 
 /// Generated bootstrap modules omit debug information when strip is set; hand-written host modules keep theirs.
-/// Native and standard modules every generated module shares; create them once per build so no file lands in two modules.
+/// Each generated set uses its own ABI. Host code uses the combined standard types.
 /// `objects` links the partition objects into an artifact that imports it; null when generated code is one unit.
 /// `self_hosted_objects` are the same partitions compiled by Zig's own backend, which compiles an edited partition in
 /// about 0.4 s instead of 1.5 s on x86_64 Debug. Code calling into them has to come from that backend too, since the
 /// layout of Zig's own types only agrees within one backend, and only Apple's linker turns them into a runnable
 /// executable on macOS; artifacts that cannot meet both keep `objects`. Each set compiles only when an artifact uses it.
 /// They come as one directory holding `zxc_partition_<n>.o` for each partition.
-pub const Shared = struct { generated: *std.Build.Module, execution: *std.Build.Module, io: *std.Build.Module, objects: ?*std.Build.Module, self_hosted_objects: ?std.Build.LazyPath };
+pub const Shared = struct {
+    generated: *std.Build.Module,
+    execution: *std.Build.Module,
+    io: *std.Build.Module,
+    standard: *std.Build.Module,
+    objects: ?*std.Build.Module,
+    self_hosted_objects: ?std.Build.LazyPath,
+};
+
+fn createStandard(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    strip: ?bool,
+    unwind_tables: ?std.builtin.UnwindTables,
+    omit_fp: ?bool,
+    abi_module: *std.Build.Module,
+    sha256_backend: *std.Build.Module,
+    bytes_backend: *std.Build.Module,
+    set: entries.Set,
+) *std.Build.Module {
+    // Zig requires distinct source paths for modules in the same compilation.
+    const src = b.dependency("zxc_std", .{}).path("src");
+
+    const dir = if (set == .host) src else b.addWriteFiles().addCopyDirectory(src, @tagName(set), .{
+        .include_extensions = &.{".zig"},
+    });
+
+    return b.createModule(.{
+        .root_source_file = dir.path(b, "root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
+        .imports = &.{
+            .{ .name = "zxc_abi", .module = abi_module },
+            .{ .name = "sha256_backend", .module = sha256_backend },
+            .{ .name = "bytes_backend", .module = bytes_backend },
+        },
+    });
+}
 
 pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, strip: ?bool, partitions: u32) Shared {
     const abi = b.createModule(.{ .root_source_file = source.main.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
@@ -279,19 +320,13 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     const memory = b.dependency("core", .{ .target = target, .optimize = optimize }).module("memory");
     const unwind_tables: ?std.builtin.UnwindTables = if (strip orelse false) .none else null;
     const omit_fp: ?bool = if (strip orelse false) true else null;
-
-    const standard = b.createModule(.{
-        .root_source_file = b.dependency("zxc_std", .{}).path("src/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = strip,
-        .unwind_tables = unwind_tables,
-        .omit_frame_pointer = omit_fp,
-        .imports = &.{.{ .name = "zxc_abi", .module = standard_types }},
-    });
-
-    standard.addImport("sha256_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("sha256_backend"));
-    standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
+    const standard = b.dependency("zxc_std", .{ .target = target, .optimize = optimize });
+    const sha256_backend = standard.module("sha256_backend");
+    const bytes_backend = standard.module("bytes_backend");
+    const main_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, abi, sha256_backend, bytes_backend, .main);
+    const execution_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, execution_abi, sha256_backend, bytes_backend, .execution);
+    const io_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, io_abi, sha256_backend, bytes_backend, .io);
+    const host_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, standard_types, sha256_backend, bytes_backend, .host);
 
     const generated = b.createModule(.{
         .root_source_file = source.main.path(b, "root.zig"),
@@ -302,7 +337,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
-            .{ .name = "zxc_standard", .module = standard },
+            .{ .name = "zxc_standard", .module = main_standard },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
         },
@@ -333,7 +368,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .strip = strip,
             .imports = &.{
                 .{ .name = "zxc_abi", .module = abi },
-                .{ .name = "zxc_standard", .module = standard },
+                .{ .name = "zxc_standard", .module = main_standard },
                 .{ .name = "memory", .module = memory },
                 .{ .name = memory_columns, .module = memory },
             },
@@ -353,7 +388,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = execution_abi },
-            .{ .name = "zxc_standard", .module = standard },
+            .{ .name = "zxc_standard", .module = execution_standard },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
         },
@@ -368,7 +403,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = io_abi },
-            .{ .name = "zxc_standard", .module = standard },
+            .{ .name = "zxc_standard", .module = io_standard },
             .{ .name = "memory", .module = memory },
             .{ .name = memory_columns, .module = memory },
         },
@@ -405,7 +440,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
             .strip = strip,
             .imports = &.{
                 .{ .name = "zxc_abi", .module = execution_abi },
-                .{ .name = "zxc_standard", .module = standard },
+                .{ .name = "zxc_standard", .module = execution_standard },
                 .{ .name = "memory", .module = memory },
                 .{ .name = memory_columns, .module = memory },
             },
@@ -416,7 +451,14 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         for (0..partitions) |index| objects.?.addObjectFile(exec_files.path(b, b.fmt("zxc_partition_{d}.o", .{index})));
     }
 
-    return .{ .generated = generated, .execution = execution, .io = io_module, .objects = objects, .self_hosted_objects = self_hosted_objects };
+    return .{
+        .generated = generated,
+        .execution = execution,
+        .io = io_module,
+        .standard = host_standard,
+        .objects = objects,
+        .self_hosted_objects = self_hosted_objects,
+    };
 }
 
 fn cachedPartitionObjects(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, partitions: u32, strip: ?bool) *std.Build.Module {
@@ -555,7 +597,7 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     const bindings = b.allocator.alloc(@import("compiler.zig").ModuleBinding, entries.module_entries.len) catch @panic("out of memory");
 
     const host = @import("host_metadata.zig").generated(b, source.host, target, optimize, strip, .{
-        .standard = natives.generated.import_table.get("zxc_standard").?,
+        .standard = natives.standard,
     });
 
     for (entries.module_entries, bindings) |metadata, *binding| {
@@ -592,7 +634,7 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
         .bindings = bindings,
         .execution = natives.execution,
         .io = natives.io,
-        .standard = natives.generated.import_table.get("zxc_standard").?,
+        .standard = natives.standard,
         .host_metadata = @import("host_metadata.zig").create(b, source.host),
     };
 }

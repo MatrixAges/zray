@@ -1,4 +1,5 @@
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { array_target } from "../simplify"
 import builtin from "./builtin"
 
 import type { Step, Frame } from "../model"
@@ -32,6 +33,7 @@ export default function (in: Input): Output {
         count: 0,
         index: 0,
         number: 0,
+        flags: 0,
         prec: 0
     }
 
@@ -67,6 +69,9 @@ export default function (in: Input): Output {
         ],
     }
 
+    const array = kind == ExpressionsKind.Array
+    const target: u32 = array ? tree.array_element_type[row] : 0
+
     const expanded = loop({
         frames: opening,
         index: 0,
@@ -79,6 +84,8 @@ export default function (in: Input): Output {
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Expression,
+                flags: array ? array_target : 0,
+                count: target,
                 id: current.values[current.index]
             }).value
             current.index += 1

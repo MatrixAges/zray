@@ -1,0 +1,128 @@
+import integers from "std:integer"
+
+import { address, builtin, identifier, initialize, primitive } from "@/ast/context"
+import { functionValue } from "@/ast/declarations"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive,
+    StatementsKind
+} from "@/printer/model"
+
+import mergeDeclarations from "./merge_declarations"
+import { DeclarationChunk } from "./merge_declarations"
+import mergeExpressions from "./merge_expressions"
+import { ExpressionChunk } from "./merge_expressions"
+import mergeFields from "./merge_fields"
+import { FieldChunk } from "./merge_fields"
+import mergeStatements from "./merge_statements"
+
+import type { MergedState, Span } from "./model"
+
+export type Input = {
+    state: MergedState,
+    spans: Span[],
+    expression_base: u32,
+    statement_base: u32,
+    field_base: u32
+}
+
+export type Output = { state: MergedState, spans: Span[] }
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const param_start = in.field_base + integers.narrow(state.fields.name.length)
+
+    const body_start =
+        in.statement_base + integers.narrow(state.statements.table.tags.length)
+
+    const decl_index = integers.narrow(state.declarations.table.tags.length)
+
+    const context = initialize({
+        expression_base:
+            in.expression_base + integers.narrow(state.expressions.table.tags.length),
+        statement_base: body_start,
+        field_base: param_start,
+        serial: 0
+    })
+
+    const param_type = primitive({ state: context, value: ExpressionsPrimitive.Anytype })
+    const type_arg = identifier({ state: param_type.state, name: "e".bytes })
+
+    const return_type = builtin({
+        state: type_arg.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [type_arg.id]
+    })
+
+    const initial = identifier({ state: return_type.state, name: "e".bytes })
+    const target = identifier({ state: initial.state, name: "v".bytes })
+    const pointer = address({ state: target.state, value: target.id })
+    const returned = identifier({ state: pointer.state, name: "v".bytes })
+
+    const expressions = mergeExpressions({
+        state: state.expressions,
+        chunk: ExpressionChunk.Context(returned.state.pick("expressions", "forms"))
+    })
+
+    const fields = mergeFields({
+        target: state.fields,
+        chunk: FieldChunk.Aligned({
+            name: ["e".bytes],
+            value: [param_type.id],
+            default_value: [null],
+            comptime_parameter: [false],
+            alignment: [0]
+        })
+    })
+
+    const statements = mergeStatements({
+        state: state.statements,
+        statements: {
+            ...returned.state.statements,
+            tags: [
+                StatementsKind.Variable,
+                StatementsKind.Discard,
+                StatementsKind.Result
+            ],
+            offsets: [0, 0, 0],
+            discard: [pointer.id],
+            result: [returned.id]
+        },
+        variables: {
+            variable_name: ["v".bytes],
+            variable_type_expr: [null],
+            variable_value: [initial.id],
+            variable_exported: [false]
+        }
+    })
+
+    const helper = functionValue({
+        base: decl_index,
+        name: "errReturn".bytes,
+        parameters_start: param_start,
+        parameters_count: 1,
+        return_type: return_type.id,
+        body_start,
+        body_count: 3,
+        exported: true,
+        abi_export: false,
+        inlined: true
+    })
+
+    const declarations = mergeDeclarations({
+        state: state.declarations,
+        chunk: DeclarationChunk.Functions(helper.table)
+    })
+
+    return {
+        state: {
+            expressions,
+            statements,
+            declarations,
+            fields,
+            arms: state.arms
+        },
+        spans: in.spans.push({ start: decl_index, len: 1 }).value
+    }
+}

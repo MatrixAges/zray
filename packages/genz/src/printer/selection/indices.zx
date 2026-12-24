@@ -1,3 +1,4 @@
+import { helperMode } from "../chunks"
 import renderRange from "../expand_chunks"
 
 import type { ChunkBatch, Destination } from "./model"
@@ -24,6 +25,11 @@ export default function (in: Input): Output {
         return null
     }
 
+    const err_helper_mode = helperMode({
+        tree: ast[0].declarations,
+        ids: indices
+    })
+
     const output: u8[] = []
 
     const rendered = loop({ position: 0, output }, {
@@ -31,6 +37,7 @@ export default function (in: Input): Output {
         next: state => {
             state.output = renderRange({
                 ast,
+                err_helper_mode,
                 first: indices[state.position],
                 count: 1,
                 output: state.output

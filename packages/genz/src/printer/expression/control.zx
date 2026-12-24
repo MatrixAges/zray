@@ -1,5 +1,5 @@
-import errorReturnFrames from "../error_return_frames"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { expr_block_label, typed_ctx } from "../simplify"
 
 import type { Step, Frame } from "../model"
 
@@ -21,34 +21,26 @@ export default function (in: Input): Output {
         count: 0,
         index: 0,
         number: 0,
+        flags: 0,
         prec: 0
     }
 
     if (kind == ExpressionsKind.ReturnValue) {
         const value = tree.return_value[row]
 
-        if (!in.small_error_return && value.is_not_null) {
-            if (tree.tags[value] == ExpressionsKind.ErrorValue) {
-                const tag_base: u64 = in.frame.id
+        const tag: u64 = in.frame.id
 
-                return errorReturnFrames({
-                    frame,
-                    expr_id: value,
-                    tag_num: tag_base * 2 + 1,
-                    terminated: false
-                })
-            }
+        if (value.is_null) {
+            return [{ ...frame, token: Token.Return }]
         }
 
-        const prefix: Frame[] = [{ ...frame, token: Token.Return }]
-
-        return match {
-            value.is_null => prefix,
-            _ => prefix.concat([
-                { ...frame, token: Token.Space },
-                { ...frame, action: Action.Expression, id: value }
-            ]).value
-        }
+        return [{
+            ...frame,
+            action: Action.ReturnOperand,
+            flags: in.typed_return.to_u8,
+            number: tag * 2 + 1,
+            id: value
+        }]
     }
 
     if (kind == ExpressionsKind.Block) {
@@ -63,11 +55,12 @@ export default function (in: Input): Output {
             return [body]
         }
 
-        return [
-            { ...frame, action: Action.Identifier, bytes: ByteSource.BlockLabel },
-            { ...frame, token: Token.Colon },
-            body
-        ]
+        return [{
+            ...body,
+            index: in.frame.id,
+            flags: expr_block_label | (in.frame.flags & typed_ctx),
+            prec: in.frame.prec
+        }]
     }
 
     if (kind == ExpressionsKind.Selection) {
@@ -95,6 +88,7 @@ export default function (in: Input): Output {
                 current.frames = current.frames.push({
                     ...current.frame,
                     action: Action.Arm,
+                    flags: in.frame.flags & typed_ctx,
                     id: current.first + current.index
                 }).value
                 current.index += 1
@@ -127,6 +121,7 @@ export default function (in: Input): Output {
         {
             ...frame,
             action: Action.Expression,
+            flags: in.frame.flags,
             id: tree.conditional_yes[row]
         },
         { ...frame, token: Token.ElseSeparator }
@@ -148,6 +143,7 @@ export default function (in: Input): Output {
     return failed.push({
         ...frame,
         action: Action.Expression,
+        flags: in.frame.flags,
         id: tree.conditional_no[row]
     }).value
 }

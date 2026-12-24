@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import emptyAst from "./empty_ast"
+import errHelper from "./err_helper"
 import mergeDeclarations from "./merge_declarations"
 import { DeclarationChunk } from "./merge_declarations"
 import mergeExpressions from "./merge_expressions"
@@ -75,10 +76,10 @@ export default function (in: Input): Output {
 
     const r1 = match {
         in.growth.is_not_null => applyGrowth(
-            { state: s2, spans: empty_spans, has_runtime: false },
+            { state: s2, spans: empty_spans },
             in.growth
         ),
-        _ => { state: s2, spans: empty_spans, has_runtime: false }
+        _ => { state: s2, spans: empty_spans }
     }
 
     const r2 = match {
@@ -111,11 +112,18 @@ export default function (in: Input): Output {
         _ => r6
     }
 
+    const runtime = errHelper({
+        ...r7,
+        expression_base: in.expression_base,
+        statement_base: in.statement_base,
+        field_base: in.field_base
+    })
+
     const wrapped = wrapNamespace({
-        expressions: r7.state.expressions.table,
-        declarations: r7.state.declarations.table,
-        runtime_spans: r7.spans,
-        has_runtime: r7.has_runtime,
+        expressions: runtime.state.expressions.table,
+        declarations: runtime.state.declarations.table,
+        runtime_spans: runtime.spans,
+        has_runtime: true,
         expression_base: in.expression_base,
         declaration_base: in.declaration_base,
         abi_span,
@@ -125,18 +133,18 @@ export default function (in: Input): Output {
 
     return {
         expressions: wrapped.expressions,
-        statements: r7.state.statements.table,
+        statements: runtime.state.statements.table,
         declarations: wrapped.declarations,
-        fields: r7.state.fields,
-        arms: r7.state.arms,
+        fields: runtime.state.fields,
+        arms: runtime.state.arms,
         root_spans: wrapped.root_spans
     }
 }
 
 function applyGrowth(
-    acc: { state: MergedState, spans: Span[], has_runtime: bool },
+    acc: { state: MergedState, spans: Span[] },
     chunk: GrowthChunk
-): { state: MergedState, spans: Span[], has_runtime: bool } {
+): { state: MergedState, spans: Span[] } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -174,15 +182,14 @@ function applyGrowth(
             }),
             arms: acc.state.arms
         },
-        spans,
-        has_runtime: true
+        spans
     }
 }
 
 function applyMap(
-    acc: { state: MergedState, spans: Span[], has_runtime: bool },
+    acc: { state: MergedState, spans: Span[] },
     chunk: MapChunk
-): { state: MergedState, spans: Span[], has_runtime: bool } {
+): { state: MergedState, spans: Span[] } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -219,15 +226,14 @@ function applyMap(
             }),
             arms: acc.state.arms
         },
-        spans,
-        has_runtime: true
+        spans
     }
 }
 
 function applyArena(
-    acc: { state: MergedState, spans: Span[], has_runtime: bool },
+    acc: { state: MergedState, spans: Span[] },
     chunk: ArenaChunk
-): { state: MergedState, spans: Span[], has_runtime: bool } {
+): { state: MergedState, spans: Span[] } {
     const start = acc.state.declarations.table.tags.length + chunk.declaration_start
     const len = chunk.declarations.tags.length - chunk.declaration_start
 
@@ -264,7 +270,6 @@ function applyArena(
             }),
             arms: acc.state.arms
         },
-        spans,
-        has_runtime: true
+        spans
     }
 }

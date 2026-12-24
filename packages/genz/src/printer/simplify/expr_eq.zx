@@ -1,0 +1,128 @@
+import bytes from "std:bytes"
+
+import { ExpressionsKind as E } from "../model"
+
+import type { Expressions } from "../model"
+
+export type Input = [Expressions, u32, u32]
+
+export type Output = bool
+
+export type Pair = { a: u32, b: u32, depth: u64 }
+
+export default function (in: Input): Output {
+    const [tree, a, b] = in
+
+    if (a == b) {
+        return true
+    }
+
+    const pending: Pair[] = []
+
+    return loop({
+        a,
+        b,
+        depth: 0,
+        pending,
+        equal: true,
+        done: false
+    }, {
+        while: s => s.equal && !s.done,
+        next: s => {
+            const kind = tree.tags[s.a]
+            const x = tree.offsets[s.a]
+            const y = tree.offsets[s.b]
+            const depth = s.depth + 1
+            const same = s.a == s.b
+            const mismatch = kind != tree.tags[s.b] || depth > 12
+
+            if (!same && mismatch) {
+                s.equal = false
+            } else if (!same && kind == E.Builtin) {
+                const left = tree.builtin_arguments[x]
+                const right = tree.builtin_arguments[y]
+                const names_match = tree.builtin_name[x] == tree.builtin_name[y]
+
+                if (names_match && left.length == right.length) {
+                    s.pending = loop({ i: 0, work: s.pending }, {
+                        while: p => p.i < left.length,
+                        next: p => {
+                            p.work = p.work.push({
+                                a: left[p.i],
+                                b: right[p.i],
+                                depth
+                            }).value
+                            p.i += 1
+                        },
+                        return: p => p.work
+                    })
+                } else {
+                    s.equal = false
+                }
+            } else if (!same) {
+                const child = operand(tree, kind, x)
+
+                if (child.is_not_null) {
+                    const other = operand(tree, kind, y).or_zero
+
+                    if (kind == E.Field) {
+                        s.equal = bytes.equals(tree.field_name[x], tree.field_name[y])
+                    } else if (kind == E.AlignedConstSlice) {
+                        s.equal =
+                            tree.aligned_const_slice_alignment[x] ==
+                            tree.aligned_const_slice_alignment[y]
+                    } else if (kind == E.FixedArrayType) {
+                        s.pending = s.pending.push({
+                            a: tree.fixed_array_type_length[x],
+                            b: tree.fixed_array_type_length[y],
+                            depth
+                        }).value
+                    }
+
+                    s.a = child
+                    s.b = other
+                    s.depth = depth
+                } else {
+                    s.equal = match kind {
+                        E.Identifier =>
+                            bytes.equals(tree.identifier[x], tree.identifier[y]),
+                        E.Primitive => tree.primitive[x] == tree.primitive[y],
+                        E.Integer => tree.integer[x] == tree.integer[y],
+                        E.EnumLiteral =>
+                            bytes.equals(tree.enum_literal[x], tree.enum_literal[y]),
+                        _ => false
+                    }
+                }
+            }
+
+            if (s.depth != depth) {
+                if (s.pending.is_empty) {
+                    s.done = true
+                } else {
+                    const pair = s.pending[s.pending.length - 1]
+
+                    s.pending = s.pending.pop().value
+                    s.a = pair.a
+                    s.b = pair.b
+                    s.depth = pair.depth
+                }
+            }
+        },
+        return: s => s.equal
+    })
+}
+
+function operand(tree: Expressions, kind: E, row: u32): u32? {
+    return match kind {
+        E.Field => tree.field_target[row],
+        E.Pointer => tree.pointer[row],
+        E.ConstPointer => tree.const_pointer[row],
+        E.ConstSlice => tree.const_slice[row],
+        E.MutableSlice => tree.mutable_slice[row],
+        E.ManyPointer => tree.many_pointer[row],
+        E.OptionalType => tree.optional_type[row],
+        E.FixedArrayType => tree.fixed_array_type_element[row],
+        E.AlignedConstSlice => tree.aligned_const_slice_element[row],
+        _ => null
+    }
+}

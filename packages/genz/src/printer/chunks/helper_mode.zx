@@ -1,0 +1,109 @@
+import bytes from "std:bytes"
+import readU32 from "core/column_view/u32"
+
+import { DeclarationsKind } from "../model"
+
+import type { Declarations, Range } from "../model"
+import type { Ranges } from "../selection/model"
+
+export type Input = {
+    tree: Declarations,
+    ids?: u32[],
+    ranges?: Ranges,
+    span?: Range
+}
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const { tree, ids, ranges, span } = in
+
+    if (ids.is_not_null) {
+        return helperModeList(tree, ids)
+    }
+
+    if (ranges.is_not_null) {
+        return helperModeRanges(tree, ranges)
+    }
+
+    if (span.is_null) {
+        return 0
+    }
+
+    const mode = spanMode(tree, span.first, span.count)
+
+    if (mode == 2 || span.first.is_zero) {
+        return mode
+    }
+
+    const end = span.first + span.count
+
+    if (!tree.tags.slice(span.first, end).includes(DeclarationsKind.Function)) {
+        return mode
+    }
+
+    const previous = spanMode(tree, 0, span.first)
+
+    return previous > mode ? previous : mode
+}
+
+function spanMode(tree: Declarations, first: u32, count: u32): u8 {
+    const mode: u8 = 0
+    const end = first + count
+
+    return loop({ i: first, mode }, {
+        while: s => s.i < end && s.mode != 2,
+        next: s => {
+            if (tree.tags[s.i] == DeclarationsKind.Constant) {
+                const name = tree.constant_name[tree.offsets[s.i]]
+
+                if (bytes.equals(name, "zx_abi".bytes)) {
+                    s.mode = 2
+                } else if (bytes.equals(name, "zx".bytes)) {
+                    s.mode = 1
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.mode
+    })
+}
+
+function helperModeList(tree: Declarations, ids: u32[]): u8 {
+    const mode: u8 = 0
+
+    return loop({ i: 0, mode }, {
+        while: s => s.i < ids.length && s.mode != 2,
+        next: s => {
+            const found = spanMode(tree, ids[s.i], 1)
+
+            if (found > s.mode) {
+                s.mode = found
+            }
+
+            s.i += 1
+        },
+        return: s => s.mode
+    })
+}
+
+function helperModeRanges(tree: Declarations, ranges: Ranges): u8 {
+    const mode: u8 = 0
+
+    return loop({ i: 0, mode }, {
+        while: s => s.i < ranges.count && s.mode != 2,
+        next: s => {
+            const first = readU32({ ...ranges.starts, row: s.i })
+            const count = readU32({ ...ranges.lengths, row: s.i })
+            const found = spanMode(tree, first, count)
+
+            if (found > s.mode) {
+                s.mode = found
+            }
+
+            s.i += 1
+        },
+        return: s => s.mode
+    })
+}

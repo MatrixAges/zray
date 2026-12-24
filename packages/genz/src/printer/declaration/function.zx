@@ -1,4 +1,13 @@
-import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import bytes from "std:bytes"
+
+import {
+    ExpressionsPrimitive,
+    ExpressionsBuiltinName,
+    Action,
+    ByteSource,
+    ExpressionsKind,
+    Token
+} from "../model"
 
 import type { Expressions, Step, Frame } from "../model"
 
@@ -19,6 +28,7 @@ export default function (in: Input): Output {
         count: 0,
         index: 0,
         number: 0,
+        flags: 0,
         prec: 0
     }
 
@@ -97,12 +107,18 @@ export default function (in: Input): Output {
     }
 
     const return_type = tree.function_return_type[row]
+    const typed = isTyped(in.ast[0].expressions, return_type)
     const small = isSmallErrorReturn(in.ast[0].expressions, return_type)
 
     return calling.concat([
         { ...frame, action: Action.Expression, id: return_type },
         { ...frame, token: Token.Space },
-        { ...frame, action: Action.EnterFn, number: small.to_u64 },
+        {
+            ...frame,
+            action: Action.EnterFn,
+            number: small.to_u64,
+            flags: typed.to_u8
+        },
         {
             ...frame,
             action: Action.Block,
@@ -112,6 +128,19 @@ export default function (in: Input): Output {
         { ...frame, action: Action.LeaveFn },
         { ...frame, token: Token.Newline }
     ]).value
+}
+
+function isTyped(tree: Expressions, id: u32): bool {
+    const row = tree.offsets[id]
+
+    return match tree.tags[id] {
+        ExpressionsKind.Identifier =>
+            !bytes.equals(tree.identifier[row], "anytype".bytes),
+        ExpressionsKind.Primitive => tree.primitive[row] != ExpressionsPrimitive.Anytype,
+        ExpressionsKind.Builtin =>
+            tree.builtin_name[row] != ExpressionsBuiltinName.TypeOf,
+        _ => true
+    }
 }
 
 function isSmallErrorReturn(expressions: Expressions, type_id: u32): bool {

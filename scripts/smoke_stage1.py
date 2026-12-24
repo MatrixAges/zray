@@ -87,6 +87,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Warn instead of failing when wall, binary size or peak RSS exceeds hard ceilings.",
     )
+    parser.add_argument(
+        "--skip-ast-check",
+        action="store_true",
+        help="Skip signature import and Zig syntax checks after generation.",
+    )
     return parser.parse_args(argv)
 
 
@@ -100,6 +105,55 @@ def _parse_time_l_rss_mb(stderr_text: str) -> float | None:
     if sys.platform == "darwin":
         return raw / (1024.0 * 1024.0)
     return raw / 1024.0
+
+
+def check_generated(out_dir: Path, env: dict[str, str]) -> bool:
+    signatures = sorted([*out_dir.glob("signatures.zig"), *out_dir.glob("part_*/signatures.zig")])
+
+    for path in signatures:
+        source = path.read_bytes()
+        if b"zx_abi." in source and b'@import("zxc_abi")' not in source:
+            sys.stderr.write(f'[smoke_stage1] ERROR: {path} uses zx_abi. without @import("zxc_abi")\n')
+            return False
+
+    files = [out_dir / name for name in ("root.zig", "types.zig") if (out_dir / name).is_file()]
+    files.extend(sorted(out_dir.glob("part_*/root.zig")))
+    files.extend(signatures)
+
+    modules = sorted([*out_dir.glob("mod_*.zig"), *out_dir.glob("part_*/mod_*.zig")])
+    limit = 32
+    if len(modules) > limit:
+        modules = [modules[i * (len(modules) - 1) // (limit - 1)] for i in range(limit)]
+    files.extend(modules)
+
+    if not files:
+        sys.stderr.write(f"[smoke_stage1] ERROR: no generated Zig files in {out_dir}\n")
+        return False
+
+    # Zig 0.17 accepts one file per ast-check. Share the timeout across the batch.
+    deadline = time.monotonic() + 30
+    for path in files:
+        try:
+            res = subprocess.run(
+                ["zig", "ast-check", str(path)],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=deadline - time.monotonic(),
+            )
+        except subprocess.TimeoutExpired:
+            sys.stderr.write(f"[smoke_stage1] ERROR: ast-check exceeded 30s at {path}\n")
+            return False
+        except OSError as err:
+            sys.stderr.write(f"[smoke_stage1] ERROR: cannot run zig ast-check: {err}\n")
+            return False
+
+        if res.returncode != 0:
+            sys.stderr.write(res.stderr)
+            return False
+
+    print(f"[smoke_stage1] ast_check=PASS ({len(files)} files)")
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,36 +227,40 @@ def main(argv: list[str] | None = None) -> int:
             text=use_time_l,
             check=False,
         )
+        elapsed = time.monotonic() - start
+
+        if use_time_l:
+            if res.stdout:
+                sys.stdout.write(res.stdout)
+            stderr_text = res.stderr or ""
+            max_rss_mb = _parse_time_l_rss_mb(stderr_text)
+            for line in stderr_text.splitlines():
+                if line.strip().startswith("bootstrap:") or "error:" in line.lower():
+                    sys.stderr.write(line + "\n")
+        else:
+            ru_max = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+            max_rss_mb = (
+                ru_max / (1024.0 * 1024.0)
+                if sys.platform == "darwin"
+                else ru_max / 1024.0
+            )
+
+        if res.returncode != 0:
+            if use_time_l and res.stderr:
+                sys.stderr.write(res.stderr)
+            sys.stderr.write(
+                f"[smoke_stage1] FAILED (exit={res.returncode}, elapsed={elapsed:.1f}s)\n"
+            )
+            return res.returncode
+
+        rss_label = f"{max_rss_mb:.0f}MB" if max_rss_mb is not None else "unknown"
+        print(f"[smoke_stage1] wall={elapsed:.2f}s max_rss={rss_label} bin={bin_mb:.2f}MB")
+
+        if not args.skip_ast_check and not check_generated(out_dir, env):
+            print("STAGE1_SMOKE=FAIL")
+            return 1
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
-
-    elapsed = time.monotonic() - start
-    if use_time_l:
-        if res.stdout:
-            sys.stdout.write(res.stdout)
-        stderr_text = res.stderr or ""
-        max_rss_mb = _parse_time_l_rss_mb(stderr_text)
-        for line in stderr_text.splitlines():
-            if line.strip().startswith("bootstrap:") or "error:" in line.lower():
-                sys.stderr.write(line + "\n")
-    else:
-        ru_max = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-        max_rss_mb = (
-            ru_max / (1024.0 * 1024.0)
-            if sys.platform == "darwin"
-            else ru_max / 1024.0
-        )
-
-    if res.returncode != 0:
-        if use_time_l and res.stderr:
-            sys.stderr.write(res.stderr)
-        sys.stderr.write(
-            f"[smoke_stage1] FAILED (exit={res.returncode}, elapsed={elapsed:.1f}s)\n"
-        )
-        return res.returncode
-
-    rss_label = f"{max_rss_mb:.0f}MB" if max_rss_mb is not None else "unknown"
-    print(f"[smoke_stage1] wall={elapsed:.2f}s max_rss={rss_label} bin={bin_mb:.2f}MB")
 
     breaches: list[str] = []
     if args.max_rss_mb > 0 and max_rss_mb is not None and max_rss_mb > args.max_rss_mb:

@@ -4,9 +4,9 @@ import type { Frame } from "./model"
 
 export type Input = {
     frame: Frame,
-    expr_id: u32,
-    tag_num: u64,
-    terminated: bool
+    stack: Frame[],
+    direct: bool,
+    mode: u8
 }
 
 export type Output = Frame[]
@@ -17,17 +17,35 @@ export default function (in: Input): Output {
         action: Action.Text,
         token: Token.Empty,
         bytes: ByteSource.None,
-        id: in.expr_id,
+        flags: 0,
         count: 0,
-        index: 0,
-        number: in.tag_num
+        index: 0
+    }
+
+    if (in.direct) {
+        return in.stack.push({ ...in.frame, action: Action.Expression }).value.push({
+            ...f,
+            token: Token.Space
+        }).value.push({ ...f, token: Token.Return }).value
+    }
+
+    if (in.mode.is_not_zero) {
+        const open = in.mode == 2 ? Token.ZxAbiErrOpen : Token.ZxErrOpen
+
+        return in.stack.concat([
+            { ...f, token: Token.Close },
+            { ...f, action: Action.Expression },
+            { ...f, token: open },
+            { ...f, token: Token.Space },
+            { ...f, token: Token.Return }
+        ]).value
     }
 
     const tag: Frame = { ...f, action: Action.Integer }
     const expr: Frame = { ...f, action: Action.Expression }
     const label: Frame = { ...f, token: Token.ErrorReturnBlock }
     const variable: Frame = { ...f, token: Token.ErrorReturnVar }
-    const end: Frame = { ...f, token: Token.StatementEnd }
+    const end: Frame = { ...f, token: Token.Semicolon }
 
     const frames: Frame[] = [
         { ...f, token: Token.Return },
@@ -58,9 +76,5 @@ export default function (in: Input): Output {
         { ...f, token: Token.BraceClose }
     ]
 
-    if (in.terminated) {
-        return frames.push(end).value
-    }
-
-    return frames
+    return in.stack.concat(frames.reverse().value).value
 }

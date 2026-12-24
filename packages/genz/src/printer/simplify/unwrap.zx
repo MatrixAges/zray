@@ -1,0 +1,101 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "../model"
+
+import type { Expressions, Breaks } from "../model"
+
+export type Input = [Expressions, Breaks, u32]
+
+export type Output = u32
+
+export type Projection = { field: u32, first?: u32 }
+
+export default function (in: Input): Output {
+    const [tree, stmts, id] = in
+
+    if (tree.tags[id] != E.Field && tree.tags[id] != E.Block) {
+        return id
+    }
+
+    const pending: Projection[] = []
+
+    return loop({
+        id,
+        pending,
+        steps: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 16,
+        next: s => {
+            s.steps += 1
+            const tag = tree.tags[s.id]
+            const row = tree.offsets[s.id]
+            const child: u32? = match {
+                tag == E.Block => singleBreak(tree, stmts, row),
+                _ => null
+            }
+
+            if (child.is_not_null) {
+                s.id = child
+            } else if (tag == E.Field && bytes.equals(tree.field_name[row], "0".bytes)) {
+                s.pending = s.pending.push({ field: s.id }).value
+                s.id = tree.field_target[row]
+            } else if (s.pending.is_empty) {
+                s.done = true
+            } else {
+                const top = s.pending[s.pending.length - 1]
+                const first = top.first
+                const cast =
+                    tag == E.Builtin &&
+                    tree.builtin_name[row] == ExpressionsBuiltinName.As
+
+                if (first.is_not_null) {
+                    s.pending = s.pending.pop().value
+                    s.id = tag == E.Unit ? first : top.field
+                    s.done = tag != E.Unit
+                } else if (cast && tree.builtin_arguments[row].length == 2) {
+                    s.id = tree.builtin_arguments[row][1]
+                } else if (tag == E.Tuple && tree.tuple[row].length == 2) {
+                    const pair = tree.tuple[row]
+                    const last = s.pending.length - 1
+
+                    s.pending[last] = {
+                        field: top.field,
+                        first: pair[0]
+                    }
+                    s.id = pair[1]
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.pending.is_empty ? s.id : s.pending[0].field
+    })
+}
+
+function singleBreak(tree: Expressions, stmts: Breaks, row: u32): u32? {
+    const start = tree.block_statements_start[row]
+
+    if (tree.block_statements_len[row] != 1 || stmts.tags[start] != S.BreakValue) {
+        return null
+    }
+
+    const last = stmts.offsets[start]
+
+    if (!bytes.equals(tree.block_label[row], stmts.break_value_label[last])) {
+        return null
+    }
+
+    const key = try! encoding.decodeUtf8(tree.block_label[row])
+
+    if (stmts.jumps.get(key).or_zero > 1) {
+        return null
+    }
+
+    return stmts.break_value_value[last]
+}

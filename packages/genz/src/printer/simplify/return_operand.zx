@@ -1,0 +1,21 @@
+import { ExpressionsKind as E } from "../model"
+import unwrapExpr from "./unwrap"
+
+import type { Plan } from "./model"
+
+export type Input = [Plan, u32]
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const [input, value] = in
+
+    const tree = input.ast[0].expressions
+    const id = unwrapExpr(tree, input.breaks, value)
+
+    if (tree.tags[id] != E.ReturnValue) {
+        return null
+    }
+
+    return tree.return_value[tree.offsets[id]]
+}

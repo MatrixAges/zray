@@ -1,0 +1,268 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import {
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "../model"
+import exprEquals from "./expr_eq"
+import returnOperand from "./return_operand"
+import unwrapExpr from "./unwrap"
+
+import type { Expressions, Breaks } from "../model"
+import type { Plan as Input, Item } from "./model"
+
+export type Output = Item[]
+
+export type Flattened = { block: u32, value: u32, field_id?: u32 }
+
+export default function (in: Input): Output {
+    const stmts = in.ast[0].statements
+    const tree = in.ast[0].expressions
+    const items: Item[] = Array.withCapacity(in.body.count)
+    const pending: Item[] = []
+    const zero: u32 = 0
+
+    return loop({ items, pending, i: zero }, {
+        while: s => s.i < in.body.count || s.pending.is_not_empty,
+        next: s => {
+            const root = s.pending.is_empty
+            const id = in.body.first + s.i
+            const item: Item = match {
+                root => { id, owner: id, depth: 0 },
+                _ => s.pending[s.pending.length - 1]
+            }
+
+            if (root) {
+                s.i += 1
+            } else {
+                s.pending = s.pending.pop().value
+            }
+
+            const result = match {
+                in.facts.complete && item.depth < 8 => flattenBlockStmt(in, item),
+                _ => null
+            }
+
+            if (result.is_null) {
+                s.items = s.items.push(item).value
+            } else {
+                const block = result.block
+                const first = tree.block_statements_start[block]
+                const n = tree.block_statements_len[block] - 1
+                const owner = first + n
+                const depth: u8 = item.depth + 1
+
+                if (stmts.tags[item.id] != S.Discard) {
+                    s.pending = s.pending.push({
+                        id: item.id,
+                        owner,
+                        value: result.value,
+                        field_id: result.field_id,
+                        depth
+                    }).value
+                }
+
+                s.pending = loop({ n, work: s.pending }, {
+                    while: p => p.n.is_not_zero,
+                    next: p => {
+                        p.n -= 1
+                        const stmt = first + p.n
+
+                        p.work = p.work.push({ id: stmt, owner: stmt, depth }).value
+                    },
+                    return: p => p.work
+                })
+            }
+        },
+        return: s => s.items
+    })
+}
+
+function flattenBlockStmt(input: Input, item: Item): Flattened? {
+    const tree = input.ast[0].expressions
+    const stmts = input.ast[0].statements
+    const kind = stmts.tags[item.id]
+    const row = stmts.offsets[item.id]
+
+    const rhs: u32? = match {
+        item.value.is_not_null => item.value,
+        _ => match kind {
+            S.Constant => stmts.constant_value[row],
+            S.Variable => stmts.variable_value[row],
+            S.Discard => stmts.discard[row],
+            S.BreakValue => stmts.break_value_value[row],
+            S.Result => stmts.result[row],
+            S.Expression => returnOperand(input, stmts.expression[row]),
+            _ => null
+        }
+    }
+
+    if (rhs.is_null) {
+        return null
+    }
+
+    const binding = kind == S.Constant || kind == S.Variable
+    const inner = tree.tags[rhs] == E.Block ? rhs : unwrapExpr(tree, input.breaks, rhs)
+
+    const id = match {
+        binding && item.field_id.is_null => bindingValue(input, item.id, inner),
+        _ => inner
+    }
+
+    const offset = tree.offsets[id]
+    const field = tree.tags[id] == E.Field && item.field_id.is_null
+
+    const target = match {
+        field => tree.field_target[offset],
+        _ => id
+    }
+
+    if (tree.tags[target] != E.Block) {
+        return null
+    }
+
+    const block = tree.offsets[target]
+    const first = tree.block_statements_start[block]
+    const count = tree.block_statements_len[block]
+    const label = tree.block_label[block]
+
+    if (count.is_zero || label.is_empty) {
+        return null
+    }
+
+    const last = first + count - 1
+
+    if (stmts.tags[last] != S.BreakValue) {
+        return null
+    }
+
+    const end = stmts.offsets[last]
+    const key = try! encoding.decodeUtf8(label)
+
+    if (input.facts.jumps.get(key).or_zero != 1) {
+        return null
+    }
+
+    if (!bytes.equals(stmts.break_value_label[end], label)) {
+        return null
+    }
+
+    const value = stmts.break_value_value[end]
+
+    if (kind == S.Discard) {
+        if (field) {
+            return null
+        }
+
+        const result = unwrapExpr(tree, input.breaks, value)
+
+        if (tree.tags[result] != E.Unit) {
+            return null
+        }
+    }
+
+    const safe = loop({ i: first, safe: true }, {
+        while: s => s.i < last && s.safe,
+        next: s => {
+            const tag = stmts.tags[s.i]
+            const offset = stmts.offsets[s.i]
+            const name: u8[]? = match tag {
+                S.Constant => stmts.constant_name[offset],
+                S.Variable => stmts.variable_name[offset],
+                _ => null
+            }
+
+            if (name.is_not_null) {
+                const local = try! encoding.decodeUtf8(name)
+
+                s.safe = input.facts.bindings.get(local).or_zero == 1
+            } else {
+                s.safe = match tag {
+                    S.DeferScope => false,
+                    S.DeferExpression => false,
+                    S.ErrdeferExpression => false,
+                    _ => true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.safe
+    })
+
+    if (!safe) {
+        return null
+    }
+
+    if (!field) {
+        return { block, value, field_id: item.field_id }
+    }
+
+    if (bytes.equals(tree.field_name[offset], "0".bytes)) {
+        const projected = tupleFirst(tree, input.breaks, value)
+
+        if (projected.is_not_null) {
+            return { block, value: projected }
+        }
+    }
+
+    return { block, value, field_id: offset }
+}
+
+function bindingValue(input: Input, stmt: u32, id: u32): u32 {
+    const tree = input.ast[0].expressions
+    const row = tree.offsets[id]
+
+    if (tree.tags[id] != E.Builtin || tree.builtin_name[row] != B.As) {
+        return id
+    }
+
+    const stmts = input.ast[0].statements
+    const offset = stmts.offsets[stmt]
+
+    const ty = match stmts.tags[stmt] {
+        S.Constant => stmts.constant_type_expr[offset],
+        _ => stmts.variable_type_expr[offset]
+    }
+
+    const args = tree.builtin_arguments[row]
+
+    if (ty.is_null || args.length != 2) {
+        return id
+    }
+
+    const annotation = unwrapExpr(tree, input.breaks, ty)
+    const target = unwrapExpr(tree, input.breaks, args[0])
+
+    if (!exprEquals(tree, annotation, target)) {
+        return id
+    }
+
+    return args[1]
+}
+
+function tupleFirst(tree: Expressions, breaks: Breaks, value: u32): u32? {
+    const id = unwrapExpr(tree, breaks, value)
+    const row = tree.offsets[id]
+    const cast = tree.tags[id] == E.Builtin && tree.builtin_name[row] == B.As
+
+    const tuple = match {
+        cast && tree.builtin_arguments[row].length == 2 =>
+            unwrapExpr(tree, breaks, tree.builtin_arguments[row][1]),
+        _ => id
+    }
+
+    if (tree.tags[tuple] != E.Tuple) {
+        return null
+    }
+
+    const pair = tree.tuple[tree.offsets[tuple]]
+
+    if (pair.length != 2 || tree.tags[unwrapExpr(tree, breaks, pair[1])] != E.Unit) {
+        return null
+    }
+
+    return pair[0]
+}

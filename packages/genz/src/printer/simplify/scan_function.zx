@@ -1,0 +1,351 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import {
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "../model"
+import children from "./children"
+import expressionTraits from "./expression_traits"
+import mutationRoot from "./mutation_root"
+
+import type { Ast, Range, Statements } from "../model"
+import type { Facts, Node, Use } from "./model"
+
+export type Input = { ast: Ast[], body: Range, parameters: Range }
+
+export type Output = Facts
+
+export default function (in: Input): Output {
+    const { ast, parameters } = in
+
+    const stmts = ast[0].statements
+    const tree = ast[0].expressions
+    const mutated: Set<string> = Set.empty()
+
+    const labels = stmts.pick(
+        "tags",
+        "offsets",
+        "break_value_label",
+        "break_value_value"
+    )
+
+    const bindings: Map<string, u32> = Map.empty()
+    const jumps: Map<string, u32> = Map.empty()
+    const uses: Map<string, Use> = Map.empty()
+    const pure: Map<u64, u64> = Map.empty()
+    const stack: Node[] = []
+    const ranges: Range[] = [in.body]
+    const zero: u32 = 0
+    const weight: u64 = 0
+
+    const base: Node = {
+        id: 0,
+        conditional: false,
+        blocked: false,
+        barrier: false
+    }
+
+    const params = loop({ bindings, i: zero }, {
+        while: p => p.i < parameters.count,
+        next: p => {
+            p.bindings = register(p.bindings, ast[0].fields.name[parameters.first + p.i])
+            p.i += 1
+        },
+        return: p => p.bindings
+    })
+
+    return loop({
+        bindings: params,
+        mutated,
+        jumps,
+        uses,
+        pure,
+        ranges,
+        stack,
+        stmt: zero,
+        weight,
+        clean: true,
+        ordered: true,
+        complete: true
+    }, {
+        while: s => s.ranges.is_not_empty || s.stack.is_not_empty,
+        next: s => {
+            if (s.stack.is_empty) {
+                const last = s.ranges.length - 1
+                const span = s.ranges[last]
+                const id = span.first
+
+                if (span.count <= 1) {
+                    s.ranges = s.ranges.pop().value
+                } else {
+                    s.ranges[last] = { first: id + 1, count: span.count - 1 }
+                }
+
+                if (span.count.is_not_zero) {
+                    s.stmt = id
+                    s.weight = 0
+                    s.clean = true
+                    s.ordered = true
+
+                    const kind = stmts.tags[id]
+                    const row = stmts.offsets[id]
+                    const name: u8[]? = match kind {
+                        S.Constant => stmts.constant_name[row],
+                        S.Variable => stmts.variable_name[row],
+                        S.Branch => stmts.branch_capture[row],
+                        S.ForLoop => stmts.for_loop_capture[row],
+                        S.WhileLoop => stmts.while_loop_capture[row],
+                        _ => null
+                    }
+
+                    if (name.is_not_null) {
+                        s.bindings = register(s.bindings, name)
+
+                        const mutable = match kind {
+                            S.Variable => true,
+                            S.Branch => stmts.branch_capture_reference[row],
+                            S.ForLoop => stmts.for_loop_capture_reference[row],
+                            _ => false
+                        }
+
+                        if (mutable) {
+                            s.mutated =
+                                s.mutated.add(try! encoding.decodeUtf8(name)).value
+                        }
+                    }
+
+                    if (kind == S.BreakValue) {
+                        s.jumps = register(s.jumps, stmts.break_value_label[row])
+                    } else if (kind == S.Branch) {
+                        s.bindings = register(s.bindings, stmts.branch_error_capture[row])
+                        s.ranges = s.ranges.push({
+                            first: stmts.branch_yes_start[row],
+                            count: stmts.branch_yes_len[row]
+                        }).value.push({
+                            first: stmts.branch_no_start[row],
+                            count: stmts.branch_no_len[row]
+                        }).value
+                    } else if (kind == S.ForLoop) {
+                        s.bindings =
+                            register(s.bindings, stmts.for_loop_index_capture[row])
+                        s.ranges = s.ranges.push({
+                            first: stmts.for_loop_body_start[row],
+                            count: stmts.for_loop_body_len[row]
+                        }).value
+                    } else if (kind == S.WhileLoop) {
+                        s.ranges = s.ranges.push({
+                            first: stmts.while_loop_body_start[row],
+                            count: stmts.while_loop_body_len[row]
+                        }).value
+                    } else if (kind == S.Scope) {
+                        s.ranges = s.ranges.push({
+                            first: stmts.scope_start[row],
+                            count: stmts.scope_len[row]
+                        }).value
+                    } else if (kind == S.DeferScope) {
+                        s.ranges = s.ranges.push({
+                            first: stmts.defer_scope_start[row],
+                            count: stmts.defer_scope_len[row]
+                        }).value
+                    }
+
+                    const root = statementValue(stmts, kind, row)
+                    const blocked = match kind {
+                        S.ForLoop => true,
+                        S.WhileLoop => true,
+                        S.DeferExpression => true,
+                        S.ErrdeferExpression => true,
+                        S.Discard => match {
+                            root.is_null => true,
+                            _ => tree.tags[root] == E.Identifier
+                        },
+                        S.Expression => match {
+                            root.is_null => true,
+                            _ => tree.tags[root] == E.Identifier
+                        },
+                        _ => false
+                    }
+
+                    if (root.is_not_null) {
+                        s.stack = s.stack.push({ ...base, id: root, blocked }).value
+                    }
+
+                    const target: u32? = match kind {
+                        S.Constant => stmts.constant_type_expr[row],
+                        S.Variable => stmts.variable_type_expr[row],
+                        S.Assignment => stmts.assignment_target[row],
+                        _ => null
+                    }
+
+                    if (kind == S.Assignment) {
+                        const target_id = stmts.assignment_target[row]
+                        const breaks = { ...labels, jumps: s.jumps }
+                        const key = mutationRoot(tree, breaks, target_id)
+
+                        if (key.is_not_null) {
+                            s.mutated = s.mutated.add(key).value
+                        }
+                    }
+
+                    if (target.is_not_null) {
+                        s.stack = s.stack.push({
+                            ...base,
+                            id: target,
+                            blocked: true
+                        }).value
+                    }
+                }
+            } else {
+                const node = s.stack[s.stack.length - 1]
+                s.stack = s.stack.pop().value
+
+                if (node.barrier) {
+                    s.ordered = false
+                } else {
+                    const id = node.id
+                    const kind = tree.tags[id]
+                    const row = tree.offsets[id]
+
+                    s.weight += 1
+
+                    if (kind == E.Identifier) {
+                        const raw = tree.identifier[row]
+
+                        if (synthetic(raw)) {
+                            const name = try! encoding.decodeUtf8(raw)
+                            const previous = s.uses.get(name)
+                            const count: u32 = previous.is_null ? 1 : previous.count + 1
+                            const blocked =
+                                node.blocked || (previous.is_not_null && previous.blocked)
+                            const ordered =
+                                s.ordered && (previous.is_null || previous.ordered)
+                            const conditional =
+                                node.conditional ||
+                                (previous.is_not_null && previous.conditional)
+
+                            s.uses = s.uses.set(name, {
+                                stmt: s.stmt,
+                                id,
+                                count,
+                                blocked,
+                                ordered,
+                                conditional
+                            }).value
+                        }
+                    } else if (kind == E.AddressOf) {
+                        const breaks = { ...labels, jumps: s.jumps }
+                        const key = mutationRoot(tree, breaks, tree.address_of[row])
+
+                        if (key.is_not_null) {
+                            s.mutated = s.mutated.add(key).value
+                        }
+                    } else if (kind == E.Block) {
+                        s.ranges = s.ranges.push({
+                            first: tree.block_statements_start[row],
+                            count: tree.block_statements_len[row]
+                        }).value
+                        s.ordered = false
+                    } else if (kind == E.CatchScope) {
+                        s.bindings = register(s.bindings, tree.catch_scope_capture[row])
+                        s.ranges = s.ranges.push({
+                            first: tree.catch_scope_body_start[row],
+                            count: tree.catch_scope_body_len[row]
+                        }).value
+                    } else if (kind == E.CatchValue) {
+                        s.bindings = register(s.bindings, tree.catch_value_capture[row])
+                        s.jumps = register(s.jumps, tree.catch_value_label[row])
+                    } else if (kind == E.Conditional) {
+                        s.bindings = register(s.bindings, tree.conditional_capture[row])
+                        s.bindings =
+                            register(s.bindings, tree.conditional_error_capture[row])
+                    } else if (kind == E.Selection) {
+                        s.bindings = loop({ i: zero, names: s.bindings }, {
+                            while: a => a.i < tree.selection_arms_len[row],
+                            next: a => {
+                                const arm = tree.selection_arms_start[row] + a.i
+
+                                a.names = register(a.names, ast[0].arms.capture[arm])
+                                a.i += 1
+                            },
+                            return: a => a.names
+                        })
+                    }
+
+                    const traits = expressionTraits(tree, id)
+
+                    s.complete = s.complete && !traits.container
+                    s.clean = s.clean && traits.simple
+
+                    if (kind == E.AddressOf || kind == E.ComptimeValue) {
+                        s.ordered = false
+                    }
+
+                    if (!traits.leaf) {
+                        s.stack = children({
+                            ast,
+                            node,
+                            stack: s.stack,
+                            jumps: s.jumps
+                        })
+                    }
+                }
+
+                if (s.stack.is_empty && s.clean) {
+                    const tag = stmts.tags[s.stmt]
+
+                    if (tag == S.Constant || tag == S.BreakValue) {
+                        s.pure = s.pure.set(s.stmt, s.weight).value
+                    }
+                }
+            }
+        },
+        return: s => s.pick(
+            "bindings",
+            "mutated",
+            "jumps",
+            "uses",
+            "pure",
+            "complete"
+        )
+    })
+}
+
+function register(names: Map<string, u32>, raw: u8[]?): Map<string, u32> {
+    if (raw.is_null || raw.is_empty) {
+        return names
+    }
+
+    const key = try! encoding.decodeUtf8(raw)
+    const count = names.get(key).or_zero
+
+    return names.set(key, count + 1).value
+}
+
+function synthetic(name: u8[]): bool {
+    return match {
+        bytes.startsWithText(name, 0, "operand_") => true,
+        bytes.startsWithText(name, 0, "value_") => true,
+        bytes.startsWithText(name, 0, "index_") => true,
+        _ => bytes.equals(name, "native_result".bytes)
+    }
+}
+
+function statementValue(stmts: Statements, kind: S, row: u32): u32? {
+    return match kind {
+        S.Constant => stmts.constant_value[row],
+        S.Variable => stmts.variable_value[row],
+        S.Result => stmts.result[row],
+        S.Expression => stmts.expression[row],
+        S.Discard => stmts.discard[row],
+        S.DiscardError => stmts.discard_error[row],
+        S.Assignment => stmts.assignment_value[row],
+        S.BreakValue => stmts.break_value_value[row],
+        S.Branch => stmts.branch_condition[row],
+        S.ForLoop => stmts.for_loop_iterable[row],
+        S.WhileLoop => stmts.while_loop_condition[row],
+        S.DeferExpression => stmts.defer_expression[row],
+        S.ErrdeferExpression => stmts.errdefer_expression[row],
+        _ => null
+    }
+}

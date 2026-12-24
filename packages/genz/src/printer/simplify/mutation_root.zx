@@ -1,0 +1,43 @@
+import encoding from "std:encoding"
+
+import { ExpressionsKind as E } from "../model"
+import unwrapExpr from "./unwrap"
+
+import type { Expressions, Breaks } from "../model"
+
+export type Input = [Expressions, Breaks, u32]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const [tree, breaks, start] = in
+
+    const id = loop({ id: start, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            s.id = unwrapExpr(tree, breaks, s.id)
+            const row = tree.offsets[s.id]
+            const child: u32? = match tree.tags[s.id] {
+                E.Field => tree.field_target[row],
+                E.Index => tree.index_target[row],
+                E.Slice => tree.slice_target[row],
+                E.Dereference => tree.dereference[row],
+                E.OptionalUnwrap => tree.optional_unwrap[row],
+                _ => null
+            }
+
+            if (child.is_null) {
+                s.done = true
+            } else {
+                s.id = child
+            }
+        },
+        return: s => s.id
+    })
+
+    if (tree.tags[id] != E.Identifier) {
+        return null
+    }
+
+    return try! encoding.decodeUtf8(tree.identifier[tree.offsets[id]])
+}

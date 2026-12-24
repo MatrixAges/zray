@@ -1,5 +1,6 @@
 import { ascii_line_feed } from "core/ascii/const"
 
+import { helperMode } from "../chunks"
 import renderRange from "../expand_chunks"
 
 import type { ChunkBatch, Destination } from "./model"
@@ -27,6 +28,11 @@ export default function (in: Input): Output {
         return null
     }
 
+    const err_helper_mode = helperMode({
+        tree: ast[0].declarations,
+        ids: slices
+    })
+
     const empty_text: u8[] = []
 
     const init_spans: { start: u64, len: u64 }[] = Array.withCapacity(slices.length)
@@ -43,6 +49,7 @@ export default function (in: Input): Output {
 
             const raw_buf = renderRange({
                 ast,
+                err_helper_mode,
                 first: slices[state.position],
                 count: 1,
                 output: state.text_buf

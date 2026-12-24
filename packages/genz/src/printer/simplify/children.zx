@@ -1,0 +1,307 @@
+import {
+    ExpressionsKind as E,
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "../model"
+import unwrapExpr from "./unwrap"
+
+import type { Ast } from "../model"
+import type { Node } from "./model"
+
+export type Input = {
+    ast: Ast[],
+    node: Node,
+    stack: Node[],
+    jumps: Map<string, u32>
+}
+
+export type Output = Node[]
+
+export default function (in: Input): Output {
+    const { node, stack } = in
+
+    const tree = in.ast[0].expressions
+    const kind = tree.tags[node.id]
+    const row = tree.offsets[node.id]
+    const blocked: Node = { ...node, blocked: true }
+    const branch: Node = { ...node, conditional: true }
+    const barrier: Node = { ...node, barrier: true }
+
+    const direct: u32? = match kind {
+        E.Pointer => tree.pointer[row],
+        E.ConstPointer => tree.const_pointer[row],
+        E.ConstSlice => tree.const_slice[row],
+        E.MutableSlice => tree.mutable_slice[row],
+        E.ManyPointer => tree.many_pointer[row],
+        E.OptionalType => tree.optional_type[row],
+        E.AlignedConstSlice => tree.aligned_const_slice_element[row],
+        E.ErrorUnion => tree.error_union_payload[row],
+        E.EnumType => tree.enum_type_base[row],
+        E.ComptimeValue => tree.comptime_value[row],
+        _ => null
+    }
+
+    if (direct.is_not_null) {
+        return stack.push({ ...blocked, id: direct }).value
+    }
+
+    if (kind == E.AddressOf) {
+        const id = tree.address_of[row]
+
+        const breaks = {
+            ...in.ast[0].statements.pick(
+                "tags",
+                "offsets",
+                "break_value_label",
+                "break_value_value"
+            ),
+            jumps: in.jumps
+        }
+
+        const array = tree.tags[unwrapExpr(tree, breaks, id)] == E.Array
+
+        return stack.push({ ...node, blocked: node.blocked || !array, id }).value
+    }
+
+    if (kind == E.Field) {
+        return stack.push({
+            ...node,
+            id: tree.field_target[row]
+        }).value
+    }
+
+    if (kind == E.FixedArrayType) {
+        return stack.push({
+            ...blocked,
+            id: tree.fixed_array_type_element[row]
+        }).value.push({
+            ...blocked,
+            id: tree.fixed_array_type_length[row]
+        }).value
+    }
+
+    const unary: u32? = match kind {
+        E.Unary => tree.unary_operand[row],
+        E.TryValue => tree.try_value[row],
+        E.Dereference => tree.dereference[row],
+        E.OptionalUnwrap => tree.optional_unwrap[row],
+        E.ReturnValue => tree.return_value[row],
+        E.CatchScope => tree.catch_scope_value[row],
+        _ => null
+    }
+
+    if (unary.is_not_null) {
+        return stack.push(barrier).value.push({ ...node, id: unary }).value
+    }
+
+    if (kind == E.Binary) {
+        const op = tree.binary_operator[row]
+        const short = op == Op.LogicalAnd || op == Op.LogicalOr || op == Op.Coalesce
+        const right = short ? branch : node
+
+        return stack.push(barrier).value.push({
+            ...right,
+            id: tree.binary_right[row]
+        }).value.push({
+            ...node,
+            id: tree.binary_left[row]
+        }).value
+    }
+
+    if (kind == E.Call || kind == E.Builtin) {
+        if (kind == E.Call) {
+            const args =
+                pushList(stack.push(barrier).value, node, tree.call_arguments[row])
+
+            return args.push({
+                ...node,
+                id: tree.call_callee[row]
+            }).value
+        }
+
+        const args = tree.builtin_arguments[row]
+        const cast = tree.builtin_name[row] == B.As
+
+        if (cast && args.length == 2) {
+            return stack.push({
+                ...node,
+                id: args[1]
+            }).value.push({
+                ...blocked,
+                id: args[0]
+            }).value
+        }
+
+        const runtime = match tree.builtin_name[row] {
+            B.IntCast => true,
+            B.FloatCast => true,
+            B.FloatFromInt => true,
+            B.IntFromFloat => true,
+            B.Trunc => true,
+            B.EnumFromInt => true,
+            B.IntFromEnum => true,
+            B.IntFromBool => true,
+            B.Abs => true,
+            B.Clz => true,
+            B.Ctz => true,
+            B.PopCount => true,
+            B.ByteSwap => true,
+            B.BitCast => true,
+            B.Floor => true,
+            B.Ceil => true,
+            B.Round => true,
+            B.Sqrt => true,
+            B.BitReverse => true,
+            B.Truncate => true,
+            B.Max => true,
+            B.Select => true,
+            B.Splat => true,
+            _ => false
+        }
+
+        return pushList(stack.push(barrier).value, runtime ? node : blocked, args)
+    }
+
+    if (kind == E.Tuple) {
+        return pushList(stack, node, tree.tuple[row])
+    }
+
+    if (kind == E.TupleType) {
+        return pushList(stack, blocked, tree.tuple_type[row])
+    }
+
+    if (kind == E.Array) {
+        const args = pushList(stack.push(barrier).value, node, tree.array_values[row])
+
+        return args.push({
+            ...blocked,
+            id: tree.array_element_type[row]
+        }).value
+    }
+
+    if (kind == E.Object) {
+        const start = tree.object_fields_start[row]
+        const ty = tree.object_type_expr[row]
+
+        const fields =
+            in.ast[0].fields.value.slice(start, start + tree.object_fields_len[row])
+
+        const args = pushList(stack, node, fields)
+
+        return match {
+            ty.is_null => args,
+            _ => args.push({ ...blocked, id: ty }).value
+        }
+    }
+
+    if (kind == E.Conditional) {
+        return stack.push(barrier).value.push({
+            ...branch,
+            id: tree.conditional_no[row]
+        }).value.push({
+            ...branch,
+            id: tree.conditional_yes[row]
+        }).value.push({
+            ...branch,
+            id: tree.conditional_condition[row]
+        }).value
+    }
+
+    if (kind == E.CatchValue) {
+        return stack.push(barrier).value.push({
+            ...branch,
+            id: tree.catch_value_result[row]
+        }).value.push({
+            ...node,
+            id: tree.catch_value_value[row]
+        }).value
+    }
+
+    if (kind == E.Selection) {
+        const arms = in.ast[0].arms
+
+        const entries = loop({
+            stack: stack.push(barrier).value,
+            n: tree.selection_arms_len[row]
+        }, {
+            while: s => s.n.is_not_zero,
+            next: s => {
+                s.n -= 1
+                const arm = tree.selection_arms_start[row] + s.n
+                const value = arms.value[arm]
+
+                s.stack = s.stack.push({
+                    ...branch,
+                    id: arms.result[arm]
+                }).value
+
+                if (value.is_not_null) {
+                    s.stack = s.stack.push({ ...blocked, id: value }).value
+                }
+            },
+            return: s => s.stack
+        })
+
+        return entries.push({
+            ...branch,
+            id: tree.selection_subject[row]
+        }).value
+    }
+
+    if (kind == E.Index) {
+        return stack.push(barrier).value.push({
+            ...node,
+            id: tree.index_index[row]
+        }).value.push({
+            ...node,
+            id: tree.index_target[row]
+        }).value
+    }
+
+    if (kind == E.Range) {
+        return stack.push(barrier).value.push({
+            ...node,
+            id: tree.range_end[row]
+        }).value.push({
+            ...node,
+            id: tree.range_start[row]
+        }).value
+    }
+
+    if (kind == E.Slice) {
+        const end = tree.slice_end[row]
+        const start = tree.slice_start[row]
+        const suffix = stack.push(barrier).value
+
+        const upper = match {
+            end.is_null => suffix,
+            _ => suffix.push({ ...node, id: end }).value
+        }
+
+        const lower = match {
+            start.is_null => upper,
+            _ => upper.push({ ...node, id: start }).value
+        }
+
+        return lower.push({
+            ...node,
+            id: tree.slice_target[row]
+        }).value
+    }
+
+    return stack
+}
+
+function pushList(stack: Node[], node: Node, ids: u32[]): Node[] {
+    return loop({ stack, n: ids.length }, {
+        while: s => s.n.is_not_zero,
+        next: s => {
+            s.n -= 1
+            s.stack = s.stack.push({
+                ...node,
+                id: ids[s.n]
+            }).value
+        },
+        return: s => s.stack
+    })
+}

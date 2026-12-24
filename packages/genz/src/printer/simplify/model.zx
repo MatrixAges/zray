@@ -1,0 +1,43 @@
+import type { Ast, Breaks, Range } from "../model"
+
+export type Plan = {
+    ast: Ast[],
+    body: Range,
+    facts: Facts,
+    breaks: Breaks
+}
+
+export type Use = {
+    stmt: u32,
+    count: u32,
+    ordered: bool,
+    id: u32,
+    blocked: bool,
+    conditional: bool
+}
+
+export type Facts = {
+    mutated: Set<string>,
+    bindings: Map<string, u32>,
+    jumps: Map<string, u32>,
+    uses: Map<string, Use>,
+    pure: Map<u64, u64>,
+    complete: bool
+}
+
+export type Item = {
+    id: u32,
+    owner: u32,
+    value?: u32,
+    field_id?: u32,
+    depth: u8
+}
+
+export type Node = {
+    id: u32,
+    blocked: bool,
+    conditional: bool,
+    barrier: bool
+}
+
+export type Substitutions = Map<u64, u64>

@@ -1,12 +1,50 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
 import { Action, ByteSource, StatementsKind, Token } from "./model"
+import { blockPlan, expr_block_label, scanFunction, typed_ctx } from "./simplify"
 
-import type { Step, Frame } from "./model"
+import type { Ast, Frame, Scope, Range } from "./model"
+import type { Facts } from "./simplify"
 
-export type Input = Step
+export type Input = {
+    ast: Ast[],
+    frame: Frame,
+    compact: bool,
+    facts?: Facts,
+    stack: Frame[]
+}
 
-export type Output = Frame[]
+export type Output = { stack: Frame[], scope: Scope }
 
 export default function (in: Input): Output {
+    const { ast } = in
+
+    const body: Range = { first: in.frame.id, count: in.frame.count }
+
+    const facts = in.facts ?? scanFunction({
+        ast,
+        body,
+        parameters: { first: 0, count: 0 }
+    })
+
+    const breaks = {
+        ...ast[0].statements.pick(
+            "tags",
+            "offsets",
+            "break_value_label",
+            "break_value_value"
+        ),
+        jumps: facts.jumps
+    }
+
+    const { items, substitutions, aliases } = blockPlan({
+        ast,
+        body,
+        facts,
+        breaks
+    })
+
     const frame: Frame = {
         action: Action.Text,
         token: Token.Empty,
@@ -15,71 +53,119 @@ export default function (in: Input): Output {
         count: 0,
         index: 0,
         number: 0,
+        flags: 0,
         prec: 0
     }
 
     const is_compact = in.compact
+    const tags = breaks.tags
 
-    const prefix: Frame[] = [
-        { ...frame, token: Token.BraceOpen },
-        { ...frame, token: Token.Newline }
-    ]
+    const scope: Scope = { breaks, substitutions, aliases }
+    const following = in.stack.last
+    const ends_statement = following.is_not_null && following.token == Token.Newline
+    const leave = in.stack.push({ ...frame, action: Action.LeaveBlock }).value
+    const labeled = (in.frame.flags & expr_block_label).is_not_zero
+    const tree = ast[0].expressions
+    const row: u32 = labeled ? tree.offsets[in.frame.index] : 0
 
-    const opening = match {
-        is_compact => prefix,
-        _ => prefix.push({ ...frame, action: Action.Enter }).value
+    const collapsible = labeled && items.is_single && !ends_statement
+
+    if (collapsible) {
+        const item = items[0]
+        const label = tree.block_label[row]
+        const key = try! encoding.decodeUtf8(label)
+
+        if (tags[item.id] == StatementsKind.BreakValue &&
+            facts.jumps.get(key).or_zero == 1) {
+                const offset = breaks.offsets[item.id]
+
+                if (bytes.equals(label, breaks.break_value_label[offset])) {
+                    const expr: Frame = {
+                        ...frame,
+                        action: Action.Expression,
+                        id: item.value ?? breaks.break_value_value[offset],
+                        flags: in.frame.flags & typed_ctx,
+                        index: projection(item.field_id),
+                        prec: in.frame.prec
+                    }
+
+                    return { stack: leave.push(expr).value, scope }
+                }
+            }
     }
 
-    const zero: u32 = 0
-    const tags = in.ast[0].statements.tags
+    const closed = leave.push({ ...frame, token: Token.BraceClose }).value
 
-    return loop({
-        frames: opening,
-        index: zero,
-        block: in.frame,
-        frame
-    }, {
-        while: current => current.index < current.block.count,
-        next: current => {
-            const id = current.block.id + current.index
+    const stack = match {
+        is_compact => closed,
+        _ => closed.push({ ...frame, action: Action.Indent }).value.push({
+            ...frame,
+            action: Action.Leave
+        }).value
+    }
+
+    const rendered = loop({ stack, i: items.length }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            s.i -= 1
+            const item = items[s.i]
+
+            s.stack = s.stack.push({
+                ...frame,
+                action: Action.Statement,
+                id: item.id,
+                flags: item.value.is_not_null.to_u8,
+                count: item.value.or_zero,
+                index: projection(item.field_id)
+            }).value
 
             if (!is_compact) {
                 const separated = match {
-                    current.index.is_zero => false,
-                    _ => tags[id - 1] != StatementsKind.Constant ||
-                        tags[id] != StatementsKind.Constant
+                    s.i.is_zero => false,
+                    _ => tags[items[s.i - 1].id] != StatementsKind.Constant ||
+                        tags[item.id] != StatementsKind.Constant
                 }
+
+                s.stack = s.stack.push({ ...frame, action: Action.Indent }).value
 
                 if (separated) {
-                    current.frames = current.frames.push({
-                        ...current.frame,
-                        token: Token.Newline
-                    }).value
+                    s.stack = s.stack.push({ ...frame, token: Token.Newline }).value
                 }
-
-                current.frames = current.frames.push({
-                    ...current.frame,
-                    action: Action.Indent
-                }).value
             }
-
-            current.frames = current.frames.push({
-                ...current.frame,
-                action: Action.Statement,
-                id
-            }).value
-            current.index += 1
         },
-        return: state => match {
-            is_compact => state.frames.push({
-                ...state.frame,
-                token: Token.BraceClose
-            }).value,
-            _ => state.frames.concat([
-                { ...state.frame, action: Action.Leave },
-                { ...state.frame, action: Action.Indent },
-                { ...state.frame, token: Token.BraceClose }
-            ]).value
-        }
+        return: s => s.stack
     })
+
+    const opened = match {
+        is_compact => rendered,
+        _ => rendered.push({ ...frame, action: Action.Enter }).value
+    }
+
+    const result = opened.push({ ...frame, token: Token.Newline }).value.push({
+        ...frame,
+        token: Token.BraceOpen
+    }).value
+
+    if (!labeled) {
+        return { stack: result, scope }
+    }
+
+    const named = result.push({ ...frame, token: Token.Colon }).value.push({
+        ...frame,
+        action: Action.Identifier,
+        bytes: ByteSource.BlockLabel,
+        id: row
+    }).value
+
+    return { stack: named, scope }
+}
+
+function projection(field_id: u32?): u64 {
+    if (field_id.is_null) {
+        return 0
+    }
+
+    const row: u64 = field_id
+
+    return row + 1
 }

@@ -1,0 +1,219 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import {
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E,
+    ExpressionsUnaryOperator
+} from "../model"
+import {
+    array_target,
+    binding_target,
+    comparison,
+    omit_object_type,
+    typed_ctx
+} from "./const"
+import exprEquals from "./expr_eq"
+import unwrapExpr from "./unwrap"
+
+import type { Ast, Breaks, Expressions, Frame, Scope } from "../model"
+
+export type Input = {
+    ast: Ast[],
+    frame: Frame,
+    breaks: Breaks,
+    scopes: Scope[]
+}
+
+export type Output = Frame
+
+export default function (in: Input): Output {
+    const tree = in.ast[0].expressions
+    const stmts = in.breaks
+
+    const { frame } = in
+
+    const id = resolve(in, frame.id)
+
+    const { flags } = frame
+
+    const binding = flags == binding_target
+    const known = binding || flags == array_target
+    const typed = (flags & typed_ctx).is_not_zero
+    const compared = flags == comparison
+    const row = tree.offsets[id]
+
+    const cast =
+        tree.tags[id] == E.Builtin && tree.builtin_name[row] == B.As
+
+    if (cast && tree.builtin_arguments[row].length == 2) {
+        const args = tree.builtin_arguments[row]
+        const inner = resolve(in, args[1])
+        const target = unwrapExpr(tree, stmts, args[0])
+        const duplicate = objectMatches(in, inner, target)
+
+        const annotated =
+            known && exprEquals(tree, unwrapExpr(tree, stmts, frame.count), target)
+
+        const inferred = typed && !binding
+
+        const literal = match {
+            inferred => isSafeTypedLiteral(tree, stmts, inner),
+            compared && concrete(in, resolve(in, frame.count)) =>
+                numericOrTag(tree, stmts, inner),
+            _ => false
+        }
+
+        const elide = duplicate || annotated || literal
+
+        if (elide) {
+            return resultFrame(in, inner, typed)
+        }
+    }
+
+    return resultFrame(in, id, typed)
+}
+
+function resultFrame(input: Input, id: u32, typed: bool): Frame {
+    const { frame } = input
+
+    const omit =
+        frame.flags == binding_target && objectMatches(input, id, frame.count)
+
+    const flags: u8 = omit ? typed_ctx | omit_object_type : typed.to_u8
+
+    return { ...frame, id, flags }
+}
+
+function resolve(input: Input, start: u32): u32 {
+    const tree = input.ast[0].expressions
+    const stmts = input.breaks
+
+    return loop({ id: start, depth: 0, done: false }, {
+        while: s => !s.done && s.depth < 16,
+        next: s => {
+            s.id = unwrapExpr(tree, stmts, s.id)
+            s.done = true
+
+            if (tree.tags[s.id] == E.Identifier) {
+                const id = s.id
+                const raw = tree.identifier[tree.offsets[id]]
+                const replacement: u32? = null
+
+                const found = loop({ i: input.scopes.length, replacement }, {
+                    while: p => p.i.is_not_zero && p.replacement.is_null,
+                    next: p => {
+                        p.i -= 1
+                        const scope = input.scopes[p.i]
+                        const value = scope.substitutions.get(id)
+
+                        p.replacement = match {
+                            value.is_not_null => integers.narrow(value),
+                            scope.aliases.is_empty => null,
+                            _ => scope.aliases.get(try! encoding.decodeUtf8(raw))
+                        }
+                    },
+                    return: p => p.replacement
+                })
+
+                if (found.is_not_null) {
+                    s.id = found
+                    s.depth += 1
+                    s.done = false
+                }
+            }
+        },
+        return: s => s.id
+    })
+}
+
+function objectMatches(input: Input, id: u32, target: u32): bool {
+    const tree = input.ast[0].expressions
+
+    if (tree.tags[id] != E.Object) {
+        return false
+    }
+
+    const ty = tree.object_type_expr[tree.offsets[id]]
+
+    if (ty.is_null) {
+        return false
+    }
+
+    const stmts = input.breaks
+
+    return exprEquals(tree, unwrapExpr(tree, stmts, target), unwrapExpr(tree, stmts, ty))
+}
+
+function concrete(input: Input, id: u32): bool {
+    const tree = input.ast[0].expressions
+    const row = tree.offsets[id]
+
+    if (tree.tags[id] == E.Builtin) {
+        const name = tree.builtin_name[row]
+        const args = tree.builtin_arguments[row]
+
+        if (name == B.As && args.length == 2) {
+            return !numericOrTag(tree, input.breaks, resolve(input, args[1]))
+        }
+
+        return match name {
+            B.IntCast => true,
+            B.FloatCast => true,
+            B.FloatFromInt => true,
+            B.IntFromFloat => true,
+            B.Trunc => true,
+            B.IntFromEnum => true,
+            B.IntFromBool => true,
+            B.SizeOf => true,
+            B.BitCast => true,
+            B.BitReverse => true,
+            B.ByteSwap => true,
+            B.Abs => true,
+            B.Clz => true,
+            B.Ctz => true,
+            B.PopCount => true,
+            _ => false
+        }
+    }
+
+    return match tree.tags[id] {
+        E.Identifier => true,
+        E.Field => true,
+        E.Index => true,
+        E.Call => true,
+        E.Dereference => true,
+        E.OptionalUnwrap => true,
+        E.TryValue => true,
+        E.Binary => true,
+        _ => false
+    }
+}
+
+function isSafeTypedLiteral(tree: Expressions, stmts: Breaks, id: u32): bool {
+    return match tree.tags[id] {
+        E.String => true,
+        E.NullValue => true,
+        E.UndefinedValue => true,
+        _ => numericOrTag(tree, stmts, id)
+    }
+}
+
+function numericOrTag(tree: Expressions, stmts: Breaks, id: u32): bool {
+    const row = tree.offsets[id]
+
+    if (tree.tags[id] == E.Unary &&
+        tree.unary_operator[row] == ExpressionsUnaryOperator.Negate) {
+            const child = unwrapExpr(tree, stmts, tree.unary_operand[row])
+
+            return tree.tags[child] == E.Integer || tree.tags[child] == E.Float
+        }
+
+    return match tree.tags[id] {
+        E.Integer => true,
+        E.Float => true,
+        E.EnumLiteral => true,
+        E.Boolean => true,
+        _ => false
+    }
+}

@@ -1,7 +1,7 @@
-import errorReturnFrames from "../error_return_frames"
 import { Action, ByteSource, ExpressionsKind, StatementsKind, Token } from "../model"
+import { elideAs, typed_ctx } from "../simplify"
 
-import type { Expressions, Frame, Step } from "../model"
+import type { Frame, Step } from "../model"
 
 export type Input = Step
 
@@ -21,6 +21,7 @@ export default function (in: Input): Output {
         count: 0,
         index: 0,
         number: 0,
+        flags: 0,
         prec: 0
     }
 
@@ -45,7 +46,12 @@ export default function (in: Input): Output {
         }]
     }
 
-    if (kind == StatementsKind.Expression || kind == StatementsKind.Discard) {
+    const synthetic_return =
+        kind == StatementsKind.Expression && in.frame.flags.is_not_zero
+
+    const expression = kind == StatementsKind.Expression && !synthetic_return
+
+    if (expression || kind == StatementsKind.Discard) {
         const value = match {
             kind == StatementsKind.Expression => tree.expression[row],
             _ => tree.discard[row]
@@ -53,7 +59,7 @@ export default function (in: Input): Output {
 
         const block =
             kind == StatementsKind.Expression &&
-            isBlockTerminated(in.ast[0].expressions, value)
+            isBlockTerminated(in, value)
 
         const prefix: Frame[] = match {
             kind == StatementsKind.Discard => [{ ...frame, token: Token.Discard }],
@@ -77,6 +83,7 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
+                flags: typed_ctx,
                 id: tree.assignment_value[row]
             },
             { ...frame, token: Token.StatementEnd }
@@ -91,42 +98,57 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.break_value_value[row]
+                index: in.frame.index,
+                id: match {
+                    in.frame.flags.is_not_zero => in.frame.count,
+                    _ => tree.break_value_value[row]
+                }
             },
             { ...frame, token: Token.StatementEnd }
         ]
     }
 
-    const value = tree.result[row]
-
-    if (!in.small_error_return && value.is_not_null) {
-        if (in.ast[0].expressions.tags[value] == ExpressionsKind.ErrorValue) {
-            return errorReturnFrames({
-                frame,
-                expr_id: value,
-                tag_num: row * 2,
-                terminated: true
-            })
-        }
+    const value: u32? = match {
+        in.frame.flags.is_not_zero => in.frame.count,
+        _ => tree.result[row]
     }
 
-    const prefix: Frame[] = [{ ...frame, token: Token.Return }]
+    const end: Frame = { ...frame, token: Token.StatementEnd }
 
-    const returned = match {
-        value.is_null => prefix,
-        _ => prefix.concat([
-            { ...frame, token: Token.Space },
-            { ...frame, action: Action.Expression, id: value }
-        ]).value
+    if (value.is_null) {
+        return [{ ...frame, token: Token.Return }, end]
     }
 
-    return returned.push({ ...frame, token: Token.StatementEnd }).value
+    return [
+        {
+            ...frame,
+            action: Action.ReturnOperand,
+            flags: in.typed_return.to_u8,
+            number: row * 2,
+            index: in.frame.index,
+            id: value
+        },
+        end
+    ]
 }
 
-function isBlockTerminated(exprs: Expressions, start: u32): bool {
+function isBlockTerminated(step: Step, start: u32): bool {
+    const { ast, breaks, scopes } = step
+
+    const exprs = ast[0].expressions
+
     return loop({ id: start, done: false, result: false }, {
         while: cur => !cur.done,
         next: cur => {
+            const frame: Frame = { ...step.frame, id: cur.id, flags: 0 }
+            const resolved = elideAs({
+                ast,
+                breaks,
+                scopes,
+                frame
+            })
+
+            cur.id = resolved.id
             const tag = exprs.tags[cur.id]
 
             if (tag == ExpressionsKind.Conditional) {

@@ -20,6 +20,7 @@ export type ContextExpressions = { expressions: ExpressionRows, forms: Expressio
 
 export enum ExpressionChunk {
     Type(TypeDefinitionsExpressions),
+    Context(ContextExpressions),
     Growth(ContextExpressions & { extra: GrowthExtra }),
     Map(ContextExpressions & { extra: MapExtra }),
     Arena(ContextExpressions & { extra: ArenaExtra })
@@ -32,6 +33,7 @@ export type Output = ExpressionState
 export default function (in: Input): Output {
     const tags = match in.chunk {
         ExpressionChunk.Type(t) => t.tags,
+        ExpressionChunk.Context(c) => c.expressions.tags,
         ExpressionChunk.Growth(g) => g.expressions.tags,
         ExpressionChunk.Map(m) => m.expressions.tags,
         ExpressionChunk.Arena(a) => a.expressions.tags
@@ -43,6 +45,7 @@ export default function (in: Input): Output {
 
     const offsets = match in.chunk {
         ExpressionChunk.Type(t) => t.offsets,
+        ExpressionChunk.Context(c) => c.expressions.offsets,
         ExpressionChunk.Growth(g) => g.expressions.offsets,
         ExpressionChunk.Map(m) => m.expressions.offsets,
         ExpressionChunk.Arena(a) => a.expressions.offsets
@@ -60,6 +63,10 @@ export default function (in: Input): Output {
 
     const table = match in.chunk {
         ExpressionChunk.Type(t) => mergeTypePayload({ table: with_headers, src: t }),
+        ExpressionChunk.Context(c) => mergeFormsPayload({
+            table: mergeExpressionRows({ table: with_headers, rows: c.expressions }),
+            forms: c.forms
+        }),
         ExpressionChunk.Growth(g) => mergeExtraPayload({
             table: mergeFormsPayload({
                 table: mergeExpressionRows({ table: with_headers, rows: g.expressions }),

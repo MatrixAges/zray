@@ -42,7 +42,9 @@ export enum Action {
     Enter,
     Leave,
     EnterFn,
-    LeaveFn
+    LeaveFn,
+    LeaveBlock,
+    ReturnOperand
 }
 
 export enum ByteSource {
@@ -85,12 +87,28 @@ export type Frame = {
     bytes: ByteSource
     index: u64
     number: u64
+    flags: u8
     prec: u8
 }
 
+export type Breaks = Statements.Pick(
+    "tags",
+    "offsets",
+    "break_value_label",
+    "break_value_value"
+) & { jumps: Map<string, u32> }
+
+export type Scope = {
+    breaks: Breaks,
+    substitutions: Map<u64, u64>,
+    aliases: Map<string, u32>
+}
+
 export type Step = {
+    breaks: Breaks,
+    scopes: Scope[],
     ast: Ast[],
     frame: Frame,
     compact: bool,
-    small_error_return: bool
+    typed_return: bool
 }

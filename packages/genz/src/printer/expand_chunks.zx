@@ -1,22 +1,53 @@
 import { ascii_dot, ascii_line_feed } from "core/ascii/const"
 
-import { emitName, emptyFrame, expand, pushBinding, pushExpr } from "./chunks"
-import { exprPrec, primitive } from "./expression"
+import block from "./block"
+import {
+    emitName,
+    emptyFrame,
+    expand,
+    helperMode,
+    pushBinding,
+    pushExpr,
+    pushProjection
+} from "./chunks"
+import errorReturnFrames from "./error_return_frames"
+import { needsParens, primitive } from "./expression"
 import { Action, DeclarationsKind, ExpressionsKind, Token } from "./model"
+import { elideAs, scanFunction } from "./simplify"
 import { floatLiteral, indent, integer, quoted, source, token } from "./text"
 
-import type { Ast, Expressions, Frame, Range } from "./model"
+import type { Ast, Frame, Range, Scope } from "./model"
+import type { Facts } from "./simplify"
 
-export type Input = Range & { ast: Ast[], output: u8[], compact?: bool }
+export type Input = Range & {
+    ast: Ast[],
+    output: u8[],
+    compact?: bool,
+    err_helper_mode?: u8
+}
 
 export type Output = u8[]
+
+export type FunctionScope = { small_error_return: bool, typed_return: bool, facts: Facts }
 
 export default function (in: Input): Output {
     const { ast, first, count, output } = in
 
     const is_compact = in.compact.or_true
     const base = emptyFrame({})
-    const err_small_stack: bool[] = []
+    const functions: FunctionScope[] = []
+    const scopes: Scope[] = []
+    const jumps: Map<string, u32> = Map.empty()
+
+    const empty = {
+        ...ast[0].statements.pick(
+            "tags",
+            "offsets",
+            "break_value_label",
+            "break_value_value"
+        ),
+        jumps
+    }
 
     const stack: Frame[] = match {
         count == 1 => [],
@@ -39,18 +70,24 @@ export default function (in: Input): Output {
     const declarations_tree = ast[0].declarations
     const expressions_tree = ast[0].expressions
 
+    const err_helper_mode =
+        in.err_helper_mode ?? helperMode({
+            tree: declarations_tree,
+            span: { first, count }
+        })
+
     const result = loop({
         stack,
         output: init_output,
         depth: zero,
         next: zero,
-        small_error_return: false,
-        err_small_stack
+        functions,
+        scopes
     }, {
         while: current => current.next < count || current.stack.is_not_empty,
         next: current => {
             const root = current.stack.is_empty
-            const frame: Frame = match {
+            const raw: Frame = match {
                 root => { ...base, action: Action.Declaration, id: first + current.next },
                 _ => current.stack[current.stack.length - 1]
             }
@@ -65,7 +102,29 @@ export default function (in: Input): Output {
                 current.stack = current.stack.pop().value
             }
 
-            if (frame.action == Action.Text) {
+            const expression =
+                raw.action == Action.Expression || raw.action == Action.ReturnOperand
+            const projected = expression && raw.index.is_not_zero
+            const breaks = match {
+                current.scopes.is_empty => empty,
+                _ => current.scopes[current.scopes.length - 1].breaks
+            }
+            const frame = match {
+                expression && !projected => elideAs({
+                    ast,
+                    frame: raw,
+                    breaks,
+                    scopes: current.scopes
+                }),
+                _ => raw
+            }
+
+            const active = current.functions.is_not_empty
+            const top = current.functions.length -| 1
+
+            if (projected) {
+                current.stack = pushProjection(current.stack, frame)
+            } else if (frame.action == Action.Text) {
                 if (frame.token == Token.Newline) {
                     current.output = current.output.push(ascii_line_feed).value
                 } else {
@@ -106,14 +165,51 @@ export default function (in: Input): Output {
                         bits: frame.number
                     })
                 } else if (frame.action == Action.EnterFn) {
-                    current.err_small_stack =
-                        current.err_small_stack.push(current.small_error_return).value
-                    current.small_error_return = frame.number.is_not_zero
-                } else if (frame.action == Action.LeaveFn) {
-                    const top = current.err_small_stack.length - 1
+                    const row = frame.id
+                    const facts = scanFunction({
+                        ast,
+                        body: {
+                            first: declarations_tree.function_body_start[row],
+                            count: declarations_tree.function_body_len[row]
+                        },
+                        parameters: {
+                            first: declarations_tree.function_parameters_start[row],
+                            count: declarations_tree.function_parameters_len[row]
+                        }
+                    })
 
-                    current.small_error_return = current.err_small_stack[top]
-                    current.err_small_stack = current.err_small_stack.pop().value
+                    current.functions = current.functions.push({
+                        typed_return: frame.flags.is_not_zero,
+                        small_error_return: frame.number.is_not_zero,
+                        facts
+                    }).value
+                } else if (frame.action == Action.LeaveFn) {
+                    current.functions = current.functions.pop().value
+                } else if (frame.action == Action.Block) {
+                    const plan = block({
+                        ast,
+                        frame,
+                        stack: current.stack,
+                        facts: active ? current.functions[top].facts : null,
+                        compact: is_compact
+                    })
+
+                    current.scopes = current.scopes.push(plan.scope).value
+                    current.stack = plan.stack
+                } else if (frame.action == Action.LeaveBlock) {
+                    current.scopes = current.scopes.pop().value
+                } else if (frame.action == Action.ReturnOperand) {
+                    const small = active && current.functions[top].small_error_return
+
+                    const failure =
+                        expressions_tree.tags[frame.id] == ExpressionsKind.ErrorValue
+
+                    current.stack = errorReturnFrames({
+                        stack: current.stack,
+                        frame,
+                        direct: small || !failure,
+                        mode: err_helper_mode
+                    })
                 } else if (frame.action == Action.Enter) {
                     current.depth += 1
                 } else if (frame.action == Action.Leave) {
@@ -230,20 +326,25 @@ export default function (in: Input): Output {
                                 current.output.concat(token(tok).bytes).value
                         } else {
                             current.stack = expand({
+                                breaks,
+                                scopes: current.scopes,
                                 ast,
                                 stack: current.stack,
                                 frame,
                                 compact: is_compact,
-                                small_error_return: current.small_error_return
+                                typed_return:
+                                    active && current.functions[top].typed_return
                             })
                         }
                     } else {
                         current.stack = expand({
+                            breaks,
+                            scopes: current.scopes,
                             ast,
                             stack: current.stack,
                             frame,
                             compact: is_compact,
-                            small_error_return: current.small_error_return
+                            typed_return: active && current.functions[top].typed_return
                         })
                     }
                 }
@@ -256,24 +357,4 @@ export default function (in: Input): Output {
     }
 
     return result.output
-}
-
-function needsParens(tree: Expressions, frame: Frame): bool {
-    const kind = tree.tags[frame.id]
-
-    if (kind == ExpressionsKind.CatchValue) {
-        return true
-    }
-
-    if (frame.prec == 90) {
-        if (kind == ExpressionsKind.Array) {
-            return true
-        }
-
-        if (kind == ExpressionsKind.Object) {
-            return tree.object_type_expr[tree.offsets[frame.id]].is_not_null
-        }
-    }
-
-    return exprPrec(tree, frame.id) < frame.prec
 }

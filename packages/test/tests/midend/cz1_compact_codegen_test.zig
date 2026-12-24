@@ -239,3 +239,74 @@ test "compact Zig finite hex literals preserve every f64 bit including negative 
 
     try testing.expect(std.mem.indexOfPos(u8, code, offset, prefix) == null);
 }
+
+test "compact Zig uses zx.errReturn for large >16B struct error returns" {
+    var ast = try compileZx(
+        \\export type Input = { xs: u64[], index: u64 }
+        \\
+        \\export type Output = { a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const v = in.xs[in.index]
+        \\
+        \\    return { a: v, b: v + 1, c: v + 2, d: v + 3 }
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const user = try userCode(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "pub inline fn errReturn(") != null);
+    try testing.expect(std.mem.indexOf(u8, user, "zx.errReturn(error.IndexOutOfBounds)") != null);
+    try testing.expect(std.mem.indexOf(u8, user, "eb0:") == null);
+    try testing.expect(std.mem.indexOf(u8, user, "zx_err_b_") == null);
+}
+
+test "compact Zig elides redundant @as casts and object type prefixes in typed contexts" {
+    var ast = try compileZx(
+        \\export type Input = { flag: bool, count: u64 }
+        \\
+        \\export type Row = { active: bool, count: u64, delta: u64 }
+        \\
+        \\export type Output = [Row, Row]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const is_fast: bool = in.flag || in.count == 0
+        \\    const picked: u64 = is_fast ? 10 : 20
+        \\    const row: Row = { active: is_fast, count: in.count, delta: picked }
+        \\
+        \\    return [row, row]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, ".{") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "@as(bool") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "@as(u64") == null);
+}
+
+test "compact Zig flattens single-break and void-tuple blocks and preserves operator precedence" {
+    var ast = try compileZx(
+        \\export type Input = { xs: u64[], a: u64, b: u64, c: u64 }
+        \\
+        \\export type Output = { items: u64[], scaled: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const items = in.xs.push(9).value
+        \\
+        \\    return { items, scaled: (in.a + in.b) * in.c }
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, ".@\"0\"") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "block_") == null);
+    try expectGrouped(&ast, .mul, .left, .add);
+}

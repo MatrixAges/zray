@@ -1,0 +1,257 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind as E,
+    ExpressionsPrimitive,
+    StatementsKind as S
+} from "../model"
+import exprEquals from "./expr_eq"
+import flatten from "./flatten"
+import returnOperand from "./return_operand"
+import unwrapExpr from "./unwrap"
+
+import type { Plan as Input, Item, Substitutions, Use } from "./model"
+
+export type Output = {
+    items: Item[],
+    substitutions: Substitutions,
+    aliases: Map<string, u32>
+}
+
+export default function (in: Input): Output {
+    const items = flatten(in)
+    const stmts = in.ast[0].statements
+    const substitutions: Substitutions = Map.empty()
+    const aliases: Map<string, u32> = Map.empty()
+
+    const skip = !in.facts.complete || in.facts.uses.is_empty || items.length < 2
+
+    if (skip) {
+        return { items, substitutions, aliases }
+    }
+
+    const positions: Map<u64, u64> = Map.empty()
+    const omitted: bool[] = Array.filled(items.length, false)
+
+    const plan = loop({
+        i: items.length,
+        positions,
+        omitted,
+        substitutions,
+        aliases,
+        barrier: items.length,
+        next_eager: true
+    }, {
+        while: s => s.i.is_not_zero,
+        next: s => {
+            s.i -= 1
+            const i = s.i
+            const item = items[i]
+            const constant = stmts.tags[item.id] == S.Constant
+            const row = stmts.offsets[item.id]
+            const weight = in.facts.pure.get(item.owner)
+            const pure = constant && weight.is_not_null
+            const local = constant && !stmts.constant_exported[row]
+            const eligible = local && item.field_id.is_null && i + 1 < items.length
+            const name = match {
+                eligible => try! encoding.decodeUtf8(stmts.constant_name[row]),
+                _ => ""
+            }
+
+            const use: Use? = match {
+                !eligible || in.facts.mutated.has(name) => null,
+                in.facts.bindings.get(name).or_zero == 1 =>
+                    in.facts.uses.get(name),
+                _ => null
+            }
+
+            const eager = s.next_eager
+            s.next_eager = true
+
+            if (use.is_not_null && !use.blocked) {
+                const next = items[i + 1]
+                const adjacent = next.owner == use.stmt && eager
+                const position = s.positions.get(use.stmt)
+                const reachable = position.is_not_null && position <= s.barrier
+                const immediate = adjacent && use.ordered && !use.conditional
+                const movable = match {
+                    use.count != 1 => false,
+                    weight.is_not_null => reachable && weight <= 24,
+                    _ => immediate
+                }
+
+                const rhs = item.value ?? stmts.constant_value[row]
+
+                if (movable && typeSafe(in, item, next)) {
+                    s.omitted[i] = true
+                    s.substitutions = s.substitutions.set(use.id, rhs).value
+                    s.next_eager = immediate
+                } else if (name != "native_result" && trivial(in, item, use.count)) {
+                    s.omitted[i] = true
+                    s.aliases = s.aliases.set(name, rhs).value
+                    s.next_eager = false
+                }
+            }
+
+            if (!s.omitted[i] || !s.aliases.has(name)) {
+                s.positions = s.positions.set(item.owner, i).value
+            }
+
+            if (!pure) {
+                s.barrier = i
+            }
+        }
+    })
+
+    const replacements = plan.pick("substitutions", "aliases")
+
+    if (plan.substitutions.is_empty && plan.aliases.is_empty) {
+        return { items, ...replacements }
+    }
+
+    const kept = items.filter((item, index) => !plan.omitted[index]).value
+
+    return { items: kept, ...replacements }
+}
+
+function trivial(input: Input, item: Item, count: u32): bool {
+    const tree = input.ast[0].expressions
+    const stmts = input.ast[0].statements
+    const row = stmts.offsets[item.id]
+
+    const annotation = stmts.constant_type_expr[row]
+
+    if (annotation.is_not_null && !booleanType(input, annotation)) {
+        return false
+    }
+
+    const expr = item.value ?? stmts.constant_value[row]
+    const id = unwrapExpr(tree, input.breaks, expr)
+
+    const literal = match tree.tags[id] {
+        E.Integer => true,
+        E.Float => true,
+        E.Boolean => true,
+        E.EnumLiteral => true,
+        E.NullValue => true,
+        E.String => true,
+        _ => false
+    }
+
+    if (literal) {
+        return true
+    }
+
+    if (tree.tags[id] == E.Field && count > 3) {
+        return false
+    }
+
+    const root = loop({ id, depth: 0 }, {
+        while: s => tree.tags[s.id] == E.Field && s.depth < 4,
+        next: s => {
+            s.id = tree.field_target[tree.offsets[s.id]]
+            s.depth += 1
+        },
+        return: s => s.id
+    })
+
+    if (tree.tags[root] != E.Identifier) {
+        return false
+    }
+
+    const key = try! encoding.decodeUtf8(tree.identifier[tree.offsets[root]])
+
+    return !input.facts.mutated.has(key) && input.facts.bindings.get(key).or_zero <= 1
+}
+
+function booleanType(input: Input, annotation: u32): bool {
+    const tree = input.ast[0].expressions
+    const ty = unwrapExpr(tree, input.breaks, annotation)
+
+    return tree.tags[ty] == E.Primitive &&
+        tree.primitive[tree.offsets[ty]] == ExpressionsPrimitive.Bool
+}
+
+function matchesType(input: Input, ty: u32, value: u32): bool {
+    const tree = input.ast[0].expressions
+    const rhs = unwrapExpr(tree, input.breaks, value)
+    const offset = tree.offsets[rhs]
+
+    if (tree.tags[rhs] == E.Object) {
+        const object = tree.object_type_expr[offset]
+
+        return object.is_not_null &&
+            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, object))
+    }
+
+    if (tree.tags[rhs] == E.Builtin &&
+        tree.builtin_name[offset] == ExpressionsBuiltinName.As) {
+            const args = tree.builtin_arguments[offset]
+
+            return args.length == 2 &&
+                exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
+        }
+
+    return false
+}
+
+function typeSafe(input: Input, item: Item, next: Item): bool {
+    const tree = input.ast[0].expressions
+    const stmts = input.ast[0].statements
+    const row = stmts.offsets[item.id]
+    const annotation = stmts.constant_type_expr[row]
+
+    if (annotation.is_null || booleanType(input, annotation)) {
+        return true
+    }
+
+    const ty = unwrapExpr(tree, input.breaks, annotation)
+    const expr = item.value ?? stmts.constant_value[row]
+    const rhs = unwrapExpr(tree, input.breaks, expr)
+
+    if (matchesType(input, ty, rhs)) {
+        return true
+    }
+
+    if (tree.tags[rhs] == E.Conditional) {
+        const offset = tree.offsets[rhs]
+        const yes = matchesType(input, ty, tree.conditional_yes[offset])
+        const no = matchesType(input, ty, tree.conditional_no[offset])
+
+        if (yes && no) {
+            return true
+        }
+    }
+
+    if (next.field_id.is_not_null) {
+        return false
+    }
+
+    const kind = stmts.tags[next.id]
+
+    const value: u32? = match kind {
+        S.Result => match {
+            next.value.is_not_null => next.value,
+            _ => stmts.result[stmts.offsets[next.id]]
+        },
+        S.Expression => match {
+            next.value.is_not_null => next.value,
+            _ => returnOperand(input, stmts.expression[stmts.offsets[next.id]])
+        },
+        _ => null
+    }
+
+    if (value.is_null) {
+        return false
+    }
+
+    const returned = unwrapExpr(tree, input.breaks, value)
+
+    if (tree.tags[returned] != E.Identifier) {
+        return false
+    }
+
+    return bytes.equals(stmts.constant_name[row], tree.identifier[tree.offsets[returned]])
+}

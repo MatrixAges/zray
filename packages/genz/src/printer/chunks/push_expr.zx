@@ -1,5 +1,6 @@
 import { binaryPrec, builtin, operator } from "../expression"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { comparison } from "../simplify"
 import emptyFrame from "./empty_frame"
 
 import type { Ast, Frame } from "../model"
@@ -41,6 +42,8 @@ export default function (in: Input): Output {
             ...base,
             action: Action.Expression,
             id: tree.binary_right[erow],
+            flags: p == 30 ? comparison : 0,
+            count: tree.binary_left[erow],
             prec: p + 1
         }).value.push({ ...base, token: Token.Space }).value.push({
             ...base,
@@ -49,6 +52,8 @@ export default function (in: Input): Output {
             ...base,
             action: Action.Expression,
             id: tree.binary_left[erow],
+            flags: p == 30 ? comparison : 0,
+            count: tree.binary_right[erow],
             prec: p == 30 ? 31 : p
         }).value
     }
