@@ -16,14 +16,21 @@ import type { DeleteIds } from "./delete_prep"
 
 export type Input = DeleteIds
 
-export type Output = { state: State, miss_start: u32, miss_count: u32 }
+export type Output = {
+    state: State,
+    miss_start: u32,
+    miss_count: u32,
+    not_excl: u32,
+    miss_clear_start: u32,
+    miss_clear_count: u32,
+    self_null: u32
+}
 
 export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
     const out_id = identifier({ state: env.state.context, name: "out" })
-
     const out_cap = field({ state: out_id.state, target: out_id.id, name: "cap" })
 
     const miss_clear_ret = tuple({
@@ -40,11 +47,8 @@ export default function (in: Input): Output {
     })
 
     const mc2 = assignment({ state: mc1, target: out_cap.id, value: symbols.zero })
-
     const mc3 = result({ state: mc2, value: miss_clear_ret.id })
-
-    const miss_clear_count =
-        stmtPos({ ...env.state, context: mc3 }) - miss_clear_start
+    const miss_clear_count = stmtPos({ ...env.state, context: mc3 }) - miss_clear_start
 
     const not_excl = unary({ state: mc3, operator: U.Not, operand: env.excl_id })
 
@@ -65,8 +69,15 @@ export default function (in: Input): Output {
     })
 
     const m2 = result({ state: m1.context, value: self_null.id })
-
     const done: State = { ...m1, context: m2, valid: m1.valid && m2.valid }
 
-    return { state: done, miss_start, miss_count: stmtPos(done) - miss_start }
+    return {
+        state: done,
+        miss_start,
+        miss_count: stmtPos(done) - miss_start,
+        not_excl: not_excl.id,
+        miss_clear_start,
+        miss_clear_count,
+        self_null: self_null.id
+    }
 }

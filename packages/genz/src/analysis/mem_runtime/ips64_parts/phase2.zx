@@ -1,0 +1,319 @@
+import { binary, identifier, subscript } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    header,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    StatementsKind
+} from "@/printer/model"
+
+import { memcpyStmt, orderDigit } from "../ast"
+import phase2Swap from "./phase2_swap"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const cur_id = identifier({ state: in.context, name: "cur" })
+    const bend_id = identifier({ state: cur_id.state, name: "bend" })
+    const swap_id = identifier({ state: bend_id.state, name: "swap" })
+    const bk_id = identifier({ state: swap_id.state, name: "bk" })
+    const src_blk_id = identifier({ state: bk_id.state, name: "src_blk" })
+    const s_off_id = identifier({ state: src_blk_id.state, name: "s_off" })
+    const dst_b_id = identifier({ state: s_off_id.state, name: "dst_b" })
+    const cur_b_id = identifier({ state: dst_b_id.state, name: "cur_b" })
+    const dst_blk_id = identifier({ state: cur_b_id.state, name: "dst_blk" })
+    const d_off_id = identifier({ state: dst_blk_id.state, name: "d_off" })
+    const next_b_id = identifier({ state: d_off_id.state, name: "next_b" })
+
+    const bk_lt_64 = binary({
+        state: next_b_id.state,
+        operator: Op.Less,
+        left: bk_id.id,
+        right: syms.sixty_four
+    })
+
+    const cur_bk = subscript({
+        state: bk_lt_64.state,
+        target: cur_id.id,
+        index: bk_id.id
+    })
+
+    const bend_bk = subscript({
+        state: cur_bk.state,
+        target: bend_id.id,
+        index: bk_id.id
+    })
+
+    const cur_lt_bend = binary({
+        state: bend_bk.state,
+        operator: Op.Less,
+        left: cur_bk.id,
+        right: bend_bk.id
+    })
+
+    const s_off_val = binary({
+        state: cur_lt_bend.state,
+        operator: Op.Multiply,
+        left: src_blk_id.id,
+        right: syms.sixty_four
+    })
+
+    const item_soff = subscript({
+        state: s_off_val.state,
+        target: syms.items,
+        index: s_off_id.id
+    })
+
+    const dst_b_val = orderDigit({
+        state: { ...in, context: item_soff.state },
+        item: item_soff.id,
+        shift: syms.shift,
+        mask: syms.sixty_three
+    })
+
+    const dst_eq_bk = binary({
+        state: dst_b_val.state.context,
+        operator: Op.Equal,
+        left: dst_b_id.id,
+        right: bk_id.id
+    })
+
+    const sb_p1 = binary({
+        state: dst_eq_bk.state,
+        operator: Op.Add,
+        left: src_blk_id.id,
+        right: syms.one
+    })
+
+    const s_off_p64 = binary({
+        state: sb_p1.state,
+        operator: Op.Add,
+        left: s_off_id.id,
+        right: syms.sixty_four
+    })
+
+    const cur_cb = subscript({
+        state: s_off_p64.state,
+        target: cur_id.id,
+        index: cur_b_id.id
+    })
+
+    const db_p1 = binary({
+        state: cur_cb.state,
+        operator: Op.Add,
+        left: dst_blk_id.id,
+        right: syms.one
+    })
+
+    const d_off_val = binary({
+        state: db_p1.state,
+        operator: Op.Multiply,
+        left: dst_blk_id.id,
+        right: syms.sixty_four
+    })
+
+    const d_off_p64 = binary({
+        state: d_off_val.state,
+        operator: Op.Add,
+        left: d_off_id.id,
+        right: syms.sixty_four
+    })
+
+    const cb_eq_bk = binary({
+        state: d_off_p64.state,
+        operator: Op.Equal,
+        left: cur_b_id.id,
+        right: bk_id.id
+    })
+
+    const item_doff = subscript({
+        state: cb_eq_bk.state,
+        target: syms.items,
+        index: d_off_id.id
+    })
+
+    const next_b_val = orderDigit({
+        state: { ...dst_b_val.state, context: item_doff.state },
+        item: item_doff.id,
+        shift: syms.shift,
+        mask: syms.sixty_three
+    })
+
+    const bk_p1 = binary({
+        state: next_b_val.state.context,
+        operator: Op.Add,
+        left: bk_id.id,
+        right: syms.one
+    })
+
+    const b_swap = binding({
+        state: next_b_val.state.statements,
+        name: "swap",
+        type_expr: syms.t_64,
+        value: syms.undef_val,
+        mutable: true
+    })
+
+    const b_bk = binding({
+        state: b_swap,
+        name: "bk",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_bk = open(b_bk)
+    const w_in = open(w_bk.state)
+
+    const b_sb = binding({
+        state: w_in.state,
+        name: "src_blk",
+        type_expr: syms.usize_prim,
+        value: cur_bk.id,
+        mutable: false
+    })
+
+    const b_so = binding({
+        state: b_sb,
+        name: "s_off",
+        type_expr: syms.usize_prim,
+        value: s_off_val.id,
+        mutable: false
+    })
+
+    const b_db = binding({
+        state: b_so,
+        name: "dst_b",
+        type_expr: syms.usize_prim,
+        value: dst_b_val.id,
+        mutable: false
+    })
+
+    const sc_eq = open(b_db)
+    const adv_bk = assignment({ state: sc_eq.state, target: cur_bk.id, value: sb_p1.id })
+    const cl_eq = close(adv_bk)
+
+    const s_cp1 = memcpyStmt({
+        state: { ...next_b_val.state, context: bk_p1.state, statements: cl_eq.state },
+        dst: swap_id.id,
+        dst_start: syms.zero,
+        dst_end: syms.sixty_four,
+        src: syms.items,
+        src_start: s_off_id.id,
+        src_end: s_off_p64.id
+    })
+
+    const b_cb = binding({
+        state: s_cp1.statements,
+        name: "cur_b",
+        type_expr: syms.usize_prim,
+        value: dst_b_id.id,
+        mutable: true
+    })
+
+    const w_cyc = open(b_cb)
+
+    const b_dblk = binding({
+        state: w_cyc.state,
+        name: "dst_blk",
+        type_expr: syms.usize_prim,
+        value: cur_cb.id,
+        mutable: false
+    })
+
+    const adv_cb = assignment({ state: b_dblk, target: cur_cb.id, value: db_p1.id })
+
+    const b_do = binding({
+        state: adv_cb,
+        name: "d_off",
+        type_expr: syms.usize_prim,
+        value: d_off_val.id,
+        mutable: false
+    })
+
+    const sc_brk = open(b_do)
+
+    const s_cp2 = memcpyStmt({
+        state: { ...s_cp1, statements: sc_brk.state },
+        dst: syms.items,
+        dst_start: d_off_id.id,
+        dst_end: d_off_p64.id,
+        src: swap_id.id,
+        src_start: syms.zero,
+        src_end: syms.sixty_four
+    })
+
+    const brk_c = header({
+        state: s_cp2.statements,
+        kind: StatementsKind.BreakLoop,
+        offset: 0
+    })
+
+    const br_brk = branch({ scope: { ...sc_brk, state: brk_c }, condition: cb_eq_bk.id })
+
+    const b_nb = binding({
+        state: br_brk,
+        name: "next_b",
+        type_expr: syms.usize_prim,
+        value: next_b_val.id,
+        mutable: false
+    })
+
+    const after_swap = phase2Swap({
+        state: { ...s_cp2, statements: b_nb },
+        d_off_id: d_off_id.id,
+        swap_id: swap_id.id
+    })
+
+    const set_cb = assignment({
+        state: after_swap.statements,
+        target: cur_b_id.id,
+        value: next_b_id.id
+    })
+
+    const done_cyc = whileLoop({
+        scope: { ...w_cyc, state: set_cb },
+        columns: after_swap.whiles,
+        condition: syms.yes
+    })
+
+    const br_eq = elseBranch({
+        scope: { ...sc_eq, state: done_cyc.state },
+        condition: dst_eq_bk.id,
+        yes_first: cl_eq.first,
+        yes_count: cl_eq.count
+    })
+
+    const done_in = whileLoop({
+        scope: { ...w_in, state: br_eq },
+        columns: done_cyc.columns,
+        condition: cur_lt_bend.id
+    })
+
+    const inc_bk = assignment({ state: done_in.state, target: bk_id.id, value: bk_p1.id })
+
+    const done_bk = whileLoop({
+        scope: { ...w_bk, state: inc_bk },
+        columns: done_in.columns,
+        condition: bk_lt_64.id
+    })
+
+    return {
+        ...after_swap,
+        statements: done_bk.state,
+        whiles: done_bk.columns,
+        valid: after_swap.valid && done_bk.state.valid
+    }
+}

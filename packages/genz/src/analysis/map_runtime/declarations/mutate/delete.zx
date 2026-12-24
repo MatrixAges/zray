@@ -1,11 +1,12 @@
 import { addFn } from "../ast"
 import deleteBody from "./delete_body"
 import deleteCow from "./delete_cow"
+import deleteErase from "./delete_erase"
 import deleteExprs from "./delete_exprs"
 import deleteFast from "./delete_fast"
 import deleteMiss from "./delete_miss"
 import deletePrep from "./delete_prep"
-import deleteShift from "./delete_shift"
+import deleteSwapRemove from "./delete_swap_remove"
 import makeEnv from "./env"
 
 import type { State } from "../model"
@@ -21,14 +22,14 @@ export default function (in: Input): Output {
     const { symbols } = env.state
 
     const miss = deleteMiss(ids)
-
     const fast = deleteFast({ ids, state: miss.state })
     const cow = deleteCow({ env, state: fast.state })
-    const shift = deleteShift({ ids, state: cow.state })
+    const erase = deleteErase({ ids, state: cow.state })
+    const swap = deleteSwapRemove({ ids, state: erase.state })
 
     const exprs = deleteExprs({
         ids,
-        state: shift.state,
+        state: swap.state,
         miss_start: miss.miss_start,
         miss_count: miss.miss_count
     })
@@ -36,18 +37,17 @@ export default function (in: Input): Output {
     const body = deleteBody({
         ids,
         exprs,
-        one_start: fast.one_start,
-        one_count: fast.one_count,
-        excl_yes_start: cow.excl_yes_start,
-        excl_yes_count: cow.excl_yes_count,
-        excl_no_start: cow.excl_no_start,
-        excl_no_count: cow.excl_no_count,
-        bshift_start: shift.bshift_start,
-        bshift_count: shift.bshift_count,
-        e_shift_start: shift.e_shift_start,
-        e_shift_count: shift.e_shift_count,
-        slot_upd_start: shift.slot_upd_start,
-        slot_upd_count: shift.slot_upd_count
+        miss: { start: miss.miss_start, count: miss.miss_count },
+        one: { start: fast.one_start, count: fast.one_count },
+        excl_yes: { start: cow.excl_yes_start, count: cow.excl_yes_count },
+        excl_no: { start: cow.excl_no_start, count: cow.excl_no_count },
+        erase: {
+            group_base_expr: erase.group_base_expr,
+            has_empty_cond: erase.has_empty_cond,
+            empty: { start: erase.erase_empty_start, count: erase.erase_empty_count },
+            tomb: { start: erase.erase_tomb_start, count: erase.erase_tomb_count }
+        },
+        swap: { start: swap.swap_start, count: swap.swap_count }
     })
 
     return addFn({

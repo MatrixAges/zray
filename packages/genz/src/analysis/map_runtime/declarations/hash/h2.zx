@@ -1,7 +1,10 @@
 import { binary, builtin, identifier, integer, result } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
 
-import { addFn, asType, intCast, stmtPos } from "../ast"
+import { addFn, asType, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -11,53 +14,46 @@ export type Output = State
 
 export default function (in: Input): Output {
     const h_id = identifier({ state: in.context, name: "h" })
-    const shift57 = integer({ state: h_id.state, value: 144115188075855872 })
-    const mod128 = integer({ state: shift57.state, value: 128 })
+    const shift25 = integer({ state: h_id.state, value: 25 })
+    const mask127 = integer({ state: shift25.state, value: 127 })
 
-    const div_val = builtin({
-        state: mod128.state,
-        name: ExpressionsBuiltinName.DivTrunc,
-        arguments: [h_id.id, shift57.id]
+    const shifted = binary({
+        state: mask127.state,
+        operator: O.ShiftRight,
+        left: h_id.id,
+        right: shift25.id
     })
 
-    const rem_val = builtin({
-        state: div_val.state,
-        name: ExpressionsBuiltinName.Rem,
-        arguments: [div_val.id, mod128.id]
+    const masked = binary({
+        state: shifted.state,
+        operator: O.BitAnd,
+        left: shifted.id,
+        right: mask127.id
     })
 
-    const s_cast = intCast({
-        state: { ...in, context: rem_val.state, valid: in.valid && rem_val.state.valid },
-        value: rem_val.id
+    const trunc_val = builtin({
+        state: masked.state,
+        name: B.Truncate,
+        arguments: [masked.id]
     })
 
     const cast_val = asType({
-        state: s_cast.state,
+        state: {
+            ...in,
+            context: trunc_val.state,
+            valid: in.valid && trunc_val.state.valid
+        },
         target_type: in.symbols.u8_prim,
-        value: s_cast.id
+        value: trunc_val.id
     })
 
-    const tag_val = binary({
-        state: cast_val.state.context,
-        operator: ExpressionsBinaryOperator.Add,
-        left: mod128.id,
-        right: cast_val.id
-    })
-
-    const s_before: State = {
-        ...cast_val.state,
-        context: tag_val.state,
-        valid: cast_val.state.valid && tag_val.state.valid
-    }
-
-    const body_start = stmtPos(s_before)
-
-    const body_ctx = result({ state: s_before.context, value: tag_val.id })
+    const body_start = stmtPos(cast_val.state)
+    const body_ctx = result({ state: cast_val.state.context, value: cast_val.id })
 
     const s_body: State = {
-        ...s_before,
+        ...cast_val.state,
         context: body_ctx,
-        valid: s_before.valid && body_ctx.valid
+        valid: cast_val.state.valid && body_ctx.valid
     }
 
     return addFn({
@@ -67,6 +63,7 @@ export default function (in: Input): Output {
         return_type: in.symbols.u8_prim,
         body_start,
         body_count: stmtPos(s_body) - body_start,
+        inlined: true,
         exported: false
     })
 }

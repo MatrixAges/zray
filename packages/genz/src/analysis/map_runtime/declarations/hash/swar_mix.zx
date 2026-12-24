@@ -1,0 +1,63 @@
+import { binary, binding, identifier, integer, result } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { addFn, stmtPos } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const x_id = identifier({ state: in.context, name: "x" })
+    const prod_id = identifier({ state: x_id.state, name: "prod" })
+    const s32 = integer({ state: prod_id.state, value: 32 })
+    const mul_c = integer({ state: s32.state, value: 15074714826152931221 })
+
+    const prod_expr = binary({
+        state: mul_c.state,
+        operator: O.WrapMul,
+        left: x_id.id,
+        right: mul_c.id
+    })
+
+    const hi = binary({
+        state: prod_expr.state,
+        operator: O.ShiftRight,
+        left: prod_id.id,
+        right: s32.id
+    })
+
+    const lo = binary({
+        state: hi.state,
+        operator: O.ShiftLeft,
+        left: prod_id.id,
+        right: s32.id
+    })
+
+    const rot = binary({
+        state: lo.state,
+        operator: O.BitOr,
+        left: hi.id,
+        right: lo.id
+    })
+
+    const s_pre: State = { ...in, context: rot.state, valid: in.valid && rot.state.valid }
+
+    const body_start = stmtPos(s_pre)
+    const b_prod = binding({ state: s_pre.context, name: "prod", value: prod_expr.id })
+    const r_ctx = result({ state: b_prod, value: rot.id })
+    const s_done: State = { ...s_pre, context: r_ctx, valid: s_pre.valid && r_ctx.valid }
+
+    return addFn({
+        state: s_done,
+        name: "swarMix",
+        params: [{ name: "x", value: in.symbols.u64_prim }],
+        return_type: in.symbols.u64_prim,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
+        inlined: true,
+        exported: false
+    })
+}

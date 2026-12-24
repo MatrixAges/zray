@@ -1,0 +1,142 @@
+import { binary, conditional, identifier, subscript } from "@/ast/context"
+import { assignment, binding, open, result, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = { state: State, items_len: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const key_id = identifier({ state: in.state.context, name: "key" })
+    const lo_id = identifier({ state: key_id.state, name: "lo" })
+    const hi_id = identifier({ state: lo_id.state, name: "hi" })
+
+    const tmp_0 = subscript({ state: hi_id.state, target: syms.tmp, index: syms.zero })
+
+    const i_lt_len = binary({
+        state: tmp_0.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: in.items_len
+    })
+
+    const tmp_i = subscript({ state: i_lt_len.state, target: syms.tmp, index: syms.i })
+
+    const key_lt_a = binary({
+        state: tmp_i.state,
+        operator: Op.Less,
+        left: key_id.id,
+        right: syms.a
+    })
+
+    const lo_expr = conditional({
+        state: key_lt_a.state,
+        condition: key_lt_a.id,
+        yes: key_id.id,
+        no: syms.a
+    })
+
+    const hi_expr = conditional({
+        state: lo_expr.state,
+        condition: key_lt_a.id,
+        yes: syms.a,
+        no: key_id.id
+    })
+
+    const i_m1 = binary({
+        state: hi_expr.state,
+        operator: Op.Subtract,
+        left: syms.i,
+        right: syms.one
+    })
+
+    const items_im1 = subscript({ state: i_m1.state, target: syms.items, index: i_m1.id })
+
+    const i_p1 = binary({
+        state: items_im1.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.one
+    })
+
+    const len_m1 = binary({
+        state: i_p1.state,
+        operator: Op.Subtract,
+        left: in.items_len,
+        right: syms.one
+    })
+
+    const items_lm1 = subscript({
+        state: len_m1.state,
+        target: syms.items,
+        index: len_m1.id
+    })
+
+    const b_a = binding({
+        state: in.state.statements,
+        name: "a",
+        type_expr: syms.t,
+        value: tmp_0.id,
+        mutable: true
+    })
+
+    const b_i = binding({
+        state: b_a,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.one,
+        mutable: true
+    })
+
+    const w_pair = open(b_i)
+
+    const b_key = binding({
+        state: w_pair.state,
+        name: "key",
+        value: tmp_i.id,
+        mutable: false
+    })
+
+    const b_lo = binding({
+        state: b_key,
+        name: "lo",
+        value: lo_expr.id,
+        mutable: false
+    })
+
+    const b_hi = binding({
+        state: b_lo,
+        name: "hi",
+        value: hi_expr.id,
+        mutable: false
+    })
+
+    const set_im1 = assignment({ state: b_hi, target: items_im1.id, value: lo_id.id })
+    const set_a = assignment({ state: set_im1, target: syms.a, value: hi_id.id })
+    const inc_i = assignment({ state: set_a, target: syms.i, value: i_p1.id })
+
+    const done_pair = whileLoop({
+        scope: { ...w_pair, state: inc_i },
+        columns: in.state.whiles,
+        condition: i_lt_len.id
+    })
+
+    const set_last = assignment({
+        state: done_pair.state,
+        target: items_lm1.id,
+        value: syms.a
+    })
+
+    const ret_pair = result({ state: set_last })
+
+    return {
+        ...in.state,
+        context: items_lm1.state,
+        statements: ret_pair,
+        whiles: done_pair.columns,
+        valid: in.state.valid && items_lm1.state.valid && ret_pair.valid
+    }
+}

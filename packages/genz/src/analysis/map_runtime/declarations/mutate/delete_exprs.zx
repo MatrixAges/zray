@@ -16,18 +16,15 @@ import type { DeleteIds } from "./delete_prep"
 
 export type DeleteExprs = {
     state: State,
+    empty_or_unalloc: u32,
     found_cond: u32,
     del_slot_expr: u32,
     prev_expr: u32,
     len_is_one: u32,
     bcount_expr: u32,
-    init_cur: u32,
-    ctrl_cur_nz: u32,
-    res_ctrl_hole: u32,
-    e_shift_cond: u32,
     res_len: u32,
-    res_len_dec: u32,
-    bi_lt_bc: u32,
+    last_slot_expr: u32,
+    del_ne_last: u32,
     del_ret: u32
 }
 
@@ -45,8 +42,29 @@ export default function (in: Input): Output {
     const { env } = ids
     const { symbols } = env.state
 
+    const len_zero = binary({
+        state: in.state.context,
+        operator: O.Equal,
+        left: env.self_len,
+        right: symbols.zero
+    })
+
+    const mask_zero = binary({
+        state: len_zero.state,
+        operator: O.Equal,
+        left: env.self_mask,
+        right: symbols.zero
+    })
+
+    const empty_or_unalloc = binary({
+        state: mask_zero.state,
+        operator: O.LogicalOr,
+        left: len_zero.id,
+        right: mask_zero.id
+    })
+
     const hash_call = callId({
-        state: in.state,
+        state: { ...in.state, context: empty_or_unalloc.state },
         name: "hashKey",
         arguments: [env.key_id]
     })
@@ -103,77 +121,23 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const hole_at_end = binary({
-        state: bcount_expr.state,
-        operator: O.Equal,
-        left: ids.hole_id,
-        right: ids.res_mask
-    })
+    const res_len = field({ state: bcount_expr.state, target: env.res_id, name: "len" })
 
-    const hole_plus = binary({
-        state: hole_at_end.state,
-        operator: O.Add,
-        left: ids.hole_id,
-        right: symbols.one
-    })
-
-    const init_cur = conditional({
-        state: hole_plus.state,
-        condition: hole_at_end.id,
-        yes: symbols.zero,
-        no: hole_plus.id
-    })
-
-    const ctrl_cur = subscript({
-        state: init_cur.state,
-        target: ids.res_ctrl,
-        index: ids.cur_id
-    })
-
-    const ctrl_cur_nz = binary({
-        state: ctrl_cur.state,
-        operator: O.NotEqual,
-        left: ctrl_cur.id,
-        right: symbols.zero
-    })
-
-    const res_ctrl_hole = subscript({
-        state: ctrl_cur_nz.state,
-        target: ids.res_ctrl,
-        index: ids.hole_id
-    })
-
-    const ei_plus = binary({
-        state: res_ctrl_hole.state,
-        operator: O.Add,
-        left: ids.ei_id,
-        right: symbols.one
-    })
-
-    const res_len = field({ state: ei_plus.state, target: env.res_id, name: "len" })
-
-    const e_shift_cond = binary({
+    const last_slot_expr = binary({
         state: res_len.state,
-        operator: O.Less,
-        left: ei_plus.id,
-        right: res_len.id
-    })
-
-    const res_len_dec = binary({
-        state: e_shift_cond.state,
         operator: O.Subtract,
         left: res_len.id,
         right: symbols.one
     })
 
-    const bi_lt_bc = binary({
-        state: res_len_dec.state,
-        operator: O.Less,
-        left: ids.bi_id,
-        right: env.bcount_id
+    const del_ne_last = binary({
+        state: last_slot_expr.state,
+        operator: O.NotEqual,
+        left: ids.del_slot_id,
+        right: ids.last_slot_id
     })
 
-    const del_ret = tuple({ state: bi_lt_bc.state, values: [env.res_id, ids.prev_id] })
+    const del_ret = tuple({ state: del_ne_last.state, values: [env.res_id, ids.prev_id] })
 
     return {
         state: {
@@ -181,18 +145,15 @@ export default function (in: Input): Output {
             context: del_ret.state,
             valid: find_call.state.valid && del_ret.state.valid
         },
+        empty_or_unalloc: empty_or_unalloc.id,
         found_cond: found_cond.id,
         del_slot_expr: del_slot_expr.id,
         prev_expr: prev_expr.id,
         len_is_one: len_is_one.id,
         bcount_expr: bcount_expr.id,
-        init_cur: init_cur.id,
-        ctrl_cur_nz: ctrl_cur_nz.id,
-        res_ctrl_hole: res_ctrl_hole.id,
-        e_shift_cond: e_shift_cond.id,
         res_len: res_len.id,
-        res_len_dec: res_len_dec.id,
-        bi_lt_bc: bi_lt_bc.id,
+        last_slot_expr: last_slot_expr.id,
+        del_ne_last: del_ne_last.id,
         del_ret: del_ret.id
     }
 }

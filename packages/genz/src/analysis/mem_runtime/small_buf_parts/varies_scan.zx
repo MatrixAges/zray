@@ -1,0 +1,251 @@
+import { binary, identifier, subscript } from "@/ast/context"
+import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { callId } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = { state: State, items_len: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const k0_id = identifier({ state: in.state.context, name: "k0" })
+
+    const item_0 = subscript({ state: k0_id.state, target: syms.items, index: syms.zero })
+
+    const k0_call = callId({
+        state: { ...in.state, context: item_0.state },
+        name: "radixOrderKey",
+        arguments: [syms.t, item_0.id]
+    })
+
+    const i_p4 = binary({
+        state: k0_call.state.context,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.four
+    })
+
+    const i_p4_le_len = binary({
+        state: i_p4.state,
+        operator: Op.LessEqual,
+        left: i_p4.id,
+        right: in.items_len
+    })
+
+    const i_lt_len = binary({
+        state: i_p4_le_len.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: in.items_len
+    })
+
+    const item_i = subscript({ state: i_lt_len.state, target: syms.items, index: syms.i })
+
+    const ki_call = callId({
+        state: { ...k0_call.state, context: item_i.state },
+        name: "radixOrderKey",
+        arguments: [syms.t, item_i.id]
+    })
+
+    const ki_xor = binary({
+        state: ki_call.state.context,
+        operator: Op.BitXor,
+        left: ki_call.id,
+        right: k0_id.id
+    })
+
+    const varies_or = binary({
+        state: ki_xor.state,
+        operator: Op.BitOr,
+        left: syms.varies,
+        right: ki_xor.id
+    })
+
+    const i_p1 = binary({
+        state: varies_or.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.one
+    })
+
+    const v_names = [
+        "v0",
+        "v1",
+        "v2",
+        "v3"
+    ]
+
+    const v_ids_res = loop({ state: i_p1.state, lane: 0, ids: [] }, {
+        while: s => s.lane < 4,
+        next: s => {
+            const vr = identifier({
+                state: s.state,
+                name: v_names[s.lane].bytes
+            })
+            s.state = vr.state
+            s.ids = s.ids.push(vr.id).value
+            s.lane += 1
+        }
+    })
+
+    const v01 = binary({
+        state: v_ids_res.state,
+        operator: Op.BitOr,
+        left: v_ids_res.ids[0],
+        right: v_ids_res.ids[1]
+    })
+
+    const v23 = binary({
+        state: v01.state,
+        operator: Op.BitOr,
+        left: v_ids_res.ids[2],
+        right: v_ids_res.ids[3]
+    })
+
+    const v_all = binary({
+        state: v23.state,
+        operator: Op.BitOr,
+        left: v01.id,
+        right: v23.id
+    })
+
+    const b_v_init = loop({ state: ki_call.state.statements, lane: 0 }, {
+        while: s => s.lane < 4,
+        next: s => {
+            s.state = binding({
+                state: s.state,
+                name: v_names[s.lane].bytes,
+                type_expr: syms.u64_prim,
+                value: syms.zero,
+                mutable: true
+            })
+
+            s.lane += 1
+        }
+    })
+
+    const b_k0 = binding({
+        state: b_v_init.state,
+        name: "k0",
+        type_expr: syms.u64_prim,
+        value: k0_call.id,
+        mutable: false
+    })
+
+    const b_i = binding({
+        state: b_k0,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.one,
+        mutable: true
+    })
+
+    const w_unroll = open(b_i)
+
+    const offsets = [
+        syms.zero,
+        syms.one,
+        syms.two,
+        syms.three
+    ]
+
+    const unroll_res = loop({
+        state: { ...ki_call.state, context: v_all.state, statements: w_unroll.state },
+        lane: 0
+    }, {
+        while: s => s.lane < 4,
+        next: s => {
+            const idx_expr = match {
+                s.lane.is_zero => { state: s.state.context, id: syms.i },
+                _ => binary({
+                    state: s.state.context,
+                    operator: Op.Add,
+                    left: syms.i,
+                    right: offsets[s.lane]
+                })
+            }
+
+            const item_k = subscript({
+                state: idx_expr.state,
+                target: syms.items,
+                index: idx_expr.id
+            })
+
+            const kk_call = callId({
+                state: { ...s.state, context: item_k.state },
+                name: "radixOrderKey",
+                arguments: [syms.t, item_k.id]
+            })
+
+            const kk_xor = binary({
+                state: kk_call.state.context,
+                operator: Op.BitXor,
+                left: kk_call.id,
+                right: k0_id.id
+            })
+
+            const vk_or = binary({
+                state: kk_xor.state,
+                operator: Op.BitOr,
+                left: v_ids_res.ids[s.lane],
+                right: kk_xor.id
+            })
+
+            const or_vk = assignment({
+                state: kk_call.state.statements,
+                target: v_ids_res.ids[s.lane],
+                value: vk_or.id
+            })
+
+            s.state = { ...kk_call.state, context: vk_or.state, statements: or_vk }
+            s.lane += 1
+        }
+    })
+
+    const inc_i4 = assignment({
+        state: unroll_res.state.statements,
+        target: syms.i,
+        value: i_p4.id
+    })
+
+    const done_unroll = whileLoop({
+        scope: { ...w_unroll, state: inc_i4 },
+        columns: unroll_res.state.whiles,
+        condition: i_p4_le_len.id
+    })
+
+    const b_var = binding({
+        state: done_unroll.state,
+        name: "varies",
+        type_expr: syms.u64_prim,
+        value: v_all.id,
+        mutable: true
+    })
+
+    const w_var = open(b_var)
+
+    const or_var = assignment({
+        state: w_var.state,
+        target: syms.varies,
+        value: varies_or.id
+    })
+
+    const inc_i = assignment({ state: or_var, target: syms.i, value: i_p1.id })
+
+    const done_var = whileLoop({
+        scope: { ...w_var, state: inc_i },
+        columns: done_unroll.columns,
+        condition: i_lt_len.id
+    })
+
+    return {
+        ...unroll_res.state,
+        statements: done_var.state,
+        whiles: done_var.columns,
+        valid: unroll_res.state.valid && done_var.state.valid
+    }
+}

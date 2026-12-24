@@ -1,0 +1,180 @@
+import { binary, builtin, identifier } from "@/ast/context"
+import { binding, branch, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import prefixFixup from "./prefix_fixup"
+import prefixScan from "./prefix_scan"
+
+import type { State } from "../model"
+
+export type Input = { state: State, nb_id: u32, exact_id: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const q_id = identifier({ state: in.state.context, name: "q" })
+    const q2_id = identifier({ state: q_id.state, name: "q2" })
+    const q3_id = identifier({ state: q2_id.state, name: "q3" })
+    const o1_id = identifier({ state: q3_id.state, name: "o1" })
+    const o2_id = identifier({ state: o1_id.state, name: "o2" })
+    const o3_id = identifier({ state: o2_id.state, name: "o3" })
+
+    const q_val = binary({
+        state: o3_id.state,
+        operator: Op.ShiftRight,
+        left: in.nb_id,
+        right: syms.two
+    })
+
+    const q2_val = binary({
+        state: q_val.state,
+        operator: Op.ShiftLeft,
+        left: q_id.id,
+        right: syms.one
+    })
+
+    const q3_val = binary({
+        state: q2_val.state,
+        operator: Op.Add,
+        left: q2_id.id,
+        right: q_id.id
+    })
+
+    const b_q = binding({
+        state: in.state.statements,
+        name: "q",
+        type_expr: syms.usize_prim,
+        value: q_val.id,
+        mutable: false
+    })
+
+    const b_q2 = binding({
+        state: b_q,
+        name: "q2",
+        type_expr: syms.usize_prim,
+        value: q2_val.id,
+        mutable: false
+    })
+
+    const b_q3 = binding({
+        state: b_q2,
+        name: "q3",
+        type_expr: syms.usize_prim,
+        value: q3_val.id,
+        mutable: false
+    })
+
+    const scanned = prefixScan({
+        state: { ...in.state, context: q3_val.state, statements: b_q3 },
+        q_id: q_id.id,
+        q2_id: q2_id.id,
+        q3_id: q3_id.id
+    })
+
+    const max01 = builtin({
+        state: scanned.state.context,
+        name: Fn.Max,
+        arguments: [
+            scanned.m_ids[0],
+            scanned.m_ids[1]
+        ]
+    })
+
+    const max23 = builtin({
+        state: max01.state,
+        name: Fn.Max,
+        arguments: [
+            scanned.m_ids[2],
+            scanned.m_ids[3]
+        ]
+    })
+
+    const max_all = builtin({
+        state: max23.state,
+        name: Fn.Max,
+        arguments: [max01.id, max23.id]
+    })
+
+    const not_exact = binary({
+        state: max_all.state,
+        operator: Op.Equal,
+        left: in.exact_id,
+        right: syms.no
+    })
+
+    const max_gt_32 = binary({
+        state: not_exact.state,
+        operator: Op.Greater,
+        left: syms.max_b,
+        right: syms.thirty_two
+    })
+
+    const abort_cond = binary({
+        state: max_gt_32.state,
+        operator: Op.LogicalAnd,
+        left: not_exact.id,
+        right: max_gt_32.id
+    })
+
+    const o2_val = binary({
+        state: abort_cond.state,
+        operator: Op.Add,
+        left: scanned.s_ids[0],
+        right: scanned.s_ids[1]
+    })
+
+    const o3_val = binary({
+        state: o2_val.state,
+        operator: Op.Add,
+        left: o2_id.id,
+        right: scanned.s_ids[2]
+    })
+
+    const b_max = binding({
+        state: scanned.state.statements,
+        name: "max_b",
+        type_expr: syms.u16_prim,
+        value: max_all.id,
+        mutable: false
+    })
+
+    const sc_ab = open(b_max)
+    const ret_f = result({ state: sc_ab.state, value: syms.no })
+    const br_ab = branch({ scope: { ...sc_ab, state: ret_f }, condition: abort_cond.id })
+
+    const b_o1 = binding({
+        state: br_ab,
+        name: "o1",
+        type_expr: syms.u16_prim,
+        value: scanned.s_ids[0],
+        mutable: false
+    })
+
+    const b_o2 = binding({
+        state: b_o1,
+        name: "o2",
+        type_expr: syms.u16_prim,
+        value: o2_val.id,
+        mutable: false
+    })
+
+    const b_o3 = binding({
+        state: b_o2,
+        name: "o3",
+        type_expr: syms.u16_prim,
+        value: o3_val.id,
+        mutable: false
+    })
+
+    return prefixFixup({
+        state: { ...scanned.state, context: o3_val.state, statements: b_o3 },
+        starts: [q_id.id, q2_id.id, q3_id.id],
+        ends: [q2_id.id, q3_id.id, in.nb_id],
+        adds: [o1_id.id, o2_id.id, o3_id.id],
+        d_p1: scanned.d_p1
+    })
+}

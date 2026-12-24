@@ -14,15 +14,15 @@ export type DeleteIds = {
     found_id: u32,
     del_slot_id: u32,
     prev_id: u32,
-    hole_id: u32,
-    cur_id: u32,
-    ei_id: u32,
-    bi_id: u32,
+    last_slot_id: u32,
+    mb_id: u32,
+    moved_id: u32,
     empty_obj: u32,
     res_entries: u32,
     res_ctrl: u32,
     res_slots: u32,
     res_mask: u32,
+    res_gl: u32,
     excl_cap: u32,
     undef_val: u32
 }
@@ -35,15 +35,13 @@ export default function (in: Input): Output {
     const { symbols } = in.state
 
     const found_id = identifier({ state: in.state.context, name: "found_bucket" })
-
     const del_slot_id = identifier({ state: found_id.state, name: "del_slot" })
     const prev_id = identifier({ state: del_slot_id.state, name: "prev" })
-    const hole_id = identifier({ state: prev_id.state, name: "hole" })
-    const cur_id = identifier({ state: hole_id.state, name: "cur" })
-    const ei_id = identifier({ state: cur_id.state, name: "ei" })
-    const bi_id = identifier({ state: ei_id.state, name: "bi" })
+    const last_slot_id = identifier({ state: prev_id.state, name: "last_slot" })
+    const mb_id = identifier({ state: last_slot_id.state, name: "mb" })
+    const moved_id = identifier({ state: mb_id.state, name: "moved" })
 
-    const empty_obj = emptyObject(bi_id.state)
+    const empty_obj = emptyObject(moved_id.state)
 
     const res_entries = field({
         state: empty_obj.state,
@@ -60,8 +58,14 @@ export default function (in: Input): Output {
         name: "bucket_mask"
     })
 
-    const cap_nz = binary({
+    const res_gl = field({
         state: res_mask.state,
+        target: in.res_id,
+        name: "growth_left"
+    })
+
+    const cap_nz = binary({
+        state: res_gl.state,
         operator: O.NotEqual,
         left: in.self_cap,
         right: symbols.zero
@@ -85,15 +89,15 @@ export default function (in: Input): Output {
         found_id: found_id.id,
         del_slot_id: del_slot_id.id,
         prev_id: prev_id.id,
-        hole_id: hole_id.id,
-        cur_id: cur_id.id,
-        ei_id: ei_id.id,
-        bi_id: bi_id.id,
+        last_slot_id: last_slot_id.id,
+        mb_id: mb_id.id,
+        moved_id: moved_id.id,
         empty_obj: empty_obj.id,
         res_entries: res_entries.id,
         res_ctrl: res_ctrl.id,
         res_slots: res_slots.id,
         res_mask: res_mask.id,
+        res_gl: res_gl.id,
         excl_cap: excl_cap.id,
         undef_val: undef_val.id
     }

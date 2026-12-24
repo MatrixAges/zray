@@ -1,0 +1,54 @@
+import { binary, builtin, integer } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import asType from "./as_type"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = { state: State, h: u32, mask: u32 }
+
+export default function (in: Input): Output {
+    const trunc_h = builtin({
+        state: in.state.context,
+        name: B.Truncate,
+        arguments: [in.h]
+    })
+
+    const h_u32 = asType({
+        state: {
+            ...in.state,
+            context: trunc_h.state,
+            valid: in.state.valid && trunc_h.state.valid
+        },
+        target_type: in.state.symbols.u32_prim,
+        value: trunc_h.id
+    })
+
+    const four = integer({ state: h_u32.state.context, value: 4 })
+
+    const shifted = binary({
+        state: four.state,
+        operator: O.ShiftLeft,
+        left: h_u32.id,
+        right: four.id
+    })
+
+    const masked = binary({
+        state: shifted.state,
+        operator: O.BitAnd,
+        left: shifted.id,
+        right: in.mask
+    })
+
+    return {
+        id: masked.id,
+        state: {
+            ...h_u32.state,
+            context: masked.state,
+            valid: h_u32.state.valid && masked.state.valid
+        }
+    }
+}

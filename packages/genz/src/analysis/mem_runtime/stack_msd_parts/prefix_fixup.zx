@@ -1,0 +1,84 @@
+import { binary, subscript } from "@/ast/context"
+import { assignment, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    starts: u32[],
+    ends: u32[],
+    adds: u32[],
+    d_p1: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const cnt_d = subscript({
+        state: in.state.context,
+        target: syms.counts,
+        index: syms.d
+    })
+
+    const fixup = loop({
+        state: cnt_d.state,
+        stmts: in.state.statements,
+        whiles: in.state.whiles,
+        part: 0
+    }, {
+        while: s => s.part < 3,
+        next: s => {
+            const cond = binary({
+                state: s.state,
+                operator: Op.Less,
+                left: syms.d,
+                right: in.ends[s.part]
+            })
+
+            const sum = binary({
+                state: cond.state,
+                operator: Op.Add,
+                left: cnt_d.id,
+                right: in.adds[s.part]
+            })
+
+            const set_d = assignment({
+                state: s.stmts,
+                target: syms.d,
+                value: in.starts[s.part]
+            })
+
+            const w_fix = open(set_d)
+
+            const add_c = assignment({
+                state: w_fix.state,
+                target: cnt_d.id,
+                value: sum.id
+            })
+
+            const inc_d = assignment({ state: add_c, target: syms.d, value: in.d_p1 })
+
+            const done_fix = whileLoop({
+                scope: { ...w_fix, state: inc_d },
+                columns: s.whiles,
+                condition: cond.id
+            })
+
+            s.state = sum.state
+            s.stmts = done_fix.state
+            s.whiles = done_fix.columns
+            s.part += 1
+        }
+    })
+
+    return {
+        ...in.state,
+        context: fixup.state,
+        statements: fixup.stmts,
+        whiles: fixup.whiles,
+        valid: in.state.valid && fixup.state.valid && fixup.stmts.valid
+    }
+}

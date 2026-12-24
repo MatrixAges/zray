@@ -1,0 +1,119 @@
+import { binary, result, subscript } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { asType, callId, stmtPos } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    key_id: u32,
+    key_len: u32,
+    ulen: u32,
+    eight: u32,
+    s16: u32,
+    s24: u32
+}
+
+export type Output = { state: State, start: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const k0 = subscript({
+        state: in.state.context,
+        target: in.key_id,
+        index: symbols.zero
+    })
+
+    const mid = binary({
+        state: k0.state,
+        operator: O.ShiftRight,
+        left: in.key_len,
+        right: symbols.one
+    })
+
+    const km = subscript({ state: mid.state, target: in.key_id, index: mid.id })
+
+    const last_i = binary({
+        state: km.state,
+        operator: O.Subtract,
+        left: in.key_len,
+        right: symbols.one
+    })
+
+    const kl = subscript({ state: last_i.state, target: in.key_id, index: last_i.id })
+
+    const s_base: State = {
+        ...in.state,
+        context: kl.state,
+        valid: in.state.valid && kl.state.valid
+    }
+
+    const u0 = asType({ state: s_base, target_type: symbols.u64_prim, value: k0.id })
+    const um = asType({ state: u0.state, target_type: symbols.u64_prim, value: km.id })
+    const ul = asType({ state: um.state, target_type: symbols.u64_prim, value: kl.id })
+
+    const p1 = binary({
+        state: ul.state.context,
+        operator: O.ShiftLeft,
+        left: um.id,
+        right: in.eight
+    })
+
+    const p2 = binary({
+        state: p1.state,
+        operator: O.ShiftLeft,
+        left: ul.id,
+        right: in.s16
+    })
+
+    const p3 = binary({
+        state: p2.state,
+        operator: O.ShiftLeft,
+        left: in.ulen,
+        right: in.s24
+    })
+
+    const o1 = binary({
+        state: p3.state,
+        operator: O.BitOr,
+        left: u0.id,
+        right: p1.id
+    })
+
+    const o2 = binary({
+        state: o1.state,
+        operator: O.BitOr,
+        left: o1.id,
+        right: p2.id
+    })
+
+    const o3 = binary({
+        state: o2.state,
+        operator: O.BitOr,
+        left: o2.id,
+        right: p3.id
+    })
+
+    const mixed = callId({
+        state: {
+            ...ul.state,
+            context: o3.state,
+            valid: ul.state.valid && o3.state.valid
+        },
+        name: "swarMix",
+        arguments: [o3.id]
+    })
+
+    const start = stmtPos(mixed.state)
+    const r = result({ state: mixed.state.context, value: mixed.id })
+
+    const s_done: State = {
+        ...mixed.state,
+        context: r,
+        valid: mixed.state.valid && r.valid
+    }
+
+    return { state: s_done, start, count: stmtPos(s_done) - start }
+}

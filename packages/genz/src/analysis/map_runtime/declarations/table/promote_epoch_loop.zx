@@ -14,6 +14,7 @@ export type Input = {
     self_ctrl: u32,
     self_slots: u32,
     self_mask: u32,
+    self_growth: u32,
     dst: u32,
     src_arena: u32,
     map: u32,
@@ -47,6 +48,7 @@ export default function (in: Input): Output {
         self_ctrl: in.self_ctrl,
         self_slots: in.self_slots,
         self_mask: in.self_mask,
+        self_growth: in.self_growth,
         src_arena: in.src_arena,
         ac_fn: in.ac_fn
     })
@@ -123,7 +125,6 @@ export default function (in: Input): Output {
     })
 
     const prom_a2 = assignment({ state: prom_a1, target: in.i, value: i_next.id })
-
     const s6 = { ...s5, context: prom_a2, valid: s5.valid && prom_a2.valid }
 
     return {

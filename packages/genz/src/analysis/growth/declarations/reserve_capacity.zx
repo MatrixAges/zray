@@ -1,5 +1,14 @@
-import { binary, builtin, call, importPath, integer, text } from "@/ast/context"
-import { close, open, result } from "@/ast/statements/builder"
+import {
+    binary,
+    builtin,
+    call,
+    conditional,
+    identifier,
+    importPath,
+    integer,
+    text
+} from "@/ast/context"
+import { binding, close, open, result } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -7,29 +16,27 @@ import {
 } from "@/printer/model"
 
 import caught from "./caught"
-import { minimum_capacity } from "./const"
+import { minimum_byte_capacity, minimum_capacity } from "./const"
 
 import type { Node as Output, State as Growth } from "./model"
 
-export type Input = { state: Growth, cap: u32, needed: u32 }
+export type Input = {
+    state: Growth,
+    cap: u32,
+    needed: u32,
+    elem_size: u32
+}
 
 export default function (in: Input): Output {
     const { state } = in
     const { symbols } = state
 
-    const half = binary({
-        state: state.context,
-        operator: B.Divide,
-        left: in.cap,
-        right: symbols.two
-    })
-
-    const add = importPath({ state: half.state, module: "std", path: ["math", "add"] })
+    const add = importPath({ state: state.context, module: "std", path: ["math", "add"] })
 
     const sum = call({
         state: add.state,
         callee: add.id,
-        arguments: [symbols.size, in.cap, half.id],
+        arguments: [symbols.size, in.cap, in.cap],
         fallible: false
     })
 
@@ -54,14 +61,44 @@ export default function (in: Input): Output {
         count: failure.count
     })
 
-    const minimum = integer({ state: checked_sum.state.context, value: minimum_capacity })
-
-    const grown = builtin({
-        state: minimum.state,
-        name: F.Max,
-        arguments: [in.needed, checked_sum.id, minimum.id]
+    const is_byte = binary({
+        state: checked_sum.state.context,
+        operator: B.Equal,
+        left: in.elem_size,
+        right: symbols.one
     })
 
-    return { id: grown.id, state: { ...checked_sum.state, context: grown.state } }
+    const cap_byte = integer({ state: is_byte.state, value: minimum_byte_capacity })
+    const minimum = integer({ state: cap_byte.state, value: minimum_capacity })
+
+    const min_expr = conditional({
+        state: minimum.state,
+        condition: is_byte.id,
+        yes: cap_byte.id,
+        no: minimum.id
+    })
+
+    const min_name = "min_cap"
+
+    const min_bind = binding({
+        state: checked_sum.state.statements,
+        name: min_name.bytes,
+        type_expr: symbols.size,
+        value: min_expr.id,
+        mutable: false
+    })
+
+    const min_cap = identifier({ state: min_expr.state, name: min_name.bytes })
+
+    const grown = builtin({
+        state: min_cap.state,
+        name: F.Max,
+        arguments: [in.needed, checked_sum.id, min_cap.id]
+    })
+
+    return {
+        id: grown.id,
+        state: { ...checked_sum.state, context: grown.state, statements: min_bind }
+    }
 }
 

@@ -9,6 +9,7 @@ export default function (in: Input): Output {
     const s = in.state
 
     const offset = match in.kind {
+        ExpressionsKind.ConstPointer => s.extra.const_pointer.length,
         ExpressionsKind.MutableSlice => s.extra.mutable_slice.length,
         _ => s.extra.optional_type.length
     }
@@ -21,6 +22,10 @@ export default function (in: Input): Output {
     })
 
     const extra = match in.kind {
+        ExpressionsKind.ConstPointer => {
+            ...s.extra,
+            const_pointer: s.extra.const_pointer.push(in.value).value
+        },
         ExpressionsKind.MutableSlice => {
             ...s.extra,
             mutable_slice: s.extra.mutable_slice.push(in.value).value

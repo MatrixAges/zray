@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { binary, builtin, field, object } from "@/ast/context"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
 
@@ -11,8 +9,10 @@ export type Input = {
     state: State,
     self_len: u32,
     self_mask: u32,
+    self_growth: u32,
     bcount: u32,
     stats: u32,
+    entries_bytes: u32,
     new_entries: u32,
     new_ctrl: u32,
     new_slots: u32
@@ -20,9 +20,10 @@ export type Input = {
 
 export type Output = {
     state: State,
+    entries_bytes_expr: u32,
     stats_bytes: u32,
-    next_bytes: u32,
-    ret_obj: u32
+    hashed_next_bytes: u32,
+    hashed_ret_obj: u32
 }
 
 export default function (in: Input): Output {
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
         value: in.self_len
     })
 
-    const entries_bytes = binary({
+    const entries_bytes_expr = binary({
         state: len_usize.state.context,
         operator: ExpressionsBinaryOperator.Multiply,
         left: sz_entry.id,
@@ -52,7 +53,7 @@ export default function (in: Input): Output {
     })
 
     const sz_u32 = builtin({
-        state: entries_bytes.state,
+        state: entries_bytes_expr.state,
         name: ExpressionsBuiltinName.SizeOf,
         arguments: [s0.symbols.u32_prim]
     })
@@ -74,7 +75,7 @@ export default function (in: Input): Output {
     const added_bytes = binary({
         state: bucket_bytes.state,
         operator: ExpressionsBinaryOperator.Add,
-        left: entries_bytes.id,
+        left: in.entries_bytes,
         right: bucket_bytes.id
     })
 
@@ -84,7 +85,7 @@ export default function (in: Input): Output {
         name: "bytes"
     })
 
-    const next_bytes = binary({
+    const hashed_next_bytes = binary({
         state: stats_bytes.state,
         operator: ExpressionsBinaryOperator.Add,
         left: stats_bytes.id,
@@ -92,55 +93,45 @@ export default function (in: Input): Output {
     })
 
     const new_entries_ptr = field({
-        state: next_bytes.state,
+        state: hashed_next_bytes.state,
         target: in.new_entries,
-        name: "ptr"
-    })
-
-    const new_ctrl_ptr = field({
-        state: new_entries_ptr.state,
-        target: in.new_ctrl,
-        name: "ptr"
-    })
-
-    const new_slots_ptr = field({
-        state: new_ctrl_ptr.state,
-        target: in.new_slots,
         name: "ptr"
     })
 
     const s1 = {
         ...len_usize.state,
-        context: new_slots_ptr.state,
-        valid: len_usize.state.valid && new_slots_ptr.state.valid
+        context: new_entries_ptr.state,
+        valid: len_usize.state.valid && new_entries_ptr.state.valid
     }
 
-    const ret_fields = appendFields({
+    const hash_fields = appendFields({
         state: s1,
         fields: [
             { name: "entries", value: new_entries_ptr.id },
             { name: "len", value: in.self_len },
             { name: "cap", value: s0.symbols.zero },
-            { name: "ctrl", value: new_ctrl_ptr.id },
-            { name: "slots", value: new_slots_ptr.id },
-            { name: "bucket_mask", value: in.self_mask }
+            { name: "ctrl", value: in.new_ctrl },
+            { name: "slots", value: in.new_slots },
+            { name: "bucket_mask", value: in.self_mask },
+            { name: "growth_left", value: in.self_growth }
         ]
     })
 
-    const ret_obj = object({
-        state: ret_fields.state.context,
-        first: ret_fields.start,
-        count: ret_fields.count
+    const hashed_ret_obj = object({
+        state: hash_fields.state.context,
+        first: hash_fields.start,
+        count: hash_fields.count
     })
 
     return {
         state: {
-            ...ret_fields.state,
-            context: ret_obj.state,
-            valid: ret_fields.state.valid && ret_obj.state.valid
+            ...hash_fields.state,
+            context: hashed_ret_obj.state,
+            valid: hash_fields.state.valid && hashed_ret_obj.state.valid
         },
+        entries_bytes_expr: entries_bytes_expr.id,
         stats_bytes: stats_bytes.id,
-        next_bytes: next_bytes.id,
-        ret_obj: ret_obj.id
+        hashed_next_bytes: hashed_next_bytes.id,
+        hashed_ret_obj: hashed_ret_obj.id
     }
 }

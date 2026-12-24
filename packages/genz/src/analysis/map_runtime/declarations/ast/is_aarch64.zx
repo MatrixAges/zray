@@ -1,0 +1,52 @@
+import { binary, builtin, comptime, field, text } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = State
+
+export default function (in: Input): Output {
+    const builtin_str = text({ state: in.context, kind: K.String, value: "builtin" })
+
+    const builtin_mod = builtin({
+        state: builtin_str.state,
+        name: B.Import,
+        arguments: [builtin_str.id]
+    })
+
+    const cpu_fld = field({
+        state: builtin_mod.state,
+        target: builtin_mod.id,
+        name: "cpu"
+    })
+
+    const arch_fld = field({ state: cpu_fld.state, target: cpu_fld.id, name: "arch" })
+
+    const aarch64_tag = text({
+        state: arch_fld.state,
+        kind: K.EnumLiteral,
+        value: "aarch64"
+    })
+
+    const eq_arch = binary({
+        state: aarch64_tag.state,
+        operator: O.Equal,
+        left: arch_fld.id,
+        right: aarch64_tag.id
+    })
+
+    const is_arm64 = comptime({ state: eq_arch.state, value: eq_arch.id })
+
+    return {
+        id: is_arm64.id,
+        state: {
+            ...in,
+            context: is_arm64.state,
+            valid: in.valid && is_arm64.state.valid
+        }
+    }
+}

@@ -837,6 +837,26 @@ pub fn build(b: *std.Build) void {
     });
 
     map_set_step.dependOn(&b.addRunArtifact(s4b1_map_set_test).step);
+
+    const bt16_step = b.step("test-bt16", "Validate BT-16 Map O(1) swap-remove, reserveExclusive inline push, and 8-bit MSD radix sort");
+
+    const bt16_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/bt16_runtime_opt_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const bt16_test = b.addTest(.{
+        .name = "bt16-tests",
+        .root_module = bt16_mod,
+    });
+
+    bt16_step.dependOn(&b.addRunArtifact(bt16_test).step);
+    test_step.dependOn(bt16_step);
     test_step.dependOn(midend_opt_step);
     test_step.dependOn(@import("build/genz_mem_lowering.zig").add(b, compiler, target, optimize));
     test_step.dependOn(loop_string_copy_step);

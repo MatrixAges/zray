@@ -1,0 +1,187 @@
+import { binary, conditional, identifier, subscript } from "@/ast/context"
+import { assignment, binding } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = { state: State, prev3_id: u32 }
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const t0_id = identifier({ state: in.context, name: "t0" })
+    const t1_id = identifier({ state: t0_id.state, name: "t1" })
+    const t2_id = identifier({ state: t1_id.state, name: "t2" })
+    const b0_id = identifier({ state: t2_id.state, name: "b0" })
+    const a0_id = identifier({ state: b0_id.state, name: "a0" })
+    const h1_2_id = identifier({ state: a0_id.state, name: "h1_2" })
+    const l1_2_id = identifier({ state: h1_2_id.state, name: "l1_2" })
+    const prev3_id = identifier({ state: l1_2_id.state, name: "prev3" })
+
+    const tmp_0 = subscript({ state: prev3_id.state, target: syms.tmp, index: syms.zero })
+    const tmp_1 = subscript({ state: tmp_0.state, target: syms.tmp, index: syms.one })
+    const tmp_2 = subscript({ state: tmp_1.state, target: syms.tmp, index: syms.two })
+
+    const t1_lt_t0 = binary({
+        state: tmp_2.state,
+        operator: Op.Less,
+        left: t1_id.id,
+        right: t0_id.id
+    })
+
+    const b0_expr = conditional({
+        state: t1_lt_t0.state,
+        condition: t1_lt_t0.id,
+        yes: t1_id.id,
+        no: t0_id.id
+    })
+
+    const a0_expr = conditional({
+        state: b0_expr.state,
+        condition: t1_lt_t0.id,
+        yes: t0_id.id,
+        no: t1_id.id
+    })
+
+    const t2_lt_a0 = binary({
+        state: a0_expr.state,
+        operator: Op.Less,
+        left: t2_id.id,
+        right: a0_id.id
+    })
+
+    const h1_2_expr = conditional({
+        state: t2_lt_a0.state,
+        condition: t2_lt_a0.id,
+        yes: a0_id.id,
+        no: t2_id.id
+    })
+
+    const l1_2_expr = conditional({
+        state: h1_2_expr.state,
+        condition: t2_lt_a0.id,
+        yes: t2_id.id,
+        no: a0_id.id
+    })
+
+    const l1_lt_b0 = binary({
+        state: l1_2_expr.state,
+        operator: Op.Less,
+        left: l1_2_id.id,
+        right: b0_id.id
+    })
+
+    const prev3_expr = conditional({
+        state: l1_lt_b0.state,
+        condition: l1_lt_b0.id,
+        yes: l1_2_id.id,
+        no: b0_id.id
+    })
+
+    const b_expr = conditional({
+        state: prev3_expr.state,
+        condition: l1_lt_b0.id,
+        yes: b0_id.id,
+        no: l1_2_id.id
+    })
+
+    const items_0 = subscript({
+        state: b_expr.state,
+        target: syms.items,
+        index: syms.zero
+    })
+
+    const b_t0 = binding({
+        state: in.statements,
+        name: "t0",
+        value: tmp_0.id,
+        mutable: false
+    })
+
+    const b_t1 = binding({
+        state: b_t0,
+        name: "t1",
+        value: tmp_1.id,
+        mutable: false
+    })
+
+    const b_b0 = binding({
+        state: b_t1,
+        name: "b0",
+        value: b0_expr.id,
+        mutable: false
+    })
+
+    const b_a0 = binding({
+        state: b_b0,
+        name: "a0",
+        value: a0_expr.id,
+        mutable: false
+    })
+
+    const b_t2 = binding({
+        state: b_a0,
+        name: "t2",
+        value: tmp_2.id,
+        mutable: false
+    })
+
+    const b_h1 = binding({
+        state: b_t2,
+        name: "h1_2",
+        value: h1_2_expr.id,
+        mutable: false
+    })
+
+    const b_l1 = binding({
+        state: b_h1,
+        name: "l1_2",
+        value: l1_2_expr.id,
+        mutable: false
+    })
+
+    const b_prev3 = binding({
+        state: b_l1,
+        name: "prev3",
+        type_expr: syms.t,
+        value: prev3_expr.id,
+        mutable: true
+    })
+
+    const b_b = binding({
+        state: b_prev3,
+        name: "b",
+        type_expr: syms.t,
+        value: b_expr.id,
+        mutable: true
+    })
+
+    const b_a = binding({
+        state: b_b,
+        name: "a",
+        type_expr: syms.t,
+        value: h1_2_id.id,
+        mutable: true
+    })
+
+    const set_i0 = assignment({ state: b_a, target: items_0.id, value: prev3_id.id })
+
+    const b_i = binding({
+        state: set_i0,
+        name: "i",
+        type_expr: syms.usize_prim,
+        value: syms.three,
+        mutable: true
+    })
+
+    return {
+        state: {
+            ...in,
+            context: items_0.state,
+            statements: b_i,
+            valid: in.valid && items_0.state.valid && b_i.valid
+        },
+        prev3_id: prev3_id.id
+    }
+}

@@ -1,0 +1,71 @@
+import { binary, builtin, conditional } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import asType from "./as_type"
+import isAarch64 from "./is_aarch64"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = { state: State, value: u32 }
+
+export default function (in: Input): Output {
+    const cond = isAarch64(in.state)
+
+    const ctz_arm = builtin({
+        state: cond.state.context,
+        name: B.Ctz,
+        arguments: [in.value]
+    })
+
+    const arm_u32 = asType({
+        state: {
+            ...cond.state,
+            context: ctz_arm.state,
+            valid: cond.state.valid && ctz_arm.state.valid
+        },
+        target_type: cond.state.symbols.u32_prim,
+        value: ctz_arm.id
+    })
+
+    const arm_shr = binary({
+        state: arm_u32.state.context,
+        operator: O.ShiftRight,
+        left: arm_u32.id,
+        right: arm_u32.state.symbols.two
+    })
+
+    const ctz_other = builtin({
+        state: arm_shr.state,
+        name: B.Ctz,
+        arguments: [in.value]
+    })
+
+    const other_u32 = asType({
+        state: {
+            ...arm_u32.state,
+            context: ctz_other.state,
+            valid: arm_u32.state.valid && ctz_other.state.valid
+        },
+        target_type: arm_u32.state.symbols.u32_prim,
+        value: ctz_other.id
+    })
+
+    const res = conditional({
+        state: other_u32.state.context,
+        condition: cond.id,
+        yes: arm_shr.id,
+        no: other_u32.id
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...other_u32.state,
+            context: res.state,
+            valid: other_u32.state.valid && res.state.valid
+        }
+    }
+}

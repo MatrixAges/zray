@@ -1,0 +1,87 @@
+import { call, comptime, importPath, unit } from "@/ast/context"
+import { close, elseBranch, evaluate, open } from "@/ast/statements/builder"
+
+import { addFn, callId } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const is_radix_call = callId({ state: in, name: "isRadixInt", arguments: [syms.t] })
+
+    const is_radix_ct = comptime({
+        state: is_radix_call.state.context,
+        value: is_radix_call.id
+    })
+
+    const radix_call = callId({
+        state: { ...is_radix_call.state, context: is_radix_ct.state },
+        name: "radixSortInt",
+        arguments: [syms.t, syms.items]
+    })
+
+    const std_sort = importPath({
+        state: radix_call.state.context,
+        module: "std",
+        path: ["mem", "sortUnstable"]
+    })
+
+    const ctx_unit = unit(std_sort.state)
+
+    const fallback = call({
+        state: ctx_unit.state,
+        callee: std_sort.id,
+        arguments: [
+            syms.t,
+            syms.items,
+            ctx_unit.id,
+            syms.less_than
+        ],
+        fallible: false
+    })
+
+    const fn_scope = open(radix_call.state.statements)
+    const sc_radix = open(fn_scope.state)
+
+    const ev_radix = evaluate({
+        state: sc_radix.state,
+        value: radix_call.id,
+        discard: false
+    })
+
+    const cl_radix = close(ev_radix)
+
+    const ev_fb = evaluate({ state: cl_radix.state, value: fallback.id, discard: false })
+
+    const br_radix = elseBranch({
+        scope: { ...sc_radix, state: ev_fb },
+        condition: is_radix_ct.id,
+        yes_first: cl_radix.first,
+        yes_count: cl_radix.count
+    })
+
+    const fn_closed = close(br_radix)
+
+    return addFn({
+        state: {
+            ...radix_call.state,
+            context: fallback.state,
+            statements: fn_closed.state
+        },
+        name: "sortSlice",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "lessThan", value: syms.anytype_prim, comptime_parameter: true }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
+    })
+}

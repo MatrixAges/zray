@@ -1,0 +1,230 @@
+import { binary, builtin, identifier, subscript } from "@/ast/context"
+import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    q_id: u32,
+    q2_id: u32,
+    q3_id: u32
+}
+
+export type Output = {
+    state: State,
+    s_ids: u32[],
+    m_ids: u32[],
+    d_p1: u32
+}
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const s_names = [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+    ]
+
+    const m_names = [
+        "max0",
+        "max1",
+        "max2",
+        "max3"
+    ]
+
+    const v_names = [
+        "v0",
+        "v1",
+        "v2",
+        "v3"
+    ]
+
+    const d_lt_q = binary({
+        state: in.state.context,
+        operator: Op.Less,
+        left: syms.d,
+        right: in.q_id
+    })
+
+    const d_pq1 = binary({
+        state: d_lt_q.state,
+        operator: Op.Add,
+        left: syms.d,
+        right: in.q_id
+    })
+
+    const d_pq2 = binary({
+        state: d_pq1.state,
+        operator: Op.Add,
+        left: syms.d,
+        right: in.q2_id
+    })
+
+    const d_pq3 = binary({
+        state: d_pq2.state,
+        operator: Op.Add,
+        left: syms.d,
+        right: in.q3_id
+    })
+
+    const d_p1 = binary({
+        state: d_pq3.state,
+        operator: Op.Add,
+        left: syms.d,
+        right: syms.one
+    })
+
+    const d_idxs = [
+        syms.d,
+        d_pq1.id,
+        d_pq2.id,
+        d_pq3.id
+    ]
+
+    const ids_res = loop({
+        state: d_p1.state,
+        lane: 0,
+        s_ids: [],
+        m_ids: [],
+        v_ids: []
+    }, {
+        while: s => s.lane < 4,
+        next: s => {
+            const sr = identifier({
+                state: s.state,
+                name: s_names[s.lane].bytes
+            })
+            const mr = identifier({
+                state: sr.state,
+                name: m_names[s.lane].bytes
+            })
+            const vr = identifier({
+                state: mr.state,
+                name: v_names[s.lane].bytes
+            })
+            s.state = vr.state
+            s.s_ids = s.s_ids.push(sr.id).value
+            s.m_ids = s.m_ids.push(mr.id).value
+            s.v_ids = s.v_ids.push(vr.id).value
+            s.lane += 1
+        }
+    })
+
+    const init_vars = loop({ state: in.state.statements, lane: 0 }, {
+        while: s => s.lane < 4,
+        next: s => {
+            const bs = binding({
+                state: s.state,
+                name: s_names[s.lane].bytes,
+                type_expr: syms.u16_prim,
+                value: syms.zero,
+                mutable: true
+            })
+
+            const bm = binding({
+                state: bs,
+                name: m_names[s.lane].bytes,
+                type_expr: syms.u16_prim,
+                value: syms.zero,
+                mutable: true
+            })
+
+            s.state = bm
+            s.lane += 1
+        }
+    })
+
+    const b_d = binding({
+        state: init_vars.state,
+        name: "d",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_q = open(b_d)
+
+    const q_body = loop({ state: ids_res.state, stmts: w_q.state, lane: 0 }, {
+        while: s => s.lane < 4,
+        next: s => {
+            const cnt_k = subscript({
+                state: s.state,
+                target: syms.counts,
+                index: d_idxs[s.lane]
+            })
+
+            const mx = builtin({
+                state: cnt_k.state,
+                name: Fn.Max,
+                arguments: [
+                    ids_res.m_ids[s.lane],
+                    ids_res.v_ids[s.lane]
+                ]
+            })
+
+            const s_add = binary({
+                state: mx.state,
+                operator: Op.Add,
+                left: ids_res.s_ids[s.lane],
+                right: ids_res.v_ids[s.lane]
+            })
+
+            const bv = binding({
+                state: s.stmts,
+                name: v_names[s.lane].bytes,
+                type_expr: syms.u16_prim,
+                value: cnt_k.id,
+                mutable: false
+            })
+
+            const am = assignment({
+                state: bv,
+                target: ids_res.m_ids[s.lane],
+                value: mx.id
+            })
+
+            const ac = assignment({
+                state: am,
+                target: cnt_k.id,
+                value: ids_res.s_ids[s.lane]
+            })
+
+            const as_sum = assignment({
+                state: ac,
+                target: ids_res.s_ids[s.lane],
+                value: s_add.id
+            })
+
+            s.state = s_add.state
+            s.stmts = as_sum
+            s.lane += 1
+        }
+    })
+
+    const inc_dq = assignment({ state: q_body.stmts, target: syms.d, value: d_p1.id })
+
+    const done_q = whileLoop({
+        scope: { ...w_q, state: inc_dq },
+        columns: in.state.whiles,
+        condition: d_lt_q.id
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: q_body.state,
+            statements: done_q.state,
+            whiles: done_q.columns,
+            valid: in.state.valid && q_body.state.valid && done_q.state.valid
+        },
+        s_ids: ids_res.s_ids,
+        m_ids: ids_res.m_ids,
+        d_p1: d_p1.id
+    }
+}

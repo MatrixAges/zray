@@ -1,0 +1,45 @@
+import { binary } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import ctzU32 from "./ctz_u32"
+
+import type { State } from "../model"
+
+export type Input = { state: State, g: u32, ms: u32 }
+
+export type Output = { state: State, b_expr: u32, ms_next: u32 }
+
+export default function (in: Input): Output {
+    const ctz_val = ctzU32({ state: in.state, value: in.ms })
+
+    const b_expr = binary({
+        state: ctz_val.state.context,
+        operator: O.Add,
+        left: in.g,
+        right: ctz_val.id
+    })
+
+    const ms_sub = binary({
+        state: b_expr.state,
+        operator: O.WrapSub,
+        left: in.ms,
+        right: in.state.symbols.one
+    })
+
+    const ms_next = binary({
+        state: ms_sub.state,
+        operator: O.BitAnd,
+        left: in.ms,
+        right: ms_sub.id
+    })
+
+    return {
+        state: {
+            ...ctz_val.state,
+            context: ms_next.state,
+            valid: ctz_val.state.valid && ms_next.state.valid
+        },
+        b_expr: b_expr.id,
+        ms_next: ms_next.id
+    }
+}

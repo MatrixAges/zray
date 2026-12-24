@@ -1,0 +1,89 @@
+import { binary, field, subscript } from "@/ast/context"
+import { branch, close, evaluate, open, result } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, callId } from "./ast"
+import { scatter as emitScatter, skip as emitSkip } from "./msd_buf_parts"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const items_len = field({ state: in.context, target: syms.items, name: "len" })
+
+    const le_32 = binary({
+        state: items_len.state,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.thirty_two
+    })
+
+    const call_ins = callId({
+        state: { ...in, context: le_32.state },
+        name: "insertionSort",
+        arguments: [syms.t, syms.items]
+    })
+
+    const idx_lt_len = binary({
+        state: call_ins.state.context,
+        operator: Op.Less,
+        left: syms.idx,
+        right: items_len.id
+    })
+
+    const item_idx = subscript({
+        state: idx_lt_len.state,
+        target: syms.items,
+        index: syms.idx
+    })
+
+    const idx_p1 = binary({
+        state: item_idx.state,
+        operator: Op.Add,
+        left: syms.idx,
+        right: syms.one
+    })
+
+    const fn_scope = open(call_ins.state.statements)
+    const sc_32 = open(fn_scope.state)
+    const ev_ins = evaluate({ state: sc_32.state, value: call_ins.id, discard: false })
+    const ret_32 = result({ state: ev_ins })
+    const br_32 = branch({ scope: { ...sc_32, state: ret_32 }, condition: le_32.id })
+
+    const after_skip = emitSkip({
+        state: { ...call_ins.state, context: idx_p1.state, statements: br_32 },
+        items_len: items_len.id,
+        idx_lt_len: idx_lt_len.id,
+        item_idx: item_idx.id,
+        idx_p1: idx_p1.id
+    })
+
+    const after_scat = emitScatter({
+        state: after_skip,
+        items_len: items_len.id,
+        idx_lt_len: idx_lt_len.id,
+        item_idx: item_idx.id,
+        idx_p1: idx_p1.id
+    })
+
+    const fn_closed = close(after_scat.statements)
+
+    return addFn({
+        state: { ...after_scat, statements: fn_closed.state },
+        name: "radixSortMsdBuf",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "rem_bits_in", value: syms.u8_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

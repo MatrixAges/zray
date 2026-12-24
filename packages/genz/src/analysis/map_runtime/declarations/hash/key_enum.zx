@@ -1,0 +1,71 @@
+import { binary, builtin, comptime, result, text } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import { asType, callId, stmtPos } from "../ast"
+
+import type { HashCase, State } from "../model"
+
+export type Input = { state: State, key_id: u32 }
+
+export type Output = { state: State, branch: HashCase }
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const ti_k = builtin({
+        state: in.state.context,
+        name: B.TypeInfo,
+        arguments: [symbols.k]
+    })
+
+    const enum_lit = text({ state: ti_k.state, kind: K.EnumLiteral, value: "enum" })
+
+    const eq_enum = binary({
+        state: enum_lit.state,
+        operator: O.Equal,
+        left: ti_k.id,
+        right: enum_lit.id
+    })
+
+    const is_enum = comptime({ state: eq_enum.state, value: eq_enum.id })
+
+    const enum_int = builtin({
+        state: is_enum.state,
+        name: B.IntFromEnum,
+        arguments: [in.key_id]
+    })
+
+    const enum_u64 = asType({
+        state: {
+            ...in.state,
+            context: enum_int.state,
+            valid: in.state.valid && enum_int.state.valid
+        },
+        target_type: symbols.u64_prim,
+        value: enum_int.id
+    })
+
+    const mixed = callId({
+        state: enum_u64.state,
+        name: "swarMix",
+        arguments: [enum_u64.id]
+    })
+
+    const yes_start = stmtPos(mixed.state)
+    const ret_ctx = result({ state: mixed.state.context, value: mixed.id })
+
+    const s_done: State = {
+        ...mixed.state,
+        context: ret_ctx,
+        valid: mixed.state.valid && ret_ctx.valid
+    }
+
+    return {
+        state: s_done,
+        branch: { cond: is_enum.id, yes_start, yes_count: stmtPos(s_done) - yes_start }
+    }
+}

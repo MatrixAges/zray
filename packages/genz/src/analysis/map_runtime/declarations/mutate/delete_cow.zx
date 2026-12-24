@@ -1,4 +1,4 @@
-import { assignment, identifier } from "@/ast/context"
+import { assignment, field, identifier } from "@/ast/context"
 
 import { stmtPos } from "../ast"
 import cowClone from "./cow_clone"
@@ -22,47 +22,55 @@ export default function (in: Input): Output {
     const { symbols } = env.state
 
     const new_entries_id = identifier({ state: in.state.context, name: "new_entries" })
-
     const new_ctrl_id = identifier({ state: new_entries_id.state, name: "new_ctrl" })
     const new_slots_id = identifier({ state: new_ctrl_id.state, name: "new_slots" })
 
-    const excl_yes_start = stmtPos({ ...in.state, context: new_slots_id.state })
+    const new_entries_ptr = field({
+        state: new_slots_id.state,
+        target: new_entries_id.id,
+        name: "ptr"
+    })
+
+    const excl_yes_start = stmtPos({ ...in.state, context: new_entries_ptr.state })
 
     const yes_stmt = assignment({
-        state: new_slots_id.state,
+        state: new_entries_ptr.state,
         target: env.res_id,
         value: symbols.self_id
     })
 
-    const excl_yes_count =
-        stmtPos({ ...in.state, context: yes_stmt }) - excl_yes_start
+    const excl_yes_count = stmtPos({ ...in.state, context: yes_stmt }) - excl_yes_start
 
     const cow_res_obj = mapObject({
         state: { ...in.state, context: yes_stmt },
-        entries_buf: new_entries_id.id,
+        entries_ptr: new_entries_ptr.id,
         len: env.self_len,
         cap: env.self_len,
-        ctrl_buf: new_ctrl_id.id,
-        slots_buf: new_slots_id.id,
-        bucket_mask: env.self_mask
+        ctrl_ptr: new_ctrl_id.id,
+        slots_ptr: new_slots_id.id,
+        bucket_mask: env.self_mask,
+        growth_left: env.self_growth_left
     })
 
     const excl_no_start = stmtPos(cow_res_obj.state)
 
     const cloned = cowClone({
         state: cow_res_obj.state,
-        entries_name: "new_entries",
-        ctrl_name: "new_ctrl",
-        slots_name: "new_slots",
-        entries_id: new_entries_id.id,
-        ctrl_id: new_ctrl_id.id,
-        slots_id: new_slots_id.id,
+        names: {
+            entries: "new_entries",
+            raw: "new_raw",
+            ctrl: "new_ctrl",
+            slots: "new_slots"
+        },
+        ids: { entries: new_entries_id.id, ctrl: new_ctrl_id.id, slots: new_slots_id.id },
         bucket_count: env.bcount_id,
         alloc_fn: env.alloc_fn,
-        self_entries: env.self_entries,
-        self_ctrl: env.self_ctrl,
-        self_slots: env.self_slots,
-        self_len: env.self_len
+        self_fields: {
+            entries: env.self_entries,
+            ctrl: env.self_ctrl,
+            slots: env.self_slots,
+            len: env.self_len
+        }
     })
 
     const no_assign = assignment({

@@ -15,6 +15,7 @@ export type Input = {
     body_start: u32,
     body_count: u32,
     inlined?: bool,
+    no_inline?: bool,
     exported: bool
 }
 
@@ -35,7 +36,8 @@ export default function (in: Input): Output {
         body_count: in.body_count,
         exported: in.exported,
         abi_export: false,
-        inlined: in.inlined == true
+        inlined: in.inlined == true,
+        no_inline: in.no_inline == true
     })
 
     const appended_decl = appendFunction({

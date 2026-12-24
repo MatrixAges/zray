@@ -1,10 +1,11 @@
-import { binary, call, comptime, constSlice, path, result } from "@/ast/context"
+import { binary, comptime, constSlice, result } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
 import { callId, stmtPos } from "../ast"
 import tiTag from "../hash/ti_tag"
 import anyArray from "./any_array"
 import anyOpt from "./any_opt"
+import anyStr from "./any_str"
 
 import type { HashCase, State } from "../model"
 
@@ -21,37 +22,15 @@ export type Output = { state: State, cases: HashCase[] }
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const const_u8_slice = constSlice({ state: in.state.context, value: syms.u8_prim })
+    const str_branch = anyStr({ state: in.state, a_id: in.a_id, b_id: in.b_id })
 
-    const mem_eql = path({ state: const_u8_slice.state, path: ["mem", "eqlBytes"] })
-
-    const call_mem_eql = call({
-        state: mem_eql.state,
-        callee: mem_eql.id,
-        arguments: [in.a_id, in.b_id],
-        fallible: false
+    const const_u8_slice = constSlice({
+        state: str_branch.state.context,
+        value: syms.u8_prim
     })
 
-    const s_str_pre: State = {
-        ...in.state,
-        context: call_mem_eql.state,
-        valid: in.state.valid && call_mem_eql.state.valid
-    }
-
-    const str_yes_start = stmtPos(s_str_pre)
-
-    const str_c = result({ state: s_str_pre.context, value: call_mem_eql.id })
-
-    const s_str: State = {
-        ...s_str_pre,
-        context: str_c,
-        valid: s_str_pre.valid && str_c.valid
-    }
-
-    const str_yes_count = stmtPos(s_str) - str_yes_start
-
     const str_eq = binary({
-        state: s_str.context,
+        state: const_u8_slice.state,
         operator: ExpressionsBinaryOperator.Equal,
         left: in.t_expr,
         right: const_u8_slice.id
@@ -61,9 +40,9 @@ export default function (in: Input): Output {
 
     const call_struct = callId({
         state: {
-            ...s_str,
+            ...str_branch.state,
             context: is_str.state,
-            valid: s_str.valid && is_str.state.valid
+            valid: str_branch.state.valid && is_str.state.valid
         },
         name: "eqlStructFields",
         arguments: [
@@ -105,7 +84,11 @@ export default function (in: Input): Output {
     return {
         state: arr.state,
         cases: [
-            { cond: is_str.id, yes_start: str_yes_start, yes_count: str_yes_count },
+            {
+                cond: is_str.id,
+                yes_start: str_branch.yes_start,
+                yes_count: str_branch.yes_count
+            },
             {
                 cond: is_struct.id,
                 yes_start: struct_yes_start,

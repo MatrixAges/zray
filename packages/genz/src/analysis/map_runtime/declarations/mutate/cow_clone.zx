@@ -8,22 +8,27 @@ import {
 } from "@/ast/context"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
+import { allocBuckets } from "../ast"
+
 import type { State } from "../model"
 
 export type Input = {
     state: State,
-    entries_name: string,
-    ctrl_name: string,
-    slots_name: string,
-    entries_id: u32,
-    ctrl_id: u32,
-    slots_id: u32,
+    names: {
+        entries: string,
+        raw: string,
+        ctrl: string,
+        slots: string
+    },
+    ids: { entries: u32, ctrl: u32, slots: u32 },
     bucket_count: u32,
     alloc_fn: u32,
-    self_entries: u32,
-    self_ctrl: u32,
-    self_slots: u32,
-    self_len: u32
+    self_fields: {
+        entries: u32,
+        ctrl: u32,
+        slots: u32,
+        len: u32
+    }
 }
 
 export type Output = State
@@ -34,46 +39,50 @@ export default function (in: Input): Output {
     const alloc_entries = call({
         state: in.state.context,
         callee: in.alloc_fn,
-        arguments: [symbols.entry, in.self_len],
+        arguments: [symbols.entry, in.self_fields.len],
         fallible: false
     })
 
     const try_entries = tryValue({ state: alloc_entries.state, value: alloc_entries.id })
 
-    const alloc_ctrl = call({
+    const s1 = binding({
         state: try_entries.state,
-        callee: in.alloc_fn,
-        arguments: [symbols.u8_prim, in.bucket_count],
-        fallible: false
+        name: in.names.entries.bytes,
+        value: try_entries.id
     })
 
-    const try_ctrl = tryValue({ state: alloc_ctrl.state, value: alloc_ctrl.id })
-
-    const alloc_slots = call({
-        state: try_ctrl.state,
-        callee: in.alloc_fn,
-        arguments: [symbols.u32_prim, in.bucket_count],
-        fallible: false
+    const s_buckets = allocBuckets({
+        state: { ...in.state, context: s1, valid: in.state.valid && s1.valid },
+        alloc_target: symbols.allocator,
+        bcount: in.bucket_count,
+        raw_name: in.names.raw,
+        slots_name: in.names.slots,
+        ctrl_name: in.names.ctrl
     })
-
-    const try_slots = tryValue({ state: alloc_slots.state, value: alloc_slots.id })
 
     const entries_src = slice({
-        state: try_slots.state,
-        target: in.self_entries,
+        state: s_buckets.context,
+        target: in.self_fields.entries,
         start: symbols.zero,
-        end: in.self_len
+        end: in.self_fields.len
     })
 
     const copy_entries = builtin({
         state: entries_src.state,
         name: B.Memcpy,
-        arguments: [in.entries_id, entries_src.id]
+        arguments: [in.ids.entries, entries_src.id]
+    })
+
+    const ctrl_dst = slice({
+        state: copy_entries.state,
+        target: in.ids.ctrl,
+        start: symbols.zero,
+        end: in.bucket_count
     })
 
     const ctrl_src = slice({
-        state: copy_entries.state,
-        target: in.self_ctrl,
+        state: ctrl_dst.state,
+        target: in.self_fields.ctrl,
         start: symbols.zero,
         end: in.bucket_count
     })
@@ -81,12 +90,19 @@ export default function (in: Input): Output {
     const copy_ctrl = builtin({
         state: ctrl_src.state,
         name: B.Memcpy,
-        arguments: [in.ctrl_id, ctrl_src.id]
+        arguments: [ctrl_dst.id, ctrl_src.id]
+    })
+
+    const slots_dst = slice({
+        state: copy_ctrl.state,
+        target: in.ids.slots,
+        start: symbols.zero,
+        end: in.bucket_count
     })
 
     const slots_src = slice({
-        state: copy_ctrl.state,
-        target: in.self_slots,
+        state: slots_dst.state,
+        target: in.self_fields.slots,
         start: symbols.zero,
         end: in.bucket_count
     })
@@ -94,21 +110,12 @@ export default function (in: Input): Output {
     const copy_slots = builtin({
         state: slots_src.state,
         name: B.Memcpy,
-        arguments: [in.slots_id, slots_src.id]
+        arguments: [slots_dst.id, slots_src.id]
     })
 
-    const s1 = binding({
-        state: copy_slots.state,
-        name: in.entries_name.bytes,
-        value: try_entries.id
-    })
+    const e1 = expressionStatement({ state: copy_slots.state, value: copy_entries.id })
+    const e2 = expressionStatement({ state: e1, value: copy_ctrl.id })
+    const e3 = expressionStatement({ state: e2, value: copy_slots.id })
 
-    const s2 = binding({ state: s1, name: in.ctrl_name.bytes, value: try_ctrl.id })
-    const s3 = binding({ state: s2, name: in.slots_name.bytes, value: try_slots.id })
-
-    const s4 = expressionStatement({ state: s3, value: copy_entries.id })
-    const s5 = expressionStatement({ state: s4, value: copy_ctrl.id })
-    const s6 = expressionStatement({ state: s5, value: copy_slots.id })
-
-    return { ...in.state, context: s6, valid: in.state.valid && s6.valid }
+    return { ...s_buckets, context: e3, valid: s_buckets.valid && e3.valid }
 }

@@ -1,0 +1,210 @@
+import { binary, field, identifier, subscript } from "@/ast/context"
+import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { orderDigit } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = { state: State, mask_id: u32 }
+
+export type Output = {
+    state: State,
+    items_len: u32,
+    idx_lt_len: u32,
+    item_idx: u32,
+    idx_p1: u32
+}
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const items_len = field({ state: in.state.context, target: syms.items, name: "len" })
+
+    const idx_p4 = binary({
+        state: items_len.state,
+        operator: Op.Add,
+        left: syms.idx,
+        right: syms.four
+    })
+
+    const idx_p4_le_len = binary({
+        state: idx_p4.state,
+        operator: Op.LessEqual,
+        left: idx_p4.id,
+        right: items_len.id
+    })
+
+    const idx_lt_len = binary({
+        state: idx_p4_le_len.state,
+        operator: Op.Less,
+        left: syms.idx,
+        right: items_len.id
+    })
+
+    const item_idx = subscript({
+        state: idx_lt_len.state,
+        target: syms.items,
+        index: syms.idx
+    })
+
+    const cnt_digit = orderDigit({
+        state: { ...in.state, context: item_idx.state },
+        item: item_idx.id,
+        shift: syms.shift,
+        mask: in.mask_id
+    })
+
+    const cnt_d = subscript({
+        state: cnt_digit.state.context,
+        target: syms.counts,
+        index: syms.d
+    })
+
+    const cnt_p1 = binary({
+        state: cnt_d.state,
+        operator: Op.Add,
+        left: cnt_d.id,
+        right: syms.one
+    })
+
+    const idx_p1 = binary({
+        state: cnt_p1.state,
+        operator: Op.Add,
+        left: syms.idx,
+        right: syms.one
+    })
+
+    const b_idx = binding({
+        state: cnt_digit.state.statements,
+        name: "idx",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_unroll = open(b_idx)
+
+    const d_names = [
+        "d0",
+        "d1",
+        "d2",
+        "d3"
+    ]
+
+    const offsets = [
+        syms.zero,
+        syms.one,
+        syms.two,
+        syms.three
+    ]
+
+    const unroll_res = loop({
+        state: { ...cnt_digit.state, context: idx_p1.state, statements: w_unroll.state },
+        lane: 0
+    }, {
+        while: s => s.lane < 4,
+        next: s => {
+            const idx_expr = match {
+                s.lane.is_zero => { state: s.state.context, id: syms.idx },
+                _ => binary({
+                    state: s.state.context,
+                    operator: Op.Add,
+                    left: syms.idx,
+                    right: offsets[s.lane]
+                })
+            }
+
+            const item_k = subscript({
+                state: idx_expr.state,
+                target: syms.items,
+                index: idx_expr.id
+            })
+
+            const digit = orderDigit({
+                state: { ...s.state, context: item_k.state },
+                item: item_k.id,
+                shift: syms.shift,
+                mask: in.mask_id
+            })
+
+            const d_ref = identifier({
+                state: digit.state.context,
+                name: d_names[s.lane].bytes
+            })
+
+            const cnt_dk = subscript({
+                state: d_ref.state,
+                target: syms.counts,
+                index: d_ref.id
+            })
+
+            const cnt_kp1 = binary({
+                state: cnt_dk.state,
+                operator: Op.Add,
+                left: cnt_dk.id,
+                right: syms.one
+            })
+
+            const b_dk = binding({
+                state: digit.state.statements,
+                name: d_names[s.lane].bytes,
+                type_expr: syms.usize_prim,
+                value: digit.id,
+                mutable: false
+            })
+
+            const inc_cdk = assignment({
+                state: b_dk,
+                target: cnt_dk.id,
+                value: cnt_kp1.id
+            })
+
+            s.state = { ...digit.state, context: cnt_kp1.state, statements: inc_cdk }
+
+            s.lane += 1
+        }
+    })
+
+    const inc_i4 = assignment({
+        state: unroll_res.state.statements,
+        target: syms.idx,
+        value: idx_p4.id
+    })
+
+    const done_unroll = whileLoop({
+        scope: { ...w_unroll, state: inc_i4 },
+        columns: unroll_res.state.whiles,
+        condition: idx_p4_le_len.id
+    })
+
+    const w_tail = open(done_unroll.state)
+
+    const b_d = binding({
+        state: w_tail.state,
+        name: "d",
+        type_expr: syms.usize_prim,
+        value: cnt_digit.id,
+        mutable: false
+    })
+
+    const inc_cd = assignment({ state: b_d, target: cnt_d.id, value: cnt_p1.id })
+    const inc_i1 = assignment({ state: inc_cd, target: syms.idx, value: idx_p1.id })
+
+    const done_tail = whileLoop({
+        scope: { ...w_tail, state: inc_i1 },
+        columns: done_unroll.columns,
+        condition: idx_lt_len.id
+    })
+
+    return {
+        state: {
+            ...unroll_res.state,
+            statements: done_tail.state,
+            whiles: done_tail.columns
+        },
+        items_len: items_len.id,
+        idx_lt_len: idx_lt_len.id,
+        item_idx: item_idx.id,
+        idx_p1: idx_p1.id
+    }
+}

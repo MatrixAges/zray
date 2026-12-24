@@ -1,0 +1,278 @@
+import {
+    assignment,
+    binary,
+    expressionStatement,
+    field,
+    integer,
+    result,
+    slice,
+    subscript,
+    tuple,
+    unary,
+    variable
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import { branchStmt, callId, stmtPos } from "../ast"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    tag_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32,
+    entry_obj: u32
+}
+
+export type Output = {
+    state: State,
+    can_excl: u32,
+    start: u32,
+    count: u32
+}
+
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const tomb_sent = integer({ state: env.state.context, value: 4294967295 })
+
+    const cap_nz = binary({
+        state: tomb_sent.state,
+        operator: O.NotEqual,
+        left: env.self_cap,
+        right: symbols.zero
+    })
+
+    const excl_cap = binary({
+        state: cap_nz.state,
+        operator: O.LogicalAnd,
+        left: env.excl_id,
+        right: cap_nz.id
+    })
+
+    const len_le_cap = binary({
+        state: excl_cap.state,
+        operator: O.LessEqual,
+        left: in.new_len_id,
+        right: env.self_cap
+    })
+
+    const can_excl = binary({
+        state: len_le_cap.state,
+        operator: O.LogicalAnd,
+        left: excl_cap.id,
+        right: len_le_cap.id
+    })
+
+    const no_rehash = unary({
+        state: can_excl.state,
+        operator: U.Not,
+        operand: in.need_rehash_id
+    })
+
+    const has_tomb = binary({
+        state: no_rehash.state,
+        operator: O.NotEqual,
+        left: in.first_tomb_id,
+        right: tomb_sent.id
+    })
+
+    const bcount_cur = binary({
+        state: has_tomb.state,
+        operator: O.Add,
+        left: env.self_mask,
+        right: symbols.one
+    })
+
+    const same_bc = binary({
+        state: bcount_cur.state,
+        operator: O.Equal,
+        left: in.target_bcount_id,
+        right: bcount_cur.id
+    })
+
+    const self_e_at = subscript({
+        state: same_bc.state,
+        target: env.self_entries,
+        index: env.self_len
+    })
+
+    const c_tomb = subscript({
+        state: self_e_at.state,
+        target: env.self_ctrl,
+        index: in.first_tomb_id
+    })
+
+    const s_tomb = subscript({
+        state: c_tomb.state,
+        target: env.self_slots,
+        index: in.first_tomb_id
+    })
+
+    const c_emp = subscript({
+        state: s_tomb.state,
+        target: env.self_ctrl,
+        index: in.empty_bucket_id
+    })
+
+    const s_emp = subscript({
+        state: c_emp.state,
+        target: env.self_slots,
+        index: in.empty_bucket_id
+    })
+
+    const res_len = field({ state: s_emp.state, target: env.res_id, name: "len" })
+
+    const res_gl = field({
+        state: res_len.state,
+        target: env.res_id,
+        name: "growth_left"
+    })
+
+    const gl_dec = binary({
+        state: res_gl.state,
+        operator: O.Subtract,
+        left: env.self_growth_left,
+        right: symbols.one
+    })
+
+    const res_ret = tuple({ state: gl_dec.state, values: [env.res_id, symbols.null_val] })
+
+    const rehash_slc = slice({
+        state: res_ret.state,
+        target: env.self_entries,
+        start: symbols.zero,
+        end: in.new_len_id
+    })
+
+    const s_base: State = {
+        ...env.state,
+        context: rehash_slc.state,
+        valid: env.state.valid && rehash_slc.state.valid
+    }
+
+    const rehash_call = callId({
+        state: s_base,
+        name: "rehashBuckets",
+        arguments: [
+            rehash_slc.id,
+            env.self_ctrl,
+            env.self_slots,
+            env.self_mask
+        ]
+    })
+
+    const max_load_call = callId({
+        state: rehash_call.state,
+        name: "maxLoad",
+        arguments: [in.target_bcount_id]
+    })
+
+    const gl_rehash = binary({
+        state: max_load_call.state.context,
+        operator: O.Subtract,
+        left: max_load_call.id,
+        right: in.new_len_id
+    })
+
+    const s_pre: State = {
+        ...max_load_call.state,
+        context: gl_rehash.state,
+        valid: max_load_call.state.valid && gl_rehash.state.valid
+    }
+
+    const tomb_yes_start = stmtPos(s_pre)
+    const ty1 = assignment({ state: s_pre.context, target: c_tomb.id, value: in.tag_id })
+    const ty2 = assignment({ state: ty1, target: s_tomb.id, value: env.self_len })
+    const s_ty: State = { ...s_pre, context: ty2, valid: s_pre.valid && ty2.valid }
+    const tomb_yes_count = stmtPos(s_ty) - tomb_yes_start
+
+    const emp_yes_start = stmtPos(s_ty)
+    const ey1 = assignment({ state: s_ty.context, target: c_emp.id, value: in.tag_id })
+    const ey2 = assignment({ state: ey1, target: s_emp.id, value: env.self_len })
+    const ey3 = assignment({ state: ey2, target: res_gl.id, value: gl_dec.id })
+    const s_ey: State = { ...s_ty, context: ey3, valid: s_ty.valid && ey3.valid }
+    const emp_yes_count = stmtPos(s_ey) - emp_yes_start
+
+    const fast_ins_start = stmtPos(s_ey)
+
+    const fi1 = assignment({
+        state: s_ey.context,
+        target: self_e_at.id,
+        value: in.entry_obj
+    })
+
+    const fi2 = variable({ state: fi1, name: "res", value: symbols.self_id })
+    const fi3 = assignment({ state: fi2, target: res_len.id, value: in.new_len_id })
+
+    const s_fi4 = branchStmt({
+        state: { ...s_ey, context: fi3, valid: s_ey.valid && fi3.valid },
+        condition: has_tomb.id,
+        yes_start: tomb_yes_start,
+        yes_count: tomb_yes_count,
+        no_start: emp_yes_start,
+        no_count: emp_yes_count
+    })
+
+    const fi5 = result({ state: s_fi4.context, value: res_ret.id })
+    const s_fast_ins: State = { ...s_fi4, context: fi5, valid: s_fi4.valid && fi5.valid }
+    const fast_ins_count = stmtPos(s_fast_ins) - fast_ins_start
+
+    const tomb_rh_start = stmtPos(s_fast_ins)
+
+    const tr1 = assignment({
+        state: s_fast_ins.context,
+        target: self_e_at.id,
+        value: in.entry_obj
+    })
+
+    const tr2 = expressionStatement({ state: tr1, value: rehash_call.id })
+    const tr3 = variable({ state: tr2, name: "res", value: symbols.self_id })
+    const tr4 = assignment({ state: tr3, target: res_len.id, value: in.new_len_id })
+    const tr5 = assignment({ state: tr4, target: res_gl.id, value: gl_rehash.id })
+    const tr6 = result({ state: tr5, value: res_ret.id })
+
+    const s_tr: State = {
+        ...s_fast_ins,
+        context: tr6,
+        valid: s_fast_ins.valid && tr6.valid
+    }
+
+    const tomb_rh_count = stmtPos(s_tr) - tomb_rh_start
+
+    const start = stmtPos(s_tr)
+
+    const s_eb1 = branchStmt({
+        state: s_tr,
+        condition: no_rehash.id,
+        yes_start: fast_ins_start,
+        yes_count: fast_ins_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_eb2 = branchStmt({
+        state: s_eb1,
+        condition: same_bc.id,
+        yes_start: tomb_rh_start,
+        yes_count: tomb_rh_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        state: s_eb2,
+        can_excl: can_excl.id,
+        start,
+        count: stmtPos(s_eb2) - start
+    }
+}

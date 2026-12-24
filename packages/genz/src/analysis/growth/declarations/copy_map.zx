@@ -2,6 +2,7 @@ import {
     assignment,
     binding,
     branch,
+    evaluate,
     open,
     result,
     whileLoop
@@ -80,21 +81,41 @@ export default function (in: Input): Output {
         condition: e.lt_n
     })
 
-    const bind_ctrl = binding({
+    const bind_buckets = binding({
         state: built_loop.state,
-        name: "new_ctrl",
-        value: e.try_ctrl,
+        name: "buckets",
+        type_expr: symbols.size,
+        value: e.buckets_expr,
+        mutable: false
+    })
+
+    const bind_bucket_raw = binding({
+        state: bind_buckets,
+        name: "new_bucket_raw",
+        value: e.try_bucket_raw,
         mutable: false
     })
 
     const bind_slots = binding({
-        state: bind_ctrl,
+        state: bind_bucket_raw,
         name: "new_slots",
-        value: e.try_slots,
+        type_expr: e.slots_type,
+        value: e.slots_expr,
         mutable: false
     })
 
-    const final_ret = result({ state: bind_slots, value: e.res_obj })
+    const bind_ctrl = binding({
+        state: bind_slots,
+        name: "new_ctrl",
+        type_expr: e.ctrl_type,
+        value: e.ctrl_expr,
+        mutable: false
+    })
+
+    const eval_slots = evaluate({ state: bind_ctrl, value: e.copy_slots, discard: false })
+    const eval_ctrl = evaluate({ state: eval_slots, value: e.copy_ctrl, discard: false })
+
+    const final_ret = result({ state: eval_ctrl, value: e.res_obj })
 
     const next_scopes: Loops = { ...st.scopes, ...built_loop.columns }
 

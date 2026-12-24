@@ -1,0 +1,275 @@
+import { binary, conditional, field, identifier, subscript } from "@/ast/context"
+import { assignment, binding, branch, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { castExpr, memcpyStmt } from "../ast"
+import emitShift from "./phase3_shift"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const fill_id = identifier({ state: in.context, name: "fill" })
+    const bend_id = identifier({ state: fill_id.state, name: "bend" })
+    const wblk_id = identifier({ state: bend_id.state, name: "wblk" })
+    const shn_id = identifier({ state: wblk_id.state, name: "shift_n" })
+    const bb_id = identifier({ state: shn_id.state, name: "bb" })
+    const f_id = identifier({ state: bb_id.state, name: "f" })
+    const s_idx_id = identifier({ state: f_id.state, name: "s_idx" })
+    const e_idx_id = identifier({ state: s_idx_id.state, name: "e_idx" })
+    const blen_id = identifier({ state: e_idx_id.state, name: "blen" })
+    const fdst_id = identifier({ state: blen_id.state, name: "fdst" })
+    const fsrc_id = identifier({ state: fdst_id.state, name: "fsrc" })
+    const items_len = field({ state: fsrc_id.state, target: syms.items, name: "len" })
+
+    const wblk_bytes = binary({
+        state: items_len.state,
+        operator: Op.Multiply,
+        left: wblk_id.id,
+        right: syms.sixty_four
+    })
+
+    const shn_init = binary({
+        state: wblk_bytes.state,
+        operator: Op.Subtract,
+        left: items_len.id,
+        right: wblk_bytes.id
+    })
+
+    const bb_gt_0 = binary({
+        state: shn_init.state,
+        operator: Op.Greater,
+        left: bb_id.id,
+        right: syms.zero
+    })
+
+    const bb_m1 = binary({
+        state: bb_gt_0.state,
+        operator: Op.Subtract,
+        left: bb_id.id,
+        right: syms.one
+    })
+
+    const fill_bb = subscript({ state: bb_m1.state, target: fill_id.id, index: bb_id.id })
+
+    const f_val = castExpr({
+        state: { ...in, context: fill_bb.state },
+        target: syms.usize_prim,
+        value: fill_bb.id
+    })
+
+    const shn_sub = binary({
+        state: f_val.state.context,
+        operator: Op.Subtract,
+        left: shn_id.id,
+        right: f_id.id
+    })
+
+    const bb_eq_0 = binary({
+        state: shn_sub.state,
+        operator: Op.Equal,
+        left: bb_id.id,
+        right: syms.zero
+    })
+
+    const bend_prev = subscript({
+        state: bb_eq_0.state,
+        target: bend_id.id,
+        index: bb_m1.id
+    })
+
+    const s_blk = conditional({
+        state: bend_prev.state,
+        condition: bb_eq_0.id,
+        yes: syms.zero,
+        no: bend_prev.id
+    })
+
+    const s_idx_val = binary({
+        state: s_blk.state,
+        operator: Op.Multiply,
+        left: s_blk.id,
+        right: syms.sixty_four
+    })
+
+    const bend_bb = subscript({
+        state: s_idx_val.state,
+        target: bend_id.id,
+        index: bb_id.id
+    })
+
+    const e_idx_val = binary({
+        state: bend_bb.state,
+        operator: Op.Multiply,
+        left: bend_bb.id,
+        right: syms.sixty_four
+    })
+
+    const blen_val = binary({
+        state: e_idx_val.state,
+        operator: Op.Subtract,
+        left: e_idx_id.id,
+        right: s_idx_id.id
+    })
+
+    const e_plus_shn = binary({
+        state: blen_val.state,
+        operator: Op.Add,
+        left: e_idx_id.id,
+        right: shn_id.id
+    })
+
+    const f_gt_0 = binary({
+        state: e_plus_shn.state,
+        operator: Op.Greater,
+        left: f_id.id,
+        right: syms.zero
+    })
+
+    const fsrc_val = binary({
+        state: f_gt_0.state,
+        operator: Op.Multiply,
+        left: bb_id.id,
+        right: syms.sixty_four
+    })
+
+    const fdst_end = binary({
+        state: fsrc_val.state,
+        operator: Op.Add,
+        left: fdst_id.id,
+        right: f_id.id
+    })
+
+    const fsrc_end = binary({
+        state: fdst_end.state,
+        operator: Op.Add,
+        left: fsrc_id.id,
+        right: f_id.id
+    })
+
+    const out_bb = subscript({
+        state: fsrc_end.state,
+        target: syms.out_end,
+        index: bb_id.id
+    })
+
+    const end_val = binary({
+        state: out_bb.state,
+        operator: Op.Add,
+        left: e_plus_shn.id,
+        right: f_id.id
+    })
+
+    const b_shn = binding({
+        state: f_val.state.statements,
+        name: "shift_n",
+        type_expr: syms.usize_prim,
+        value: shn_init.id,
+        mutable: true
+    })
+
+    const b_bb = binding({
+        state: b_shn,
+        name: "bb",
+        type_expr: syms.usize_prim,
+        value: syms.sixty_four,
+        mutable: true
+    })
+
+    const w_bb = open(b_bb)
+    const dec_bb = assignment({ state: w_bb.state, target: bb_id.id, value: bb_m1.id })
+
+    const b_f = binding({
+        state: dec_bb,
+        name: "f",
+        type_expr: syms.usize_prim,
+        value: f_val.id,
+        mutable: false
+    })
+
+    const sub_shn = assignment({ state: b_f, target: shn_id.id, value: shn_sub.id })
+
+    const b_si = binding({
+        state: sub_shn,
+        name: "s_idx",
+        type_expr: syms.usize_prim,
+        value: s_idx_val.id,
+        mutable: false
+    })
+
+    const b_ei = binding({
+        state: b_si,
+        name: "e_idx",
+        type_expr: syms.usize_prim,
+        value: e_idx_val.id,
+        mutable: false
+    })
+
+    const b_bl = binding({
+        state: b_ei,
+        name: "blen",
+        type_expr: syms.usize_prim,
+        value: blen_val.id,
+        mutable: false
+    })
+
+    const after_sh = emitShift({
+        state: { ...f_val.state, context: end_val.state, statements: b_bl },
+        s_idx_id: s_idx_id.id,
+        e_idx_id: e_idx_id.id,
+        blen_id: blen_id.id,
+        shn_id: shn_id.id
+    })
+
+    const sc_f = open(after_sh.statements)
+
+    const b_fd = binding({
+        state: sc_f.state,
+        name: "fdst",
+        type_expr: syms.usize_prim,
+        value: e_plus_shn.id,
+        mutable: false
+    })
+
+    const b_fs = binding({
+        state: b_fd,
+        name: "fsrc",
+        type_expr: syms.usize_prim,
+        value: fsrc_val.id,
+        mutable: false
+    })
+
+    const s_cp_tail = memcpyStmt({
+        state: { ...after_sh, statements: b_fs },
+        dst: syms.items,
+        dst_start: fdst_id.id,
+        dst_end: fdst_end.id,
+        src: syms.tmp_buf,
+        src_start: fsrc_id.id,
+        src_end: fsrc_end.id
+    })
+
+    const br_f = branch({
+        scope: { ...sc_f, state: s_cp_tail.statements },
+        condition: f_gt_0.id
+    })
+
+    const set_out = assignment({ state: br_f, target: out_bb.id, value: end_val.id })
+
+    const done_bb = whileLoop({
+        scope: { ...w_bb, state: set_out },
+        columns: s_cp_tail.whiles,
+        condition: bb_gt_0.id
+    })
+
+    return {
+        ...s_cp_tail,
+        statements: done_bb.state,
+        whiles: done_bb.columns,
+        valid: s_cp_tail.valid && done_bb.state.valid
+    }
+}

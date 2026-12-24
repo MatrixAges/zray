@@ -12,6 +12,7 @@ export type Input = {
     self_ctrl: u32,
     self_slots: u32,
     self_mask: u32,
+    self_growth: u32,
     src_arena: u32,
     ac_fn: u32
 }
@@ -29,17 +30,20 @@ export default function (in: Input): Output {
     const s0 = in.state
     const empty_obj = emptyObject(s0.context)
 
-    const s1 = {
+    const s1: State = {
         ...s0,
         context: empty_obj.state,
         valid: s0.valid && empty_obj.state.valid
     }
 
     const len_zero_start = stmtPos(s1)
-
     const len_zero_ctx = result({ state: s1.context, value: empty_obj.id })
 
-    const s2 = { ...s1, context: len_zero_ctx, valid: s1.valid && len_zero_ctx.valid }
+    const s2: State = {
+        ...s1,
+        context: len_zero_ctx,
+        valid: s1.valid && len_zero_ctx.valid
+    }
 
     const len_zero_count = stmtPos(s2) - len_zero_start
 
@@ -74,7 +78,8 @@ export default function (in: Input): Output {
             { name: "cap", value: s0.symbols.zero },
             { name: "ctrl", value: in.self_ctrl },
             { name: "slots", value: in.self_slots },
-            { name: "bucket_mask", value: in.self_mask }
+            { name: "bucket_mask", value: in.self_mask },
+            { name: "growth_left", value: in.self_growth }
         ]
     })
 
@@ -84,17 +89,20 @@ export default function (in: Input): Output {
         count: self_fields.count
     })
 
-    const s3 = {
+    const s3: State = {
         ...self_fields.state,
         context: self_sealed.state,
         valid: self_fields.state.valid && self_sealed.state.valid
     }
 
     const not_arena_start = stmtPos(s3)
-
     const not_arena_ctx = result({ state: s3.context, value: self_sealed.id })
 
-    const s4 = { ...s3, context: not_arena_ctx, valid: s3.valid && not_arena_ctx.valid }
+    const s4: State = {
+        ...s3,
+        context: not_arena_ctx,
+        valid: s3.valid && not_arena_ctx.valid
+    }
 
     return {
         state: s4,

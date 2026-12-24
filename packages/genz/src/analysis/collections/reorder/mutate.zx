@@ -1,6 +1,7 @@
 import { evaluate } from "@/ast/body"
 import { identifier, standard } from "@/ast/context"
 
+import { invoke as memInvoke } from "../../mem_runtime"
 import { memory_member, reverse_member, sort_member } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -11,22 +12,20 @@ export default function (in: Input): Output {
         _ => { state: in.context, id: 0 }
     }
 
-    const values = match {
-        in.source.sort => [
-            in.source.element,
-            in.root,
-            in.source.unit,
-            compare.id
-        ],
-        _ => [in.source.element, in.root]
+    const call = match {
+        in.source.sort => memInvoke({
+            state: compare.state,
+            shared: in.source.shared,
+            method: sort_member,
+            args: [in.source.element, in.root, compare.id]
+        }),
+        _ => standard({
+            state: compare.state,
+            path: [memory_member, reverse_member],
+            arguments: [in.source.element, in.root],
+            fallible: false
+        })
     }
-
-    const call = standard({
-        state: compare.state,
-        path: [memory_member, in.source.sort ? sort_member : reverse_member],
-        arguments: values,
-        fallible: false
-    })
 
     const state = evaluate({
         state: { context: call.state, body: in.body },

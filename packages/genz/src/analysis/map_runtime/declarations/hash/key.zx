@@ -1,6 +1,9 @@
 import { address, expressionStatement, identifier, result, variable } from "@/ast/context"
 
-import { addFn, callId, methodCall, stdPath, stmtPos } from "../ast"
+import { addFn, branchStmt, callId, methodCall, stdPath, stmtPos } from "../ast"
+import keyEnum from "./key_enum"
+import keyInt from "./key_int"
+import keyStr from "./key_str"
 
 import type { State } from "../model"
 
@@ -24,7 +27,6 @@ export default function (in: Input): Output {
     })
 
     const hasher_id = identifier({ state: init_call.state.context, name: "hasher" })
-
     const hasher_addr = address({ state: hasher_id.state, value: hasher_id.id })
 
     const call_into = callId({
@@ -44,23 +46,53 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    const s_pre = final_call.state
-    const body_start = stmtPos(s_pre)
+    const c_int = keyInt({ state: final_call.state, key_id: key_id.id })
+    const c_str = keyStr({ state: c_int.state, key_id: key_id.id })
+    const c_enum = keyEnum({ state: c_str.state, key_id: key_id.id })
+
+    const s_pre = c_enum.state
+    const fb_start = stmtPos(s_pre)
 
     const c1 = variable({ state: s_pre.context, name: "hasher", value: init_call.id })
-
     const c2 = expressionStatement({ state: c1, value: call_into.id })
     const c3 = result({ state: c2, value: final_call.id })
+    const s_fb: State = { ...s_pre, context: c3, valid: s_pre.valid && c3.valid }
 
-    const s_body: State = { ...s_pre, context: c3, valid: s_pre.valid && c3.valid }
+    const cases = [c_int.branch, c_str.branch, c_enum.branch]
+
+    const chained = loop({
+        state: s_fb,
+        pos: cases.length,
+        else_start: fb_start,
+        else_count: stmtPos(s_fb) - fb_start
+    }, {
+        while: x => x.pos.is_positive,
+        next: x => {
+            x.pos -= 1
+            const c = cases[x.pos]
+            const s_branch = stmtPos(x.state)
+            x.state = branchStmt({
+                state: x.state,
+                condition: c.cond,
+                yes_start: c.yes_start,
+                yes_count: c.yes_count,
+                no_start: x.else_start,
+                no_count: x.else_count
+            })
+            x.else_start = s_branch
+            x.else_count = stmtPos(x.state) - s_branch
+        },
+        return: x => x
+    })
 
     return addFn({
-        state: s_body,
+        state: chained.state,
         name: "hashKey",
         params: [{ name: "key", value: in.symbols.k }],
         return_type: in.symbols.u64_prim,
-        body_start,
-        body_count: stmtPos(s_body) - body_start,
+        body_start: chained.else_start,
+        body_count: chained.else_count,
+        inlined: true,
         exported: false
     })
 }

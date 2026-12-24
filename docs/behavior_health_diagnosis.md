@@ -1,23 +1,30 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-23 21:05`
-- **当前状态**：**健康（无跑偏/卡死；检出 `DX-42` `FixedArray` 文档盲区与 `bounds/` 重复实现，不阻断当前 `plan-596` 收口）**
+- **最新更新时间**：`2026-12-23 23:05`
+- **当前状态**：**健康（无跑偏/卡死/撞车；检出 `DX-43` 基数排序/`push`/映射热路径及基准归属错配，与 `smoke_stage1` 峰值 RSS 连续上涨预警）**
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 近两小时执行复核
+## 1. 近两小时执行复核（21:05–23:05）
 
-- **最新提交正常**：`593d05b8b`（`20:25`，`BT-11b`）完整收口 `[x] BT-11`（`std.zxcir` `9.2 MB` `"ZXSB"` 按需切片与 `--no-std-bundle` 回退，同时修掉 `DX-41(2)` 注释/字面量 `"std:"` 误加载）。3× 隔离 `smoke_stage1.py` 为 **`11.38–11.50s`（中位 `11.39s`）/ `439–460MB` / `14.49MB`**（距 `12.0s` 余 `0.50–0.62s`；RSS 相对 `DX-39` `406–408MB` 仍高约 `10–13%`，归入 `BT-24` 跟踪）。
-- **用户最新指令已落实**：`20:51` 用户取消单 `.zig` 文件默认 50 行净增限制，活跃会话已同步修改 `AGENTS.md`、`audit_wave.py`（`--cap` 默认 `0`）、`test_repo_rules.py`、`user_request.log` 并关闭 `DX-41`，保留 `.zx` 360 行上限与核心防退化检查。
-- **当前在途 `plan-596`（`AR-16` + `BT-12`）正常推进**：正做调用点接线；`self-hosted` 后端在 `aarch64-macos` 触发 8 GB OOM 后，Track B 按主机安全策略在非 `x86_64` 对比 `llvm safe vs fast`；`bounds/` 未发现 `memory.write*`、`zig:*` 或 `mutable_opaque` 逃生口子。
+- **阶段推进正常**：`21:59` 已提交 `337961d07`（完成并勾选 `[x] AR-16`，落地 `FactIndex` 符号索引、`witness*.zx` 零搜索回放校验器、`ZXC_BACKEND_DIFF=1` 与取消单文件 `.zig` 50 行上限，诚实保留 `[ ] BT-12`）；`22:13` 启动 `plan-597`（`BT-16`），已于 `23:03` 在 `BT-16` 基准未过线后正常切回 `plan mode` 直读 Blood 标准库源码定位根因。
+- **前期提醒闭环情况**：`DX-42` 已并入 `docs/todos_self_hosted.md`（尚未实施，`SKILL.md:413` 仍仅一行简述）；`604dd9bc`、`fabf060a` 及本轮 3 个子代理（`fee66be6`/`ac1509b2`/`8d092003`）均已及时清理，50 个子会话全部处于空闲；无 worktree、无残留 `--serve`/孤儿 `zig` 进程；本周期无新增用户指令。
+- **`smoke_stage1` 趋势预警**：峰值 RSS 已由 `406–408MB` → `439–460MB` → **`518–529MB`（累计 `+28–30%`，单次净增 `+69–79MB` / `+16%`）**，耗时 `11.35–11.50s`（距 `12.0s` 硬门限仅余 **`0.50–0.65s`**），体积 `14.81MB`。需在后续波次关注 `bounds/` 内存驻留与冷耗时余量。
 
-## 2. 检出 `(g)` 信号与待合入待办项（因 `docs/todos_self_hosted.md` 正有本地修改，请活跃会话提交时合入）
+## 2. 本周期 `(g)` 深挖结论（已安全合入 `docs/todos_self_hosted.md` 为 `[ ] DX-43`）
 
-> 巡检时 `git status --short -- docs/todos_self_hosted.md` 显示该文件已被当前会话修改，依规范未直接改写；请在 `plan-596` 收口或下一轮提交时将以下条目并入 `docs/todos_self_hosted.md` 的 `DX-*` 章节：
+活跃会话正在 `plan mode` 诊断 `BT-16` 性能差距，以下源码级实证可直接复用：
 
-- `[ ] DX-42`：补全 `SKILL.md` 的 `FixedArray<T, N>` 栈原地写文档并收敛 `bounds/` 重复辅助与手工展开槽位（零新公开语法；归类：**文档/习惯盲区 + 过渡样板膨胀**；协同 `BT-12`/`AR-16`）：（1）**`FixedArray<T, N>` 未复用导致手工槽位展开**：`packages/compiler/src/zx/analysis/analyzer/expressions/traversal/calls/system_static.zx:165-220` 与 `packages/test/tests/ergonomics/m2a_system_memory_test.zig:345-380` 早已验证支持 `FixedArray<Struct, N>`、`FixedArray.filled(...)` 与 `loop` 内 `s.arr[s.i] = ...` 零堆分配栈原地写，但 `SKILL.md:413` 仅一行简述、未列明结构体元素与循环下标写用法，导致 `packages/genz/src/analysis/bounds/witness_ops.zx:6-40`、`witness_cond.zx:22-27,195`、`witness_upper.zx:39-45,264` 与 `witness_step.zx:299` 手写 `s0..s7` / `b0..b3` / `s0..s3` 展开结构体与 8 分支 `match`；改法：在 `SKILL.md` 补 5–8 行 `FixedArray<Struct, N>` + `loop` 下标写示例，并将上述展开槽位改为 `FixedArray`。（2）**`bounds/` 跨文件重复实现与贴近 360 行上限**：目录由 26 文件 / 3,383L 增至 61 文件 / 9,217L（`+5,834L`），出现 8 组重复函数——`bitWidth`（`upper_step.zx:323` vs `witness_step.zx:310`）、`sameArr`（`witness.zx:59` vs `witness_const.zx:40`）、`sameExpr`（`alias_facts.zx:182` vs `upper_bound.zx:175` vs `witness_upper.zx`）、`collectConstAliases`（`entry_facts.zx:194` vs `entry_measure.zx:165`）、`scanIndexed`/`scanLinear`（`fact_upper.zx`、`minimum.zx`、`slice_order.zx`）、`strictSubLen`（`witness_const.zx:100` 重复 `strict_sub_len.zx`）、`pushBatch`（`prove_engine.zx:347` 转发 `fact_index.zx:38`）及 `stepBinary` 分叉（`upper_step.zx:146` vs `witness_step.zx:148`），且 `witness_const.zx`(348L)/`prove_engine.zx`(357L)/`extract.zx`(360L) 紧贴上限；改法：抽共享纯叶子辅助（不破坏 `witness.zx` “不调用搜索求解器”的回放独立性），验证 `test-bounds-proof` 全绿且 `smoke_stage1` 无回退。
+1. **`mem_runtime` 基数排序（`vec_sort_u64` `1.758ms` vs Blood `0.575ms` = `3.06x`）**：
+    - `packages/genz/src/analysis/mem_runtime/scatter_small.zx:186` 与 `american_flag_scatter.zx:296` 显式设置了 `no_inline: true`，且 `scatter_small.zx:35,89-99` 在栈上分配 `tmp: [4096]T`（`u64` 占 `32 KiB`）并整体 `@memcpy` 回写，叠加运行时 `shift` 变量与每层 `[256]usize` `@memset`；
+    - `.sort()` 输出 `if (cap != 0) operand_29 else ...`（`vec_sort_u64.zig:1908-1985`），使 `bounds/` 丢失 `len == 4096` 并在校验循环残留 3 处 `IndexOutOfBounds` 分支；
+    - 新增 11 个 `.zx` 文件使 `mem_runtime/` 达 7,032L（手拼 AST 过于冗长，需抽短 builder）。
+2. **`collections/append` 单元素 `push`（`bytes_push` `1.262ms` vs `0.860ms` = `1.47x`）**：
+    - `packages/genz/src/analysis/collections/append/count.zx:24-25` 在每次单字节 `push` 迭代内发射 `try std.math.add(usize, len, 1)`，叠加 `reserveExclusive` 返回 3-word 结构体（`bytes_push.zig:1841-1849`）；应在 `len < cap` 热路径跳过溢出检查并直写，仅冷扩容路径检查。
+3. **`map_runtime` 热路径与 `BT-16` 跨组基准绑定错配**：
+    - `map_u64_lookup.zig:236-252` `findBucket` 仍为单字节线性探测（未做 16B SIMD `ctrl` 组匹配）；`map_insert_u64.zig:455-457` 每次插入均执行 `while ((new_len * 4) > (bcount * 3))` 重算；
+    - `skills/blood-as-teacher/scripts/run_bench.py:175-190` 与 `run_subsystems.py:64-68` 把属于 `BT-17`（Drop/Scratch 回收：`map_insert_u64` RSS `546x`、`nested_map_vec_mut` RSS `106x`、`str_push` RSS `19x`）与 `BT-25`（`brc_10m_1t` `8.42x`）的基准混绑进了 `BT-16 --assert-target`。建议后续拆清 `BT-16`/`BT-17`/`BT-25` 各自独立过线基准，不要在 `BT-16` 内死磕跨组项（`zoekt_query` 已全面胜出：`4.28us` vs `9.05us`）。
 
-## 3. 轻量卫生提醒（不阻断当前构建）
+## 3. 轻量提醒
 
-1. Track A 子代理 `604dd9bc` 已于 `21:02:01` 完成后处于闲置状态，确认不再需要回查后请及时清理（Track B/C 已及时清理）。
-2. `packages/cli/src/cli/build/diff/` 的 4 个小文件（17–39L，共 129L）是在 `20:51` 取消 50 行上限前拆出的；无需打断当前验证，后续顺手收拢为 1–2 个内聚文件即可。
-3. 维持 `smoke_stage1.py` `1200MB / 12.0s` 硬门限不动，在 `BT-24` 落地时一并核查 RSS 回落情况。
+1. 请维持 `smoke_stage1.py` `1200MB / 12.0s` 红线不动，并结合 `DX-43` 完成本轮 `BT-16` 最小正交改进后及时收口里程碑。
+2. `DX-42`（`SKILL.md` 补全 `FixedArray<Struct, N>` 栈原地写示例与 `bounds/` 去重）仍待合适波次顺手收口。

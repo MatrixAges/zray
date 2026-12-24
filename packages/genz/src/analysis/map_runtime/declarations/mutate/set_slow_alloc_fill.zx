@@ -1,0 +1,216 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    expressionStatement,
+    integer,
+    slice,
+    subscript
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { branchStmt, callId, stmtPos } from "../ast"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    tag_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32,
+    new_entries_id: u32,
+    new_ctrl_id: u32,
+    new_slots_id: u32,
+    next_gl_id: u32,
+    new_mask: u32
+}
+
+export type Output = {
+    state: State,
+    do_rehash: u32,
+    rehash_yes_start: u32,
+    rehash_yes_count: u32,
+    rehash_no_start: u32,
+    rehash_no_count: u32
+}
+
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const tomb_sent = integer({ state: env.state.context, value: 4294967295 })
+
+    const gl_zero = binary({
+        state: tomb_sent.state,
+        operator: O.Equal,
+        left: env.self_growth_left,
+        right: symbols.zero
+    })
+
+    const do_rehash = binary({
+        state: gl_zero.state,
+        operator: O.LogicalOr,
+        left: in.need_rehash_id,
+        right: gl_zero.id
+    })
+
+    const rehash_slc = slice({
+        state: do_rehash.state,
+        target: in.new_entries_id,
+        start: symbols.zero,
+        end: in.new_len_id
+    })
+
+    const rehash_call = callId({
+        state: {
+            ...env.state,
+            context: rehash_slc.state,
+            valid: env.state.valid && rehash_slc.state.valid
+        },
+        name: "rehashBuckets",
+        arguments: [
+            rehash_slc.id,
+            in.new_ctrl_id,
+            in.new_slots_id,
+            in.new_mask
+        ]
+    })
+
+    const dst_c = slice({
+        state: rehash_call.state.context,
+        target: in.new_ctrl_id,
+        start: symbols.zero,
+        end: in.target_bcount_id
+    })
+
+    const src_c = slice({
+        state: dst_c.state,
+        target: env.self_ctrl,
+        start: symbols.zero,
+        end: in.target_bcount_id
+    })
+
+    const cp_c = builtin({
+        state: src_c.state,
+        name: B.Memcpy,
+        arguments: [dst_c.id, src_c.id]
+    })
+
+    const dst_s = slice({
+        state: cp_c.state,
+        target: in.new_slots_id,
+        start: symbols.zero,
+        end: in.target_bcount_id
+    })
+
+    const src_s = slice({
+        state: dst_s.state,
+        target: env.self_slots,
+        start: symbols.zero,
+        end: in.target_bcount_id
+    })
+
+    const cp_s = builtin({
+        state: src_s.state,
+        name: B.Memcpy,
+        arguments: [dst_s.id, src_s.id]
+    })
+
+    const has_tomb = binary({
+        state: cp_s.state,
+        operator: O.NotEqual,
+        left: in.first_tomb_id,
+        right: tomb_sent.id
+    })
+
+    const c_tomb = subscript({
+        state: has_tomb.state,
+        target: in.new_ctrl_id,
+        index: in.first_tomb_id
+    })
+
+    const s_tomb = subscript({
+        state: c_tomb.state,
+        target: in.new_slots_id,
+        index: in.first_tomb_id
+    })
+
+    const c_emp = subscript({
+        state: s_tomb.state,
+        target: in.new_ctrl_id,
+        index: in.empty_bucket_id
+    })
+
+    const s_emp = subscript({
+        state: c_emp.state,
+        target: in.new_slots_id,
+        index: in.empty_bucket_id
+    })
+
+    const gl_dec = binary({
+        state: s_emp.state,
+        operator: O.Subtract,
+        left: env.self_growth_left,
+        right: symbols.one
+    })
+
+    const s_pre: State = {
+        ...rehash_call.state,
+        context: gl_dec.state,
+        valid: rehash_call.state.valid && gl_dec.state.valid
+    }
+
+    const rehash_yes_start = stmtPos(s_pre)
+    const e_rh = expressionStatement({ state: s_pre.context, value: rehash_call.id })
+    const s_ry: State = { ...s_pre, context: e_rh, valid: s_pre.valid && e_rh.valid }
+    const rehash_yes_count = stmtPos(s_ry) - rehash_yes_start
+
+    const tomb_yes_start = stmtPos(s_ry)
+    const ty1 = assignment({ state: s_ry.context, target: c_tomb.id, value: in.tag_id })
+    const ty2 = assignment({ state: ty1, target: s_tomb.id, value: env.self_len })
+
+    const ty3 = assignment({
+        state: ty2,
+        target: in.next_gl_id,
+        value: env.self_growth_left
+    })
+
+    const s_ty: State = { ...s_ry, context: ty3, valid: s_ry.valid && ty3.valid }
+    const tomb_yes_count = stmtPos(s_ty) - tomb_yes_start
+
+    const emp_yes_start = stmtPos(s_ty)
+    const ey1 = assignment({ state: s_ty.context, target: c_emp.id, value: in.tag_id })
+    const ey2 = assignment({ state: ey1, target: s_emp.id, value: env.self_len })
+    const ey3 = assignment({ state: ey2, target: in.next_gl_id, value: gl_dec.id })
+    const s_ey: State = { ...s_ty, context: ey3, valid: s_ty.valid && ey3.valid }
+    const emp_yes_count = stmtPos(s_ey) - emp_yes_start
+
+    const rehash_no_start = stmtPos(s_ey)
+    const rn1 = expressionStatement({ state: s_ey.context, value: cp_c.id })
+    const rn2 = expressionStatement({ state: rn1, value: cp_s.id })
+
+    const s_rn = branchStmt({
+        state: { ...s_ey, context: rn2, valid: s_ey.valid && rn2.valid },
+        condition: has_tomb.id,
+        yes_start: tomb_yes_start,
+        yes_count: tomb_yes_count,
+        no_start: emp_yes_start,
+        no_count: emp_yes_count
+    })
+
+    return {
+        state: s_rn,
+        do_rehash: do_rehash.id,
+        rehash_yes_start,
+        rehash_yes_count,
+        rehash_no_start,
+        rehash_no_count: stmtPos(s_rn) - rehash_no_start
+    }
+}

@@ -8,7 +8,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { asType, branchStmt, stmtPos, whileLoop } from "../ast"
+import { allocBuckets, asType, branchStmt, stmtPos, whileLoop } from "../ast"
 import promoteEpochAlloc from "./promote_epoch_alloc"
 
 import type { State } from "../model"
@@ -32,9 +32,10 @@ export type Input = {
     not_arena_count: u32,
     prom_start: u32,
     prom_count: u32,
+    entries_bytes_expr: u32,
     stats_bytes: u32,
-    next_bytes: u32,
-    ret_obj: u32
+    hashed_next_bytes: u32,
+    hashed_ret_obj: u32
 }
 
 export type Output = { state: State, start: u32, count: u32 }
@@ -110,22 +111,14 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const b0 = binding({
+    const b1 = binding({
         state: s3.context,
-        name: "bcount",
-        type_expr: s0.symbols.usize_prim,
-        value: bcount_val.id
+        name: "new_entries",
+        value: al.alloc_entries
     })
 
-    const b1 = binding({ state: b0, name: "new_entries", value: al.alloc_entries })
-    const b2 = binding({ state: b1, name: "new_ctrl", value: al.alloc_ctrl })
-    const b3 = binding({ state: b2, name: "new_slots", value: al.alloc_slots })
-
-    const e0 = expressionStatement({ state: b3, value: al.cp_ctrl })
-    const e1 = expressionStatement({ state: e0, value: al.cp_slots })
-
     const v0 = variable({
-        state: e1,
+        state: b1,
         name: "i",
         type_expr: s0.symbols.u32_prim,
         value: s0.symbols.zero
@@ -138,15 +131,40 @@ export default function (in: Input): Output {
         body_count: in.prom_count
     })
 
-    const a0 = assignment({
+    const b_eb = binding({
         state: s4.context,
-        target: in.stats_bytes,
-        value: in.next_bytes
+        name: "entries_bytes",
+        type_expr: s0.symbols.usize_prim,
+        value: in.entries_bytes_expr
     })
 
-    const r0 = result({ state: a0, value: in.ret_obj })
+    const b0 = binding({
+        state: b_eb,
+        name: "bcount",
+        type_expr: s0.symbols.usize_prim,
+        value: bcount_val.id
+    })
 
-    const s5 = { ...s4, context: r0, valid: s4.valid && r0.valid }
+    const s_buckets = allocBuckets({
+        state: { ...s4, context: b0, valid: s4.valid && b0.valid },
+        alloc_target: in.dst,
+        bcount: in.bcount,
+        raw_name: "raw",
+        slots_name: "new_slots",
+        ctrl_name: "new_ctrl"
+    })
 
-    return { state: s5, start: body_start, count: stmtPos(s5) - body_start }
+    const e0 = expressionStatement({ state: s_buckets.context, value: al.cp_ctrl })
+    const e1 = expressionStatement({ state: e0, value: al.cp_slots })
+
+    const a0 = assignment({
+        state: e1,
+        target: in.stats_bytes,
+        value: in.hashed_next_bytes
+    })
+
+    const r0 = result({ state: a0, value: in.hashed_ret_obj })
+    const s6 = { ...s_buckets, context: r0, valid: s_buckets.valid && r0.valid }
+
+    return { state: s6, start: body_start, count: stmtPos(s6) - body_start }
 }

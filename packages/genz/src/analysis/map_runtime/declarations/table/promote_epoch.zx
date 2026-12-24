@@ -36,7 +36,8 @@ export default function (in: Input): Output {
             "new_entries",
             "new_ctrl",
             "new_slots",
-            "i"
+            "i",
+            "entries_bytes"
         ]
     })
 
@@ -47,7 +48,8 @@ export default function (in: Input): Output {
         "len",
         "ctrl",
         "slots",
-        "bucket_mask"
+        "bucket_mask",
+        "growth_left"
     ]
 
     const self_flds = loop({ ctx: ids.state.context, items: empty_flds, pos: 0 }, {
@@ -78,6 +80,7 @@ export default function (in: Input): Output {
         self_ctrl: self_flds.items[2],
         self_slots: self_flds.items[3],
         self_mask: self_flds.items[4],
+        self_growth: self_flds.items[5],
         dst: ids.ids[0],
         src_arena: ids.ids[1],
         map: ids.ids[2],
@@ -94,8 +97,10 @@ export default function (in: Input): Output {
         state: lp.state,
         self_len: self_flds.items[1],
         self_mask: self_flds.items[4],
+        self_growth: self_flds.items[5],
         bcount: ids.ids[8],
         stats: ids.ids[4],
+        entries_bytes: ids.ids[13],
         new_entries: ids.ids[9],
         new_ctrl: ids.ids[10],
         new_slots: ids.ids[11]
@@ -120,9 +125,10 @@ export default function (in: Input): Output {
         not_arena_count: lp.not_arena_count,
         prom_start: lp.prom_start,
         prom_count: lp.prom_count,
+        entries_bytes_expr: st.entries_bytes_expr,
         stats_bytes: st.stats_bytes,
-        next_bytes: st.next_bytes,
-        ret_obj: st.ret_obj
+        hashed_next_bytes: st.hashed_next_bytes,
+        hashed_ret_obj: st.hashed_ret_obj
     })
 
     return addFn({

@@ -1,0 +1,37 @@
+import { builtin } from "@/ast/context"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import type { Node as Output, State } from "../model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    value: u32,
+    truncate?: bool
+}
+
+export default function (in: Input): Output {
+    const inner = match {
+        in.truncate == true => builtin({
+            state: in.state.context,
+            name: Fn.Truncate,
+            arguments: [in.value]
+        }),
+        _ => { state: in.state.context, id: in.value }
+    }
+
+    const res = builtin({
+        state: inner.state,
+        name: Fn.As,
+        arguments: [in.target, inner.id]
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

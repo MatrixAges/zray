@@ -1,0 +1,316 @@
+import { binary, identifier, slice, subscript } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { callId, castExpr, memcpyStmt, orderDigit } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    items_len: u32,
+    idx_lt_len: u32,
+    item_idx: u32,
+    idx_p1: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const off_arr = identifier({ state: in.state.context, name: "offsets" })
+    const total_id = identifier({ state: off_arr.state, name: "total" })
+    const b_idx_id = identifier({ state: total_id.state, name: "b_idx" })
+    const dst_id = identifier({ state: b_idx_id.state, name: "dst" })
+    const offset_id = identifier({ state: dst_id.state, name: "offset" })
+    const c_id = identifier({ state: offset_id.state, name: "c" })
+    const sub_id = identifier({ state: c_id.state, name: "sub" })
+
+    const b_lt_256 = binary({
+        state: sub_id.state,
+        operator: Op.Less,
+        left: syms.b,
+        right: syms.two_fifty_six
+    })
+
+    const off_b = subscript({ state: b_lt_256.state, target: off_arr.id, index: syms.b })
+    const cnt_b = subscript({ state: off_b.state, target: syms.counts, index: syms.b })
+
+    const tot_next = binary({
+        state: cnt_b.state,
+        operator: Op.Add,
+        left: total_id.id,
+        right: cnt_b.id
+    })
+
+    const b_p1 = binary({
+        state: tot_next.state,
+        operator: Op.Add,
+        left: syms.b,
+        right: syms.one
+    })
+
+    const scat_digit = orderDigit({
+        state: { ...in.state, context: b_p1.state },
+        item: syms.v,
+        shift: syms.s,
+        mask: syms.two_fifty_five
+    })
+
+    const off_bi = subscript({
+        state: scat_digit.state.context,
+        target: off_arr.id,
+        index: b_idx_id.id
+    })
+
+    const dst_p1 = binary({
+        state: off_bi.state,
+        operator: Op.Add,
+        left: dst_id.id,
+        right: syms.one
+    })
+
+    const dst_us = castExpr({
+        state: { ...scat_digit.state, context: dst_p1.state },
+        target: syms.usize_prim,
+        value: dst_id.id
+    })
+
+    const tmp_dst = subscript({
+        state: dst_us.state.context,
+        target: syms.tmp_buf,
+        index: dst_us.id
+    })
+
+    const s_gt_0 = binary({
+        state: tmp_dst.state,
+        operator: Op.Greater,
+        left: syms.s,
+        right: syms.zero
+    })
+
+    const cnt_b_us = castExpr({
+        state: { ...dst_us.state, context: s_gt_0.state },
+        target: syms.usize_prim,
+        value: cnt_b.id
+    })
+
+    const c_gt_1 = binary({
+        state: cnt_b_us.state.context,
+        operator: Op.Greater,
+        left: c_id.id,
+        right: syms.one
+    })
+
+    const off_end = binary({
+        state: c_gt_1.state,
+        operator: Op.Add,
+        left: offset_id.id,
+        right: c_id.id
+    })
+
+    const sub_sl = slice({
+        state: off_end.state,
+        target: syms.items,
+        start: offset_id.id,
+        end: off_end.id
+    })
+
+    const c_le_32 = binary({
+        state: sub_sl.state,
+        operator: Op.LessEqual,
+        left: c_id.id,
+        right: syms.thirty_two
+    })
+
+    const call_ins = callId({
+        state: { ...cnt_b_us.state, context: c_le_32.state },
+        name: "insertionSort",
+        arguments: [syms.t, sub_id.id]
+    })
+
+    const s_u8 = castExpr({ state: call_ins.state, target: syms.u8_prim, value: syms.s })
+
+    const call_rec = callId({
+        state: s_u8.state,
+        name: "radixSortMsdBuf",
+        arguments: [
+            syms.t,
+            sub_id.id,
+            s_u8.id,
+            syms.tmp_buf
+        ]
+    })
+
+    const b_off_arr = binding({
+        state: call_rec.state.statements,
+        name: "offsets",
+        type_expr: syms.u16_256,
+        value: syms.undef_val,
+        mutable: true
+    })
+
+    const b_tot = binding({
+        state: b_off_arr,
+        name: "total",
+        type_expr: syms.u16_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const b_b1 = binding({
+        state: b_tot,
+        name: "b",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_pref = open(b_b1)
+
+    const set_off = assignment({
+        state: w_pref.state,
+        target: off_b.id,
+        value: total_id.id
+    })
+
+    const add_tot = assignment({
+        state: set_off,
+        target: total_id.id,
+        value: tot_next.id
+    })
+
+    const inc_b1 = assignment({ state: add_tot, target: syms.b, value: b_p1.id })
+
+    const done_pref = whileLoop({
+        scope: { ...w_pref, state: inc_b1 },
+        columns: call_rec.state.whiles,
+        condition: b_lt_256.id
+    })
+
+    const rst_idx = assignment({
+        state: done_pref.state,
+        target: syms.idx,
+        value: syms.zero
+    })
+
+    const w_scat = open(rst_idx)
+
+    const b_v = binding({
+        state: w_scat.state,
+        name: "v",
+        value: in.item_idx,
+        mutable: false
+    })
+
+    const b_bi = binding({
+        state: b_v,
+        name: "b_idx",
+        type_expr: syms.usize_prim,
+        value: scat_digit.id,
+        mutable: false
+    })
+
+    const b_dst = binding({
+        state: b_bi,
+        name: "dst",
+        type_expr: syms.u16_prim,
+        value: off_bi.id,
+        mutable: false
+    })
+
+    const inc_off = assignment({ state: b_dst, target: off_bi.id, value: dst_p1.id })
+    const wr_tmp = assignment({ state: inc_off, target: tmp_dst.id, value: syms.v })
+    const inc_i = assignment({ state: wr_tmp, target: syms.idx, value: in.idx_p1 })
+
+    const done_scat = whileLoop({
+        scope: { ...w_scat, state: inc_i },
+        columns: done_pref.columns,
+        condition: in.idx_lt_len
+    })
+
+    const s_cp = memcpyStmt({
+        state: {
+            ...call_rec.state,
+            statements: done_scat.state,
+            whiles: done_scat.columns
+        },
+        dst: syms.items,
+        src: syms.tmp_buf,
+        src_start: syms.zero,
+        src_end: in.items_len
+    })
+
+    const sc_rec = open(s_cp.statements)
+
+    const b_offset = binding({
+        state: sc_rec.state,
+        name: "offset",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const rst_b = assignment({ state: b_offset, target: syms.b, value: syms.zero })
+    const w_rec = open(rst_b)
+
+    const b_c = binding({
+        state: w_rec.state,
+        name: "c",
+        type_expr: syms.usize_prim,
+        value: cnt_b_us.id,
+        mutable: false
+    })
+
+    const sc_c1 = open(b_c)
+
+    const b_sub = binding({
+        state: sc_c1.state,
+        name: "sub",
+        value: sub_sl.id,
+        mutable: false
+    })
+
+    const sc_ins = open(b_sub)
+    const ev_ins = evaluate({ state: sc_ins.state, value: call_ins.id, discard: false })
+    const cl_ins = close(ev_ins)
+    const ev_rec = evaluate({ state: cl_ins.state, value: call_rec.id, discard: false })
+
+    const br_ins = elseBranch({
+        scope: { ...sc_ins, state: ev_rec },
+        condition: c_le_32.id,
+        yes_first: cl_ins.first,
+        yes_count: cl_ins.count
+    })
+
+    const br_c1 = branch({ scope: { ...sc_c1, state: br_ins }, condition: c_gt_1.id })
+    const adv_off = assignment({ state: br_c1, target: offset_id.id, value: off_end.id })
+    const inc_b2 = assignment({ state: adv_off, target: syms.b, value: b_p1.id })
+
+    const done_rec = whileLoop({
+        scope: { ...w_rec, state: inc_b2 },
+        columns: s_cp.whiles,
+        condition: b_lt_256.id
+    })
+
+    const br_rec = branch({
+        scope: { ...sc_rec, state: done_rec.state },
+        condition: s_gt_0.id
+    })
+
+    return {
+        ...s_cp,
+        statements: br_rec,
+        whiles: done_rec.columns,
+        valid: s_cp.valid && br_rec.valid
+    }
+}

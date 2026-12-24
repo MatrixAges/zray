@@ -11,17 +11,23 @@ export default function (in: Input): Output {
 
     const zero = integer({ state: context, value: 0 })
 
-    const exclusive = Operation.ReserveExclusive
-    const reserve = Operation.Reserve
+    const fast_mode = source.push && source.selected
+    const unpadded = source.scratch.is_null && source.minimum.is_null
+    const fast_push = fast_mode && unpadded
     const exclusive_mode = source.selected && source.scratch.is_null
-    const operation = exclusive_mode ? exclusive : reserve
+
+    const operation = match {
+        fast_push => Operation.PushExclusive,
+        exclusive_mode => Operation.ReserveExclusive,
+        _ => Operation.Reserve
+    }
 
     return {
         source: {
             operation,
             element: source.element,
             value: exclusive_mode ? source.value : source.items,
-            count: in.count,
+            count: fast_push ? source.argument : in.count,
             minimum: source.minimum ?? zero.id,
             flag: !source.detached,
             shared: source.shared,

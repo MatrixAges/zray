@@ -1,0 +1,226 @@
+import { assignment, binding, result, variable } from "@/ast/context"
+
+import { addFn, allocBuckets, branchStmt, coldHint, stmtPos, whileLoop } from "../ast"
+import makeEnv from "./env"
+import setSlowAlloc from "./set_slow_alloc"
+import setSlowInit from "./set_slow_init"
+import setSlowInsert from "./set_slow_insert"
+import setSlowPrep from "./set_slow_prep"
+import setSlowProbe from "./set_slow_probe"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const prep = setSlowPrep(makeEnv(in))
+
+    const { env } = prep
+    const { symbols } = env.state
+
+    const init_blk = setSlowInit({ env, val_id: prep.val_id })
+
+    const probe_blk = setSlowProbe({
+        env: { ...env, state: init_blk.state },
+        val_id: prep.val_id,
+        tag_id: prep.tag_id,
+        gmask_id: prep.gmask_id,
+        g_id: prep.g_id,
+        step_id: prep.step_id,
+        first_tomb_id: prep.first_tomb_id,
+        empty_bucket_id: prep.empty_bucket_id
+    })
+
+    const ins_blk = setSlowInsert({
+        env: { ...env, state: probe_blk.state },
+        tag_id: prep.tag_id,
+        new_len_id: prep.new_len_id,
+        target_bcount_id: prep.target_bcount_id,
+        need_rehash_id: prep.need_rehash_id,
+        first_tomb_id: prep.first_tomb_id,
+        empty_bucket_id: prep.empty_bucket_id,
+        entry_obj: prep.entry_obj
+    })
+
+    const alloc_plan = setSlowAlloc({
+        env: { ...env, state: ins_blk.state },
+        tag_id: prep.tag_id,
+        new_len_id: prep.new_len_id,
+        target_bcount_id: prep.target_bcount_id,
+        need_rehash_id: prep.need_rehash_id,
+        first_tomb_id: prep.first_tomb_id,
+        empty_bucket_id: prep.empty_bucket_id,
+        entry_obj: prep.entry_obj
+    })
+
+    const body_start = stmtPos(alloc_plan.state)
+    const s_cold = coldHint(alloc_plan.state)
+
+    const s_init = branchStmt({
+        state: s_cold,
+        condition: prep.mask_zero,
+        yes_start: init_blk.start,
+        yes_count: init_blk.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const b_h = binding({ state: s_init.context, name: "h", value: prep.hash_call })
+    const b_tag = binding({ state: b_h, name: "tag", value: prep.h2_call })
+
+    const b_gm = binding({
+        state: b_tag,
+        name: "gmask",
+        type_expr: symbols.u32_prim,
+        value: prep.gmask_expr
+    })
+
+    const v_g = variable({
+        state: b_gm,
+        name: "g",
+        type_expr: symbols.u32_prim,
+        value: prep.init_g
+    })
+
+    const v_step = variable({
+        state: v_g,
+        name: "step",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const v_ft = variable({
+        state: v_step,
+        name: "first_tomb",
+        type_expr: symbols.u32_prim,
+        value: prep.tomb_sent
+    })
+
+    const v_eb = variable({
+        state: v_ft,
+        name: "empty_bucket",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const s_probe = whileLoop({
+        state: { ...s_init, context: v_eb, valid: s_init.valid && v_eb.valid },
+        condition: symbols.yes,
+        body_start: probe_blk.start,
+        body_count: probe_blk.count
+    })
+
+    const b_nl = binding({
+        state: s_probe.context,
+        name: "new_len",
+        type_expr: symbols.u32_prim,
+        value: prep.new_len_expr
+    })
+
+    const b_tb = binding({
+        state: b_nl,
+        name: "target_bcount",
+        type_expr: symbols.u32_prim,
+        value: prep.cap_call
+    })
+
+    const b_nr = binding({
+        state: b_tb,
+        name: "need_rehash",
+        type_expr: symbols.bool_prim,
+        value: prep.need_rehash_expr
+    })
+
+    const s_ins = branchStmt({
+        state: { ...s_probe, context: b_nr, valid: s_probe.valid && b_nr.valid },
+        condition: ins_blk.can_excl,
+        yes_start: ins_blk.start,
+        yes_count: ins_blk.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const v_cap = variable({
+        state: s_ins.context,
+        name: "new_cap",
+        type_expr: symbols.u32_prim,
+        value: alloc_plan.init_cap
+    })
+
+    const s_cg = branchStmt({
+        state: { ...s_ins, context: v_cap, valid: s_ins.valid && v_cap.valid },
+        condition: alloc_plan.cap_lt,
+        yes_start: alloc_plan.cap_grow_start,
+        yes_count: alloc_plan.cap_grow_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const b_e = binding({
+        state: s_cg.context,
+        name: "new_entries",
+        value: alloc_plan.try_e
+    })
+
+    const s_cpe = branchStmt({
+        state: { ...s_cg, context: b_e, valid: s_cg.valid && b_e.valid },
+        condition: alloc_plan.len_pos,
+        yes_start: alloc_plan.cp_e_start,
+        yes_count: alloc_plan.cp_e_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const a_e = assignment({
+        state: s_cpe.context,
+        target: alloc_plan.new_e_at,
+        value: alloc_plan.entry_obj
+    })
+
+    const s_buckets = allocBuckets({
+        state: { ...s_cpe, context: a_e, valid: s_cpe.valid && a_e.valid },
+        alloc_target: symbols.allocator,
+        bcount: alloc_plan.target_bcount_id,
+        raw_name: "raw",
+        slots_name: "new_slots",
+        ctrl_name: "new_ctrl"
+    })
+
+    const v_gl = variable({
+        state: s_buckets.context,
+        name: "next_growth_left",
+        type_expr: symbols.u32_prim,
+        value: alloc_plan.init_gl
+    })
+
+    const s_rh = branchStmt({
+        state: { ...s_buckets, context: v_gl, valid: s_buckets.valid && v_gl.valid },
+        condition: alloc_plan.do_rehash,
+        yes_start: alloc_plan.rehash_yes_start,
+        yes_count: alloc_plan.rehash_yes_count,
+        no_start: alloc_plan.rehash_no_start,
+        no_count: alloc_plan.rehash_no_count
+    })
+
+    const r_ctx = result({ state: s_rh.context, value: alloc_plan.ret_tuple })
+    const s_done: State = { ...s_rh, context: r_ctx, valid: s_rh.valid && r_ctx.valid }
+
+    return addFn({
+        state: s_done,
+        name: "setSlow",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
+        no_inline: true,
+        exported: false
+    })
+}

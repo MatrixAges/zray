@@ -1,7 +1,7 @@
-import { binary, call, field, identifier, result } from "@/ast/context"
-import { ExpressionsBinaryOperator } from "@/printer/model"
+import { binary, identifier, result } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { addFn, stmtPos } from "../ast"
+import { addFn, methodCall, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -10,53 +10,45 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const body_start = stmtPos(in)
+    const { symbols } = in
 
     const key_id = identifier({ state: in.context, name: "key" })
 
-    const find_fn = field({
-        state: key_id.state,
-        target: in.symbols.self_id,
-        name: "findBucket"
-    })
-
-    const hash_fn = identifier({ state: find_fn.state, name: "hashKey" })
-
-    const hash_call = call({
-        state: hash_fn.state,
-        callee: hash_fn.id,
-        arguments: [key_id.id],
-        fallible: false
-    })
-
-    const find_call = call({
-        state: hash_call.state,
-        callee: find_fn.id,
-        arguments: [key_id.id, hash_call.id],
-        fallible: false
+    const find_call = methodCall({
+        state: { ...in, context: key_id.state, valid: in.valid && key_id.state.valid },
+        target: symbols.self_id,
+        member: "findEntry",
+        arguments: [key_id.id]
     })
 
     const not_null = binary({
-        state: find_call.state,
-        operator: ExpressionsBinaryOperator.NotEqual,
+        state: find_call.state.context,
+        operator: O.NotEqual,
         left: find_call.id,
-        right: in.symbols.null_val
+        right: symbols.null_val
     })
 
-    const ret_ctx = result({ state: not_null.state, value: not_null.id })
+    const s_pre: State = {
+        ...find_call.state,
+        context: not_null.state,
+        valid: find_call.state.valid && not_null.state.valid
+    }
 
-    const s = { ...in, context: ret_ctx, valid: in.valid && ret_ctx.valid }
+    const body_start = stmtPos(s_pre)
+    const r = result({ state: s_pre.context, value: not_null.id })
+    const s_done: State = { ...s_pre, context: r, valid: s_pre.valid && r.valid }
 
     return addFn({
-        state: s,
+        state: s_done,
         name: "has",
         params: [
-            { name: "self", value: in.symbols.this_type },
-            { name: "key", value: in.symbols.k }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
         ],
-        return_type: in.symbols.bool_prim,
+        return_type: symbols.bool_prim,
         body_start,
-        body_count: stmtPos(s) - body_start,
+        body_count: stmtPos(s_done) - body_start,
+        inlined: true,
         exported: true
     })
 }

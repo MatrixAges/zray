@@ -6,6 +6,16 @@ import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const ptr = field({ state: in.context, target: in.root, name: ptr_field.bytes })
+
+    if (in.source.push) {
+        return {
+            ...in,
+            context: ptr.state,
+            reserved: in.root,
+            root: ptr.id
+        }
+    }
+
     const buffer = slice({ state: ptr.state, target: ptr.id, end: in.count })
 
     return {

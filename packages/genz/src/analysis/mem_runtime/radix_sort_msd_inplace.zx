@@ -1,0 +1,319 @@
+import {
+    address,
+    binary,
+    conditional,
+    field,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    continueLoop,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, callId, castExpr } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const rem_in = identifier({ state: in.context, name: "rem_bits_in" })
+    const rc_id = identifier({ state: rem_in.state, name: "rc" })
+    const b_lo_id = identifier({ state: rc_id.state, name: "b_lo" })
+    const b_hi_id = identifier({ state: b_lo_id.state, name: "b_hi" })
+    const items_len = field({ state: b_hi_id.state, target: syms.items, name: "len" })
+
+    const le_4k = binary({
+        state: items_len.state,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.four_k
+    })
+
+    const call_small = callId({
+        state: { ...in, context: le_4k.state },
+        name: "radixSortSmallBuf",
+        arguments: [syms.t, syms.items, syms.tmp_buf]
+    })
+
+    const rb_eq_0 = binary({
+        state: call_small.state.context,
+        operator: Op.Equal,
+        left: syms.rb,
+        right: syms.zero
+    })
+
+    const rb_ge_6 = binary({
+        state: rb_eq_0.state,
+        operator: Op.GreaterEqual,
+        left: syms.rb,
+        right: syms.six
+    })
+
+    const rb_m6 = binary({
+        state: rb_ge_6.state,
+        operator: Op.Subtract,
+        left: syms.rb,
+        right: syms.six
+    })
+
+    const rb_u6 = castExpr({
+        state: { ...call_small.state, context: rb_m6.state },
+        target: syms.u6_prim,
+        value: rb_m6.id,
+        truncate: true
+    })
+
+    const s_val = conditional({
+        state: rb_u6.state.context,
+        condition: rb_ge_6.id,
+        yes: rb_u6.id,
+        no: syms.zero
+    })
+
+    const out_addr = address({ state: s_val.state, value: syms.out_end })
+
+    const call_step = callId({
+        state: { ...rb_u6.state, context: out_addr.state },
+        name: "ips64Step",
+        arguments: [
+            syms.t,
+            syms.items,
+            syms.s,
+            syms.tmp_buf,
+            out_addr.id
+        ]
+    })
+
+    const rc_eq_0 = binary({
+        state: call_step.state.context,
+        operator: Op.Equal,
+        left: rc_id.id,
+        right: syms.zero
+    })
+
+    const rc_le_64 = binary({
+        state: rc_eq_0.state,
+        operator: Op.LessEqual,
+        left: rc_id.id,
+        right: syms.sixty_four
+    })
+
+    const rc_lt_rb = binary({
+        state: rc_le_64.state,
+        operator: Op.Less,
+        left: rc_id.id,
+        right: syms.rb
+    })
+
+    const skip_cond = binary({
+        state: rc_lt_rb.state,
+        operator: Op.LogicalAnd,
+        left: rc_le_64.id,
+        right: rc_lt_rb.id
+    })
+
+    const s_eq_0 = binary({
+        state: skip_cond.state,
+        operator: Op.Equal,
+        left: syms.s,
+        right: syms.zero
+    })
+
+    const b_lt_64 = binary({
+        state: s_eq_0.state,
+        operator: Op.Less,
+        left: syms.b,
+        right: syms.sixty_four
+    })
+
+    const out_b = subscript({ state: b_lt_64.state, target: syms.out_end, index: syms.b })
+
+    const span = binary({
+        state: out_b.state,
+        operator: Op.Subtract,
+        left: b_hi_id.id,
+        right: b_lo_id.id
+    })
+
+    const span_gt_1 = binary({
+        state: span.state,
+        operator: Op.Greater,
+        left: span.id,
+        right: syms.one
+    })
+
+    const sub_sl = slice({
+        state: span_gt_1.state,
+        target: syms.items,
+        start: b_lo_id.id,
+        end: b_hi_id.id
+    })
+
+    const s_u8 = castExpr({
+        state: { ...call_step.state, context: sub_sl.state },
+        target: syms.u8_prim,
+        value: syms.s
+    })
+
+    const call_rec = callId({
+        state: s_u8.state,
+        name: "radixSortMsdInplace",
+        arguments: [
+            syms.t,
+            sub_sl.id,
+            s_u8.id,
+            syms.tmp_buf
+        ]
+    })
+
+    const b_p1 = binary({
+        state: call_rec.state.context,
+        operator: Op.Add,
+        left: syms.b,
+        right: syms.one
+    })
+
+    const fn_scope = open(call_rec.state.statements)
+    const sc_4k = open(fn_scope.state)
+    const ev_sm = evaluate({ state: sc_4k.state, value: call_small.id, discard: false })
+    const ret_4k = result({ state: ev_sm })
+    const br_4k = branch({ scope: { ...sc_4k, state: ret_4k }, condition: le_4k.id })
+
+    const b_rb = binding({
+        state: br_4k,
+        name: "rb",
+        type_expr: syms.u8_prim,
+        value: rem_in.id,
+        mutable: true
+    })
+
+    const b_oe = binding({
+        state: b_rb,
+        name: "out_end",
+        type_expr: syms.usize_64,
+        value: syms.undef_val,
+        mutable: true
+    })
+
+    const w_main = open(b_oe)
+    const sc_rb0 = open(w_main.state)
+    const ret_rb0 = result({ state: sc_rb0.state })
+    const br_rb0 = branch({ scope: { ...sc_rb0, state: ret_rb0 }, condition: rb_eq_0.id })
+
+    const b_s = binding({
+        state: br_rb0,
+        name: "s",
+        type_expr: syms.u6_prim,
+        value: s_val.id,
+        mutable: false
+    })
+
+    const b_rc = binding({
+        state: b_s,
+        name: "rc",
+        type_expr: syms.u8_prim,
+        value: call_step.id,
+        mutable: false
+    })
+
+    const sc_rc0 = open(b_rc)
+    const ret_rc0 = result({ state: sc_rc0.state })
+    const br_rc0 = branch({ scope: { ...sc_rc0, state: ret_rc0 }, condition: rc_eq_0.id })
+
+    const sc_skip = open(br_rc0)
+    const set_rb = assignment({ state: sc_skip.state, target: syms.rb, value: rc_id.id })
+    const cont = continueLoop(set_rb)
+
+    const br_skip = branch({
+        scope: { ...sc_skip, state: cont },
+        condition: skip_cond.id
+    })
+
+    const sc_s0 = open(br_skip)
+    const ret_s0 = result({ state: sc_s0.state })
+    const br_s0 = branch({ scope: { ...sc_s0, state: ret_s0 }, condition: s_eq_0.id })
+
+    const b_blo = binding({
+        state: br_s0,
+        name: "b_lo",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const b_b = binding({
+        state: b_blo,
+        name: "b",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_rec = open(b_b)
+
+    const b_bhi = binding({
+        state: w_rec.state,
+        name: "b_hi",
+        type_expr: syms.usize_prim,
+        value: out_b.id,
+        mutable: false
+    })
+
+    const sc_sp = open(b_bhi)
+
+    const ev_rec = evaluate({ state: sc_sp.state, value: call_rec.id, discard: false })
+
+    const br_sp = branch({ scope: { ...sc_sp, state: ev_rec }, condition: span_gt_1.id })
+    const adv_lo = assignment({ state: br_sp, target: b_lo_id.id, value: b_hi_id.id })
+    const inc_b = assignment({ state: adv_lo, target: syms.b, value: b_p1.id })
+
+    const done_rec = whileLoop({
+        scope: { ...w_rec, state: inc_b },
+        columns: call_rec.state.whiles,
+        condition: b_lt_64.id
+    })
+
+    const ret_main = result({ state: done_rec.state })
+
+    const done_main = whileLoop({
+        scope: { ...w_main, state: ret_main },
+        columns: done_rec.columns,
+        condition: syms.yes
+    })
+
+    const fn_closed = close(done_main.state)
+
+    return addFn({
+        state: {
+            ...call_rec.state,
+            context: b_p1.state,
+            statements: fn_closed.state,
+            whiles: done_main.columns
+        },
+        name: "radixSortMsdInplace",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "rem_bits_in", value: syms.u8_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

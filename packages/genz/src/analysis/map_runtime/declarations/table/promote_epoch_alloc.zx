@@ -17,8 +17,6 @@ export type Input = {
 export type Output = {
     state: State,
     alloc_entries: u32,
-    alloc_ctrl: u32,
-    alloc_slots: u32,
     cp_ctrl: u32,
     cp_slots: u32
 }
@@ -28,51 +26,38 @@ export default function (in: Input): Output {
 
     const dst_alloc = field({ state: s0.context, target: in.dst, name: "alloc" })
 
-    const alloc_specs = [
-        [s0.symbols.entry, in.self_len],
-        [s0.symbols.u8_prim, in.bcount],
-        [s0.symbols.u32_prim, in.bcount]
-    ]
-
-    const empty_ids: u32[] = []
-
-    const allocs = loop({ ctx: dst_alloc.state, ids: empty_ids, pos: 0 }, {
-        while: s => s.pos < alloc_specs.length,
-        next: s => {
-            const spec = alloc_specs[s.pos]
-            const c = call({
-                state: s.ctx,
-                callee: dst_alloc.id,
-                arguments: spec,
-                fallible: false
-            })
-            const t = tryValue({ state: c.state, value: c.id })
-            s.ctx = t.state
-            s.ids = s.ids.push(t.id).value
-            s.pos += 1
-        },
-        return: s => s
+    const call_entries = call({
+        state: dst_alloc.state,
+        callee: dst_alloc.id,
+        arguments: [s0.symbols.entry, in.self_len],
+        fallible: false
     })
 
-    const copy_specs = [[in.new_ctrl, in.self_ctrl], [in.new_slots, in.self_slots]]
+    const alloc_entries = tryValue({ state: call_entries.state, value: call_entries.id })
 
-    const copies = loop({ ctx: allocs.ctx, ids: empty_ids, pos: 0 }, {
+    const copy_specs = [[in.new_ctrl, in.self_ctrl], [in.new_slots, in.self_slots]]
+    const empty_ids: u32[] = []
+
+    const copies = loop({ ctx: alloc_entries.state, ids: empty_ids, pos: 0 }, {
         while: s => s.pos < copy_specs.length,
         next: s => {
             const spec = copy_specs[s.pos]
-            const slc = slice({
+            const dst_slc = slice({
                 state: s.ctx,
+                target: spec[0],
+                start: s0.symbols.zero,
+                end: in.bcount
+            })
+            const src_slc = slice({
+                state: dst_slc.state,
                 target: spec[1],
                 start: s0.symbols.zero,
                 end: in.bcount
             })
             const cp = builtin({
-                state: slc.state,
+                state: src_slc.state,
                 name: ExpressionsBuiltinName.Memcpy,
-                arguments: [
-                    spec[0],
-                    slc.id
-                ]
+                arguments: [dst_slc.id, src_slc.id]
             })
             s.ctx = cp.state
             s.ids = s.ids.push(cp.id).value
@@ -83,9 +68,7 @@ export default function (in: Input): Output {
 
     return {
         state: { ...s0, context: copies.ctx, valid: s0.valid && copies.ctx.valid },
-        alloc_entries: allocs.ids[0],
-        alloc_ctrl: allocs.ids[1],
-        alloc_slots: allocs.ids[2],
+        alloc_entries: alloc_entries.id,
         cp_ctrl: copies.ids[0],
         cp_slots: copies.ids[1]
     }

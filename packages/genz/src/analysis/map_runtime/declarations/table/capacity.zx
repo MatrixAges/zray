@@ -1,0 +1,207 @@
+import {
+    assignment,
+    binary,
+    conditional,
+    identifier,
+    integer,
+    result,
+    variable
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { addFn, branchStmt, callId, stmtPos, whileLoop } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const after_max = addMaxLoad(in)
+
+    return addCapacityFor(after_max)
+}
+
+function addMaxLoad(src: State): State {
+    const { symbols } = src
+
+    const bc_id = identifier({ state: src.context, name: "bcount" })
+    const c_thresh = integer({ state: bc_id.state, value: 262144 })
+
+    const ge_thresh = binary({
+        state: c_thresh.state,
+        operator: O.GreaterEqual,
+        left: bc_id.id,
+        right: c_thresh.id
+    })
+
+    const shr3 = binary({
+        state: ge_thresh.state,
+        operator: O.ShiftRight,
+        left: bc_id.id,
+        right: symbols.three
+    })
+
+    const shr2 = binary({
+        state: shr3.state,
+        operator: O.ShiftRight,
+        left: bc_id.id,
+        right: symbols.two
+    })
+
+    const sub3 = binary({
+        state: shr2.state,
+        operator: O.Subtract,
+        left: bc_id.id,
+        right: shr3.id
+    })
+
+    const sub2 = binary({
+        state: sub3.state,
+        operator: O.Subtract,
+        left: bc_id.id,
+        right: shr2.id
+    })
+
+    const cond_val = conditional({
+        state: sub2.state,
+        condition: ge_thresh.id,
+        yes: sub3.id,
+        no: sub2.id
+    })
+
+    const s_pre: State = {
+        ...src,
+        context: cond_val.state,
+        valid: src.valid && cond_val.state.valid
+    }
+
+    const start = stmtPos(s_pre)
+    const r = result({ state: s_pre.context, value: cond_val.id })
+    const s_done: State = { ...s_pre, context: r, valid: s_pre.valid && r.valid }
+
+    return addFn({
+        state: s_done,
+        name: "maxLoad",
+        params: [{ name: "bcount", value: symbols.u32_prim }],
+        return_type: symbols.u32_prim,
+        body_start: start,
+        body_count: stmtPos(s_done) - start,
+        inlined: true,
+        exported: false
+    })
+}
+
+function addCapacityFor(src: State): State {
+    const { symbols } = src
+
+    const needed_id = identifier({ state: src.context, name: "needed" })
+    const c_id = identifier({ state: needed_id.state, name: "c" })
+    const n16 = integer({ state: c_id.state, value: 16 })
+    const n32 = integer({ state: n16.state, value: 32 })
+    const n4 = integer({ state: n32.state, value: 4 })
+    const n65536 = integer({ state: n4.state, value: 65536 })
+
+    const max_load = callId({
+        state: { ...src, context: n65536.state, valid: src.valid && n65536.state.valid },
+        name: "maxLoad",
+        arguments: [c_id.id]
+    })
+
+    const need_grow = binary({
+        state: max_load.state.context,
+        operator: O.Less,
+        left: max_load.id,
+        right: needed_id.id
+    })
+
+    const c_lt = binary({
+        state: need_grow.state,
+        operator: O.Less,
+        left: c_id.id,
+        right: n65536.id
+    })
+
+    const c_x4 = binary({
+        state: c_lt.state,
+        operator: O.Multiply,
+        left: c_id.id,
+        right: n4.id
+    })
+
+    const c_x2 = binary({
+        state: c_x4.state,
+        operator: O.Multiply,
+        left: c_id.id,
+        right: symbols.two
+    })
+
+    const next_c = conditional({
+        state: c_x2.state,
+        condition: c_lt.id,
+        yes: c_x4.id,
+        no: c_x2.id
+    })
+
+    const s_pre: State = {
+        ...max_load.state,
+        context: next_c.state,
+        valid: max_load.state.valid && next_c.state.valid
+    }
+
+    const inner_start = stmtPos(s_pre)
+    const a_grow = assignment({ state: s_pre.context, target: c_id.id, value: next_c.id })
+
+    const s_inner: State = {
+        ...s_pre,
+        context: a_grow,
+        valid: s_pre.valid && a_grow.valid
+    }
+
+    const inner_count = stmtPos(s_inner) - inner_start
+
+    const branch_start = stmtPos(s_inner)
+    const a_32 = assignment({ state: s_inner.context, target: c_id.id, value: n32.id })
+
+    const s_wl = whileLoop({
+        state: { ...s_inner, context: a_32, valid: s_inner.valid && a_32.valid },
+        condition: need_grow.id,
+        body_start: inner_start,
+        body_count: inner_count
+    })
+
+    const branch_count = stmtPos(s_wl) - branch_start
+
+    const body_start = stmtPos(s_wl)
+
+    const v_c = variable({
+        state: s_wl.context,
+        name: "c",
+        type_expr: symbols.u32_prim,
+        value: n16.id
+    })
+
+    const s_br = branchStmt({
+        state: { ...s_wl, context: v_c, valid: s_wl.valid && v_c.valid },
+        condition: need_grow.id,
+        yes_start: branch_start,
+        yes_count: branch_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_c = result({ state: s_br.context, value: c_id.id })
+    const s_done: State = { ...s_br, context: r_c, valid: s_br.valid && r_c.valid }
+
+    return addFn({
+        state: s_done,
+        name: "capacityFor",
+        params: [{ name: "needed", value: symbols.u32_prim }],
+        return_type: symbols.u32_prim,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
+        inlined: true,
+        exported: false
+    })
+}

@@ -1,0 +1,28 @@
+import { address, builtin } from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = { state: State, target: u32, val: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const ptr = address({ state: in.state.context, value: in.target })
+
+    const call = builtin({
+        state: ptr.state,
+        name: Fn.Memset,
+        arguments: [ptr.id, in.val]
+    })
+
+    const stmts = evaluate({ state: in.state.statements, value: call.id, discard: false })
+
+    return {
+        ...in.state,
+        context: call.state,
+        statements: stmts,
+        valid: in.state.valid && call.state.valid && stmts.valid
+    }
+}

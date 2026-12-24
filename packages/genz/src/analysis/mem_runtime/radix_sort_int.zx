@@ -1,0 +1,336 @@
+import {
+    address,
+    binary,
+    builtin,
+    comptime,
+    conditional,
+    field,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import { addFn, callId, castExpr, countBytes, memsetZero } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const offset_id = identifier({ state: in.context, name: "offset" })
+    const c_id = identifier({ state: offset_id.state, name: "c" })
+    const raw_b_id = identifier({ state: c_id.state, name: "raw_b" })
+    const val_id = identifier({ state: raw_b_id.state, name: "val" })
+
+    const items_len = field({ state: val_id.state, target: syms.items, name: "len" })
+
+    const le_1 = binary({
+        state: items_len.state,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.one
+    })
+
+    const le_32 = binary({
+        state: le_1.state,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.thirty_two
+    })
+
+    const call_ins = callId({
+        state: { ...in, context: le_32.state },
+        name: "insertionSort",
+        arguments: [syms.t, syms.items]
+    })
+
+    const sz_t = builtin({
+        state: call_ins.state.context,
+        name: Fn.SizeOf,
+        arguments: [syms.t]
+    })
+
+    const sz_eq_1 = binary({
+        state: sz_t.state,
+        operator: Op.Equal,
+        left: sz_t.id,
+        right: syms.one
+    })
+
+    const is_byte_int = comptime({ state: sz_eq_1.state, value: sz_eq_1.id })
+
+    const b_lt_256 = binary({
+        state: is_byte_int.state,
+        operator: Op.Less,
+        left: syms.b,
+        right: syms.two_fifty_six
+    })
+
+    const cnt_b = subscript({ state: b_lt_256.state, target: syms.counts, index: syms.b })
+
+    const c_gt_0 = binary({
+        state: cnt_b.state,
+        operator: Op.Greater,
+        left: c_id.id,
+        right: syms.zero
+    })
+
+    const b_cast = castExpr({
+        state: { ...call_ins.state, context: c_gt_0.state },
+        target: syms.u8_prim,
+        value: syms.b,
+        truncate: true
+    })
+
+    const is_u8_eq = binary({
+        state: b_cast.state.context,
+        operator: Op.Equal,
+        left: syms.t,
+        right: syms.u8_prim
+    })
+
+    const is_u8 = comptime({ state: is_u8_eq.state, value: is_u8_eq.id })
+
+    const mask_u8 = castExpr({
+        state: { ...b_cast.state, context: is_u8.state },
+        target: syms.u8_prim,
+        value: syms.one_twenty_eight
+    })
+
+    const flipped = binary({
+        state: mask_u8.state.context,
+        operator: Op.BitXor,
+        left: raw_b_id.id,
+        right: mask_u8.id
+    })
+
+    const signed_val = builtin({
+        state: flipped.state,
+        name: Fn.BitCast,
+        arguments: [flipped.id]
+    })
+
+    const chosen_val = conditional({
+        state: signed_val.state,
+        condition: is_u8.id,
+        yes: raw_b_id.id,
+        no: signed_val.id
+    })
+
+    const off_plus_c = binary({
+        state: chosen_val.state,
+        operator: Op.Add,
+        left: offset_id.id,
+        right: c_id.id
+    })
+
+    const fill_slice = slice({
+        state: off_plus_c.state,
+        target: syms.items,
+        start: offset_id.id,
+        end: off_plus_c.id
+    })
+
+    const memset_fill = builtin({
+        state: fill_slice.state,
+        name: Fn.Memset,
+        arguments: [fill_slice.id, val_id.id]
+    })
+
+    const b_next = binary({
+        state: memset_fill.state,
+        operator: Op.Add,
+        left: syms.b,
+        right: syms.one
+    })
+
+    const le_4k = binary({
+        state: b_next.state,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.four_k
+    })
+
+    const tmp_addr = address({ state: le_4k.state, value: syms.tmp_buf })
+
+    const call_small = callId({
+        state: { ...mask_u8.state, context: tmp_addr.state },
+        name: "radixSortSmallBuf",
+        arguments: [syms.t, syms.items, tmp_addr.id]
+    })
+
+    const bit_sz = binary({
+        state: call_small.state.context,
+        operator: Op.Multiply,
+        left: sz_t.id,
+        right: syms.eight
+    })
+
+    const bit_sz_u8 = castExpr({
+        state: { ...call_small.state, context: bit_sz.state },
+        target: syms.u8_prim,
+        value: bit_sz.id
+    })
+
+    const call_inplace = callId({
+        state: bit_sz_u8.state,
+        name: "radixSortMsdInplace",
+        arguments: [
+            syms.t,
+            syms.items,
+            bit_sz_u8.id,
+            tmp_addr.id
+        ]
+    })
+
+    const fn_scope = open(call_inplace.state.statements)
+
+    const sc_1 = open(fn_scope.state)
+    const ret_1 = result({ state: sc_1.state })
+    const br_1 = branch({ scope: { ...sc_1, state: ret_1 }, condition: le_1.id })
+
+    const sc_32 = open(br_1)
+    const ev_ins = evaluate({ state: sc_32.state, value: call_ins.id, discard: false })
+    const ret_32 = result({ state: ev_ins })
+    const br_32 = branch({ scope: { ...sc_32, state: ret_32 }, condition: le_32.id })
+
+    const sc_byte = open(br_32)
+
+    const b_counts = binding({
+        state: sc_byte.state,
+        name: "counts",
+        type_expr: syms.usize_256,
+        value: syms.undef_val,
+        mutable: true
+    })
+
+    const s_zero = memsetZero({
+        state: { ...call_inplace.state, statements: b_counts },
+        target: syms.counts,
+        val: syms.zero
+    })
+
+    const s_cnt = countBytes({ state: s_zero })
+
+    const b_off = binding({
+        state: s_cnt.statements,
+        name: "offset",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const b_b = binding({
+        state: b_off,
+        name: "b",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_fill = open(b_b)
+
+    const b_c = binding({
+        state: w_fill.state,
+        name: "c",
+        value: cnt_b.id,
+        mutable: false
+    })
+
+    const sc_c = open(b_c)
+
+    const b_raw = binding({
+        state: sc_c.state,
+        name: "raw_b",
+        type_expr: syms.u8_prim,
+        value: b_cast.id,
+        mutable: false
+    })
+
+    const b_val = binding({
+        state: b_raw,
+        name: "val",
+        type_expr: syms.t,
+        value: chosen_val.id,
+        mutable: false
+    })
+
+    const ev_fill = evaluate({ state: b_val, value: memset_fill.id, discard: false })
+
+    const inc_off = assignment({
+        state: ev_fill,
+        target: offset_id.id,
+        value: off_plus_c.id
+    })
+
+    const br_c = branch({ scope: { ...sc_c, state: inc_off }, condition: c_gt_0.id })
+    const inc_b = assignment({ state: br_c, target: syms.b, value: b_next.id })
+
+    const done_fill = whileLoop({
+        scope: { ...w_fill, state: inc_b },
+        columns: s_cnt.whiles,
+        condition: b_lt_256.id
+    })
+
+    const cl_byte = close(done_fill.state)
+
+    const b_tmp = binding({
+        state: cl_byte.state,
+        name: "tmp_buf",
+        type_expr: syms.t_4k,
+        value: syms.undef_val,
+        mutable: true
+    })
+
+    const sc_sm = open(b_tmp)
+    const ev_sm = evaluate({ state: sc_sm.state, value: call_small.id, discard: false })
+    const cl_sm = close(ev_sm)
+    const ev_in = evaluate({ state: cl_sm.state, value: call_inplace.id, discard: false })
+
+    const br_sm = elseBranch({
+        scope: { ...sc_sm, state: ev_in },
+        condition: le_4k.id,
+        yes_first: cl_sm.first,
+        yes_count: cl_sm.count
+    })
+
+    const br_byte = elseBranch({
+        scope: { ...sc_byte, state: br_sm },
+        condition: is_byte_int.id,
+        yes_first: cl_byte.first,
+        yes_count: cl_byte.count
+    })
+
+    const fn_closed = close(br_byte)
+
+    return addFn({
+        state: { ...s_cnt, statements: fn_closed.state, whiles: done_fill.columns },
+        name: "radixSortInt",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

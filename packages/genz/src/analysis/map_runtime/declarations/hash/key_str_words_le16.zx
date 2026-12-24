@@ -1,0 +1,191 @@
+import { binary, binding, builtin, identifier, result, text } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import { asType, callId, stmtPos } from "../ast"
+import loadWord from "./load_word"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    key_len: u32,
+    key_ptr: u32,
+    ulen: u32,
+    eight: u32,
+    s64: u32,
+    bits_128: u32,
+    wy_p0: u32
+}
+
+export type Output = { state: State, start: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const k0 = loadWord({
+        state: in.state,
+        ptr: in.key_ptr,
+        off: symbols.zero,
+        width: in.eight,
+        target_type: symbols.u64_prim
+    })
+
+    const off = binary({
+        state: k0.state.context,
+        operator: O.Subtract,
+        left: in.key_len,
+        right: in.eight
+    })
+
+    const hi_ptr = binary({
+        state: off.state,
+        operator: O.Add,
+        left: in.key_ptr,
+        right: off.id
+    })
+
+    const k1 = loadWord({
+        state: { ...k0.state, context: hi_ptr.state },
+        ptr: hi_ptr.id,
+        off: symbols.zero,
+        width: in.eight,
+        target_type: symbols.u64_prim
+    })
+
+    const prod_id = identifier({ state: k1.state.context, name: "prod" })
+
+    const unsigned_tag = text({
+        state: prod_id.state,
+        kind: K.EnumLiteral,
+        value: "unsigned"
+    })
+
+    const u128_ty = builtin({
+        state: unsigned_tag.state,
+        name: B.Int,
+        arguments: [unsigned_tag.id, in.bits_128]
+    })
+
+    const k0_x = binary({
+        state: u128_ty.state,
+        operator: O.BitXor,
+        left: k0.id,
+        right: in.wy_p0
+    })
+
+    const k1_len = binary({
+        state: k0_x.state,
+        operator: O.BitXor,
+        left: k1.id,
+        right: in.ulen
+    })
+
+    const k1_x = binary({
+        state: k1_len.state,
+        operator: O.BitXor,
+        left: k1_len.id,
+        right: in.wy_p0
+    })
+
+    const k0_128 = asType({
+        state: {
+            ...k1.state,
+            context: k1_x.state,
+            valid: k1.state.valid && k1_x.state.valid
+        },
+        target_type: u128_ty.id,
+        value: k0_x.id
+    })
+
+    const k1_128 = asType({
+        state: k0_128.state,
+        target_type: u128_ty.id,
+        value: k1_x.id
+    })
+
+    const prod_expr = binary({
+        state: k1_128.state.context,
+        operator: O.Multiply,
+        left: k0_128.id,
+        right: k1_128.id
+    })
+
+    const trunc_lo = builtin({
+        state: prod_expr.state,
+        name: B.Truncate,
+        arguments: [prod_id.id]
+    })
+
+    const lo64 = asType({
+        state: {
+            ...k1_128.state,
+            context: trunc_lo.state,
+            valid: k1_128.state.valid && trunc_lo.state.valid
+        },
+        target_type: symbols.u64_prim,
+        value: trunc_lo.id
+    })
+
+    const prod_hi = binary({
+        state: lo64.state.context,
+        operator: O.ShiftRight,
+        left: prod_id.id,
+        right: in.s64
+    })
+
+    const trunc_hi = builtin({
+        state: prod_hi.state,
+        name: B.Truncate,
+        arguments: [prod_hi.id]
+    })
+
+    const hi64 = asType({
+        state: {
+            ...lo64.state,
+            context: trunc_hi.state,
+            valid: lo64.state.valid && trunc_hi.state.valid
+        },
+        target_type: symbols.u64_prim,
+        value: trunc_hi.id
+    })
+
+    const folded = binary({
+        state: hi64.state.context,
+        operator: O.BitXor,
+        left: lo64.id,
+        right: hi64.id
+    })
+
+    const mixed = callId({
+        state: {
+            ...hi64.state,
+            context: folded.state,
+            valid: hi64.state.valid && folded.state.valid
+        },
+        name: "swarMix",
+        arguments: [folded.id]
+    })
+
+    const start = stmtPos(mixed.state)
+
+    const b_prod = binding({
+        state: mixed.state.context,
+        name: "prod",
+        type_expr: u128_ty.id,
+        value: prod_expr.id
+    })
+
+    const r = result({ state: b_prod, value: mixed.id })
+
+    const s_done: State = {
+        ...mixed.state,
+        context: r,
+        valid: mixed.state.valid && r.valid
+    }
+
+    return { state: s_done, start, count: stmtPos(s_done) - start }
+}

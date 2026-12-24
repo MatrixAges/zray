@@ -12,14 +12,26 @@ import {
     field,
     identifier,
     importPath,
-    integer
+    integer,
+    text
 } from "@/ast/context"
-import { binding, branch, guard, open, result } from "@/ast/statements/builder"
+import {
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    guard,
+    open,
+    result
+} from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
 } from "@/printer/model"
 
+import { cold_hint } from "../../intrinsics/index"
 import { head } from "../../state/list"
 import { cap_field, len_field, ptr_field } from "../../types/state"
 import { reserve_exclusive_raw_name } from "../const"
@@ -56,8 +68,25 @@ export default function (in: Input): Output {
 
     const cap = identifier({ state: retained.state, name: cap_name })
 
-    const size_of = builtin({
+    const needed = builtin({
         state: cap.state,
+        name: F.Max,
+        arguments: [symbols.count, symbols.minimum]
+    })
+
+    const needed_name = "needed"
+
+    const needed_bind = binding({
+        state: retaining,
+        name: needed_name,
+        value: needed.id,
+        mutable: false
+    })
+
+    const needed_id = identifier({ state: needed.state, name: needed_name })
+
+    const size_of = builtin({
+        state: needed_id.state,
         name: F.SizeOf,
         arguments: [symbols.element]
     })
@@ -71,35 +100,19 @@ export default function (in: Input): Output {
 
     const zst_cond = comptimeExpr({ state: zero_size.state, value: zero_size.id })
 
-    const needed = builtin({
-        state: zst_cond.state,
-        name: F.Max,
-        arguments: [symbols.count, symbols.minimum]
-    })
-
-    const zst_scope = open(retaining)
-    const needed_name = "needed"
-
-    const zst_needed_bind = binding({
-        state: zst_scope.state,
-        name: needed_name,
-        value: needed.id,
-        mutable: false
-    })
-
-    const zst_needed = identifier({ state: needed.state, name: needed_name })
+    const zst_scope = open(needed_bind)
 
     const zst_empty = binary({
-        state: zst_needed.state,
+        state: zst_cond.state,
         operator: B.Equal,
-        left: zst_needed.id,
+        left: needed_id.id,
         right: symbols.zero
     })
 
     const zst_empty_obj = emptyObject(zst_empty.state)
 
     const zst_nonempty = guard({
-        state: zst_needed_bind,
+        state: zst_scope.state,
         condition: zst_empty.id,
         value: zst_empty_obj.id
     })
@@ -109,7 +122,7 @@ export default function (in: Input): Output {
     const zst_cap = builtin({
         state: minimum.state,
         name: F.Max,
-        arguments: [zst_needed.id, minimum.id]
+        arguments: [needed_id.id, minimum.id]
     })
 
     const zst_slice = head({
@@ -129,8 +142,59 @@ export default function (in: Input): Output {
         condition: zst_cond.id
     })
 
-    const alignment_type = importPath({
+    const has_cap = binary({
         state: zst_slice.context,
+        operator: B.NotEqual,
+        left: cap.id,
+        right: symbols.zero
+    })
+
+    const fits = binary({
+        state: has_cap.state,
+        operator: B.LessEqual,
+        left: needed_id.id,
+        right: cap.id
+    })
+
+    const reuse = binary({
+        state: fits.state,
+        operator: B.LogicalAnd,
+        left: has_cap.id,
+        right: fits.id
+    })
+
+    const fast_slice = head({
+        context: reuse.state,
+        fields: zst_slice.fields,
+        first:
+            in.context.source.field_base + integers.narrow(zst_slice.fields.name.length),
+        ptr: ptr.id,
+        len: symbols.count,
+        cap: cap.id
+    })
+
+    const yes_scope = open(zst_branch)
+    const yes_ret = result({ state: yes_scope.state, value: fast_slice.root })
+    const yes_closed = close(yes_ret)
+
+    const no_scope = { ...yes_scope, state: yes_closed.state }
+
+    const cold = text({
+        state: fast_slice.context,
+        kind: K.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({ state: cold.state, name: F.BranchHint, arguments: [cold.id] })
+
+    const hinted_else = evaluate({
+        state: no_scope.state,
+        value: hint.id,
+        discard: false
+    })
+
+    const alignment_type = importPath({
+        state: hint.state,
         module: standard_name,
         path: [mem_name, alignment_type_name]
     })
@@ -183,7 +247,7 @@ export default function (in: Input): Output {
     const raw_name = "raw"
 
     const raw_bind = binding({
-        state: zst_branch,
+        state: hinted_else,
         name: raw_name,
         value: raw_call.id,
         mutable: false
@@ -224,19 +288,28 @@ export default function (in: Input): Output {
 
     const final_slice = head({
         context: typed_ptr.state,
-        fields: zst_slice.fields,
+        fields: fast_slice.fields,
         first:
-            in.context.source.field_base + integers.narrow(zst_slice.fields.name.length),
+            in.context.source.field_base + integers.narrow(fast_slice.fields.name.length),
         ptr: typed_ptr.id,
         len: raw_len.id,
         cap: raw_cap.id
+    })
+
+    const no_ret = result({ state: raw_nonempty, value: final_slice.root })
+
+    const after_fast = elseBranch({
+        scope: { ...no_scope, state: no_ret },
+        condition: reuse.id,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count
     })
 
     return complete({
         state: {
             ...in,
             context: final_slice.context,
-            statements: result({ state: raw_nonempty, value: final_slice.root }),
+            statements: after_fast,
             fields: final_slice.fields
         },
         method: Method.ReserveExclusive

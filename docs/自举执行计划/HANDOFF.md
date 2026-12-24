@@ -9,14 +9,13 @@
 
 ## Latest Completed Wave
 
-- [wave-596.md](waves/wave-596.md)：完成并勾选 `[x] AR-16`（同步落地 `BT-12` 确定性边界证明与零检索回放核 `bounds/witness*.zx`、`FactIndex` 符号索引、`ListUpdate` 错误集对齐、`ZXC_BACKEND_DIFF=1` 与 `test-bounds-proof` `13/13`，BVR 6/9 项 `IndexOutOfBounds` 清零且 `vec_sum_i64` `0.93x`/`hashmap` `1.01x`/`gzip_enc_text` `0.70x`，合入 `[ ] DX-42` 并移除单文件 `.zig` 50 行上限；3× 隔离 `smoke_stage1` `11.35–11.50s / 518–529MB / 14.81MB`；保留 `[ ] BT-12` 待下游 `BT-16`/`BT-17`/`BT-22`/`BT-24`/`BT-25`）。
+- [wave-597.md](waves/wave-597.md)：完成并提交 `BT-16` 核心底座（16-way SIMD SwissTable `zx.Map` + ARM64 NEON `shrn` 组匹配 + O(1) swap-remove `delete` + 短串哈希/等值快路径、内联 `pushExclusive` 2x 扩容与自适应 MSD/IPS4o 整数基数排序 + 2-寄存器无分支 `finishWindow`）；`vec_push_pop` `0.49x`、`vec_push` `0.45x`、`bytes_push` `0.99x`、`map_u64_lookup` `0.73x`、`map_insert_u64` `0.86x`、`map_str_insert` `0.92x`、`zoekt_query` `0.50x`、`zoekt_build` `1.07x`；3× 隔离 `smoke_stage1` `11.77–11.78s / 506–561MB / 15.25MB`；保留 `[ ] BT-16` 与 `[ ] DX-43` 待 `BT-17` 等收敛。
 
 ## Next Queue
 
-1. **编译器优化与性能底座（`BT-12..25` + `DX-42`）**：
-    - `BT-16`（循环/小对象零堆 scratch 与分级小块 Slab 分配器，攻克 `heapsort`/`hashmap`/`gzip` RSS 与 `bitset_and`/`wire_varint_codec` 分配开销）与 `BT-17`（全量 BVR+forest+子系统基准驱动的通用消融）；
-    - `BT-22`/`BT-24`/`BT-25`（纯叶子 SIMD/常量提升与流式零物化编解码，收口 `[ ] BT-12`）及 `DX-42`（`SKILL.md` `FixedArray` 文档与 `bounds/` 去重收敛）；
-    - `BIR-0..4` 与 `GBIR-0..5`。
+1. **编译器优化与性能底座（`BT-17` → 收口 `BT-12`/`BT-16`/`DX-43`）**：
+    - `BT-17`（循环 scratch arena rewind 与线程本地分级小块 Slab / 空闲链表分配器，攻克 `map_insert_u64`/`nested_map_vec_mut`/`str_push`/`interner_100k`/`heapsort`/`hashmap`/`gzip` RSS 与分配延迟）；
+    - `BT-19`..`BT-25`（SoA、`Map` 单次探测 `entry` 原语、`gzip`/1BRC mmap+SIMD，收口 `[ ] BT-12`/`[ ] BT-16`/`[ ] DX-43`）及 `DX-42`、`BIR-0..4`、`GBIR-0..5`。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
-    - `AR-6`（已解锁：`AR-16` 完成）→ `AR-1..3` → `AR-8`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；
+    - `AR-6` → `AR-1..3` → `AR-8`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；
     - `SH-2.2` / `SH-2.3`（+ `AR-20`/`21`/`23`）→ `SH-3.1..3.3` → `SH-4.1/4.3/4.4` → `SH-5.1..5.3` + `FS-4` → `SH-6` → `FS-5` → `GW-6` CI 复验 + `CB-3`。

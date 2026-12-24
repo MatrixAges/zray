@@ -1,0 +1,41 @@
+import { integer } from "@/ast/context"
+import { close, open, result } from "@/ast/statements/builder"
+
+import { addFn } from "./ast"
+import { phase1, phase2, phase3, probe } from "./ips64_parts"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const n_65 = integer({ state: in.context, value: 65 })
+    const fn_scope = open(in.statements)
+
+    const s_probe = probe({ ...in, context: n_65.state, statements: fn_scope.state })
+    const s_p1 = phase1(s_probe)
+    const s_p2 = phase2(s_p1)
+    const s_p3 = phase3(s_p2)
+
+    const ret_65 = result({ state: s_p3.statements, value: n_65.id })
+    const fn_closed = close(ret_65)
+
+    return addFn({
+        state: { ...s_p3, statements: fn_closed.state },
+        name: "ips64Step",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "shift", value: syms.u6_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr },
+            { name: "out_end", value: syms.usize_64_ptr }
+        ],
+        return_type: syms.u8_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

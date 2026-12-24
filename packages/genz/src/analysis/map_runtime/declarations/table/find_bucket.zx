@@ -1,10 +1,27 @@
-import { binary, binding, field, result, variable } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
+import {
+    assignment,
+    binary,
+    binding,
+    field,
+    integer,
+    result,
+    subscript,
+    variable
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
 
-import { addFn, branchStmt, callId, stmtPos, whileLoop, wrapper } from "../ast"
-import findBucketLoop from "./find_bucket_loop"
+import {
+    addFn,
+    branchStmt,
+    callId,
+    probeBit,
+    probeInit,
+    probeNext,
+    stmtPos,
+    whileLoop,
+    wrapper
+} from "../ast"
 import makeIdents from "./make_idents"
-import probeInit from "./probe_init"
 
 import type { State } from "../model"
 
@@ -15,140 +32,270 @@ export type Output = State
 export default function (in: Input): Output {
     const opt_u32 = wrapper({
         state: in,
-        kind: ExpressionsKind.OptionalType,
+        kind: K.OptionalType,
         value: in.symbols.u32_prim
     })
 
-    const kh = makeIdents({ state: opt_u32.state, names: ["key", "h"] })
-
-    const key_id = kh.ids[0]
-    const h_id = kh.ids[1]
-
-    const self_len = field({
-        state: kh.state.context,
-        target: in.symbols.self_id,
-        name: "len"
-    })
-
-    const len_zero = binary({
-        state: self_len.state,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: self_len.id,
-        right: in.symbols.zero
-    })
-
-    const s1 = {
-        ...kh.state,
-        context: len_zero.state,
-        valid: kh.state.valid && len_zero.state.valid
-    }
-
-    const ret_null_start = stmtPos(s1)
-
-    const ret_null_ctx = result({ state: s1.context, value: in.symbols.null_val })
-
-    const s2 = { ...s1, context: ret_null_ctx, valid: s1.valid && ret_null_ctx.valid }
-
-    const ret_null_count = stmtPos(s2) - ret_null_start
-
-    const locals = makeIdents({
-        state: s2,
+    const ids = makeIdents({
+        state: opt_u32.state,
         names: [
+            "key",
+            "h",
             "tag",
-            "mask",
-            "bcount",
-            "idx",
-            "c",
+            "gmask",
+            "g",
+            "step",
+            "ms",
+            "b",
             "slot"
         ]
     })
 
-    const tag_id = locals.ids[0]
-    const mask_id = locals.ids[1]
-    const bcount_id = locals.ids[2]
-    const idx_id = locals.ids[3]
-    const c_id = locals.ids[4]
-    const slot_id = locals.ids[5]
+    const key_id = ids.ids[0]
+    const h_id = ids.ids[1]
+    const tag_id = ids.ids[2]
+    const gmask_id = ids.ids[3]
+    const g_id = ids.ids[4]
+    const step_id = ids.ids[5]
+    const ms_id = ids.ids[6]
+    const b_id = ids.ids[7]
+    const slot_id = ids.ids[8]
 
-    const init_idx = probeInit({ state: locals.state, h: h_id, bcount: bcount_id })
+    const { symbols } = ids.state
 
-    const lp = findBucketLoop({
-        state: init_idx.state,
-        key: key_id,
-        tag: tag_id,
-        mask: mask_id,
-        idx: idx_id,
-        c: c_id,
-        slot: slot_id
-    })
+    const n15 = integer({ state: ids.state.context, value: 15 })
+    const n128 = integer({ state: n15.state, value: 128 })
 
-    const h2_call = callId({ state: lp.state, name: "h2", arguments: [h_id] })
+    const self_len = field({ state: n128.state, target: symbols.self_id, name: "len" })
 
-    const mask_fld = field({
-        state: h2_call.state.context,
-        target: in.symbols.self_id,
+    const self_mask = field({
+        state: self_len.state,
+        target: symbols.self_id,
         name: "bucket_mask"
     })
 
-    const bcount_val = binary({
-        state: mask_fld.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: mask_id,
-        right: in.symbols.one
+    const self_ctrl = field({
+        state: self_mask.state,
+        target: symbols.self_id,
+        name: "ctrl"
     })
 
-    const s4 = {
-        ...h2_call.state,
-        context: bcount_val.state,
-        valid: h2_call.state.valid && bcount_val.state.valid
+    const self_slots = field({
+        state: self_ctrl.state,
+        target: symbols.self_id,
+        name: "slots"
+    })
+
+    const self_entries = field({
+        state: self_slots.state,
+        target: symbols.self_id,
+        name: "entries"
+    })
+
+    const len_zero = binary({
+        state: self_entries.state,
+        operator: O.Equal,
+        left: self_len.id,
+        right: symbols.zero
+    })
+
+    const mask_zero = binary({
+        state: len_zero.state,
+        operator: O.Equal,
+        left: self_mask.id,
+        right: symbols.zero
+    })
+
+    const empty_cond = binary({
+        state: mask_zero.state,
+        operator: O.LogicalOr,
+        left: len_zero.id,
+        right: mask_zero.id
+    })
+
+    const gmask_expr = binary({
+        state: empty_cond.state,
+        operator: O.Subtract,
+        left: self_mask.id,
+        right: n15.id
+    })
+
+    const s1: State = {
+        ...ids.state,
+        context: gmask_expr.state,
+        valid: ids.state.valid && gmask_expr.state.valid
     }
 
-    const body_start = stmtPos(s4)
+    const h2_call = callId({ state: s1, name: "h2", arguments: [h_id] })
+    const init_g = probeInit({ state: h2_call.state, h: h_id, mask: gmask_id })
 
-    const s5 = branchStmt({
-        state: s4,
-        condition: len_zero.id,
+    const match_tag = callId({
+        state: init_g.state,
+        name: "matchByte",
+        arguments: [self_ctrl.id, g_id, tag_id]
+    })
+
+    const match_em = callId({
+        state: match_tag.state,
+        name: "matchByte",
+        arguments: [self_ctrl.id, g_id, n128.id]
+    })
+
+    const pbit = probeBit({ state: match_em.state, g: g_id, ms: ms_id })
+
+    const slot_at = subscript({
+        state: pbit.state.context,
+        target: self_slots.id,
+        index: b_id
+    })
+
+    const entry_at = subscript({
+        state: slot_at.state,
+        target: self_entries.id,
+        index: slot_id
+    })
+
+    const entry_key = field({ state: entry_at.state, target: entry_at.id, name: "key" })
+
+    const ms_nz = binary({
+        state: entry_key.state,
+        operator: O.NotEqual,
+        left: ms_id,
+        right: symbols.zero
+    })
+
+    const em_nz = binary({
+        state: ms_nz.state,
+        operator: O.NotEqual,
+        left: match_em.id,
+        right: symbols.zero
+    })
+
+    const eql_call = callId({
+        state: {
+            ...pbit.state,
+            context: em_nz.state,
+            valid: pbit.state.valid && em_nz.state.valid
+        },
+        name: "eqlKey",
+        arguments: [entry_key.id, key_id]
+    })
+
+    const next_probe = probeNext({
+        state: eql_call.state,
+        step: step_id,
+        g: g_id,
+        gmask: gmask_id
+    })
+
+    const s_pre = next_probe.state
+
+    const ret_null_start = stmtPos(s_pre)
+    const rn = result({ state: s_pre.context, value: symbols.null_val })
+    const s_rn: State = { ...s_pre, context: rn, valid: s_pre.valid && rn.valid }
+    const ret_null_count = stmtPos(s_rn) - ret_null_start
+
+    const ret_b_start = stmtPos(s_rn)
+    const rb = result({ state: s_rn.context, value: b_id })
+    const s_rb: State = { ...s_rn, context: rb, valid: s_rn.valid && rb.valid }
+    const ret_b_count = stmtPos(s_rb) - ret_b_start
+
+    const inner_start = stmtPos(s_rb)
+    const b_b = binding({ state: s_rb.context, name: "b", value: pbit.b_expr })
+    const b_slot = binding({ state: b_b, name: "slot", value: slot_at.id })
+
+    const s_hit = branchStmt({
+        state: { ...s_rb, context: b_slot, valid: s_rb.valid && b_slot.valid },
+        condition: eql_call.id,
+        yes_start: ret_b_start,
+        yes_count: ret_b_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const a_ms = assignment({ state: s_hit.context, target: ms_id, value: pbit.ms_next })
+    const s_inner: State = { ...s_hit, context: a_ms, valid: s_hit.valid && a_ms.valid }
+    const inner_count = stmtPos(s_inner) - inner_start
+
+    const outer_start = stmtPos(s_inner)
+
+    const v_ms = variable({
+        state: s_inner.context,
+        name: "ms",
+        type_expr: symbols.u64_prim,
+        value: match_tag.id
+    })
+
+    const s_w1 = whileLoop({
+        state: { ...s_inner, context: v_ms, valid: s_inner.valid && v_ms.valid },
+        condition: ms_nz.id,
+        body_start: inner_start,
+        body_count: inner_count
+    })
+
+    const s_em = branchStmt({
+        state: s_w1,
+        condition: em_nz.id,
+        yes_start: ret_null_start,
+        yes_count: ret_null_count,
+        no_start: next_probe.start,
+        no_count: next_probe.count
+    })
+
+    const outer_count = stmtPos(s_em) - outer_start
+
+    const body_start = stmtPos(s_em)
+
+    const s_b0 = branchStmt({
+        state: s_em,
+        condition: empty_cond.id,
         yes_start: ret_null_start,
         yes_count: ret_null_count,
         no_start: 0,
         no_count: 0
     })
 
-    const tag_bind = binding({ state: s5.context, name: "tag", value: h2_call.id })
+    const b_tag = binding({ state: s_b0.context, name: "tag", value: h2_call.id })
 
-    const mask_bind = binding({ state: tag_bind, name: "mask", value: mask_fld.id })
-
-    const bcount_bind = binding({
-        state: mask_bind,
-        name: "bcount",
-        value: bcount_val.id
+    const b_gm = binding({
+        state: b_tag,
+        name: "gmask",
+        type_expr: symbols.u32_prim,
+        value: gmask_expr.id
     })
 
-    const idx_var = variable({
-        state: bcount_bind,
-        name: "idx",
-        type_expr: in.symbols.u32_prim,
-        value: init_idx.id
+    const v_g = variable({
+        state: b_gm,
+        name: "g",
+        type_expr: symbols.u32_prim,
+        value: init_g.id
     })
 
-    const s6 = whileLoop({
-        state: { ...s5, context: idx_var, valid: s5.valid && idx_var.valid },
-        condition: in.symbols.yes,
-        body_start: lp.start,
-        body_count: lp.count
+    const v_step = variable({
+        state: v_g,
+        name: "step",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const s_w0 = whileLoop({
+        state: { ...s_b0, context: v_step, valid: s_b0.valid && v_step.valid },
+        condition: symbols.yes,
+        body_start: outer_start,
+        body_count: outer_count
     })
 
     return addFn({
-        state: s6,
+        state: s_w0,
         name: "findBucket",
         params: [
-            { name: "self", value: in.symbols.this_type },
-            { name: "key", value: in.symbols.k },
-            { name: "h", value: in.symbols.u64_prim }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k },
+            { name: "h", value: symbols.u64_prim }
         ],
         return_type: opt_u32.id,
         body_start,
-        body_count: stmtPos(s6) - body_start,
+        body_count: stmtPos(s_w0) - body_start,
         exported: false
     })
 }

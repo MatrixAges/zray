@@ -1,0 +1,357 @@
+import integers from "std:integer"
+
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    conditional,
+    field,
+    identifier,
+    importPath,
+    integer,
+    standard_name,
+    subscript,
+    text,
+    tryValue
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    result
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import { cold_hint } from "../../intrinsics/index"
+import { head } from "../../state/list"
+import { cap_field, len_field, ptr_field } from "../../types/state"
+import { reserve_exclusive_raw_name } from "../const"
+import complete from "./complete"
+import {
+    alignment_type_name,
+    item_name,
+    list_name,
+    mem_name,
+    minimum_capacity
+} from "./const"
+import { Method } from "./model"
+
+import type { State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+import type { State as Input, State as Output, Symbols } from "./model"
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const list = identifier({ state: in.context, name: list_name.bytes })
+    const item = identifier({ state: list.state, name: item_name.bytes })
+
+    const ptr = field({ state: item.state, target: list.id, name: ptr_field.bytes })
+    const len = field({ state: ptr.state, target: list.id, name: len_field.bytes })
+    const list_cap = field({ state: len.state, target: list.id, name: cap_field.bytes })
+
+    const size_of = builtin({
+        state: list_cap.state,
+        name: F.SizeOf,
+        arguments: [symbols.element]
+    })
+
+    const zero_size = binary({
+        state: size_of.state,
+        operator: B.Equal,
+        left: size_of.id,
+        right: symbols.zero
+    })
+
+    const zst_cond = comptimeExpr({ state: zero_size.state, value: zero_size.id })
+
+    const zst_scope = open(in.statements)
+
+    const zst_next = bindNextLen({
+        context: zst_cond.state,
+        statements: zst_scope.state,
+        symbols,
+        len: len.id
+    })
+
+    const minimum = integer({ state: zst_next.context, value: minimum_capacity })
+
+    const zst_cap = builtin({
+        state: minimum.state,
+        name: F.Max,
+        arguments: [zst_next.id, minimum.id]
+    })
+
+    const zst_slice = head({
+        context: zst_cap.state,
+        fields: in.fields,
+        first: in.context.source.field_base + integers.narrow(in.fields.name.length),
+        ptr: ptr.id,
+        len: zst_next.id,
+        cap: zst_cap.id
+    })
+
+    const zst_branch = branch({
+        scope: {
+            ...zst_scope,
+            state: result({ state: zst_next.statements, value: zst_slice.root })
+        },
+        condition: zst_cond.id
+    })
+
+    const retained = conditional({
+        state: zst_slice.context,
+        condition: symbols.frontier,
+        yes: list_cap.id,
+        no: symbols.zero
+    })
+
+    const cap_name = "current_cap"
+
+    const retaining = binding({
+        state: zst_branch,
+        name: cap_name.bytes,
+        value: retained.id,
+        mutable: false
+    })
+
+    const cap = identifier({ state: retained.state, name: cap_name.bytes })
+
+    const fits = binary({
+        state: cap.state,
+        operator: B.Less,
+        left: len.id,
+        right: cap.id
+    })
+
+    const yes_scope = open(retaining)
+
+    const slot = subscript({ state: fits.state, target: ptr.id, index: len.id })
+
+    const assigned = assignment({
+        state: yes_scope.state,
+        target: slot.id,
+        value: item.id
+    })
+
+    const plus_one = binary({
+        state: slot.state,
+        operator: B.Add,
+        left: len.id,
+        right: symbols.one
+    })
+
+    const fast_slice = head({
+        context: plus_one.state,
+        fields: zst_slice.fields,
+        first:
+            in.context.source.field_base + integers.narrow(zst_slice.fields.name.length),
+        ptr: ptr.id,
+        len: plus_one.id,
+        cap: cap.id
+    })
+
+    const yes_ret = result({ state: assigned, value: fast_slice.root })
+    const yes_closed = close(yes_ret)
+
+    const no_scope = { ...yes_scope, state: yes_closed.state }
+
+    const cold = text({
+        state: fast_slice.context,
+        kind: K.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({ state: cold.state, name: F.BranchHint, arguments: [cold.id] })
+
+    const hinted_else = evaluate({
+        state: no_scope.state,
+        value: hint.id,
+        discard: false
+    })
+
+    const cold_next = bindNextLen({
+        context: hint.state,
+        statements: hinted_else,
+        symbols,
+        len: len.id
+    })
+
+    const alignment_type = importPath({
+        state: cold_next.context,
+        module: standard_name,
+        path: [mem_name, alignment_type_name]
+    })
+
+    const alignment_of = field({
+        state: alignment_type.state,
+        target: alignment_type.id,
+        name: "of"
+    })
+
+    const elem_align_call = call({
+        state: alignment_of.state,
+        callee: alignment_of.id,
+        arguments: [symbols.element],
+        fallible: false
+    })
+
+    const elem_align = comptimeExpr({
+        state: elem_align_call.state,
+        value: elem_align_call.id
+    })
+
+    const ptr_erased = builtin({
+        state: elem_align.state,
+        name: F.PtrCast,
+        arguments: [ptr.id]
+    })
+
+    const raw_callee = identifier({
+        state: ptr_erased.state,
+        name: reserve_exclusive_raw_name.bytes
+    })
+
+    const raw_call = call({
+        state: raw_callee.state,
+        callee: raw_callee.id,
+        arguments: [
+            symbols.allocator,
+            ptr_erased.id,
+            len.id,
+            cap.id,
+            cold_next.id,
+            symbols.zero,
+            size_of.id,
+            elem_align.id
+        ],
+        fallible: false
+    })
+
+    const try_raw = tryValue({ state: raw_call.state, value: raw_call.id })
+
+    const raw_name = "raw"
+
+    const raw_bind = binding({
+        state: cold_next.statements,
+        name: raw_name.bytes,
+        value: try_raw.id,
+        mutable: false
+    })
+
+    const raw = identifier({ state: try_raw.state, name: raw_name.bytes })
+
+    const raw_ptr = field({ state: raw.state, target: raw.id, name: ptr_field.bytes })
+    const raw_len = field({ state: raw_ptr.state, target: raw.id, name: len_field.bytes })
+    const raw_cap = field({ state: raw_len.state, target: raw.id, name: cap_field.bytes })
+
+    const ptr_type = builtin({
+        state: raw_cap.state,
+        name: F.TypeOf,
+        arguments: [ptr.id]
+    })
+
+    const aligned = builtin({
+        state: ptr_type.state,
+        name: F.AlignCast,
+        arguments: [raw_ptr.id]
+    })
+
+    const typed_ptr = builtin({
+        state: aligned.state,
+        name: F.PtrCast,
+        arguments: [aligned.id]
+    })
+
+    const grown_name = "grown"
+
+    const grown_bind = binding({
+        state: raw_bind,
+        name: grown_name.bytes,
+        type_expr: ptr_type.id,
+        value: typed_ptr.id,
+        mutable: false
+    })
+
+    const grown = identifier({ state: typed_ptr.state, name: grown_name.bytes })
+
+    const grown_slot = subscript({ state: grown.state, target: grown.id, index: len.id })
+
+    const grown_assigned = assignment({
+        state: grown_bind,
+        target: grown_slot.id,
+        value: item.id
+    })
+
+    const grown_slice = head({
+        context: grown_slot.state,
+        fields: fast_slice.fields,
+        first:
+            in.context.source.field_base + integers.narrow(fast_slice.fields.name.length),
+        ptr: grown.id,
+        len: raw_len.id,
+        cap: raw_cap.id
+    })
+
+    const no_ret = result({ state: grown_assigned, value: grown_slice.root })
+
+    const after_fast = elseBranch({
+        scope: { ...no_scope, state: no_ret },
+        condition: fits.id,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count
+    })
+
+    return complete({
+        state: {
+            ...in,
+            context: grown_slice.context,
+            statements: after_fast,
+            fields: grown_slice.fields
+        },
+        method: Method.PushExclusive
+    })
+}
+
+function bindNextLen(arg: {
+    context: Context,
+    statements: Statements,
+    symbols: Symbols,
+    len: u32
+}): { context: Context, statements: Statements, id: u32 } {
+    const add_fn = importPath({
+        state: arg.context,
+        module: standard_name,
+        path: ["math", "add"]
+    })
+
+    const add_call = call({
+        state: add_fn.state,
+        callee: add_fn.id,
+        arguments: [arg.symbols.size, arg.len, arg.symbols.one],
+        fallible: false
+    })
+
+    const try_add = tryValue({ state: add_call.state, value: add_call.id })
+    const next_len_name = "next_len"
+
+    const next_len_bind = binding({
+        state: arg.statements,
+        name: next_len_name.bytes,
+        value: try_add.id,
+        mutable: false
+    })
+
+    const next_len = identifier({ state: try_add.state, name: next_len_name.bytes })
+
+    return { context: next_len.state, statements: next_len_bind, id: next_len.id }
+}

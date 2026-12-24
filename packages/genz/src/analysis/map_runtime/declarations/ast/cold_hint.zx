@@ -1,0 +1,26 @@
+import { builtin, expressionStatement, text } from "@/ast/context"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const cold = text({
+        state: in.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "cold"
+    })
+
+    const hint = builtin({
+        state: cold.state,
+        name: ExpressionsBuiltinName.BranchHint,
+        arguments: [cold.id]
+    })
+
+    const stmt = expressionStatement({ state: hint.state, value: hint.id })
+
+    return { ...in, context: stmt, valid: in.valid && stmt.valid }
+}

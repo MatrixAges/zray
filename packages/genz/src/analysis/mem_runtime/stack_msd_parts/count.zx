@@ -1,0 +1,41 @@
+import countScan from "./count_scan"
+import prefixSum from "./prefix_sum"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    nb_id: u32,
+    exact_id: u32,
+    mask_id: u32
+}
+
+export type Output = {
+    state: State,
+    items_len: u32,
+    idx_lt_len: u32,
+    item_idx: u32,
+    idx_p1: u32,
+    mask_id: u32,
+    exact_id: u32
+}
+
+export default function (in: Input): Output {
+    const scanned = countScan({ state: in.state, mask_id: in.mask_id })
+
+    const prefixed = prefixSum({
+        state: scanned.state,
+        nb_id: in.nb_id,
+        exact_id: in.exact_id
+    })
+
+    return {
+        state: prefixed,
+        items_len: scanned.items_len,
+        idx_lt_len: scanned.idx_lt_len,
+        item_idx: scanned.item_idx,
+        idx_p1: scanned.idx_p1,
+        mask_id: in.mask_id,
+        exact_id: in.exact_id
+    }
+}

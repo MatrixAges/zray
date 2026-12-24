@@ -270,19 +270,11 @@ function resolveArrayOrigin(
     return loop({ res: initial, steps: 0, done: false }, {
         while: s => !s.done && s.steps < 16,
         next: s => {
-            if (expressions.kinds[s.res.value] == ExpressionKind.Unary) {
-                const uop = decodeUnaryOperator(expressions.rhs[s.res.value])
+            const next_id = unwrapOriginStep(expressions, aliases, s.res.value)
 
-                if (uop == UnaryOperator.Copy) {
-                    s.res = source({
-                        expressions,
-                        aliases,
-                        id: expressions.lhs[s.res.value]
-                    })
-                    s.steps += 1
-                } else {
-                    s.done = true
-                }
+            if (next_id.is_not_null) {
+                s.res = source({ expressions, aliases, id: next_id })
+                s.steps += 1
             } else {
                 s.done = true
             }
@@ -291,30 +283,54 @@ function resolveArrayOrigin(
     })
 }
 
+function unwrapOriginStep(expressions: Expressions, aliases: Alias[], v: u32): u32? {
+    const vk = expressions.kinds[v]
+
+    if (
+        vk == ExpressionKind.Unary &&
+            decodeUnaryOperator(expressions.rhs[v]) == UnaryOperator.Copy
+    ) {
+        return expressions.lhs[v]
+    }
+
+    if (vk != ExpressionKind.TupleField || expressions.rhs[v].is_not_zero) {
+        return null
+    }
+
+    const op = source({
+        expressions,
+        aliases,
+        id: expressions.lhs[v]
+    }).value
+
+    if (expressions.kinds[op] != ExpressionKind.ListOperation) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[op]
+    const ck = decodeCollectionKind(expressions.extra[first])
+
+    if (ck == CollectionKind.Sort || ck == CollectionKind.Reverse) {
+        return expressions.extra[first + 1]
+    }
+
+    return null
+}
+
 function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fact? {
     if (fact.kind == FactKind.SameLength) {
         if (
             sameKey({ a: fact.arr, b: origin_key }) &&
                 !sameKey({ a: fact.idx, b: target_key })
         ) {
-            return {
-                kind: FactKind.SameLength,
-                idx: fact.idx,
-                arr: target_key,
-                len: 0
-            }
+            return { ...fact, arr: target_key }
         }
 
         if (
             sameKey({ a: fact.idx, b: origin_key }) &&
                 !sameKey({ a: fact.arr, b: target_key })
         ) {
-            return {
-                kind: FactKind.SameLength,
-                idx: fact.arr,
-                arr: target_key,
-                len: 0
-            }
+            return { ...fact, idx: fact.arr, arr: target_key }
         }
 
         return null
@@ -325,21 +341,11 @@ function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fa
     }
 
     if (fact.kind == FactKind.StaticLength || fact.kind == FactKind.NonEmpty) {
-        return {
-            kind: fact.kind,
-            idx: target_key,
-            arr: target_key,
-            len: fact.len
-        }
+        return { ...fact, idx: target_key, arr: target_key }
     }
 
     if (fact.kind == FactKind.LengthEqVar) {
-        return {
-            kind: fact.kind,
-            idx: fact.idx,
-            arr: target_key,
-            len: 0
-        }
+        return { ...fact, arr: target_key }
     }
 
     return null

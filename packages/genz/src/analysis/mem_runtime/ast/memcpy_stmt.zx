@@ -1,0 +1,54 @@
+import { builtin, slice } from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
+import { ExpressionsBuiltinName as Fn } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    dst: u32,
+    dst_start?: u32,
+    dst_end?: u32,
+    src: u32,
+    src_start?: u32,
+    src_end?: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const dst_expr = match {
+        in.dst_start.is_not_null || in.dst_end.is_not_null => slice({
+            state: in.state.context,
+            target: in.dst,
+            start: in.dst_start,
+            end: in.dst_end
+        }),
+        _ => { state: in.state.context, id: in.dst }
+    }
+
+    const src_expr = match {
+        in.src_start.is_not_null || in.src_end.is_not_null => slice({
+            state: dst_expr.state,
+            target: in.src,
+            start: in.src_start,
+            end: in.src_end
+        }),
+        _ => { state: dst_expr.state, id: in.src }
+    }
+
+    const call = builtin({
+        state: src_expr.state,
+        name: Fn.Memcpy,
+        arguments: [dst_expr.id, src_expr.id]
+    })
+
+    const stmts = evaluate({ state: in.state.statements, value: call.id, discard: false })
+
+    return {
+        ...in.state,
+        context: call.state,
+        statements: stmts,
+        valid: in.state.valid && call.state.valid && stmts.valid
+    }
+}

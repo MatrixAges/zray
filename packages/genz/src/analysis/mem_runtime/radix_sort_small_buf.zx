@@ -1,0 +1,58 @@
+import { binary, field } from "@/ast/context"
+import { branch, close, evaluate, open, result } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, callId } from "./ast"
+import { msdDispatch, variesScan } from "./small_buf_parts"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const items_len = field({ state: in.context, target: syms.items, name: "len" })
+
+    const le_32 = binary({
+        state: items_len.state,
+        operator: Op.LessEqual,
+        left: items_len.id,
+        right: syms.thirty_two
+    })
+
+    const call_ins = callId({
+        state: { ...in, context: le_32.state },
+        name: "insertionSort",
+        arguments: [syms.t, syms.items]
+    })
+
+    const fn_scope = open(call_ins.state.statements)
+    const sc_32 = open(fn_scope.state)
+    const ev_ins = evaluate({ state: sc_32.state, value: call_ins.id, discard: false })
+    const ret_32 = result({ state: ev_ins })
+    const br_32 = branch({ scope: { ...sc_32, state: ret_32 }, condition: le_32.id })
+
+    const scanned = variesScan({
+        state: { ...call_ins.state, statements: br_32 },
+        items_len: items_len.id
+    })
+
+    const dispatched = msdDispatch({ state: scanned, items_len: items_len.id })
+    const fn_closed = close(dispatched.statements)
+
+    return addFn({
+        state: { ...dispatched, statements: fn_closed.state },
+        name: "radixSortSmallBuf",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

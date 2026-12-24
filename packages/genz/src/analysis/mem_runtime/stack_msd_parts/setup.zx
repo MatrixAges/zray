@@ -1,0 +1,202 @@
+import {
+    binary,
+    builtin,
+    conditional,
+    fixedArray,
+    identifier
+} from "@/ast/context"
+import { binding } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import { castExpr, memsetZero } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    nb_id: u32,
+    exact_id: u32,
+    mask_id: u32
+}
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const nb_id = identifier({ state: in.context, name: "NB" })
+    const bits_id = identifier({ state: nb_id.state, name: "BITS" })
+    const high_id = identifier({ state: bits_id.state, name: "high_bit" })
+    const low_id = identifier({ state: high_id.state, name: "low_bit" })
+    const exact_id = identifier({ state: low_id.state, name: "exact" })
+    const mask_id = identifier({ state: exact_id.state, name: "mask" })
+
+    const clz_v = builtin({
+        state: mask_id.state,
+        name: Fn.Clz,
+        arguments: [syms.varies]
+    })
+
+    const s63_sub = binary({
+        state: clz_v.state,
+        operator: Op.Subtract,
+        left: syms.sixty_three,
+        right: clz_v.id
+    })
+
+    const high_val = castExpr({
+        state: { ...in, context: s63_sub.state },
+        target: syms.u6_prim,
+        value: s63_sub.id,
+        truncate: true
+    })
+
+    const ctz_v = builtin({
+        state: high_val.state.context,
+        name: Fn.Ctz,
+        arguments: [syms.varies]
+    })
+
+    const low_val = castExpr({
+        state: { ...high_val.state, context: ctz_v.state },
+        target: syms.u6_prim,
+        value: ctz_v.id,
+        truncate: true
+    })
+
+    const high_u32 = castExpr({
+        state: low_val.state,
+        target: syms.u32_prim,
+        value: high_id.id
+    })
+
+    const low_u32 = castExpr({
+        state: high_u32.state,
+        target: syms.u32_prim,
+        value: low_id.id
+    })
+
+    const bits_u32 = castExpr({
+        state: low_u32.state,
+        target: syms.u32_prim,
+        value: bits_id.id
+    })
+
+    const high_p1 = binary({
+        state: bits_u32.state.context,
+        operator: Op.Add,
+        left: high_u32.id,
+        right: syms.one
+    })
+
+    const span = binary({
+        state: high_p1.state,
+        operator: Op.Subtract,
+        left: high_p1.id,
+        right: low_u32.id
+    })
+
+    const exact_val = binary({
+        state: span.state,
+        operator: Op.LessEqual,
+        left: span.id,
+        right: bits_u32.id
+    })
+
+    const bits_m1 = binary({
+        state: exact_val.state,
+        operator: Op.Subtract,
+        left: bits_id.id,
+        right: syms.one
+    })
+
+    const high_sub = binary({
+        state: bits_m1.state,
+        operator: Op.Subtract,
+        left: high_id.id,
+        right: bits_m1.id
+    })
+
+    const shift_val = conditional({
+        state: high_sub.state,
+        condition: exact_id.id,
+        yes: low_id.id,
+        no: high_sub.id
+    })
+
+    const mask_val = binary({
+        state: shift_val.state,
+        operator: Op.Subtract,
+        left: nb_id.id,
+        right: syms.one
+    })
+
+    const cnt_ty = fixedArray({
+        state: mask_val.state,
+        length: nb_id.id,
+        element: syms.u16_prim
+    })
+
+    const b_high = binding({
+        state: bits_u32.state.statements,
+        name: "high_bit",
+        type_expr: syms.u6_prim,
+        value: high_val.id,
+        mutable: false
+    })
+
+    const b_low = binding({
+        state: b_high,
+        name: "low_bit",
+        type_expr: syms.u6_prim,
+        value: low_val.id,
+        mutable: false
+    })
+
+    const b_ex = binding({
+        state: b_low,
+        name: "exact",
+        type_expr: syms.bool_prim,
+        value: exact_val.id,
+        mutable: false
+    })
+
+    const b_sh = binding({
+        state: b_ex,
+        name: "shift",
+        type_expr: syms.u6_prim,
+        value: shift_val.id,
+        mutable: false
+    })
+
+    const b_mk = binding({
+        state: b_sh,
+        name: "mask",
+        type_expr: syms.u64_prim,
+        value: mask_val.id,
+        mutable: false
+    })
+
+    const b_cnt = binding({
+        state: b_mk,
+        name: "counts",
+        type_expr: cnt_ty.id,
+        value: syms.undef_val,
+        mutable: true
+    })
+
+    const s_zero = memsetZero({
+        state: { ...bits_u32.state, context: cnt_ty.state, statements: b_cnt },
+        target: syms.counts,
+        val: syms.zero
+    })
+
+    return {
+        state: s_zero,
+        nb_id: nb_id.id,
+        exact_id: exact_id.id,
+        mask_id: mask_id.id
+    }
+}

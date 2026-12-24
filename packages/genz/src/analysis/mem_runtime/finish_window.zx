@@ -1,0 +1,116 @@
+import { binary, field } from "@/ast/context"
+import { branch, close, evaluate, open, result } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn, callId, memcpyStmt } from "./ast"
+import { pairWindow, tripleWindow } from "./finish_window_parts"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const items_len = field({ state: in.context, target: syms.items, name: "len" })
+
+    const max_le_1 = binary({
+        state: items_len.state,
+        operator: Op.LessEqual,
+        left: syms.max_b,
+        right: syms.one
+    })
+
+    const len_lt_3 = binary({
+        state: max_le_1.state,
+        operator: Op.Less,
+        left: items_len.id,
+        right: syms.three
+    })
+
+    const max_eq_2 = binary({
+        state: len_lt_3.state,
+        operator: Op.Equal,
+        left: syms.max_b,
+        right: syms.two
+    })
+
+    const call_ins = callId({
+        state: { ...in, context: max_eq_2.state },
+        name: "insertionSort",
+        arguments: [syms.t, syms.items]
+    })
+
+    const fn_scope = open(call_ins.state.statements)
+
+    const sc_max1 = open(fn_scope.state)
+
+    const s_cp1 = memcpyStmt({
+        state: { ...call_ins.state, statements: sc_max1.state },
+        dst: syms.items,
+        src: syms.tmp
+    })
+
+    const ret_max1 = result({ state: s_cp1.statements })
+
+    const br_max1 = branch({
+        scope: { ...sc_max1, state: ret_max1 },
+        condition: max_le_1.id
+    })
+
+    const sc_lt3 = open(br_max1)
+
+    const s_cp2 = memcpyStmt({
+        state: { ...s_cp1, statements: sc_lt3.state },
+        dst: syms.items,
+        src: syms.tmp
+    })
+
+    const ev_ins = evaluate({
+        state: s_cp2.statements,
+        value: call_ins.id,
+        discard: false
+    })
+
+    const ret_lt3 = result({ state: ev_ins })
+
+    const br_lt3 = branch({
+        scope: { ...sc_lt3, state: ret_lt3 },
+        condition: len_lt_3.id
+    })
+
+    const sc_max2 = open(br_lt3)
+
+    const s_pair = pairWindow({
+        state: { ...s_cp2, statements: sc_max2.state },
+        items_len: items_len.id
+    })
+
+    const br_max2 = branch({
+        scope: { ...sc_max2, state: s_pair.statements },
+        condition: max_eq_2.id
+    })
+
+    const s_triple = tripleWindow({
+        state: { ...s_pair, statements: br_max2 },
+        items_len: items_len.id
+    })
+
+    const fn_closed = close(s_triple.statements)
+
+    return addFn({
+        state: { ...s_triple, statements: fn_closed.state },
+        name: "finishWindow",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "tmp", value: syms.t_const_slice },
+            { name: "items", value: syms.t_slice },
+            { name: "max_b", value: syms.u16_prim }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

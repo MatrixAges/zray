@@ -1,7 +1,7 @@
-import { call, field, identifier, result, subscript } from "@/ast/context"
+import { field, identifier, result, subscript } from "@/ast/context"
 import { ExpressionsKind } from "@/printer/model"
 
-import { addFn, branchStmt, stmtPos, wrapper } from "../ast"
+import { addFn, branchStmt, methodCall, stmtPos, wrapper } from "../ast"
 
 import type { State } from "../model"
 
@@ -16,71 +16,42 @@ export default function (in: Input): Output {
         value: in.symbols.v
     })
 
+    const { symbols } = opt_v.state
+
     const key_id = identifier({ state: opt_v.state.context, name: "key" })
+    const slot_id = identifier({ state: key_id.state, name: "slot" })
 
-    const b_id = identifier({ state: key_id.state, name: "b" })
-
-    const find_fn = field({
-        state: b_id.state,
-        target: opt_v.state.symbols.self_id,
-        name: "findBucket"
-    })
-
-    const hash_fn = identifier({ state: find_fn.state, name: "hashKey" })
-
-    const hash_call = call({
-        state: hash_fn.state,
-        callee: hash_fn.id,
-        arguments: [key_id.id],
-        fallible: false
-    })
-
-    const find_call = call({
-        state: hash_call.state,
-        callee: find_fn.id,
-        arguments: [key_id.id, hash_call.id],
-        fallible: false
-    })
-
-    const slots_fld = field({
-        state: find_call.state,
-        target: opt_v.state.symbols.self_id,
-        name: "slots"
-    })
-
-    const slot_val = subscript({
-        state: slots_fld.state,
-        target: slots_fld.id,
-        index: b_id.id
-    })
-
-    const entries_fld = field({
-        state: slot_val.state,
-        target: opt_v.state.symbols.self_id,
+    const self_entries = field({
+        state: slot_id.state,
+        target: symbols.self_id,
         name: "entries"
     })
 
     const entry_at = subscript({
-        state: entries_fld.state,
-        target: entries_fld.id,
-        index: slot_val.id
+        state: self_entries.state,
+        target: self_entries.id,
+        index: slot_id.id
     })
 
     const entry_val = field({ state: entry_at.state, target: entry_at.id, name: "val" })
 
-    const s_pre = {
-        ...opt_v.state,
-        context: entry_val.state,
-        valid: opt_v.state.valid && entry_val.state.valid
-    }
+    const find_call = methodCall({
+        state: {
+            ...opt_v.state,
+            context: entry_val.state,
+            valid: opt_v.state.valid && entry_val.state.valid
+        },
+        target: symbols.self_id,
+        member: "findEntry",
+        arguments: [key_id.id]
+    })
 
+    const s_pre = find_call.state
     const hit_start = stmtPos(s_pre)
-
-    const hit_ctx = result({ state: s_pre.context, value: entry_val.id })
-
-    const s_hit = { ...s_pre, context: hit_ctx, valid: s_pre.valid && hit_ctx.valid }
-
+    const r_hit = result({ state: s_pre.context, value: entry_val.id })
+    const s_hit: State = { ...s_pre, context: r_hit, valid: s_pre.valid && r_hit.valid }
     const hit_count = stmtPos(s_hit) - hit_start
+
     const body_start = stmtPos(s_hit)
 
     const s_br = branchStmt({
@@ -90,23 +61,23 @@ export default function (in: Input): Output {
         yes_count: hit_count,
         no_start: 0,
         no_count: 0,
-        capture: "b"
+        capture: "slot"
     })
 
-    const ret_null = result({ state: s_br.context, value: s_br.symbols.null_val })
-
-    const s_body = { ...s_br, context: ret_null, valid: s_br.valid && ret_null.valid }
+    const r_null = result({ state: s_br.context, value: symbols.null_val })
+    const s_done: State = { ...s_br, context: r_null, valid: s_br.valid && r_null.valid }
 
     return addFn({
-        state: s_body,
+        state: s_done,
         name: "get",
         params: [
-            { name: "self", value: in.symbols.this_type },
-            { name: "key", value: in.symbols.k }
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
         ],
         return_type: opt_v.id,
         body_start,
-        body_count: stmtPos(s_body) - body_start,
+        body_count: stmtPos(s_done) - body_start,
+        inlined: true,
         exported: true
     })
 }

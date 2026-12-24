@@ -1,0 +1,111 @@
+import { binary } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import loadWord from "../hash/load_word"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    a_ptr: u32,
+    b_ptr: u32,
+    n_id: u32,
+    width: u32,
+    target_type: u32
+}
+
+export type Output = { state: State, id: u32 }
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const a_lo = loadWord({
+        state: in.state,
+        ptr: in.a_ptr,
+        off: symbols.zero,
+        width: in.width,
+        target_type: in.target_type
+    })
+
+    const b_lo = loadWord({
+        state: a_lo.state,
+        ptr: in.b_ptr,
+        off: symbols.zero,
+        width: in.width,
+        target_type: in.target_type
+    })
+
+    const off = binary({
+        state: b_lo.state.context,
+        operator: O.Subtract,
+        left: in.n_id,
+        right: in.width
+    })
+
+    const a_hi_ptr = binary({
+        state: off.state,
+        operator: O.Add,
+        left: in.a_ptr,
+        right: off.id
+    })
+
+    const b_hi_ptr = binary({
+        state: a_hi_ptr.state,
+        operator: O.Add,
+        left: in.b_ptr,
+        right: off.id
+    })
+
+    const a_hi = loadWord({
+        state: { ...b_lo.state, context: b_hi_ptr.state },
+        ptr: a_hi_ptr.id,
+        off: symbols.zero,
+        width: in.width,
+        target_type: in.target_type
+    })
+
+    const b_hi = loadWord({
+        state: a_hi.state,
+        ptr: b_hi_ptr.id,
+        off: symbols.zero,
+        width: in.width,
+        target_type: in.target_type
+    })
+
+    const x_lo = binary({
+        state: b_hi.state.context,
+        operator: O.BitXor,
+        left: a_lo.id,
+        right: b_lo.id
+    })
+
+    const x_hi = binary({
+        state: x_lo.state,
+        operator: O.BitXor,
+        left: a_hi.id,
+        right: b_hi.id
+    })
+
+    const combined = binary({
+        state: x_hi.state,
+        operator: O.BitOr,
+        left: x_lo.id,
+        right: x_hi.id
+    })
+
+    const is_zero = binary({
+        state: combined.state,
+        operator: O.Equal,
+        left: combined.id,
+        right: symbols.zero
+    })
+
+    return {
+        id: is_zero.id,
+        state: {
+            ...b_hi.state,
+            context: is_zero.state,
+            valid: b_hi.state.valid && is_zero.state.valid
+        }
+    }
+}

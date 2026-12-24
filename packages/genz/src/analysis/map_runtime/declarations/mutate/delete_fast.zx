@@ -1,16 +1,16 @@
 import {
     assignment,
     binary,
+    binding,
     field,
     identifier,
     result,
-    subscript,
     tuple,
     variable
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, stmtPos, whileLoop } from "../ast"
+import { branchStmt, callId, memsetEmpty, stmtPos } from "../ast"
 
 import type { State } from "../model"
 import type { DeleteIds } from "./delete_prep"
@@ -24,79 +24,77 @@ export default function (in: Input): Output {
     const { env } = ids
     const { symbols } = env.state
 
-    const zi_id = identifier({ state: in.state.context, name: "zi" })
+    const bc_id = identifier({ state: in.state.context, name: "bc" })
 
-    const ctrl_zi = subscript({
-        state: zi_id.state,
-        target: env.self_ctrl,
-        index: zi_id.id
-    })
-
-    const zi_inc = binary({
-        state: ctrl_zi.state,
+    const bc_expr = binary({
+        state: bc_id.state,
         operator: O.Add,
-        left: zi_id.id,
+        left: env.self_mask,
         right: symbols.one
     })
 
-    const zloop_start = stmtPos({ ...in.state, context: zi_inc.state })
+    const res_len = field({ state: bc_expr.state, target: env.res_id, name: "len" })
 
-    const z1 = assignment({
-        state: zi_inc.state,
-        target: ctrl_zi.id,
-        value: symbols.zero
+    const res_gl = field({
+        state: res_len.state,
+        target: env.res_id,
+        name: "growth_left"
     })
 
-    const z2 = assignment({ state: z1, target: zi_id.id, value: zi_inc.id })
+    const s_base: State = {
+        ...in.state,
+        context: res_gl.state,
+        valid: in.state.valid && res_gl.state.valid
+    }
 
-    const zloop_count =
-        stmtPos({ ...in.state, context: z2 }) - zloop_start
-
-    const zi_le_mask = binary({
-        state: z2,
-        operator: O.LessEqual,
-        left: zi_id.id,
-        right: env.self_mask
+    const max_load_call = callId({
+        state: s_base,
+        name: "maxLoad",
+        arguments: [bc_id.id]
     })
-
-    const res_len = field({ state: zi_le_mask.state, target: env.res_id, name: "len" })
 
     const one_excl_ret = tuple({
-        state: res_len.state,
+        state: max_load_call.state.context,
         values: [env.res_id, ids.prev_id]
     })
 
-    const one_excl_start = stmtPos({ ...in.state, context: one_excl_ret.state })
+    const s_pre: State = {
+        ...max_load_call.state,
+        context: one_excl_ret.state,
+        valid: max_load_call.state.valid && one_excl_ret.state.valid
+    }
 
-    const oe1 = variable({
-        state: one_excl_ret.state,
-        name: "zi",
+    const one_excl_start = stmtPos(s_pre)
+
+    const oe0 = binding({
+        state: s_pre.context,
+        name: "bc",
         type_expr: symbols.u32_prim,
-        value: symbols.zero
+        value: bc_expr.id
     })
 
-    const oe2 = whileLoop({
-        state: { ...in.state, context: oe1 },
-        condition: zi_le_mask.id,
-        body_start: zloop_start,
-        body_count: zloop_count
+    const s_mem = memsetEmpty({
+        state: { ...s_pre, context: oe0, valid: s_pre.valid && oe0.valid },
+        ctrl: env.self_ctrl,
+        bcount: bc_id.id
     })
 
-    const oe3 = variable({ state: oe2.context, name: "res", value: symbols.self_id })
-
-    const oe4 = assignment({ state: oe3, target: res_len.id, value: symbols.zero })
-
+    const oe2 = variable({ state: s_mem.context, name: "res", value: symbols.self_id })
+    const oe3 = assignment({ state: oe2, target: res_len.id, value: symbols.zero })
+    const oe4 = assignment({ state: oe3, target: res_gl.id, value: max_load_call.id })
     const oe5 = result({ state: oe4, value: one_excl_ret.id })
+    const s_oe: State = { ...s_mem, context: oe5, valid: s_mem.valid && oe5.valid }
+    const one_excl_count = stmtPos(s_oe) - one_excl_start
 
-    const one_excl_count =
-        stmtPos({ ...oe2, context: oe5 }) - one_excl_start
+    const empty_prev = tuple({
+        state: s_oe.context,
+        values: [ids.empty_obj, ids.prev_id]
+    })
 
-    const empty_prev = tuple({ state: oe5, values: [ids.empty_obj, ids.prev_id] })
-
-    const one_start = stmtPos({ ...oe2, context: empty_prev.state })
+    const one_start = stmtPos({ ...s_oe, context: empty_prev.state })
 
     const o1 = branchStmt({
-        state: { ...oe2, context: empty_prev.state },
+        state: { ...s_oe, context: empty_prev.state },
         condition: ids.excl_cap,
         yes_start: one_excl_start,
         yes_count: one_excl_count,
@@ -105,7 +103,6 @@ export default function (in: Input): Output {
     })
 
     const o2 = result({ state: o1.context, value: empty_prev.id })
-
     const done: State = { ...o1, context: o2, valid: o1.valid && o2.valid }
 
     return { state: done, one_start, one_count: stmtPos(done) - one_start }

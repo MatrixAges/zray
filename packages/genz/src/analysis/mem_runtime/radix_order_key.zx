@@ -1,0 +1,208 @@
+import { binary, builtin, comptime, integer, text } from "@/ast/context"
+import { branch, close, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { addFn, castExpr } from "./ast"
+
+import type { State as Context } from "@/ast/context"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const signed_tag = text({
+        state: in.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "signed"
+    })
+
+    const i8_ty = builtin({
+        state: signed_tag.state,
+        name: Fn.Int,
+        arguments: [signed_tag.id, syms.eight]
+    })
+
+    const i16_ty = builtin({
+        state: i8_ty.state,
+        name: Fn.Int,
+        arguments: [signed_tag.id, syms.sixteen]
+    })
+
+    const k16 = integer({ state: i16_ty.state, value: 32768 })
+    const k32 = integer({ state: k16.state, value: 2147483648 })
+    const k64 = integer({ state: k32.state, value: 9223372036854775808 })
+    const bitcast_v = builtin({ state: k64.state, name: Fn.BitCast, arguments: [syms.v] })
+
+    const u_cond = buildUnsignedCond({
+        ctx: bitcast_v.state,
+        t_id: syms.t,
+        types: [
+            syms.u8_prim,
+            syms.u16_prim,
+            syms.u32_prim,
+            syms.u64_prim
+        ]
+    })
+
+    const u_ret = castExpr({
+        state: { ...in, context: u_cond.ctx },
+        target: syms.u64_prim,
+        value: syms.v
+    })
+
+    const fn_scope = open(u_ret.state.statements)
+    const sc_u = open(fn_scope.state)
+    const u_pt = sc_u.parent_tags
+    const u_po = sc_u.parent_offsets
+    const ret_u = result({ state: sc_u.state, value: u_ret.id })
+
+    const br_u = branch({
+        scope: { state: ret_u, parent_tags: u_pt, parent_offsets: u_po },
+        condition: u_cond.id
+    })
+
+    const signed_specs = [
+        { ty: i8_ty.id, u_ty: syms.u8_prim, mask: syms.one_twenty_eight },
+        { ty: i16_ty.id, u_ty: syms.u16_prim, mask: k16.id },
+        { ty: syms.i32_prim, u_ty: syms.u32_prim, mask: k32.id }
+    ]
+
+    const built = loop({ state: { ...u_ret.state, statements: br_u }, index: 0 }, {
+        while: s => s.index < signed_specs.length,
+        next: s => {
+            const spec = signed_specs[s.index]
+
+            const eq = binary({
+                state: s.state.context,
+                operator: Op.Equal,
+                left: syms.t,
+                right: spec.ty
+            })
+
+            const cond = comptime({ state: eq.state, value: eq.id })
+
+            const xr = buildXorU64({
+                state: { ...s.state, context: cond.state },
+                bitcast_v: bitcast_v.id,
+                u_ty: spec.u_ty,
+                mask: spec.mask,
+                u64_prim: syms.u64_prim,
+                widen: true
+            })
+
+            const sc = open(xr.state.statements)
+            const pt = sc.parent_tags
+            const po = sc.parent_offsets
+            const ret = result({ state: sc.state, value: xr.id })
+
+            const br = branch({
+                scope: { state: ret, parent_tags: pt, parent_offsets: po },
+                condition: cond.id
+            })
+
+            s.state = { ...xr.state, statements: br }
+            s.index += 1
+        }
+    })
+
+    const tail = buildXorU64({
+        state: built.state,
+        bitcast_v: bitcast_v.id,
+        u_ty: syms.u64_prim,
+        mask: k64.id,
+        u64_prim: syms.u64_prim,
+        widen: false
+    })
+
+    const tail_ret = result({ state: tail.state.statements, value: tail.id })
+    const fn_closed = close(tail_ret)
+
+    return addFn({
+        state: { ...tail.state, statements: fn_closed.state },
+        name: "radixOrderKey",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "v", value: syms.t }
+        ],
+        return_type: syms.u64_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false,
+        inlined: true
+    })
+}
+
+function buildUnsignedCond(
+    req: { ctx: Context, t_id: u32, types: u32[] }
+): { ctx: Context, id: u32 } {
+    const zero: u32 = 0
+
+    const res = loop({ ctx: req.ctx, index: 0, expr: zero }, {
+        while: s => s.index < req.types.length,
+        next: s => {
+            const eq = binary({
+                state: s.ctx,
+                operator: Op.Equal,
+                left: req.t_id,
+                right: req.types[s.index]
+            })
+
+            if (s.index.is_zero) {
+                s.ctx = eq.state
+                s.expr = eq.id
+            } else {
+                const or_e = binary({
+                    state: eq.state,
+                    operator: Op.LogicalOr,
+                    left: s.expr,
+                    right: eq.id
+                })
+
+                s.ctx = or_e.state
+                s.expr = or_e.id
+            }
+
+            s.index += 1
+        }
+    })
+
+    const ct = comptime({ state: res.ctx, value: res.expr })
+
+    return { ctx: ct.state, id: ct.id }
+}
+
+function buildXorU64(req: {
+    state: State,
+    bitcast_v: u32,
+    u_ty: u32,
+    mask: u32,
+    u64_prim: u32,
+    widen: bool
+}): { state: State, id: u32 } {
+    const as_u = castExpr({ state: req.state, target: req.u_ty, value: req.bitcast_v })
+
+    const xr = binary({
+        state: as_u.state.context,
+        operator: Op.BitXor,
+        left: as_u.id,
+        right: req.mask
+    })
+
+    const next_state = { ...as_u.state, context: xr.state }
+
+    if (!req.widen) {
+        return { state: next_state, id: xr.id }
+    }
+
+    const widened = castExpr({ state: next_state, target: req.u64_prim, value: xr.id })
+
+    return { state: widened.state, id: widened.id }
+}

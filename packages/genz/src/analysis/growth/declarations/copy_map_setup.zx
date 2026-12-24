@@ -26,6 +26,8 @@ export type Output = {
     idx_id: u32,
     n_id: u32,
     entries_id: u32,
+    buckets_id: u32,
+    bucket_raw_id: u32,
     ctrl_id: u32,
     slots_id: u32,
     src_len: u32,
@@ -35,7 +37,7 @@ export type Output = {
     n_expr: u32,
     buckets_expr: u32,
     dst_entry: u32,
-    dupe_fn: u32,
+    aligned_alloc_fn: u32,
     try_entries: u32
 }
 
@@ -51,7 +53,9 @@ export default function (in: Input): Output {
 
     const n_id = identifier({ state: idx.state, name: "n" })
     const entries_id = identifier({ state: n_id.state, name: "new_entries" })
-    const ctrl_id = identifier({ state: entries_id.state, name: "new_ctrl" })
+    const buckets_id = identifier({ state: entries_id.state, name: "buckets" })
+    const bucket_raw_id = identifier({ state: buckets_id.state, name: "new_bucket_raw" })
+    const ctrl_id = identifier({ state: bucket_raw_id.state, name: "new_ctrl" })
     const slots_id = identifier({ state: ctrl_id.state, name: "new_slots" })
 
     const src_len = field({ state: slots_id.state, target: src.id, name: "len" })
@@ -88,10 +92,15 @@ export default function (in: Input): Output {
     const dst_entry = field({ state: buckets_expr.state, target: dst.id, name: "Entry" })
 
     const alloc_fn = field({ state: dst_entry.state, target: alloc_id, name: "alloc" })
-    const dupe_fn = field({ state: alloc_fn.state, target: alloc_id, name: "dupe" })
+
+    const aligned_alloc_fn = field({
+        state: alloc_fn.state,
+        target: alloc_id,
+        name: "alignedAlloc"
+    })
 
     const call_entries = call({
-        state: dupe_fn.state,
+        state: aligned_alloc_fn.state,
         callee: alloc_fn.id,
         arguments: [dst_entry.id, n_id.id],
         fallible: false
@@ -107,6 +116,8 @@ export default function (in: Input): Output {
         idx_id: idx.id,
         n_id: n_id.id,
         entries_id: entries_id.id,
+        buckets_id: buckets_id.id,
+        bucket_raw_id: bucket_raw_id.id,
         ctrl_id: ctrl_id.id,
         slots_id: slots_id.id,
         src_len: src_len.id,
@@ -116,7 +127,7 @@ export default function (in: Input): Output {
         n_expr: n_expr.id,
         buckets_expr: buckets_expr.id,
         dst_entry: dst_entry.id,
-        dupe_fn: dupe_fn.id,
+        aligned_alloc_fn: aligned_alloc_fn.id,
         try_entries: try_entries.id
     }
 }

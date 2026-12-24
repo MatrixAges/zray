@@ -1,13 +1,10 @@
-import { addFn } from "../ast"
+import { binary, identifier, integer, result } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { addFn, branchStmt, callId, methodCall, probeInit, stmtPos } from "../ast"
 import makeEnv from "./env"
-import setAlloc from "./set_alloc"
-import setBody from "./set_body"
-import setExcl from "./set_excl"
-import setHit from "./set_hit"
-import setInsert from "./set_insert"
-import setPlan from "./set_plan"
-import setPrep from "./set_prep"
-import setRehash from "./set_rehash"
+import setFast from "./set_fast"
+import setSlow from "./set_slow"
 
 import type { State } from "../model"
 
@@ -16,76 +13,101 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const ids = setPrep(makeEnv(in))
+    const s_slow = setSlow(in)
+    const env = makeEnv(s_slow)
 
-    const { env } = ids
     const { symbols } = env.state
 
-    const hit = setHit({ env, val_id: ids.val_id })
+    const val_id = identifier({ state: env.state.context, name: "val" })
+    const h_id = identifier({ state: val_id.state, name: "h" })
+    const tag_id = identifier({ state: h_id.state, name: "tag" })
+    const gmask_id = identifier({ state: tag_id.state, name: "gmask" })
+    const g_id = identifier({ state: gmask_id.state, name: "g" })
+    const ms_id = identifier({ state: g_id.state, name: "ms" })
+    const em_id = identifier({ state: ms_id.state, name: "em" })
+    const b_id = identifier({ state: em_id.state, name: "b" })
+    const slot_id = identifier({ state: b_id.state, name: "slot" })
+    const prev_id = identifier({ state: slot_id.state, name: "prev" })
+    const n15 = integer({ state: prev_id.state, value: 15 })
+    const n128 = integer({ state: n15.state, value: 128 })
 
-    const hit_env = { ...env, state: hit.state }
-
-    const excl = setExcl({
-        env: hit_env,
-        h_id: ids.h_id,
-        new_len_id: ids.new_len_id,
-        new_mask_id: ids.new_mask_id,
-        need_rehash_id: ids.need_rehash_id,
-        idx_id: ids.idx_id,
-        new_entry_obj: ids.new_entry_obj,
-        init_idx: ids.init_idx
+    const gmask_expr = binary({
+        state: n128.state,
+        operator: O.Subtract,
+        left: env.self_mask,
+        right: n15.id
     })
 
-    const excl_env = { ...hit_env, state: excl.state }
+    const s_exprs: State = {
+        ...env.state,
+        context: gmask_expr.state,
+        valid: env.state.valid && gmask_expr.state.valid
+    }
 
-    const rehash = setRehash({
-        env: excl_env,
-        new_len_id: ids.new_len_id,
-        new_mask_id: ids.new_mask_id,
-        new_cap_id: ids.new_cap_id,
-        new_entries_id: ids.new_entries_id,
-        new_ctrl_id: ids.new_ctrl_id,
-        new_slots_id: ids.new_slots_id
+    const hash_call = callId({ state: s_exprs, name: "hashKey", arguments: [env.key_id] })
+    const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id.id] })
+    const init_g = probeInit({ state: h2_call.state, h: h_id.id, mask: gmask_id.id })
+
+    const match_tag = callId({
+        state: init_g.state,
+        name: "matchByte",
+        arguments: [env.self_ctrl, g_id.id, tag_id.id]
     })
 
-    const ins = setInsert({
-        env: { ...excl_env, state: rehash.state },
-        h_id: ids.h_id,
-        new_len_id: ids.new_len_id,
-        new_mask_id: ids.new_mask_id,
-        idx_id: ids.idx_id,
-        init_idx: ids.init_idx,
-        new_cap_id: ids.new_cap_id,
-        new_entries_id: ids.new_entries_id,
-        new_ctrl_id: ids.new_ctrl_id,
-        new_slots_id: ids.new_slots_id
+    const match_em = callId({
+        state: match_tag.state,
+        name: "matchByte",
+        arguments: [env.self_ctrl, g_id.id, n128.id]
     })
 
-    const plan = setPlan({ ids, state: ins.state })
-
-    const alloc = setAlloc({ ids, state: plan.state, final_ret_obj: ins.final_ret_obj })
-
-    const body = setBody({
-        ids,
-        plan,
-        alloc,
-        hit_start: hit.start,
-        hit_count: hit.count,
-        can_inplace: excl.can_inplace,
-        excl_start: excl.start,
-        excl_count: excl.count,
-        cap_grow_start: rehash.cap_grow_start,
-        cap_grow_count: rehash.cap_grow_count,
-        copy_prev_start: rehash.copy_prev_start,
-        copy_prev_count: rehash.copy_prev_count,
-        rehash_yes_start: rehash.rehash_yes_start,
-        rehash_yes_count: rehash.rehash_yes_count,
-        rehash_no_start: ins.rehash_no_start,
-        rehash_no_count: ins.rehash_no_count
+    const slow_call = methodCall({
+        state: match_em.state,
+        target: symbols.self_id,
+        member: "setSlow",
+        arguments: [
+            symbols.allocator,
+            env.key_id,
+            val_id.id,
+            env.excl_id
+        ]
     })
+
+    const fast = setFast({
+        env: { ...env, state: slow_call.state },
+        val_id: val_id.id,
+        h_id: h_id.id,
+        tag_id: tag_id.id,
+        gmask_id: gmask_id.id,
+        g_id: g_id.id,
+        ms_id: ms_id.id,
+        em_id: em_id.id,
+        b_id: b_id.id,
+        slot_id: slot_id.id,
+        prev_id: prev_id.id,
+        gmask_expr: gmask_expr.id,
+        hash_call: hash_call.id,
+        h2_call: h2_call.id,
+        init_g: init_g.id,
+        match_tag: match_tag.id,
+        match_em: match_em.id
+    })
+
+    const body_start = stmtPos(fast.state)
+
+    const s_b0 = branchStmt({
+        state: fast.state,
+        condition: fast.fast_cond,
+        yes_start: fast.start,
+        yes_count: fast.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_slow = result({ state: s_b0.context, value: slow_call.id })
+    const s_done: State = { ...s_b0, context: r_slow, valid: s_b0.valid && r_slow.valid }
 
     return addFn({
-        state: body.state,
+        state: s_done,
         name: "set",
         params: [
             { name: "self", value: symbols.this_type },
@@ -95,8 +117,9 @@ export default function (in: Input): Output {
             { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: env.ret_type,
-        body_start: body.body_start,
-        body_count: body.body_count,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
+        inlined: true,
         exported: true
     })
 }

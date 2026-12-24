@@ -4,14 +4,17 @@ import {
     binary,
     builtin,
     emptyObject,
-    identifier
+    identifier,
+    text
 } from "@/ast/context"
-import { binding, guard } from "@/ast/statements/builder"
+import { binding, evaluate, guard } from "@/ast/statements/builder"
 import {
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
 } from "@/printer/model"
 
+import { cold_hint } from "../../intrinsics/index"
 import { head } from "../../state/list"
 import {
     cap_name,
@@ -34,8 +37,18 @@ export default function (in: Input): Output {
     const elem_size = identifier({ state: cap.state, name: elem_size_name.bytes })
     const elem_align = identifier({ state: elem_size.state, name: elem_align_name.bytes })
 
-    const needed = builtin({
+    const cold = text({
         state: elem_align.state,
+        kind: K.EnumLiteral,
+        value: cold_hint.bytes
+    })
+
+    const hint = builtin({ state: cold.state, name: F.BranchHint, arguments: [cold.id] })
+
+    const hinted = evaluate({ state: in.statements, value: hint.id, discard: false })
+
+    const needed = builtin({
+        state: hint.state,
         name: F.Max,
         arguments: [symbols.count, symbols.minimum]
     })
@@ -43,7 +56,7 @@ export default function (in: Input): Output {
     const needed_name = "needed"
 
     const needed_binding = binding({
-        state: in.statements,
+        state: hinted,
         name: needed_name,
         value: needed.id,
         mutable: false
@@ -106,7 +119,8 @@ export default function (in: Input): Output {
             fields: reused_slice.fields
         },
         cap: cap.id,
-        needed: needed_id.id
+        needed: needed_id.id,
+        elem_size: elem_size.id
     })
 
     const new_cap_name = "new_cap"

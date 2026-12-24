@@ -1,0 +1,26 @@
+import { builtin } from "@/ast/context"
+import { ExpressionsBuiltinName } from "@/printer/model"
+
+import asType from "./as_type"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = { state: State, value: u32 }
+
+export default function (in: Input): Output {
+    const trunc_val = builtin({
+        state: in.state.context,
+        name: ExpressionsBuiltinName.Truncate,
+        arguments: [in.value]
+    })
+
+    return asType({
+        state: {
+            ...in.state,
+            context: trunc_val.state,
+            valid: in.state.valid && trunc_val.state.valid
+        },
+        target_type: in.state.symbols.u32_prim,
+        value: trunc_val.id
+    })
+}

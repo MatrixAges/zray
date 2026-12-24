@@ -1,0 +1,94 @@
+import { binary, builtin, text } from "@/ast/context"
+import { close, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import { addFn } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const c0 = in.context
+
+    const signed_tag = text({
+        state: c0,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "signed"
+    })
+
+    const i8_ty = builtin({
+        state: signed_tag.state,
+        name: Fn.Int,
+        arguments: [signed_tag.id, syms.eight]
+    })
+
+    const i16_ty = builtin({
+        state: i8_ty.state,
+        name: Fn.Int,
+        arguments: [signed_tag.id, syms.sixteen]
+    })
+
+    const types = [
+        syms.u8_prim,
+        syms.u16_prim,
+        syms.u32_prim,
+        syms.u64_prim,
+        i8_ty.id,
+        i16_ty.id,
+        syms.i32_prim,
+        syms.i64_prim
+    ]
+
+    const zero: u32 = 0
+
+    const combined = loop({ state: i16_ty.state, index: 0, expr: zero }, {
+        while: s => s.index < types.length,
+        next: s => {
+            const eq = binary({
+                state: s.state,
+                operator: Op.Equal,
+                left: syms.t,
+                right: types[s.index]
+            })
+
+            if (s.index.is_zero) {
+                s.state = eq.state
+                s.expr = eq.id
+            } else {
+                const or_expr = binary({
+                    state: eq.state,
+                    operator: Op.LogicalOr,
+                    left: s.expr,
+                    right: eq.id
+                })
+
+                s.state = or_expr.state
+                s.expr = or_expr.id
+            }
+
+            s.index += 1
+        }
+    })
+
+    const fn_scope = open(in.statements)
+    const fn_ret = result({ state: fn_scope.state, value: combined.expr })
+    const fn_closed = close(fn_ret)
+
+    return addFn({
+        state: { ...in, context: combined.state, statements: fn_closed.state },
+        name: "isRadixInt",
+        params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

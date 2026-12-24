@@ -1,0 +1,322 @@
+import {
+    binary,
+    builtin,
+    conditional,
+    identifier,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind
+} from "@/printer/model"
+
+import tripleInit from "./triple_init"
+
+import type { State } from "../model"
+
+export type Input = { state: State, items_len: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const init = tripleInit(in.state)
+    const syms = init.state.symbols
+    const prev3_id = init.prev3_id
+
+    const key_id = identifier({ state: init.state.context, name: "key" })
+    const hi1_id = identifier({ state: key_id.state, name: "hi1" })
+    const lo1_id = identifier({ state: hi1_id.state, name: "lo1" })
+    const hi2_id = identifier({ state: lo1_id.state, name: "hi2" })
+    const lo2_id = identifier({ state: hi2_id.state, name: "lo2" })
+    const j_id = identifier({ state: lo2_id.state, name: "j" })
+
+    const i_lt_len = binary({
+        state: j_id.state,
+        operator: Op.Less,
+        left: syms.i,
+        right: in.items_len
+    })
+
+    const tmp_i = subscript({ state: i_lt_len.state, target: syms.tmp, index: syms.i })
+
+    const key_lt_a = binary({
+        state: tmp_i.state,
+        operator: Op.Less,
+        left: key_id.id,
+        right: syms.a
+    })
+
+    const hi1_expr = conditional({
+        state: key_lt_a.state,
+        condition: key_lt_a.id,
+        yes: syms.a,
+        no: key_id.id
+    })
+
+    const lo1_expr = conditional({
+        state: hi1_expr.state,
+        condition: key_lt_a.id,
+        yes: key_id.id,
+        no: syms.a
+    })
+
+    const lo1_lt_b = binary({
+        state: lo1_expr.state,
+        operator: Op.Less,
+        left: lo1_id.id,
+        right: syms.b
+    })
+
+    const hi2_expr = conditional({
+        state: lo1_lt_b.state,
+        condition: lo1_lt_b.id,
+        yes: syms.b,
+        no: lo1_id.id
+    })
+
+    const lo2_expr = conditional({
+        state: hi2_expr.state,
+        condition: lo1_lt_b.id,
+        yes: lo1_id.id,
+        no: syms.b
+    })
+
+    const lo2_ge_prev3 = binary({
+        state: lo2_expr.state,
+        operator: Op.GreaterEqual,
+        left: lo2_id.id,
+        right: prev3_id
+    })
+
+    const i_m2 = binary({
+        state: lo2_ge_prev3.state,
+        operator: Op.Subtract,
+        left: syms.i,
+        right: syms.two
+    })
+
+    const items_im2 = subscript({ state: i_m2.state, target: syms.items, index: i_m2.id })
+
+    const cold_tag = text({
+        state: items_im2.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: "cold"
+    })
+
+    const cold_hint = builtin({
+        state: cold_tag.state,
+        name: Fn.BranchHint,
+        arguments: [cold_tag.id]
+    })
+
+    const i_m3 = binary({
+        state: cold_hint.state,
+        operator: Op.Subtract,
+        left: syms.i,
+        right: syms.three
+    })
+
+    const j_gt_0 = binary({
+        state: i_m3.state,
+        operator: Op.Greater,
+        left: j_id.id,
+        right: syms.zero
+    })
+
+    const j_m1 = binary({
+        state: j_gt_0.state,
+        operator: Op.Subtract,
+        left: j_id.id,
+        right: syms.one
+    })
+
+    const items_jm1 = subscript({ state: j_m1.state, target: syms.items, index: j_m1.id })
+
+    const items_j = subscript({
+        state: items_jm1.state,
+        target: syms.items,
+        index: j_id.id
+    })
+
+    const jm1_gt_lo2 = binary({
+        state: items_j.state,
+        operator: Op.Greater,
+        left: items_jm1.id,
+        right: lo2_id.id
+    })
+
+    const inner_cond = binary({
+        state: jm1_gt_lo2.state,
+        operator: Op.LogicalAnd,
+        left: j_gt_0.id,
+        right: jm1_gt_lo2.id
+    })
+
+    const i_p1 = binary({
+        state: inner_cond.state,
+        operator: Op.Add,
+        left: syms.i,
+        right: syms.one
+    })
+
+    const len_m2 = binary({
+        state: i_p1.state,
+        operator: Op.Subtract,
+        left: in.items_len,
+        right: syms.two
+    })
+
+    const len_m1 = binary({
+        state: len_m2.state,
+        operator: Op.Subtract,
+        left: in.items_len,
+        right: syms.one
+    })
+
+    const items_lm2 = subscript({
+        state: len_m1.state,
+        target: syms.items,
+        index: len_m2.id
+    })
+
+    const items_lm1 = subscript({
+        state: items_lm2.state,
+        target: syms.items,
+        index: len_m1.id
+    })
+
+    const w_outer = open(init.state.statements)
+
+    const b_key = binding({
+        state: w_outer.state,
+        name: "key",
+        value: tmp_i.id,
+        mutable: false
+    })
+
+    const b_hi1 = binding({
+        state: b_key,
+        name: "hi1",
+        value: hi1_expr.id,
+        mutable: false
+    })
+
+    const b_lo1 = binding({
+        state: b_hi1,
+        name: "lo1",
+        value: lo1_expr.id,
+        mutable: false
+    })
+
+    const b_hi2 = binding({
+        state: b_lo1,
+        name: "hi2",
+        value: hi2_expr.id,
+        mutable: false
+    })
+
+    const b_lo2 = binding({
+        state: b_hi2,
+        name: "lo2",
+        value: lo2_expr.id,
+        mutable: false
+    })
+
+    const sc_ge = open(b_lo2)
+
+    const set_im2_lo2 = assignment({
+        state: sc_ge.state,
+        target: items_im2.id,
+        value: lo2_id.id
+    })
+
+    const set_prev3 = assignment({
+        state: set_im2_lo2,
+        target: prev3_id,
+        value: lo2_id.id
+    })
+
+    const cl_ge = close(set_prev3)
+
+    const ev_cold = evaluate({ state: cl_ge.state, value: cold_hint.id, discard: false })
+
+    const set_im2_p3 = assignment({
+        state: ev_cold,
+        target: items_im2.id,
+        value: prev3_id
+    })
+
+    const b_j = binding({
+        state: set_im2_p3,
+        name: "j",
+        type_expr: syms.usize_prim,
+        value: i_m3.id,
+        mutable: true
+    })
+
+    const w_inner = open(b_j)
+
+    const shift_item = assignment({
+        state: w_inner.state,
+        target: items_j.id,
+        value: items_jm1.id
+    })
+
+    const dec_j = assignment({ state: shift_item, target: j_id.id, value: j_m1.id })
+
+    const done_inner = whileLoop({
+        scope: { ...w_inner, state: dec_j },
+        columns: init.state.whiles,
+        condition: inner_cond.id
+    })
+
+    const place_lo2 = assignment({
+        state: done_inner.state,
+        target: items_j.id,
+        value: lo2_id.id
+    })
+
+    const br_ge = elseBranch({
+        scope: { ...sc_ge, state: place_lo2 },
+        condition: lo2_ge_prev3.id,
+        yes_first: cl_ge.first,
+        yes_count: cl_ge.count
+    })
+
+    const set_b = assignment({ state: br_ge, target: syms.b, value: hi2_id.id })
+    const set_a = assignment({ state: set_b, target: syms.a, value: hi1_id.id })
+    const inc_i = assignment({ state: set_a, target: syms.i, value: i_p1.id })
+
+    const done_outer = whileLoop({
+        scope: { ...w_outer, state: inc_i },
+        columns: done_inner.columns,
+        condition: i_lt_len.id
+    })
+
+    const set_lm2 = assignment({
+        state: done_outer.state,
+        target: items_lm2.id,
+        value: syms.b
+    })
+
+    const set_lm1 = assignment({ state: set_lm2, target: items_lm1.id, value: syms.a })
+
+    return {
+        ...init.state,
+        context: items_lm1.state,
+        statements: set_lm1,
+        whiles: done_outer.columns,
+        valid: init.state.valid && items_lm1.state.valid && set_lm1.valid
+    }
+}

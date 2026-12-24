@@ -1,0 +1,103 @@
+import { binary, field, subscript } from "@/ast/context"
+import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import orderDigit from "./order_digit"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    shift?: u32,
+    mask?: u32,
+    reset_idx?: bool
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const items_len = field({ state: in.state.context, target: syms.items, name: "len" })
+
+    const loop_cond = binary({
+        state: items_len.state,
+        operator: Op.Less,
+        left: syms.idx,
+        right: items_len.id
+    })
+
+    const item_at = subscript({
+        state: loop_cond.state,
+        target: syms.items,
+        index: syms.idx
+    })
+
+    const digit = orderDigit({
+        state: { ...in.state, context: item_at.state },
+        item: item_at.id,
+        shift: in.shift,
+        mask: in.mask
+    })
+
+    const cnt_d = subscript({
+        state: digit.state.context,
+        target: syms.counts,
+        index: syms.d
+    })
+
+    const cnt_plus_1 = binary({
+        state: cnt_d.state,
+        operator: Op.Add,
+        left: cnt_d.id,
+        right: syms.one
+    })
+
+    const idx_plus_1 = binary({
+        state: cnt_plus_1.state,
+        operator: Op.Add,
+        left: syms.idx,
+        right: syms.one
+    })
+
+    const st_init = match {
+        in.reset_idx == true => assignment({
+            state: digit.state.statements,
+            target: syms.idx,
+            value: syms.zero
+        }),
+        _ => binding({
+            state: digit.state.statements,
+            name: "idx",
+            type_expr: syms.usize_prim,
+            value: syms.zero,
+            mutable: true
+        })
+    }
+
+    const w_cnt = open(st_init)
+
+    const b_digit = binding({
+        state: w_cnt.state,
+        name: "d",
+        type_expr: syms.usize_prim,
+        value: digit.id,
+        mutable: false
+    })
+
+    const inc_cnt = assignment({ state: b_digit, target: cnt_d.id, value: cnt_plus_1.id })
+    const inc_idx = assignment({ state: inc_cnt, target: syms.idx, value: idx_plus_1.id })
+
+    const done_loop = whileLoop({
+        scope: { ...w_cnt, state: inc_idx },
+        columns: digit.state.whiles,
+        condition: loop_cond.id
+    })
+
+    return {
+        ...digit.state,
+        context: idx_plus_1.state,
+        statements: done_loop.state,
+        whiles: done_loop.columns,
+        valid: digit.state.valid && idx_plus_1.state.valid && done_loop.state.valid
+    }
+}

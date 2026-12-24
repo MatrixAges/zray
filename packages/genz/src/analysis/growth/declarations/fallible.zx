@@ -4,7 +4,7 @@ import { out_of_memory_name } from "./const"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = { state: State, payload: u32 }
+export type Input = { state: State, payload: u32, errors?: u8[][] }
 
 export default function (in: Input): Output {
     const state = in.state
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         },
         base: state.context.source.expression_base,
         payload: in.payload,
-        errors: [out_of_memory_name.bytes],
+        errors: in.errors ?? [out_of_memory_name.bytes],
         inferred: false
     })
 

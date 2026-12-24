@@ -1,0 +1,306 @@
+import { binary, builtin, field, identifier, subscript } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    header,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    StatementsKind
+} from "@/printer/model"
+
+import { callId, castExpr } from "../ast"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const k0_id = identifier({ state: in.context, name: "k0" })
+    const d0_id = identifier({ state: k0_id.state, name: "d0" })
+    const same_id = identifier({ state: d0_id.state, name: "same_probe" })
+    const pi_id = identifier({ state: same_id.state, name: "pi" })
+    const diff_id = identifier({ state: pi_id.state, name: "diff" })
+    const si_id = identifier({ state: diff_id.state, name: "si" })
+    const next_rb_id = identifier({ state: si_id.state, name: "next_rb" })
+    const items_len = field({ state: next_rb_id.state, target: syms.items, name: "len" })
+
+    const item_0 = subscript({
+        state: items_len.state,
+        target: syms.items,
+        index: syms.zero
+    })
+
+    const k0_call = callId({
+        state: { ...in, context: item_0.state },
+        name: "radixOrderKey",
+        arguments: [syms.t, item_0.id]
+    })
+
+    const k0_sh = binary({
+        state: k0_call.state.context,
+        operator: Op.ShiftRight,
+        left: k0_id.id,
+        right: syms.shift
+    })
+
+    const k0_mk = binary({
+        state: k0_sh.state,
+        operator: Op.BitAnd,
+        left: k0_sh.id,
+        right: syms.sixty_three
+    })
+
+    const d0_val = castExpr({
+        state: { ...k0_call.state, context: k0_mk.state },
+        target: syms.usize_prim,
+        value: k0_mk.id,
+        truncate: true
+    })
+
+    const pi_lt_64 = binary({
+        state: d0_val.state.context,
+        operator: Op.Less,
+        left: pi_id.id,
+        right: syms.sixty_four
+    })
+
+    const item_pi = subscript({
+        state: pi_lt_64.state,
+        target: syms.items,
+        index: pi_id.id
+    })
+
+    const kpi_call = callId({
+        state: { ...d0_val.state, context: item_pi.state },
+        name: "radixOrderKey",
+        arguments: [syms.t, item_pi.id]
+    })
+
+    const kpi_sh = binary({
+        state: kpi_call.state.context,
+        operator: Op.ShiftRight,
+        left: kpi_call.id,
+        right: syms.shift
+    })
+
+    const kpi_mk = binary({
+        state: kpi_sh.state,
+        operator: Op.BitAnd,
+        left: kpi_sh.id,
+        right: syms.sixty_three
+    })
+
+    const dpi_val = castExpr({
+        state: { ...kpi_call.state, context: kpi_mk.state },
+        target: syms.usize_prim,
+        value: kpi_mk.id,
+        truncate: true
+    })
+
+    const dpi_ne_d0 = binary({
+        state: dpi_val.state.context,
+        operator: Op.NotEqual,
+        left: dpi_val.id,
+        right: d0_id.id
+    })
+
+    const pi_p1 = binary({
+        state: dpi_ne_d0.state,
+        operator: Op.Add,
+        left: pi_id.id,
+        right: syms.one
+    })
+
+    const si_lt_len = binary({
+        state: pi_p1.state,
+        operator: Op.Less,
+        left: si_id.id,
+        right: items_len.id
+    })
+
+    const item_si = subscript({
+        state: si_lt_len.state,
+        target: syms.items,
+        index: si_id.id
+    })
+
+    const ksi_call = callId({
+        state: { ...dpi_val.state, context: item_si.state },
+        name: "radixOrderKey",
+        arguments: [syms.t, item_si.id]
+    })
+
+    const ksi_xor = binary({
+        state: ksi_call.state.context,
+        operator: Op.BitXor,
+        left: ksi_call.id,
+        right: k0_id.id
+    })
+
+    const diff_or = binary({
+        state: ksi_xor.state,
+        operator: Op.BitOr,
+        left: diff_id.id,
+        right: ksi_xor.id
+    })
+
+    const si_p1 = binary({
+        state: diff_or.state,
+        operator: Op.Add,
+        left: si_id.id,
+        right: syms.one
+    })
+
+    const diff_eq_0 = binary({
+        state: si_p1.state,
+        operator: Op.Equal,
+        left: diff_id.id,
+        right: syms.zero
+    })
+
+    const clz_d = builtin({
+        state: diff_eq_0.state,
+        name: Fn.Clz,
+        arguments: [diff_id.id]
+    })
+
+    const nrb_raw = binary({
+        state: clz_d.state,
+        operator: Op.Subtract,
+        left: syms.sixty_four,
+        right: clz_d.id
+    })
+
+    const nrb_val = castExpr({
+        state: { ...ksi_call.state, context: nrb_raw.state },
+        target: syms.u8_prim,
+        value: nrb_raw.id,
+        truncate: true
+    })
+
+    const shift_u8 = castExpr({
+        state: nrb_val.state,
+        target: syms.u8_prim,
+        value: syms.shift
+    })
+
+    const nrb_le_sh = binary({
+        state: shift_u8.state.context,
+        operator: Op.LessEqual,
+        left: next_rb_id.id,
+        right: shift_u8.id
+    })
+
+    const b_k0 = binding({
+        state: shift_u8.state.statements,
+        name: "k0",
+        type_expr: syms.u64_prim,
+        value: k0_call.id,
+        mutable: false
+    })
+
+    const b_d0 = binding({
+        state: b_k0,
+        name: "d0",
+        type_expr: syms.usize_prim,
+        value: d0_val.id,
+        mutable: false
+    })
+
+    const b_same = binding({
+        state: b_d0,
+        name: "same_probe",
+        type_expr: syms.bool_prim,
+        value: syms.yes,
+        mutable: true
+    })
+
+    const b_pi = binding({
+        state: b_same,
+        name: "pi",
+        type_expr: syms.usize_prim,
+        value: syms.one,
+        mutable: true
+    })
+
+    const w_probe = open(b_pi)
+    const sc_ne = open(w_probe.state)
+    const set_f = assignment({ state: sc_ne.state, target: same_id.id, value: syms.no })
+    const brk_p = header({ state: set_f, kind: StatementsKind.BreakLoop, offset: 0 })
+    const br_ne = branch({ scope: { ...sc_ne, state: brk_p }, condition: dpi_ne_d0.id })
+    const inc_pi = assignment({ state: br_ne, target: pi_id.id, value: pi_p1.id })
+
+    const done_probe = whileLoop({
+        scope: { ...w_probe, state: inc_pi },
+        columns: shift_u8.state.whiles,
+        condition: pi_lt_64.id
+    })
+
+    const sc_same = open(done_probe.state)
+
+    const b_diff = binding({
+        state: sc_same.state,
+        name: "diff",
+        type_expr: syms.u64_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const b_si = binding({
+        state: b_diff,
+        name: "si",
+        type_expr: syms.usize_prim,
+        value: syms.one,
+        mutable: true
+    })
+
+    const w_diff = open(b_si)
+
+    const or_d = assignment({
+        state: w_diff.state,
+        target: diff_id.id,
+        value: diff_or.id
+    })
+
+    const inc_si = assignment({ state: or_d, target: si_id.id, value: si_p1.id })
+
+    const done_diff = whileLoop({
+        scope: { ...w_diff, state: inc_si },
+        columns: done_probe.columns,
+        condition: si_lt_len.id
+    })
+
+    const sc_d0 = open(done_diff.state)
+    const ret_0 = result({ state: sc_d0.state, value: syms.zero })
+    const br_d0 = branch({ scope: { ...sc_d0, state: ret_0 }, condition: diff_eq_0.id })
+
+    const b_nrb = binding({
+        state: br_d0,
+        name: "next_rb",
+        type_expr: syms.u8_prim,
+        value: nrb_val.id,
+        mutable: false
+    })
+
+    const sc_le = open(b_nrb)
+    const ret_rb = result({ state: sc_le.state, value: next_rb_id.id })
+    const br_le = branch({ scope: { ...sc_le, state: ret_rb }, condition: nrb_le_sh.id })
+    const br_same = branch({ scope: { ...sc_same, state: br_le }, condition: same_id.id })
+
+    return {
+        ...shift_u8.state,
+        context: nrb_le_sh.state,
+        statements: br_same,
+        whiles: done_diff.columns,
+        valid: shift_u8.state.valid && nrb_le_sh.state.valid && br_same.valid
+    }
+}

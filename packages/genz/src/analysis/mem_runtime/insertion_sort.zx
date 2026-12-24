@@ -1,0 +1,194 @@
+import { binary, field, identifier, subscript } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    open,
+    whileLoop
+} from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { addFn } from "./ast"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.symbols
+    const items_len = field({ state: in.context, target: syms.items, name: "len" })
+
+    const key_ref = identifier({ state: items_len.state, name: "key" })
+    const j_ref = identifier({ state: key_ref.state, name: "j" })
+
+    const outer_cond = binary({
+        state: j_ref.state,
+        operator: Op.Less,
+        left: syms.idx,
+        right: items_len.id
+    })
+
+    const items_idx = subscript({
+        state: outer_cond.state,
+        target: syms.items,
+        index: syms.idx
+    })
+
+    const idx_minus_1 = binary({
+        state: items_idx.state,
+        operator: Op.Subtract,
+        left: syms.idx,
+        right: syms.one
+    })
+
+    const items_im1 = subscript({
+        state: idx_minus_1.state,
+        target: syms.items,
+        index: idx_minus_1.id
+    })
+
+    const key_lt_prev = binary({
+        state: items_im1.state,
+        operator: Op.Less,
+        left: key_ref.id,
+        right: items_im1.id
+    })
+
+    const j_gt_0 = binary({
+        state: key_lt_prev.state,
+        operator: Op.Greater,
+        left: j_ref.id,
+        right: syms.zero
+    })
+
+    const j_minus_1 = binary({
+        state: j_gt_0.state,
+        operator: Op.Subtract,
+        left: j_ref.id,
+        right: syms.one
+    })
+
+    const items_jm1 = subscript({
+        state: j_minus_1.state,
+        target: syms.items,
+        index: j_minus_1.id
+    })
+
+    const items_j = subscript({
+        state: items_jm1.state,
+        target: syms.items,
+        index: j_ref.id
+    })
+
+    const jm1_gt_key = binary({
+        state: items_j.state,
+        operator: Op.Greater,
+        left: items_jm1.id,
+        right: key_ref.id
+    })
+
+    const inner_cond = binary({
+        state: jm1_gt_key.state,
+        operator: Op.LogicalAnd,
+        left: j_gt_0.id,
+        right: jm1_gt_key.id
+    })
+
+    const idx_plus_1 = binary({
+        state: inner_cond.state,
+        operator: Op.Add,
+        left: syms.idx,
+        right: syms.one
+    })
+
+    const fn_scope = open(in.statements)
+
+    const b_idx = binding({
+        state: fn_scope.state,
+        name: "idx",
+        type_expr: syms.usize_prim,
+        value: syms.one,
+        mutable: true
+    })
+
+    const w_outer = open(b_idx)
+
+    const b_key = binding({
+        state: w_outer.state,
+        name: "key",
+        value: items_idx.id,
+        mutable: false
+    })
+
+    const sc_guard = open(b_key)
+
+    const b_j = binding({
+        state: sc_guard.state,
+        name: "j",
+        type_expr: syms.usize_prim,
+        value: syms.idx,
+        mutable: true
+    })
+
+    const w_inner = open(b_j)
+
+    const shift_item = assignment({
+        state: w_inner.state,
+        target: items_j.id,
+        value: items_jm1.id
+    })
+
+    const dec_j = assignment({ state: shift_item, target: j_ref.id, value: j_minus_1.id })
+
+    const done_inner = whileLoop({
+        scope: { ...w_inner, state: dec_j },
+        columns: in.whiles,
+        condition: inner_cond.id
+    })
+
+    const place_key = assignment({
+        state: done_inner.state,
+        target: items_j.id,
+        value: key_ref.id
+    })
+
+    const br_guard = branch({
+        scope: { ...sc_guard, state: place_key },
+        condition: key_lt_prev.id
+    })
+
+    const inc_idx = assignment({
+        state: br_guard,
+        target: syms.idx,
+        value: idx_plus_1.id
+    })
+
+    const done_outer = whileLoop({
+        scope: { ...w_outer, state: inc_idx },
+        columns: done_inner.columns,
+        condition: outer_cond.id
+    })
+
+    const fn_closed = close(done_outer.state)
+
+    return addFn({
+        state: {
+            ...in,
+            context: idx_plus_1.state,
+            statements: fn_closed.state,
+            whiles: done_outer.columns
+        },
+        name: "insertionSort",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
+}

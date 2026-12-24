@@ -1,0 +1,93 @@
+import { binary, identifier, subscript } from "@/ast/context"
+import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import type { State } from "../model"
+
+export type Input = { state: State, d_off_id: u32, swap_id: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+    const k_id = identifier({ state: in.state.context, name: "k" })
+    const old_v_id = identifier({ state: k_id.state, name: "old_v" })
+
+    const k_lt_64 = binary({
+        state: old_v_id.state,
+        operator: Op.Less,
+        left: k_id.id,
+        right: syms.sixty_four
+    })
+
+    const d_off_pk = binary({
+        state: k_lt_64.state,
+        operator: Op.Add,
+        left: in.d_off_id,
+        right: k_id.id
+    })
+
+    const items_doff_k = subscript({
+        state: d_off_pk.state,
+        target: syms.items,
+        index: d_off_pk.id
+    })
+
+    const swap_k = subscript({
+        state: items_doff_k.state,
+        target: in.swap_id,
+        index: k_id.id
+    })
+
+    const k_p1 = binary({
+        state: swap_k.state,
+        operator: Op.Add,
+        left: k_id.id,
+        right: syms.one
+    })
+
+    const b_k = binding({
+        state: in.state.statements,
+        name: "k",
+        type_expr: syms.usize_prim,
+        value: syms.zero,
+        mutable: true
+    })
+
+    const w_swap = open(b_k)
+
+    const b_old_v = binding({
+        state: w_swap.state,
+        name: "old_v",
+        value: items_doff_k.id,
+        mutable: false
+    })
+
+    const wr_items_k = assignment({
+        state: b_old_v,
+        target: items_doff_k.id,
+        value: swap_k.id
+    })
+
+    const wr_swap_k = assignment({
+        state: wr_items_k,
+        target: swap_k.id,
+        value: old_v_id.id
+    })
+
+    const inc_k = assignment({ state: wr_swap_k, target: k_id.id, value: k_p1.id })
+
+    const done_swap = whileLoop({
+        scope: { ...w_swap, state: inc_k },
+        columns: in.state.whiles,
+        condition: k_lt_64.id
+    })
+
+    return {
+        ...in.state,
+        context: k_p1.state,
+        statements: done_swap.state,
+        whiles: done_swap.columns,
+        valid: in.state.valid && k_p1.state.valid && done_swap.state.valid
+    }
+}

@@ -21,9 +21,11 @@
     />
 
     <If on={$in.source.selected && $in.source.scratch.is_null}>
-        <Call fn="buffer" in={$ctx.merge} />
+        <If on={!$in.source.push || $in.source.minimum.is_not_null}>
+            <Call fn="buffer" in={$ctx.merge} />
 
-        <Return value={$ctx.buffer} />
+            <Return value={$ctx.buffer} />
+        </If>
     </If>
 
     <Return value={$ctx.merge} />

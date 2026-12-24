@@ -9,6 +9,7 @@ import {
     reserve_name,
     reserve_exclusive_name,
     reserve_exclusive_raw_name,
+    push_exclusive_name,
     allocate_name,
     renew_name,
     convert_fields_name,
@@ -43,6 +44,7 @@ export default function (in: Input): Output {
         Method.Reserve => reserve_name,
         Method.ReserveExclusiveRaw => reserve_exclusive_raw_name,
         Method.ReserveExclusive => reserve_exclusive_name,
+        Method.PushExclusive => push_exclusive_name,
         Method.Duplicate => duplicate_name,
         Method.Allocate => allocate_name,
         Method.SliceType => slice_type,
@@ -79,7 +81,6 @@ export default function (in: Input): Output {
     }
 
     const no_inline = match in.method {
-        Method.ReserveExclusive => true,
         Method.ReserveExclusiveRaw => true,
         Method.Duplicate => true,
         _ => false
@@ -95,7 +96,7 @@ export default function (in: Input): Output {
         body_count: body.count,
         exported,
         abi_export: false,
-        inlined: in.method == Method.Reserve,
+        inlined: in.method == Method.Reserve || in.method == Method.PushExclusive,
         no_inline
     })
 

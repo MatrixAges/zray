@@ -1,0 +1,264 @@
+import {
+    binary,
+    binding,
+    call,
+    field,
+    identifier,
+    integer,
+    path,
+    result,
+    subscript
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { branchStmt, stmtPos } from "../ast"
+import anyStrOverlap from "./any_str_overlap"
+
+import type { State } from "../model"
+
+export type Input = { state: State, a_id: u32, b_id: u32 }
+
+export type Output = { state: State, yes_start: u32, yes_count: u32 }
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const n_id = identifier({ state: in.state.context, name: "n" })
+    const four = integer({ state: n_id.state, value: 4 })
+    const eight = integer({ state: four.state, value: 8 })
+    const sixteen = integer({ state: eight.state, value: 16 })
+
+    const a_len = field({ state: sixteen.state, target: in.a_id, name: "len" })
+    const b_len = field({ state: a_len.state, target: in.b_id, name: "len" })
+    const a_ptr = field({ state: b_len.state, target: in.a_id, name: "ptr" })
+    const b_ptr = field({ state: a_ptr.state, target: in.b_id, name: "ptr" })
+
+    const len_ne = binary({
+        state: b_ptr.state,
+        operator: O.NotEqual,
+        left: a_len.id,
+        right: b_len.id
+    })
+
+    const ge8 = binary({
+        state: len_ne.state,
+        operator: O.GreaterEqual,
+        left: n_id.id,
+        right: eight.id
+    })
+
+    const le16 = binary({
+        state: ge8.state,
+        operator: O.LessEqual,
+        left: n_id.id,
+        right: sixteen.id
+    })
+
+    const ge4 = binary({
+        state: le16.state,
+        operator: O.GreaterEqual,
+        left: n_id.id,
+        right: four.id
+    })
+
+    const n_eq0 = binary({
+        state: ge4.state,
+        operator: O.Equal,
+        left: n_id.id,
+        right: symbols.zero
+    })
+
+    const mem_eql = path({ state: n_eq0.state, path: ["mem", "eqlBytes"] })
+
+    const call_mem_eql = call({
+        state: mem_eql.state,
+        callee: mem_eql.id,
+        arguments: [in.a_id, in.b_id],
+        fallible: false
+    })
+
+    const a0 = subscript({
+        state: call_mem_eql.state,
+        target: in.a_id,
+        index: symbols.zero
+    })
+
+    const b0 = subscript({ state: a0.state, target: in.b_id, index: symbols.zero })
+
+    const eq0 = binary({
+        state: b0.state,
+        operator: O.Equal,
+        left: a0.id,
+        right: b0.id
+    })
+
+    const mid = binary({
+        state: eq0.state,
+        operator: O.ShiftRight,
+        left: n_id.id,
+        right: symbols.one
+    })
+
+    const am = subscript({ state: mid.state, target: in.a_id, index: mid.id })
+    const bm = subscript({ state: am.state, target: in.b_id, index: mid.id })
+
+    const eqm = binary({
+        state: bm.state,
+        operator: O.Equal,
+        left: am.id,
+        right: bm.id
+    })
+
+    const last_i = binary({
+        state: eqm.state,
+        operator: O.Subtract,
+        left: n_id.id,
+        right: symbols.one
+    })
+
+    const al = subscript({ state: last_i.state, target: in.a_id, index: last_i.id })
+    const bl = subscript({ state: al.state, target: in.b_id, index: last_i.id })
+
+    const eql = binary({
+        state: bl.state,
+        operator: O.Equal,
+        left: al.id,
+        right: bl.id
+    })
+
+    const eq_0m = binary({
+        state: eql.state,
+        operator: O.LogicalAnd,
+        left: eq0.id,
+        right: eqm.id
+    })
+
+    const eq_123 = binary({
+        state: eq_0m.state,
+        operator: O.LogicalAnd,
+        left: eq_0m.id,
+        right: eql.id
+    })
+
+    const s_base: State = {
+        ...in.state,
+        context: eq_123.state,
+        valid: in.state.valid && eq_123.state.valid
+    }
+
+    const eq8 = anyStrOverlap({
+        state: s_base,
+        a_ptr: a_ptr.id,
+        b_ptr: b_ptr.id,
+        n_id: n_id.id,
+        width: eight.id,
+        target_type: symbols.u64_prim
+    })
+
+    const eq4 = anyStrOverlap({
+        state: eq8.state,
+        a_ptr: a_ptr.id,
+        b_ptr: b_ptr.id,
+        n_id: n_id.id,
+        width: four.id,
+        target_type: symbols.u32_prim
+    })
+
+    const s_pre = eq4.state
+
+    const rf_start = stmtPos(s_pre)
+    const rf_ctx = result({ state: s_pre.context, value: symbols.no })
+    const s_rf: State = { ...s_pre, context: rf_ctx, valid: s_pre.valid && rf_ctx.valid }
+    const rf_count = stmtPos(s_rf) - rf_start
+
+    const rt_start = stmtPos(s_rf)
+    const rt_ctx = result({ state: s_rf.context, value: symbols.yes })
+    const s_rt: State = { ...s_rf, context: rt_ctx, valid: s_rf.valid && rt_ctx.valid }
+    const rt_count = stmtPos(s_rt) - rt_start
+
+    const r8_start = stmtPos(s_rt)
+    const r8_ctx = result({ state: s_rt.context, value: eq8.id })
+    const s_r8: State = { ...s_rt, context: r8_ctx, valid: s_rt.valid && r8_ctx.valid }
+    const r8_count = stmtPos(s_r8) - r8_start
+
+    const ge8_start = stmtPos(s_r8)
+
+    const s_le16 = branchStmt({
+        state: s_r8,
+        condition: le16.id,
+        yes_start: r8_start,
+        yes_count: r8_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const fb_ctx = result({ state: s_le16.context, value: call_mem_eql.id })
+
+    const s_ge8: State = {
+        ...s_le16,
+        context: fb_ctx,
+        valid: s_le16.valid && fb_ctx.valid
+    }
+
+    const ge8_count = stmtPos(s_ge8) - ge8_start
+
+    const r4_start = stmtPos(s_ge8)
+    const r4_ctx = result({ state: s_ge8.context, value: eq4.id })
+    const s_r4: State = { ...s_ge8, context: r4_ctx, valid: s_ge8.valid && r4_ctx.valid }
+    const r4_count = stmtPos(s_r4) - r4_start
+
+    const yes_start = stmtPos(s_r4)
+
+    const s_len = branchStmt({
+        state: s_r4,
+        condition: len_ne.id,
+        yes_start: rf_start,
+        yes_count: rf_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const b_n = binding({
+        state: s_len.context,
+        name: "n",
+        type_expr: symbols.usize_prim,
+        value: a_len.id
+    })
+
+    const s_ge8_br = branchStmt({
+        state: { ...s_len, context: b_n, valid: s_len.valid && b_n.valid },
+        condition: ge8.id,
+        yes_start: ge8_start,
+        yes_count: ge8_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_ge4_br = branchStmt({
+        state: s_ge8_br,
+        condition: ge4.id,
+        yes_start: r4_start,
+        yes_count: r4_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_eq0_br = branchStmt({
+        state: s_ge4_br,
+        condition: n_eq0.id,
+        yes_start: rt_start,
+        yes_count: rt_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_short = result({ state: s_eq0_br.context, value: eq_123.id })
+
+    const s_done: State = {
+        ...s_eq0_br,
+        context: r_short,
+        valid: s_eq0_br.valid && r_short.valid
+    }
+
+    return { state: s_done, yes_start, yes_count: stmtPos(s_done) - yes_start }
+}

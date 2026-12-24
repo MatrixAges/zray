@@ -2,7 +2,12 @@ import { builtin, call, constSlice, identifier } from "@/ast/context"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { slice_type } from "../../types/state"
-import { dst_name, list_name } from "./const"
+import {
+    dst_name,
+    list_name,
+    out_of_memory_name,
+    overflow_name
+} from "./const"
 import fallible from "./fallible"
 import { Method } from "./model"
 import wrapper from "./wrapper"
@@ -42,7 +47,13 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.method == Method.ReserveExclusive) {
+    const list_method = match in.method {
+        Method.ReserveExclusive => true,
+        Method.PushExclusive => true,
+        _ => false
+    }
+
+    if (list_method) {
         const list = identifier({ state: in.state.context, name: list_name.bytes })
 
         const layout = builtin({
@@ -51,9 +62,15 @@ export default function (in: Input): Output {
             arguments: [list.id]
         })
 
+        const errors = match in.method {
+            Method.ReserveExclusive => [out_of_memory_name.bytes],
+            _ => [out_of_memory_name.bytes, overflow_name.bytes]
+        }
+
         return fallible({
             state: { ...in.state, context: layout.state },
-            payload: layout.id
+            payload: layout.id,
+            errors
         })
     }
 

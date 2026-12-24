@@ -1,0 +1,51 @@
+import { binary } from "@/ast/context"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import callId from "./call_id"
+import castExpr from "./cast_expr"
+
+import type { Node as Output, State } from "../model"
+
+export type Input = {
+    state: State,
+    item: u32,
+    shift?: u32,
+    mask?: u32
+}
+
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const key = callId({
+        state: in.state,
+        name: "radixOrderKey",
+        arguments: [syms.t, in.item]
+    })
+
+    const shifted = match {
+        in.shift.is_not_null => binary({
+            state: key.state.context,
+            operator: Op.ShiftRight,
+            left: key.id,
+            right: in.shift
+        }),
+        _ => { state: key.state.context, id: key.id }
+    }
+
+    const masked = match {
+        in.mask.is_not_null => binary({
+            state: shifted.state,
+            operator: Op.BitAnd,
+            left: shifted.id,
+            right: in.mask
+        }),
+        _ => shifted
+    }
+
+    return castExpr({
+        state: { ...key.state, context: masked.state },
+        target: syms.usize_prim,
+        value: masked.id,
+        truncate: true
+    })
+}

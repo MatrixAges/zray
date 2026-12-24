@@ -11,8 +11,10 @@ import {
     integer,
     method,
     nullValue,
+    pointer,
     primitive,
-    text
+    text,
+    undefined
 } from "@/ast/context"
 import { create as makeDeclarations } from "@/ast/declarations/table"
 import { empty as makeFields } from "@/ast/fields"
@@ -37,7 +39,10 @@ export default function (in: Input): Output {
     const u16_prim = primitive({ state: u8_prim.state, value: P.U16 })
     const u32_prim = primitive({ state: u16_prim.state, value: P.U32 })
     const u64_prim = primitive({ state: u32_prim.state, value: P.U64 })
-    const usize_prim = primitive({ state: u64_prim.state, value: P.Usize })
+    const i32_prim = primitive({ state: u64_prim.state, value: P.I32 })
+    const i64_prim = primitive({ state: i32_prim.state, value: P.I64 })
+    const u6_prim = primitive({ state: i64_prim.state, value: P.U6 })
+    const usize_prim = primitive({ state: u6_prim.state, value: P.Usize })
     const bool_prim = primitive({ state: usize_prim.state, value: P.Bool })
     const type_prim = primitive({ state: bool_prim.state, value: P.Type })
     const void_prim = primitive({ state: type_prim.state, value: P.Void })
@@ -48,16 +53,22 @@ export default function (in: Input): Output {
     const two = integer({ state: one.state, value: 2 })
     const three = integer({ state: two.state, value: 3 })
     const four = integer({ state: three.state, value: 4 })
-    const eight = integer({ state: four.state, value: 8 })
+    const six = integer({ state: four.state, value: 6 })
+    const eight = integer({ state: six.state, value: 8 })
     const sixteen = integer({ state: eight.state, value: 16 })
     const thirty_two = integer({ state: sixteen.state, value: 32 })
-    const sixty_four = integer({ state: thirty_two.state, value: 64 })
-    const two_fifty_six = integer({ state: sixty_four.state, value: 256 })
-    const yes = boolean({ state: two_fifty_six.state, value: true })
+    const sixty_three = integer({ state: thirty_two.state, value: 63 })
+    const sixty_four = integer({ state: sixty_three.state, value: 64 })
+    const one_twenty_eight = integer({ state: sixty_four.state, value: 128 })
+    const two_fifty_five = integer({ state: one_twenty_eight.state, value: 255 })
+    const two_fifty_six = integer({ state: two_fifty_five.state, value: 256 })
+    const four_k = integer({ state: two_fifty_six.state, value: 4096 })
+    const yes = boolean({ state: four_k.state, value: true })
     const no = boolean({ state: yes.state, value: false })
     const null_val = nullValue(no.state)
+    const undef_val = undefined(null_val.state)
 
-    const u8_const_slice = constSlice({ state: null_val.state, value: u8_prim.id })
+    const u8_const_slice = constSlice({ state: undef_val.state, value: u8_prim.id })
 
     const use_simd_id = identifier({ state: u8_const_slice.state, name: "use_simd" })
     const vec16_id = identifier({ state: use_simd_id.state, name: "Vec16" })
@@ -75,9 +86,63 @@ export default function (in: Input): Output {
     const s = identifier({ state: d.state, name: "s" })
     const ap = identifier({ state: s.state, name: "ap" })
     const bp = identifier({ state: ap.state, name: "bp" })
+    const items = identifier({ state: bp.state, name: "items" })
+    const shift = identifier({ state: items.state, name: "shift" })
+    const counts = identifier({ state: shift.state, name: "counts" })
+    const less_than = identifier({ state: counts.state, name: "lessThan" })
+    const v = identifier({ state: less_than.state, name: "v" })
+    const tmp = identifier({ state: v.state, name: "tmp" })
+    const tmp_buf = identifier({ state: tmp.state, name: "tmp_buf" })
+    const out_end = identifier({ state: tmp_buf.state, name: "out_end" })
+    const varies = identifier({ state: out_end.state, name: "varies" })
+    const rb = identifier({ state: varies.state, name: "rb" })
+    const max_b = identifier({ state: rb.state, name: "max_b" })
+    const idx = identifier({ state: max_b.state, name: "idx" })
+
+    const t_const_slice = constSlice({ state: idx.state, value: t.id })
+
+    const t_4k = fixedArray({
+        state: t_const_slice.state,
+        length: four_k.id,
+        element: t.id
+    })
+
+    const t_4k_ptr = pointer({ state: t_4k.state, value: t_4k.id })
+
+    const t_64 = fixedArray({
+        state: t_4k_ptr.state,
+        length: sixty_four.id,
+        element: t.id
+    })
+
+    const u8_64 = fixedArray({
+        state: t_64.state,
+        length: sixty_four.id,
+        element: u8_prim.id
+    })
+
+    const u16_256 = fixedArray({
+        state: u8_64.state,
+        length: two_fifty_six.id,
+        element: u16_prim.id
+    })
+
+    const usize_64 = fixedArray({
+        state: u16_256.state,
+        length: sixty_four.id,
+        element: usize_prim.id
+    })
+
+    const usize_64_ptr = pointer({ state: usize_64.state, value: usize_64.id })
+
+    const usize_256 = fixedArray({
+        state: usize_64_ptr.state,
+        length: two_fifty_six.id,
+        element: usize_prim.id
+    })
 
     const backend = importPath({
-        state: bp.state,
+        state: usize_256.state,
         module: "builtin",
         path: ["zig_backend"]
     })
@@ -180,6 +245,9 @@ export default function (in: Input): Output {
             u16_prim: u16_prim.id,
             u32_prim: u32_prim.id,
             u64_prim: u64_prim.id,
+            i32_prim: i32_prim.id,
+            i64_prim: i64_prim.id,
+            u6_prim: u6_prim.id,
             usize_prim: usize_prim.id,
             bool_prim: bool_prim.id,
             type_prim: type_prim.id,
@@ -190,16 +258,32 @@ export default function (in: Input): Output {
             two: two.id,
             three: three.id,
             four: four.id,
+            six: six.id,
             eight: eight.id,
             sixteen: sixteen.id,
             thirty_two: thirty_two.id,
+            sixty_three: sixty_three.id,
             sixty_four: sixty_four.id,
+            one_twenty_eight: one_twenty_eight.id,
+            two_fifty_five: two_fifty_five.id,
             two_fifty_six: two_fifty_six.id,
+            four_k: four_k.id,
             yes: yes.id,
             no: no.id,
             null_val: null_val.id,
+            undef_val: undef_val.id,
             u8_slice: 0,
             u8_const_slice: u8_const_slice.id,
+            t_slice: 0,
+            t_const_slice: t_const_slice.id,
+            t_4k: t_4k.id,
+            t_4k_ptr: t_4k_ptr.id,
+            t_64: t_64.id,
+            u8_64: u8_64.id,
+            u16_256: u16_256.id,
+            usize_64: usize_64.id,
+            usize_64_ptr: usize_64_ptr.id,
+            usize_256: usize_256.id,
             use_simd_id: use_simd_id.id,
             vec16_id: vec16_id.id,
             dst: dst.id,
@@ -215,7 +299,19 @@ export default function (in: Input): Output {
             d: d.id,
             s: s.id,
             ap: ap.id,
-            bp: bp.id
+            bp: bp.id,
+            items: items.id,
+            shift: shift.id,
+            counts: counts.id,
+            less_than: less_than.id,
+            v: v.id,
+            tmp: tmp.id,
+            tmp_buf: tmp_buf.id,
+            out_end: out_end.id,
+            varies: varies.id,
+            rb: rb.id,
+            max_b: max_b.id,
+            idx: idx.id
         },
         valid: vec16_val.state.valid
     }
@@ -226,8 +322,18 @@ export default function (in: Input): Output {
         value: u8_prim.id
     })
 
+    const t_slice = wrapper({
+        state: u8_slice.state,
+        kind: ExpressionsKind.MutableSlice,
+        value: t.id
+    })
+
     const s_simd = addConst({
-        state: { ...u8_slice.state, symbols.u8_slice: u8_slice.id },
+        state: {
+            ...t_slice.state,
+            symbols.u8_slice: u8_slice.id,
+            symbols.t_slice: t_slice.id
+        },
         name: "use_simd",
         value: use_simd_val.id,
         exported: false

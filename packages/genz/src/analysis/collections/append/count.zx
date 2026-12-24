@@ -8,6 +8,14 @@ import { math_member, add_member } from "../const"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const s = in.source
+    const fast_mode = s.push && s.selected
+    const unpadded = s.scratch.is_null && s.minimum.is_null
+
+    if (fast_mode && unpadded) {
+        return { ...in, added: 0, count: s.argument }
+    }
+
     const added = match {
         in.source.push => integer({ state: in.context, value: 1 }),
         _ => field({

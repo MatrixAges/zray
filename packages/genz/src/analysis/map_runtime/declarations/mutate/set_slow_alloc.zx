@@ -1,0 +1,249 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    expressionStatement,
+    field,
+    identifier,
+    slice,
+    subscript,
+    tryValue,
+    tuple
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { callId, stmtPos } from "../ast"
+import mapObject from "./map_object"
+import setSlowAllocFill from "./set_slow_alloc_fill"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type AllocPlan = {
+    state: State,
+    init_cap: u32,
+    cap_lt: u32,
+    cap_grow_start: u32,
+    cap_grow_count: u32,
+    try_e: u32,
+    len_pos: u32,
+    cp_e_start: u32,
+    cp_e_count: u32,
+    new_e_at: u32,
+    entry_obj: u32,
+    target_bcount_id: u32,
+    init_gl: u32,
+    do_rehash: u32,
+    rehash_yes_start: u32,
+    rehash_yes_count: u32,
+    rehash_no_start: u32,
+    rehash_no_count: u32,
+    ret_tuple: u32
+}
+
+export type Input = {
+    env: Env,
+    tag_id: u32,
+    new_len_id: u32,
+    target_bcount_id: u32,
+    need_rehash_id: u32,
+    first_tomb_id: u32,
+    empty_bucket_id: u32,
+    entry_obj: u32
+}
+
+export type Output = AllocPlan
+
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const new_cap_id = identifier({ state: env.state.context, name: "new_cap" })
+    const new_entries_id = identifier({ state: new_cap_id.state, name: "new_entries" })
+    const new_slots_id = identifier({ state: new_entries_id.state, name: "new_slots" })
+    const new_ctrl_id = identifier({ state: new_slots_id.state, name: "new_ctrl" })
+    const next_gl_id = identifier({ state: new_ctrl_id.state, name: "next_growth_left" })
+
+    const s_base: State = {
+        ...env.state,
+        context: next_gl_id.state,
+        valid: env.state.valid && next_gl_id.state.valid
+    }
+
+    const max_load_call = callId({
+        state: s_base,
+        name: "maxLoad",
+        arguments: [in.target_bcount_id]
+    })
+
+    const init_cap = builtin({
+        state: max_load_call.state.context,
+        name: B.Max,
+        arguments: [env.self_cap, max_load_call.id]
+    })
+
+    const cap_lt = binary({
+        state: init_cap.state,
+        operator: O.Less,
+        left: new_cap_id.id,
+        right: in.new_len_id
+    })
+
+    const cap_x2 = binary({
+        state: cap_lt.state,
+        operator: O.Multiply,
+        left: new_cap_id.id,
+        right: symbols.two
+    })
+
+    const grown_cap = builtin({
+        state: cap_x2.state,
+        name: B.Max,
+        arguments: [cap_x2.id, in.new_len_id]
+    })
+
+    const call_e = call({
+        state: grown_cap.state,
+        callee: env.alloc_fn,
+        arguments: [symbols.entry, new_cap_id.id],
+        fallible: false
+    })
+
+    const try_e = tryValue({ state: call_e.state, value: call_e.id })
+
+    const len_pos = binary({
+        state: try_e.state,
+        operator: O.Greater,
+        left: env.self_len,
+        right: symbols.zero
+    })
+
+    const dst_e_slc = slice({
+        state: len_pos.state,
+        target: new_entries_id.id,
+        start: symbols.zero,
+        end: env.self_len
+    })
+
+    const src_e_slc = slice({
+        state: dst_e_slc.state,
+        target: env.self_entries,
+        start: symbols.zero,
+        end: env.self_len
+    })
+
+    const copy_entries = builtin({
+        state: src_e_slc.state,
+        name: B.Memcpy,
+        arguments: [dst_e_slc.id, src_e_slc.id]
+    })
+
+    const new_e_at = subscript({
+        state: copy_entries.state,
+        target: new_entries_id.id,
+        index: env.self_len
+    })
+
+    const new_mask = binary({
+        state: new_e_at.state,
+        operator: O.Subtract,
+        left: in.target_bcount_id,
+        right: symbols.one
+    })
+
+    const init_gl = binary({
+        state: new_mask.state,
+        operator: O.Subtract,
+        left: max_load_call.id,
+        right: in.new_len_id
+    })
+
+    const new_entries_ptr = field({
+        state: init_gl.state,
+        target: new_entries_id.id,
+        name: "ptr"
+    })
+
+    const ret_obj = mapObject({
+        state: {
+            ...max_load_call.state,
+            context: new_entries_ptr.state,
+            valid: max_load_call.state.valid && new_entries_ptr.state.valid
+        },
+        entries_ptr: new_entries_ptr.id,
+        len: in.new_len_id,
+        cap: new_cap_id.id,
+        ctrl_ptr: new_ctrl_id.id,
+        slots_ptr: new_slots_id.id,
+        bucket_mask: new_mask.id,
+        growth_left: next_gl_id.id
+    })
+
+    const ret_tuple = tuple({
+        state: ret_obj.state.context,
+        values: [ret_obj.id, symbols.null_val]
+    })
+
+    const s_pre: State = {
+        ...ret_obj.state,
+        context: ret_tuple.state,
+        valid: ret_obj.state.valid && ret_tuple.state.valid
+    }
+
+    const cap_grow_start = stmtPos(s_pre)
+
+    const a_cap = assignment({
+        state: s_pre.context,
+        target: new_cap_id.id,
+        value: grown_cap.id
+    })
+
+    const s_cg: State = { ...s_pre, context: a_cap, valid: s_pre.valid && a_cap.valid }
+    const cap_grow_count = stmtPos(s_cg) - cap_grow_start
+
+    const cp_e_start = stmtPos(s_cg)
+    const e_cp = expressionStatement({ state: s_cg.context, value: copy_entries.id })
+    const s_cpe: State = { ...s_cg, context: e_cp, valid: s_cg.valid && e_cp.valid }
+    const cp_e_count = stmtPos(s_cpe) - cp_e_start
+
+    const fill = setSlowAllocFill({
+        env: { ...env, state: s_cpe },
+        tag_id: in.tag_id,
+        new_len_id: in.new_len_id,
+        target_bcount_id: in.target_bcount_id,
+        need_rehash_id: in.need_rehash_id,
+        first_tomb_id: in.first_tomb_id,
+        empty_bucket_id: in.empty_bucket_id,
+        new_entries_id: new_entries_id.id,
+        new_ctrl_id: new_ctrl_id.id,
+        new_slots_id: new_slots_id.id,
+        next_gl_id: next_gl_id.id,
+        new_mask: new_mask.id
+    })
+
+    return {
+        state: fill.state,
+        init_cap: init_cap.id,
+        cap_lt: cap_lt.id,
+        cap_grow_start,
+        cap_grow_count,
+        try_e: try_e.id,
+        len_pos: len_pos.id,
+        cp_e_start,
+        cp_e_count,
+        new_e_at: new_e_at.id,
+        entry_obj: in.entry_obj,
+        target_bcount_id: in.target_bcount_id,
+        init_gl: init_gl.id,
+        do_rehash: fill.do_rehash,
+        rehash_yes_start: fill.rehash_yes_start,
+        rehash_yes_count: fill.rehash_yes_count,
+        rehash_no_start: fill.rehash_no_start,
+        rehash_no_count: fill.rehash_no_count,
+        ret_tuple: ret_tuple.id
+    }
+}
