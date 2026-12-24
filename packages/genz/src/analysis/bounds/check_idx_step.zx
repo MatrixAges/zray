@@ -1,0 +1,158 @@
+import checkSame from "./check_same"
+import checkVar from "./check_var"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { WitnessKind, no_fact } from "./witness_model"
+
+import type { Output as Access } from "./access_info"
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type StepResult = {
+    witness?: Witness,
+    bounded: bool,
+    limit: u64,
+    limit_fact: u32,
+    limit_direct: bool
+}
+
+export type Ctx = {
+    expr_id: u32,
+    idx_key: PathKey,
+    needed: u64,
+    aux_fact: u32,
+    tlen_val: u64,
+    tlen_fact: u32,
+    tsame_fact: u32
+}
+
+export type Input = {
+    facts: Fact[],
+    index?: FactIndex,
+    access: Access,
+    ctx: Ctx,
+    fact: Fact,
+    pos: u32,
+    state: StepResult
+}
+
+export type Output = StepResult
+
+export default function (in: Input): Output {
+    const empty: Witness? = null
+
+    const { fact, access, ctx, state } = in
+
+    const direct = access.can_match_direct && sameKey({
+        a: fact.idx,
+        b: access.index_key
+    })
+
+    const matches = direct || sameKey({ a: fact.idx, b: ctx.idx_key })
+
+    if (!matches) {
+        return { ...state, witness: empty }
+    }
+
+    const required: u64 = direct ? access.width : ctx.needed
+
+    if (fact.kind == FactKind.LessConst) {
+        const parent = ctx.aux_fact != no_fact && !access.slice
+
+        const limit: u64 = match {
+            parent && !direct && fact.len.is_positive => fact.len - 1,
+            _ => fact.len
+        }
+
+        if (limit < state.limit) {
+            return {
+                witness: empty,
+                bounded: true,
+                limit,
+                limit_fact: in.pos,
+                limit_direct: direct
+            }
+        }
+
+        return { ...state, witness: empty, bounded: true }
+    }
+
+    if (access.target_key.valid) {
+        const is_upper = match fact.kind {
+            FactKind.UpperBound => true,
+            FactKind.LessEqLen => true,
+            FactKind.LengthEqVar => true,
+            _ => false
+        }
+
+        if (is_upper) {
+            if (fact.len >= required) {
+                const f_aux = direct && !access.slice ? no_fact : ctx.aux_fact
+
+                if (sameKey({ a: fact.arr, b: access.target_key })) {
+                    return {
+                        ...state,
+                        witness: {
+                            kind: WitnessKind.DirectBound,
+                            expr_id: ctx.expr_id,
+                            fact_a: in.pos,
+                            fact_b: no_fact,
+                            fact_c: f_aux,
+                            direct
+                        }
+                    }
+                }
+
+                if (!access.slice) {
+                    const same_pos = checkSame({
+                        facts: in.facts,
+                        index: in.index,
+                        a: fact.arr,
+                        b: access.target_key
+                    })
+
+                    if (same_pos != no_fact) {
+                        return {
+                            ...state,
+                            witness: {
+                                kind: WitnessKind.DirectBound,
+                                expr_id: ctx.expr_id,
+                                fact_a: in.pos,
+                                fact_b: same_pos,
+                                fact_c: f_aux,
+                                direct
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (fact.kind == FactKind.LessVar) {
+            const f_aux = direct && !access.slice ? no_fact : ctx.aux_fact
+
+            const w = checkVar({
+                facts: in.facts,
+                index: in.index,
+                via: fact,
+                via_pos: in.pos,
+                target: access.target_key,
+                needed: required,
+                ctx: {
+                    expr_id: ctx.expr_id,
+                    direct,
+                    aux_fact: f_aux,
+                    allow_same: !access.slice && f_aux == no_fact,
+                    target_len: ctx.tlen_val,
+                    target_len_fact: ctx.tlen_fact,
+                    target_same_fact: ctx.tsame_fact
+                }
+            })
+
+            if (w.is_not_null) {
+                return { ...state, witness: w }
+            }
+        }
+    }
+
+    return { ...state, witness: empty }
+}

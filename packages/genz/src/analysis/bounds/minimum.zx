@@ -1,10 +1,12 @@
 import { FactKind } from "./model"
 import sameKey from "./same_key"
 
+import type { FactIndex } from "./fact_index"
 import type { Fact, PathKey } from "./model"
 
 export type Input = {
     facts: Fact[],
+    index?: FactIndex,
     key: PathKey,
     length: bool,
     amount: u64
@@ -15,19 +17,58 @@ export type Output = bool
 export default function (in: Input): Output {
     const { facts, key, length, amount } = in
 
+    if (!key.valid) {
+        return false
+    }
+
+    const index = in.index
+
+    if (index.is_not_null) {
+        return scanIndexed(facts, index, { key, length, amount })
+    }
+
+    return scanLinear(facts, { key, length, amount })
+}
+
+function scanIndexed(
+    facts: Fact[],
+    index: FactIndex,
+    req: { key: PathKey, length: bool, amount: u64 }
+): bool {
+    const sym: u64 = req.key.symbol
+    const start: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+
+    return loop({ slot: start, found: false }, {
+        while: s => !s.found && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = facts[pos]
+
+            s.slot = index.prev_arr[pos]
+            s.found = matchesFact(fact, req)
+        },
+        return: s => s.found
+    })
+}
+
+function scanLinear(
+    facts: Fact[],
+    req: { key: PathKey, length: bool, amount: u64 }
+): bool {
     return loop({ pos: facts.length, found: false }, {
         while: s => !s.found && s.pos.is_positive,
         next: s => {
             s.pos -= 1
-            const fact = facts[s.pos]
-            const array = fact.kind == FactKind.NonEmpty ||
-                fact.kind == FactKind.StaticLength
-            const positive =
-                fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
-            const matches = length ? array : positive
-
-            s.found = matches && fact.len >= amount && sameKey({ a: fact.arr, b: key })
+            s.found = matchesFact(facts[s.pos], req)
         },
         return: s => s.found
     })
+}
+
+function matchesFact(fact: Fact, req: { key: PathKey, length: bool, amount: u64 }): bool {
+    const array = fact.kind == FactKind.NonEmpty || fact.kind == FactKind.StaticLength
+    const positive = fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
+    const matches = req.length ? array : positive
+
+    return matches && fact.len >= req.amount && sameKey({ a: fact.arr, b: req.key })
 }

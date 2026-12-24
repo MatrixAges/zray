@@ -1,0 +1,226 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import offset from "./offset"
+import sameKey from "./same_key"
+import source from "./source"
+import staticLength from "./static_length"
+import isUnsigned from "./unsigned"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    witness: Witness
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, witness } = in
+
+    const id: u64 = witness.expr_id
+
+    if (id >= expressions.kinds.length) {
+        return false
+    }
+
+    if (
+        expressions.kinds[id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract
+    ) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const lhs_id = expressions.extra[first]
+    const rhs_id = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[lhs_id]) ||
+        !isUnsigned(expressions.types[rhs_id])) {
+            return false
+        }
+
+    const a = source({ expressions, aliases, id: lhs_id })
+    const b = source({ expressions, aliases, id: rhs_id })
+    const la = literal({ expressions, id: a.value })
+    const lb = literal({ expressions, id: b.value })
+
+    if (lb.is_not_null && lb.is_zero) {
+        return true
+    }
+
+    if (la.is_not_null && lb.is_not_null) {
+        return la >= lb
+    }
+
+    const same_vars = a.key.valid && b.key.valid && sameKey({ a: a.key, b: b.key })
+
+    if (same_vars) {
+        return true
+    }
+
+    const a_add = offset({ expressions, subtract: false, id: a.value })
+
+    if (a_add.is_not_null && b.key.valid) {
+        const base = resolveKey({ expressions, aliases, id: a_add.base })
+
+        if (base.valid && sameKey({ a: base, b: b.key })) {
+            return true
+        }
+    }
+
+    if (expressions.kinds[a.value] == ExpressionKind.Length) {
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[a.value]
+        })
+
+        return checkArrSub(
+            { expressions, aliases, facts },
+            arr,
+            { b_val: b.value, b_key: b.key, lb },
+            witness
+        )
+    }
+
+    const bad_fact = witness.fact_a == no_fact || witness.fact_a >= facts.length
+
+    if (!a.key.valid || bad_fact) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    if (b.key.valid && fa.kind == FactKind.LessVar) {
+        return sameKey({ a: fa.idx, b: b.key }) && sameKey({ a: fa.arr, b: a.key })
+    }
+
+    const is_less_const = b.key.valid && fa.kind == FactKind.LessConst
+
+    if (is_less_const && fa.len.is_positive) {
+        if (!sameKey({ a: fa.idx, b: b.key })) {
+            return false
+        }
+
+        const b_max = fa.len - 1
+
+        if (la.is_not_null) {
+            return la >= b_max
+        }
+
+        if (witness.fact_b != no_fact && witness.fact_b < facts.length) {
+            const fb = facts[witness.fact_b]
+            const min_a = fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
+
+            return min_a && sameKey({ a: fb.arr, b: a.key }) && fb.len >= b_max
+        }
+
+        return false
+    }
+
+    if (lb.is_not_null) {
+        const direct_min = fa.kind == FactKind.Positive || fa.kind == FactKind.LessVar
+
+        const direct_ok = direct_min && sameKey({ a: fa.arr, b: a.key }) && fa.len >= lb
+
+        if (direct_ok) {
+            return true
+        }
+
+        const is_eq = fa.kind == FactKind.LengthEqVar
+        const same_idx = sameKey({ a: fa.idx, b: a.key })
+        const has_b = witness.fact_b != no_fact && witness.fact_b < facts.length
+        const eq_var = is_eq && same_idx && has_b
+
+        if (eq_var) {
+            const fb = facts[witness.fact_b]
+
+            const arr_min =
+                fb.kind == FactKind.NonEmpty || fb.kind == FactKind.StaticLength
+
+            return arr_min && sameKey({ a: fb.arr, b: fa.arr }) && fb.len >= lb
+        }
+    }
+
+    return false
+}
+
+function checkArrSub(
+    ctx: { expressions: Expressions, aliases: Alias[], facts: Fact[] },
+    arr: PathKey,
+    rhs: { b_val: u32, b_key: PathKey, lb: u64? },
+    witness: Witness
+): bool {
+    const { expressions, aliases, facts } = ctx
+
+    if (!arr.valid) {
+        return false
+    }
+
+    if (rhs.lb.is_not_null) {
+        const slen = staticLength({
+            expressions,
+            id: expressions.lhs[arr.symbol]
+        })
+
+        if (witness.fact_a == no_fact) {
+            return slen.is_not_null && slen >= rhs.lb
+        }
+
+        if (witness.fact_a >= facts.length) {
+            return false
+        }
+
+        const fa = facts[witness.fact_a]
+        const arr_min = fa.kind == FactKind.NonEmpty || fa.kind == FactKind.StaticLength
+
+        return arr_min && sameKey({ a: fa.arr, b: arr }) && fa.len >= rhs.lb
+    }
+
+    if (witness.fact_a == no_fact || witness.fact_a >= facts.length) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    if (expressions.kinds[rhs.b_val] == ExpressionKind.Length) {
+        const barr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[rhs.b_val]
+        })
+
+        if (!barr.valid || fa.kind != FactKind.SameLength) {
+            return false
+        }
+
+        const forward =
+            sameKey({ a: fa.arr, b: arr }) && sameKey({ a: fa.idx, b: barr })
+
+        const backward =
+            sameKey({ a: fa.arr, b: barr }) && sameKey({ a: fa.idx, b: arr })
+
+        return forward || backward
+    }
+
+    if (!rhs.b_key.valid) {
+        return false
+    }
+
+    const bound =
+        fa.kind == FactKind.UpperBound ||
+        fa.kind == FactKind.LessEqLen ||
+        fa.kind == FactKind.LengthEqVar
+
+    return bound && sameKey({ a: fa.idx, b: rhs.b_key }) && sameKey({ a: fa.arr, b: arr })
+}

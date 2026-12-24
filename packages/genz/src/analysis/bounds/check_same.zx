@@ -1,0 +1,116 @@
+import integers from "std:integer"
+
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { no_fact } from "./witness_model"
+
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+
+export type Input = {
+    facts: Fact[],
+    index?: FactIndex,
+    a: PathKey,
+    b: PathKey
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (!in.a.valid || !in.b.valid) {
+        return no_fact
+    }
+
+    const index = in.index
+
+    if (index.is_not_null) {
+        const s1 = scanSameIdx(
+            in.facts,
+            index,
+            in.a,
+            in.b
+        )
+
+        if (s1 != no_fact) {
+            return s1
+        }
+
+        return scanSameArr(
+            in.facts,
+            index,
+            in.a,
+            in.b
+        )
+    }
+
+    return loop({ pos: in.facts.length, found: no_fact }, {
+        while: s => s.found == no_fact && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+
+            if (isSamePair(in.facts[s.pos], in.a, in.b)) {
+                s.found = integers.narrow(s.pos)
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function scanSameIdx(
+    facts: Fact[],
+    index: FactIndex,
+    a: PathKey,
+    b: PathKey
+): u32 {
+    const sym: u64 = a.symbol
+    const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+    return loop({ slot: start, found: no_fact }, {
+        while: s => s.found == no_fact && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+
+            s.slot = index.prev_idx[pos]
+
+            if (isSamePair(facts[pos], a, b)) {
+                s.found = integers.narrow(pos)
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function scanSameArr(
+    facts: Fact[],
+    index: FactIndex,
+    a: PathKey,
+    b: PathKey
+): u32 {
+    const sym: u64 = a.symbol
+    const start: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+
+    return loop({ slot: start, found: no_fact }, {
+        while: s => s.found == no_fact && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+
+            s.slot = index.prev_arr[pos]
+
+            if (isSamePair(facts[pos], a, b)) {
+                s.found = integers.narrow(pos)
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function isSamePair(fact: Fact, a: PathKey, b: PathKey): bool {
+    if (fact.kind != FactKind.SameLength) {
+        return false
+    }
+
+    const forward = sameKey({ a: fact.arr, b: a }) && sameKey({ a: fact.idx, b: b })
+    const backward = sameKey({ a: fact.arr, b: b }) && sameKey({ a: fact.idx, b: a })
+
+    return forward || backward
+}

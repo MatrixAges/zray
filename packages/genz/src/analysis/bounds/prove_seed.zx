@@ -1,0 +1,40 @@
+import entryFacts from "./entry_facts"
+import factIndex from "./fact_index"
+import { IndexAction } from "./fact_index"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/function_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Fact } from "./model"
+
+export type Input = {
+    functions?: Table,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    function_index?: u32,
+    internal_functions?: bool[]
+}
+
+export type Output = { facts: Fact[], index: FactIndex }
+
+export default function (in: Input): Output {
+    const empty_facts: Fact[] = []
+
+    const empty_idx = factIndex({
+        facts: empty_facts,
+        index: {
+            head_idx: [],
+            head_arr: [],
+            prev_idx: [],
+            prev_arr: []
+        },
+        action: IndexAction.Empty
+    })
+
+    return factIndex({
+        facts: empty_idx.facts,
+        index: empty_idx.index,
+        action: IndexAction.Push(entryFacts(in))
+    })
+}

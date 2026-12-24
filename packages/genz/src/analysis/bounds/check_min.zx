@@ -1,0 +1,57 @@
+import integers from "std:integer"
+
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { no_fact } from "./witness_model"
+
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+
+export type Input = { facts: Fact[], index?: FactIndex, key: PathKey }
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { facts, index, key } = in
+
+    if (!key.valid) {
+        return no_fact
+    }
+
+    if (index.is_not_null) {
+        const sym: u64 = key.symbol
+        const start: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+
+        return loop({ slot: start, found: no_fact }, {
+            while: s => s.found == no_fact && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+
+                s.slot = index.prev_arr[pos]
+
+                if (isMinOne(facts[pos], key)) {
+                    s.found = integers.narrow(pos)
+                }
+            },
+            return: s => s.found
+        })
+    }
+
+    return loop({ pos: facts.length, found: no_fact }, {
+        while: s => s.found == no_fact && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+
+            if (isMinOne(facts[s.pos], key)) {
+                s.found = integers.narrow(s.pos)
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function isMinOne(fact: Fact, key: PathKey): bool {
+    const pos_kind = fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
+
+    return pos_kind && fact.len.is_positive && sameKey({ a: fact.arr, b: key })
+}

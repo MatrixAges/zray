@@ -15,6 +15,7 @@ import source from "./source"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
 import type { Input as Minimum } from "./minimum"
 import type { Alias, Fact, PathKey } from "./model"
 
@@ -23,6 +24,8 @@ export type Input = {
     aliases: Alias[],
     outer: Fact[],
     local: Fact[],
+    outer_index?: FactIndex,
+    local_index?: FactIndex,
     value: u32,
     diff: u32,
     strict: bool
@@ -116,12 +119,19 @@ export default function (in: Input): Output {
             if (amount <= max_u64 - total_gap) {
                 const request: Minimum = {
                     facts: in.outer,
+                    index: in.outer_index,
                     key: arr,
                     length: true,
                     amount
                 }
 
-                if (minimum(request) || minimum({ ...request, facts: in.local })) {
+                const local_ok = minimum({
+                    ...request,
+                    facts: in.local,
+                    index: in.local_index
+                })
+
+                if (minimum(request) || local_ok) {
                     return lengthBound(idx, arr, total_gap + amount)
                 }
             }
@@ -136,11 +146,21 @@ export default function (in: Input): Output {
         const key = resolveKey({ expressions, aliases, id: increase.base })
 
         if (key.valid) {
-            const local = findBoundedArray(in.local, key, increase.amount)
+            const local = findBoundedArray({
+                facts: in.local,
+                index: in.local_index,
+                key,
+                needed: increase.amount
+            })
 
             const bound = match {
                 local.is_not_null => local,
-                _ => findBoundedArray(in.outer, key, increase.amount)
+                _ => findBoundedArray({
+                    facts: in.outer,
+                    index: in.outer_index,
+                    key,
+                    needed: increase.amount
+                })
             }
 
             if (bound.is_not_null) {
@@ -197,26 +217,51 @@ function lengthBound(idx: PathKey, arr: PathKey, len: u64): Fact {
     }
 }
 
-function findBoundedArray(facts: Fact[], key: PathKey, needed: u64): Fact? {
+function findBoundedArray(arg: {
+    facts: Fact[],
+    index?: FactIndex,
+    key: PathKey,
+    needed: u64
+}): Fact? {
     const empty: Fact? = null
+    const index = arg.index
 
-    return loop({ pos: facts.length, found: empty }, {
+    if (index.is_not_null) {
+        const sym: u64 = arg.key.symbol
+        const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        return loop({ slot: start, found: empty }, {
+            while: s => s.found.is_null && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+                const fact = arg.facts[pos]
+
+                s.slot = index.prev_idx[pos]
+
+                if (matchesBounded(fact, arg.key, arg.needed)) {
+                    s.found = fact
+                }
+            },
+            return: s => s.found
+        })
+    }
+
+    return loop({ pos: arg.facts.length, found: empty }, {
         while: s => s.found.is_null && s.pos.is_positive,
         next: s => {
             s.pos -= 1
-            const fact = facts[s.pos]
-            const bounded = fact.kind == FactKind.UpperBound ||
-                fact.kind == FactKind.LessEqLen
+            const fact = arg.facts[s.pos]
 
-            const matches = bounded && fact.len >= needed && sameKey({
-                a: fact.idx,
-                b: key
-            })
-
-            if (matches) {
+            if (matchesBounded(fact, arg.key, arg.needed)) {
                 s.found = fact
             }
         },
         return: s => s.found
     })
+}
+
+function matchesBounded(fact: Fact, key: PathKey, needed: u64): bool {
+    const bounded = fact.kind == FactKind.UpperBound || fact.kind == FactKind.LessEqLen
+
+    return bounded && fact.len >= needed && sameKey({ a: fact.idx, b: key })
 }

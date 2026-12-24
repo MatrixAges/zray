@@ -1,0 +1,353 @@
+import integers from "std:integer"
+import terminates from "core/control_table/terminates"
+import child from "core/error_effects/expression/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import aliasFacts from "./alias_facts"
+import captures from "./captures"
+import destructureFacts from "./destructure_facts"
+import factIndex from "./fact_index"
+import { IndexAction } from "./fact_index"
+import isBoundsAccess from "./is_bounds_access"
+import loopFieldBound from "./loop_field_bound"
+import { FrameKind } from "./model"
+import proveAccess from "./prove_access"
+import seedEntryFacts from "./prove_seed"
+import indexWitnesses from "./prove_witness_index"
+import pushFacts from "./push_facts"
+import simpleExpr from "./simple_expr"
+import simpleStmt from "./simple_stmt"
+import stepBlock from "./step_block"
+import stepExpr from "./step_expr"
+import { ProveMode } from "./witness_model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/function_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, Frame } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    root?: u32,
+    functions?: Table,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    function_index?: u32,
+    internal_functions?: bool[],
+    mode?: ProveMode,
+    witnesses?: Witness[]
+}
+
+export type Output = { proven: bool[], witnesses: Witness[] }
+
+export default function (in: Input): Output {
+    const empty_w: Witness[] = []
+
+    if (in.root.is_null) {
+        return { proven: [], witnesses: empty_w }
+    }
+
+    const has_access = in.expressions.kinds.some(
+        (kind, row) => match kind {
+            ExpressionKind.Index => true,
+            ExpressionKind.ListUpdate => true,
+            ExpressionKind.ListOperation => isBoundsAccess({
+                expressions: in.expressions,
+                row
+            }).slice,
+            ExpressionKind.Call => isBoundsAccess({
+                expressions: in.expressions,
+                row
+            }).pair_call,
+            _ => false
+        }
+    )
+
+    if (!has_access) {
+        return { proven: [], witnesses: empty_w }
+    }
+
+    const { expressions, control } = in
+
+    const check_mode = in.mode.is_not_null && in.mode == ProveMode.Check
+    const supplied = in.witnesses.or_empty
+
+    const w_index = indexWitnesses({
+        witnesses: supplied,
+        expr_count: expressions.kinds.length,
+        enabled: check_mode
+    })
+
+    const root: u64 = in.root
+    const first: u64 = control.block_first[root]
+    const count: u64 = control.block_count[root]
+
+    const seeded = seedEntryFacts({
+        functions: in.functions,
+        entry_expressions: in.entry_expressions,
+        entry_control: in.entry_control,
+        function_index: in.function_index,
+        internal_functions: in.internal_functions
+    })
+
+    const aliases: Alias[] = []
+    const delta: Frame[] = []
+
+    const zero: Frame = {
+        kind: FrameKind.Expr,
+        a: 0,
+        b: 0,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
+    }
+
+    return loop({
+        returns: terminates(control),
+        proven: Array.filled(expressions.kinds.length, false),
+        witnesses: empty_w,
+        facts: seeded.facts,
+        fact_index: seeded.index,
+        aliases,
+        frames: [{
+            ...zero,
+            kind: FrameKind.BlockStmt,
+            a: first,
+            b: first + count
+        }],
+        delta,
+        delta_pos: 0
+    }, {
+        while: s => s.delta_pos < s.delta.length || s.frames.is_not_empty,
+        next: s => {
+            if (s.delta_pos < s.delta.length) {
+                s.frames = s.frames.push(s.delta[s.delta_pos]).value
+                s.delta_pos += 1
+            } else {
+                const top = s.frames[s.frames.length - 1]
+
+                s.frames = s.frames.pop().value
+
+                if (top.kind == FrameKind.BlockStmt && top.a < top.b) {
+                    if (top.a + 1 < top.b) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.BlockStmt,
+                            a: top.a + 1,
+                            b: top.b
+                        }).value
+                    }
+
+                    const info = simpleStmt({ control, expressions, row: top.a })
+
+                    if (info.complex) {
+                        s.delta = stepBlock({
+                            control,
+                            returns: s.returns,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            row: top.a
+                        })
+                        s.delta_pos = 0
+                    }
+
+                    if (info.has_alias) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.RecordAlias,
+                            a: info.alias_sym,
+                            b: info.expr_id
+                        }).value
+                    }
+
+                    if (info.has_destr) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.Destructure,
+                            a: info.destr_pl
+                        }).value
+                    }
+
+                    if (info.has_expr) {
+                        s.frames = s.frames.push({ ...zero, a: info.expr_id }).value
+                    }
+                } else if (top.kind == FrameKind.Expr) {
+                    const ex = simpleExpr({ expressions, id: top.a })
+                    const access = ex.is_index || isBoundsAccess({
+                        expressions,
+                        row: top.a
+                    }).access
+
+                    if (access) {
+                        const res = proveAccess({
+                            expressions,
+                            aliases: s.aliases,
+                            facts: s.facts,
+                            index: s.fact_index,
+                            check_mode,
+                            supplied,
+                            lookup: w_index,
+                            expr_id: top.a
+                        })
+
+                        if (res.proven) {
+                            s.proven[top.a] = true
+                        }
+
+                        if (res.witness.is_not_null) {
+                            s.witnesses = s.witnesses.push(res.witness).value
+                        }
+                    }
+
+                    if (ex.is_index) {
+                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.second }).value
+                    } else if (ex.special) {
+                        const branched = stepExpr({
+                            expressions,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            id: top.a
+                        })
+
+                        if (branched.is_not_null) {
+                            s.delta = branched
+                            s.delta_pos = 0
+                        }
+                    } else if (ex.has_child) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.ChildStep,
+                            a: top.a,
+                            b: 1
+                        }).value
+                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
+                    }
+                } else if (top.kind == FrameKind.ChildStep) {
+                    const next_child = child({
+                        table: expressions,
+                        id: top.a,
+                        index: top.b
+                    })
+
+                    if (next_child.is_not_null) {
+                        const cid: u64 = next_child
+
+                        s.frames = s.frames.push({ ...top, b: top.b + 1 }).value
+                        s.frames = s.frames.push({ ...zero, a: cid }).value
+                    }
+                } else if (top.kind == FrameKind.Captures) {
+                    const captured = captures({
+                        expressions,
+                        id: top.a,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index
+                    })
+
+                    s.aliases = captured.aliases
+
+                    const pushed_cap =
+                        pushBatch(s.facts, s.fact_index, captured.new_facts)
+
+                    const field_bounds = loopFieldBound({
+                        expressions,
+                        id: top.a,
+                        aliases: s.aliases,
+                        facts: pushed_cap.facts,
+                        index: pushed_cap.index
+                    })
+
+                    const pushed_fb = pushBatch(
+                        pushed_cap.facts,
+                        pushed_cap.index,
+                        field_bounds
+                    )
+
+                    s.facts = pushed_fb.facts
+                    s.fact_index = pushed_fb.index
+                } else if (top.kind == FrameKind.RecordAlias) {
+                    const sym = integers.narrow(top.a)
+                    const val = integers.narrow(top.b)
+
+                    s.aliases = s.aliases.push({ symbol: sym, value: val }).value
+
+                    const derived = aliasFacts({
+                        expressions,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index,
+                        symbol: sym,
+                        value: val
+                    })
+
+                    const pushed = pushBatch(s.facts, s.fact_index, derived)
+
+                    s.facts = pushed.facts
+                    s.fact_index = pushed.index
+                } else if (top.kind == FrameKind.Destructure) {
+                    const derived = destructureFacts({
+                        control,
+                        expressions,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index,
+                        payload: top.a
+                    })
+
+                    const pushed = pushBatch(s.facts, s.fact_index, derived)
+
+                    s.facts = pushed.facts
+                    s.fact_index = pushed.index
+                } else if (top.kind == FrameKind.AddCondFacts) {
+                    const added = pushFacts({
+                        expressions,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index,
+                        frame: top
+                    })
+
+                    const pushed = pushBatch(s.facts, s.fact_index, added)
+
+                    s.facts = pushed.facts
+                    s.fact_index = pushed.index
+                } else if (top.kind == FrameKind.RestoreCheckpoint) {
+                    if (s.facts.length > top.a) {
+                        const restored = factIndex({
+                            facts: s.facts,
+                            index: s.fact_index,
+                            action: IndexAction.PopTo(top.a)
+                        })
+
+                        s.facts = restored.facts
+                        s.fact_index = restored.index
+                    }
+
+                    if (s.aliases.length > top.b) {
+                        s.aliases = loop({ list: s.aliases }, {
+                            while: a => a.list.length > top.b,
+                            next: a => {
+                                a.list = a.list.pop().value
+                            },
+                            return: a => a.list
+                        })
+                    }
+                }
+            }
+        },
+        return: s => ({ proven: s.proven, witnesses: s.witnesses })
+    })
+}
+
+function pushBatch(
+    facts: Fact[],
+    index: FactIndex,
+    extra: Fact[]
+): { facts: Fact[], index: FactIndex } {
+    return factIndex({ facts, index, action: IndexAction.Push(extra) })
+}

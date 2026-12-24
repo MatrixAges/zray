@@ -1,0 +1,279 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import checkSame from "./check_same"
+import resolveKey from "./key"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import { WitnessKind, no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    access: Access,
+    expr_id: u32
+}
+
+export type Output = Witness?
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, index, access, expr_id } = in
+
+    const bad_mode = access.vector || access.slice
+    const bad_off = access.amount.is_not_zero || access.width != 1
+
+    if (bad_mode || bad_off) {
+        return null
+    }
+
+    const idx = access.index_val
+
+    if (
+        expressions.kinds[idx] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder
+    ) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[idx]
+    const rem_lhs = expressions.extra[first]
+    const rem_rhs = expressions.extra[first + 1]
+
+    if (
+        !isUnsigned(expressions.types[rem_lhs]) ||
+            !isUnsigned(expressions.types[rem_rhs])
+    ) {
+        return null
+    }
+
+    const mod_src = source({ expressions, aliases, id: rem_rhs })
+
+    if (expressions.kinds[mod_src.value] == ExpressionKind.Length) {
+        const marr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[mod_src.value]
+        })
+
+        if (sameKey({ a: marr, b: access.target_key })) {
+            return {
+                kind: WitnessKind.ModuloLength,
+                expr_id,
+                fact_a: no_fact,
+                fact_b: no_fact,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
+
+        const same_pos = checkSame({
+            facts,
+            index,
+            a: marr,
+            b: access.target_key
+        })
+
+        if (same_pos != no_fact) {
+            return {
+                kind: WitnessKind.ModuloLength,
+                expr_id,
+                fact_a: same_pos,
+                fact_b: no_fact,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
+
+        return null
+    }
+
+    if (!mod_src.key.valid || !access.target_key.valid) {
+        return null
+    }
+
+    return scanModVar(
+        facts,
+        index,
+        { mod_key: mod_src.key, target_key: access.target_key, expr_id }
+    )
+}
+
+function scanModVar(
+    facts: Fact[],
+    index: FactIndex?,
+    req: { mod_key: PathKey, target_key: PathKey, expr_id: u32 }
+): Witness? {
+    const empty: Witness? = null
+
+    if (index.is_not_null) {
+        const sym: u64 = req.mod_key.symbol
+        const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        return loop({ slot: start, found: empty }, {
+            while: s => s.found.is_null && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+
+                s.slot = index.prev_idx[pos]
+                s.found = matchModFact(facts, index, {
+                    fact: facts[pos],
+                    pos: integers.narrow(pos),
+                    req
+                })
+            },
+            return: s => s.found
+        })
+    }
+
+    return loop({ pos: facts.length, found: empty }, {
+        while: s => s.found.is_null && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            s.found = matchModFact(facts, index, {
+                fact: facts[s.pos],
+                pos: integers.narrow(s.pos),
+                req
+            })
+        },
+        return: s => s.found
+    })
+}
+
+function matchModFact(
+    facts: Fact[],
+    index: FactIndex?,
+    ctx: {
+        fact: Fact,
+        pos: u32,
+        req: { mod_key: PathKey, target_key: PathKey, expr_id: u32 }
+    }
+): Witness? {
+    const { fact, pos, req } = ctx
+
+    if (!sameKey({ a: fact.idx, b: req.mod_key })) {
+        return null
+    }
+
+    const direct_mod =
+        fact.kind == FactKind.LengthEqVar ||
+        fact.kind == FactKind.LessEqLen ||
+        fact.kind == FactKind.UpperBound
+
+    if (direct_mod) {
+        if (sameKey({ a: fact.arr, b: req.target_key })) {
+            return {
+                kind: WitnessKind.ModuloLength,
+                expr_id: req.expr_id,
+                fact_a: pos,
+                fact_b: no_fact,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
+
+        const same_pos = checkSame({
+            facts,
+            index,
+            a: fact.arr,
+            b: req.target_key
+        })
+
+        if (same_pos != no_fact) {
+            return {
+                kind: WitnessKind.ModuloLength,
+                expr_id: req.expr_id,
+                fact_a: pos,
+                fact_b: same_pos,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
+    }
+
+    if (fact.kind == FactKind.LessVar) {
+        const eq_pos = findLengthEqVar(
+            facts,
+            index,
+            fact.arr,
+            req.target_key
+        )
+
+        if (eq_pos != no_fact) {
+            return {
+                kind: WitnessKind.ModuloLength,
+                expr_id: req.expr_id,
+                fact_a: pos,
+                fact_b: eq_pos,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
+    }
+
+    return null
+}
+
+function findLengthEqVar(
+    facts: Fact[],
+    index: FactIndex?,
+    var_key: PathKey,
+    target_key: PathKey
+): u32 {
+    if (!var_key.valid) {
+        return no_fact
+    }
+
+    if (index.is_not_null) {
+        const sym: u64 = var_key.symbol
+        const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        return loop({ slot: start, found: no_fact }, {
+            while: s => s.found == no_fact && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+                const f = facts[pos]
+
+                s.slot = index.prev_idx[pos]
+
+                const match_eq =
+                    f.kind == FactKind.LengthEqVar &&
+                    sameKey({ a: f.idx, b: var_key }) &&
+                    sameKey({ a: f.arr, b: target_key })
+
+                if (match_eq) {
+                    s.found = integers.narrow(pos)
+                }
+            },
+            return: s => s.found
+        })
+    }
+
+    return loop({ pos: facts.length, found: no_fact }, {
+        while: s => s.found == no_fact && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const f = facts[s.pos]
+
+            const match_eq =
+                f.kind == FactKind.LengthEqVar &&
+                sameKey({ a: f.idx, b: var_key }) &&
+                sameKey({ a: f.arr, b: target_key })
+
+            if (match_eq) {
+                s.found = integers.narrow(s.pos)
+            }
+        },
+        return: s => s.found
+    })
+}

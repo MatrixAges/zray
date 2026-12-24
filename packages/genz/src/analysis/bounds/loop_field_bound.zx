@@ -1,0 +1,136 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import loopLeaves from "./loop_leaves"
+import loopScalarBound from "./loop_scalar_bound"
+import { FactKind } from "./model"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u64,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts } = in
+
+    const start: u64 = expressions.lhs[in.id]
+
+    const initial = source({
+        expressions,
+        aliases,
+        id: expressions.extra[start]
+    })
+
+    const init_id = initial.value
+    const tuple = expressions.kinds[init_id] == ExpressionKind.Tuple
+    const empty_facts: Fact[] = []
+
+    if (!tuple && expressions.kinds[init_id] != ExpressionKind.Object) {
+        return empty_facts
+    }
+
+    const cond_param = expressions.extra[start + 1]
+    const param = expressions.extra[start + 2]
+    const body = expressions.extra[start + 5]
+
+    const collected = loopLeaves({
+        expressions,
+        aliases,
+        body,
+        param
+    })
+
+    if (!collected.valid || collected.leaves.is_empty) {
+        return empty_facts
+    }
+
+    const first: u64 = expressions.lhs[init_id]
+    const count: u64 = expressions.rhs[init_id]
+
+    return loop({ out: empty_facts, pos: 0 }, {
+        while: s => s.pos < count,
+        next: s => {
+            const row = first + s.pos
+            const field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
+            const init_val = expressions.extra[tuple ? row : row + 1 + count]
+
+            if (isUnsigned(expressions.types[init_val])) {
+                const bounds = loopScalarBound({
+                    expressions,
+                    aliases,
+                    facts,
+                    index: in.index,
+                    param,
+                    body,
+                    field,
+                    body_aliases: collected.aliases,
+                    leaves: collected.leaves,
+                    init_val
+                })
+
+                const param_key: PathKey = {
+                    valid: true,
+                    symbol: param,
+                    field_depth: 1,
+                    field0: field,
+                    field1: 0
+                }
+
+                const cond_key: PathKey = {
+                    valid: true,
+                    symbol: cond_param,
+                    field_depth: 1,
+                    field0: field,
+                    field1: 0
+                }
+
+                if (bounds.ub.is_not_null && bounds.ub < max_u64) {
+                    s.out = s.out
+                        .push({
+                            kind: FactKind.LessConst,
+                            idx: param_key,
+                            arr: param_key,
+                            len: bounds.ub + 1
+                        }).value
+                        .push({
+                            kind: FactKind.LessConst,
+                            idx: cond_key,
+                            arr: cond_key,
+                            len: bounds.ub + 1
+                        }).value
+                }
+
+                if (bounds.dec_arr.is_not_null) {
+                    s.out = s.out
+                        .push({
+                            kind: FactKind.LessEqLen,
+                            idx: param_key,
+                            arr: bounds.dec_arr,
+                            len: 0
+                        }).value
+                        .push({
+                            kind: FactKind.LessEqLen,
+                            idx: cond_key,
+                            arr: bounds.dec_arr,
+                            len: 0
+                        }).value
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

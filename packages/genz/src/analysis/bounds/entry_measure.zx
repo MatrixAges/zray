@@ -1,0 +1,279 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import staticLength from "./static_length"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Alias } from "./model"
+
+export type FieldSlot = { id: u32, min_len: u64 }
+
+export type Input = {
+    functions: Functions,
+    exprs: Expressions,
+    aliases: Alias[],
+    arg: u32
+}
+
+export type Output = { whole: u64, fields: FieldSlot[] }
+
+export default function (in: Input): Output {
+    const resolved = unwrapExpr(in.exprs, in.aliases, in.arg)
+    const empty: FieldSlot[] = []
+    const id = resolved.id
+    const kind = in.exprs.kinds[id]
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const tuple = kind == ExpressionKind.Tuple
+        const first: u64 = in.exprs.lhs[id]
+        const count: u64 = in.exprs.rhs[id]
+        const limit: u64 = count < 16 ? count : 16
+
+        const fields = loop({ pos: 0, out: empty }, {
+            while: s => s.pos < limit,
+            next: s => {
+                const row = first + s.pos
+                const fid = tuple ? integers.narrow(s.pos) : in.exprs.extra[row + 1]
+                const fval = in.exprs.extra[tuple ? row : row + 1 + count]
+                const flen = minExprLen(
+                    in.functions,
+                    { exprs: in.exprs, aliases: resolved.aliases },
+                    fval
+                )
+
+                if (flen.is_positive) {
+                    s.out = s.out.push({ id: fid, min_len: flen }).value
+                }
+
+                s.pos += 1
+            },
+            return: s => s.out
+        })
+
+        return { whole: 0, fields }
+    }
+
+    return {
+        whole: minExprLen(
+            in.functions,
+            { exprs: in.exprs, aliases: resolved.aliases },
+            id
+        ),
+        fields: empty
+    }
+}
+
+function minExprLen(
+    functions: Functions,
+    ctx: { exprs: Expressions, aliases: Alias[] },
+    start: u32
+): u64 {
+    const u = unwrapExpr(ctx.exprs, ctx.aliases, start)
+    const id = u.id
+    const slen = staticLength({ expressions: ctx.exprs, id })
+
+    if (slen.is_not_null) {
+        return slen
+    }
+
+    if (ctx.exprs.kinds[id] == ExpressionKind.Call) {
+        const lhs: u64 = ctx.exprs.lhs[id]
+        const callee: u64 = ctx.exprs.extra[lhs]
+
+        if (
+            callee < functions.expressions.length &&
+                functions.externals[callee].is_null
+        ) {
+            return helperReturnLen(functions, callee)
+        }
+    }
+
+    return 0
+}
+
+function helperReturnLen(functions: Functions, fn_pos: u64): u64 {
+    const root_opt = functions.roots[fn_pos]
+
+    if (root_opt.is_null) {
+        return 0
+    }
+
+    const ctrl = functions.control[fn_pos]
+    const exprs = functions.expressions[fn_pos]
+    const root: u64 = root_opt
+    const first: u64 = ctrl.block_first[root]
+    const count: u64 = ctrl.block_count[root]
+
+    if (count.is_zero || first + count > ctrl.statement_kinds.length) {
+        return 0
+    }
+
+    const aliases = collectConstAliases(ctrl)
+    const zero: u32 = 0
+
+    const scan = loop({
+        pos: first,
+        end: first + count,
+        ok: true,
+        res: zero,
+        has_res: false
+    }, {
+        while: s => s.ok && s.pos < s.end,
+        next: s => {
+            const sk = ctrl.statement_kinds[s.pos]
+
+            const is_ctrl = match sk {
+                StatementKind.Branch => true,
+                StatementKind.Switch => true,
+                StatementKind.Parallel => true,
+                _ => false
+            }
+
+            if (is_ctrl) {
+                s.ok = false
+            } else if (sk == StatementKind.Result) {
+                const pl: u64 = ctrl.statement_payloads[s.pos]
+                const r = ctrl.results[pl]
+
+                if (r.is_null || s.has_res) {
+                    s.ok = false
+                } else {
+                    s.has_res = true
+                    s.res = r
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (!scan.ok || !scan.has_res) {
+        return 0
+    }
+
+    const u = unwrapExpr(exprs, aliases, scan.res)
+    const slen = staticLength({ expressions: exprs, id: u.id })
+
+    return slen.or_zero
+}
+
+function collectConstAliases(ctrl: Control): Alias[] {
+    const empty: Alias[] = []
+
+    if (ctrl.statement_kinds.length > 4096) {
+        return empty
+    }
+
+    return loop({ pos: 0, out: empty }, {
+        while: s => s.pos < ctrl.statement_kinds.length,
+        next: s => {
+            if (ctrl.statement_kinds[s.pos] == StatementKind.Constant) {
+                const pl: u64 = ctrl.statement_payloads[s.pos]
+
+                s.out = s.out.push({
+                    symbol: ctrl.constant_symbols[pl],
+                    value: ctrl.constant_values[pl]
+                }).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function unwrapExpr(
+    exprs: Expressions,
+    aliases: Alias[],
+    start: u32
+): { id: u32, aliases: Alias[] } {
+    return loop({ id: start, aliases: copy(aliases), steps: 0 }, {
+        while: s => s.steps < 32 && canStepExpr(exprs, s.aliases, s.id),
+        next: s => {
+            const k = exprs.kinds[s.id]
+
+            if (k == ExpressionKind.Unary) {
+                s.id = exprs.lhs[s.id]
+            } else if (k == ExpressionKind.ListUpdate) {
+                s.id = exprs.rhs[s.id]
+            } else if (k == ExpressionKind.Reference) {
+                const sym = exprs.lhs[s.id]
+                const hit = findAlias(s.aliases, sym)
+
+                if (hit.is_not_null) {
+                    s.id = hit
+                }
+            } else if (k == ExpressionKind.Scope) {
+                const first: u64 = exprs.lhs[s.id]
+                const count: u64 = exprs.rhs[s.id]
+
+                s.aliases = loop({ list: s.aliases, i: 0 }, {
+                    while: a => a.i < count,
+                    next: a => {
+                        const sym = decodeOptional(exprs.extra[first + 1 + a.i])
+
+                        if (sym.is_not_null) {
+                            a.list = a.list.push({
+                                symbol: sym,
+                                value: exprs.extra[first + 1 + count + a.i]
+                            }).value
+                        }
+
+                        a.i += 1
+                    },
+                    return: a => a.list
+                })
+                s.id = exprs.extra[first]
+            }
+
+            s.steps += 1
+        },
+        return: s => ({ id: s.id, aliases: s.aliases })
+    })
+}
+
+function canStepExpr(exprs: Expressions, aliases: Alias[], id: u32): bool {
+    const k = exprs.kinds[id]
+
+    if (k == ExpressionKind.Scope || k == ExpressionKind.ListUpdate) {
+        return true
+    }
+
+    if (k == ExpressionKind.Reference) {
+        return findAlias(aliases, exprs.lhs[id]).is_not_null
+    }
+
+    if (k == ExpressionKind.Unary) {
+        const uop = decodeUnaryOperator(exprs.rhs[id])
+
+        return uop == UnaryOperator.Widen ||
+            uop == UnaryOperator.StringBytes ||
+            uop == UnaryOperator.BytesToString
+    }
+
+    return false
+}
+
+function findAlias(aliases: Alias[], sym: u32): u32? {
+    const zero: u32 = 0
+    const none: u32? = null
+
+    return loop({ pos: aliases.length, found: false, val: zero }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+
+            if (aliases[s.pos].symbol == sym && aliases[s.pos].field.is_null) {
+                s.found = true
+                s.val = aliases[s.pos].value
+            }
+        },
+        return: s => s.found ? s.val : none
+    })
+}

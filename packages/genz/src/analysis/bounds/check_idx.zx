@@ -1,0 +1,111 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+
+import stepIdxFact from "./check_idx_step"
+import { no_fact } from "./witness_model"
+
+import type { Output as Access } from "./access_info"
+import type { Ctx, StepResult } from "./check_idx_step"
+import type { FactIndex } from "./fact_index"
+import type { Fact } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    facts: Fact[],
+    index?: FactIndex,
+    access: Access,
+    ctx: Ctx
+}
+
+export type Output = StepResult
+
+export default function (in: Input): Output {
+    const empty: Witness? = null
+    const index = in.index
+
+    const initial: StepResult = {
+        witness: empty,
+        bounded: false,
+        limit: max_u64,
+        limit_fact: no_fact,
+        limit_direct: false
+    }
+
+    if (index.is_not_null) {
+        const first_pass = scanSymChain(
+            in,
+            {
+                sym: in.ctx.idx_key.valid ? in.ctx.idx_key.symbol : 0,
+                valid: in.ctx.idx_key.valid,
+                state: initial
+            }
+        )
+
+        if (first_pass.witness.is_not_null) {
+            return first_pass
+        }
+
+        const diff_sym =
+            in.access.can_match_direct &&
+            (!in.ctx.idx_key.valid || in.access.index_key.symbol != in.ctx.idx_key.symbol)
+
+        if (!diff_sym) {
+            return first_pass
+        }
+
+        return scanSymChain(
+            in,
+            { sym: in.access.index_key.symbol, valid: true, state: first_pass }
+        )
+    }
+
+    return loop({ pos: in.facts.length, state: initial }, {
+        while: s => s.state.witness.is_null && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            s.state = stepIdxFact({
+                facts: in.facts,
+                index: in.index,
+                access: in.access,
+                ctx: in.ctx,
+                fact: in.facts[s.pos],
+                pos: integers.narrow(s.pos),
+                state: s.state
+            })
+        },
+        return: s => s.state
+    })
+}
+
+function scanSymChain(
+    input: Input,
+    seed: { sym: u32, valid: bool, state: StepResult }
+): StepResult {
+    const index = input.index
+
+    if (!seed.valid || index.is_null) {
+        return seed.state
+    }
+
+    const sym: u64 = seed.sym
+    const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+    return loop({ slot: start, state: seed.state }, {
+        while: s => s.state.witness.is_null && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+
+            s.slot = index.prev_idx[pos]
+            s.state = stepIdxFact({
+                facts: input.facts,
+                index: input.index,
+                access: input.access,
+                ctx: input.ctx,
+                fact: input.facts[pos],
+                pos: integers.narrow(pos),
+                state: s.state
+            })
+        },
+        return: s => s.state
+    })
+}

@@ -1,0 +1,51 @@
+import { type_id_string } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, row: u64 }
+
+export type Output = { access: bool, slice: bool, pair_call: bool }
+
+export default function (in: Input): Output {
+    const { expressions, row } = in
+
+    const kind = expressions.kinds[row]
+
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.ListUpdate) {
+        return { access: true, slice: false, pair_call: false }
+    }
+
+    if (kind == ExpressionKind.ListOperation) {
+        const first: u64 = expressions.lhs[row]
+
+        const slice =
+            expressions.rhs[row] == 2 &&
+            expressions.types[row] != type_id_string &&
+            decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice
+
+        return { access: slice, slice, pair_call: false }
+    }
+
+    if (kind == ExpressionKind.Call) {
+        const first: u64 = expressions.lhs[row]
+        const operand: u64 = expressions.extra[first + 1]
+
+        if (
+            expressions.kinds[operand] == ExpressionKind.Tuple &&
+                expressions.rhs[operand] == 2
+        ) {
+            const items: u64 = expressions.lhs[operand]
+            const pair_call = isUnsigned(expressions.types[expressions.extra[items + 1]])
+
+            return { access: pair_call, slice: false, pair_call }
+        }
+
+        return { access: true, slice: false, pair_call: false }
+    }
+
+    return { access: false, slice: false, pair_call: false }
+}

@@ -53,6 +53,7 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .tasks = retained.tasks,
         .callee_allocates = retained.callee_allocates,
         .opaque_types = retained.opaque_types,
+        .internal_functions = retained.internal_functions,
         .errors = retained.errors,
         .return_allocations = retained.return_allocations,
         .layout_types = columns.slice(@FieldType(Analysis, "layout_types"), retained.layout_types),
@@ -126,10 +127,20 @@ fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: [
     ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
     comptime std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
 
+    const all_exported = if (program.c_exports.len != 0) blk: {
+        const buf = try temporary.alloc(ir.FunctionId, exported.len + program.c_exports.len);
+
+        @memcpy(buf[0..exported.len], exported);
+
+        for (program.c_exports, buf[exported.len..]) |exp, *dst| dst.* = exp.function_id;
+
+        break :blk buf;
+    } else exported;
+
     const boundaries: Boundaries = .{
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
-        .exported = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(exported)),
+        .exported = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(all_exported)),
     };
 
     const input: Input = .{

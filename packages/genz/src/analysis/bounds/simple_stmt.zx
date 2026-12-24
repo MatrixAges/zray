@@ -10,6 +10,8 @@ export type Output = {
     complex: bool,
     has_alias: bool,
     alias_sym: u64,
+    has_destr: bool,
+    destr_pl: u64,
     has_expr: bool,
     expr_id: u64
 }
@@ -35,6 +37,8 @@ export default function (in: Input): Output {
             complex: true,
             has_alias: false,
             alias_sym: 0,
+            has_destr: false,
+            destr_pl: 0,
             has_expr: false,
             expr_id: 0
         }
@@ -48,32 +52,44 @@ export default function (in: Input): Output {
             complex: false,
             has_alias: true,
             alias_sym: sym,
+            has_destr: false,
+            destr_pl: 0,
             has_expr: true,
             expr_id: val
+        }
+    }
+
+    if (sk == StatementKind.Destructure) {
+        const val = control.destructure_values[pl]
+        const cap = expressions.kinds[val] == ExpressionKind.Capture
+
+        return {
+            complex: false,
+            has_alias: false,
+            alias_sym: 0,
+            has_destr: true,
+            destr_pl: pl,
+            has_expr: !cap,
+            expr_id: cap ? 0 : val
         }
     }
 
     const val: u32? = match sk {
         StatementKind.StoreSet => control.setter_values[pl],
         StatementKind.Evaluate => control.evaluations[pl],
-        StatementKind.Destructure => control.destructure_values[pl],
         StatementKind.Result => control.results[pl],
         _ => null
     }
 
     if (val.is_not_null) {
-        const k = expressions.kinds[val]
-        const is_destr = sk == StatementKind.Destructure
-        const cap = is_destr && k == ExpressionKind.Capture
-
-        if (!cap) {
-            return {
-                complex: false,
-                has_alias: false,
-                alias_sym: 0,
-                has_expr: true,
-                expr_id: val
-            }
+        return {
+            complex: false,
+            has_alias: false,
+            alias_sym: 0,
+            has_destr: false,
+            destr_pl: 0,
+            has_expr: true,
+            expr_id: val
         }
     }
 
@@ -81,6 +97,8 @@ export default function (in: Input): Output {
         complex: false,
         has_alias: false,
         alias_sym: 0,
+        has_destr: false,
+        destr_pl: 0,
         has_expr: false,
         expr_id: 0
     }

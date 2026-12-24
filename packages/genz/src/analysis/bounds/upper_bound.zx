@@ -1,74 +1,96 @@
-import { max_u32, max_u64, type_id_u8, type_id_u16, type_id_u32 } from "core/const"
+import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import {
-    BinaryOperator,
-    ExpressionKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import factUpper from "./fact_upper"
+import extract from "./extract"
+import resolveKey from "./key"
 import literal from "./literal"
 import replayBound from "./replay_bound"
 import sameKey from "./same_key"
 import source from "./source"
 import isUnsigned from "./unsigned"
+import upperStep from "./upper_step"
+import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
 import type { Alias, Fact } from "./model"
+import type { Output as Walk } from "./upper_step"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
+    index?: FactIndex,
     root: u32
 }
 
-export type Output = u64?
-
-export type Walk = {
-    id: u32,
-    steps: u64,
-    ops: BinaryOperator[],
-    amounts: u64[],
-    base: u64,
-    valid: bool,
-    done: bool,
-    conditional: bool
-}
+export type Output = { bound: u64, fact_idx: u32 }?
 
 export type Branch = {
     parent: Walk,
     minimum: bool,
+    cond: u32,
     no: u32,
+    saved_len: u64,
     visited: bool,
-    yes_bound: u64
+    yes_bound: u64,
+    yes_fact: u32
 }
 
 export default function (in: Input): Output {
     const stack: Branch[] = []
+    const local_facts: Fact[] = []
     const unknown: u64? = null
 
     return loop({
         root: in.root,
         stack,
+        local_facts,
         bound: unknown,
+        fact_idx: no_fact,
         returning: false
     }, {
         while: s => !s.returning || s.stack.is_not_empty,
         next: s => {
             if (!s.returning) {
-                const parent = resolveUpperBound(in, s.root, s.stack.length)
+                const parent = upperStep({
+                    expressions: in.expressions,
+                    aliases: in.aliases,
+                    facts: in.facts,
+                    index: in.index,
+                    local_facts: s.local_facts,
+                    root: s.root,
+                    depth: s.stack.length
+                })
 
                 if (parent.conditional) {
                     const first: u64 = in.expressions.lhs[parent.id]
+                    const cond = in.expressions.rhs[parent.id]
+                    const saved_len = s.local_facts.length
+
+                    const yes_facts = extract({
+                        expressions: in.expressions,
+                        aliases: in.aliases,
+                        facts: in.facts,
+                        outer_index: in.index,
+                        cond,
+                        negated: false
+                    })
+
+                    if (yes_facts.is_not_empty) {
+                        s.local_facts = s.local_facts.concat(yes_facts).value
+                    }
 
                     s.stack = s.stack.push({
                         parent,
                         minimum: isMinimum(in, parent.id),
+                        cond,
                         no: in.expressions.extra[first + 1],
+                        saved_len,
                         visited: false,
-                        yes_bound: max_u64
+                        yes_bound: max_u64,
+                        yes_fact: no_fact
                     }).value
 
                     s.root = in.expressions.extra[first]
@@ -79,19 +101,36 @@ export default function (in: Input): Output {
                         base: parent.base,
                         valid: parent.valid
                     })
+                    s.fact_idx = parent.fact_idx
                     s.returning = true
                 }
             } else {
                 const branch = s.stack[s.stack.length - 1]
                 const bound: u64 = s.bound.is_not_null ? s.bound : max_u64
+                const cur_fact = s.fact_idx
 
                 s.stack = s.stack.pop().value
+                s.local_facts = popLocalFacts(s.local_facts, branch.saved_len)
 
                 if (!branch.visited) {
+                    const no_facts = extract({
+                        expressions: in.expressions,
+                        aliases: in.aliases,
+                        facts: in.facts,
+                        outer_index: in.index,
+                        cond: branch.cond,
+                        negated: true
+                    })
+
+                    if (no_facts.is_not_empty) {
+                        s.local_facts = s.local_facts.concat(no_facts).value
+                    }
+
                     s.stack = s.stack.push({
                         ...branch,
                         visited: true,
-                        yes_bound: bound
+                        yes_bound: bound,
+                        yes_fact: cur_fact
                     }).value
 
                     s.root = branch.no
@@ -100,18 +139,41 @@ export default function (in: Input): Output {
                     const yes = branch.yes_bound
                     const take_yes = branch.minimum ? yes < bound : yes > bound
                     const chosen = take_yes ? yes : bound
+                    const chosen_fact = take_yes ? branch.yes_fact : cur_fact
                     const maximum = branch.parent.base
+                    const use_chosen = chosen <= maximum
 
                     s.bound = replayBound({
                         ops: branch.parent.ops,
                         amounts: branch.parent.amounts,
-                        base: chosen <= maximum ? chosen : maximum,
+                        base: use_chosen ? chosen : maximum,
                         valid: branch.parent.valid
                     })
+                    s.fact_idx = use_chosen ? chosen_fact : branch.parent.fact_idx
                 }
             }
         },
-        return: s => s.bound
+        return: s => {
+            const empty: Output = null
+
+            if (s.bound.is_null) {
+                return empty
+            } else {
+                const res: Output = { bound: s.bound, fact_idx: s.fact_idx }
+
+                return res
+            }
+        }
+    })
+}
+
+function popLocalFacts(facts: Fact[], saved_len: u64): Fact[] {
+    return loop({ list: facts }, {
+        while: f => f.list.length > saved_len,
+        next: f => {
+            f.list = f.list.pop().value
+        },
+        return: f => f.list
     })
 }
 
@@ -121,7 +183,36 @@ function sameExpr(input: Input, a: u32, b: u32): bool {
     const sa = source({ expressions, aliases, id: a })
     const sb = source({ expressions, aliases, id: b })
 
-    return sa.value == sb.value || (sa.key.valid && sameKey({ a: sa.key, b: sb.key }))
+    if (sa.value == sb.value) {
+        return true
+    }
+
+    if (sa.key.valid && sameKey({ a: sa.key, b: sb.key })) {
+        return true
+    }
+
+    const len_a = expressions.kinds[sa.value] == ExpressionKind.Length
+    const len_b = expressions.kinds[sb.value] == ExpressionKind.Length
+
+    if (len_a && len_b) {
+        return sameKey({
+            a: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sa.value]
+            }),
+            b: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sb.value]
+            })
+        })
+    }
+
+    const la = literal({ expressions, id: sa.value })
+    const lb = literal({ expressions, id: sb.value })
+
+    return la.is_not_null && lb.is_not_null && la == lb
 }
 
 function isMinimum(input: Input, id: u32): bool {
@@ -156,200 +247,5 @@ function isMinimum(input: Input, id: u32): bool {
         op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
             sameExpr(input, left, no) && sameExpr(input, right, yes),
         _ => false
-    }
-}
-
-function resolveUpperBound(input: Input, root: u32, depth: u64): Walk {
-    const { expressions, aliases } = input
-
-    const empty_ops: BinaryOperator[] = []
-    const empty_amounts: u64[] = []
-
-    return loop({
-        id: root,
-        steps: 0,
-        ops: empty_ops,
-        amounts: empty_amounts,
-        base: 0,
-        valid: false,
-        conditional: false,
-        done: false
-    }, {
-        while: s => !s.done && s.steps < 16,
-        next: s => {
-            s.steps += 1
-
-            const resolved = source({ expressions, aliases, id: s.id })
-
-            const id = resolved.value
-            const type_id = expressions.types[id]
-
-            if (!isUnsigned(type_id)) {
-                s.done = true
-                s.valid = false
-            } else if (expressions.kinds[id] == ExpressionKind.Integer) {
-                const value = literal({ expressions, id })
-
-                s.done = true
-                s.valid = value.is_not_null
-                s.base = value.or_zero
-            } else {
-                const type_max: u64 = match type_id {
-                    type_id_u8 => 255,
-                    type_id_u16 => 65535,
-                    type_id_u32 => max_u32,
-                    _ => max_u64
-                }
-
-                const known = factUpper({ facts: input.facts, key: resolved.key })
-
-                const maximum: u64 =
-                    known.is_not_null && known < type_max ? known : type_max
-
-                if (expressions.kinds[id] == ExpressionKind.Unary) {
-                    const uop = decodeUnaryOperator(expressions.rhs[id])
-                    const operand = expressions.lhs[id]
-                    const operand_type = expressions.types[operand]
-
-                    if (uop == UnaryOperator.Widen) {
-                        if (isUnsigned(operand_type)) {
-                            s.id = operand
-                        } else {
-                            s.done = true
-                            s.valid = false
-                        }
-                    } else {
-                        const bit_count =
-                            uop == UnaryOperator.IntClz ||
-                            uop == UnaryOperator.IntCtz ||
-                            uop == UnaryOperator.IntPopCount
-
-                        s.done = true
-                        s.valid = true
-
-                        if (bit_count && isUnsigned(operand_type)) {
-                            const width = bitWidth(operand_type)
-
-                            s.base = width <= maximum ? width : maximum
-                        } else {
-                            s.base = maximum
-                        }
-                    }
-                } else if (expressions.kinds[id] == ExpressionKind.Conditional) {
-                    s.id = id
-                    s.conditional = depth < 3
-                    s.base = maximum
-                    s.done = true
-                    s.valid = true
-                } else if (expressions.kinds[id] != ExpressionKind.Binary) {
-                    s.done = true
-                    s.valid = true
-                    s.base = maximum
-                } else {
-                    const op = decodeBinaryOperator(expressions.rhs[id])
-                    const first: u64 = expressions.lhs[id]
-                    const left = expressions.extra[first]
-                    const right = expressions.extra[first + 1]
-
-                    if (
-                        !isUnsigned(expressions.types[left]) ||
-                            !isUnsigned(expressions.types[right])
-                    ) {
-                        s.done = true
-                        s.valid = true
-                        s.base = maximum
-                    } else {
-                        const right_lit = literal({ expressions, id: right })
-                        const left_lit = literal({ expressions, id: left })
-
-                        if (op == BinaryOperator.BitAnd) {
-                            const left_bound: u64 = match {
-                                left_lit.is_not_null && left_lit < maximum =>
-                                    left_lit,
-                                _ => maximum
-                            }
-
-                            const right_bound: u64 = match {
-                                right_lit.is_not_null && right_lit < maximum =>
-                                    right_lit,
-                                _ => maximum
-                            }
-
-                            s.done = true
-                            s.valid = true
-                            s.base =
-                                left_bound < right_bound ? left_bound : right_bound
-                        } else if (op == BinaryOperator.Remainder) {
-                            s.done = true
-                            s.valid = true
-
-                            if (right_lit.is_not_null && right_lit.is_positive) {
-                                const rem_max = right_lit - 1
-
-                                s.base = rem_max < maximum ? rem_max : maximum
-                            } else {
-                                s.base = maximum
-                            }
-                        } else if (known.is_not_null) {
-                            s.done = true
-                            s.valid = true
-                            s.base = maximum
-                        } else if (
-                            op == BinaryOperator.Multiply ||
-                                op == BinaryOperator.Add
-                        ) {
-                            if (right_lit.is_not_null) {
-                                s.ops = s.ops.push(op).value
-                                s.amounts = s.amounts.push(right_lit).value
-                                s.id = left
-                            } else if (left_lit.is_not_null) {
-                                s.ops = s.ops.push(op).value
-                                s.amounts = s.amounts.push(left_lit).value
-                                s.id = right
-                            } else {
-                                s.done = true
-                                s.valid = true
-                                s.base = maximum
-                            }
-                        } else if (right_lit.is_null) {
-                            s.done = true
-                            s.valid = true
-                            s.base = maximum
-                        } else {
-                            const width = bitWidth(expressions.types[left])
-
-                            const shift =
-                                (
-                                    op == BinaryOperator.ShiftRight ||
-                                        op == BinaryOperator.ShiftLeft
-                                ) &&
-                                right_lit < width
-                            const divide =
-                                op == BinaryOperator.Divide &&
-                                right_lit.is_positive
-
-                            if (!shift && !divide) {
-                                s.done = true
-                                s.valid = true
-                                s.base = maximum
-                            } else {
-                                s.ops = s.ops.push(op).value
-                                s.amounts = s.amounts.push(right_lit).value
-                                s.id = left
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    })
-}
-
-function bitWidth(type_id: u32): u64 {
-    return match type_id {
-        type_id_u8 => 8,
-        type_id_u16 => 16,
-        type_id_u32 => 32,
-        _ => 64
     }
 }

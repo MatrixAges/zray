@@ -1,0 +1,338 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import arrayFacts from "./array_facts"
+import invariant from "./invariant"
+import loopLeaves from "./loop_leaves"
+import loopScalarBound from "./loop_scalar_bound"
+import member from "./member"
+import { FactKind } from "./model"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    sym: u32,
+    expr_id: u32,
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    field?: u32
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const unwrapped = unwrapScopes({
+        expressions,
+        aliases: in.aliases,
+        start: in.expr_id
+    })
+
+    const inner = unwrapped.id
+    const kind = expressions.kinds[inner]
+    const empty: Fact[] = []
+
+    if (kind == ExpressionKind.Iteration) {
+        if (in.field.is_not_null) {
+            return emitForField(
+                {
+                    expressions,
+                    aliases: unwrapped.aliases,
+                    facts: in.facts,
+                    index: in.index
+                },
+                { iter_id: inner, field: in.field },
+                {
+                    valid: true,
+                    symbol: in.sym,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                }
+            )
+        }
+
+        return fromIteration(
+            {
+                expressions,
+                aliases: unwrapped.aliases,
+                facts: in.facts,
+                index: in.index
+            },
+            inner,
+            in.sym
+        )
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const base = source({
+            expressions,
+            aliases: unwrapped.aliases,
+            id: expressions.lhs[inner]
+        })
+
+        if (expressions.kinds[base.value] != ExpressionKind.Iteration) {
+            return empty
+        }
+
+        return emitForField(
+            {
+                expressions,
+                aliases: unwrapped.aliases,
+                facts: in.facts,
+                index: in.index
+            },
+            {
+                iter_id: base.value,
+                field: expressions.rhs[inner]
+            },
+            {
+                valid: true,
+                symbol: in.sym,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            }
+        )
+    }
+
+    if (kind != ExpressionKind.Object && kind != ExpressionKind.Tuple) {
+        return empty
+    }
+
+    const tuple = kind == ExpressionKind.Tuple
+    const first: u64 = expressions.lhs[inner]
+    const count: u64 = expressions.rhs[inner]
+
+    return loop({ out: empty, pos: 0 }, {
+        while: s => s.pos < count,
+        next: s => {
+            const row = first + s.pos
+            const out_field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
+            const out_val = expressions.extra[tuple ? row : row + 1 + count]
+            const target_key: PathKey = {
+                valid: true,
+                symbol: in.sym,
+                field_depth: 1,
+                field0: out_field,
+                field1: 0
+            }
+
+            s.out = s.out.concat(
+                fromProjectedValue(
+                    {
+                        expressions,
+                        aliases: unwrapped.aliases,
+                        facts: in.facts,
+                        index: in.index
+                    },
+                    out_val,
+                    target_key
+                )
+            ).value
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function fromProjectedValue(
+    ctx: {
+        expressions: Expressions,
+        aliases: Alias[],
+        facts: Fact[],
+        index?: FactIndex
+    },
+    val_id: u32,
+    target_key: PathKey
+): Fact[] {
+    const { expressions, aliases } = ctx
+
+    const u = unwrapScopes({ expressions, aliases, start: val_id })
+    const id = u.id
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const base = source({
+            expressions,
+            aliases: u.aliases,
+            id: expressions.lhs[id]
+        })
+
+        if (expressions.kinds[base.value] == ExpressionKind.Iteration) {
+            return emitForField(
+                { ...ctx, aliases: u.aliases },
+                {
+                    iter_id: base.value,
+                    field: expressions.rhs[id]
+                },
+                target_key
+            )
+        }
+    }
+
+    return arrayFacts({
+        ...ctx,
+        aliases: u.aliases,
+        expr_id: id,
+        target_key
+    })
+}
+
+function fromIteration(
+    ctx: {
+        expressions: Expressions,
+        aliases: Alias[],
+        facts: Fact[],
+        index?: FactIndex
+    },
+    iter_id: u32,
+    symbol: u32
+): Fact[] {
+    const { expressions, aliases } = ctx
+
+    const start: u64 = expressions.lhs[iter_id]
+
+    const initial = source({
+        expressions,
+        aliases,
+        id: expressions.extra[start]
+    })
+
+    const init_id = initial.value
+    const tuple = expressions.kinds[init_id] == ExpressionKind.Tuple
+    const empty: Fact[] = []
+
+    if (!tuple && expressions.kinds[init_id] != ExpressionKind.Object) {
+        return empty
+    }
+
+    const first: u64 = expressions.lhs[init_id]
+    const count: u64 = expressions.rhs[init_id]
+
+    return loop({ out: empty, pos: 0 }, {
+        while: s => s.pos < count,
+        next: s => {
+            const row = first + s.pos
+            const field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
+            const key: PathKey = {
+                valid: true,
+                symbol,
+                field_depth: 1,
+                field0: field,
+                field1: 0
+            }
+
+            s.out = s.out.concat(emitForField(ctx, { iter_id, field }, key)).value
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function emitForField(
+    ctx: {
+        expressions: Expressions,
+        aliases: Alias[],
+        facts: Fact[],
+        index?: FactIndex
+    },
+    iter: { iter_id: u32, field: u32 },
+    target_key: PathKey
+): Fact[] {
+    const { expressions, aliases } = ctx
+
+    const start: u64 = expressions.lhs[iter.iter_id]
+
+    const initial = source({
+        expressions,
+        aliases,
+        id: expressions.extra[start]
+    })
+
+    const init_id = initial.value
+    const empty: Fact[] = []
+
+    if (
+        expressions.kinds[init_id] != ExpressionKind.Tuple &&
+            expressions.kinds[init_id] != ExpressionKind.Object
+    ) {
+        return empty
+    }
+
+    const param = expressions.extra[start + 2]
+    const body = expressions.extra[start + 5]
+    const init_val = member({ expressions, id: init_id, field: iter.field })
+
+    if (init_val.is_null) {
+        return empty
+    }
+
+    if (!invariant({
+        expressions,
+        body,
+        param,
+        field: iter.field,
+        length_only: true
+    })) {
+        if (!isUnsigned(expressions.types[init_val])) {
+            return empty
+        }
+
+        const collected = loopLeaves({
+            expressions,
+            aliases,
+            body,
+            param
+        })
+
+        if (!collected.valid || collected.leaves.is_empty) {
+            return empty
+        }
+
+        const bounds = loopScalarBound({
+            expressions,
+            aliases,
+            facts: ctx.facts,
+            index: ctx.index,
+            param,
+            body,
+            field: iter.field,
+            body_aliases: collected.aliases,
+            leaves: collected.leaves,
+            init_val
+        })
+
+        const with_ub = match {
+            bounds.ub.is_not_null && bounds.ub < max_u64 => empty.push({
+                kind: FactKind.LessConst,
+                idx: target_key,
+                arr: target_key,
+                len: bounds.ub + 1
+            }).value,
+            _ => empty
+        }
+
+        if (bounds.dec_arr.is_not_null) {
+            return with_ub.push({
+                kind: FactKind.LessEqLen,
+                idx: target_key,
+                arr: bounds.dec_arr,
+                len: 0
+            }).value
+        }
+
+        return with_ub
+    }
+
+    return arrayFacts({ ...ctx, expr_id: init_val, target_key })
+}

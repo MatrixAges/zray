@@ -1,17 +1,30 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
 
+import arrayFacts from "./array_facts"
 import invariant from "./invariant"
-import { FactKind } from "./model"
 import source from "./source"
 import staticLength from "./static_length"
 
 import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
 
-export type Output = { aliases: Alias[], facts: Fact[] }
+export type Input = {
+    expressions: Expressions,
+    id: u64,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex
+}
 
-export type Input = Output & { expressions: Expressions, id: u64 }
+export type Output = { aliases: Alias[], new_facts: Fact[] }
 
 export default function (in: Input): Output {
     const { expressions, aliases, facts } = in
@@ -26,11 +39,10 @@ export default function (in: Input): Output {
 
     const id = initial.value
     const tuple = expressions.kinds[id] == ExpressionKind.Tuple
-
-    const base: Output = { aliases, facts }
+    const empty_facts: Fact[] = []
 
     if (!tuple && expressions.kinds[id] != ExpressionKind.Object) {
-        return base
+        return { aliases, new_facts: empty_facts }
     }
 
     const first: u64 = expressions.lhs[id]
@@ -39,30 +51,61 @@ export default function (in: Input): Output {
     const condition = expressions.extra[start + 1]
     const body = expressions.extra[start + 5]
 
-    return loop({ ...base, pos: 0 }, {
+    return loop({ aliases, new_facts: empty_facts, pos: 0 }, {
         while: s => s.pos < count,
         next: s => {
             const row = first + s.pos
             const field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
             const value = expressions.extra[tuple ? row : row + 1 + count]
             const origin = source({ expressions, aliases, id: value })
-
             const length = staticLength({ expressions, id: origin.value })
-
+            const okind = expressions.kinds[origin.value]
             const aggregate =
-                expressions.kinds[origin.value] == ExpressionKind.Tuple ||
-                expressions.kinds[origin.value] == ExpressionKind.Object
-            const candidate = length.is_not_null || origin.key.valid || aggregate
+                okind == ExpressionKind.Tuple || okind == ExpressionKind.Object
+            const alloc = isAllocOrUpdate(expressions, origin.value)
+            const is_copy =
+                okind == ExpressionKind.Unary &&
+                decodeUnaryOperator(expressions.rhs[origin.value]) == UnaryOperator.Copy
 
-            if (candidate && invariant({
-                expressions,
-                body,
-                param,
-                field,
-                length_only: length.is_not_null
-            })) {
-                if (length.is_not_null) {
-                    const key: PathKey = {
+            const candidate = (
+                - length.is_not_null
+                - or origin.key.valid
+                - or aggregate
+                - or alloc
+                - or is_copy
+            )
+
+            if (candidate) {
+                const full_inv = invariant({
+                    expressions,
+                    body,
+                    param,
+                    field,
+                    length_only: false
+                })
+
+                const len_inv = full_inv || invariant({
+                    expressions,
+                    body,
+                    param,
+                    field,
+                    length_only: true
+                })
+
+                const alias_eligible = (
+                    - full_inv
+                    - and length.is_null
+                    - and (origin.key.valid || aggregate)
+                )
+
+                if (alias_eligible) {
+                    s.aliases = s.aliases
+                        .push({ symbol: param, field, value }).value
+                        .push({ symbol: condition, field, value }).value
+                }
+
+                if (len_inv) {
+                    const param_key: PathKey = {
                         valid: true,
                         symbol: param,
                         field_depth: 1,
@@ -70,28 +113,51 @@ export default function (in: Input): Output {
                         field1: 0
                     }
 
-                    const fact: Fact = {
-                        kind: FactKind.StaticLength,
-                        idx: key,
-                        arr: key,
-                        len: length
+                    const cond_key: PathKey = {
+                        valid: true,
+                        symbol: condition,
+                        field_depth: 1,
+                        field0: field,
+                        field1: 0
                     }
 
-                    s.facts = s.facts.push(fact).value.push({
-                        ...fact,
-                        arr: { ...key, symbol: condition }
-                    }).value
-                } else {
-                    s.aliases = s.aliases.push({
-                        symbol: param,
-                        field,
-                        value
-                    }).value.push({ symbol: condition, field, value }).value
+                    s.new_facts = s.new_facts
+                        .concat(
+                            arrayFacts({
+                                expressions,
+                                aliases,
+                                facts,
+                                index: in.index,
+                                expr_id: value,
+                                target_key: param_key
+                            })
+                        ).value
+                        .concat(
+                            arrayFacts({
+                                expressions,
+                                aliases,
+                                facts,
+                                index: in.index,
+                                expr_id: value,
+                                target_key: cond_key
+                            })
+                        ).value
                 }
             }
 
             s.pos += 1
         },
-        return: s => ({ aliases: s.aliases, facts: s.facts })
+        return: s => ({ aliases: s.aliases, new_facts: s.new_facts })
     })
+}
+
+function isAllocOrUpdate(expressions: Expressions, id: u32): bool {
+    const k = expressions.kinds[id]
+
+    if (k == ExpressionKind.ListUpdate) {
+        return true
+    }
+
+    return k == ExpressionKind.Binary &&
+        decodeBinaryOperator(expressions.rhs[id]) == BinaryOperator.ArrayFilled
 }

@@ -1,0 +1,348 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import { WitnessKind, no_fact } from "./witness_model"
+import checkSliceOrder from "./witness_slice"
+import witnessUpper from "./witness_upper"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    witness: Witness,
+    access: Access
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { witness } = in
+
+    return match witness.kind {
+        WitnessKind.NonEmptyEdge => verifyNonEmptyEdge(in),
+        WitnessKind.ModuloLength => verifyModulo(in),
+        WitnessKind.StaticConst => verifyStaticConst(in),
+        _ => false
+    }
+}
+
+function sameArr(
+    facts: Fact[],
+    candidate: PathKey,
+    target: PathKey,
+    same_idx: u32
+): bool {
+    if (same_idx == no_fact) {
+        return sameKey({ a: candidate, b: target })
+    }
+
+    const sf = facts[same_idx]
+
+    if (sf.kind != FactKind.SameLength) {
+        return false
+    }
+
+    const forward =
+        sameKey({ a: sf.arr, b: candidate }) && sameKey({ a: sf.idx, b: target })
+
+    const backward =
+        sameKey({ a: sf.arr, b: target }) && sameKey({ a: sf.idx, b: candidate })
+
+    return forward || backward
+}
+
+function verifyNonEmptyEdge(input: Input): bool {
+    const { expressions, aliases, facts, witness, access } = input
+
+    const bad_edge = access.vector || access.slice
+
+    if (bad_edge || witness.fact_a == no_fact) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    if (fa.kind != FactKind.NonEmpty || fa.len.is_zero) {
+        return false
+    }
+
+    if (!sameArr(
+        facts,
+        fa.arr,
+        access.target_key,
+        witness.fact_b
+    )) {
+        return false
+    }
+
+    const zero = literal({ expressions, id: access.index_val })
+
+    if (zero.is_not_null && zero.is_zero) {
+        return true
+    }
+
+    const tail = strictSubLen(expressions, aliases, access.index_val)
+
+    return sameKey({ a: tail, b: access.target_key })
+}
+
+function strictSubLen(expressions: Expressions, aliases: Alias[], idx: u32): PathKey {
+    const invalid: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    if (expressions.kinds[idx] != ExpressionKind.Binary) {
+        return invalid
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[idx])
+    const base: u64 = expressions.lhs[idx]
+
+    const lhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[base]
+    })
+
+    const rhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[base + 1]
+    })
+
+    if (expressions.kinds[lhs.value] != ExpressionKind.Length) {
+        return invalid
+    }
+
+    const amount = literal({ expressions, id: rhs.value })
+
+    if (amount.is_null) {
+        return invalid
+    }
+
+    const ok = match op {
+        BinaryOperator.Subtract => amount == 1,
+        BinaryOperator.Divide => amount >= 2,
+        BinaryOperator.ShiftRight => amount >= 1 && amount < 64,
+        _ => false
+    }
+
+    if (!ok) {
+        return invalid
+    }
+
+    return resolveKey({
+        expressions,
+        aliases,
+        id: expressions.lhs[lhs.value]
+    })
+}
+
+function verifyModulo(input: Input): bool {
+    const { expressions, aliases, facts, witness, access } = input
+
+    const not_scalar = access.vector || access.slice
+    const bad_offset = access.amount.is_not_zero || access.width != 1
+
+    if (not_scalar || bad_offset) {
+        return false
+    }
+
+    const idx = access.index_val
+
+    if (
+        expressions.kinds[idx] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[idx]) != BinaryOperator.Remainder
+    ) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[idx]
+    const rem_lhs = expressions.extra[first]
+    const rem_rhs = expressions.extra[first + 1]
+
+    if (
+        !isUnsigned(expressions.types[rem_lhs]) ||
+            !isUnsigned(expressions.types[rem_rhs])
+    ) {
+        return false
+    }
+
+    const mod_src = source({ expressions, aliases, id: rem_rhs })
+
+    if (expressions.kinds[mod_src.value] == ExpressionKind.Length) {
+        const marr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[mod_src.value]
+        })
+
+        return sameArr(
+            facts,
+            marr,
+            access.target_key,
+            witness.fact_a
+        )
+    }
+
+    if (!mod_src.key.valid || witness.fact_a == no_fact) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    if (!sameKey({ a: fa.idx, b: mod_src.key })) {
+        return false
+    }
+
+    const direct_mod =
+        fa.kind == FactKind.LengthEqVar ||
+        fa.kind == FactKind.LessEqLen ||
+        fa.kind == FactKind.UpperBound
+
+    if (direct_mod) {
+        return sameArr(
+            facts,
+            fa.arr,
+            access.target_key,
+            witness.fact_b
+        )
+    }
+
+    if (fa.kind == FactKind.LessVar && witness.fact_b != no_fact) {
+        const fb = facts[witness.fact_b]
+
+        return fb.kind == FactKind.LengthEqVar &&
+            sameKey({ a: fb.idx, b: fa.arr }) &&
+            sameKey({ a: fb.arr, b: access.target_key })
+    }
+
+    return false
+}
+
+function verifyStaticConst(input: Input): bool {
+    const { expressions, aliases, facts, witness, access } = input
+
+    const same_len_idx = match {
+        witness.fact_b != no_fact && facts[witness.fact_b].kind == FactKind.SameLength =>
+            witness.fact_b,
+        _ => no_fact
+    }
+
+    if (access.slice) {
+        const slice_fact = same_len_idx == no_fact ? witness.fact_b : no_fact
+
+        if (!checkSliceOrder({
+            expressions,
+            aliases,
+            facts,
+            access,
+            fact_idx: slice_fact
+        })) {
+            return false
+        }
+    }
+
+    const len: u64? = match {
+        witness.fact_a == no_fact => access.static_len,
+        _ => targetLenFromFact(
+            facts,
+            access,
+            witness.fact_a,
+            same_len_idx
+        )
+    }
+
+    const empty_len = len.is_null || len.is_zero
+
+    if (empty_len || access.width > len) {
+        return false
+    }
+
+    if (witness.fact_c != no_fact) {
+        const fc = facts[witness.fact_c]
+
+        if (fc.kind == FactKind.LessConst && fc.len.is_positive) {
+            const match_key = witness.direct ? access.index_key : access.idx_key
+
+            const sub_ok = (
+                - access.previous
+                - and !witness.direct
+                - and witness.fact_b != no_fact
+                - and same_len_idx == no_fact
+            )
+
+            const fb_min =
+                sub_ok &&
+                (facts[witness.fact_b].kind == FactKind.Positive ||
+                    facts[witness.fact_b].kind == FactKind.LessVar)
+
+            const parent_min =
+                fb_min &&
+                facts[witness.fact_b].len.is_positive &&
+                sameKey({
+                    a: facts[witness.fact_b].arr,
+                    b: access.sub_base_key
+                })
+
+            const effective_key = parent_min ? access.sub_base_key : match_key
+            const limit: u64 = parent_min ? fc.len - 1 : fc.len
+            const needed: u64 = parent_min ? 0 : access.amount + access.width
+
+            const fits =
+                sameKey({ a: fc.idx, b: effective_key }) &&
+                needed <= len &&
+                limit.is_positive
+
+            if (fits && limit - 1 <= len - needed) {
+                return true
+            }
+        }
+    }
+
+    const upper = witnessUpper({
+        expressions,
+        aliases,
+        facts,
+        fact_c: witness.fact_c,
+        root: access.index_val
+    })
+
+    return upper.is_not_null && upper <= len - access.width
+}
+
+function targetLenFromFact(
+    facts: Fact[],
+    access: Access,
+    fact_a: u32,
+    fact_b: u32
+): u64? {
+    const fa = facts[fact_a]
+    const is_len = fa.kind == FactKind.StaticLength || fa.kind == FactKind.NonEmpty
+
+    if (is_len && sameArr(
+        facts,
+        fa.arr,
+        access.target_key,
+        fact_b
+    )) {
+        return fa.len
+    }
+
+    return null
+}

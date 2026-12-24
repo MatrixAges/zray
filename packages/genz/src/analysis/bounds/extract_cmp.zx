@@ -1,0 +1,261 @@
+import { max_u64 } from "core/const"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import minimum from "./minimum"
+import { FactKind } from "./model"
+import offset from "./offset"
+import source from "./source"
+import subtractionBound from "./subtraction_bound"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Input as Minimum } from "./minimum"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    outer: Fact[],
+    outer_index?: FactIndex,
+    local: Fact[],
+    lhs: u32,
+    rhs: u32,
+    op: BinaryOperator,
+    negated: bool
+}
+
+export type Output = Fact?
+
+export type LowerBound = {
+    value: u32,
+    length: u32,
+    strict: bool,
+    unequal: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, aliases, lhs, rhs, op, negated } = in
+
+    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
+    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
+    const unequal = negated ? op == BinaryOperator.Equal : op == BinaryOperator.NotEqual
+
+    if (!direct && !reverse) {
+        if (!unequal) {
+            return null
+        }
+
+        const first = expressions.kinds[lhs] == ExpressionKind.Integer
+
+        return lowerBound(expressions, aliases, {
+            value: first ? lhs : rhs,
+            length: first ? rhs : lhs,
+            strict: true,
+            unequal: true
+        })
+    }
+
+    const swap = reverse != negated
+    const left = swap ? rhs : lhs
+    const right = swap ? lhs : rhs
+    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
+    const strict = open != negated
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return null
+    }
+
+    const lower = source({ expressions, aliases, id: left })
+    const upper = source({ expressions, aliases, id: right })
+
+    const add = offset({ subtract: false, expressions, id: lower.value })
+
+    const idx = match {
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        _ => lower.key
+    }
+
+    const amount: u64 = add.is_not_null ? add.amount : 0
+
+    if (strict && amount == max_u64) {
+        return null
+    }
+
+    const gap: u64 = strict ? amount + 1 : amount
+    const end = upper.value
+
+    if (expressions.kinds[lower.value] == ExpressionKind.Integer) {
+        const subtracted = subtractionBound({
+            expressions,
+            aliases,
+            outer: in.outer,
+            outer_index: in.outer_index,
+            local: in.local,
+            value: lower.value,
+            diff: end,
+            strict
+        })
+
+        if (subtracted.is_not_null) {
+            return subtracted
+        }
+
+        return lowerBound(expressions, aliases, {
+            value: lower.value,
+            length: right,
+            strict,
+            unequal: false
+        })
+    }
+
+    if (!idx.valid) {
+        return null
+    }
+
+    const limit = literal({ expressions, id: end })
+
+    if (limit.is_not_null) {
+        const overflow = !strict && limit == max_u64
+
+        if (overflow || amount > limit) {
+            return null
+        }
+
+        const bound: u64 = strict ? limit : limit + 1
+
+        return {
+            kind: FactKind.LessConst,
+            idx,
+            arr: idx,
+            len: bound - amount
+        }
+    }
+
+    const sub = offset({ subtract: true, expressions, id: end })
+
+    const bound = match {
+        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
+        _ => upper
+    }
+
+    const margin: u64 = sub.is_not_null ? sub.amount : 0
+
+    if (margin > max_u64 - gap) {
+        return null
+    }
+
+    if (expressions.kinds[bound.value] == ExpressionKind.Length) {
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[bound.value]
+        })
+
+        if (!arr.valid || !hasMinimum(
+            in,
+            arr,
+            true,
+            margin
+        )) {
+            return null
+        }
+
+        return {
+            kind: (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
+            idx,
+            arr,
+            len: gap + margin
+        }
+    }
+
+    if (!bound.key.valid || !hasMinimum(
+        in,
+        bound.key,
+        false,
+        margin
+    )) {
+        return null
+    }
+
+    return {
+        kind: FactKind.LessVar,
+        idx,
+        arr: bound.key,
+        len: gap + margin
+    }
+}
+
+function hasMinimum(
+    condition: Input,
+    key: PathKey,
+    length: bool,
+    margin: u64
+): bool {
+    if (margin.is_zero) {
+        return true
+    }
+
+    const request: Minimum = {
+        facts: condition.outer,
+        index: condition.outer_index,
+        key,
+        length,
+        amount: margin
+    }
+
+    if (minimum(request)) {
+        return true
+    }
+
+    return minimum({
+        facts: condition.local,
+        key,
+        length,
+        amount: margin
+    })
+}
+
+function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): Fact? {
+    const constant = literal({ expressions, id: pair.value })
+
+    if (constant.is_null || !isUnsigned(expressions.types[pair.length])) {
+        return null
+    }
+
+    if (pair.unequal && constant.is_not_zero) {
+        return null
+    }
+
+    if (pair.strict && constant == max_u64) {
+        return null
+    }
+
+    const bound = source({ expressions, aliases, id: pair.length })
+
+    const length = expressions.kinds[bound.value] == ExpressionKind.Length
+
+    const key = match {
+        length => resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[bound.value]
+        }),
+        _ => bound.key
+    }
+
+    const amount: u64 = pair.strict ? constant + 1 : constant
+
+    if (!key.valid || amount.is_zero) {
+        return null
+    }
+
+    return {
+        kind: length ? FactKind.NonEmpty : FactKind.Positive,
+        idx: key,
+        arr: key,
+        len: amount
+    }
+}

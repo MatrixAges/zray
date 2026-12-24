@@ -1,0 +1,293 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import arrayFacts from "./array_facts"
+import resolveKey from "./key"
+import literal from "./literal"
+import loopReturn from "./loop_return"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import unwrapScopes from "./unwrap_scopes"
+import upperBound from "./upper_bound"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    symbol: u32,
+    value: u32
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts } = in
+
+    const unwrapped = unwrapScopes({ expressions, aliases, start: in.value })
+    const val = unwrapped.id
+    const kind = expressions.kinds[val]
+
+    const sym_key: PathKey = {
+        valid: true,
+        symbol: in.symbol,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const empty: Fact[] = []
+
+    if (kind == ExpressionKind.Conditional) {
+        const min_out = minFacts(
+            expressions,
+            unwrapped.aliases,
+            val,
+            sym_key
+        )
+
+        const ub = upperBound({
+            expressions,
+            aliases: unwrapped.aliases,
+            facts,
+            index: in.index,
+            root: val
+        })
+
+        if (ub.is_not_null && ub.bound < max_u64) {
+            return min_out.push({
+                kind: FactKind.LessConst,
+                idx: sym_key,
+                arr: sym_key,
+                len: ub.bound + 1
+            }).value
+        }
+
+        return min_out
+    }
+
+    const is_filled = kind == ExpressionKind.Binary &&
+        decodeBinaryOperator(expressions.rhs[val]) == BinaryOperator.ArrayFilled
+
+    if (is_filled || kind == ExpressionKind.ListUpdate) {
+        return arrayFacts({
+            expressions,
+            aliases: unwrapped.aliases,
+            facts,
+            index: in.index,
+            expr_id: val,
+            target_key: sym_key
+        })
+    }
+
+    const loop_or_agg = match kind {
+        ExpressionKind.Iteration => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        _ => false
+    }
+
+    if (loop_or_agg) {
+        return loopReturn({
+            sym: in.symbol,
+            expr_id: in.value,
+            expressions,
+            aliases,
+            facts,
+            index: in.index
+        })
+    }
+
+    const direct = arrayFacts({
+        expressions,
+        aliases: unwrapped.aliases,
+        facts,
+        index: in.index,
+        expr_id: val,
+        target_key: sym_key
+    })
+
+    return direct.is_not_empty ? direct : empty
+}
+
+function minFacts(
+    expressions: Expressions,
+    aliases: Alias[],
+    cond_expr: u32,
+    sym_key: PathKey
+): Fact[] {
+    const empty: Fact[] = []
+
+    const cond = source({
+        expressions,
+        aliases,
+        id: expressions.rhs[cond_expr]
+    }).value
+
+    if (expressions.kinds[cond] != ExpressionKind.Binary) {
+        return empty
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[cond])
+    const c_first: u64 = expressions.lhs[cond]
+    const left = expressions.extra[c_first]
+    const right = expressions.extra[c_first + 1]
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return empty
+    }
+
+    const first: u64 = expressions.lhs[cond_expr]
+    const yes = expressions.extra[first]
+    const no = expressions.extra[first + 1]
+
+    const is_min = match {
+        op == BinaryOperator.Less || op == BinaryOperator.LessEqual =>
+            sameExpr(
+                expressions,
+                aliases,
+                left,
+                yes
+            ) &&
+            sameExpr(
+                expressions,
+                aliases,
+                right,
+                no
+            ),
+        op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
+            sameExpr(
+                expressions,
+                aliases,
+                left,
+                no
+            ) &&
+            sameExpr(
+                expressions,
+                aliases,
+                right,
+                yes
+            ),
+        _ => false
+    }
+
+    if (!is_min) {
+        return empty
+    }
+
+    const with_left = boundSymLe(
+        empty,
+        { expressions, aliases },
+        sym_key,
+        left
+    )
+
+    return boundSymLe(
+        with_left,
+        { expressions, aliases },
+        sym_key,
+        right
+    )
+}
+
+function sameExpr(
+    expressions: Expressions,
+    aliases: Alias[],
+    a: u32,
+    b: u32
+): bool {
+    const sa = source({ expressions, aliases, id: a })
+    const sb = source({ expressions, aliases, id: b })
+
+    if (sa.value == sb.value) {
+        return true
+    }
+
+    if (sa.key.valid && sameKey({ a: sa.key, b: sb.key })) {
+        return true
+    }
+
+    const len_a = expressions.kinds[sa.value] == ExpressionKind.Length
+    const len_b = expressions.kinds[sb.value] == ExpressionKind.Length
+
+    if (len_a && len_b) {
+        return sameKey({
+            a: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sa.value]
+            }),
+            b: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sb.value]
+            })
+        })
+    }
+
+    const la = literal({ expressions, id: sa.value })
+    const lb = literal({ expressions, id: sb.value })
+
+    return la.is_not_null && lb.is_not_null && la == lb
+}
+
+function boundSymLe(
+    out: Fact[],
+    ctx: { expressions: Expressions, aliases: Alias[] },
+    sym_key: PathKey,
+    expr_id: u32
+): Fact[] {
+    const { expressions, aliases } = ctx
+
+    const s = source({ expressions, aliases, id: expr_id })
+
+    if (expressions.kinds[s.value] == ExpressionKind.Length) {
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[s.value]
+        })
+
+        if (arr.valid) {
+            return out.push({
+                kind: FactKind.LessEqLen,
+                idx: sym_key,
+                arr,
+                len: 0
+            }).value
+        }
+
+        return out
+    }
+
+    const lit = literal({ expressions, id: s.value })
+
+    if (lit.is_not_null && lit < max_u64) {
+        return out.push({
+            kind: FactKind.LessConst,
+            idx: sym_key,
+            arr: sym_key,
+            len: lit + 1
+        }).value
+    }
+
+    if (s.key.valid) {
+        return out.push({
+            kind: FactKind.LessVar,
+            idx: sym_key,
+            arr: s.key,
+            len: 0
+        }).value
+    }
+
+    return out
+}

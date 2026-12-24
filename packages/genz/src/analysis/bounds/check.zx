@@ -1,319 +1,269 @@
-import { max_u64 } from "core/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import {
-    BinaryOperator,
-    ExpressionKind
-} from "core/expression_table/kinds"
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
+import accessInfo from "./access_info"
+import scanIdxFacts from "./check_idx"
+import checkMin from "./check_min"
+import checkModulo from "./check_modulo"
+import checkSame from "./check_same"
+import checkTargetLen from "./check_target_len"
 import resolveKey from "./key"
 import literal from "./literal"
-import minimum from "./minimum"
-import { FactKind } from "./model"
-import offset from "./offset"
 import sameKey from "./same_key"
 import sliceOrder from "./slice_order"
-import source from "./source"
-import staticLength from "./static_length"
-import isUnsigned from "./unsigned"
-import staticUpperBound from "./upper_bound"
+import strictSubLen from "./strict_sub_len"
+import upperBound from "./upper_bound"
+import { WitnessKind, no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
+    index?: FactIndex,
     id: u64
 }
 
-export type Access = { target: PathKey, needed: u64 }
-
-export type Output = bool
+export type Output = Witness?
 
 export default function (in: Input): Output {
-    const { expressions, aliases, facts, id } = in
+    const { expressions, aliases, facts, index, id } = in
 
-    const update = expressions.kinds[id] == ExpressionKind.ListUpdate
-    const slice = expressions.kinds[id] == ExpressionKind.ListOperation
-    const vector = expressions.kinds[id] == ExpressionKind.Call
-    const first: u64 = expressions.lhs[id]
-    const indirect = vector || slice
-    const operand = indirect ? expressions.extra[first + 1] : expressions.lhs[id]
+    const access = accessInfo({ expressions, aliases, id })
 
-    const pair = vector && expressions.kinds[operand] == ExpressionKind.Tuple &&
-        expressions.rhs[operand] == 2
-
-    if (vector && !pair) {
-        return false
+    if (!access.valid) {
+        return null
     }
 
-    const items: u64 = vector ? expressions.lhs[operand] : 0
+    const expr_id = integers.narrow(id)
 
-    const target_id = match {
-        update => expressions.rhs[id],
-        vector => expressions.extra[items],
-        _ => operand
+    const parent_fact = match {
+        access.previous => checkMin({ facts, index, key: access.sub_base_key }),
+        _ => no_fact
     }
 
-    const idx_id = match {
-        vector => expressions.extra[items + 1],
-        slice => expressions.extra[first + 3],
-        update => expressions.extra[first],
-        _ => expressions.rhs[id]
-    }
-
-    if (!isUnsigned(expressions.types[idx_id])) {
-        return false
-    }
-
-    const target = source({ expressions, aliases, id: target_id })
-
-    const length = staticLength({ expressions, id: target.value })
-
-    const target_key = target.key
-
-    if (!target_key.valid && length.is_null) {
-        return false
-    }
-
-    const index = source({ expressions, aliases, id: idx_id })
-
-    const idx: u64 = index.value
-
-    const add = offset({ expressions, subtract: false, id: index.value })
-    const sub = offset({ expressions, subtract: true, id: index.value })
-
-    const single = expressions.kinds[id] == ExpressionKind.Index || update
-    const previous = single && sub.is_not_null && sub.amount == 1
-
-    const parent = sub.is_not_null && previous && minimum({
-        facts,
-        key: resolveKey({ expressions, aliases, id: sub.base }),
-        length: false,
-        amount: 1
-    })
+    const parent = parent_fact != no_fact
 
     const idx_key = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
-        sub.is_not_null && parent => resolveKey({ expressions, aliases, id: sub.base }),
-        _ => index.key
+        parent && !access.has_add => access.sub_base_key,
+        _ => access.idx_key
     }
 
-    const amount: u64 = add.is_not_null ? add.amount : 0
+    const needed: u64 = parent ? 0 : access.amount + access.width
+    const slice_res = checkSliceEarly(in, access, { expr_id, idx_key })
 
-    if (slice) {
-        if (!sliceOrder({
-            expressions,
-            aliases,
-            facts,
-            start: expressions.extra[first + 2],
-            end: index.value,
-            base: idx_key,
-            amount
-        })) {
-            return false
-        }
-
-        if (expressions.kinds[idx] == ExpressionKind.Length && sameKey({
-            a: resolveKey({
-                expressions,
-                aliases,
-                id: expressions.lhs[idx]
-            }),
-            b: target_key
-        })) {
-            return true
-        }
+    if (!slice_res.ok) {
+        return null
     }
 
-    const width: u64 = match {
-        slice => 0,
-        vector => 16,
-        _ => 1
+    if (slice_res.witness.is_not_null) {
+        return slice_res.witness
     }
 
-    if (amount > max_u64 - width) {
-        return false
-    }
-
-    const needed: u64 = parent ? 0 : amount + width
-    const tail = resolveStrictSubLength(expressions, aliases, idx)
-
-    const zero = literal({ expressions, id: idx })
-
+    const tail = strictSubLen({ expressions, aliases, idx: access.index_val })
+    const zero = literal({ expressions, id: access.index_val })
     const at_zero = zero.is_not_null && zero.is_zero
+    const edge = at_zero || sameKey({ a: tail, b: access.target_key })
 
-    if (slice && at_zero) {
-        return true
+    const tlen = checkTargetLen({
+        facts,
+        index,
+        access,
+        expr_id,
+        edge
+    })
+
+    if (tlen.edge_witness.is_not_null) {
+        return tlen.edge_witness
     }
 
-    const edge = at_zero || sameKey({ a: tail, b: target_key })
+    const aux_fact = access.slice ? slice_res.fact_idx : parent_fact
 
-    const can_match_direct = (parent || add.is_not_null) && index.key.valid
-
-    const result = loop({
-        index: facts.length,
-        length: length.or_zero,
-        limit: max_u64,
-        bounded: false,
-        proven: false
-    }, {
-        while: s => !s.proven && s.index.is_positive,
-        next: s => {
-            s.index -= 1
-            const fact = facts[s.index]
-
-            const direct = can_match_direct && sameKey({ a: fact.idx, b: index.key })
-
-            const required: u64 = direct ? width : needed
-
-            const length_fact = fact.kind == FactKind.StaticLength ||
-                fact.kind == FactKind.NonEmpty
-
-            if (length_fact && sameKey({ a: fact.arr, b: target_key })) {
-                if (fact.kind == FactKind.StaticLength) {
-                    s.length = fact.len
-                } else {
-                    if (fact.len > s.length) {
-                        s.length = fact.len
-                    }
-
-                    s.proven = !vector && !slice && edge
-                }
-            } else if (direct || sameKey({ a: fact.idx, b: idx_key })) {
-                if (fact.kind == FactKind.LessConst) {
-                    s.bounded = true
-
-                    const limit: u64 = match {
-                        parent && !direct && fact.len.is_positive => fact.len - 1,
-                        _ => fact.len
-                    }
-
-                    if (limit < s.limit) {
-                        s.limit = limit
-                    }
-                } else if (target_key.valid) {
-                    if (
-                        fact.kind == FactKind.UpperBound ||
-                            fact.kind == FactKind.LessEqLen
-                    ) {
-                        s.proven = fact.len >= required && sameKey({
-                            a: fact.arr,
-                            b: target_key
-                        })
-                    } else if (fact.kind == FactKind.LessVar) {
-                        s.proven = withinLength(
-                            facts,
-                            fact,
-                            { target: target_key, needed: required }
-                        )
-                    }
-                }
-            }
+    const idx_scan = scanIdxFacts({
+        facts,
+        index,
+        access,
+        ctx: {
+            expr_id,
+            idx_key,
+            needed,
+            aux_fact,
+            tlen_val: tlen.len,
+            tlen_fact: tlen.fact_idx,
+            tsame_fact: tlen.same_idx
         }
     })
 
-    if (result.proven || result.length.is_zero) {
-        return result.proven
+    if (idx_scan.witness.is_not_null) {
+        return idx_scan.witness
     }
 
-    const bounded = result.bounded && result.limit.is_positive
-
-    if (bounded && amount + width <= result.length) {
-        if (result.limit - 1 <= result.length - (amount + width)) {
-            return true
-        }
-    }
-
-    const upper = staticUpperBound({
+    const mod_w = checkModulo({
         expressions,
         aliases,
         facts,
-        root: index.value
+        index,
+        access,
+        expr_id
     })
 
-    return upper.is_not_null && width <= result.length && upper <= result.length - width
-}
+    if (mod_w.is_not_null) {
+        return mod_w
+    }
 
-function withinLength(facts: Fact[], via: Fact, access: Access): bool {
-    const limit = via.arr
-    const target = access.target
-    const needed: u64 = access.needed > via.len ? access.needed - via.len : 0
+    if (tlen.len.is_zero) {
+        return null
+    }
 
-    return loop({ index: facts.length, found: false }, {
-        while: s => !s.found && s.index.is_positive,
-        next: s => {
-            s.index -= 1
-            const fact = facts[s.index]
-            const bound =
-                fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound
+    const bounded = idx_scan.bounded && idx_scan.limit.is_positive
 
-            if (bound && fact.len >= needed) {
-                s.found = sameKey({ a: fact.idx, b: limit }) &&
-                    sameKey({ a: fact.arr, b: target })
+    if (bounded && access.amount + access.width <= tlen.len) {
+        if (idx_scan.limit - 1 <= tlen.len - (access.amount + access.width)) {
+            const fb = match {
+                access.slice && tlen.same_idx == no_fact => slice_res.fact_idx,
+                parent && !idx_scan.limit_direct && tlen.same_idx == no_fact =>
+                    parent_fact,
+                _ => tlen.same_idx
             }
-        },
-        return: s => s.found
+
+            return {
+                kind: WitnessKind.StaticConst,
+                expr_id,
+                fact_a: tlen.fact_idx,
+                fact_b: fb,
+                fact_c: idx_scan.limit_fact,
+                direct: idx_scan.limit_direct
+            }
+        }
+    }
+
+    const upper = upperBound({
+        expressions,
+        aliases,
+        facts,
+        index,
+        root: access.index_val
     })
+
+    const upper_fits =
+        upper.is_not_null &&
+        access.width <= tlen.len &&
+        upper.bound <= tlen.len - access.width
+
+    if (upper_fits) {
+        const fb = match {
+            access.slice && tlen.same_idx == no_fact => slice_res.fact_idx,
+            _ => tlen.same_idx
+        }
+
+        return {
+            kind: WitnessKind.StaticConst,
+            expr_id,
+            fact_a: tlen.fact_idx,
+            fact_b: fb,
+            fact_c: upper.fact_idx,
+            direct: false
+        }
+    }
+
+    return null
 }
 
-function resolveStrictSubLength(
-    expressions: Expressions,
-    aliases: Alias[],
-    idx: u64
-): PathKey {
-    const invalid: PathKey = {
-        valid: false,
-        symbol: 0,
-        field_depth: 0,
-        field0: 0,
-        field1: 0
+function checkSliceEarly(
+    input: Input,
+    access: Access,
+    info: {
+        expr_id: u32,
+        idx_key: PathKey
+    }
+): { ok: bool, fact_idx: u32, witness?: Witness } {
+    const empty: Witness? = null
+
+    if (!access.slice) {
+        return { ok: true, fact_idx: no_fact, witness: empty }
     }
 
-    if (expressions.kinds[idx] != ExpressionKind.Binary) {
-        return invalid
-    }
-
-    const op = decodeBinaryOperator(expressions.rhs[idx])
-    const base: u64 = expressions.lhs[idx]
-
-    const lhs = source({
-        expressions,
-        aliases,
-        id: expressions.extra[base]
+    const order = sliceOrder({
+        expressions: input.expressions,
+        aliases: input.aliases,
+        facts: input.facts,
+        index: input.index,
+        start: access.start_id,
+        end: access.index_val,
+        base: info.idx_key,
+        amount: access.amount
     })
 
-    const rhs = source({
-        expressions,
-        aliases,
-        id: expressions.extra[base + 1]
-    })
-
-    if (expressions.kinds[lhs.value] != ExpressionKind.Length) {
-        return invalid
+    if (!order.ok) {
+        return { ok: false, fact_idx: no_fact, witness: empty }
     }
 
-    const amount = literal({ expressions, id: rhs.value })
+    if (input.expressions.kinds[access.index_val] == ExpressionKind.Length) {
+        const end_arr = resolveKey({
+            expressions: input.expressions,
+            aliases: input.aliases,
+            id: input.expressions.lhs[access.index_val]
+        })
 
-    if (amount.is_null) {
-        return invalid
+        if (sameKey({ a: end_arr, b: access.target_key })) {
+            return {
+                ok: true,
+                fact_idx: order.fact_idx,
+                witness: {
+                    kind: WitnessKind.SliceEndLength,
+                    expr_id: info.expr_id,
+                    fact_a: order.fact_idx,
+                    fact_b: no_fact,
+                    fact_c: no_fact,
+                    direct: false
+                }
+            }
+        }
+
+        const same_pos = checkSame({
+            facts: input.facts,
+            index: input.index,
+            a: end_arr,
+            b: access.target_key
+        })
+
+        if (same_pos != no_fact) {
+            return {
+                ok: true,
+                fact_idx: order.fact_idx,
+                witness: {
+                    kind: WitnessKind.SliceEndLength,
+                    expr_id: info.expr_id,
+                    fact_a: order.fact_idx,
+                    fact_b: same_pos,
+                    fact_c: no_fact,
+                    direct: false
+                }
+            }
+        }
     }
 
-    const strict_sub = match op {
-        BinaryOperator.Subtract => amount == 1,
-        BinaryOperator.Divide => amount >= 2,
-        BinaryOperator.ShiftRight => amount >= 1 && amount < 64,
-        _ => false
+    const zero = literal({ expressions: input.expressions, id: access.index_val })
+
+    if (zero.is_not_null && zero.is_zero) {
+        return {
+            ok: true,
+            fact_idx: order.fact_idx,
+            witness: {
+                kind: WitnessKind.SliceAtZero,
+                expr_id: info.expr_id,
+                fact_a: order.fact_idx,
+                fact_b: no_fact,
+                fact_c: no_fact,
+                direct: false
+            }
+        }
     }
 
-    if (!strict_sub) {
-        return invalid
-    }
-
-    return resolveKey({
-        expressions,
-        aliases,
-        id: expressions.lhs[lhs.value]
-    })
+    return { ok: true, fact_idx: order.fact_idx, witness: empty }
 }

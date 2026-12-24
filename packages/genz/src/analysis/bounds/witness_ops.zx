@@ -1,0 +1,80 @@
+import { max_u64 } from "core/const"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+export type OpSlot = { op: BinaryOperator, amt: u64 }
+
+export type OpChain = {
+    len: u8,
+    s0: OpSlot,
+    s1: OpSlot,
+    s2: OpSlot,
+    s3: OpSlot,
+    s4: OpSlot,
+    s5: OpSlot,
+    s6: OpSlot,
+    s7: OpSlot
+}
+
+export type Input = { chain: OpChain, base: u64, valid: bool }
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (!in.valid) {
+        return null
+    }
+
+    const res = loop({ pos: in.chain.len, ok: true, acc: in.base }, {
+        while: s => s.ok && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const slot = match s.pos {
+                0 => in.chain.s0,
+                1 => in.chain.s1,
+                2 => in.chain.s2,
+                3 => in.chain.s3,
+                4 => in.chain.s4,
+                5 => in.chain.s5,
+                6 => in.chain.s6,
+                _ => in.chain.s7
+            }
+
+            const op = slot.op
+            const amt = slot.amt
+
+            if (op == BinaryOperator.ShiftLeft) {
+                if (s.acc <= (max_u64 >> amt)) {
+                    s.acc = s.acc << amt
+                } else {
+                    s.ok = false
+                }
+            } else if (op == BinaryOperator.ShiftRight) {
+                s.acc = s.acc >> amt
+            } else if (op == BinaryOperator.Divide) {
+                if (amt.is_positive) {
+                    s.acc = s.acc / amt
+                } else {
+                    s.ok = false
+                }
+            } else if (op == BinaryOperator.Multiply) {
+                if (amt.is_zero) {
+                    s.acc = 0
+                } else if (s.acc <= max_u64 / amt) {
+                    s.acc = s.acc * amt
+                } else {
+                    s.ok = false
+                }
+            } else if (op == BinaryOperator.Add) {
+                if (s.acc <= max_u64 - amt) {
+                    s.acc = s.acc + amt
+                } else {
+                    s.ok = false
+                }
+            } else {
+                s.ok = false
+            }
+        }
+    })
+
+    return res.ok ? res.acc : null
+}

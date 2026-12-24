@@ -32,5 +32,5 @@ export default function genJson(in: Input): Output {
         return: s => s.out.concatText("]").value
     })
 
-    return encoding.trustValidatedUtf8Slice(final_buf)
+    return try! encoding.decodeUtf8(final_buf)
 }

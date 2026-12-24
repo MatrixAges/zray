@@ -1,91 +1,101 @@
-import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
-    ExpressionKind
+    ExpressionKind,
+    UnaryOperator
 } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
-import literal from "./literal"
-import minimum from "./minimum"
-import { FactKind } from "./model"
-import offset from "./offset"
+import extractCmp from "./extract_cmp"
 import source from "./source"
-import subtractionBound from "./subtraction_bound"
-import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Input as Minimum } from "./minimum"
+import type { FactIndex } from "./fact_index"
 import type { Alias, Fact } from "./model"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
+    outer_index?: FactIndex,
     cond: u32,
     negated: bool
 }
 
 export type Output = Fact[]
 
-export type Comparison = {
-    outer: Fact[],
-    local: Fact[],
-    lhs: u32,
-    rhs: u32,
-    op: BinaryOperator,
-    negated: bool
-}
-
-export type LowerBound = {
-    value: u32,
-    length: u32,
-    strict: bool,
-    unequal: bool
-}
+export type StackEntry = { id: u32, negated: bool }
 
 export default function (in: Input): Output {
     const empty: Fact[] = []
-    const join_op = in.negated ? BinaryOperator.LogicalOr : BinaryOperator.LogicalAnd
+    const start: StackEntry = { id: in.cond, negated: in.negated }
 
     return loop({
         expressions: in.expressions,
         aliases: copy(in.aliases),
-        negated: in.negated,
-        join_op,
-        stack: [in.cond],
-        facts: empty
+        stack: [start],
+        facts: empty,
+        steps: 0
     }, {
-        while: s => s.stack.is_not_empty,
+        while: s => s.stack.is_not_empty && s.steps < 64,
         next: s => {
-            const cur: u64 = s.stack[s.stack.length - 1]
+            s.steps += 1
+            const entry = s.stack[s.stack.length - 1]
 
             s.stack = s.stack.pop().value
 
-            if (s.expressions.kinds[cur] == ExpressionKind.Binary) {
+            const resolved = source({
+                expressions: s.expressions,
+                aliases: s.aliases,
+                id: entry.id
+            })
+
+            const cur: u64 = resolved.value
+            const kind = s.expressions.kinds[cur]
+
+            if (kind == ExpressionKind.Unary) {
+                const uop = decodeUnaryOperator(s.expressions.rhs[cur])
+
+                if (uop == UnaryOperator.Not) {
+                    s.stack = s.stack.push({
+                        id: s.expressions.lhs[cur],
+                        negated: !entry.negated
+                    }).value
+                }
+            } else if (kind == ExpressionKind.Binary) {
                 const op = decodeBinaryOperator(s.expressions.rhs[cur])
                 const first: u64 = s.expressions.lhs[cur]
                 const lhs = s.expressions.extra[first]
                 const rhs = s.expressions.extra[first + 1]
 
-                if (op == s.join_op) {
-                    s.stack = s.stack.push(rhs).value.push(lhs).value
+                const join_op = match {
+                    entry.negated => BinaryOperator.LogicalOr,
+                    _ => BinaryOperator.LogicalAnd
+                }
+
+                if (op == join_op) {
+                    s.stack = s.stack
+                        .push({ id: rhs, negated: entry.negated }).value
+                        .push({ id: lhs, negated: entry.negated }).value
                 } else {
-                    const fact = comparison(s.expressions, s.aliases, {
+                    const fact = extractCmp({
+                        expressions: s.expressions,
+                        aliases: s.aliases,
                         outer: in.facts,
+                        outer_index: in.outer_index,
                         local: s.facts,
                         lhs,
                         rhs,
                         op,
-                        negated: s.negated
+                        negated: entry.negated
                     })
 
                     if (fact.is_not_null) {
                         s.facts = s.facts.push(fact).value
                     }
                 }
-            } else if (s.expressions.kinds[cur] == ExpressionKind.Scope) {
+            } else if (kind == ExpressionKind.Scope) {
                 const first: u64 = s.expressions.lhs[cur]
                 const count: u64 = s.expressions.rhs[cur]
                 const body = s.expressions.extra[first]
@@ -110,209 +120,9 @@ export default function (in: Input): Output {
                     return: scope => scope.aliases
                 })
 
-                s.stack = s.stack.push(body).value
+                s.stack = s.stack.push({ id: body, negated: entry.negated }).value
             }
         },
         return: s => s.facts
     })
-}
-
-function comparison(
-    expressions: Expressions,
-    aliases: Alias[],
-    condition: Comparison
-): Fact? {
-    const { lhs, rhs, op, negated } = condition
-
-    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
-    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
-    const unequal = negated ? op == BinaryOperator.Equal : op == BinaryOperator.NotEqual
-
-    if (!direct && !reverse) {
-        if (!unequal) {
-            return null
-        }
-
-        const first = expressions.kinds[lhs] == ExpressionKind.Integer
-
-        return lowerBound(expressions, aliases, {
-            value: first ? lhs : rhs,
-            length: first ? rhs : lhs,
-            strict: true,
-            unequal: true
-        })
-    }
-
-    const swap = reverse != negated
-    const left = swap ? rhs : lhs
-    const right = swap ? lhs : rhs
-    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
-    const strict = open != negated
-
-    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
-        return null
-    }
-
-    const lower = source({ expressions, aliases, id: left })
-    const upper = source({ expressions, aliases, id: right })
-
-    const add = offset({ subtract: false, expressions, id: lower.value })
-
-    const idx = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
-        _ => lower.key
-    }
-
-    const amount: u64 = add.is_not_null ? add.amount : 0
-
-    if (strict && amount == max_u64) {
-        return null
-    }
-
-    const gap: u64 = strict ? amount + 1 : amount
-    const end = upper.value
-
-    if (expressions.kinds[lower.value] == ExpressionKind.Integer) {
-        const subtracted = subtractionBound({
-            expressions,
-            aliases,
-            outer: condition.outer,
-            local: condition.local,
-            value: lower.value,
-            diff: end,
-            strict
-        })
-
-        if (subtracted.is_not_null) {
-            return subtracted
-        }
-
-        return lowerBound(expressions, aliases, {
-            value: lower.value,
-            length: right,
-            strict,
-            unequal: false
-        })
-    }
-
-    if (!idx.valid) {
-        return null
-    }
-
-    const limit = literal({ expressions, id: end })
-
-    if (limit.is_not_null) {
-        const overflow = !strict && limit == max_u64
-
-        if (overflow || amount > limit) {
-            return null
-        }
-
-        const bound: u64 = strict ? limit : limit + 1
-
-        return {
-            kind: FactKind.LessConst,
-            idx,
-            arr: idx,
-            len: bound - amount
-        }
-    }
-
-    const sub = offset({ subtract: true, expressions, id: end })
-
-    const bound = match {
-        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
-        _ => upper
-    }
-
-    const margin: u64 = sub.is_not_null ? sub.amount : 0
-
-    if (margin > max_u64 - gap) {
-        return null
-    }
-
-    if (expressions.kinds[bound.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
-            expressions,
-            aliases,
-            id: expressions.lhs[bound.value]
-        })
-
-        if (!arr.valid) {
-            return null
-        }
-
-        if (margin.is_positive) {
-            const request: Minimum = {
-                facts: condition.outer,
-                key: arr,
-                length: true,
-                amount: margin
-            }
-
-            if (!minimum(request) && !minimum({ ...request, facts: condition.local })) {
-                return null
-            }
-        }
-
-        return {
-            kind: (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
-            idx,
-            arr,
-            len: gap + margin
-        }
-    }
-
-    if (!bound.key.valid || margin.is_positive) {
-        return null
-    }
-
-    return {
-        kind: FactKind.LessVar,
-        idx,
-        arr: bound.key,
-        len: gap + margin
-    }
-}
-
-function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): Fact? {
-    const constant = literal({ expressions, id: pair.value })
-
-    if (constant.is_null || !isUnsigned(expressions.types[pair.length])) {
-        return null
-    }
-
-    if (pair.unequal && constant.is_not_zero) {
-        return null
-    }
-
-    if (pair.strict && constant == max_u64) {
-        return null
-    }
-
-    const bound = source({ expressions, aliases, id: pair.length })
-
-    const length = expressions.kinds[bound.value] == ExpressionKind.Length
-
-    const key = match {
-        length => resolveKey({
-            expressions,
-            aliases,
-            id: expressions.lhs[bound.value]
-        }),
-        _ => bound.key
-    }
-
-    const amount: u64 = pair.strict ? constant + 1 : constant
-
-    if (!key.valid || amount.is_zero) {
-        return null
-    }
-
-    return {
-        kind: length ? FactKind.NonEmpty : FactKind.Positive,
-        idx: key,
-        arr: key,
-        len: amount
-    }
 }

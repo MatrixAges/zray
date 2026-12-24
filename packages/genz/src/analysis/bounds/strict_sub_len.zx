@@ -1,0 +1,71 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import source from "./source"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type Input = { expressions: Expressions, aliases: Alias[], idx: u32 }
+
+export type Output = PathKey
+
+export default function (in: Input): Output {
+    const { expressions, aliases, idx } = in
+
+    const invalid: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    if (expressions.kinds[idx] != ExpressionKind.Binary) {
+        return invalid
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[idx])
+    const base: u64 = expressions.lhs[idx]
+
+    const lhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[base]
+    })
+
+    const rhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[base + 1]
+    })
+
+    if (expressions.kinds[lhs.value] != ExpressionKind.Length) {
+        return invalid
+    }
+
+    const amount = literal({ expressions, id: rhs.value })
+
+    if (amount.is_null) {
+        return invalid
+    }
+
+    const strict_sub = match op {
+        BinaryOperator.Subtract => amount == 1,
+        BinaryOperator.Divide => amount >= 2,
+        BinaryOperator.ShiftRight => amount >= 1 && amount < 64,
+        _ => false
+    }
+
+    if (!strict_sub) {
+        return invalid
+    }
+
+    return resolveKey({
+        expressions,
+        aliases,
+        id: expressions.lhs[lhs.value]
+    })
+}

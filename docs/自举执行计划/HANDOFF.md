@@ -9,14 +9,14 @@
 
 ## Latest Completed Wave
 
-- [wave-595.md](waves/wave-595.md)：完成 `BT-11b` 并收口 `[x] BT-11`（`share/zxc/std.zxcir` `9.2 MB` `"ZXSB"` 二进制索引包、传递依赖 `deps_mask` + 函数/类型按需子图切片、免重复全表校验、`O(1)` 摘要透传、`--no-std-bundle` 回退与注释/字面量 `"std:"` 零误触发；3× 空闲 `smoke_stage1` `11.38–11.50s / 439–460MB / 14.49MB`），`packages/{compiler,cli}`、根 `install`、`test-std-bundle` (2/2 + 7/7)、`test-compiled-packages`、`test-semantic-cache`、`test-ownership-contracts`、`test-library-codec`、`test:rules` (56/56) 与 `--wave-gate` 全绿。
+- [wave-596.md](waves/wave-596.md)：完成并勾选 `[x] AR-16`（同步落地 `BT-12` 确定性边界证明与零检索回放核 `bounds/witness*.zx`、`FactIndex` 符号索引、`ListUpdate` 错误集对齐、`ZXC_BACKEND_DIFF=1` 与 `test-bounds-proof` `13/13`，BVR 6/9 项 `IndexOutOfBounds` 清零且 `vec_sum_i64` `0.93x`/`hashmap` `1.01x`/`gzip_enc_text` `0.70x`，合入 `[ ] DX-42` 并移除单文件 `.zig` 50 行上限；3× 隔离 `smoke_stage1` `11.35–11.50s / 518–529MB / 14.81MB`；保留 `[ ] BT-12` 待下游 `BT-16`/`BT-17`/`BT-22`/`BT-24`/`BT-25`）。
 
 ## Next Queue
 
-1. **编译器优化与性能底座（`BT-12..25`）**：
-    - `BT-12`（纯 ZX 零 SMT 确定性边界/溢出证明核 `Mode.Infer`/`Check`/`bounds/witness.zx` 与 `ZXC_BACKEND_DIFF=1` 双后端差分门禁；`run_bench.py` + `run_subsystems.py --group BT-12 --assert-target`）；
-    - `BT-13..25`（经 `run_bench.py` / `run_subsystems.py --group BT-XX --assert-target` 逐项验证的硬件/代码生成优化）；
-    - `BIR-0..4` 与 `GBIR-0..5`（`BIRv1`、`bir_verify`、早截断缓存与可选 GPU 微型模型闭环）。
+1. **编译器优化与性能底座（`BT-12..25` + `DX-42`）**：
+    - `BT-16`（循环/小对象零堆 scratch 与分级小块 Slab 分配器，攻克 `heapsort`/`hashmap`/`gzip` RSS 与 `bitset_and`/`wire_varint_codec` 分配开销）与 `BT-17`（全量 BVR+forest+子系统基准驱动的通用消融）；
+    - `BT-22`/`BT-24`/`BT-25`（纯叶子 SIMD/常量提升与流式零物化编解码，收口 `[ ] BT-12`）及 `DX-42`（`SKILL.md` `FixedArray` 文档与 `bounds/` 去重收敛）；
+    - `BIR-0..4` 与 `GBIR-0..5`。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
-    - `AR-1..3` → `AR-8`、`AR-16`+`AR-6`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；
+    - `AR-6`（已解锁：`AR-16` 完成）→ `AR-1..3` → `AR-8`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；
     - `SH-2.2` / `SH-2.3`（+ `AR-20`/`21`/`23`）→ `SH-3.1..3.3` → `SH-4.1/4.3/4.4` → `SH-5.1..5.3` + `FS-4` → `SH-6` → `FS-5` → `GW-6` CI 复验 + `CB-3`。

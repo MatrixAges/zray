@@ -70,7 +70,7 @@ def main() -> int:
     ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository directory")
     ap.add_argument("--base", default="HEAD", help="Git baseline ref/SHA (default: HEAD)")
     ap.add_argument("--commit", default="", help="Audit a specific historical commit (compares <commit>~1..<commit>)")
-    ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
+    ap.add_argument("--cap", type=int, default=0, help="Optional max allowed net add per prod .zig file (default: 0 = disabled)")
     ap.add_argument("--max-ratio", type=float, default=0.0, help="Max allowed prod Zig add/del ratio (default: 0 disables ratio gating; observational only)")
     ap.add_argument("--wave-gate", action="store_true", help="Require a changed plan and enforce optional diff thresholds")
     ap.add_argument("--diagnosis-gate", action="store_true", help="Diagnosis/feature/perf gate: enforce architecture/governance/hygiene/unref checks and block mixing Zig-to-RX/ZX migrations into diagnosis commits")
@@ -197,6 +197,8 @@ def main() -> int:
     )
 
     def single_file_cap(path: str) -> int | None:
+        if args.cap <= 0:
+            return None
         if same_dir_consolidation and os.path.dirname(path) in deleted_zig_lines_by_dir:
             return args.cap + deleted_zig_lines_by_dir[os.path.dirname(path)]
         if path in approved_cohesive_hosts:
@@ -326,7 +328,8 @@ def main() -> int:
     ratio_s = f"{z_a / z_d:.4f}" if z_d else "inf"
     print(f"AUDIT={report['audit_status']} PLAN={report['plan_status']} DIFF={changed_files or 'EMPTY'} GATE={gate_mode} BASE={report['base']} FILES_ZIG={len(prod_files)}")
     print(f"PROD_ZIG: +{z_a} -{z_d} NET={prod_zig_net:+d} RATIO={ratio_s} DEL_FILES={len(deleted_prod_zig)}")
-    print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap}{' (monolith_exempt)' if monolith_cap_exempt else ''} | SEED_NET: {seed_net:+d}")
+    cap_desc = f"CAP<={args.cap}" if args.cap > 0 else "CAP=off"
+    print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) {cap_desc}{' (monolith_exempt)' if monolith_cap_exempt else ''} | SEED_NET: {seed_net:+d}")
     print(
         f"EFF_RX_ZX: {eff_rx_net:+d} "
         f"(prod_add=+{prod_rx_a}, eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}"

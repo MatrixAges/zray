@@ -1,0 +1,83 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import offset from "./offset"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    access: Access,
+    fact_idx: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, access, fact_idx } = in
+
+    const start = access.start_id
+    const end = access.index_val
+
+    if (!isUnsigned(expressions.types[start])) {
+        return false
+    }
+
+    const begin = source({ expressions, aliases, id: start })
+    const value = literal({ expressions, id: begin.value })
+
+    if (value.is_not_null) {
+        const limit = literal({ expressions, id: end })
+
+        return value.is_zero || (limit.is_not_null && value <= limit)
+    }
+
+    const add = offset({ expressions, id: begin.value, subtract: false })
+
+    const key = match {
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        _ => begin.key
+    }
+
+    const amt: u64 = add.is_not_null ? add.amount : 0
+
+    if (amt <= access.amount && sameKey({ a: key, b: access.idx_key })) {
+        return true
+    }
+
+    if (!key.valid || fact_idx == no_fact) {
+        return false
+    }
+
+    const fact = facts[fact_idx]
+    const is_len = expressions.kinds[end] == ExpressionKind.Length
+
+    const bound: PathKey = match {
+        is_len => resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[end]
+        }),
+        _ => access.idx_key
+    }
+
+    const matches = match {
+        is_len => fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound,
+        _ => fact.kind == FactKind.LessVar
+    }
+
+    const same_pair =
+        sameKey({ a: fact.idx, b: key }) && sameKey({ a: fact.arr, b: bound })
+
+    return matches && amt <= fact.len && same_pair
+}

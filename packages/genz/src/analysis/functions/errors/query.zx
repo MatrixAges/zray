@@ -2,7 +2,9 @@ import analyze from "../../../../core/error_effects/analyze"
 import empty from "../../../../core/type_table/empty"
 import prove from "../../bounds/prove"
 
+import type { Control } from "core/control_table/model"
 import type { Request } from "core/error_effects/model"
+import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/function_table/model"
 import type { Table as Types } from "core/type_table/model"
 
@@ -11,7 +13,10 @@ export type Source = Request.Pick("contracts", "known") & { functions: Table }
 export type Input = Request.Omit("context") & {
     types: Types,
     functions: Table,
-    selected?: u32
+    selected?: u32,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    internal_functions?: bool[]
 }
 
 export type Output = u8[][]?
@@ -29,13 +34,21 @@ export default function (in: Input): Output {
                 "types",
                 "functions",
                 "selected",
-                "proven_bounds"
+                "proven_bounds",
+                "entry_expressions",
+                "entry_control",
+                "internal_functions"
             ),
             proven_bounds:
                 in.proven_bounds ?? prove({
                     expressions: in.expressions,
                     control: in.control,
-                    root: in.root
+                    root: in.root,
+                    functions: in.functions,
+                    entry_expressions: in.entry_expressions,
+                    entry_control: in.entry_control,
+                    function_index: in.selected,
+                    internal_functions: in.internal_functions
                 }),
             context: {
                 types: { base: in.types, delta: empty({}) },

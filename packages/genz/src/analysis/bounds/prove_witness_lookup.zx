@@ -1,0 +1,45 @@
+import integers from "std:integer"
+
+import verifyOne from "./witness"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact } from "./model"
+import type { Witness } from "./witness_model"
+
+export type WitnessLookup = { head: u32[], prev: u32[] }
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    witnesses: Witness[],
+    lookup: WitnessLookup,
+    expr_id: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.expr_id >= in.lookup.head.length) {
+        return false
+    }
+
+    return loop({
+        slot: in.lookup.head[in.expr_id],
+        ok: false
+    }, {
+        while: s => !s.ok && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+
+            s.slot = in.lookup.prev[pos]
+            s.ok = verifyOne({
+                expressions: in.expressions,
+                aliases: in.aliases,
+                facts: in.facts,
+                witness: in.witnesses[pos]
+            })
+        },
+        return: s => s.ok
+    })
+}

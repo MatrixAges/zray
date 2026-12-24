@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import resolveKey from "./key"
@@ -7,27 +8,30 @@ import offset from "./offset"
 import sameKey from "./same_key"
 import source from "./source"
 import isUnsigned from "./unsigned"
+import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
+    index?: FactIndex,
     start: u32,
     end: u32,
     base: PathKey,
     amount: u64
 }
 
-export type Output = bool
+export type Output = { ok: bool, fact_idx: u32 }
 
 export default function (in: Input): Output {
     const { expressions, aliases, facts, start, end } = in
 
     if (!isUnsigned(expressions.types[start])) {
-        return false
+        return { ok: false, fact_idx: no_fact }
     }
 
     const begin = source({ expressions, aliases, id: start })
@@ -36,8 +40,9 @@ export default function (in: Input): Output {
 
     if (value.is_not_null) {
         const limit = literal({ expressions, id: end })
+        const ok = value.is_zero || (limit.is_not_null && value <= limit)
 
-        return value.is_zero || (limit.is_not_null && value <= limit)
+        return { ok, fact_idx: no_fact }
     }
 
     const add = offset({ expressions, id: begin.value, subtract: false })
@@ -50,7 +55,11 @@ export default function (in: Input): Output {
     const amount: u64 = add.is_not_null ? add.amount : 0
 
     if (amount <= in.amount && sameKey({ a: key, b: in.base })) {
-        return true
+        return { ok: true, fact_idx: no_fact }
+    }
+
+    if (!key.valid) {
+        return { ok: false, fact_idx: no_fact }
     }
 
     const length = expressions.kinds[end] == ExpressionKind.Length
@@ -64,25 +73,95 @@ export default function (in: Input): Output {
         _ => in.base
     }
 
-    return loop({ pos: facts.length, found: false }, {
-        while: s => !s.found && s.pos.is_positive,
+    const index = in.index
+
+    if (index.is_not_null) {
+        return scanIndexed(facts, index, {
+            key,
+            bound,
+            amount,
+            length
+        })
+    }
+
+    return scanLinear(facts, {
+        key,
+        bound,
+        amount,
+        length
+    })
+}
+
+function scanIndexed(
+    facts: Fact[],
+    index: FactIndex,
+    req: {
+        key: PathKey,
+        bound: PathKey,
+        amount: u64,
+        length: bool
+    }
+): Output {
+    const sym: u64 = req.key.symbol
+    const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+    return loop({ slot: start, ok: false, fact_idx: no_fact }, {
+        while: s => !s.ok && s.slot.is_positive,
         next: s => {
-            s.pos -= 1
-            const fact = facts[s.pos]
+            const pos: u64 = s.slot - 1
 
-            const matches = match {
-                length => fact.kind == FactKind.LessEqLen ||
-                    fact.kind == FactKind.UpperBound,
-                _ => fact.kind == FactKind.LessVar
-            }
+            s.slot = index.prev_idx[pos]
 
-            if (matches && amount <= fact.len) {
-                s.found = sameKey({ a: fact.idx, b: key }) && sameKey({
-                    a: fact.arr,
-                    b: bound
-                })
+            if (matchesSliceFact(facts[pos], req)) {
+                s.ok = true
+                s.fact_idx = integers.narrow(pos)
             }
         },
-        return: s => s.found
+        return: s => ({ ok: s.ok, fact_idx: s.fact_idx })
     })
+}
+
+function scanLinear(
+    facts: Fact[],
+    req: {
+        key: PathKey,
+        bound: PathKey,
+        amount: u64,
+        length: bool
+    }
+): Output {
+    return loop({ pos: facts.length, ok: false, fact_idx: no_fact }, {
+        while: s => !s.ok && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+
+            if (matchesSliceFact(facts[s.pos], req)) {
+                s.ok = true
+                s.fact_idx = integers.narrow(s.pos)
+            }
+        },
+        return: s => ({ ok: s.ok, fact_idx: s.fact_idx })
+    })
+}
+
+function matchesSliceFact(
+    fact: Fact,
+    req: {
+        key: PathKey,
+        bound: PathKey,
+        amount: u64,
+        length: bool
+    }
+): bool {
+    const matches = match {
+        req.length =>
+            fact.kind == FactKind.LessEqLen || fact.kind == FactKind.UpperBound,
+        _ => fact.kind == FactKind.LessVar
+    }
+
+    if (!matches || req.amount > fact.len) {
+        return false
+    }
+
+    return sameKey({ a: fact.idx, b: req.key }) && sameKey({ a: fact.arr, b: req.bound })
 }

@@ -531,6 +531,21 @@ pub fn build(b: *std.Build) void {
     dx46_step.dependOn(&b.addRunArtifact(dx46_test).step);
     test_step.dependOn(dx46_step);
 
+    const bounds_proof_step = b.step("test-bounds-proof", "Run AR-16/BT-12 bounds proof elimination, soundness, and dual-backend diff tests");
+
+    const bounds_proof_mod = consolidate.addDirectoryTestModule(b, "tests/bounds", &.{ "bounds_elimination", "bounds_soundness" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+    });
+
+    const bounds_diff_run = b.addSystemCommand(&.{"node"});
+
+    bounds_diff_run.addFileArg(b.path("tests/bounds/backend_diff_test.ts"));
+    bounds_diff_run.addFileArg(cli_dependency.namedLazyPath("zxc"));
+    bounds_diff_run.expectExitCode(0);
+    bounds_proof_step.dependOn(consolidate.addTestRun(b, "bounds-proof", optimize, bounds_proof_mod));
+    bounds_proof_step.dependOn(&bounds_diff_run.step);
+    test_step.dependOn(bounds_proof_step);
+
     const doc_examples_step = b.step("test-doc-examples", "Validate official documentation standalone ZX/RX examples against zxc");
     const doc_examples_run = b.addSystemCommand(&.{"node"});
 

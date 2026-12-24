@@ -1,0 +1,323 @@
+import { max_u32, max_u64, type_id_u8, type_id_u16, type_id_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import literal from "./literal"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Overrides } from "./witness_cond"
+import type { OpChain, OpSlot } from "./witness_ops"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    fact_c: u32,
+    ov: Overrides,
+    root: u32,
+    depth: u8,
+    empty_ops: OpChain
+}
+
+export type Output = {
+    id: u32,
+    steps: u64,
+    ops: OpChain,
+    base: u64,
+    valid: bool,
+    conditional: bool,
+    done: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, aliases } = in
+
+    return loop({
+        id: in.root,
+        steps: 0,
+        ops: in.empty_ops,
+        base: 0,
+        valid: false,
+        conditional: false,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 24,
+        next: s => {
+            s.steps += 1
+            const resolved = source({ expressions, aliases, id: s.id })
+            const id = resolved.value
+            const type_id = expressions.types[id]
+
+            if (!isUnsigned(type_id)) {
+                s.done = true
+                s.valid = false
+            } else if (expressions.kinds[id] == ExpressionKind.Integer) {
+                const value = literal({ expressions, id })
+
+                s.done = true
+                s.valid = value.is_not_null
+                s.base = value.or_zero
+            } else {
+                const type_max: u64 = match type_id {
+                    type_id_u8 => 255,
+                    type_id_u16 => 65535,
+                    type_id_u32 => max_u32,
+                    _ => max_u64
+                }
+
+                const known = directFactUpper(in, resolved.key)
+                const kv = known.or_zero
+                const maximum = known.is_not_null && kv < type_max ? kv : type_max
+                const kind = expressions.kinds[id]
+
+                if (kind == ExpressionKind.Unary) {
+                    s = stepUnary(expressions, s, { id, maximum })
+                } else if (kind == ExpressionKind.Conditional) {
+                    s.id = id
+                    s.conditional = in.depth < 4
+                    s.base = maximum
+                    s.done = true
+                    s.valid = true
+                } else if (kind != ExpressionKind.Binary) {
+                    s.done = true
+                    s.valid = true
+                    s.base = maximum
+                } else {
+                    s = stepBinary(in, s, { id, maximum, has_known: known.is_not_null })
+                }
+            }
+        }
+    })
+}
+
+function stepUnary(
+    expressions: Expressions,
+    cur: Output,
+    info: { id: u32, maximum: u64 }
+): Output {
+    const uop = decodeUnaryOperator(expressions.rhs[info.id])
+    const operand = expressions.lhs[info.id]
+    const op_type = expressions.types[operand]
+
+    if (uop == UnaryOperator.Widen) {
+        if (isUnsigned(op_type)) {
+            return { ...cur, id: operand }
+        }
+
+        return { ...cur, done: true, valid: false }
+    }
+
+    const bit_cnt =
+        uop == UnaryOperator.IntClz ||
+        uop == UnaryOperator.IntCtz ||
+        uop == UnaryOperator.IntPopCount
+
+    if (bit_cnt && isUnsigned(op_type)) {
+        const w = bitWidth(op_type)
+
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: w <= info.maximum ? w : info.maximum
+        }
+    }
+
+    return {
+        ...cur,
+        done: true,
+        valid: true,
+        base: info.maximum
+    }
+}
+
+function stepBinary(
+    input: Input,
+    cur: Output,
+    info: { id: u32, maximum: u64, has_known: bool }
+): Output {
+    const { expressions, aliases } = input
+
+    const op = decodeBinaryOperator(expressions.rhs[info.id])
+    const first: u64 = expressions.lhs[info.id]
+    const left = expressions.extra[first]
+    const right = expressions.extra[first + 1]
+    const maximum = info.maximum
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: maximum
+        }
+    }
+
+    const left_val = source({ expressions, aliases, id: left }).value
+    const right_val = source({ expressions, aliases, id: right }).value
+    const rlit = literal({ expressions, id: right_val })
+    const llit = literal({ expressions, id: left_val })
+
+    if (op == BinaryOperator.BitAnd) {
+        const lv = llit.or_zero
+        const rv = rlit.or_zero
+        const lb = llit.is_not_null && lv < maximum ? lv : maximum
+        const rb = rlit.is_not_null && rv < maximum ? rv : maximum
+
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: lb < rb ? lb : rb
+        }
+    }
+
+    if (op == BinaryOperator.Remainder) {
+        const rv = rlit.or_zero
+        const rem_ok = rlit.is_not_null && rv.is_positive && rv - 1 < maximum
+        const base = rem_ok ? rv - 1 : maximum
+
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base
+        }
+    }
+
+    if (info.has_known || cur.ops.len >= 8) {
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: maximum
+        }
+    }
+
+    if (op == BinaryOperator.Multiply || op == BinaryOperator.Add) {
+        if (rlit.is_not_null) {
+            return { ...cur, ops: pushOp(cur.ops, op, rlit), id: left }
+        }
+
+        if (llit.is_not_null) {
+            return { ...cur, ops: pushOp(cur.ops, op, llit), id: right }
+        }
+
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: maximum
+        }
+    }
+
+    if (rlit.is_null) {
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: maximum
+        }
+    }
+
+    const w = bitWidth(expressions.types[left])
+
+    const shift =
+        (op == BinaryOperator.ShiftRight || op == BinaryOperator.ShiftLeft) && rlit < w
+
+    const divide = op == BinaryOperator.Divide && rlit.is_positive
+
+    if (!shift && !divide) {
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: maximum
+        }
+    }
+
+    return { ...cur, ops: pushOp(cur.ops, op, rlit), id: left }
+}
+
+function directFactUpper(input: Input, key: PathKey): u64? {
+    if (!key.valid) {
+        return null
+    }
+
+    const from_fact = checkDirectFact(input, key)
+    const ov = input.ov
+
+    const none: u64? = null
+
+    return loop({ pos: 0, found: from_fact.is_not_null, bound: from_fact.or_zero }, {
+        while: s => s.pos < 4,
+        next: s => {
+            const slot = match s.pos {
+                0 => ov.s0,
+                1 => ov.s1,
+                2 => ov.s2,
+                _ => ov.s3
+            }
+
+            if (slot.valid && sameKey({ a: slot.key, b: key })) {
+                if (!s.found || slot.bound < s.bound) {
+                    s.found = true
+                    s.bound = slot.bound
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found ? s.bound : none
+    })
+}
+
+function checkDirectFact(input: Input, key: PathKey): u64? {
+    if (input.fact_c == no_fact || input.fact_c >= input.facts.length) {
+        return null
+    }
+
+    const fact = input.facts[input.fact_c]
+
+    const matches =
+        fact.kind == FactKind.LessConst &&
+        fact.len.is_positive &&
+        sameKey({ a: fact.idx, b: key })
+
+    return matches ? fact.len - 1 : null
+}
+
+function pushOp(chain: OpChain, op: BinaryOperator, amt: u64): OpChain {
+    const entry: OpSlot = { op, amt }
+
+    return match chain.len {
+        0 => { ...chain, len: 1, s0: entry },
+        1 => { ...chain, len: 2, s1: entry },
+        2 => { ...chain, len: 3, s2: entry },
+        3 => { ...chain, len: 4, s3: entry },
+        4 => { ...chain, len: 5, s4: entry },
+        5 => { ...chain, len: 6, s5: entry },
+        6 => { ...chain, len: 7, s6: entry },
+        _ => { ...chain, len: 8, s7: entry }
+    }
+}
+
+function bitWidth(type_id: u32): u64 {
+    return match type_id {
+        type_id_u8 => 8,
+        type_id_u16 => 16,
+        type_id_u32 => 32,
+        _ => 64
+    }
+}

@@ -1,0 +1,61 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = { expressions: Expressions, aliases: Alias[], start: u32 }
+
+export type Output = { id: u32, aliases: Alias[] }
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    return loop({ id: in.start, aliases: copy(in.aliases), steps: 0 }, {
+        while: s => s.steps < 32 && needsUnwrap(expressions, s.id),
+        next: s => {
+            const kind = expressions.kinds[s.id]
+
+            if (kind == ExpressionKind.Unary) {
+                s.id = expressions.lhs[s.id]
+            } else {
+                const first: u64 = expressions.lhs[s.id]
+                const count: u64 = expressions.rhs[s.id]
+
+                s.aliases = loop({ list: s.aliases, i: 0 }, {
+                    while: a => a.i < count,
+                    next: a => {
+                        const sym = decodeOptional(expressions.extra[first + 1 + a.i])
+
+                        if (sym.is_not_null) {
+                            a.list = a.list.push({
+                                symbol: sym,
+                                value: expressions.extra[first + 1 + count + a.i]
+                            }).value
+                        }
+
+                        a.i += 1
+                    },
+                    return: a => a.list
+                })
+
+                s.id = expressions.extra[first]
+            }
+
+            s.steps += 1
+        },
+        return: s => ({ id: s.id, aliases: s.aliases })
+    })
+}
+
+function needsUnwrap(expressions: Expressions, id: u32): bool {
+    const k = expressions.kinds[id]
+
+    if (k == ExpressionKind.Scope) {
+        return true
+    }
+
+    return k == ExpressionKind.Unary &&
+        decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.Widen
+}

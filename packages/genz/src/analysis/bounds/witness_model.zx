@@ -1,0 +1,28 @@
+import { max_u32 } from "core/const"
+
+export const no_fact: u32 = max_u32
+
+export enum ProveMode {
+    Infer,
+    Check
+}
+
+export enum WitnessKind {
+    StaticConst,
+    NonEmptyEdge,
+    DirectBound,
+    TransitiveVar,
+    SliceAtZero,
+    SliceEndLength,
+    ModuloLength,
+    SubNoUnderflow
+}
+
+export type Witness = {
+    kind: WitnessKind,
+    expr_id: u32,
+    fact_a: u32,
+    fact_b: u32,
+    fact_c: u32,
+    direct: bool
+}

@@ -1,0 +1,279 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import measureArg from "./entry_measure"
+import { FactKind } from "./model"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { FieldSlot } from "./entry_measure"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    functions?: Functions,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    function_index?: u32,
+    internal_functions?: bool[]
+}
+
+export type Output = Fact[]
+
+export type Summary = { has_calls: bool, whole_min: u64, fields: FieldSlot[] }
+
+export default function (in: Input): Output {
+    const empty: Fact[] = []
+    const no_fns = in.functions.is_null || in.function_index.is_null
+
+    if (no_fns || in.internal_functions.is_null) {
+        return empty
+    }
+
+    const functions = in.functions
+    const target = in.function_index
+    const internal_fns = in.internal_functions
+    const target_idx: u64 = target
+
+    const is_internal = target_idx < internal_fns.length && internal_fns[target_idx]
+
+    const has_body = target_idx < functions.externals.length &&
+        functions.externals[target_idx].is_null
+
+    const eligible = is_internal && has_body
+
+    if (!eligible || totalExpressions(functions, in.entry_expressions) > 16384) {
+        return empty
+    }
+
+    const empty_fields: FieldSlot[] = []
+    const entry_exprs = in.entry_expressions
+    const entry_ctrl = in.entry_control
+
+    const initial_summary: Summary = match {
+        entry_exprs.is_not_null && entry_ctrl.is_not_null => scanBody(
+            functions,
+            entry_exprs,
+            entry_ctrl,
+            {
+                target,
+                has_calls: false,
+                whole_min: 0,
+                fields: empty_fields
+            }
+        ),
+        _ => { has_calls: false, whole_min: 0, fields: empty_fields }
+    }
+
+    const scanned = loop({
+        fn_pos: 0,
+        has_calls: initial_summary.has_calls,
+        whole_min: initial_summary.whole_min,
+        fields: initial_summary.fields
+    }, {
+        while: s => s.fn_pos < functions.expressions.length,
+        next: s => {
+            if (functions.externals[s.fn_pos].is_null) {
+                const updated = scanBody(
+                    functions,
+                    functions.expressions[s.fn_pos],
+                    functions.control[s.fn_pos],
+                    {
+                        target,
+                        has_calls: s.has_calls,
+                        whole_min: s.whole_min,
+                        fields: s.fields
+                    }
+                )
+
+                s.has_calls = updated.has_calls
+                s.whole_min = updated.whole_min
+                s.fields = updated.fields
+            }
+
+            s.fn_pos += 1
+        },
+        return: s => ({
+            has_calls: s.has_calls,
+            whole_min: s.whole_min,
+            fields: s.fields
+        })
+    })
+
+    if (!scanned.has_calls) {
+        return empty
+    }
+
+    const with_whole = match {
+        scanned.whole_min.is_positive => [nonEmptyFact(0, false, scanned.whole_min)],
+        _ => empty
+    }
+
+    return loop({ out: with_whole, pos: 0 }, {
+        while: s => s.pos < scanned.fields.length,
+        next: s => {
+            const slot = scanned.fields[s.pos]
+
+            if (slot.min_len.is_positive) {
+                s.out = s.out.push(nonEmptyFact(slot.id, true, slot.min_len)).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function nonEmptyFact(field0: u32, has_field: bool, len: u64): Fact {
+    const key: PathKey = {
+        valid: true,
+        symbol: 0,
+        field_depth: has_field ? 1 : 0,
+        field0,
+        field1: 0
+    }
+
+    return {
+        kind: FactKind.NonEmpty,
+        idx: key,
+        arr: key,
+        len
+    }
+}
+
+function totalExpressions(functions: Functions, entry: Expressions?): u64 {
+    const base = entry.is_not_null ? entry.kinds.length : 0
+
+    return loop({ pos: 0, total: base }, {
+        while: s => s.pos < functions.expressions.length && s.total <= 16384,
+        next: s => {
+            s.total += functions.expressions[s.pos].kinds.length
+            s.pos += 1
+        },
+        return: s => s.total
+    })
+}
+
+function scanBody(
+    functions: Functions,
+    exprs: Expressions,
+    ctrl: Control,
+    acc: Summary & { target: u32 }
+): Summary {
+    const aliases = collectConstAliases(ctrl)
+
+    return loop({
+        row: 0,
+        has_calls: acc.has_calls,
+        whole_min: acc.whole_min,
+        fields: acc.fields
+    }, {
+        while: s => s.row < exprs.kinds.length,
+        next: s => {
+            if (exprs.kinds[s.row] == ExpressionKind.Call) {
+                const lhs: u64 = exprs.lhs[s.row]
+                const callee = exprs.extra[lhs]
+
+                if (callee == acc.target) {
+                    const arg = exprs.extra[lhs + 1]
+                    const call_info = measureArg({
+                        functions,
+                        exprs,
+                        aliases,
+                        arg
+                    })
+
+                    const next = intersectSummary(
+                        {
+                            has_calls: s.has_calls,
+                            whole_min: s.whole_min,
+                            fields: s.fields
+                        },
+                        call_info
+                    )
+
+                    s.has_calls = next.has_calls
+                    s.whole_min = next.whole_min
+                    s.fields = next.fields
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => ({
+            has_calls: s.has_calls,
+            whole_min: s.whole_min,
+            fields: s.fields
+        })
+    })
+}
+
+function collectConstAliases(ctrl: Control): Alias[] {
+    const empty: Alias[] = []
+
+    if (ctrl.statement_kinds.length > 4096) {
+        return empty
+    }
+
+    return loop({ pos: 0, out: empty }, {
+        while: s => s.pos < ctrl.statement_kinds.length,
+        next: s => {
+            if (ctrl.statement_kinds[s.pos] == StatementKind.Constant) {
+                const pl: u64 = ctrl.statement_payloads[s.pos]
+
+                s.out = s.out.push({
+                    symbol: ctrl.constant_symbols[pl],
+                    value: ctrl.constant_values[pl]
+                }).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function intersectSummary(
+    cur: Summary,
+    call: { whole: u64, fields: FieldSlot[] }
+): Summary {
+    if (!cur.has_calls) {
+        return { has_calls: true, whole_min: call.whole, fields: call.fields }
+    }
+
+    const whole_min = cur.whole_min < call.whole ? cur.whole_min : call.whole
+    const empty: FieldSlot[] = []
+
+    const fields = loop({ pos: 0, out: empty }, {
+        while: s => s.pos < cur.fields.length,
+        next: s => {
+            const prev = cur.fields[s.pos]
+            const match_len = findFieldMin(call.fields, prev.id)
+
+            if (match_len.is_positive) {
+                const min_len = prev.min_len < match_len ? prev.min_len : match_len
+
+                s.out = s.out.push({ id: prev.id, min_len }).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    return { has_calls: true, whole_min, fields }
+}
+
+function findFieldMin(fields: FieldSlot[], id: u32): u64 {
+    return loop({ pos: 0, found: 0 }, {
+        while: s => s.found.is_zero && s.pos < fields.length,
+        next: s => {
+            if (fields[s.pos].id == id) {
+                s.found = fields[s.pos].min_len
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

@@ -1,0 +1,64 @@
+import check from "./check"
+import checkSupplied from "./prove_witness_lookup"
+import verifyOne from "./witness"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact } from "./model"
+import type { WitnessLookup } from "./prove_witness_lookup"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    check_mode: bool,
+    supplied: Witness[],
+    lookup: WitnessLookup,
+    expr_id: u64
+}
+
+export type Output = { proven: bool, witness?: Witness }
+
+export default function (in: Input): Output {
+    const empty: Witness? = null
+
+    if (in.check_mode) {
+        const ok = checkSupplied({
+            expressions: in.expressions,
+            aliases: in.aliases,
+            facts: in.facts,
+            witnesses: in.supplied,
+            lookup: in.lookup,
+            expr_id: in.expr_id
+        })
+
+        return { proven: ok, witness: empty }
+    }
+
+    const cand = check({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        facts: in.facts,
+        index: in.index,
+        id: in.expr_id
+    })
+
+    if (cand.is_null) {
+        return { proven: false, witness: empty }
+    }
+
+    const verified = verifyOne({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        facts: in.facts,
+        witness: cand
+    })
+
+    if (verified) {
+        return { proven: true, witness: cand }
+    }
+
+    return { proven: false, witness: empty }
+}

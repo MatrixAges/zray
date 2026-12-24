@@ -1,0 +1,97 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import source from "./source"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    body: u32,
+    param: u32
+}
+
+export type Output = { valid: bool, leaves: u32[], aliases: Alias[] }
+
+export default function (in: Input): Output {
+    const { expressions, body, param } = in
+
+    const leaves: u32[] = []
+    const seen: u32[] = []
+
+    return loop({
+        stack: [body],
+        leaves,
+        seen,
+        aliases: copy(in.aliases),
+        steps: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.stack.is_not_empty,
+        next: s => {
+            if (s.steps >= 512) {
+                s.valid = false
+            } else {
+                const cur = s.stack[s.stack.length - 1]
+
+                s.stack = s.stack.pop().value
+                s.steps += 1
+
+                const resolved = source({ expressions, aliases: s.aliases, id: cur })
+                const id = resolved.value
+
+                if (!s.seen.some(v => v == id)) {
+                    s.seen = s.seen.push(id).value
+                    const kind = expressions.kinds[id]
+                    const first: u64 = expressions.lhs[id]
+                    const count: u64 = expressions.rhs[id]
+
+                    const is_param_ref =
+                        resolved.key.valid &&
+                        resolved.key.symbol == param &&
+                        resolved.key.field_depth.is_zero
+
+                    if (kind == ExpressionKind.Scope) {
+                        s.aliases = loop({ list: s.aliases, i: 0 }, {
+                            while: a => a.i < count,
+                            next: a => {
+                                const sym =
+                                    decodeOptional(expressions.extra[first + 1 + a.i])
+
+                                if (sym.is_not_null) {
+                                    const val_slot = first + 1 + count + a.i
+
+                                    a.list = a.list.push({
+                                        symbol: sym,
+                                        value: expressions.extra[val_slot]
+                                    }).value
+                                }
+
+                                a.i += 1
+                            },
+                            return: a => a.list
+                        })
+                        s.stack = s.stack.push(expressions.extra[first]).value
+                    } else if (kind == ExpressionKind.Conditional) {
+                        s.stack = s.stack
+                            .push(expressions.extra[first]).value
+                            .push(expressions.extra[first + 1]).value
+                    } else if (
+                        kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
+                    ) {
+                        s.leaves = s.leaves.push(id).value
+                        s.valid = s.leaves.length <= 16
+                    } else if (is_param_ref) {
+                        s.leaves = s.leaves.push(id).value
+                        s.valid = s.leaves.length <= 16
+                    } else {
+                        s.valid = false
+                    }
+                }
+            }
+        },
+        return: s => ({ valid: s.valid, leaves: s.leaves, aliases: s.aliases })
+    })
+}

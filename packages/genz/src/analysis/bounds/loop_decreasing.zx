@@ -1,0 +1,202 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import invariant from "./invariant"
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    param: u32,
+    body: u32,
+    field: u32,
+    body_aliases: Alias[],
+    init_val: u32,
+    updates: u32[]
+}
+
+export type Output = PathKey?
+
+export default function (in: Input): Output {
+    const arr = findUpperArray(in)
+
+    if (arr.is_null || !arr.valid) {
+        return null
+    }
+
+    if (arr.symbol == in.param) {
+        if (arr.field_depth != 1) {
+            return null
+        }
+
+        if (!invariant({
+            expressions: in.expressions,
+            body: in.body,
+            param: in.param,
+            field: arr.field0,
+            length_only: true
+        })) {
+            return null
+        }
+    }
+
+    const ok = loop({ pos: 0, valid: true }, {
+        while: s => s.valid && s.pos < in.updates.length,
+        next: s => {
+            s.valid = isMonotoneSub(
+                in.expressions,
+                in.body_aliases,
+                {
+                    id: in.updates[s.pos],
+                    param: in.param,
+                    field: in.field
+                }
+            )
+            s.pos += 1
+        },
+        return: s => s.valid
+    })
+
+    return ok ? arr : null
+}
+
+function findUpperArray(input: Input): PathKey? {
+    const { expressions, aliases, facts } = input
+
+    const src = source({ expressions, aliases, id: input.init_val })
+    const id = src.value
+
+    if (expressions.kinds[id] == ExpressionKind.Length) {
+        return resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[id]
+        })
+    }
+
+    if (expressions.kinds[id] == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(expressions.rhs[id])
+        const first: u64 = expressions.lhs[id]
+        const lhs = expressions.extra[first]
+        const rhs = expressions.extra[first + 1]
+        const lsrc = source({ expressions, aliases, id: lhs })
+
+        const shrinks = match op {
+            BinaryOperator.Subtract => true,
+            BinaryOperator.ShiftRight => true,
+            BinaryOperator.Divide =>
+                literal({ expressions, id: rhs }).or_zero.is_positive,
+            _ => false
+        }
+
+        if (shrinks && expressions.kinds[lsrc.value] == ExpressionKind.Length) {
+            return resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[lsrc.value]
+            })
+        }
+    }
+
+    if (!src.key.valid) {
+        return null
+    }
+
+    const empty: PathKey? = null
+    const index = input.index
+
+    if (index.is_not_null) {
+        const sym: u64 = src.key.symbol
+        const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        return loop({ slot: start, found: empty }, {
+            while: s => s.found.is_null && s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+
+                s.slot = index.prev_idx[pos]
+                s.found = matchLenFact(facts[pos], src.key)
+            },
+            return: s => s.found
+        })
+    }
+
+    return loop({ pos: facts.length, found: empty }, {
+        while: s => s.found.is_null && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            s.found = matchLenFact(facts[s.pos], src.key)
+        },
+        return: s => s.found
+    })
+}
+
+function matchLenFact(fact: Fact, key: PathKey): PathKey? {
+    const is_bound =
+        fact.kind == FactKind.LessEqLen ||
+        fact.kind == FactKind.UpperBound ||
+        fact.kind == FactKind.LengthEqVar
+
+    const matches = is_bound && sameKey({ a: fact.idx, b: key }) && fact.arr.valid
+
+    if (matches) {
+        return fact.arr
+    }
+
+    return null
+}
+
+function isMonotoneSub(
+    expressions: Expressions,
+    aliases: Alias[],
+    target: { id: u32, param: u32, field: u32 }
+): bool {
+    const src = source({ expressions, aliases, id: target.id })
+    const id = src.value
+
+    if (
+        expressions.kinds[id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract
+    ) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+
+    const lhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[first]
+    })
+
+    const rhs = source({
+        expressions,
+        aliases,
+        id: expressions.extra[first + 1]
+    })
+
+    const same_field = (
+        - lhs.key.valid
+        - and lhs.key.symbol == target.param
+        - and lhs.key.field_depth == 1
+        - and lhs.key.field0 == target.field
+    )
+
+    if (!same_field) {
+        return false
+    }
+
+    const step = literal({ expressions, id: rhs.value })
+
+    return step.is_not_null && step.is_positive
+}

@@ -1,0 +1,224 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import aliasFacts from "./alias_facts"
+import loopReturn from "./loop_return"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import source from "./source"
+import unwrapScopes from "./unwrap_scopes"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    payload: u64
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const { control, expressions, aliases, facts, index, payload } = in
+
+    const first: u64 = control.destructure_first[payload]
+    const count: u64 = control.destructure_count[payload]
+    const val = control.destructure_values[payload]
+
+    const unwrapped = unwrapScopes({ expressions, aliases, start: val })
+
+    const base_src = source({ expressions, aliases: unwrapped.aliases, id: unwrapped.id })
+
+    const base_kind = expressions.kinds[base_src.value]
+    const empty: Fact[] = []
+
+    return loop({ out: empty, i: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            const sym_opt = control.destructure_symbols[first + s.i]
+
+            if (sym_opt.is_not_null) {
+                const sym_key: PathKey = {
+                    valid: true,
+                    symbol: sym_opt,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                }
+
+                if (
+                    base_kind == ExpressionKind.Tuple &&
+                        s.i < expressions.rhs[base_src.value]
+                ) {
+                    const elem_expr =
+                        expressions.extra[expressions.lhs[base_src.value] + s.i]
+
+                    const derived = aliasFacts({
+                        expressions,
+                        aliases: unwrapped.aliases,
+                        facts,
+                        index,
+                        symbol: sym_opt,
+                        value: elem_expr
+                    })
+
+                    s.out = s.out.concat(derived).value
+                } else if (base_kind == ExpressionKind.Iteration) {
+                    const derived = loopReturn({
+                        sym: sym_opt,
+                        expr_id: base_src.value,
+                        expressions,
+                        aliases: unwrapped.aliases,
+                        facts,
+                        index,
+                        field: integers.narrow(s.i)
+                    })
+
+                    s.out = s.out.concat(derived).value
+                } else if (base_src.key.valid && base_src.key.field_depth < 2) {
+                    const field_idx = integers.narrow(s.i)
+
+                    const elem_key: PathKey = match base_src.key.field_depth {
+                        0 => {
+                            valid: true,
+                            symbol: base_src.key.symbol,
+                            field_depth: 1,
+                            field0: field_idx,
+                            field1: 0
+                        },
+                        _ => {
+                            valid: true,
+                            symbol: base_src.key.symbol,
+                            field_depth: 2,
+                            field0: base_src.key.field0,
+                            field1: field_idx
+                        }
+                    }
+
+                    s.out = s.out.concat(
+                        copyElementFacts({ facts, index }, elem_key, sym_key)
+                    ).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function copyElementFacts(
+    ctx: { facts: Fact[], index?: FactIndex },
+    elem_key: PathKey,
+    sym_key: PathKey
+): Fact[] {
+    const { facts, index } = ctx
+
+    const out: Fact[] = []
+
+    if (index.is_not_null) {
+        const sym: u64 = elem_key.symbol
+        const start_idx: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
+
+        const after_idx = loop({ out, slot: start_idx }, {
+            while: s => s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+                const fact = facts[pos]
+
+                s.slot = index.prev_idx[pos]
+
+                if (sameKey({ a: fact.idx, b: elem_key })) {
+                    const mapped = remapDestructureFact(fact, elem_key, sym_key)
+
+                    if (mapped.is_not_null) {
+                        s.out = s.out.push(mapped).value
+                    }
+                }
+            },
+            return: s => s.out
+        })
+
+        const start_arr: u32 = sym < index.head_arr.length ? index.head_arr[sym] : 0
+
+        return loop({ out: after_idx, slot: start_arr }, {
+            while: s => s.slot.is_positive,
+            next: s => {
+                const pos: u64 = s.slot - 1
+                const fact = facts[pos]
+
+                s.slot = index.prev_arr[pos]
+
+                if (
+                    sameKey({ a: fact.arr, b: elem_key }) &&
+                        !sameKey({ a: fact.idx, b: elem_key })
+                ) {
+                    const mapped = remapDestructureFact(fact, elem_key, sym_key)
+
+                    if (mapped.is_not_null) {
+                        s.out = s.out.push(mapped).value
+                    }
+                }
+            },
+            return: s => s.out
+        })
+    }
+
+    return loop({ out, pos: facts.length }, {
+        while: s => s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const mapped = remapDestructureFact(facts[s.pos], elem_key, sym_key)
+
+            if (mapped.is_not_null) {
+                s.out = s.out.push(mapped).value
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function remapDestructureFact(fact: Fact, elem_key: PathKey, sym_key: PathKey): Fact? {
+    const match_idx = sameKey({ a: fact.idx, b: elem_key })
+    const match_arr = sameKey({ a: fact.arr, b: elem_key })
+
+    if (!match_idx && !match_arr) {
+        return null
+    }
+
+    if (fact.kind == FactKind.SameLength) {
+        if (match_idx && match_arr) {
+            return null
+        }
+    }
+
+    const allowed = match fact.kind {
+        FactKind.NonEmpty => true,
+        FactKind.StaticLength => true,
+        FactKind.LengthEqVar => true,
+        FactKind.SameLength => true,
+        FactKind.LessConst => true,
+        FactKind.LessEqLen => true,
+        FactKind.UpperBound => true,
+        FactKind.Positive => true,
+        FactKind.LessVar => true,
+        _ => false
+    }
+
+    if (!allowed) {
+        return null
+    }
+
+    return {
+        kind: fact.kind,
+        idx: match_idx ? sym_key : fact.idx,
+        arr: match_arr ? sym_key : fact.arr,
+        len: fact.len
+    }
+}

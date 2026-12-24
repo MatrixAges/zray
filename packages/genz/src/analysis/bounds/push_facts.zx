@@ -4,12 +4,14 @@ import extract from "./extract"
 import remapKey from "./remap_key"
 
 import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, Frame } from "./model"
 
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
+    index?: FactIndex,
     frame: Frame
 }
 
@@ -20,18 +22,24 @@ export default function (in: Input): Output {
         expressions: in.expressions,
         aliases: in.aliases,
         facts: in.facts,
+        outer_index: in.index,
         cond: integers.narrow(in.frame.a),
         negated: in.frame.b.is_not_zero
     })
 
     if (extracted.is_empty) {
-        return in.facts
+        return []
     }
+
+    if (!in.frame.flag) {
+        return extracted
+    }
+
+    const remapped: Fact[] = []
 
     return loop({
         extracted,
-        facts: in.facts,
-        remap: in.frame.flag,
+        out: remapped,
         from: in.frame.remap_from,
         to: in.frame.remap_to,
         pos: 0
@@ -40,19 +48,14 @@ export default function (in: Input): Output {
         next: s => {
             const raw = s.extracted[s.pos]
 
-            const item = match {
-                s.remap => {
-                    kind: raw.kind,
-                    len: raw.len,
-                    idx: remapKey({ key: raw.idx, from: s.from, to: s.to }),
-                    arr: remapKey({ key: raw.arr, from: s.from, to: s.to })
-                },
-                _ => raw
-            }
-
-            s.facts = s.facts.push(item).value
+            s.out = s.out.push({
+                kind: raw.kind,
+                len: raw.len,
+                idx: remapKey({ key: raw.idx, from: s.from, to: s.to }),
+                arr: remapKey({ key: raw.arr, from: s.from, to: s.to })
+            }).value
             s.pos += 1
         },
-        return: s => s.facts
+        return: s => s.out
     })
 }

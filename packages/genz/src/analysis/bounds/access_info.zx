@@ -1,0 +1,184 @@
+import { max_u64, type_id_string } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import offset from "./offset"
+import source from "./source"
+import staticLength from "./static_length"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type Input = { expressions: Expressions, aliases: Alias[], id: u64 }
+
+export type Output = {
+    valid: bool,
+    slice: bool,
+    vector: bool,
+    previous: bool,
+    can_match_direct: bool,
+    target_key: PathKey,
+    static_len?: u64,
+    index_val: u32,
+    index_key: PathKey,
+    idx_key: PathKey,
+    sub_base_key: PathKey,
+    start_id: u32,
+    idx_id: u32,
+    amount: u64,
+    width: u64,
+    has_add: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, aliases, id } = in
+
+    const invalid_key: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const fail: Output = {
+        valid: false,
+        slice: false,
+        vector: false,
+        previous: false,
+        can_match_direct: false,
+        target_key: invalid_key,
+        static_len: null,
+        index_val: 0,
+        index_key: invalid_key,
+        idx_key: invalid_key,
+        sub_base_key: invalid_key,
+        start_id: 0,
+        idx_id: 0,
+        amount: 0,
+        width: 0,
+        has_add: false
+    }
+
+    if (id >= expressions.kinds.length) {
+        return fail
+    }
+
+    const kind = expressions.kinds[id]
+    const update = kind == ExpressionKind.ListUpdate
+    const slice = kind == ExpressionKind.ListOperation
+    const vector = kind == ExpressionKind.Call
+    const index_op = kind == ExpressionKind.Index
+
+    const valid_kind = match kind {
+        ExpressionKind.Index => true,
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.Call => true,
+        _ => false
+    }
+
+    if (!valid_kind) {
+        return fail
+    }
+
+    const first: u64 = expressions.lhs[id]
+
+    if (slice) {
+        const is_slice =
+            expressions.rhs[id] == 2 &&
+            expressions.types[id] != type_id_string &&
+            decodeCollectionKind(expressions.extra[first]) == CollectionKind.Slice
+
+        if (!is_slice) {
+            return fail
+        }
+    }
+
+    const indirect = vector || slice
+    const operand = indirect ? expressions.extra[first + 1] : expressions.lhs[id]
+
+    const pair = vector &&
+        expressions.kinds[operand] == ExpressionKind.Tuple &&
+        expressions.rhs[operand] == 2
+
+    if (vector && !pair) {
+        return fail
+    }
+
+    const items: u64 = vector ? expressions.lhs[operand] : 0
+
+    const target_id = match {
+        update => expressions.rhs[id],
+        vector => expressions.extra[items],
+        _ => operand
+    }
+
+    const idx_id = match {
+        vector => expressions.extra[items + 1],
+        slice => expressions.extra[first + 3],
+        update => expressions.extra[first],
+        _ => expressions.rhs[id]
+    }
+
+    if (!isUnsigned(expressions.types[idx_id])) {
+        return fail
+    }
+
+    const target = source({ expressions, aliases, id: target_id })
+    const static_len = staticLength({ expressions, id: target.value })
+    const target_key = target.key
+
+    if (!target_key.valid && static_len.is_null) {
+        return fail
+    }
+
+    const index = source({ expressions, aliases, id: idx_id })
+    const add = offset({ expressions, subtract: false, id: index.value })
+    const sub = offset({ expressions, subtract: true, id: index.value })
+    const single = index_op || update
+    const previous = single && sub.is_not_null && sub.amount == 1
+
+    const sub_base_key = match {
+        previous => resolveKey({ expressions, aliases, id: sub.base }),
+        _ => invalid_key
+    }
+
+    const idx_key = match {
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        _ => index.key
+    }
+
+    const width: u64 = match {
+        slice => 0,
+        vector => 16,
+        _ => 1
+    }
+
+    const amount: u64 = add.is_not_null ? add.amount : 0
+
+    if (amount > max_u64 - width) {
+        return fail
+    }
+
+    return {
+        valid: true,
+        slice,
+        vector,
+        previous,
+        can_match_direct: (previous || add.is_not_null) && index.key.valid,
+        target_key,
+        static_len,
+        index_val: index.value,
+        index_key: index.key,
+        idx_key,
+        sub_base_key,
+        start_id: slice ? expressions.extra[first + 2] : 0,
+        idx_id,
+        amount,
+        width,
+        has_add: add.is_not_null
+    }
+}

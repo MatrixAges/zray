@@ -60,6 +60,7 @@ process: []const bool,
 tasks: []const bool,
 callee_allocates: []const bool = &.{},
 opaque_types: []const bool = &.{},
+internal_functions: []const bool = &.{},
 /// The errors each function raises, null where unknown.
 errors: []const ?[]const []const u8 = &.{},
 return_allocations: []const bool,

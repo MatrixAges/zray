@@ -1,0 +1,166 @@
+import { max_u64 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import loopDecreasing from "./loop_decreasing"
+import member from "./member"
+import source from "./source"
+import upperBound from "./upper_bound"
+
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    param: u32,
+    body: u32,
+    field: u32,
+    body_aliases: Alias[],
+    leaves: u32[],
+    init_val: u32
+}
+
+export type Output = { ub?: u64, dec_arr?: PathKey }
+
+export default function (in: Input): Output {
+    const none_u64: u64? = null
+    const none_key: PathKey? = null
+
+    const updates = fieldUpdates(
+        {
+            expressions: in.expressions,
+            aliases: in.body_aliases,
+            param: in.param,
+            field: in.field
+        },
+        in.leaves
+    )
+
+    if (!updates.valid || updates.exprs.is_empty) {
+        return { ub: none_u64, dec_arr: none_key }
+    }
+
+    const ub = checkConstUpper(
+        {
+            expressions: in.expressions,
+            aliases: in.aliases,
+            facts: in.facts,
+            index: in.index
+        },
+        in.body_aliases,
+        { init_val: in.init_val, updates: updates.exprs }
+    )
+
+    const dec_arr = loopDecreasing({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        facts: in.facts,
+        index: in.index,
+        param: in.param,
+        body: in.body,
+        field: in.field,
+        body_aliases: in.body_aliases,
+        init_val: in.init_val,
+        updates: updates.exprs
+    })
+
+    return { ub, dec_arr }
+}
+
+function fieldUpdates(
+    req: {
+        expressions: Expressions,
+        aliases: Alias[],
+        param: u32,
+        field: u32
+    },
+    leaves: u32[]
+): { valid: bool, exprs: u32[] } {
+    const empty: u32[] = []
+
+    return loop({ pos: 0, valid: true, exprs: empty }, {
+        while: s => s.valid && s.pos < leaves.length,
+        next: s => {
+            const leaf = leaves[s.pos]
+            const k = req.expressions.kinds[leaf]
+
+            if (k != ExpressionKind.Object && k != ExpressionKind.Tuple) {
+                s.pos += 1
+            } else {
+                const m = member({
+                    expressions: req.expressions,
+                    id: leaf,
+                    field: req.field
+                })
+
+                if (m.is_null) {
+                    s.valid = false
+                } else {
+                    const r = source({
+                        expressions: req.expressions,
+                        aliases: req.aliases,
+                        id: m
+                    })
+
+                    const unchanged = (
+                        - r.key.valid
+                        - and r.key.symbol == req.param
+                        - and r.key.field_depth == 1
+                        - and r.key.field0 == req.field
+                    )
+
+                    if (!unchanged) {
+                        s.exprs = s.exprs.push(m).value
+                    }
+
+                    s.pos += 1
+                }
+            }
+        },
+        return: s => ({ valid: s.valid, exprs: s.exprs })
+    })
+}
+
+function checkConstUpper(
+    ctx: {
+        expressions: Expressions,
+        aliases: Alias[],
+        facts: Fact[],
+        index?: FactIndex
+    },
+    body_aliases: Alias[],
+    vals: { init_val: u32, updates: u32[] }
+): u64? {
+    const init_ub = upperBound({ ...ctx, root: vals.init_val })
+
+    if (init_ub.is_null || init_ub.bound == max_u64) {
+        return null
+    }
+
+    const res = loop({ pos: 0, valid: true, max_u: init_ub.bound }, {
+        while: s => s.valid && s.pos < vals.updates.length,
+        next: s => {
+            const ub = upperBound({
+                ...ctx,
+                aliases: body_aliases,
+                root: vals.updates[s.pos]
+            })
+
+            if (ub.is_null || ub.bound == max_u64) {
+                s.valid = false
+            } else {
+                if (ub.bound > s.max_u) {
+                    s.max_u = ub.bound
+                }
+
+                s.pos += 1
+            }
+        },
+        return: s => ({ valid: s.valid, max_u: s.max_u })
+    })
+
+    return res.valid ? res.max_u : null
+}

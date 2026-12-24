@@ -1,0 +1,301 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import addCondOverrides from "./witness_cond"
+import replayChain from "./witness_ops"
+import witnessStep from "./witness_step"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Overrides, OvSlot } from "./witness_cond"
+import type { OpChain, OpSlot } from "./witness_ops"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    fact_c: u32,
+    root: u32
+}
+
+export type Output = u64?
+
+export type BranchSlot = {
+    ops: OpChain,
+    max_base: u64,
+    minimum: bool,
+    cond: u32,
+    no: u32,
+    saved_ov: Overrides,
+    visited: bool,
+    yes_bound: u64
+}
+
+export type BranchStack = {
+    len: u8,
+    b0: BranchSlot,
+    b1: BranchSlot,
+    b2: BranchSlot,
+    b3: BranchSlot
+}
+
+export default function (in: Input): Output {
+    const empty_key: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const empty_ov_slot: OvSlot = { valid: false, key: empty_key, bound: 0 }
+
+    const empty_ov: Overrides = {
+        s0: empty_ov_slot,
+        s1: empty_ov_slot,
+        s2: empty_ov_slot,
+        s3: empty_ov_slot
+    }
+
+    const empty_op: OpSlot = { op: BinaryOperator.Add, amt: 0 }
+
+    const empty_ops: OpChain = {
+        len: 0,
+        s0: empty_op,
+        s1: empty_op,
+        s2: empty_op,
+        s3: empty_op,
+        s4: empty_op,
+        s5: empty_op,
+        s6: empty_op,
+        s7: empty_op
+    }
+
+    const empty_branch: BranchSlot = {
+        ops: empty_ops,
+        max_base: 0,
+        minimum: false,
+        cond: 0,
+        no: 0,
+        saved_ov: empty_ov,
+        visited: false,
+        yes_bound: max_u64
+    }
+
+    const stack: BranchStack = {
+        len: 0,
+        b0: empty_branch,
+        b1: empty_branch,
+        b2: empty_branch,
+        b3: empty_branch
+    }
+
+    const unknown: u64? = null
+
+    return loop({
+        root: in.root,
+        stack,
+        ov: empty_ov,
+        bound: unknown,
+        returning: false
+    }, {
+        while: s => !s.returning || s.stack.len.is_positive,
+        next: s => {
+            if (!s.returning) {
+                const walk = witnessStep({
+                    ...in,
+                    ov: s.ov,
+                    root: s.root,
+                    depth: s.stack.len,
+                    empty_ops
+                })
+
+                if (walk.conditional && s.stack.len < 4) {
+                    const first: u64 = in.expressions.lhs[walk.id]
+                    const cond = in.expressions.rhs[walk.id]
+                    const slot: BranchSlot = {
+                        ops: walk.ops,
+                        max_base: walk.base,
+                        minimum: isMinCond(in.expressions, in.aliases, walk.id),
+                        cond,
+                        no: in.expressions.extra[first + 1],
+                        saved_ov: s.ov,
+                        visited: false,
+                        yes_bound: max_u64
+                    }
+
+                    s.stack = pushBranch(s.stack, slot)
+                    s.ov = addCondOverrides({
+                        expressions: in.expressions,
+                        aliases: in.aliases,
+                        ov: s.ov,
+                        cond_id: cond,
+                        negated: false
+                    })
+                    s.root = in.expressions.extra[first]
+                } else {
+                    s.bound = replayChain({
+                        chain: walk.ops,
+                        base: walk.base,
+                        valid: walk.valid
+                    })
+                    s.returning = true
+                }
+            } else {
+                const branch = topBranch(s.stack)
+                const bound: u64 = s.bound.is_not_null ? s.bound : max_u64
+
+                s.stack = popBranch(s.stack)
+                s.ov = branch.saved_ov
+
+                if (!branch.visited) {
+                    s.stack = pushBranch(
+                        s.stack,
+                        { ...branch, visited: true, yes_bound: bound }
+                    )
+                    s.ov = addCondOverrides({
+                        expressions: in.expressions,
+                        aliases: in.aliases,
+                        ov: s.ov,
+                        cond_id: branch.cond,
+                        negated: true
+                    })
+                    s.root = branch.no
+                    s.returning = false
+                } else {
+                    const yes = branch.yes_bound
+                    const take_yes = branch.minimum ? yes < bound : yes > bound
+                    const chosen = take_yes ? yes : bound
+                    const base = chosen <= branch.max_base ? chosen : branch.max_base
+
+                    s.bound = replayChain({ chain: branch.ops, base, valid: true })
+                }
+            }
+        },
+        return: s => s.bound
+    })
+}
+
+function isMinCond(expressions: Expressions, aliases: Alias[], id: u32): bool {
+    const cond = source({
+        expressions,
+        aliases,
+        id: expressions.rhs[id]
+    }).value
+
+    if (expressions.kinds[cond] != ExpressionKind.Binary) {
+        return false
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[cond])
+    const cmp: u64 = expressions.lhs[cond]
+    const left = expressions.extra[cmp]
+    const right = expressions.extra[cmp + 1]
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const yes = expressions.extra[first]
+    const no = expressions.extra[first + 1]
+
+    return match {
+        op == BinaryOperator.Less || op == BinaryOperator.LessEqual =>
+            sameExpr(
+                expressions,
+                aliases,
+                left,
+                yes
+            ) &&
+            sameExpr(
+                expressions,
+                aliases,
+                right,
+                no
+            ),
+        op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
+            sameExpr(
+                expressions,
+                aliases,
+                left,
+                no
+            ) &&
+            sameExpr(
+                expressions,
+                aliases,
+                right,
+                yes
+            ),
+        _ => false
+    }
+}
+
+function sameExpr(
+    expressions: Expressions,
+    aliases: Alias[],
+    a: u32,
+    b: u32
+): bool {
+    const sa = source({ expressions, aliases, id: a })
+    const sb = source({ expressions, aliases, id: b })
+
+    if (sa.value == sb.value) {
+        return true
+    }
+
+    if (sa.key.valid && sameKey({ a: sa.key, b: sb.key })) {
+        return true
+    }
+
+    const len_a = expressions.kinds[sa.value] == ExpressionKind.Length
+    const len_b = expressions.kinds[sb.value] == ExpressionKind.Length
+
+    if (len_a && len_b) {
+        return sameKey({
+            a: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sa.value]
+            }),
+            b: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sb.value]
+            })
+        })
+    }
+
+    const la = literal({ expressions, id: sa.value })
+    const lb = literal({ expressions, id: sb.value })
+
+    return la.is_not_null && lb.is_not_null && la == lb
+}
+
+function pushBranch(stack: BranchStack, slot: BranchSlot): BranchStack {
+    return match stack.len {
+        0 => { ...stack, len: 1, b0: slot },
+        1 => { ...stack, len: 2, b1: slot },
+        2 => { ...stack, len: 3, b2: slot },
+        _ => { ...stack, len: 4, b3: slot }
+    }
+}
+
+function popBranch(stack: BranchStack): BranchStack {
+    return { ...stack, len: stack.len - 1 }
+}
+
+function topBranch(stack: BranchStack): BranchSlot {
+    return match stack.len {
+        1 => stack.b0,
+        2 => stack.b1,
+        3 => stack.b2,
+        _ => stack.b3
+    }
+}

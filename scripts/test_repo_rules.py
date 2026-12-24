@@ -346,7 +346,8 @@ class AuditTests(unittest.TestCase):
     def test_diagnosis_limits(self):
         original = self.zig.read_text()
         self.zig.write_text(original + "// added\n" * 51)
-        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", expected=1))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate"))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--cap", "50", expected=1))
         self.zig.write_text("// line\n" * 10)
         self.assertIn("migration_bypass", self.audit("--diagnosis-gate", expected=1))
 
@@ -369,62 +370,66 @@ class AuditTests(unittest.TestCase):
 
         b_zig.unlink()
         self.zig.write_text(original + "// consolidated\n" * 65)
-        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
-        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only"))
-        diag_fail = self.audit("--diagnosis-gate", expected=1)
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate", "--cap", "50"))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50"))
+        diag_fail = self.audit("--diagnosis-gate", "--cap", "50", expected=1)
         self.assertIn("migration_bypass", diag_fail)
         self.assertNotIn("single_zig_cap", diag_fail)
 
         self.zig.write_text(original + "// consolidated\n" * 75)
-        self.assertIn("single_zig_cap", self.audit("--wave-gate", expected=1))
-        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", "--cap", "50", expected=1))
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50", expected=1))
 
         b_zig.write_text("// b line\n" * 70)
         other_zig.unlink()
         self.zig.write_text(original + "// consolidated\n" * 65)
-        self.assertIn("single_zig_cap", self.audit("--wave-gate", expected=1))
-        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", "--cap", "50", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50", expected=1))
 
         other_zig.write_text("// c line\n" * 70)
         b_zig.unlink()
         seed_zig = self.root / "packages/example/src/x_seed.zig"
         seed_zig.write_text("// seed\n")
-        self.assertIn("single_zig_cap", self.audit("--wave-gate", expected=1))
+        self.assertIn("single_zig_cap", self.audit("--wave-gate", "--cap", "50", expected=1))
 
     def test_diagnosis_cohesive_host_cap(self):
         host = self.root / "packages/example/src/host.zig"
         host.write_text("// host\n" * 120)
 
-        fail_out = self.audit("--diagnosis-gate", expected=1)
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate"))
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
+
+        fail_out = self.audit("--diagnosis-gate", "--cap", "50", expected=1)
         self.assertIn("single_zig_cap", fail_out)
         self.assertIn("--cohesive-host", fail_out)
 
         self.assertIn(
             "single_zig_cap",
-            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
         )
 
         self.plan.write_text("Plan\nApprove cohesive host: packages/example/src/host.zig\n")
         self.assertIn(
             "AUDIT=PASS",
-            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig"),
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig"),
         )
         self.assertIn(
             "single_zig_cap",
-            self.audit("--wave-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+            self.audit("--wave-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
         )
 
         host.write_text("// host\n" * 210)
         self.assertIn(
             "single_zig_cap",
-            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
         )
 
         host.write_text("// host\n" * 120)
         (self.root / "packages/example/src/x_seed.zig").write_text("// seed\n")
         self.assertIn(
             "single_zig_cap",
-            self.audit("--diagnosis-gate", "--cohesive-host", "packages/example/src/host.zig", expected=1),
+            self.audit("--diagnosis-gate", "--cap", "50", "--cohesive-host", "packages/example/src/host.zig", expected=1),
         )
 
     def test_same_directory_consolidation_cap_scales_with_deleted_lines(self):
@@ -443,16 +448,16 @@ class AuditTests(unittest.TestCase):
         rules.run_git(self.root, ["add", str(small_del), str(unrelated_other), *map(str, siblings), str(other_trim)])
         self.base = rules.run_git(self.root, ["write-tree"]).stdout.strip()
 
-        # 1) Deleting a 5-line file while growing a sibling by +150 fails cap (150 > 55)
+        # 1) Deleting a 5-line file while growing a sibling by +150 fails explicit cap 50 (150 > 55)
         # even when an unrelated deletion elsewhere keeps prod_zig_net <= 0.
         small_del.unlink()
         unrelated_other.unlink()
         self.zig.write_text("// line\n" * 60 + "// grown\n" * 150)
-        fail_out = self.audit("--wave-gate", expected=1)
+        fail_out = self.audit("--wave-gate", "--cap", "50", expected=1)
         self.assertIn("single_zig_cap", fail_out)
 
         # 2) Genuine same-directory consolidation: deleting 4 sibling files (180 lines)
-        # while creating a 215-line consolidated host in that directory passes (215 <= 50 + 180)
+        # while creating a 215-line consolidated host in that directory passes explicit cap 50 (215 <= 50 + 180)
         # when overall prod_zig_net <= 0.
         rules.run_git(self.root, ["checkout", "--", "."])
         for sib in siblings:
@@ -460,8 +465,8 @@ class AuditTests(unittest.TestCase):
         other_trim.unlink()
         host = self.root / "packages/example/src/consolidated.zig"
         host.write_text("// host\n" * 215)
-        self.assertIn("AUDIT=PASS", self.audit("--wave-gate"))
-        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only"))
+        self.assertIn("AUDIT=PASS", self.audit("--wave-gate", "--cap", "50"))
+        self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50"))
 
 
 if __name__ == "__main__":

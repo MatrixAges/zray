@@ -1,15 +1,24 @@
+import integers from "std:integer"
 import finish from "core/error_effects/collect/finish"
 import initial from "core/error_effects/collect/initial"
 import walk from "core/error_effects/walk"
 
 import prove from "../../bounds/prove"
 
+import type { Control } from "core/control_table/model"
 import type { Sources } from "core/error_effects/functions/model"
 import type { Context } from "core/error_effects/model"
+import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { Table } from "core/type_table/model"
 
-export type Input = { types: Table, functions: Functions }
+export type Input = {
+    types: Table,
+    functions: Functions,
+    entry_expressions?: Expressions,
+    entry_control?: Control,
+    internal_functions?: bool[]
+}
 
 export type Output = Sources
 
@@ -50,7 +59,12 @@ export default function (in: Input): Output {
                 in.functions.externals[state.index].is_null => prove({
                     expressions: in.functions.expressions[state.index],
                     control: in.functions.control[state.index],
-                    root: in.functions.roots[state.index]
+                    root: in.functions.roots[state.index],
+                    functions: in.functions,
+                    entry_expressions: in.entry_expressions,
+                    entry_control: in.entry_control,
+                    function_index: integers.narrow(state.index),
+                    internal_functions: in.internal_functions
                 }),
                 _ => []
             }
