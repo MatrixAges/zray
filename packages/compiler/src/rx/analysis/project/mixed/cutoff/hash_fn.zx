@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
 
 import hashType from "./hash_type"
 
@@ -40,8 +41,8 @@ export default function (in: Input): Output {
     const ext_id = functions.externals[index]
 
     if (ext_id.is_null) {
-        return crypto.blake3FinalHex(
-            crypto.blake3Init(
+        return encoding.encodeHex(
+            crypto.blake3(
                 bytes.concatAll([
                     bytes.encodeU64Le(name.length),
                     name,
@@ -51,7 +52,7 @@ export default function (in: Input): Output {
                     mode
                 ])
             )
-        )
+        ).bytes
     }
 
     const ext: u64 = ext_id
@@ -66,8 +67,8 @@ export default function (in: Input): Output {
     const module_id = functions.external_modules[ext]
     const exp = functions.external_exports[ext].or_empty.bytes
 
-    return crypto.blake3FinalHex(
-        crypto.blake3Init(
+    return encoding.encodeHex(
+        crypto.blake3(
             bytes.concatAll([
                 bytes.encodeU64Le(name.length),
                 name,
@@ -80,5 +81,5 @@ export default function (in: Input): Output {
                 bytes.encodeU64Le(module_id)
             ])
         )
-    )
+    ).bytes
 }

@@ -242,8 +242,8 @@ fn checkRxLoopCallThreadScratch(bundle: *const compiler.zig.ModuleBundle) !void 
     }
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".callThread(allocator, (") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_arena).allocator()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".callThread(allocator, ") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena.allocator()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
 
     var found_thread_module = false;
@@ -252,7 +252,7 @@ fn checkRxLoopCallThreadScratch(bundle: *const compiler.zig.ModuleBundle) !void 
         if (std.mem.indexOf(u8, mod.source, "fn callThread(") != null) {
             found_thread_module = true;
 
-            try std.testing.expect(std.mem.indexOf(u8, mod.source, "zx_scratch_allocator: ((std).mem).Allocator") != null);
+            try std.testing.expect(std.mem.indexOf(u8, mod.source, "zx_scratch_allocator: std.mem.Allocator") != null);
             try std.testing.expect(std.mem.indexOf(u8, mod.source, "callValue(zx_scratch_allocator,") != null);
             try std.testing.expect(std.mem.indexOf(u8, mod.source, "zx_scratch_arena") == null);
         }

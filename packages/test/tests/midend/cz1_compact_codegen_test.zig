@@ -1,0 +1,241 @@
+const std = @import("std");
+const compiler = @import("compiler");
+const Ast = std.zig.Ast;
+const testing = std.testing;
+
+fn compileZx(source: []const u8) !Ast {
+    const allocator = testing.allocator;
+    const result = try compiler.compile(allocator, source, "cz1_compact_codegen.zx");
+
+    defer result.deinit(allocator);
+
+    const code = switch (result) {
+        .diagnostic => |issue| {
+            std.debug.print("unexpected ZX diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+            return error.TestUnexpectedCompileFailure;
+        },
+        .source => |text| try allocator.dupeSentinel(u8, text, 0),
+    };
+
+    errdefer allocator.free(code);
+    errdefer std.debug.print("generated Zig:\n{s}\n", .{code});
+
+    var ast = try Ast.parse(allocator, code, .{ .mode = .zig });
+
+    errdefer ast.deinit(allocator);
+
+    try testing.expectEqual(@as(usize, 0), ast.errors.len);
+    try testing.expect(std.mem.indexOf(u8, code, "\n    ") == null);
+    try testing.expect(std.mem.indexOf(u8, code, "\n\n") == null);
+
+    return ast;
+}
+
+fn freeZig(ast: *Ast) void {
+    const source = ast.source;
+
+    ast.deinit(testing.allocator);
+    testing.allocator.free(source);
+}
+
+fn userCode(source: []const u8) ![]const u8 {
+    const start = std.mem.indexOf(u8, source, "\npub fn executeIn(") orelse return error.MissingEntryFunction;
+
+    return source[start + 1 ..];
+}
+
+fn executeInBody(source: []const u8) ![]const u8 {
+    const user = try userCode(source);
+    const tail = std.mem.indexOfPos(u8, user, 1, "\npub fn ") orelse user.len;
+
+    return user[0..tail];
+}
+
+test "compact Zig omits redundant parentheses in calls, slices, indexing and control flow" {
+    var ast = try compileZx(
+        \\export type Input = { xs: u64[], start: u64, enabled: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (!in.enabled) {
+        \\        return 0
+        \\    }
+        \\
+        \\    return sum(in.xs.slice(in.start, in.xs.length))
+        \\}
+        \\
+        \\function sum(xs: u64[]): u64 {
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < xs.length,
+        \\        next: s => {
+        \\            s.total += xs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const user = try userCode(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, user, "if (") != null);
+    try testing.expect(std.mem.indexOf(u8, user, "while (") != null);
+
+    const tags = ast.nodes.items(.tag);
+
+    try testing.expect(std.mem.indexOfScalar(Ast.Node.Tag, tags, .array_access) != null);
+
+    try testing.expect(std.mem.indexOfScalar(Ast.Node.Tag, tags, .slice) != null or
+        std.mem.indexOfScalar(Ast.Node.Tag, tags, .slice_open) != null);
+
+    for ([_][]const u8{ "if ((", "while ((", "(in).", "(xs).", "(s).", "(std).", "(zx).", "(zx_abi).", "(in)[", "(xs)[", "((@import" }) |pattern| {
+        if (std.mem.indexOf(u8, user, pattern) != null) {
+            std.debug.print("unexpected pattern '{s}' in:\n{s}\n", .{ pattern, user });
+
+            return error.TestUnexpectedResult;
+        }
+    }
+}
+
+fn expectGrouped(ast: *const Ast, outer: Ast.Node.Tag, side: enum { left, right, unary }, inner: Ast.Node.Tag) !void {
+    for (ast.nodes.items(.tag), ast.nodes.items(.data)) |tag, data| {
+        if (tag != outer) continue;
+
+        const operand = switch (side) {
+            .left => data.node_and_node[0],
+            .right => data.node_and_node[1],
+            .unary => data.node,
+        };
+
+        if (ast.nodeTag(operand) != .grouped_expression) continue;
+        if (ast.nodeTag(ast.nodeData(operand).node_and_token[0]) == inner) return;
+    }
+
+    std.debug.print("missing grouped {t} on {t} of {t}:\n{s}\n", .{ inner, side, outer, ast.source });
+
+    return error.TestUnexpectedResult;
+}
+
+test "compact Zig preserves precedence, non-associative comparisons and right operands" {
+    var ast = try compileZx(
+        \\export type Input = { a: u64, b: u64, c: u64, flag: bool }
+        \\
+        \\export type Output = [u64, bool, bool, u64, u64]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const product = (in.a + in.b) * in.c
+        \\    const different = !(in.a == in.b)
+        \\    const same = (in.a == in.b) == in.flag
+        \\    const masked = in.a & (in.b | in.c)
+        \\    const delta = in.a - (in.b - in.c)
+        \\
+        \\    return [product, different, same, masked, delta]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    try expectGrouped(&ast, .mul, .left, .add);
+    try expectGrouped(&ast, .bool_not, .unary, .equal_equal);
+    try expectGrouped(&ast, .equal_equal, .left, .equal_equal);
+    try expectGrouped(&ast, .bit_and, .right, .bit_or);
+    try expectGrouped(&ast, .sub, .right, .sub);
+}
+
+test "compact Zig flattens a chained else if" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in < 10) {
+        \\        return 1
+        \\    } else if (in < 20) {
+        \\        return 2
+        \\    } else {
+        \\        return 3
+        \\    }
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const user = try userCode(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, user, "else if (") != null);
+    try testing.expect(std.mem.indexOf(u8, user, "else {\nif (") == null);
+}
+
+test "compact Zig returns bounds errors directly for a u64 payload" {
+    var ast = try compileZx(
+        \\export type Input = { xs: u64[], index: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.xs[in.index]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const user = try userCode(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, user, "return error.IndexOutOfBounds;") != null);
+    try testing.expect(std.mem.indexOf(u8, user, "zx_err_b_") == null);
+    try testing.expect(std.mem.indexOf(u8, user, "eb0:") == null);
+    try testing.expect(std.mem.indexOf(u8, user, "return eb") == null);
+}
+
+test "compact Zig finite hex literals preserve every f64 bit including negative zero and subnormals" {
+    var ast = try compileZx(
+        \\export type Input = void
+        \\
+        \\export type Output = [f64, f64, f64, f64, f64, f64]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [0.0, -0.0, 1.0, 1.5, -3.141592653589793, 5e-324]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const code = try executeInBody(ast.source);
+    const prefix = "@as(f64, ";
+
+    const expected = [_]u64{
+        0x0000000000000000, 0x8000000000000000, 0x3ff0000000000000,
+        0x3ff8000000000000, 0xc00921fb54442d18, 0x0000000000000001,
+    };
+
+    try testing.expect(std.mem.indexOf(u8, code, "@bitCast") == null);
+    try testing.expect(std.mem.indexOf(u8, code, prefix) != null);
+
+    var offset: usize = 0;
+
+    for (expected) |bits| {
+        const cast = std.mem.indexOfPos(u8, code, offset, prefix) orelse return error.MissingFloatCast;
+        var start = cast + prefix.len;
+
+        // The ZX type conversion may wrap the printer's own f64 cast.
+        while (std.mem.startsWith(u8, code[start..], prefix)) start += prefix.len;
+
+        const end = std.mem.indexOfPos(u8, code, start, ")") orelse return error.MissingFloatLiteral;
+        const literal = code[start..end];
+        const value = try std.fmt.parseFloat(f64, literal);
+        const signed = if (cast > 0 and code[cast - 1] == '-') -value else value;
+
+        try testing.expectEqual(bits, @as(u64, @bitCast(signed)));
+
+        if (value != 0) try testing.expect(std.mem.indexOf(u8, literal, "0x") != null);
+
+        offset = end + 1;
+    }
+
+    try testing.expect(std.mem.indexOfPos(u8, code, offset, prefix) == null);
+}

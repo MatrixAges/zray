@@ -1,7 +1,10 @@
 import { PendingState } from "../../tasks/parallel/execute/model"
+import { CollectionKind } from "./model"
 import nextComparison from "./next_comparison"
+import { Progress } from "./run_model"
 
 import type { Dispatch } from "../../tasks/parallel/execute/model"
+import type { Input as Prepared } from "./model"
 import type { Outcome } from "./run_model"
 
 export type Input = { outcome: Outcome, comparisons: u32[] }
@@ -14,6 +17,7 @@ export default function (in: Input): Output {
     if (outcome.work.is_not_null) {
         return {
             emit: outcome.emit,
+            used_scratch: operationUsesScratch(outcome.work.progress),
             pending: PendingState.Collection(outcome.work),
             work: { expression: { id: outcome.work.child, layout: false } },
             uses_context: false,
@@ -33,4 +37,42 @@ export default function (in: Input): Output {
         uses_context: false,
         uses_io: false
     }
+}
+
+function operationUsesScratch(progress: Progress): bool? {
+    return match progress {
+        Progress.Target(op) => targetUsesScratch(op),
+        _ => null
+    }
+}
+
+function targetUsesScratch(op: Prepared): bool? {
+    if (op.scratch.is_null || op.removed_only) {
+        return null
+    }
+
+    if (isNonAllocatingKind(op.kind) || isInPlacePlainReorder(op)) {
+        return null
+    }
+
+    return op.scratch
+}
+
+function isNonAllocatingKind(kind: CollectionKind): bool {
+    return match kind {
+        CollectionKind.AssumeCapacitySlice => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.Slice => true,
+        CollectionKind.Pop => true,
+        _ => false
+    }
+}
+
+function isInPlacePlainReorder(op: Prepared): bool {
+    if (op.represented || !op.in_place) {
+        return false
+    }
+
+    return op.kind == CollectionKind.Sort || op.kind == CollectionKind.Reverse
 }

@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -45,11 +46,11 @@ export default function hashType(in: Input): Output {
             path: next_path
         })
 
-        return crypto.blake3FinalHex(
-            crypto.blake3Init(
+        return encoding.encodeHex(
+            crypto.blake3(
                 bytes.concatAll([[code], child, bytes.encodeU64Le(second)])
             )
-        )
+        ).bytes
     }
 
     const single_child = match kind {
@@ -67,7 +68,7 @@ export default function hashType(in: Input): Output {
             path: next_path
         })
 
-        return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll([[code], child])))
+        return encoding.encodeHex(crypto.blake3(bytes.concatAll([[code], child]))).bytes
     }
 
     if (kind == Kind.Task || kind == Kind.Map) {
@@ -83,19 +84,19 @@ export default function hashType(in: Input): Output {
             path: next_path
         })
 
-        return crypto.blake3FinalHex(
-            crypto.blake3Init(bytes.concatAll([[code], res, err]))
-        )
+        return encoding.encodeHex(
+            crypto.blake3(bytes.concatAll([[code], res, err]))
+        ).bytes
     }
 
     if (kind == Kind.NativeReference) {
         const raw = types.labels[index].bytes
 
-        return crypto.blake3FinalHex(
-            crypto.blake3Init(
+        return encoding.encodeHex(
+            crypto.blake3(
                 bytes.concatAll([[code], bytes.encodeU64Le(raw.length), raw])
             )
-        )
+        ).bytes
     }
 
     if (kind == Kind.Tuple) {
@@ -119,7 +120,7 @@ export default function hashType(in: Input): Output {
             return: state => state.parts
         })
 
-        return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
+        return encoding.encodeHex(crypto.blake3(bytes.concatAll(parts))).bytes
     }
 
     if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
@@ -147,7 +148,7 @@ export default function hashType(in: Input): Output {
             return: state => state.parts
         })
 
-        return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
+        return encoding.encodeHex(crypto.blake3(bytes.concatAll(parts))).bytes
     }
 
     if (
@@ -184,5 +185,5 @@ export default function hashType(in: Input): Output {
         return: state => state.parts
     })
 
-    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(field_parts)))
+    return encoding.encodeHex(crypto.blake3(bytes.concatAll(field_parts))).bytes
 }

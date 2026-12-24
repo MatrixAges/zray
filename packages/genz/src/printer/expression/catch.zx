@@ -19,16 +19,17 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     if (kind == ExpressionsKind.CatchValue) {
         return [
-            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.catch_value_value[row]
+                id: tree.catch_value_value[row],
+                prec: 40
             },
             { ...frame, token: Token.CatchCapture },
             { ...frame, action: Action.Identifier, bytes: ByteSource.CatchCapture },
@@ -39,17 +40,16 @@ export default function (in: Input): Output {
                 ...frame,
                 action: Action.Expression,
                 id: tree.catch_value_result[row]
-            },
-            { ...frame, token: Token.Close }
+            }
         ]
     }
 
     const opening: Frame[] = [
-        { ...frame, token: Token.Open },
         {
             ...frame,
             action: Action.Expression,
-            id: tree.catch_scope_value[row]
+            id: tree.catch_scope_value[row],
+            prec: 40
         },
         { ...frame, token: Token.Catch }
     ]
@@ -63,13 +63,10 @@ export default function (in: Input): Output {
         ]).value
     }
 
-    return captured.concat([
-        {
-            ...frame,
-            action: Action.Block,
-            id: tree.catch_scope_body_start[row],
-            count: tree.catch_scope_body_len[row]
-        },
-        { ...frame, token: Token.Close }
-    ]).value
+    return captured.push({
+        ...frame,
+        action: Action.Block,
+        id: tree.catch_scope_body_start[row],
+        count: tree.catch_scope_body_len[row]
+    }).value
 }

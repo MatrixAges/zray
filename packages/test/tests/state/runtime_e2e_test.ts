@@ -2801,13 +2801,14 @@ export default function (in: Input): Output {
             multi_state_src.includes('fn sealPublishedRoot('),
             'expected sealPublishedRoot in multi-root state.zig'
         )
+        const multi_state_without_root_cell = multi_state_src.replace(/const RootCell = struct \{[\s\S]*?\n\};/g, '')
         assert.equal(
-            /^commit_lock:\s*CommitLock/m.test(multi_state_src),
+            /^commit_lock:\s*CommitLock/m.test(multi_state_without_root_cell),
             false,
             'multi-root state.zig must not emit top-level commit_lock'
         )
         assert.equal(
-            /^published_root:\s*std\.atomic\.Value/m.test(multi_state_src),
+            /^published_root:\s*std\.atomic\.Value/m.test(multi_state_without_root_cell),
             false,
             'multi-root state.zig must not emit top-level published_root'
         )

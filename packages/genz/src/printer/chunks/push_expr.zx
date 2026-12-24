@@ -1,4 +1,4 @@
-import { builtin, operator } from "../expression"
+import { binaryPrec, builtin, operator } from "../expression"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
 import emptyFrame from "./empty_frame"
 
@@ -28,23 +28,29 @@ export default function (in: Input): Output {
         }).value.push({ ...base, token: Token.Field }).value.push({
             ...base,
             action: Action.Expression,
-            id: tree.field_target[erow]
-        }).value.push({ ...base, token: Token.Open }).value
+            id: tree.field_target[erow],
+            prec: 90
+        }).value
     }
 
     if (ekind == ExpressionsKind.Binary) {
-        return in.stack.push({ ...base, token: Token.Close }).value.push({
+        const op = tree.binary_operator[erow]
+        const p = binaryPrec(op)
+
+        return in.stack.push({
             ...base,
             action: Action.Expression,
-            id: tree.binary_right[erow]
+            id: tree.binary_right[erow],
+            prec: p + 1
         }).value.push({ ...base, token: Token.Space }).value.push({
             ...base,
-            token: operator(tree.binary_operator[erow])
+            token: operator(op)
         }).value.push({ ...base, token: Token.Space }).value.push({
             ...base,
             action: Action.Expression,
-            id: tree.binary_left[erow]
-        }).value.push({ ...base, token: Token.Open }).value
+            id: tree.binary_left[erow],
+            prec: p == 30 ? 31 : p
+        }).value
     }
 
     const is_builtin = ekind == ExpressionsKind.Builtin
@@ -88,6 +94,7 @@ export default function (in: Input): Output {
     return opened.push({
         ...base,
         action: Action.Expression,
-        id: tree.call_callee[erow]
+        id: tree.call_callee[erow],
+        prec: 90
     }).value
 }

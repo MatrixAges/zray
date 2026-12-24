@@ -93,7 +93,8 @@ test "midend: skips unused pure-reference bindings and folds empty blocks and id
 
     defer allocator.free(emitted);
 
-    var remaining: []const u8 = emitted;
+    const exec_idx = std.mem.indexOf(u8, emitted, "pub fn executeIn(") orelse return error.MissingExecuteIn;
+    var remaining: []const u8 = emitted[exec_idx..];
 
     while (std.mem.indexOf(u8, remaining, "_ = ")) |pos| {
         const discard = "_ = allocator;";
@@ -166,8 +167,8 @@ test "midend: mutates exclusive loop.next state fields in place without copy-bac
 
     try std.testing.expect(std.mem.indexOf(u8, direct, "while (") != null);
     try std.testing.expect(std.mem.indexOf(u8, direct, "updated_") == null);
-    try std.testing.expect(std.mem.indexOf(u8, direct, ").a = ") != null);
-    try std.testing.expect(std.mem.indexOf(u8, direct, ").index = ") != null);
+    try std.testing.expect(std.mem.indexOf(u8, direct, ".a = ") != null);
+    try std.testing.expect(std.mem.indexOf(u8, direct, ".index = ") != null);
 
     const captured = try emitSingle(allocator,
         \\export type Input = { base: u64, limit: u64 }

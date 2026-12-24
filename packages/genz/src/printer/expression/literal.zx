@@ -20,7 +20,8 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     const condition = (
@@ -55,23 +56,14 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionsKind.Integer || kind == ExpressionsKind.Float) {
-        const number: Frame = {
+        return [{
             ...frame,
-            action: Action.Integer,
+            action: kind == ExpressionsKind.Integer ? Action.Integer : Action.Float,
             number: match {
                 kind == ExpressionsKind.Integer => tree.integer[row],
                 _ => tree.float[row]
             }
-        }
-
-        return match {
-            kind == ExpressionsKind.Float => [
-                { ...frame, token: Token.FloatOpen },
-                number,
-                { ...frame, token: Token.FloatClose }
-            ],
-            _ => [number]
-        }
+        }]
     }
 
     return [{

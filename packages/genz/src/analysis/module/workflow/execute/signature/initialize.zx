@@ -1,5 +1,6 @@
+import { importDeclaration } from "@/analysis/module"
 import standardImport from "@/analysis/module/standard"
-import abiImport from "@/analysis/types/definitions/abi_import"
+import { abi_binding, abi_module } from "@/analysis/types/abi"
 import {
     commitModuleDeclarations,
     commitModuleImportExpressions
@@ -59,7 +60,11 @@ export default function (in: Input): Output {
         constants: std_rows.declarations
     })
 
-    const abi_rows = abiImport(astOrigin(ast1))
+    const abi_rows = importDeclaration({
+        origin: astOrigin(ast1),
+        name: abi_binding.bytes,
+        source: abi_module.bytes
+    })
 
     if (!abi_rows.valid) {
         return {
@@ -76,8 +81,8 @@ export default function (in: Input): Output {
 
     const ast1_expr = commitModuleImportExpressions({
         state: ast1,
-        expressions: abi_rows.expressions.omit("string", "boolean"),
-        forms: abi_rows.expressions.pick("string", "boolean")
+        expressions: abi_rows.expressions,
+        forms: abi_rows.forms
     })
 
     const ast2 = commitModuleDeclarations({

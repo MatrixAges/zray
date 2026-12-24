@@ -258,7 +258,7 @@ fn checkReclaimingExecute(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_exec_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "defer (zx_exec_arena).deinit();") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "defer zx_exec_arena.deinit();") != null);
 }
 
 test "BT-17: reclaiming execute wrapper, nested outer-arena rewind, ListUpdate & s.buf=[] reuse" {

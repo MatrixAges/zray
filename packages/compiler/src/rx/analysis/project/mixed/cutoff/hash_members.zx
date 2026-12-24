@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
@@ -51,5 +52,5 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
+    return encoding.encodeHex(crypto.blake3(bytes.concatAll(parts))).bytes
 }

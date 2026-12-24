@@ -61,7 +61,7 @@ fn check(comptime body: []const u8, branch: []const u8, escapes: bool, expected:
         std.mem.indexOf(u8, bundle.source, "fn executeIn(") orelse return error.MissingEntry;
 
     const entry = bundle.source[start..];
-    const end = std.mem.indexOf(u8, entry, "\n}") orelse return error.MissingBody;
+    const end = std.mem.indexOfPos(u8, entry, 1, "\npub fn ") orelse entry.len;
     const function = entry[0..end];
     const slot = std.mem.indexOf(u8, function, "var state_reference_") orelse return error.MissingSlot;
     const decision = std.mem.indexOf(u8, function, branch) orelse return error.MissingBranch;

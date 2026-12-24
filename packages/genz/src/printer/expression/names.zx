@@ -19,7 +19,8 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     if (kind == ExpressionsKind.ErrorUnion && tree.error_union_errors[row].is_null) {
@@ -33,7 +34,8 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.error_union_payload[row]
+                id: tree.error_union_payload[row],
+                prec: 80
             }
         ]).value
     }
@@ -99,7 +101,8 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.error_union_payload[row]
+                id: tree.error_union_payload[row],
+                prec: 80
             }
         ]).value,
         _ => closed

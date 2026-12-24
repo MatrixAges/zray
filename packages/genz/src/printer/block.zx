@@ -14,14 +14,21 @@ export default function (in: Input): Output {
         id: 0,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
-    const opening: Frame[] = [
+    const is_compact = in.compact
+
+    const prefix: Frame[] = [
         { ...frame, token: Token.BraceOpen },
-        { ...frame, token: Token.Newline },
-        { ...frame, action: Action.Enter }
+        { ...frame, token: Token.Newline }
     ]
+
+    const opening = match {
+        is_compact => prefix,
+        _ => prefix.push({ ...frame, action: Action.Enter }).value
+    }
 
     const zero: u32 = 0
     const tags = in.ast[0].statements.tags
@@ -36,23 +43,26 @@ export default function (in: Input): Output {
         next: current => {
             const id = current.block.id + current.index
 
-            const separated = match {
-                current.index.is_zero => false,
-                _ => tags[id - 1] != StatementsKind.Constant ||
-                    tags[id] != StatementsKind.Constant
-            }
+            if (!is_compact) {
+                const separated = match {
+                    current.index.is_zero => false,
+                    _ => tags[id - 1] != StatementsKind.Constant ||
+                        tags[id] != StatementsKind.Constant
+                }
 
-            if (separated) {
+                if (separated) {
+                    current.frames = current.frames.push({
+                        ...current.frame,
+                        token: Token.Newline
+                    }).value
+                }
+
                 current.frames = current.frames.push({
                     ...current.frame,
-                    token: Token.Newline
+                    action: Action.Indent
                 }).value
             }
 
-            current.frames = current.frames.push({
-                ...current.frame,
-                action: Action.Indent
-            }).value
             current.frames = current.frames.push({
                 ...current.frame,
                 action: Action.Statement,
@@ -60,10 +70,16 @@ export default function (in: Input): Output {
             }).value
             current.index += 1
         },
-        return: state => state.frames.concat([
-            { ...state.frame, action: Action.Leave },
-            { ...state.frame, action: Action.Indent },
-            { ...state.frame, token: Token.BraceClose }
-        ]).value
+        return: state => match {
+            is_compact => state.frames.push({
+                ...state.frame,
+                token: Token.BraceClose
+            }).value,
+            _ => state.frames.concat([
+                { ...state.frame, action: Action.Leave },
+                { ...state.frame, action: Action.Indent },
+                { ...state.frame, token: Token.BraceClose }
+            ]).value
+        }
     })
 }

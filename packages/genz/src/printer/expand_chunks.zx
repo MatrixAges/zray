@@ -1,20 +1,22 @@
 import { ascii_dot, ascii_line_feed } from "core/ascii/const"
 
 import { emitName, emptyFrame, expand, pushBinding, pushExpr } from "./chunks"
-import { primitive } from "./expression"
+import { exprPrec, primitive } from "./expression"
 import { Action, DeclarationsKind, ExpressionsKind, Token } from "./model"
-import { indent, integer, quoted, source, token } from "./text"
+import { floatLiteral, indent, integer, quoted, source, token } from "./text"
 
-import type { Ast, Frame, Range } from "./model"
+import type { Ast, Expressions, Frame, Range } from "./model"
 
-export type Input = Range & { ast: Ast[], output: u8[] }
+export type Input = Range & { ast: Ast[], output: u8[], compact?: bool }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     const { ast, first, count, output } = in
 
+    const is_compact = in.compact.or_true
     const base = emptyFrame({})
+    const err_small_stack: bool[] = []
 
     const stack: Frame[] = match {
         count == 1 => [],
@@ -41,7 +43,9 @@ export default function (in: Input): Output {
         stack,
         output: init_output,
         depth: zero,
-        next: zero
+        next: zero,
+        small_error_return: false,
+        err_small_stack
     }, {
         while: current => current.next < count || current.stack.is_not_empty,
         next: current => {
@@ -52,7 +56,7 @@ export default function (in: Input): Output {
             }
 
             if (root) {
-                if (current.next.is_not_zero) {
+                if (!is_compact && current.next.is_not_zero) {
                     current.output = current.output.push(ascii_line_feed).value
                 }
 
@@ -96,12 +100,26 @@ export default function (in: Input): Output {
                         output: current.output,
                         value: frame.number
                     })
+                } else if (frame.action == Action.Float) {
+                    current.output = floatLiteral({
+                        output: current.output,
+                        bits: frame.number
+                    })
+                } else if (frame.action == Action.EnterFn) {
+                    current.err_small_stack =
+                        current.err_small_stack.push(current.small_error_return).value
+                    current.small_error_return = frame.number.is_not_zero
+                } else if (frame.action == Action.LeaveFn) {
+                    const top = current.err_small_stack.length - 1
+
+                    current.small_error_return = current.err_small_stack[top]
+                    current.err_small_stack = current.err_small_stack.pop().value
                 } else if (frame.action == Action.Enter) {
                     current.depth += 1
                 } else if (frame.action == Action.Leave) {
                     current.depth -= 1
                 } else if (frame.action == Action.Indent) {
-                    if (current.depth.is_not_zero) {
+                    if (!is_compact && current.depth.is_not_zero) {
                         current.output = indent({
                             output: current.output,
                             depth: current.depth
@@ -117,7 +135,18 @@ export default function (in: Input): Output {
                             }
                         )
 
-                    if (decl_fast) {
+                    const operand =
+                        frame.action == Action.Expression && frame.prec.is_not_zero
+
+                    if (operand && needsParens(expressions_tree, frame)) {
+                        current.stack = current.stack.push({
+                            ...base,
+                            token: Token.Close
+                        }).value.push({ ...frame, prec: 0 }).value.push({
+                            ...base,
+                            token: Token.Open
+                        }).value
+                    } else if (decl_fast) {
                         current.stack = pushBinding({
                             ast,
                             stack: current.stack,
@@ -166,6 +195,11 @@ export default function (in: Input): Output {
                                 output: current.output,
                                 value: expressions_tree.integer[erow]
                             })
+                        } else if (ekind == ExpressionsKind.Float) {
+                            current.output = floatLiteral({
+                                output: current.output,
+                                bits: expressions_tree.float[erow]
+                            })
                         } else if (ekind == ExpressionsKind.EnumLiteral) {
                             current.output = emitName({
                                 output: current.output.push(ascii_dot).value,
@@ -195,19 +229,51 @@ export default function (in: Input): Output {
                             current.output =
                                 current.output.concat(token(tok).bytes).value
                         } else {
-                            current.stack = expand({ ast, stack: current.stack, frame })
+                            current.stack = expand({
+                                ast,
+                                stack: current.stack,
+                                frame,
+                                compact: is_compact,
+                                small_error_return: current.small_error_return
+                            })
                         }
                     } else {
-                        current.stack = expand({ ast, stack: current.stack, frame })
+                        current.stack = expand({
+                            ast,
+                            stack: current.stack,
+                            frame,
+                            compact: is_compact,
+                            small_error_return: current.small_error_return
+                        })
                     }
                 }
             }
         }
     })
 
-    if (count.is_not_zero) {
+    if (!is_compact && count.is_not_zero) {
         return result.output.push(ascii_line_feed).value
     }
 
     return result.output
+}
+
+function needsParens(tree: Expressions, frame: Frame): bool {
+    const kind = tree.tags[frame.id]
+
+    if (kind == ExpressionsKind.CatchValue) {
+        return true
+    }
+
+    if (frame.prec == 90) {
+        if (kind == ExpressionsKind.Array) {
+            return true
+        }
+
+        if (kind == ExpressionsKind.Object) {
+            return tree.object_type_expr[tree.offsets[frame.id]].is_not_null
+        }
+    }
+
+    return exprPrec(tree, frame.id) < frame.prec
 }

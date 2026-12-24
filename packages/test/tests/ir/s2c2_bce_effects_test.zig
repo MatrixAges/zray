@@ -64,7 +64,7 @@ test "S2-C2a: while-guarded loop induction strips IndexOutOfBounds and emits ptr
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
 }
 
 test "S2-C2a: conjunct loop guard s.ok && s.i < len strips IndexOutOfBounds" {
@@ -94,7 +94,7 @@ test "S2-C2a: conjunct loop guard s.ok && s.i < len strips IndexOutOfBounds" {
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
 }
 
 test "S2-C2a: early-exit guard i >= len strips IndexOutOfBounds on post-branch read" {
@@ -117,7 +117,7 @@ test "S2-C2a: early-exit guard i >= len strips IndexOutOfBounds on post-branch r
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
 }
 
 test "S2-C2a: non-empty check len > 0 strips IndexOutOfBounds for 0 and len - 1" {
@@ -140,7 +140,7 @@ test "S2-C2a: non-empty check len > 0 strips IndexOutOfBounds for 0 and len - 1"
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
 }
 
 test "S2-C2a: static list literal constant index strips IndexOutOfBounds" {
@@ -189,7 +189,7 @@ test "S2-C2a: nested field projection in.items[s.i].value strips IndexOutOfBound
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
 }
 
 test "S2-C2a: unchecked index keeps IndexOutOfBounds and emits cold branch hint + ptr subscript" {
@@ -209,7 +209,7 @@ test "S2-C2a: unchecked index keeps IndexOutOfBounds and emits cold branch hint 
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
     try std.testing.expect(std.mem.indexOf(u8, code, "@branchHint(.cold);") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr)[@intCast(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".ptr[@intCast(") != null);
 }
 
 test "S2-C2a: post-increment before index keeps IndexOutOfBounds" {

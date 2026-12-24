@@ -1,0 +1,41 @@
+import { ExpressionsKind } from "../model"
+import binaryPrec from "./binary_prec"
+
+import type { Expressions } from "../model"
+
+export type Input = [Expressions, u32]
+
+export type Output = u8
+
+export default function (in: Input): Output {
+    const [tree, id] = in
+
+    return match tree.tags[id] {
+        ExpressionsKind.Field => 90,
+        ExpressionsKind.Index => 90,
+        ExpressionsKind.Slice => 90,
+        ExpressionsKind.Dereference => 90,
+        ExpressionsKind.OptionalUnwrap => 90,
+        ExpressionsKind.Call => 90,
+        ExpressionsKind.AddressOf => 80,
+        ExpressionsKind.TryValue => 80,
+        ExpressionsKind.Unary => 80,
+        ExpressionsKind.OptionalType => 80,
+        ExpressionsKind.Pointer => 80,
+        ExpressionsKind.ConstPointer => 80,
+        ExpressionsKind.ConstSlice => 80,
+        ExpressionsKind.MutableSlice => 80,
+        ExpressionsKind.ManyPointer => 80,
+        ExpressionsKind.AlignedConstSlice => 80,
+        ExpressionsKind.FixedArrayType => 80,
+        ExpressionsKind.ErrorUnion => 80,
+        ExpressionsKind.Binary => binaryPrec(tree.binary_operator[tree.offsets[id]]),
+        ExpressionsKind.CatchValue => 40,
+        ExpressionsKind.CatchScope => 40,
+        ExpressionsKind.Conditional => 2,
+        ExpressionsKind.ComptimeValue => 1,
+        ExpressionsKind.ReturnValue => 1,
+        ExpressionsKind.Range => 1,
+        _ => 100
+    }
+}

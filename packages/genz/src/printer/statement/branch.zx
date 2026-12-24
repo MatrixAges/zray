@@ -1,4 +1,4 @@
-import { Action, ByteSource, Token } from "../model"
+import { Action, ByteSource, StatementsKind, Token } from "../model"
 
 import type { Step, Frame } from "../model"
 
@@ -18,7 +18,8 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     const opening: Frame[] = [
@@ -58,6 +59,13 @@ export default function (in: Input): Output {
 
     const alternative = yes.push({ ...frame, token: Token.ElseSeparator }).value
 
+    const single = tree.branch_error_capture[row].is_null && tree.branch_no_len[row] == 1
+    const first = tree.branch_no_start[row]
+
+    if (single && tree.tags[first] == StatementsKind.Branch) {
+        return alternative.push({ ...frame, action: Action.Statement, id: first }).value
+    }
+
     const failed = match {
         tree.branch_error_capture[row].is_null => alternative,
         _ => alternative.concat([
@@ -71,7 +79,7 @@ export default function (in: Input): Output {
         {
             ...frame,
             action: Action.Block,
-            id: tree.branch_no_start[row],
+            id: first,
             count: tree.branch_no_len[row]
         },
         { ...frame, token: Token.Newline }

@@ -1,6 +1,6 @@
-import { Action, ByteSource, Token } from "../model"
+import { Action, ByteSource, ExpressionsKind, Token } from "../model"
 
-import type { Step, Frame } from "../model"
+import type { Expressions, Step, Frame } from "../model"
 
 export type Input = Step
 
@@ -18,7 +18,8 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     const visible: Frame[] = match {
@@ -95,19 +96,53 @@ export default function (in: Input): Output {
         ]).value
     }
 
+    const return_type = tree.function_return_type[row]
+    const small = isSmallErrorReturn(in.ast[0].expressions, return_type)
+
     return calling.concat([
-        {
-            ...frame,
-            action: Action.Expression,
-            id: tree.function_return_type[row]
-        },
+        { ...frame, action: Action.Expression, id: return_type },
         { ...frame, token: Token.Space },
+        { ...frame, action: Action.EnterFn, number: small.to_u64 },
         {
             ...frame,
             action: Action.Block,
             id: tree.function_body_start[row],
             count: tree.function_body_len[row]
         },
+        { ...frame, action: Action.LeaveFn },
         { ...frame, token: Token.Newline }
     ]).value
+}
+
+function isSmallErrorReturn(expressions: Expressions, type_id: u32): bool {
+    const { tags, offsets } = expressions
+
+    if (type_id >= tags.length || tags[type_id] != ExpressionsKind.ErrorUnion) {
+        return false
+    }
+
+    const inner = expressions.error_union_payload[offsets[type_id]]
+
+    const payload = match {
+        inner < tags.length && tags[inner] == ExpressionsKind.OptionalType =>
+            expressions.optional_type[offsets[inner]],
+        _ => inner
+    }
+
+    if (payload >= tags.length) {
+        return false
+    }
+
+    return match tags[payload] {
+        ExpressionsKind.Primitive => true,
+        ExpressionsKind.Pointer => true,
+        ExpressionsKind.ConstPointer => true,
+        ExpressionsKind.ManyPointer => true,
+        ExpressionsKind.ConstSlice => true,
+        ExpressionsKind.MutableSlice => true,
+        ExpressionsKind.AlignedConstSlice => true,
+        ExpressionsKind.ErrorSet => true,
+        ExpressionsKind.EnumType => true,
+        _ => false
+    }
 }

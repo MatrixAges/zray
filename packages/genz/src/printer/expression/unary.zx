@@ -26,7 +26,8 @@ export default function (in: Input): Output {
         id: 0,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     const child = match kind {
@@ -49,7 +50,7 @@ export default function (in: Input): Output {
         ExpressionsKind.AddressOf => Token.AddressOpen,
         ExpressionsKind.TryValue => Token.TryOpen,
         ExpressionsKind.ComptimeValue => Token.ComptimeOpen,
-        ExpressionsKind.Dereference => Token.Open,
+        ExpressionsKind.Dereference => Token.Empty,
         ExpressionsKind.OptionalUnwrap => Token.Empty,
         ExpressionsKind.Pointer => Token.Multiply,
         ExpressionsKind.ConstPointer => Token.ConstPointer,
@@ -65,10 +66,6 @@ export default function (in: Input): Output {
     }
 
     const suffix = match kind {
-        ExpressionsKind.AddressOf => Token.Close,
-        ExpressionsKind.TryValue => Token.Close,
-        ExpressionsKind.ComptimeValue => Token.Close,
-        ExpressionsKind.Unary => Token.Close,
         ExpressionsKind.Dereference => Token.Dereference,
         ExpressionsKind.OptionalUnwrap => Token.OptionalValue,
         _ => Token.Empty,
@@ -79,7 +76,18 @@ export default function (in: Input): Output {
         _ => [{ ...frame, token: prefix }]
     }
 
-    const operand = opening.push({ ...frame, action: Action.Expression, id: child }).value
+    const prec: u8 = match kind {
+        ExpressionsKind.Dereference => 90,
+        ExpressionsKind.OptionalUnwrap => 90,
+        _ => 80
+    }
+
+    const operand = opening.push({
+        ...frame,
+        action: Action.Expression,
+        id: child,
+        prec
+    }).value
 
     return match {
         suffix == Token.Empty => operand,

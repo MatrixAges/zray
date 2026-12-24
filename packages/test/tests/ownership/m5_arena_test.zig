@@ -206,7 +206,7 @@ fn checkArenaInlineAndReset(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.types, "inline_buf:") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.types, "[1024]u8") != null);

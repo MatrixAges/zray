@@ -29,6 +29,7 @@ export enum Action {
     BindingIdentifier,
     Quoted,
     Integer,
+    Float,
     Expression,
     Statement,
     Block,
@@ -39,7 +40,9 @@ export enum Action {
     Arm,
     Indent,
     Enter,
-    Leave
+    Leave,
+    EnterFn,
+    LeaveFn
 }
 
 export enum ByteSource {
@@ -82,6 +85,12 @@ export type Frame = {
     bytes: ByteSource
     index: u64
     number: u64
+    prec: u8
 }
 
-export type Step = { ast: Ast[], frame: Frame }
+export type Step = {
+    ast: Ast[],
+    frame: Frame,
+    compact: bool,
+    small_error_return: bool
+}

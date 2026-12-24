@@ -14,8 +14,8 @@ export type Output = { group_has_call: bool[], pending_groups: u64[] }
 
 export default function (in: Input): Output {
     const raw = in.source.bytes
-    const needle = "\")).call"
-    const needle_len: u64 = 8
+    const needle = ").call"
+    const needle_len: u64 = 6
     const zero: u64 = 0
     const none: u64? = null
 
@@ -31,21 +31,36 @@ export default function (in: Input): Output {
             if (pos.is_not_null && pos + needle_len < raw.length) {
                 const next_b = raw[pos + needle_len]
 
-                if (next_b == 40 || next_b == 44) {
-                    const start = pos > 256 ? pos - 256 : zero
-                    const rel_quote = lastQuoteInRange({ raw, start, end: pos })
+                const quote_end: u64? = match {
+                    pos >= 1 && raw[pos - 1] == 34 => pos - 1,
+                    pos >= 2 && raw[pos - 1] == 41 && raw[pos - 2] == 34 => pos - 2,
+                    _ => none
+                }
+
+                const valid_call = next_b == 40 || next_b == 44
+
+                if (valid_call && quote_end.is_not_null) {
+                    const start = quote_end > 256 ? quote_end - 256 : zero
+                    const rel_quote = lastQuoteInRange({ raw, start, end: quote_end })
 
                     if (rel_quote.is_not_null) {
                         const name_start = rel_quote + 1
-                        const name = encoding.sliceBytes(in.source, name_start, pos)
+                        const name = encoding.sliceBytes(in.source, name_start, quote_end)
                         const direct = in.name_to_group.get(name)
+
+                        const has_zig =
+                            quote_end >= name_start + 4 &&
+                            bytes.startsWithText(raw, quote_end - 4, ".zig")
+
                         const group = match {
                             direct.is_not_null => direct,
-                            pos >= name_start + 4 &&
-                                bytes.startsWithText(raw, pos - 4, ".zig") =>
-                                in.name_to_group.get(
-                                    encoding.sliceBytes(in.source, name_start, pos - 4)
-                                ),
+                            has_zig => in.name_to_group.get(
+                                encoding.sliceBytes(
+                                    in.source,
+                                    name_start,
+                                    quote_end - 4
+                                )
+                            ),
                             _ => none
                         }
 

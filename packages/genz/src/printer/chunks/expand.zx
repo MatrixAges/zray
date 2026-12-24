@@ -5,14 +5,14 @@ import declaration from "../render_declaration"
 import expression from "../render_expression"
 import statement from "../render_statement"
 
-import type { Ast, Frame } from "../model"
+import type { Step, Frame } from "../model"
 
-export type Input = { ast: Ast[], stack: Frame[], frame: Frame }
+export type Input = Step & { stack: Frame[] }
 
 export type Output = Frame[]
 
 export default function (in: Input): Output {
-    const step = { ast: in.ast, frame: in.frame }
+    const step: Step = in.omit("stack")
 
     const frames = match in.frame.action {
         Action.Expression => expression(step),

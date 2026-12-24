@@ -150,8 +150,8 @@ test "callThread partial update eliminates dead whole-struct (in).* copy" {
 
     try std.testing.expect(std.mem.indexOf(u8, body, "= (in).*") == null);
     try std.testing.expect(std.mem.indexOf(u8, body, "in.* =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, body, "(in).count =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, body, "= ((in).*).kept;") == null);
+    try std.testing.expect(std.mem.indexOf(u8, body, "in.count =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, body, "= in.*.kept;") == null);
 }
 
 test "callThread partial update stays WAR-safe for swap and dependent updates" {
@@ -188,11 +188,11 @@ test "callThread partial update stays WAR-safe for swap and dependent updates" {
     try std.testing.expect(std.mem.indexOf(u8, swap_body, "= (in).*") == null);
     try std.testing.expect(std.mem.indexOf(u8, swap_body, "in.* =") == null);
 
-    const write_a = std.mem.indexOf(u8, swap_body, "(in).a =") orelse return error.MissingFieldWrite;
-    const write_b = std.mem.indexOf(u8, swap_body, "(in).b =") orelse return error.MissingFieldWrite;
+    const write_a = std.mem.indexOf(u8, swap_body, "in.a =") orelse return error.MissingFieldWrite;
+    const write_b = std.mem.indexOf(u8, swap_body, "in.b =") orelse return error.MissingFieldWrite;
     const first_write = @min(write_a, write_b);
-    const read_a = std.mem.indexOf(u8, swap_body, "((in).*).a") orelse return error.MissingFieldRead;
-    const read_b = std.mem.indexOf(u8, swap_body, "((in).*).b") orelse return error.MissingFieldRead;
+    const read_a = std.mem.indexOf(u8, swap_body, "in.*.a") orelse return error.MissingFieldRead;
+    const read_b = std.mem.indexOf(u8, swap_body, "in.*.b") orelse return error.MissingFieldRead;
 
     try std.testing.expect(read_a < first_write);
     try std.testing.expect(read_b < first_write);
@@ -228,10 +228,10 @@ test "callThread partial update stays WAR-safe for swap and dependent updates" {
     try std.testing.expect(std.mem.indexOf(u8, dep_body, "= (in).*") == null);
     try std.testing.expect(std.mem.indexOf(u8, dep_body, "in.* =") == null);
 
-    const dep_write_a = std.mem.indexOf(u8, dep_body, "(in).a =") orelse return error.MissingFieldWrite;
-    const dep_write_b = std.mem.indexOf(u8, dep_body, "(in).b =") orelse return error.MissingFieldWrite;
+    const dep_write_a = std.mem.indexOf(u8, dep_body, "in.a =") orelse return error.MissingFieldWrite;
+    const dep_write_b = std.mem.indexOf(u8, dep_body, "in.b =") orelse return error.MissingFieldWrite;
     const dep_first_write = @min(dep_write_a, dep_write_b);
-    const last_read_a = std.mem.lastIndexOf(u8, dep_body, "((in).*).a") orelse return error.MissingFieldRead;
+    const last_read_a = std.mem.lastIndexOf(u8, dep_body, "in.*.a") orelse return error.MissingFieldRead;
 
     try std.testing.expect(last_read_a < dep_first_write);
 }
@@ -267,8 +267,8 @@ test "callThread propagates thread_return through conditional, scope, match, and
 
     try std.testing.expect(std.mem.indexOf(u8, cond_body, "= (in).*") == null);
     try std.testing.expect(std.mem.indexOf(u8, cond_body, "in.* =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, cond_body, "(in).a =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, cond_body, "(in).b =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cond_body, "in.a =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cond_body, "in.b =") != null);
 
     const match_src =
         \\import type { State } from "./init"
@@ -299,9 +299,9 @@ test "callThread propagates thread_return through conditional, scope, match, and
 
     try std.testing.expect(std.mem.indexOf(u8, match_body, "= (in).*") == null);
     try std.testing.expect(std.mem.indexOf(u8, match_body, "in.* =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, match_body, "(in).a =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, match_body, "(in).b =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, match_body, "(in).c =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, match_body, "in.a =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, match_body, "in.b =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, match_body, "in.c =") != null);
 
     const union_src =
         \\import type { State } from "./init"
@@ -340,8 +340,8 @@ test "callThread propagates thread_return through conditional, scope, match, and
 
     try std.testing.expect(std.mem.indexOf(u8, union_body, "= (in).*") == null);
     try std.testing.expect(std.mem.indexOf(u8, union_body, "in.* =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, union_body, "(in).a =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, union_body, "(in).b =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, union_body, "in.a =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, union_body, "in.b =") != null);
 }
 
 test "callThread partial update evaluates fallible RHS before any in-place field write" {
@@ -395,8 +395,8 @@ test "callThread partial update evaluates fallible RHS before any in-place field
     try std.testing.expect(std.mem.indexOf(u8, body, "in.* =") == null);
 
     const try_pos = std.mem.indexOf(u8, body, "try ") orelse return error.MissingTry;
-    const write_a = std.mem.indexOf(u8, body, "(in).a =") orelse return error.MissingFieldWrite;
-    const write_b = std.mem.indexOf(u8, body, "(in).b =") orelse return error.MissingFieldWrite;
+    const write_a = std.mem.indexOf(u8, body, "in.a =") orelse return error.MissingFieldWrite;
+    const write_b = std.mem.indexOf(u8, body, "in.b =") orelse return error.MissingFieldWrite;
 
     try std.testing.expect(try_pos < write_a);
     try std.testing.expect(try_pos < write_b);
@@ -557,11 +557,11 @@ test "callThread discovers transitive callees and forwards in-place without call
             forwarders += 1;
         }
 
-        if (std.mem.indexOf(u8, body, "(in).a =") != null) {
+        if (std.mem.indexOf(u8, body, "in.a =") != null) {
             saw_write_a = true;
         }
 
-        if (std.mem.indexOf(u8, body, "(in).b =") != null) {
+        if (std.mem.indexOf(u8, body, "in.b =") != null) {
             saw_write_b = true;
         }
     }

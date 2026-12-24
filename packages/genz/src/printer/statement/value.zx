@@ -1,7 +1,7 @@
 import errorReturnFrames from "../error_return_frames"
 import { Action, ByteSource, ExpressionsKind, StatementsKind, Token } from "../model"
 
-import type { Step, Frame } from "../model"
+import type { Expressions, Frame, Step } from "../model"
 
 export type Input = Step
 
@@ -20,7 +20,8 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     const condition = (
@@ -52,7 +53,7 @@ export default function (in: Input): Output {
 
         const block =
             kind == StatementsKind.Expression &&
-            in.ast[0].expressions.tags[value] == ExpressionsKind.Block
+            isBlockTerminated(in.ast[0].expressions, value)
 
         const prefix: Frame[] = match {
             kind == StatementsKind.Discard => [{ ...frame, token: Token.Discard }],
@@ -98,16 +99,15 @@ export default function (in: Input): Output {
 
     const value = tree.result[row]
 
-    if (
-        value.is_not_null &&
-            in.ast[0].expressions.tags[value] == ExpressionsKind.ErrorValue
-    ) {
-        return errorReturnFrames({
-            frame,
-            expr_id: value,
-            tag_num: row * 2,
-            terminated: true
-        })
+    if (!in.small_error_return && value.is_not_null) {
+        if (in.ast[0].expressions.tags[value] == ExpressionsKind.ErrorValue) {
+            return errorReturnFrames({
+                frame,
+                expr_id: value,
+                tag_num: row * 2,
+                terminated: true
+            })
+        }
     }
 
     const prefix: Frame[] = [{ ...frame, token: Token.Return }]
@@ -121,4 +121,26 @@ export default function (in: Input): Output {
     }
 
     return returned.push({ ...frame, token: Token.StatementEnd }).value
+}
+
+function isBlockTerminated(exprs: Expressions, start: u32): bool {
+    return loop({ id: start, done: false, result: false }, {
+        while: cur => !cur.done,
+        next: cur => {
+            const tag = exprs.tags[cur.id]
+
+            if (tag == ExpressionsKind.Conditional) {
+                cur.id = exprs.conditional_no[exprs.offsets[cur.id]]
+            } else {
+                cur.done = true
+                cur.result = match tag {
+                    ExpressionsKind.Block => true,
+                    ExpressionsKind.Unit => true,
+                    ExpressionsKind.Selection => true,
+                    _ => false
+                }
+            }
+        },
+        return: cur => cur.result
+    })
 }

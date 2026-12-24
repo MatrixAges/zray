@@ -274,9 +274,9 @@ test "ZC-3: nested in-place callThread field update writes subfields directly an
     errdefer std.debug.print("--- nested callThread ---\n{s}\n", .{step_body});
 
     try std.testing.expect(std.mem.indexOf(u8, step_body, "var z_upd_") == null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, "(in).nested =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested).x =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested).y =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, "in.nested =") == null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested.x =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested.y =") != null);
 
     const runner =
         \\const std = @import("std");
@@ -344,9 +344,9 @@ test "ZC-3: single outer nested dotted update in callThread flattens and execute
     errdefer std.debug.print("--- single outer nested callThread ---\n{s}\n", .{step_body});
 
     try std.testing.expect(std.mem.indexOf(u8, step_body, "var z_upd_") == null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, "(in).nested =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested).x =") != null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested).y =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, "in.nested =") == null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested.x =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, ".nested.y =") != null);
 
     const runner =
         \\const std = @import("std");
@@ -561,8 +561,8 @@ test "ZC-3: RX step nested 3-field EmitState spread update flattens in callThrea
     errdefer std.debug.print("--- rx emit nested callThread ---\n{s}\n", .{step_body});
 
     try std.testing.expect(std.mem.indexOf(u8, step_body, "var z_upd_") == null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, "(in).emit =") == null);
-    try std.testing.expect(std.mem.indexOf(u8, step_body, ".emit).lower =") != null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, "in.emit =") == null);
+    try std.testing.expect(std.mem.indexOf(u8, step_body, ".emit.lower =") != null);
 
     const runner =
         \\const std = @import("std");

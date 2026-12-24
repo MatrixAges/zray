@@ -2141,7 +2141,7 @@ fn checkNonStoreIterationScratch(bundle: *const compiler.zig.ModuleBundle) !void
     errdefer std.debug.print("--- missing iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
@@ -2163,21 +2163,21 @@ fn checkNonStoreListScratch(bundle: *const compiler.zig.ModuleBundle) !void {
 
     errdefer std.debug.print("--- missing list iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_allocator).dupe(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(allocator).dupe(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, " allocator.dupe(") == null);
 }
 
 fn checkEscapingTemplateAndListSplit(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- unexpected template/list escape split in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(zx_iteration_allocator).dupe(") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "(allocator).dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.dupe(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, " allocator.dupe(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxc_context") == null);
 }
 
@@ -2185,7 +2185,7 @@ fn checkEscapingAndScratchSplit(bundle: *const compiler.zig.ModuleBundle) !void 
     errdefer std.debug.print("--- unexpected escape placement in entry ---\n{s}\n", .{bundle.entry.source});
 
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena).init(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "callValue(allocator,") != null);
@@ -6683,7 +6683,7 @@ test "snapshot before a loop append keeps the previous contents" {
 
     const Check = struct {
         fn snapshot(bundle: *const compiler.zig.ModuleBundle) !void {
-            try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".xs).cap = 0") != null);
+            try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".xs.cap = 0") != null);
         }
     };
 

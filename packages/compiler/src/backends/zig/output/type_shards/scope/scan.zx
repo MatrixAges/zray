@@ -50,7 +50,9 @@ export default function (in: Input): Output {
         sig_used: scope.signatures.used.slice(),
         sig_whole: scope.signatures.whole
     }, {
-        while: state => state.offset < state.source.length || state.row < end,
+        while: state => state.offset < state.source.length ||
+            state.rescan ||
+            state.row < end,
         next: state => {
             if (state.offset >= state.source.length) {
                 state.offset = 0

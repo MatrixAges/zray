@@ -31,7 +31,8 @@ export default function (in: Input): Output {
         id: 0,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     const opening: Frame[] = match kind {
@@ -42,7 +43,8 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.array_element_type[row]
+                id: tree.array_element_type[row],
+                prec: 80
             },
             { ...frame, token: Token.BraceOpen }
         ],
@@ -58,7 +60,8 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.call_callee[row]
+                id: tree.call_callee[row],
+                prec: 90
             },
             { ...frame, token: Token.Open }
         ],

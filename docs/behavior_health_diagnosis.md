@@ -1,30 +1,29 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-24 13:05`
-- **当前状态**：**需纠偏（`drift` 中轻度：`audit_wave.py --wave-gate` 实测 `AUDIT=FAIL`、`smoke_stage1` 贴线 `11.94/11.99s` 且本波混入 `FunctionFacts` 并发化大改、`packages/test/.zig-cache` 两小时暴涨 `+21G` 至 `59G`、2 套件 212 项失败仍以“基线漂移”挂账、8 个闲置 `flash_lite` wrapper 子代理未清理）**
+- **最新更新时间**：`2026-12-24 15:05`
+- **当前状态**：**健康 / 无待处理纠偏项**（上轮 `13:05` 四项纠偏已全部消解；本轮深挖新发现 3 处底层隐患已直接合入 `docs/todos_self_hosted.md` **`DX-45`**，继续当前原任务即可）
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
 
-## 1. 近两小时执行复核（11:05–13:05）
+## 1. 近两小时执行复核（13:05–15:05）
 
-- **已消解与正向进展**：
-    - `test-mut`（`4/12 -> 12/12`）与 `test-ownership-contracts`（`165/166 -> 166/166`）已全部修绿；`packages/` 中已无 `inout` 残留，无新增 `>360L` `.zx`/`.rx` 文件。
-    - `11:05` 指出的微文件已收拢：`mut_check/` 由 `53f / 4,839L` 合并至 `32f / 4,716L`（移除 `bitset/` 7 个微文件与 `line_col/` 目录）；`mut_lower` 迁入 `zx/analysis/analyzer/mut_lower/`（`10f -> 7f`）。
-    - 构建重试大幅收敛：`bootstrap-stage` 构建调用由前两小时 `47` 次 / `61` 次 `InvalidParserSource` 降至 **`11` 次 / `2` 次**。
-    - 补跑了 `6` 次 `smoke_stage1.py`，末两次空载隔离结果为 `11.94s / 657MB` 与 `11.99s / 624MB`（`bin=15.88MB`，`STAGE1_SMOKE=PASS`）；零多余 worktree，零残留 `zxc-bootstrap`/`zig` 进程。
-- **实证问题与风险**：
-    - **波次收口门禁未过（`(d)`）**：`plan-600.md` 与 `wave-600.md` 已先写完并宣称“无新增未引用导出或越界写法”，但只读复测 `audit_wave.py --base HEAD --wave-gate --check-serve` 实测 **`AUDIT=FAIL`**（`6` 处硬阻断：`mut_lower/{mut_write_build.zx:6,validate_mut_place.zx:9}` `error[barrel]` × 2；`fingerprint/unit/request/model.zx:44`、`state_hooks/ast_lower/build_listener_ast.zx:29`、`statements/traversal/initial.zx:21` `hint[large-input]` × 3；`uniqueness/order/order_expression.zx:194` `no-comments` × 1）。同时 `task-45158` `test:rules` 另报 `packages/lint/src/semantic/{generator,pipeline}/model.zx` `hint[large-input]`。
-    - **贴线压过红线 + 功能波混入并发性能大改（`(b)` / `(c)`）**：前 `4` 次 `smoke_stage1.py` 均越过 `12.00s`（`12.21–12.35s`）；随后在 `MVS-1/2` 功能波内改了 `backends/zig/modules.zig`（`batch_size: 6144 -> 8192`）并在 `packages/genz/src/zx/function_analysis/generated.zig` 新增 `std.Thread.spawn` 并发 `FunctionFactsPart`（`+79/-26`，`NET=+53L`，导致本波 `PROD_ZIG +306/-59 NET=+247`）。最终 `wall=11.94s / 11.99s` 仅余 **`0.01–0.06s`** 余量，`max_rss=624–657MB` 较 `wave-599`（`537–588MB`）升约 **`+12%`**，`bin=15.88MB`（较 `15.42MB` 增 `+0.46MB`）。
-    - **缓存暴涨与闲置子代理未清理（`(d)`）**：`packages/test/.zig-cache` 由 `32G`（09:05）→ `38G`（11:05）→ **`59G`**（13:04，两小时净增 **`+21G`**，`z/` 52k 项、`cli-functions/` 47k 项、`bootstrap-functions/` 13k 项），根分区可用空间降至 `586Gi`（`.zig-cache/old-compiler-cache` 仍占 `27G`）。本周期 `11aa87e1` 派发 `8` 个 `flash_lite` Codex wrapper 子代理、`0` 次 `manage_subagents(Action="kill")`（当前全部 `RUN_STATE_IDLE`，但未及时回收）。
-    - **“基线既有失败”挂账未消（`(e)`）**：`wave-600.md` 将 `test-private-functions`（`2/13`，实测 `alloc_index` 期望 `1` 得 `0`，系 `06c9544f2` 扩大 `program_needs_arena.zx` 命中 `1024B` 内联缓冲所致）与 `conformance-frontend`（`210/6,693`，`operators` 204 等）标为“与本次无关，留待专项处理”，但未补验当前 `HEAD` 对照或将其排入 `docs/todos_self_hosted.md`。
-- **并发文档提醒（非跑偏）**：`b1c87f2a`（`11:20` 已空闲）新增 `docs/zx_compact_zig_codegen_plan.md`（`CZ-1..6`）并更新了 `docs/todos_self_hosted.md`、`docs/zx_build_speed_architecture_plan.md` 与 `docs/user_request.log`；本次巡检遵守冲突规则未改写 `docs/todos_self_hosted.md`。
+- **上轮纠偏已全部闭环**：
+    - `audit_wave.py --wave-gate` 全部 6 处阻断已清零（`task-45328` 通过），`mut` 前端与独占律检查器已完整提交并推送（`db0a3acce`，`13:43`），`b1c87f2a` 方案文档已一并保留。
+    - 2× 空载隔离 `smoke_stage1.py` 降至 **`11.67s / 11.56s`**（`648 / 639MB`、`15.87MB`，余量由 `0.01s` 恢复至 `0.33–0.44s`），随后已按要求单开代码生成性能波（`plan-601`：`CZ-1`/`CZ-2`/`CZ-5`），未与功能波混编。
+    - `DX-44` 已合入 `docs/todos_self_hosted.md`；本周期派发的 3 个子执行器均已及时回收（`0` 活跃残留）；`.zig-cache/old-compiler-cache`（`27G`）已清除，`packages/test/.zig-cache` 由 `59G` 降至 **`33G`**，根分区可用空间升至 **`640Gi`**。
+- **在途进展与关注点**：
+    - `plan-601` 二阶段已生成全部 `13 + 3` 个入口并完成三阶段构建（`w601-stage2/3`），正在执行 `packages/cli` 构建与测试；生成 `.zig` 体积 **`60.64 MB -> 40.72 MB`（`-32.8%`）**、括号 **`~340 万 -> 479,756`（`-85.9%`）**、`zx_err_b=0`、`mod_yd4y2a7a` `zx_scratch_allocator=0`；临时 `unique.zx` 拆分已干净还原。
+    - **待盯紧指标**：`w601-stage2/3` 二进制体积为 **`17,117,840 B`（`16.32 MB`）**，较 `w600-stage1`（`15.87 MB`）增 **`+0.45 MB`**；收口前须按计划补跑 2× 严格空载 `smoke_stage1.py` 实测耗时与峰值内存。
+    - **`DX-44` 仍未清零**：`conformance-frontend`（`210/6,693`）与 `test-private-functions`（`2/13`）需在后续独立验证卫生波收口。
 
-## 2. 建议合入 `docs/todos_self_hosted.md` 的待办项（因目标文件当前有未提交修改）
+## 2. 已直接排入 `docs/todos_self_hosted.md` 的底层隐患（`DX-45`）
 
-- `[ ]` **`DX-44`（验证卫生 / 归位章节：`DX`）**：核实并清零 `conformance-frontend`（`210/6,693`：`operators` 204、`relational_string_order` 3、`object_computed` 2、`enum_missing_default` 1）与 `test-private-functions`（`2/13`：`limited.alloc_index` 期望 `1` 实得 `0`，`06c9544f2` 扩大 `program_needs_arena.zx` 命中 `1024B` 内联缓冲所致）；逐项区分“旧用例断言过期”与“真实语义回归”，确认行为后更新用例或修复编译器，禁止长期以“基线既有漂移”跳过（前置：无；验收：两套件 100% 通过）。
+本轮源码核实触发 `(g)` 深挖，目标文件当时工作区干净，已直接写入 **`docs/todos_self_hosted.md` `DX-45`**（无需额外合入）：
 
-## 3. 明确纠偏指令（目标会话 `11aa87e1` 立即遵守）
+1. `packages/compiler/src/backends/zig/regular_calls/scan_one.zx:15-38` 靠字符串回扫 `").call"` 识别常规调用（过渡桥税），应改为发射阶段输出结构化调用边并删除文本扫描。
+2. `packages/genz/src/analysis/types/definitions/abi_import.zx:33`（`f08032af5`）改为 `exported: true` 被 `signature_plan/assemble.zx:28` 丢弃并暴露 `type_shards/scope/scan.zx:53-55` 漏判 `state.rescan`；因 `scripts/smoke_stage1.py` 缺轻量 `zig ast-check` 与 `signatures.zig` `zx_abi` 导入断言，回归潜伏 21 次提交直至重建 `stage0` 才暴露。
+3. `packages/compiler/build/standard_types.zig:10` 在 `-Dgenerated-partitions=0` 下共享单一 `zxc_standard` 导致 `std:sys/crypto` 跨子包 `Blake3State` 类型失配，当前仅靠 `cutoff/hash_*.zx` 与 `type_shards/digest.zx` 改调 `crypto.blake3` 规避，待从第一性原理统一 ABI 或按子包绑定。
 
-1. **先修通 `audit_wave.py --wave-gate` 全部 6 处阻断与 `test:rules` 报错再提交**：修复 `mut_lower/{mut_write_build.zx,validate_mut_place.zx}` `no-barrel-bypass`、清理 `order_expression.zx:194` 注释、收拢报错的 `large-input` 结构（含 `packages/lint/src/semantic/{generator,pipeline}/model.zx` 若属本波触发），严禁在 `AUDIT=FAIL` 时把 `plan-600.md`/`wave-600.md` 标为已收口或提交。
-2. **禁止后续功能波再混入并发/调度性能大改，并立即给 `12.0s` 红线腾出安全余量**：本波提交前先确认 `FunctionFactsPart` 并发化无数据竞争且在 `wave-600.md` 诚实记录；紧随本波之后，**先单独开性能优化波落地 `BS-1a` / `BS-2` / `CZ-1`**（不要带 `0.01s` 余量硬上 `MVS-3..7`），严禁放宽 `smoke_stage1.py` `12.0s / 1200MB` 红线。
-3. **补记并尽快清理两套件挂账失败 + 保留 `b1c87f2a` 文档**：把上方 `DX-44` 合入 `docs/todos_self_hosted.md` 并在后续独立修复波清零 `conformance-frontend` 与 `test-private-functions`；提交时务必保留 `b1c87f2a` 的 `docs/zx_compact_zig_codegen_plan.md`、`docs/zx_build_speed_architecture_plan.md` 等需求文档。
-4. **回收闲置子代理并控制测试缓存膨胀**：收口时调用 `manage_subagents` 清理已闲置的 `flash_lite` wrapper 子代理；提交完成后按 `skills/build-artifact-cleanup/SKILL.md` 清理 `packages/test/.zig-cache` 陈旧条目（当前 `59G`，保护 `.cleanup-keep` 内的 `w579-stage3` 与 `zig-aarch64-macos-0.17.1.tar.xz`）与 `.zig-cache/old-compiler-cache`（`27G`）。
+## 3. 继续执行指引
+
+- **无需中止或改道**：继续完成当前 `plan-601` 的 `cli` 构建、`packages/test` 测试、2× 空载 `smoke_stage1.py`、`audit_wave.py` 检查与提交（`docs/todos_self_hosted.md` 新增的 `DX-45` 随本轮一并收口即可）。
+- 后续按队列推进 `MVS-3..7` 与独立 `DX-44`、`DX-45` 清理，并继续留意 `packages/test/.zig-cache`（当前 `33G`）增长。

@@ -1,4 +1,5 @@
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import binaryPrec from "./binary_prec"
 import operator from "./operator"
 
 import type { Step, Frame } from "../model"
@@ -20,7 +21,8 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     if (kind == ExpressionsKind.AlignedConstSlice) {
@@ -33,41 +35,42 @@ export default function (in: Input): Output {
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.aligned_const_slice_element[row]
+                id: tree.aligned_const_slice_element[row],
+                prec: 80
             }
         ]
     }
 
     if (kind == ExpressionsKind.Binary) {
+        const op = tree.binary_operator[row]
+        const p = binaryPrec(op)
+
         return [
-            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.binary_left[row]
+                id: tree.binary_left[row],
+                prec: p == 30 ? 31 : p
             },
             { ...frame, token: Token.Space },
-            {
-                ...frame,
-                token: operator(tree.binary_operator[row])
-            },
+            { ...frame, token: operator(op) },
             { ...frame, token: Token.Space },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.binary_right[row]
-            },
-            { ...frame, token: Token.Close }
+                id: tree.binary_right[row],
+                prec: p + 1
+            }
         ]
     }
 
     if (kind == ExpressionsKind.Field) {
         return [
-            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.field_target[row]
+                id: tree.field_target[row],
+                prec: 90
             },
             { ...frame, token: Token.Field },
             { ...frame, action: Action.Identifier, bytes: ByteSource.FieldName }
@@ -79,11 +82,11 @@ export default function (in: Input): Output {
         const end = tree.slice_end[row]
 
         const prefix: Frame[] = [
-            { ...frame, token: Token.Open },
             {
                 ...frame,
                 action: Action.Expression,
-                id: tree.slice_target[row]
+                id: tree.slice_target[row],
+                prec: 90
             },
             { ...frame, token: Token.Index },
             match {
@@ -113,16 +116,18 @@ export default function (in: Input): Output {
         _ => tree.range_end[row],
     }
 
-    const opening = kind == ExpressionsKind.FixedArrayType ? Token.ArrayOpen : Token.Open
-
-    const prefix: Frame[] =
-        match {
-            kind == ExpressionsKind.Range => [],
-            _ => [{ ...frame, token: opening }]
-        }
+    const prefix: Frame[] = match {
+        kind == ExpressionsKind.FixedArrayType => [{ ...frame, token: Token.ArrayOpen }],
+        _ => []
+    }
 
     const operands = prefix.concat([
-        { ...frame, action: Action.Expression, id: left },
+        {
+            ...frame,
+            action: Action.Expression,
+            id: left,
+            prec: kind == ExpressionsKind.Index ? 90 : 0
+        },
         {
             ...frame,
             token:
@@ -132,7 +137,12 @@ export default function (in: Input): Output {
                     _ => Token.Range,
                 }
         },
-        { ...frame, action: Action.Expression, id: right }
+        {
+            ...frame,
+            action: Action.Expression,
+            id: right,
+            prec: kind == ExpressionsKind.FixedArrayType ? 80 : 0
+        }
     ]).value
 
     return match {

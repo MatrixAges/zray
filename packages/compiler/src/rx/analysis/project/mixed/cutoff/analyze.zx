@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
-import encoding from "std:encoding"
 
 import decodeSurface from "../history/surface"
 import hashSurface from "./hash_surface"
@@ -33,11 +32,7 @@ export default function (in: Input): Output {
         throw err
     }
 
-    const digest = encoding.decodeHex(
-        encoding.decodeUtf8(
-            crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(parts)))
-        )
-    )
+    const digest = crypto.blake3(bytes.concatAll(parts))
 
     const previous = in.previous
 

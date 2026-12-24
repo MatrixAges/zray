@@ -20,21 +20,24 @@ export default function (in: Input): Output {
         id,
         count: 0,
         index: 0,
-        number: 0
+        number: 0,
+        prec: 0
     }
 
     if (kind == ExpressionsKind.ReturnValue) {
         const value = tree.return_value[row]
 
-        if (value.is_not_null && tree.tags[value] == ExpressionsKind.ErrorValue) {
-            const tag_base: u64 = in.frame.id
+        if (!in.small_error_return && value.is_not_null) {
+            if (tree.tags[value] == ExpressionsKind.ErrorValue) {
+                const tag_base: u64 = in.frame.id
 
-            return errorReturnFrames({
-                frame,
-                expr_id: value,
-                tag_num: tag_base * 2 + 1,
-                terminated: false
-            })
+                return errorReturnFrames({
+                    frame,
+                    expr_id: value,
+                    tag_num: tag_base * 2 + 1,
+                    terminated: false
+                })
+            }
         }
 
         const prefix: Frame[] = [{ ...frame, token: Token.Return }]
@@ -142,12 +145,9 @@ export default function (in: Input): Output {
         ]).value
     }
 
-    return failed.concat([
-        {
-            ...frame,
-            action: Action.Expression,
-            id: tree.conditional_no[row]
-        },
-        { ...frame, token: Token.Close }
-    ]).value
+    return failed.push({
+        ...frame,
+        action: Action.Expression,
+        id: tree.conditional_no[row]
+    }).value
 }

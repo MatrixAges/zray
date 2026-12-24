@@ -232,6 +232,17 @@ pub fn build(b: *std.Build) void {
 
     test_step.dependOn(contracts_step);
 
+    const cz1_step = b.step("test-cz1", "Validate CZ-1/CZ-2/CZ-5 compact precedence, hex float, and small error codegen");
+
+    const cz1_mod = b.createModule(.{
+        .root_source_file = b.path("tests/midend/cz1_compact_codegen_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
     const midend_opt_step = b.step("test-midend-opt", "Validate mid-end inlining, SROA, in-place loop state, and block folding optimizations");
 
     const midend_opt_mod = b.createModule(.{
@@ -857,6 +868,7 @@ pub fn build(b: *std.Build) void {
 
     bt16_step.dependOn(&b.addRunArtifact(bt16_test).step);
     test_step.dependOn(bt16_step);
+    test_step.dependOn(cz1_step);
     test_step.dependOn(midend_opt_step);
     test_step.dependOn(@import("build/genz_mem_lowering.zig").add(b, compiler, target, optimize));
     test_step.dependOn(loop_string_copy_step);
@@ -1446,6 +1458,7 @@ pub fn build(b: *std.Build) void {
 
     expression_step.dependOn(consolidate.addTestRun(b, "expression-bindings", optimize, expression_mod));
     contracts_step.dependOn(consolidate.addTestRun(b, "contracts", optimize, contracts_mod));
+    cz1_step.dependOn(consolidate.addTestRun(b, "cz1-tests", optimize, cz1_mod));
 
     midend_opt_step.dependOn(consolidate.addMultiTestRun(b, "midend-opt-tests", optimize, &.{
         .{ .name = "midend-opt", .module = midend_opt_mod },

@@ -1,0 +1,66 @@
+import integers from "std:integer"
+
+import { hexadecimal_digits } from "../../const"
+import integer from "./integer"
+
+export type Input = { output: u8[], bits: u64 }
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const exp = integers.andBits(integers.shiftRight(in.bits, 52), 2047)
+
+    if (exp == 2047) {
+        const prefix = in.output.concatText("@as(f64, @bitCast(@as(u64, ").value
+        const bits = integer({ output: prefix, value: in.bits })
+
+        return bits.concatText(")))").value
+    }
+
+    const sign = integers.shiftRight(in.bits, 63)
+    const frac = integers.andBits(in.bits, 4503599627370495)
+    const prefix = in.output.concatText("@as(f64, ").value
+
+    const signed = match {
+        sign.is_zero => prefix,
+        _ => prefix.push('-').value
+    }
+
+    if (exp.is_zero && frac.is_zero) {
+        return signed.concatText("0.0)").value
+    }
+
+    const leading = signed.concatText(exp.is_zero ? "0x0" : "0x1").value
+
+    const mantissa = match {
+        frac.is_zero => leading,
+        _ => fraction(leading, frac)
+    }
+
+    const power = mantissa.push('p').value
+
+    const written = match {
+        exp.is_zero => power.concatText("-1022").value,
+        exp >= 1023 => integer({ output: power, value: exp - 1023 }),
+        _ => integer({ output: power.push('-').value, value: 1023 - exp })
+    }
+
+    return written.push(')').value
+}
+
+function fraction(output: u8[], frac: u64): u8[] {
+    const trailing: u64 = frac.trailing_zeros
+    const digits = 13 - trailing / 4
+
+    return loop({ output: output.push('.').value, index: 0 }, {
+        while: state => state.index < digits,
+        next: state => {
+            const shift = (48 - 4 * state.index).trunc_u8
+            const nibble = integers.andBits(integers.shiftRight(frac, shift), 15)
+
+            state.output = state.output.push(hexadecimal_digits.bytes[nibble]).value
+            state.index += 1
+        },
+        return: state => state.output
+    })
+}
