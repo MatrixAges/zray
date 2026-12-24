@@ -34,6 +34,8 @@ export default function (in: Input): Output {
                 ExpressionKind.TupleField => first < expression_count,
                 ExpressionKind.Index => first < expression_count,
                 ExpressionKind.Unary => first < expression_count,
+                ExpressionKind.MutRef => first < expression_count,
+                ExpressionKind.MutWrite => first < expression_count,
                 _ => true
             }
 
@@ -41,6 +43,7 @@ export default function (in: Input): Output {
                 ExpressionKind.Index => count < expression_count,
                 ExpressionKind.Conditional => count < expression_count,
                 ExpressionKind.ListUpdate => count < expression_count,
+                ExpressionKind.MutWrite => count < expression_count,
                 ExpressionKind.UnionValue =>
                     count < expression_count || expressions.rhs[state.row] == none_id,
                 _ => true

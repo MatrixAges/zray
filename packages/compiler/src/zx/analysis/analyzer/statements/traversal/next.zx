@@ -10,6 +10,8 @@ import { annotation } from "../../types"
 import bindingName from "../binding_name"
 import { finish, next } from "../blocks"
 import result from "../result"
+import enterMutBind from "./enter_mut_bind"
+import enterMutWrite from "./enter_mut_write"
 import { Phase, Action } from "./model"
 import raiseError from "./raise_error"
 import request from "./request"
@@ -52,18 +54,11 @@ export default function (in: Input): Output {
     const state = body.expression.state
 
     if (statement.kind == StatementKind.StateUpdate) {
-        return {
-            ...body,
-            expression.state: {
-                ...state,
-                diagnostic: {
-                    code: "unsupported",
-                    message: "state updates are only allowed in loop",
-                    start: statement.span.start,
-                    end: statement.span.end
-                }
-            }
-        }
+        return enterMutWrite(body)
+    }
+
+    if (statement.kind == StatementKind.MutBind) {
+        return enterMutBind(body)
     }
 
     if (statement.kind == StatementKind.Constant) {

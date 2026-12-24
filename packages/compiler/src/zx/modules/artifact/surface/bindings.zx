@@ -1,4 +1,5 @@
 import strings from "std:string"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import remap from "./binding"
@@ -14,6 +15,7 @@ export type Source = {
     id: ReadColumn,
     input_type: ReadColumn,
     output_type: ReadColumn,
+    mut_mask: ReadColumn,
     intrinsic: ReadColumn,
     count: u64
 }
@@ -56,6 +58,13 @@ export default function (in: Input): Output {
                 output_type: match {
                     override.is_not_null => override[row].output_type,
                     _ => memory.readColumnOptionalU32(source.output_type, row)
+                },
+                mut_mask: match {
+                    override.is_not_null => (
+                        - override[row].mut_mask
+                        - coalesce readU32({ ...source.mut_mask, row })
+                    ),
+                    _ => readU32({ ...source.mut_mask, row })
                 },
                 types,
                 functions

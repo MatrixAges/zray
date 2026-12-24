@@ -50,6 +50,21 @@ export default function (in: Input): Output {
 }
 
 function enterWork(input: Work): Output {
+    const raw_node = input.source.tree.nodes[input.node]
+
+    if (raw_node.kind == ExprKind.Mut) {
+        return {
+            ...input,
+            state.diagnostic: {
+                code: "ownership",
+                message:
+                    "parameter 'argument' is not declared 'mut'; remove 'mut' at the call site",
+                start: raw_node.span.start,
+                end: raw_node.span.end
+            }
+        }
+    }
+
     const pending = enterPending(input)
 
     if (pending.handled) {

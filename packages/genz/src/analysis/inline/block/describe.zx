@@ -3,6 +3,7 @@ import branch from "core/control_table/append/branch"
 import constant from "core/control_table/append/constant"
 import destructure from "core/control_table/append/destructure"
 import evaluate from "core/control_table/append/evaluate"
+import mutBind from "core/control_table/append/mut_bind"
 import parallel from "core/control_table/append/parallel"
 import result from "core/control_table/append/result"
 import selection from "core/control_table/append/selection"
@@ -165,7 +166,7 @@ export default function (in: Input): Output {
                     slot: source.setter_slots[payload],
                     value: integers.narrow(list[values])
                 })
-            } else {
+            } else if (code == 7) {
                 const value: u32? = match {
                     count.is_zero => null,
                     _ => integers.narrow(
@@ -174,6 +175,15 @@ export default function (in: Input): Output {
                 }
 
                 current.table = result({ table: current.table, value })
+            } else {
+                current.table = mutBind({
+                    table: current.table,
+                    symbol:
+                        integers.narrow(
+                            source.mut_bind_symbols[payload] + current.offset
+                        ),
+                    value: integers.narrow(list[values])
+                })
             }
 
             current.position = values + count

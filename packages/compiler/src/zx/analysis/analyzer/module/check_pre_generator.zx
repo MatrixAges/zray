@@ -1,0 +1,21 @@
+import { checkGenerator } from "@/zx/analysis/mut_check"
+
+import type { Source } from "../expressions"
+import type { Prepared } from "../model"
+
+export type Input = { state: Prepared, source: Source, block: u64 }
+
+export type Output = Prepared
+
+export default function (in: Input): Output {
+    if (in.state.diagnostic.message.is_not_empty) {
+        return in.state
+    }
+
+    const diag = checkGenerator({ source: in.source, block: in.block })
+
+    return match diag.message.is_not_empty {
+        true => { ...in.state, diagnostic: diag },
+        _ => in.state
+    }
+}

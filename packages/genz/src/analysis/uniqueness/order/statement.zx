@@ -71,6 +71,22 @@ export default function (in: Input): Output {
         })
     }
 
+    if (kind == StatementKind.MutBind) {
+        const value = table.mut_bind_values[payload]
+        const symbol = table.mut_bind_symbols[payload]
+
+        return batch({
+            first: push({ action: Action.Define, first: symbol, second: value }),
+            second: push({
+                action: Action.Operand,
+                first: max_u32,
+                second: value,
+                third: symbol,
+                role: Role.bind
+            })
+        })
+    }
+
     if (kind == StatementKind.Destructure) {
         const parts_frame: Frame? = match {
             table.destructure_count[payload].is_zero => null,
@@ -145,19 +161,23 @@ export default function (in: Input): Output {
         })
     }
 
-    const value = table.results[payload]
+    if (kind == StatementKind.Result) {
+        const value = table.results[payload]
 
-    if (value.is_null) {
-        return batch({})
+        if (value.is_null) {
+            return batch({})
+        }
+
+        return batch({
+            first: push({ action: Action.Result, first: value }),
+            second: push({
+                action: Action.Operand,
+                first: max_u32,
+                second: value,
+                role: Role.use
+            })
+        })
     }
 
-    return batch({
-        first: push({ action: Action.Result, first: value }),
-        second: push({
-            action: Action.Operand,
-            first: max_u32,
-            second: value,
-            role: Role.use
-        })
-    })
+    return batch({})
 }

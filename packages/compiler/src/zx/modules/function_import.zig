@@ -9,6 +9,7 @@ name: []const u8,
 id: ?ir.FunctionId = null,
 input_type: ?ir.TypeId = null,
 output_type: ?ir.TypeId = null,
+mut_mask: u32 = 0,
 intrinsic: ?Intrinsic.Operation = null,
 pub const visibility_error = "privileged internal binding is restricted to system modules";
 
@@ -30,6 +31,7 @@ pub fn borrow(self: *const @This(), comptime Row: type) Row {
     row.output_type = if (self.output_type) |id| @backingInt(id) else null;
     row.intrinsic = if (self.intrinsic) |operation| @backingInt(operation) else null;
 
+    if (@hasField(Row, "mut_mask")) row.mut_mask = self.mut_mask;
     if (@hasField(Row, "namespace")) row.namespace = self.namespace;
     if (@hasField(Row, "name")) row.name = self.name;
 
@@ -47,6 +49,7 @@ pub fn takePublished(allocator: std.mem.Allocator, rows: anytype) std.mem.Alloca
             .id = publishedId(ir.FunctionId, row.id),
             .input_type = publishedId(ir.TypeId, row.input_type),
             .output_type = publishedId(ir.TypeId, row.output_type),
+            .mut_mask = if (@hasField(Row, "mut_mask")) (if (@typeInfo(@FieldType(Row, "mut_mask")) == .optional) row.mut_mask orelse 0 else row.mut_mask) else 0,
             .intrinsic = if (@hasField(Row, "intrinsic")) publishedId(Intrinsic.Operation, row.intrinsic) else null,
         };
     }
@@ -64,6 +67,7 @@ pub const Readable = struct {
     id: zx.memory.ReadColumn,
     input_type: zx.memory.ReadColumn,
     output_type: zx.memory.ReadColumn,
+    mut_mask: zx.memory.ReadColumn,
     intrinsic: zx.memory.ReadColumn,
     pub fn borrowRows(rows: []const Self) Readable {
         const memory = zx.memory;
@@ -72,6 +76,7 @@ pub const Readable = struct {
             .id = memory.borrowOptionalU32Column("id", rows),
             .input_type = memory.borrowOptionalU32Column("input_type", rows),
             .output_type = memory.borrowOptionalU32Column("output_type", rows),
+            .mut_mask = memory.borrowReadColumn(u32, "mut_mask", rows),
             .intrinsic = memory.borrowOptionalU8Column("intrinsic", rows),
         };
     }
@@ -92,7 +97,7 @@ pub const Readable = struct {
     }
 };
 
-const fields = .{ .name = "name", .namespace = "namespace", .id = "id", .input_type = "input_type", .output_type = "output_type", .intrinsic = "intrinsic" };
+const fields = .{ .name = "name", .namespace = "namespace", .id = "id", .input_type = "input_type", .output_type = "output_type", .mut_mask = "mut_mask", .intrinsic = "intrinsic" };
 
 pub const Columns = zx.memory.ReadFields(fields);
 
@@ -106,6 +111,7 @@ pub const member_fields = .{
     .ids = "id",
     .inputs = "input_type",
     .outputs = "output_type",
+    .mut_masks = "mut_mask",
     .intrinsics = "intrinsic",
 };
 

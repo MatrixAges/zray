@@ -131,6 +131,12 @@ function pushBlockStmts(arg: {
                 ) {
                     cur.expr_work =
                         cur.expr_work.push(stmt.first).value.push(stmt.second).value
+                } else if (kind == StatementKind.MutBind) {
+                    cur.expr_work = cur.expr_work.push(stmt.first).value
+
+                    if (stmt.second.is_positive) {
+                        cur.expr_work = cur.expr_work.push(stmt.second - 1).value
+                    }
                 } else {
                     cur.expr_work = cur.expr_work.push(stmt.first).value
                 }

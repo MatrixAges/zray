@@ -1,13 +1,8 @@
-import integers from "std:integer"
-import { ValueKind } from "core/expression_table/append/model"
-import appendProjection from "core/expression_table/append/projection"
-import appendValue from "core/expression_table/append/value"
-
-import { append as bind } from "../../bindings"
+import { append as bind, markMut } from "../../bindings"
 import { isHookName } from "../../capability"
 import localInit from "../../local/initial"
-import constantStmt from "../../statements/constant"
 import traversalInit from "../../statements/traversal/initial"
+import bindTupleParams from "../../statements/tuple_params"
 import expressionSource from "../expression_source"
 
 import type { Stores } from "core/store_table/model"
@@ -36,6 +31,8 @@ export default function (in: Input): Output {
             span: sig.span,
             input_type: sig.input_type,
             output_type: sig.output_type,
+            mut_mask: sig.mut_mask,
+            params: sig.params,
             diagnostic: in.state.diagnostic
         },
         stores: empty_stores,
@@ -57,9 +54,17 @@ export default function (in: Input): Output {
         scope_start: 0
     })
 
+    const sym0_mut = single && (sig.mut_mask & 1).is_not_zero
+
+    const marked_local = {
+        ...markMut({ local: bound_sym0.local, symbol: 0, is_mut: sym0_mut }),
+        param_count: sig.params.length,
+        param_mut_mask: sig.mut_mask
+    }
+
     const prepared_state = {
         types: in.state.types,
-        local: bound_sym0.local,
+        local: marked_local,
         input_type: sig.input_type,
         diagnostic: bound_sym0.diagnostic
     }
@@ -67,11 +72,13 @@ export default function (in: Input): Output {
     const base_imports = in.module.context.function_imports
 
     const tuples: bool[]? = in.tuples.is_empty ? null : in.tuples
+    const mut_masks: u32[]? = in.mut_masks.is_empty ? null : in.mut_masks
 
     const imports: FunctionImports = {
         columns: base_imports.columns,
         locals: copy(in.bindings),
         local_tuples: tuples,
+        mut_masks,
         count: base_imports.count + in.bindings.length
     }
 
@@ -83,6 +90,7 @@ export default function (in: Input): Output {
         imports,
         functions: in.base_functions,
         fn_files: in.base_fn_files,
+        fn_symbols: in.base_fn_symbols,
         extra_functions: in.privates,
         native_modules: in.module.context.native_modules,
         hook_allowed: !sig.generator && isHookName(sig.name),
@@ -96,54 +104,12 @@ export default function (in: Input): Output {
         return { loop_state: in, body: initial_body }
     }
 
-    const prelude = loop({
-        pos: 0,
+    const prelude = bindTupleParams({
         state: initial_body.expression.state,
-        blocks: initial_body.blocks
-    }, {
-        while: cur =>
-            cur.state.diagnostic.message.is_empty &&
-            cur.pos < sig.params.length,
-        next: cur => {
-            const param = sig.params[cur.pos]
-
-            const ref_expr = appendValue({
-                table: cur.state.local.expressions,
-                metadata: {
-                    type_id: sig.input_type,
-                    span_start: param.span.start,
-                    span_end: param.span.end
-                },
-                kind: ValueKind.Reference,
-                value: 0
-            })
-
-            const proj_expr = appendProjection({
-                table: ref_expr.table,
-                metadata: {
-                    type_id: param.type_id,
-                    span_start: param.span.start,
-                    span_end: param.span.end
-                },
-                target: ref_expr.id,
-                index: integers.narrow(cur.pos),
-                tuple: true
-            })
-
-            const with_expr = { ...cur.state, local.expressions: proj_expr.table }
-
-            const bound = constantStmt({
-                state: with_expr,
-                blocks: cur.blocks,
-                name: { text: param.name, start: param.span.start, end: param.span.end },
-                value: proj_expr.id
-            })
-
-            cur.state = bound.state
-            cur.blocks = bound.blocks
-            cur.pos += 1
-        },
-        return: cur => cur
+        blocks: initial_body.blocks,
+        params: sig.params,
+        input_type: sig.input_type,
+        mut_mask: sig.mut_mask
     })
 
     return {

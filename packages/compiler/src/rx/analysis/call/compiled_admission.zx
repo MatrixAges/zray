@@ -1,13 +1,18 @@
 import { ColumnStoreMode } from "memory/columns"
 
+import { select as selectName } from "../result_name"
 import { CompiledCallStatus } from "./admission_model"
 import explain from "./compiled_issue"
 
 import type { Ports } from "./admission_model"
 
-export type Member = Ports & { store_count: u64, store_mode: ColumnStoreMode }
+export type Member = Ports & {
+    store_count: u64,
+    store_mode: ColumnStoreMode,
+    mut_mask: u32
+}
 
-export type Input = { member?: Member, setter: bool }
+export type Input = { member?: Member, setter: bool, name?: string }
 
 export type Output = { status: CompiledCallStatus, code: string, message?: string }
 
@@ -16,6 +21,7 @@ export default function (in: Input): Output {
 
     const status = match {
         member.is_null => CompiledCallStatus.MissingFunction,
+        member.mut_mask.is_not_zero => CompiledCallStatus.MutFunction,
         setter => CompiledCallStatus.Setter,
         member.store_count.is_not_zero &&
             member.store_mode != ColumnStoreMode.orchestration =>
@@ -25,6 +31,24 @@ export default function (in: Input): Output {
 
     if (status == CompiledCallStatus.Ready) {
         return { status, code: "" }
+    }
+
+    if (status == CompiledCallStatus.MutFunction) {
+        const raw = in.name.or_empty
+
+        const selected = match {
+            raw.is_empty => "default",
+            _ => selectName({ reference: raw, function_target: false })
+        }
+
+        const display_name = selected.is_empty ? "default" : selected
+
+        return {
+            status,
+            code: "contract",
+            message:
+                `RX stage cannot call function '${display_name}' with 'mut' parameters; keep RX module boundaries pure value-in/value-out`
+        }
     }
 
     const issue = explain(status)

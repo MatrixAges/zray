@@ -128,6 +128,7 @@ export default function (in: Input): Output {
         input_types: loop_state.privates.input_types.push(sig.input_type).value,
         output_types: loop_state.privates.output_types.push(sig.output_type).value,
         ownership: loop_state.privates.ownership.push(ownership).value,
+        mut_masks: loop_state.privates.mut_masks.push(sig.mut_mask).value,
         store_modes:
             loop_state.privates.store_modes.push(StoreMode.transaction).value,
         contracts: loop_state.privates.contracts.push(empty_contracts).value,
@@ -149,6 +150,7 @@ export default function (in: Input): Output {
     }).value
 
     const tuples = loop_state.tuples.push(sig.params.length > 1).value
+    const mut_masks = loop_state.mut_masks.push(sig.mut_mask).value
     const spans = loop_state.spans.push(sig.name_span).value
 
     const c_exports = match {
@@ -172,6 +174,7 @@ export default function (in: Input): Output {
             privates,
             bindings,
             tuples,
+            mut_masks,
             spans,
             c_exports
         },

@@ -64,12 +64,12 @@ test "negative parse: increment expression" {
     try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { return in++ }", .syntax);
 }
 
-test "negative parse: compound assignment" {
-    try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { in += 1\n return in }", .syntax);
+test "zx-ownership: reject compound assignment to read-only input" {
+    try h.analyzeCase("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { in += 1\n return in }", .ownership);
 }
 
-test "negative parse: ordinary field mutation" {
-    try h.parseInvalid("export type Input = { value: u64 }\n export type Output = u64\n export default function (in: Input): Output { in.value = 1\n return in.value }", .syntax);
+test "zx-ownership: reject assignment to a field of read-only input" {
+    try h.analyzeCase("export type Input = { value: u64 }\n export type Output = u64\n export default function (in: Input): Output { in.value = 1\n return in.value }", .ownership);
 }
 
 test "negative parse: trailing executable tokens" {

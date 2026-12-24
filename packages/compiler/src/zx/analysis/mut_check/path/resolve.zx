@@ -1,0 +1,207 @@
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+import row from "core/type_table/row"
+
+import { RootClass, SegmentKind } from "../model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Tables } from "core/type_table/model"
+import type { CanonicalPath, PathSegment, SymbolTableInfo } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    tables: Tables,
+    names: string[],
+    info: SymbolTableInfo,
+    expr_id: u32,
+    follow_aliases: bool,
+    closure_depth: u64
+}
+
+export type Output = CanonicalPath
+
+export default function (in: Input): Output {
+    const { expressions, tables, names, info } = in
+
+    const max_steps = expressions.kinds.length + names.length + 4
+    const empty_segs: PathSegment[] = []
+    const none_sym: u32? = null
+    const zero_sym: u32 = 0
+
+    const walked = loop({
+        cur: in.expr_id,
+        steps: 0,
+        segs: empty_segs,
+        via_sym: none_sym,
+        root_sym: zero_sym,
+        valid: false,
+        done: false
+    }, {
+        while: st => !st.done && st.steps < max_steps,
+        next: st => {
+            const k = expressions.kinds[st.cur]
+            const lhs = expressions.lhs[st.cur]
+            const rhs = expressions.rhs[st.cur]
+
+            if (k == ExpressionKind.OptionalValue || k == ExpressionKind.MutRef) {
+                st.cur = lhs
+            } else if (k == ExpressionKind.MutProject) {
+                const first: u64 = lhs
+
+                st.cur = expressions.extra[first]
+            } else if (k == ExpressionKind.Field || k == ExpressionKind.TupleField) {
+                const seg_kind = match k == ExpressionKind.Field {
+                    true => SegmentKind.Field,
+                    _ => SegmentKind.TupleField
+                }
+
+                st.segs = st.segs.push({
+                    kind: seg_kind,
+                    index: rhs,
+                    expr_id: st.cur
+                }).value
+                st.cur = lhs
+            } else if (k == ExpressionKind.Index) {
+                st.segs = st.segs.push({
+                    kind: SegmentKind.Index,
+                    index: rhs,
+                    expr_id: st.cur
+                }).value
+                st.cur = lhs
+            } else if (k == ExpressionKind.Reference) {
+                if (st.via_sym.is_null) {
+                    st.via_sym = lhs
+                }
+
+                const follow_alias =
+                    in.follow_aliases &&
+                    info.alias_is_ref[lhs] &&
+                    info.alias_expr[lhs].is_not_null
+
+                if (
+                    info.classes[lhs] == RootClass.MutLocal &&
+                        info.mut_parent_expr[lhs].is_not_null
+                ) {
+                    st.cur = info.mut_parent_expr[lhs].or_zero
+                } else if (follow_alias) {
+                    st.cur = info.alias_expr[lhs].or_zero
+                } else {
+                    st.root_sym = lhs
+                    st.valid = true
+                    st.done = true
+                }
+            } else {
+                st.done = true
+            }
+
+            st.steps += 1
+        },
+        return: st => st
+    })
+
+    if (!walked.valid) {
+        return {
+            valid: false,
+            root_sym: 0,
+            via_sym: 0,
+            root_class: RootClass.Unknown,
+            segments: [],
+            display: ""
+        }
+    }
+
+    const rev_segs = reverseSegments(walked.segs)
+    const root_class = effectiveRootClass(info, walked.root_sym, in.closure_depth)
+
+    const display = formatPath({
+        expressions,
+        tables,
+        root_name: names[walked.root_sym],
+        segments: rev_segs
+    })
+
+    return {
+        valid: true,
+        root_sym: walked.root_sym,
+        via_sym: walked.via_sym ?? walked.root_sym,
+        root_class,
+        segments: rev_segs,
+        display
+    }
+}
+
+function effectiveRootClass(
+    info: SymbolTableInfo,
+    sym: u32,
+    closure_depth: u64
+): RootClass {
+    const cls = info.classes[sym]
+    const captured = info.sym_depth[sym] < closure_depth
+
+    const readonly_cap =
+        captured && cls != RootClass.MutParam && cls != RootClass.MutLocal
+
+    if (readonly_cap) {
+        return RootClass.ReadOnlyCapture
+    }
+
+    return cls
+}
+
+function reverseSegments(segs: PathSegment[]): PathSegment[] {
+    const empty: PathSegment[] = []
+
+    return loop({ pos: segs.length, out: empty }, {
+        while: st => st.pos.is_positive,
+        next: st => {
+            st.pos -= 1
+            st.out = st.out.push(segs[st.pos]).value
+        },
+        return: st => st.out
+    })
+}
+
+function formatPath(arg: {
+    expressions: Expressions,
+    tables: Tables,
+    root_name: string,
+    segments: PathSegment[]
+}): string {
+    return loop({ pos: 0, text: arg.root_name }, {
+        while: st => st.pos < arg.segments.length,
+        next: st => {
+            const seg = arg.segments[st.pos]
+
+            if (seg.kind == SegmentKind.Field) {
+                const parent_expr = arg.expressions.lhs[seg.expr_id]
+                const parent_row = row({
+                    tables: arg.tables,
+                    id: arg.expressions.types[parent_expr]
+                })
+                const table =
+                    parent_row.delta ? arg.tables.delta : arg.tables.base
+                const fname = table.field_names[parent_row.first + seg.index]
+
+                st.text = `${st.text}.${fname}`
+            } else if (seg.kind == SegmentKind.TupleField) {
+                st.text = `${st.text}.${seg.index}`
+            } else {
+                const k = arg.expressions.kinds[seg.index]
+
+                if (k == ExpressionKind.Integer) {
+                    const val = decodeU64({
+                        lo: arg.expressions.lhs[seg.index],
+                        hi: arg.expressions.rhs[seg.index]
+                    })
+
+                    st.text = `${st.text}[${val}]`
+                } else {
+                    st.text = `${st.text}[*]`
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.text
+    })
+}

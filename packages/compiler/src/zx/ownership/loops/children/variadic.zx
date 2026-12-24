@@ -1,3 +1,4 @@
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import matchChildren from "./match"
@@ -131,6 +132,32 @@ export default function (in: Input): Output {
                         count => in.expressions.extra[first + index],
                     _ => 0
                 }
+        }
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        const first: u64 = in.expressions.lhs[payload]
+        const has_map = in.expressions.rhs[payload].is_not_zero
+
+        if (!has_map) {
+            return {
+                found: in.index.is_zero,
+                expression: in.index.is_zero ? in.expressions.extra[first] : 0
+            }
+        }
+
+        if (in.index < 2) {
+            return {
+                found: true,
+                expression: in.expressions.extra[first + in.index]
+            }
+        }
+
+        const def_expr = decodeOptional(in.expressions.extra[first + 2])
+
+        return {
+            found: in.index == 2 && def_expr.is_not_null,
+            expression: def_expr.is_not_null ? def_expr : 0
         }
     }
 

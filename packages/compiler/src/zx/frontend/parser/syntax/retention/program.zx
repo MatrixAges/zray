@@ -59,6 +59,7 @@ export default function (in: Input): Output {
             - add rows([syntax.contracts.length, layout.contracts])
             - add rows([syntax.private_functions.length, layout.private_functions])
             - add rows([syntax.private_parameters.length, layout.private_parameters])
+            - add rows([syntax.default_parameters.length, layout.default_parameters])
         )
 
         return { capacity, retained: null }
@@ -131,6 +132,10 @@ export default function (in: Input): Output {
             private_parameters: syntax.private_parameters.map(
                 item => ({ ...item, name: copySpan(item.name) })
             ).value,
+            default_parameters: syntax.default_parameters.map(
+                item => ({ ...item, name: copySpan(item.name) })
+            ).value,
+            default_return_type: syntax.default_return_type,
             has_store: syntax.has_store,
             generator: syntax.generator,
             generator_return_type: syntax.generator_return_type,

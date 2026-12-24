@@ -1,11 +1,36 @@
 <Module>
     <Type from="model" as="Invocation" />
+    <Type from="@/rx/analysis/call" as="Call" />
 
     <Args in={Invocation.VerifyCompiled} out={Invocation.Verified} />
 
-    <Call fn="@/rx/analysis/call/compiled_admission" in={$in.compiled.admission} />
+    <Call
+        fn="@/rx/analysis/call/compiled_admission"
+        in={{ ...$in.compiled.admission, name: $in.admission.callee_name }}
+    />
 
     <If on={$ctx.compiled_admission.message.is_not_null}>
+        <If on={$ctx.compiled_admission.status == Call.CompiledCallStatus.MutFunction}>
+            <Call
+                fn="call_diagnostic"
+                in={{
+                    issue: {
+                        site: Call.Site.Call,
+                        code: $ctx.compiled_admission.code,
+                        message: $ctx.compiled_admission.message
+                    },
+                    source: $in.source,
+                    layout: $in.layout,
+                    locations: $in.edge_locations,
+                    edge: $in.edge
+                }}
+            />
+
+            <Return
+                value={{ flow_issue: $ctx.call_diagnostic }}
+            />
+        </If>
+
         <Return
             value={{
                 library_issue: {

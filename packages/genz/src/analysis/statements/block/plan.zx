@@ -34,6 +34,7 @@ export default function (in: Input): Output {
 
             const node: u32? = match statement {
                 StatementKind.Constant => control.constant_values[payload],
+                StatementKind.MutBind => control.mut_bind_values[payload],
                 StatementKind.Evaluate => control.evaluations[payload],
                 _ => null
             }
@@ -84,6 +85,7 @@ export default function (in: Input): Output {
             const operation = match statement {
                 StatementKind.Evaluate => evaluate_operation,
                 StatementKind.Constant => bind_operation,
+                StatementKind.MutBind => 0,
                 StatementKind.Parallel => parallel_operation,
                 StatementKind.Destructure => destructure_operation,
                 StatementKind.StoreSet => write_operation,

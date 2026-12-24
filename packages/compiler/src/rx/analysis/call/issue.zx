@@ -1,3 +1,4 @@
+import { select as selectName } from "../result_name"
 import { CallCallee, CallRoute } from "./admission_model"
 
 import type { Publication as Input } from "./admission_model"
@@ -44,6 +45,18 @@ export default function (in: Input): Output {
         return route_issue
     }
 
+    const raw_name = in.callee_name.or_empty
+
+    const selected_name = match {
+        raw_name.is_empty => "default",
+        _ => selectName({
+            reference: raw_name,
+            function_target: in.route != CallRoute.Compiled
+        })
+    }
+
+    const display_name = selected_name.is_empty ? "default" : selected_name
+
     const message: string? = match in.callee {
         CallCallee.MissingModule => "Call.module target is not registered",
         CallCallee.InvalidNamedTarget => invalid_named_target,
@@ -60,6 +73,8 @@ export default function (in: Input): Output {
             "Call.fn requires an executable ZX module with a default function",
         CallCallee.MissingStore =>
             "a Call.setter target must declare its second parameter as { $store }",
+        CallCallee.MutFunction =>
+            `RX stage cannot call function '${display_name}' with 'mut' parameters; keep RX module boundaries pure value-in/value-out`,
         _ => null
     }
 
@@ -71,12 +86,15 @@ export default function (in: Input): Output {
         CallCallee.NamedStore => "capability",
         CallCallee.SetterOnForward => "capability",
         CallCallee.MissingStore => "capability",
+        CallCallee.MutFunction => "contract",
         _ => "module"
     }
 
-    return {
-        site: in.route == CallRoute.NamedSource ? Site.Function : Site.Edge,
-        code,
-        message
+    const site = match {
+        in.callee == CallCallee.MutFunction => Site.Call,
+        in.route == CallRoute.NamedSource => Site.Function,
+        _ => Site.Edge
     }
+
+    return { site, code, message }
 }

@@ -1,0 +1,244 @@
+import { order } from "@/zx/analysis/analyzer/statements/blocks"
+import { StatementKind } from "@/zx/frontend/parser/body"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+
+export type NodeChildren = { exprs: u64[], blocks: u64[] }
+
+export type Input = { source: Source, kind: bool, index: u64 }
+
+export type Output = NodeChildren
+
+export default function (in: Input): Output {
+    if (in.kind) {
+        return stmtChildren(in.source, in.index)
+    }
+
+    return exprChildren(in.source, in.index)
+}
+
+function stmtChildren(source: Source, stmt_id: u64): NodeChildren {
+    const stmt = source.blocks.statements[stmt_id]
+    const k = stmt.kind
+    const empty_b: u64[] = []
+
+    if (k == StatementKind.Branch) {
+        const b1: u64[] = [stmt.second]
+
+        return {
+            exprs: [stmt.first],
+            blocks: stmt.third.is_not_zero ? b1.push(stmt.third - 1).value : b1
+        }
+    }
+
+    if (k == StatementKind.Switch) {
+        const ids = order({
+            extra_data: source.blocks.extra_data,
+            head: stmt.head,
+            count: stmt.count
+        })
+
+        const init_e: u64[] = [stmt.first]
+
+        return loop({ pos: 0, exprs: init_e, blocks: empty_b }, {
+            while: st => st.pos < ids.length,
+            next: st => {
+                const c = source.blocks.cases[ids[st.pos]]
+
+                st.exprs = st.exprs.push(c.value).value
+                st.blocks = st.blocks.push(c.body).value
+                st.pos += 1
+            },
+            return: st => ({ exprs: st.exprs, blocks: st.blocks })
+        })
+    }
+
+    if (k == StatementKind.Result) {
+        const exprs: u64[] = match stmt.first.is_not_zero {
+            true => [stmt.first - 1],
+            _ => []
+        }
+
+        return { exprs, blocks: empty_b }
+    }
+
+    if (k == StatementKind.MutBind) {
+        const e1: u64[] = [stmt.first]
+
+        return {
+            exprs: stmt.second.is_not_zero ? e1.push(stmt.second - 1).value : e1,
+            blocks: empty_b
+        }
+    }
+
+    if (k == StatementKind.StateUpdate) {
+        return { exprs: [stmt.first, stmt.second], blocks: empty_b }
+    }
+
+    const simple_stmt = match k {
+        StatementKind.Constant => true,
+        StatementKind.Destructure => true,
+        StatementKind.StoreSet => true,
+        StatementKind.Evaluate => true,
+        StatementKind.Yield => true,
+        StatementKind.YieldAll => true,
+        StatementKind.Throw => true,
+        _ => false
+    }
+
+    if (simple_stmt) {
+        return { exprs: [stmt.first], blocks: empty_b }
+    }
+
+    return { exprs: [], blocks: empty_b }
+}
+
+function exprChildren(source: Source, expr_id: u64): NodeChildren {
+    const empty_b: u64[] = []
+    const empty_e: u64[] = []
+
+    if (expr_id >= source.tree.nodes.length) {
+        return { exprs: empty_e, blocks: empty_b }
+    }
+
+    const node = source.tree.nodes[expr_id]
+    const k = node.kind
+
+    if (k == ExprKind.StateBlock) {
+        return { exprs: empty_e, blocks: [node.first] }
+    }
+
+    const unary_expr = match k {
+        ExprKind.Field => true,
+        ExprKind.Unary => true,
+        ExprKind.Lambda => true,
+        ExprKind.Capture => true,
+        ExprKind.Propagate => true,
+        ExprKind.Async => true,
+        ExprKind.Await => true,
+        ExprKind.Yield => true,
+        ExprKind.YieldAll => true,
+        ExprKind.Throw => true,
+        ExprKind.Cancel => true,
+        ExprKind.Mut => true,
+        _ => false
+    }
+
+    if (unary_expr) {
+        return { exprs: [node.first], blocks: empty_b }
+    }
+
+    const binary_expr = match k {
+        ExprKind.Binary => true,
+        ExprKind.Index => true,
+        ExprKind.Range => true,
+        ExprKind.Pipeline => true,
+        _ => false
+    }
+
+    if (binary_expr) {
+        return { exprs: [node.first, node.second], blocks: empty_b }
+    }
+
+    if (k == ExprKind.Conditional) {
+        return { exprs: [node.first, node.second, node.third], blocks: empty_b }
+    }
+
+    if (k == ExprKind.List || k == ExprKind.Map) {
+        const total = k == ExprKind.Map ? node.count * 2 : node.count
+
+        return {
+            exprs: sliceExtra(source.tree.extra_data, node.head, total),
+            blocks: empty_b
+        }
+    }
+
+    if (k == ExprKind.Call) {
+        return {
+            exprs: [node.first].concat(
+                sliceExtra(source.tree.extra_data, node.head, node.count)
+            ).value,
+            blocks: empty_b
+        }
+    }
+
+    if (k == ExprKind.Object) {
+        const out = loop({ pos: 0, exprs: empty_e }, {
+            while: st => st.pos < node.count,
+            next: st => {
+                const fid: u64 = source.tree.extra_data[node.head + st.pos]
+
+                st.exprs = st.exprs.push(source.tree.fields[fid].value).value
+                st.pos += 1
+            },
+            return: st => st.exprs
+        })
+
+        return { exprs: out, blocks: empty_b }
+    }
+
+    if (k == ExprKind.Template) {
+        const out = loop({ pos: 0, exprs: empty_e }, {
+            while: st => st.pos < node.count,
+            next: st => {
+                const pid: u64 = source.tree.extra_data[node.head + st.pos]
+                const part = source.tree.parts[pid]
+
+                if (part.expression) {
+                    st.exprs = st.exprs.push(part.value).value
+                }
+
+                st.pos += 1
+            },
+            return: st => st.exprs
+        })
+
+        return { exprs: out, blocks: empty_b }
+    }
+
+    if (k == ExprKind.Match) {
+        const init_e = match node.first.is_not_zero {
+            true => [node.first - 1],
+            _ => empty_e
+        }
+
+        const with_arms = loop({ pos: 0, exprs: init_e }, {
+            while: st => st.pos < node.count,
+            next: st => {
+                const aid: u64 = source.tree.extra_data[node.head + st.pos]
+                const arm = source.tree.arms[aid]
+
+                st.exprs = st.exprs
+                    .push(arm.condition).value
+                    .push(arm.result).value
+                st.pos += 1
+            },
+            return: st => st.exprs
+        })
+
+        const final_exprs = match node.flag {
+            true => with_arms.push(node.second).value,
+            _ => with_arms
+        }
+
+        return { exprs: final_exprs, blocks: empty_b }
+    }
+
+    return { exprs: empty_e, blocks: empty_b }
+}
+
+function sliceExtra(extra: u32[], head: u64, count: u64): u64[] {
+    const empty: u64[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: st => st.pos < count,
+        next: st => {
+            const val: u64 = extra[head + st.pos]
+
+            st.out = st.out.push(val).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

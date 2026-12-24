@@ -141,6 +141,7 @@ const View = struct {
             .output_type = @backingInt(value.output_type),
             .external = value.external != null,
             .ownership = @fromBackingInt(@intCast(@backingInt(value.output_ownership))),
+            .mut_mask = value.mut_mask,
             .store_mode = @fromBackingInt(@intCast(@backingInt(value.store_mode))),
             .root = if (value.body.root) |id| @backingInt(id) else null,
             .stores = zx.columns.pointer(@FieldType(Source, "stores"), &value.stores),
@@ -231,7 +232,7 @@ const DependencyView = struct {
         self.constants = self.constant_columns.view(ConstantView);
         self.alias_columns = memory.borrowReadFields(alias_fields, module.type_imports);
         self.aliases = self.alias_columns.bind(Aliases);
-        self.linked = .{ .files = source.files, .input_types = source.input_types, .output_types = source.output_types, .ownership = std.mem.sliceAsBytes(source.ownership) };
+        self.linked = .{ .files = source.files, .input_types = source.input_types, .output_types = source.output_types, .ownership = std.mem.sliceAsBytes(source.ownership), .mut_masks = source.mut_masks };
         self.edge_columns = .{ .targets = targets, .target_kinds = memory.borrowNestedColumn(Target, &.{ "target", "kind" }, dependencies), .kinds = memory.borrowReadColumn(Import, "kind", dependencies) };
 
         self.edges = .{
@@ -279,6 +280,7 @@ const DependencyTables = struct {
     inputs: memory.ListColumn,
     outputs: memory.ListColumn,
     ownership: memory.ListColumn,
+    mut_masks: memory.ListColumn,
     kinds: memory.ListColumn,
     tables: Tables,
     members: @FieldType(Tables, "members"),
@@ -297,11 +299,12 @@ const DependencyTables = struct {
         self.inputs = memory.borrowSliceColumn(&.{ "functions", "input_types" }, modules);
         self.outputs = memory.borrowSliceColumn(&.{ "functions", "output_types" }, modules);
         self.ownership = memory.borrowSliceColumn(&.{ "functions", "ownership" }, modules);
+        self.mut_masks = memory.borrowSliceColumn(&.{ "functions", "mut_masks" }, modules);
         self.kinds = memory.borrowSliceColumn(&.{ "types", "kinds" }, modules);
 
         const SignatureView = @TypeOf(self.signatures);
 
-        self.signatures = .{ .files = zx.columns.pointer(@FieldType(SignatureView, "files"), @as(*const memory.ListColumn, &self.files)), .input_types = zx.columns.pointer(@FieldType(SignatureView, "input_types"), @as(*const memory.ListColumn, &self.inputs)), .output_types = zx.columns.pointer(@FieldType(SignatureView, "output_types"), @as(*const memory.ListColumn, &self.outputs)), .ownership = zx.columns.pointer(@FieldType(SignatureView, "ownership"), @as(*const memory.ListColumn, &self.ownership)) };
+        self.signatures = .{ .files = zx.columns.pointer(@FieldType(SignatureView, "files"), @as(*const memory.ListColumn, &self.files)), .input_types = zx.columns.pointer(@FieldType(SignatureView, "input_types"), @as(*const memory.ListColumn, &self.inputs)), .output_types = zx.columns.pointer(@FieldType(SignatureView, "output_types"), @as(*const memory.ListColumn, &self.outputs)), .ownership = zx.columns.pointer(@FieldType(SignatureView, "ownership"), @as(*const memory.ListColumn, &self.ownership)), .mut_masks = zx.columns.pointer(@FieldType(SignatureView, "mut_masks"), @as(*const memory.ListColumn, &self.mut_masks)) };
         self.members = self.member_columns.bind(@TypeOf(self.members));
         self.aliases = self.alias_columns.bind(@TypeOf(self.aliases));
         self.constants = self.constant_columns.bind(@TypeOf(self.constants));

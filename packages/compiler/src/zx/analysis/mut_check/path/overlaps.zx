@@ -1,0 +1,119 @@
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { SegmentKind } from "../model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CanonicalPath } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    a: CanonicalPath,
+    b: CanonicalPath,
+    borrow?: { sym: u32, parents: u32?[] }
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, a, b } = in
+
+    const bad = !a.valid || !b.valid || a.root_sym != b.root_sym
+
+    if (bad) {
+        return false
+    }
+
+    const borrow = in.borrow
+
+    if (borrow.is_not_null) {
+        if (
+            a.via_sym == borrow.sym ||
+                isDescendant(borrow.parents, a.via_sym, borrow.sym)
+        ) {
+            return false
+        }
+    }
+
+    const shared = match a.segments.length < b.segments.length {
+        true => a.segments.length,
+        _ => b.segments.length
+    }
+
+    return loop({ pos: 0, overlap: true, done: false }, {
+        while: st => !st.done && st.pos < shared,
+        next: st => {
+            const sa = a.segments[st.pos]
+            const sb = b.segments[st.pos]
+
+            if (sa.kind != sb.kind) {
+                st.done = true
+            } else if (
+                sa.kind == SegmentKind.Field || sa.kind == SegmentKind.TupleField
+            ) {
+                if (sa.index != sb.index) {
+                    st.overlap = false
+                    st.done = true
+                }
+            } else if (indexLiteralsDisjoint(expressions, sa.index, sb.index)) {
+                st.overlap = false
+                st.done = true
+            }
+
+            st.pos += 1
+        },
+        return: st => st.overlap
+    })
+}
+
+function indexLiteralsDisjoint(expressions: Expressions, a: u32, b: u32): bool {
+    const ka = expressions.kinds[a]
+    const kb = expressions.kinds[b]
+
+    const a_lit = ka == ExpressionKind.Integer || ka == ExpressionKind.NegativeInteger
+    const b_lit = kb == ExpressionKind.Integer || kb == ExpressionKind.NegativeInteger
+
+    if (!a_lit || !b_lit) {
+        return false
+    }
+
+    if (ka != kb) {
+        return true
+    }
+
+    const va = decodeU64({
+        lo: expressions.lhs[a],
+        hi: expressions.rhs[a]
+    })
+
+    const vb = decodeU64({
+        lo: expressions.lhs[b],
+        hi: expressions.rhs[b]
+    })
+
+    return va != vb
+}
+
+function isDescendant(parents: u32?[], sym: u32, ancestor: u32): bool {
+    const max_steps = parents.length
+
+    return loop({
+        cur: parents[sym],
+        steps: 0,
+        found: false
+    }, {
+        while: st => !st.found && st.cur.is_not_null && st.steps < max_steps,
+        next: st => {
+            const p = st.cur.or_zero
+
+            if (p == ancestor) {
+                st.found = true
+            } else {
+                st.cur = parents[p]
+            }
+
+            st.steps += 1
+        },
+        return: st => st.found
+    })
+}

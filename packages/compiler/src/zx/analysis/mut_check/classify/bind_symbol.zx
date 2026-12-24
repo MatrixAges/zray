@@ -1,0 +1,132 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { referenceType } from "@/zx/ownership/ir"
+
+import { RootClass } from "../model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Tables } from "core/type_table/model"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    info: SymbolTableInfo,
+    expressions: Expressions,
+    tables: Tables,
+    sym: u32,
+    value: u32,
+    depth: u64,
+    is_mut: bool
+}
+
+export type Output = SymbolTableInfo
+
+export default function (in: Input): Output {
+    if (in.is_mut) {
+        const place = in.expressions.extra[in.expressions.lhs[in.value]]
+        const root = traceRoot(in.expressions, place)
+        const parent: u32? = root.kind == ExpressionKind.Reference ? root.sym : null
+
+        return {
+            ...in.info,
+            classes: in.info.classes.with(in.sym, RootClass.MutLocal),
+            sym_depth: in.info.sym_depth.with(in.sym, in.depth),
+            mut_parent_expr: in.info.mut_parent_expr.with(in.sym, in.value),
+            mut_direct_sym: in.info.mut_direct_sym.with(in.sym, parent)
+        }
+    }
+
+    const existing = in.info.classes[in.sym]
+
+    const preserved = match existing {
+        RootClass.MutParam => true,
+        RootClass.MutLocal => true,
+        RootClass.LoopState => true,
+        RootClass.ReadOnlyInput => true,
+        _ => false
+    }
+
+    if (preserved) {
+        return { ...in.info, sym_depth: in.info.sym_depth.with(in.sym, in.depth) }
+    }
+
+    const root = traceRoot(in.expressions, in.value)
+
+    if (root.kind == ExpressionKind.StoreGet) {
+        return {
+            ...in.info,
+            classes: in.info.classes.with(in.sym, RootClass.ReadOnlyState),
+            sym_depth: in.info.sym_depth.with(in.sym, in.depth)
+        }
+    }
+
+    if (root.kind == ExpressionKind.Reference) {
+        const target_cls = in.info.classes[root.sym]
+
+        const cls = match target_cls {
+            RootClass.ReadOnlyState => RootClass.ReadOnlyState,
+            RootClass.ReadOnlyInput => RootClass.ReadOnlyInput,
+            _ => RootClass.ReadOnlyConstant
+        }
+
+        const is_ref = referenceType({
+            types: in.tables,
+            id: in.expressions.types[in.value]
+        })
+
+        const next_alias_expr = match is_ref {
+            true => in.info.alias_expr.with(in.sym, in.value),
+            _ => in.info.alias_expr
+        }
+
+        const next_alias_ref = match is_ref {
+            true => in.info.alias_is_ref.with(in.sym, true),
+            _ => in.info.alias_is_ref
+        }
+
+        return {
+            ...in.info,
+            classes: in.info.classes.with(in.sym, cls),
+            sym_depth: in.info.sym_depth.with(in.sym, in.depth),
+            alias_expr: next_alias_expr,
+            alias_is_ref: next_alias_ref
+        }
+    }
+
+    return {
+        ...in.info,
+        classes: in.info.classes.with(in.sym, RootClass.ExclusiveLocal),
+        sym_depth: in.info.sym_depth.with(in.sym, in.depth)
+    }
+}
+
+function traceRoot(
+    expressions: Expressions,
+    expr: u32
+): { kind: ExpressionKind, sym: u32 } {
+    return loop({ cur: expr, steps: 0 }, {
+        while: st => {
+            const k = expressions.kinds[st.cur]
+            const within = st.steps < expressions.kinds.length
+
+            return match k {
+                ExpressionKind.Field => within,
+                ExpressionKind.TupleField => within,
+                ExpressionKind.Index => within,
+                ExpressionKind.OptionalValue => within,
+                _ => false
+            }
+        },
+        next: st => {
+            st.cur = expressions.lhs[st.cur]
+            st.steps += 1
+        },
+        return: st => {
+            const k = expressions.kinds[st.cur]
+
+            return {
+                kind: k,
+                sym: k == ExpressionKind.Reference ? expressions.lhs[st.cur] : 0
+            }
+        }
+    })
+}

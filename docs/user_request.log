@@ -343,3 +343,10 @@ import type { JsonValue } from "std:json" 作为值用时，不要用import type
 不要单个 .zig 文件单次净增 50 行的限制了，没意义（保持 .zx 单文件 360 行上限与防退化/禁自举新增手写 Zig 约束）
 评估复盘后撤回新增 take(x) 语法关键字，改为零新语法对齐 Blood 内存/耗时/体积方案（先手写生成 Zig 原型验证，再修嵌套容量保留与可回收分配器贯通、复用独占 Map.delete 二元组移交容量协同 upsert，并合并重复释放分析为编译器瘦身），更新独立实施文档与待办事项
 确认新增唯一语法特性 inout（无指针可变值语义：原地读写形参与局部槽位投影，配合单一所有者统一 24B 布局与确定性释放全面对齐 Blood 性能、内存与产物体积并为编译器瘦身），写成独立执行文档并添加到事项列表
+将可变值语义表面关键字由 inout 正式定为 mut，局部字典槽位初值复用 ??（写为 mut bucket = s.m.get(k) ?? []，不用 default），调用点采用尺度 A（外层首次借出必写 mut，函数形参或局部槽位已声明 mut 后在函数体内读写及继续向子函数 mut 形参透传均可省略 mut）
+全面采纳 Blood 双层后端 6 项优势设计（双后端共享唯一 LayoutAbiTable 类型布局与调用约定决策表、预编译只读标准库静态包 libzxc_std.a 与按调用图反向依赖裁剪、编译分片 Const/Cold/Hot 冷热三档分层优化与冷桶物理隔离、开发态预留函数槽位可执行文件原地增量热打补丁与零页哈希缓存苹果 Ad-hoc 自签名、原生快通道结构化 NativeGap 显式回退与 LLVM/原生冷编/原生增量补丁三路逐字节对拍、终局可选按需进程内动态加载 libLLVM 18+ 结构化内存直出 .o 发布通道），详细写入 docs/zx_cold_build_10s_simd_backend_plan.md 与 docs/blood_as_teacher.md 并按阶段安排进待办事项清单
+inout 改为 mut 后，相关文件命名、目录命名与内部代码/AST/IR 字段命名（如 is_mut、Mut*、mut_*）全部同步改为 mut，不再保留 inout
+开启 Codex 执行者模式（CODEX_DELEGATION=on、CODEX_SPEED_TIER=fast），移除 Codex research（--research），深度研究改由主 agent 亲自负责
+全面记录 zxc 构建速度五大结构性瓶颈诊断与借鉴 Blood 增量/分片/并发调度的六项解决方案（预编译共享运行时 RtShard 与类型哈希去重 GlueShard 消除每分区重编标准库/内存库与 4.9 万行现拼运行时语法树、单分片合并单文件直出消除数千碎片小文件与 original 双树、32–64 定容稳定名字哈希分片与 75% 主调用方共置/胖桶局部裂变/搬家监控、40B 单函数扫描摘要缓存与跨分片循环热点纯叶镜像、无全局栅栏重叠纪元 DAG 拓扑波前流式调度与即用即释内存削峰、自举 4 套重叠清单合流单图闭合与带强制空闲自毁租约的可选 zxc daemon 热内存会话），写成独立执行方案文档 docs/zx_build_speed_architecture_plan.md 并安排进待办事项清单
+Codex 执行者配置为 gpt-6.3-astra、high 思考强度、常规速度 default 档位（保持 CODEX_DELEGATION=on 及移除 Codex research）
+全面记录并处理 zxc 生成 Zig 代码查出的全部九大冗余问题（打印器缺 14 级优先级表导致 340 万死焊无效括号、13.3 万空转嵌套 block_N 与空二元组拆包及 10 层 else-if 缩进金字塔、29.6 万单次消费击鼓传花临时变量链、同行三重类型声明与 19 万冗余 @as 及 51B 浮点 @bitCast 套娃、不区分返回负载大小盲目展开 3.13 万处 zx_err_b 错误块、循环死捕获元组与只读不变指针每轮重赋及出口整结构死拼装、.abi.zig 未摇树裁剪不可达死类型与纯值结构体 typ/val/viw 三重定义及重复 zx_shape/zxArena/未用 copyBytes 粘贴、双套视图/值包装转换与死 pub fn call、16.5MB 纯排版空白与冗长内部生成名），对标 Rspack 极简打包落地结构化 AST 化简加默认 Compact 极简态（严守 Zig 二元运算符对称空白与避开 i/u/f/c 原生类型名遮蔽）与 Readable 诊断态双模式打印器，写成独立方案文档 docs/zx_compact_zig_codegen_plan.md 并安排进待办事项清单

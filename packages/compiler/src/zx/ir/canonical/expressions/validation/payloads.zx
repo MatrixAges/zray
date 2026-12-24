@@ -39,6 +39,9 @@ export default function (in: Input): Output {
         ExpressionKind.Match => true,
         ExpressionKind.Object => true,
         ExpressionKind.UnionMatch => true,
+        ExpressionKind.MutRef => lhs != none_id && rhs.is_zero,
+        ExpressionKind.MutProject => rhs <= 1,
+        ExpressionKind.MutWrite => lhs != none_id && rhs != none_id,
         _ => lhs != none_id && rhs.is_zero
     }
 }

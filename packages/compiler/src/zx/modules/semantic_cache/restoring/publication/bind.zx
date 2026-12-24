@@ -45,7 +45,12 @@ export default function (in: Input): Output {
     }
 
     const attributes: Attributes? = match {
-        source.is_not_null => source.pick("ownership", "store_mode", "root"),
+        source.is_not_null => source.pick(
+            "ownership",
+            "store_mode",
+            "mut_mask",
+            "root"
+        ),
         _ => null
     }
 

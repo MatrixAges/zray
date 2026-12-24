@@ -108,6 +108,23 @@ export default function (in: Input): Output {
                 1 => rhs,
                 _ => null
             }
+        case ExpressionKind.MutWrite:
+            return match index {
+                0 => lhs,
+                1 => rhs,
+                _ => null
+            }
+        case ExpressionKind.MutProject:
+            if (count.is_zero) {
+                return index.is_zero ? extra[first] : null
+            }
+
+            return match index {
+                0 => extra[first],
+                1 => extra[first + 1],
+                2 => decodeOptional(extra[first + 2]),
+                _ => null
+            }
         case ExpressionKind.Binary:
             return index < 2 ? extra[first + index] : null
         case ExpressionKind.Iteration:
@@ -135,6 +152,7 @@ export default function (in: Input): Output {
                 ExpressionKind.Call => extra[first + 1],
                 ExpressionKind.Unary => lhs,
                 ExpressionKind.UnionValue => decodeOptional(rhs),
+                ExpressionKind.MutRef => lhs,
                 _ => null
             }
     }

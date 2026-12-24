@@ -40,10 +40,12 @@ export default function (in: Input): Output {
                     const payload: u64 =
                         statements.control.statement_payloads[statements.position]
 
-                    if (
+                    const non_simple =
                         kind == StatementKind.Parallel ||
-                            kind == StatementKind.StoreSet
-                    ) {
+                        kind == StatementKind.StoreSet ||
+                        kind == StatementKind.MutBind
+
+                    if (non_simple) {
                         statements.valid = false
                     } else if (kind == StatementKind.Branch) {
                         statements.blocks =

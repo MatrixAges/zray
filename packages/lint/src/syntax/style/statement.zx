@@ -119,6 +119,18 @@ export default function (in: Input): Output {
         }
     }
 
+    if (node.kind == StatementKind.MutBind) {
+        const work = match {
+            node.second.is_zero => in.work,
+            _ => in.work.push({ ...expression, row: node.second - 1 }).value
+        }
+
+        return {
+            work: work.push(expression).value,
+            issue: binding({ source: in.source, span: node.name, kind: NameKind.Value })
+        }
+    }
+
     if (node.kind == StatementKind.Destructure) {
         const work = in.work.push(expression).value
 

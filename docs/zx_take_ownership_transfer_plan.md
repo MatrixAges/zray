@@ -1,6 +1,6 @@
 # 零新语法对齐 Blood 内存、耗时与产物体积实施方案（`TK-0..4`）
 
-> **状态**：过渡前置方案（用户随后于 2026-12-24 进一步拍板唯一新增语法特性 **`inout` 可变值语义终局方案 `MVS-0..7`**，详见 [zx_inout_mutable_value_semantics_plan.md](zx_inout_mutable_value_semantics_plan.md)；本文中 `TK-1` 嵌套容量保真/可回收分配器贯通与 `TK-4` 合并重复释放分析瘦身作为零语法即时底座保留，`TK-2` `Map.delete` 二元组过渡写法在 `MVS-3` `inout` 单次探测槽位投影落地后自然由 `inout` 接管）
+> **状态**：过渡前置方案（用户随后于 2026-12-24 进一步拍板唯一新增语法特性 **`mut` 可变值语义终局方案 `MVS-0..7`**，详见 [zx_mut_mutable_value_semantics_plan.md](zx_mut_mutable_value_semantics_plan.md)；本文中 `TK-1` 嵌套容量保真/可回收分配器贯通与 `TK-4` 合并重复释放分析瘦身作为零语法即时底座保留，`TK-2` `Map.delete` 二元组过渡写法在 `MVS-3` `mut` 单次探测槽位投影落地后自然接管）
 > **创建日期**：2026-12-24
 > **核心定位**：不新增任何语法关键字、不污染前端类型系统与 30+ 份 IR 表，先通过手写生成 Zig 原型（`TK-0`）实测验证，再从**嵌套容器元素容量保真、可回收分配器全链路接线、现有 `Map.delete(k)` 二元组独占容量移交（协同 `BT-21` 单次探测 `upsert`）、以及合并重复释放分析为编译器瘦身**四个根因切入，让耗时、峰值内存与产物体积三项同时对齐 Blood。
 > **关联文档**：[Blood as Teacher](blood_as_teacher.md) · [Blood 基准 Skill](../skills/blood-as-teacher/SKILL.md) · [ZX 设计文档](zx_design_doc.md) · [BIR 方案](zx_bir_summary_fastpath_plan.md) · [根目录 SKILL.md](../SKILL.md)

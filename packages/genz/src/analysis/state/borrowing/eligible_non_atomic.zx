@@ -58,8 +58,6 @@ export default function (in: Input): Output {
     const root_init: u64 = root_is_union ? 0 : 1
     const zero: u64 = 0
 
-    // Fast path: scan root fields with zero heap allocation until hitting a
-    // non-leaf composite child before reaching minimum_words.
     const scan = loop({
         pos: target_first,
         acc: root_init,

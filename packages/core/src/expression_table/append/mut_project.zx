@@ -1,0 +1,44 @@
+import { optional as encodeOptional } from "../encode"
+import { ExpressionKind } from "../kinds"
+import header from "./header"
+
+import type { Expressions } from "../model"
+import type { Metadata, Result } from "./model"
+
+export type Input = {
+    table: Expressions,
+    metadata: Metadata,
+    place: u32,
+    key?: u32,
+    default_value?: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const [pushed, lhs] = in.table.extra.append(in.place)
+
+    const key = in.key
+
+    if (key.is_null) {
+        return header({
+            table: { ...in.table, extra: pushed },
+            metadata: in.metadata,
+            kind: ExpressionKind.MutProject,
+            lhs,
+            rhs: 0
+        })
+    }
+
+    const extra = pushed
+        .push(key).value
+        .push(encodeOptional(in.default_value)).value
+
+    return header({
+        table: { ...in.table, extra },
+        metadata: in.metadata,
+        kind: ExpressionKind.MutProject,
+        lhs,
+        rhs: 1
+    })
+}

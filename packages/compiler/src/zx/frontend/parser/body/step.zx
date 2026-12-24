@@ -7,6 +7,7 @@ import {
     constant,
     end,
     expression as advanceExpression,
+    mutBind,
     result,
     selection,
     statement,
@@ -79,6 +80,9 @@ export default function (in: Input): Output {
         case Phase.PatternKeywordKey: return pattern(state)
         case Phase.PatternSeparator: return pattern(state)
         case Phase.ConstAssign: return constant(state)
+        case Phase.MutName: return mutBind(state)
+        case Phase.MutAfterName: return mutBind(state)
+        case Phase.MutAssign: return mutBind(state)
         case Phase.Type: return typed(state)
         case Phase.ReturnValue: return result(state)
         case Phase.ThrowValue: return throwGrammar(state)

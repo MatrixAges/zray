@@ -1,5 +1,5 @@
 import { done as typeDone, step as typeStep } from "../../types"
-import { Phase } from "../model"
+import { Phase, StatementKind } from "../model"
 
 import type { State } from "../model"
 
@@ -53,9 +53,14 @@ export default function (in: Input): Output {
         }
     }
 
+    const after_type = match {
+        in.frame.statement == StatementKind.MutBind => Phase.MutAssign,
+        _ => Phase.ConstAssign
+    }
+
     const phase = match {
         failed => Phase.Done,
-        done => Phase.ConstAssign,
+        done => after_type,
         _ => Phase.Type
     }
 

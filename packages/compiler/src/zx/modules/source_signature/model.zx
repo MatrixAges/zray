@@ -10,13 +10,19 @@ import type { Update } from "../../analysis/semantic/types/hash_index"
 
 export type Request = { declarations: DeclarationInput, constant_rows: ConstantRows }
 
-export type CursorMember = { name: string, input_type: u32, output_type: u32 }
+export type CursorMember = {
+    name: string,
+    input_type: u32,
+    output_type: u32,
+    mut_mask: u32
+}
 
 export type Analysis = {
     type_delta: Table
     nominal_delta: Bindings
     input_type: u32
     output_type: u32
+    mut_mask: u32
     members: CursorMember[]
     surface: Surface
     type_only: bool

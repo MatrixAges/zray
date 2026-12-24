@@ -10,6 +10,7 @@ files: column_storage.List(Table, "files") = .empty,
 input_types: column_storage.List(Table, "input_types") = .empty,
 output_types: column_storage.List(Table, "output_types") = .empty,
 ownership: column_storage.List(Table, "ownership") = .empty,
+mut_masks: column_storage.List(Table, "mut_masks") = .empty,
 store_modes: column_storage.List(Table, "store_modes") = .empty,
 contracts: column_storage.List(Table, "contracts") = .empty,
 symbols: column_storage.List(Table, "symbols") = .empty,
@@ -38,6 +39,7 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: ir.Function) std
         .input_type = value.input_type,
         .output_type = value.output_type,
         .output_ownership = value.output_ownership,
+        .mut_mask = value.mut_mask,
         .external = value.external,
     });
 
@@ -228,6 +230,7 @@ inline fn appendPorts(self: *Self, value: ir.Signature) void {
         .owned => .Owned,
     });
 
+    self.mut_masks.appendAssumeCapacity(value.mut_mask);
     self.externals.appendAssumeCapacity(if (value.external) |external| self.external.appendAssumeCapacity(external) else null);
 }
 

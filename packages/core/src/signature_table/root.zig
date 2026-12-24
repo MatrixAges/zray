@@ -8,6 +8,7 @@ files: []const []const u8 = &.{},
 input_types: []const u32 = &.{},
 output_types: []const u32 = &.{},
 ownership: []const ir.SymbolTable.Ownership = &.{},
+mut_masks: []const u32 = &.{},
 externals: []const ?u32 = &.{},
 external: ir.ExternalTable = .{},
 pub fn count(self: Self) usize {
@@ -28,6 +29,7 @@ pub fn read(self: anytype, index: usize) ir.Signature {
             .Borrowed => .borrowed,
             .Owned => .owned,
         },
+        .mut_mask = self.mut_masks[index],
         .external = readExternal(self, index),
     };
 }
@@ -41,7 +43,7 @@ pub fn readExternal(self: anytype, index: usize) ?ir.External {
 pub fn validStructure(self: Self) bool {
     if (self.count() > std.math.maxInt(u32)) return false;
 
-    inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
+    inline for (.{ "files", "input_types", "output_types", "ownership", "mut_masks", "externals" }) |name| {
         if (@field(self, name).len != self.count()) return false;
     }
 
@@ -109,6 +111,7 @@ pub const Signature = struct {
     input_type: ir.TypeId,
     output_type: ir.TypeId,
     output_ownership: ir.Ownership,
+    mut_mask: u32 = 0,
     external: ?ir.External,
 };
 
@@ -119,6 +122,7 @@ pub const Storage = struct {
     input_types: column_storage.List(Table, "input_types") = .empty,
     output_types: column_storage.List(Table, "output_types") = .empty,
     ownership: column_storage.List(Table, "ownership") = .empty,
+    mut_masks: column_storage.List(Table, "mut_masks") = .empty,
     externals: column_storage.List(Table, "externals") = .empty,
     external: ir.ExternalStorage = .{},
     pub fn count(self: *const Storage) usize {
@@ -127,7 +131,7 @@ pub const Storage = struct {
     pub fn append(self: *Storage, allocator: std.mem.Allocator, value: ir.Signature) std.mem.Allocator.Error!void {
         if (self.count() == std.math.maxInt(u32)) return error.OutOfMemory;
 
-        inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
+        inline for (.{ "files", "input_types", "output_types", "ownership", "mut_masks", "externals" }) |name| {
             try @field(self, name).ensureUnusedCapacity(allocator, 1);
         }
 
@@ -143,6 +147,7 @@ pub const Storage = struct {
             .owned => .Owned,
         });
 
+        self.mut_masks.appendAssumeCapacity(value.mut_mask);
         self.externals.appendAssumeCapacity(ext);
     }
 
@@ -152,12 +157,13 @@ pub const Storage = struct {
             .input_types = self.input_types.items,
             .output_types = self.output_types.items,
             .ownership = self.ownership.items,
+            .mut_masks = self.mut_masks.items,
             .externals = self.externals.items,
             .external = self.external.view(),
         };
     }
     pub fn deinit(self: *Storage, allocator: std.mem.Allocator) void {
-        inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
+        inline for (.{ "files", "input_types", "output_types", "ownership", "mut_masks", "externals" }) |name| {
             @field(self, name).deinit(allocator);
         }
 

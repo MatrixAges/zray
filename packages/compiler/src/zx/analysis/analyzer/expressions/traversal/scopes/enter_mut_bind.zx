@@ -1,0 +1,111 @@
+import { checkAnnotation } from "@/zx/analysis/analyzer/capability"
+import {
+    classifyMutBind,
+    MutBindKind
+} from "@/zx/analysis/analyzer/mut_lower"
+import { name as readName, reference } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { bindingName } from "@/zx/analysis/analyzer/statements/scopes"
+import { annotation } from "@/zx/analysis/analyzer/types"
+
+import { Phase, Action } from "../model"
+
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Work } from "../model"
+
+export type Input = { work: Work, id: u64 }
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { work, id } = in
+
+    const statement = work.source.blocks.statements[id]
+    const name = readName({ source: work.source, kind: NameKind.Statement, index: id })
+
+    const diagnostic = bindingName({ scopes: work.scopes, local: work.state.local, name })
+
+    if (diagnostic.message.is_not_empty) {
+        return { ...work, state.diagnostic: diagnostic }
+    }
+
+    const resolved: { state: Prepared, id: u32 } = match {
+        statement.annotation.is_zero => { state: work.state, id: 0 },
+        _ => annotation({
+            state: work.state,
+            reference: reference({
+                source: work.source,
+                index: statement.annotation - 1
+            })
+        })
+    }
+
+    const checked_state = match statement.annotation.is_zero {
+        true => resolved.state,
+        _ => checkAnnotation({
+            state: resolved.state,
+            id: resolved.id,
+            span: statement.span
+        })
+    }
+
+    if (checked_state.diagnostic.message.is_not_empty) {
+        return { ...work, state: checked_state }
+    }
+
+    const expected: u32? = statement.annotation.is_zero ? null : resolved.id
+
+    const classified = classifyMutBind({ source: work.source, node: statement.first })
+
+    if (classified.kind == MutBindKind.InvalidCoalesce || statement.second.is_not_zero) {
+        return {
+            ...work,
+            state: {
+                ...checked_state,
+                diagnostic: {
+                    code: "ownership",
+                    message:
+                        "'??' initializer in 'mut' binding requires a Map '.get(key)' lookup (e.g. mut v = m.get(k) ?? init)",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            }
+        }
+    }
+
+    if (classified.kind == MutBindKind.InvalidPlace) {
+        return {
+            ...work,
+            state: {
+                ...checked_state,
+                diagnostic: {
+                    code: "ownership",
+                    message:
+                        "'mut' argument must be a mutable place expression (variable, field, or index)",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            }
+        }
+    }
+
+    const action = match classified.kind {
+        MutBindKind.Place => Action.StateMutBindPlace,
+        _ => Action.StateMutBindTarget
+    }
+
+    return {
+        ...work,
+        state: checked_state,
+        node: classified.target_node,
+        expected: null,
+        phase: Phase.Evaluate,
+        frames.mut_binds: work.frames.mut_binds.push({
+            statement: id,
+            expected,
+            place: 0,
+            key: 0
+        }).value,
+        frames.actions: work.frames.actions.push(action).value
+    }
+}

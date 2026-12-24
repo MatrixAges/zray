@@ -1,0 +1,243 @@
+import { name as readName } from "@/zx/analysis/analyzer/source"
+import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
+import { order } from "@/zx/analysis/analyzer/statements/blocks"
+import { StatementKind } from "@/zx/frontend/parser/body"
+
+import nodeChildren from "./children"
+import containsYield from "./contains_yield"
+import usesName from "./uses_name"
+
+import type { Source } from "@/zx/analysis/analyzer/expressions"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = { source: Source, block: u64 }
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (!source.blocks.statements.some(stmt => stmt.kind == StatementKind.MutBind)) {
+        return ok
+    }
+
+    const seen_b = emptyBools(source.blocks.blocks.length)
+    const init_bw: u64[] = [in.block]
+
+    return loop({
+        bw: init_bw,
+        bp: 0,
+        sb: seen_b,
+        diag: ok
+    }, {
+        while: st => st.diag.message.is_empty && st.bp < st.bw.length,
+        next: st => {
+            const b = st.bw[st.bp]
+
+            st.bp += 1
+
+            if (b < st.sb.length && !st.sb[b]) {
+                st.sb = st.sb.with(b, true)
+
+                const blk = source.blocks.blocks[b]
+
+                const stmts = order({
+                    extra_data: source.blocks.extra_data,
+                    head: blk.head,
+                    count: blk.count
+                })
+
+                const checked = checkBlockStmts(source, stmts)
+
+                st.diag = checked.diag
+                st.bw = st.bw.concat(checked.bw).value
+            }
+        },
+        return: st => st.diag
+    })
+}
+
+function checkBlockStmts(source: Source, stmts: u64[]): { diag: Diagnostic, bw: u64[] } {
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const empty_b: u64[] = []
+
+    return loop({ pos: 0, bw: empty_b, diag: ok }, {
+        while: st => st.diag.message.is_empty && st.pos < stmts.length,
+        next: st => {
+            const sid = stmts[st.pos]
+            const stmt = source.blocks.statements[sid]
+            const kids = nodeChildren({ source, kind: true, index: sid })
+            const nested_blocks = collectExprBlocks(source, kids.exprs, kids.blocks)
+
+            st.bw = st.bw.concat(nested_blocks).value
+
+            if (stmt.kind == StatementKind.MutBind) {
+                st.diag = checkBindAcrossYield(
+                    source,
+                    stmts,
+                    st.pos,
+                    sid
+                )
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ diag: st.diag, bw: st.bw })
+    })
+}
+
+function checkBindAcrossYield(
+    source: Source,
+    stmts: u64[],
+    bind_pos: u64,
+    bind_sid: u64
+): Diagnostic {
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const stmt = source.blocks.statements[bind_sid]
+    const bname = readName({ source, kind: NameKind.Statement, index: bind_sid }).text
+
+    const own = nodeChildren({ source, kind: true, index: bind_sid })
+
+    if (containsYield({ source, exprs: own.exprs, blocks: own.blocks })) {
+        return e4Diagnostic(bname, stmt.span)
+    }
+
+    const first_yield_pos = loop({ pos: bind_pos + 1, hit: stmts.length }, {
+        while: st => st.hit == stmts.length && st.pos < stmts.length,
+        next: st => {
+            const sk = nodeChildren({
+                source,
+                kind: true,
+                index: stmts[st.pos]
+            })
+            const is_y =
+                source.blocks.statements[stmts[st.pos]].kind == StatementKind.Yield ||
+                source.blocks.statements[stmts[st.pos]].kind == StatementKind.YieldAll ||
+                containsYield({ source, exprs: sk.exprs, blocks: sk.blocks })
+
+            if (is_y) {
+                st.hit = st.pos
+            }
+
+            st.pos += 1
+        },
+        return: st => st.hit
+    })
+
+    if (first_yield_pos >= stmts.length) {
+        return ok
+    }
+
+    const y_kind = source.blocks.statements[stmts[first_yield_pos]].kind
+
+    const direct_yield =
+        y_kind == StatementKind.Yield || y_kind == StatementKind.YieldAll
+
+    const scan_start = match direct_yield {
+        true => first_yield_pos + 1,
+        _ => first_yield_pos
+    }
+
+    const empty_e: u64[] = []
+    const empty_b: u64[] = []
+
+    const tail = loop({ pos: scan_start, exprs: empty_e, blocks: empty_b }, {
+        while: st => st.pos < stmts.length,
+        next: st => {
+            const sk = nodeChildren({
+                source,
+                kind: true,
+                index: stmts[st.pos]
+            })
+
+            st.exprs = st.exprs.concat(sk.exprs).value
+            st.blocks = st.blocks.concat(sk.blocks).value
+            st.pos += 1
+        },
+        return: st => ({ exprs: st.exprs, blocks: st.blocks })
+    })
+
+    if (
+        usesName({
+            source,
+            target_name: bname,
+            exprs: tail.exprs,
+            blocks: tail.blocks
+        })
+    ) {
+        return e4Diagnostic(bname, stmt.span)
+    }
+
+    return ok
+}
+
+function collectExprBlocks(source: Source, init_e: u64[], init_b: u64[]): u64[] {
+    const seen_e = emptyBools(source.tree.nodes.length)
+
+    return loop({
+        ew: copy(init_e),
+        ep: 0,
+        bw: copy(init_b),
+        se: seen_e
+    }, {
+        while: st => st.ep < st.ew.length,
+        next: st => {
+            const e = st.ew[st.ep]
+
+            st.ep += 1
+
+            if (e < st.se.length && !st.se[e]) {
+                st.se = st.se.with(e, true)
+
+                const kids = nodeChildren({ source, kind: false, index: e })
+
+                st.ew = st.ew.concat(kids.exprs).value
+                st.bw = st.bw.concat(kids.blocks).value
+            }
+        },
+        return: st => st.bw
+    })
+}
+
+function emptyBools(count: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: st => st.pos < count,
+        next: st => {
+            st.out = st.out.push(false).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function e4Diagnostic(name: string, span: Span): Diagnostic {
+    return {
+        code: "ownership",
+        message:
+            `'mut' projection '${name}' cannot live across a 'yield' suspension or closure capture`,
+        start: span.start,
+        end: span.end
+    }
+}

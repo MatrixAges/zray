@@ -72,6 +72,15 @@ export default function (in: Input): Output {
     }
 
     if (
+        !required({
+            values: in.control.mut_bind_values,
+            count: in.expressions.kinds.length
+        })
+    ) {
+        return false
+    }
+
+    if (
         !optional({
             values: in.control.case_values,
             count: in.expressions.kinds.length
@@ -87,6 +96,15 @@ export default function (in: Input): Output {
     if (
         !required({
             values: in.control.constant_symbols,
+            count: in.symbols.names.length
+        })
+    ) {
+        return false
+    }
+
+    if (
+        !required({
+            values: in.control.mut_bind_symbols,
             count: in.symbols.names.length
         })
     ) {

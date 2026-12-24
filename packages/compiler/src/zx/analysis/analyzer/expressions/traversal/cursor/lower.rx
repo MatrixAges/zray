@@ -17,6 +17,32 @@
     />
 
     <Call
+        fn="@/zx/analysis/mut_check.checkGenerator"
+        in={{
+            source: $ctx.prepare_one.body.expression.source,
+            block: $ctx.input_signature.original[$ctx.input_signature.index].body
+        }}
+    />
+
+    <If on={$ctx.checkGenerator.message.is_not_empty}>
+        <Call
+            fn="@/zx/analysis/analyzer/module/privates/fail_one"
+            in={{
+                loop_state: {
+                    ...$ctx.prepare_one.loop_state,
+                    signatures: $ctx.input_signature.original
+                },
+                state: {
+                    ...$ctx.prepare_one.body.expression.state,
+                    diagnostic: $ctx.checkGenerator
+                }
+            }}
+        />
+
+        <Return value={$ctx.fail_one} />
+    </If>
+
+    <Call
         fn="initial"
         in={{
             sig: $ctx.input_signature.original[$ctx.input_signature.index],

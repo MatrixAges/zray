@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import hashType from "./hash_type"
@@ -28,12 +29,14 @@ export default function (in: Input): Output {
             }
             const in_t = memory.readColumnOptionalU32(members.input_type, row)
             const out_t = memory.readColumnOptionalU32(members.output_type, row)
+            const mut_m = readU32({ ...members.mut_mask, row })
 
             state.parts = state.parts.push(bytes.encodeU64Le(ns.length)).value
             state.parts = state.parts.push(ns).value
             state.parts = state.parts.push(bytes.encodeU64Le(name.length)).value
             state.parts = state.parts.push(name).value
             state.parts = state.parts.push(bytes.encodeU64Le(op)).value
+            state.parts = state.parts.push(bytes.encodeU32Le(mut_m)).value
 
             if (in_t.is_not_null) {
                 state.parts = state.parts.push(hashType({ types, tid: in_t })).value

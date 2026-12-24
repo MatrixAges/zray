@@ -92,6 +92,22 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.c_extern && params.added.some(item => item.is_mut)) {
+        const bad = params.added.find(item => item.is_mut)
+
+        return {
+            ...state,
+            types: params.types,
+            index: params.index,
+            diagnostic: {
+                code: "contract",
+                start: bad.is_not_null ? bad.name.start : start,
+                end: bad.is_not_null ? bad.name.end : start,
+                message: "extern \"c\" functions cannot use 'mut' parameters"
+            }
+        }
+    }
+
     const colon = tokenAt({ prepared, index: params.index })
 
     if (colon.symbol != Symbol.Colon) {

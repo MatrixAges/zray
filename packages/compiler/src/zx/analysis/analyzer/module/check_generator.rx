@@ -29,8 +29,17 @@
     />
 
     <Call
+        fn="check_pre_generator"
+        in={{ state: $in.state, source: $in.source, block: $in.block }}
+    />
+
+    <If on={$ctx.check_pre_generator.diagnostic.message.is_not_empty}>
+        <Return value={{ state: $ctx.check_pre_generator }} />
+    </If>
+
+    <Call
         fn="../expressions/traversal/generator/check_module"
-        in={$in}
+        in={{ ...$in, state: $ctx.check_pre_generator }}
     />
 
     <If on={$ctx.check_module.state.diagnostic.message.is_not_empty}>
@@ -44,7 +53,16 @@
         in={$ctx.check_module}
     />
 
+    <Call
+        fn="check_lowered_generator"
+        in={{
+            state: $ctx.advance.state,
+            expr: $ctx.advance.value,
+            source_bytes: $in.source.bytes
+        }}
+    />
+
     <Return
-        value={{ state: $ctx.advance.state, root: $ctx.advance.value }}
+        value={{ state: $ctx.check_lowered_generator, root: $ctx.advance.value }}
     />
 </Module>

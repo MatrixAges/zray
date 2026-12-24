@@ -25,7 +25,16 @@ export default function (in: Input): Output {
             max_offset
         },
         metadata: { file: source.file, external: source.external },
-        attributes: attributes(source.attributes),
+        attributes: attributes({
+            ...source.attributes.pick(
+                "ownership",
+                "store_mode",
+                "root",
+                "mut_mask"
+            ),
+            initializer: source.attributes.initializer,
+            native: source.attributes.native
+        }),
         control: source.control
     }
 }

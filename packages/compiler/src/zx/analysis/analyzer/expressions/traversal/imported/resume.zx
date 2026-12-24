@@ -1,3 +1,12 @@
+import integers from "std:integer"
+import appendMutRef from "core/expression_table/append/mut_ref"
+import row from "core/type_table/row"
+
+import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+import { validateMutPlace } from "@/zx/analysis/analyzer/mut_lower"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import mismatchDetail from "../../mismatch_detail"
 import next from "./next"
 
 import type { Work } from "../model"
@@ -9,6 +18,85 @@ export type Output = Work
 export default function (in: Input): Output {
     const position = in.frames.imported.length - 1
     const frame = in.frames.imported[position]
+    const arg_id = frame.arguments[frame.index]
+    const arg_node = in.source.tree.nodes[arg_id]
+
+    const param_is_mut =
+        frame.index < 32 &&
+        ((frame.mut_mask >> integers.narrow(frame.index)) & 1).is_not_zero
+
+    if (param_is_mut) {
+        const expected = expectedParamType(in, {
+            direct_fn: frame.direct_fn,
+            import_index: frame.import_index,
+            tuple: frame.tuple,
+            index: frame.index
+        })
+
+        const actual = in.state.local.expressions.types[in.value]
+
+        if (expected.is_not_null && actual != expected) {
+            return {
+                ...in,
+                state.diagnostic: {
+                    code: "type_mismatch",
+                    message: mismatchDetail({
+                        tables: {
+                            base: in.state.types.context.base,
+                            delta: in.state.types.delta
+                        },
+                        nominal_base: in.state.types.nominal_base,
+                        nominal_delta: in.state.types.nominal_delta,
+                        expected,
+                        actual
+                    }),
+                    start: arg_node.span.start,
+                    end: arg_node.span.end
+                }
+            }
+        }
+
+        const ast_node = arg_node.kind == ExprKind.Mut ? arg_node.first : arg_id
+
+        const place_check = validateMutPlace({
+            state: in.state,
+            source: in.source,
+            ast_node,
+            expr_id: in.value,
+            span: arg_node.span,
+            for_write: false
+        })
+
+        if (place_check.diagnostic.message.is_not_empty) {
+            return { ...in, state.diagnostic: place_check.diagnostic }
+        }
+
+        const wrapped = appendMutRef({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: actual,
+                span_start: arg_node.span.start,
+                span_end: arg_node.span.end
+            },
+            place: in.value
+        })
+
+        const imported = in.frames.imported.with(
+            position,
+            {
+                ...frame,
+                index: frame.index + 1,
+                values: frame.values.push(wrapped.id).value
+            }
+        )
+
+        return next({
+            ...in,
+            state.local.expressions: wrapped.table,
+            state.local.has_mut_expr: true,
+            frames.imported: imported
+        })
+    }
 
     const imported = in.frames.imported.with(
         position,
@@ -16,4 +104,35 @@ export default function (in: Input): Output {
     )
 
     return next({ ...in, frames.imported: imported })
+}
+
+function expectedParamType(work: Work, frame: {
+    direct_fn?: u32,
+    import_index: u64,
+    tuple: bool,
+    index: u64
+}): u32? {
+    const direct_fn = frame.direct_fn
+
+    const input: u32? = match {
+        direct_fn.is_not_null => work.functions.input_types[direct_fn],
+        _ => readBinding({
+            imports: work.imports,
+            index: frame.import_index
+        }).input_type
+    }
+
+    if (input.is_null) {
+        return null
+    }
+
+    if (!frame.tuple) {
+        return input
+    }
+
+    const tables = { base: work.state.types.context.base, delta: work.state.types.delta }
+    const target = row({ tables, id: input })
+    const table = target.delta ? tables.delta : tables.base
+
+    return table.children[target.first + frame.index]
 }

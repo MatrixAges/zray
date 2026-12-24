@@ -62,7 +62,19 @@ export default function (in: Input): Output {
                         target.kind == Kind.Task ||
                         target.kind == Kind.PageRegion
 
-                    if (host || linear) {
+                    const mut_symbols = current.state.local.mut_symbols
+
+                    if (symbol < mut_symbols.length && mut_symbols[symbol]) {
+                        const name = current.state.local.symbols.names[symbol]
+
+                        current.state.diagnostic = {
+                            code: "ownership",
+                            message:
+                                `'mut' projection '${name}' cannot live across a 'yield' suspension or closure capture`,
+                            start: current.span.start,
+                            end: current.span.end
+                        }
+                    } else if (host || linear) {
                         current.state.diagnostic = {
                             code: host && !cursor ? "capability" : "ownership",
                             message: match {

@@ -842,7 +842,7 @@ pub const Callees = struct {
         while (true) {
             const table = state.functions.view();
             const stores = zx.columns.slice(@FieldType(Functions, "stores"), table.stores);
-            live = .{ .inputs = table.input_types, .outputs = table.output_types, .stores = stores, .modes = zx.columns.slice(@FieldType(Functions, "modes"), table.store_modes) };
+            live = .{ .inputs = table.input_types, .outputs = table.output_types, .mut_masks = table.mut_masks, .stores = stores, .modes = zx.columns.slice(@FieldType(Functions, "modes"), table.store_modes) };
             request.functions = live;
             request.function_count = table.count();
             const next = rule.executeCanonical(scratch.allocator(), request) catch |err| return @import("ahead.zig").Preparation.mapFacadeError(err);
@@ -900,7 +900,7 @@ pub const Callees = struct {
                     const edge = state.graph.modules.items(.dependencies)[owner][@intCast(effect.target.?)];
                     const exported = try state.loadLibrary(edge.target.compiled, calls.items(.node)[row].location, "");
 
-                    reply = .{ .function_id = if (exported.function) |id| @backingInt(id) else null, .library = true, .setter = calls.items(.setter)[row] != null };
+                    reply = .{ .function_id = if (exported.function) |id| @backingInt(id) else null, .library = true, .setter = calls.items(.setter)[row] != null, .name = edge.target.compiled.name };
                 },
                 .CompileSetter => {
                     var loaded: Source.Loaded = undefined;
@@ -908,18 +908,23 @@ pub const Callees = struct {
                     try compile(state, cache, sources, @intCast(effect.target.?), calls.items(.setter)[row].?, .{ .value = loaded.destination() });
 
                     state.owner = owner;
-                    reply = .{ .function_id = loaded.function, .library = false, .setter = false };
+                    reply = .{ .function_id = loaded.function, .library = false, .setter = false, .name = calls.items(.name_source)[row].value };
                 },
                 .CompileDispatch => {
                     const dispatch = calls.items(.dispatch)[row].?;
                     const fn_id = try compileDispatch(state, dispatch);
 
-                    reply = .{ .function_id = fn_id, .library = false, .setter = false };
+                    reply = .{ .function_id = fn_id, .library = false, .setter = false, .name = null };
                 },
                 .Reject, .OutsideFunctions => {
                     const location = if (kind == .OutsideFunctions) @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 } else if (effect.name orelse false) calls.items(.name_source)[row].value_location else calls.items(.node)[row].location;
+                    const message = effect.message.?;
 
-                    return state.fail(location, effect.message.?);
+                    if (std.mem.startsWith(u8, message, "RX stage cannot call function")) {
+                        return state.reject(location, "contract", message);
+                    }
+
+                    return state.fail(location, message);
                 },
             }
 

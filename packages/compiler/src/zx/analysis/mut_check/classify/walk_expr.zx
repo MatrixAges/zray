@@ -1,0 +1,216 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { RootClass } from "../model"
+import bindSymbol from "./bind_symbol"
+import exprChildren from "./children"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Tables } from "core/type_table/model"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    info: SymbolTableInfo,
+    visited: { blocks: bool[], exprs: bool[] },
+    expressions: Expressions,
+    tables: Tables,
+    expr: u32,
+    depth: u64
+}
+
+export type Output = { info: SymbolTableInfo, visited: { blocks: bool[], exprs: bool[] } }
+
+export enum WorkKind {
+    VisitExpr,
+    BindScopeSlot,
+    BindIterSyms,
+    BindUnionSym
+}
+
+export type WorkItem = {
+    kind: WorkKind,
+    expr: u32,
+    depth: u64,
+    sym: u32,
+    val: u32,
+    flag: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, tables, info, visited } = in
+
+    const extra = expressions.extra
+    const stack: WorkItem[] = [visit(in.expr, in.depth)]
+
+    return loop({ stack, info, visited }, {
+        while: st => st.stack.is_not_empty,
+        next: st => {
+            const last = st.stack.length - 1
+            const item = st.stack[last]
+            const { kind, expr, depth, sym, val, flag } = item
+
+            st.stack = st.stack.slice(0, last)
+
+            if (kind == WorkKind.BindIterSyms) {
+                st.info = {
+                    ...st.info,
+                    classes: st.info.classes
+                        .with(sym, RootClass.ReadOnlyInput)
+                        .with(val, RootClass.LoopState),
+                    sym_depth: st.info.sym_depth.with(sym, depth).with(val, depth)
+                }
+            } else if (kind != WorkKind.VisitExpr) {
+                const slot = kind == WorkKind.BindScopeSlot
+                const borrowed = slot && flag
+
+                if (borrowed && expressions.kinds[val] == ExpressionKind.Object) {
+                    st.info = {
+                        ...st.info,
+                        classes: st.info.classes.with(sym, RootClass.ReadOnlyInput),
+                        sym_depth: st.info.sym_depth.with(sym, depth)
+                    }
+                } else {
+                    st.info = bindSymbol({
+                        info: st.info,
+                        expressions,
+                        tables,
+                        sym,
+                        value: val,
+                        depth,
+                        is_mut:
+                            slot && expressions.kinds[val] == ExpressionKind.MutProject
+                    })
+                }
+            } else if (expr < st.visited.exprs.length && !st.visited.exprs[expr]) {
+                st.visited = { ...st.visited, exprs: st.visited.exprs.with(expr, true) }
+
+                const k = expressions.kinds[expr]
+                const first: u64 = expressions.lhs[expr]
+                const count: u64 = expressions.rhs[expr]
+
+                if (k == ExpressionKind.Scope) {
+                    st.stack = st.stack.push(visit(extra[first], depth)).value
+
+                    st.stack = loop({ rem: count, work: st.stack }, {
+                        while: s => s.rem.is_positive,
+                        next: s => {
+                            s.rem -= 1
+
+                            const idx = first + 1 + s.rem
+                            const raw = decodeOptional(extra[idx])
+                            const value = extra[idx + count]
+
+                            if (raw.is_not_null) {
+                                s.work = s.work.push({
+                                    ...item,
+                                    kind: WorkKind.BindScopeSlot,
+                                    sym: raw,
+                                    val: value,
+                                    flag: extra[idx + 2 * count] == 1
+                                }).value
+                            }
+
+                            s.work = s.work.push(visit(value, depth)).value
+                        },
+                        return: s => s.work
+                    })
+                } else if (k == ExpressionKind.Iteration) {
+                    st.stack = st.stack.push(visit(extra[first + 5], depth)).value
+                    st.stack = st.stack.push(visit(extra[first + 4], depth)).value
+                    st.stack = st.stack.push({
+                        ...item,
+                        kind: WorkKind.BindIterSyms,
+                        sym: extra[first + 1],
+                        val: extra[first + 2]
+                    }).value
+                    st.stack = st.stack.push(visit(extra[first], depth)).value
+                } else if (k == ExpressionKind.Transform) {
+                    const body_depth = depth + 1
+
+                    st.info = loop({ pos: 0, out: st.info }, {
+                        while: p => p.pos < count,
+                        next: p => {
+                            const param = extra[first + 4 + p.pos]
+
+                            p.out = {
+                                ...p.out,
+                                classes:
+                                    p.out.classes.with(param, RootClass.ReadOnlyInput),
+                                sym_depth: p.out.sym_depth.with(param, body_depth)
+                            }
+                            p.pos += 1
+                        },
+                        return: p => p.out
+                    })
+
+                    st.stack = st.stack.push(visit(extra[first + 2], body_depth)).value
+
+                    const init_expr = decodeOptional(extra[first + 3])
+
+                    if (init_expr.is_not_null) {
+                        st.stack = st.stack.push(visit(init_expr, depth)).value
+                    }
+
+                    st.stack = st.stack.push(visit(extra[first + 1], depth)).value
+                } else if (k == ExpressionKind.Task) {
+                    st.stack = st.stack.push(visit(extra[first], depth + 1)).value
+                } else if (k == ExpressionKind.UnionMatch) {
+                    const subj = extra[first]
+                    const fallback = decodeOptional(extra[first + 1])
+
+                    if (fallback.is_not_null) {
+                        st.stack = st.stack.push(visit(fallback, depth)).value
+                    }
+
+                    st.stack = loop({ rem: count, work: st.stack }, {
+                        while: a => a.rem.is_positive,
+                        next: a => {
+                            a.rem -= 1
+
+                            const idx = first + 2 + count + a.rem
+                            const raw = decodeOptional(extra[idx])
+                            const arm = extra[idx + count]
+
+                            a.work = a.work.push(visit(arm, depth)).value
+
+                            if (raw.is_not_null) {
+                                a.work = a.work.push({
+                                    ...item,
+                                    kind: WorkKind.BindUnionSym,
+                                    sym: raw,
+                                    val: subj
+                                }).value
+                            }
+                        },
+                        return: a => a.work
+                    })
+
+                    st.stack = st.stack.push(visit(subj, depth)).value
+                } else {
+                    const children = exprChildren({ expressions, expr })
+
+                    st.stack = loop({ rem: children.length, work: st.stack }, {
+                        while: c => c.rem.is_positive,
+                        next: c => {
+                            c.rem -= 1
+                            c.work = c.work.push(visit(children[c.rem], depth)).value
+                        },
+                        return: c => c.work
+                    })
+                }
+            }
+        },
+        return: st => ({ info: st.info, visited: st.visited })
+    })
+}
+
+function visit(expr: u32, depth: u64): WorkItem {
+    return {
+        kind: WorkKind.VisitExpr,
+        expr,
+        depth,
+        sym: 0,
+        val: 0,
+        flag: false
+    }
+}

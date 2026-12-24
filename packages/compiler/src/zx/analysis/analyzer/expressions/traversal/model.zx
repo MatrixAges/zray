@@ -5,6 +5,7 @@ import type {
 } from "core/expression_table/kinds"
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
+import type { Symbols } from "core/symbol_table/model"
 import type { Name } from "@/zx/analysis/semantic/resolving/source"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Mark } from "@/zx/ir/canonical/refinement/facts"
@@ -52,6 +53,13 @@ export type PendingField = {
     index: u32,
     symbol: u32,
     span: Span
+}
+
+export type StateMutBindFrame = {
+    statement: u64,
+    expected?: u32,
+    place: u32,
+    key: u32
 }
 
 export type DraftFrame = {
@@ -107,6 +115,7 @@ export type Imported = {
     direct_fn?: u32,
     import_index: u64,
     tuple: bool,
+    mut_mask: u32,
     arguments: u64[],
     index: u64,
     values: u32[]
@@ -205,6 +214,7 @@ export type Frames = {
     yield_alls: YieldAllFrame[]
     walks: WalkFrame[]
     statements: u64[]
+    mut_binds: StateMutBindFrame[]
     updates: StateUpdate[]
     pending_fields: PendingField[]
     branches: StateBranch[]
@@ -219,6 +229,7 @@ export type Work = {
     imports: FunctionImports
     functions: Functions
     fn_files: string[]
+    fn_symbols: Symbols[]
     extra_functions?: Complete
     native_modules: Modules
     hook_allowed: bool

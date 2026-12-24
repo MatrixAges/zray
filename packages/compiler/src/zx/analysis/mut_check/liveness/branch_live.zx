@@ -1,0 +1,96 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
+import exprUses from "./expr_uses"
+import unionSets from "./union_sets"
+
+import type { Expressions } from "core/expression_table/model"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    info: SymbolTableInfo,
+    word_count: u64,
+    expr: u32,
+    is_union: bool,
+    live_after: u64[]
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const { expressions, info, word_count, expr, live_after } = in
+
+    const first: u64 = expressions.lhs[expr]
+    const count: u64 = expressions.rhs[expr]
+    const extra = expressions.extra
+
+    if (in.is_union) {
+        const fb = decodeOptional(extra[first + 1])
+
+        const init = match fb.is_not_null {
+            true => unionSets({
+                dst: live_after,
+                src: exprUses({
+                    expressions,
+                    info,
+                    word_count,
+                    expr: fb.or_zero
+                })
+            }),
+            _ => live_after
+        }
+
+        return loop({ pos: 0, acc: init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.acc = unionSets({
+                    dst: st.acc,
+                    src: exprUses({
+                        expressions,
+                        info,
+                        word_count,
+                        expr: extra[first + 2 + 2 * count + st.pos]
+                    })
+                })
+                st.pos += 1
+            },
+            return: st => st.acc
+        })
+    }
+
+    const init = unionSets({
+        dst: live_after,
+        src: exprUses({
+            expressions,
+            info,
+            word_count,
+            expr: extra[first + 1]
+        })
+    })
+
+    return loop({ pos: 0, acc: init }, {
+        while: st => st.pos < count,
+        next: st => {
+            st.acc = unionSets({
+                dst: st.acc,
+                src: exprUses({
+                    expressions,
+                    info,
+                    word_count,
+                    expr: extra[first + 2 + st.pos]
+                })
+            })
+            st.acc = unionSets({
+                dst: st.acc,
+                src: exprUses({
+                    expressions,
+                    info,
+                    word_count,
+                    expr: extra[first + 2 + count + st.pos]
+                })
+            })
+            st.pos += 1
+        },
+        return: st => st.acc
+    })
+}

@@ -4,7 +4,10 @@ import readImports from "./imports"
 import namesIn from "./names"
 
 import type { Span } from "@/zx/frontend/lexer"
-import type { Program } from "../model"
+import type {
+    PrivateParameter as RawParameter,
+    Program
+} from "../model"
 import type { Import } from "./imports"
 import type { Name } from "./names"
 
@@ -37,7 +40,7 @@ export enum ContractKind {
 
 export type Contract = { kind: ContractKind, span: Span, predicate: u64 }
 
-export type PrivateParameter = { name: Name, value: u64 }
+export type PrivateParameter = { name: Name, value: u64, is_mut: bool }
 
 export type PrivateFunction = {
     name: Name,
@@ -62,6 +65,8 @@ export type Output = Program.Pick(
     constants: Constant[],
     contracts: Contract[],
     private_functions: PrivateFunction[],
+    default_parameters: PrivateParameter[],
+    default_return_type?: u64,
     function_name?: Name
 }
 
@@ -143,14 +148,7 @@ export default function (in: Input): Output {
                 const param =
                     program.private_parameters[row.first_parameter + state.index]
 
-                state.items = state.items.push({
-                    name: {
-                        text:
-                            encoding.sliceBytes(source, param.name.start, param.name.end),
-                        span: param.name
-                    },
-                    value: param.value
-                }).value
+                state.items = state.items.push(convertParam(source, param)).value
                 state.index += 1
             },
             return: state => state.items
@@ -171,6 +169,15 @@ export default function (in: Input): Output {
         }
     }).value
 
+    const default_parameters: PrivateParameter[] = program.default_parameters.map(
+        param => convertParam(source, param)
+    ).value
+
+    const default_return_type: u64? = match {
+        program.default_return_type.is_zero => null,
+        _ => program.default_return_type - 1
+    }
+
     const function_label: Name? = match {
         function_name.is_not_null => {
             text: encoding.sliceBytes(source, function_name.start, function_name.end),
@@ -185,6 +192,8 @@ export default function (in: Input): Output {
         constants,
         contracts,
         private_functions,
+        default_parameters,
+        default_return_type,
         function_name: function_label,
         ...program.pick(
             "has_store",
@@ -193,5 +202,16 @@ export default function (in: Input): Output {
             "function_start",
             "body"
         )
+    }
+}
+
+function convertParam(source: string, param: RawParameter): PrivateParameter {
+    return {
+        name: {
+            text: encoding.sliceBytes(source, param.name.start, param.name.end),
+            span: param.name
+        },
+        value: param.value,
+        is_mut: param.is_mut
     }
 }

@@ -4,7 +4,7 @@ import state from "./state"
 
 import type { State } from "./model"
 
-export type Input = State & { type_only: bool }
+export type Input = State & { type_only: bool, mut_mask: u32 }
 
 export type Output = u8[]
 
@@ -13,6 +13,10 @@ export default function (in: Input): Output {
 
     return bytes.join(
         "",
-        [state({ prefix: in.prefix, stores: in.stores, mode: in.mode }), [flag]]
+        [
+            state({ prefix: in.prefix, stores: in.stores, mode: in.mode }),
+            [flag],
+            bytes.encodeU32Le(in.mut_mask)
+        ]
     )
 }

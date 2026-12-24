@@ -1,0 +1,224 @@
+import strings from "std:string"
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import { isHookModule } from "../capability"
+import emptyLocal from "../local/initial"
+import { resolveParams } from "../module/privates"
+import { annotation, construct } from "../types"
+import checkCapability from "./check_capability"
+
+import type { Stores } from "core/store_table/model"
+import type { Prepared } from "../model"
+import type { Input as Initial } from "./initial"
+import type { Signature } from "./model"
+
+export type Input = Initial
+
+export type Output = Signature
+
+export default function (in: Input): Output {
+    const body = in.syntax.body.or_zero
+    const span = in.syntax.blocks.blocks[body].span
+    const fn_span = in.syntax.function_name ?? span
+
+    const empty_diag = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const empty_stores: Stores = {
+        paths: [],
+        types: [],
+        handles: [],
+        readable: [],
+        writable: []
+    }
+
+    const base_local = emptyLocal({
+        signature: {
+            types: in.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            params: [],
+            diagnostic: empty_diag
+        },
+        stores: empty_stores,
+        allow_store: false
+    })
+
+    const base_state: Prepared = {
+        types: in.types,
+        local: base_local,
+        input_type: 0,
+        diagnostic: empty_diag
+    }
+
+    if (in.syntax.has_store) {
+        return {
+            types: in.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            params: [],
+            diagnostic: {
+                code: "contract",
+                message: "'mut' parameters cannot be used with State blocks",
+                start: fn_span.start,
+                end: fn_span.end
+            }
+        }
+    }
+
+    const count = in.syntax.default_parameters.length
+
+    const param_res = resolveParams({
+        state: base_state,
+        bytes: in.bytes,
+        parameters: in.syntax.default_parameters,
+        first: 0,
+        count,
+        allow_in: count == 1
+    })
+
+    if (param_res.state.diagnostic.message.is_not_empty) {
+        return {
+            types: param_res.state.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            params: [],
+            diagnostic: param_res.state.diagnostic
+        }
+    }
+
+    const is_gen = in.syntax.generator || in.syntax.generator_return_type.is_not_null
+
+    if (is_gen && param_res.mut_mask.is_not_zero) {
+        const bad_idx = param_res.is_mut.findIndex(v => v).or_zero
+        const bad_param = param_res.params[bad_idx]
+
+        return {
+            types: param_res.state.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            params: [],
+            diagnostic: {
+                code: "ownership",
+                message: strings.join(
+                    "",
+                    [
+                        "'mut' projection '",
+                        bad_param.name,
+                        "' cannot live across a 'yield' suspension or closure capture"
+                    ]
+                ),
+                start: bad_param.span.start,
+                end: bad_param.span.end
+            }
+        }
+    }
+
+    if (is_gen) {
+        return {
+            types: param_res.state.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            params: [],
+            diagnostic: {
+                code: "contract",
+                message: "'mut' parameters cannot be used on generator functions",
+                start: fn_span.start,
+                end: fn_span.end
+            }
+        }
+    }
+
+    const input_res: { state: Prepared, id: u32 } = match {
+        param_res.type_ids.is_single => {
+            state: param_res.state,
+            id: param_res.type_ids[0]
+        },
+        _ => construct({
+            state: param_res.state,
+            candidate: {
+                kind: Kind.Tuple,
+                first: 0,
+                second: 0,
+                label: "",
+                children: param_res.type_ids,
+                fields: { names: [], types: [] },
+                names: []
+            },
+            span: fn_span
+        })
+    }
+
+    if (input_res.state.diagnostic.message.is_not_empty) {
+        return {
+            types: input_res.state.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            params: [],
+            diagnostic: input_res.state.diagnostic
+        }
+    }
+
+    const ret_idx = in.syntax.default_return_type
+
+    const output_res: { state: Prepared, id: u32 } = match {
+        ret_idx.is_not_zero => annotation({
+            state: input_res.state,
+            reference: { enumeration: false, index: ret_idx - 1 }
+        }),
+        _ => { state: input_res.state, id: scalar_void }
+    }
+
+    if (output_res.state.diagnostic.message.is_not_empty) {
+        return {
+            types: output_res.state.types,
+            span,
+            input_type: input_res.id,
+            output_type: 0,
+            mut_mask: param_res.mut_mask,
+            params: param_res.params,
+            diagnostic: output_res.state.diagnostic
+        }
+    }
+
+    const hook = isHookModule({
+        file_name: in.file_name,
+        bytes: in.bytes,
+        function_name: in.syntax.function_name
+    })
+
+    const cap_diag = checkCapability({
+        types: output_res.state.types,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        span,
+        allow_capability_output: hook
+    })
+
+    return {
+        types: output_res.state.types,
+        span,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        mut_mask: param_res.mut_mask,
+        params: param_res.params,
+        diagnostic: cap_diag
+    }
+}

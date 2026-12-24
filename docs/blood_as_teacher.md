@@ -1,7 +1,7 @@
-# Blood as Teacher：在不违背 zray 设计原则下可借鉴什么、如何落地（`BT-1..25`）
+# Blood as Teacher：在不违背 zray 设计原则下可借鉴什么、如何落地（`BT-1..29`）
 
-> **写作目的**：将 [Blood 语言](file:///Users/xwd/Documents/MatrixAges/blood)（`v0.0.19`）作为一面架构参照镜，逐项拆解其语言设计、验证引擎、编译基础设施与工具链工程实践；以 zray 不可动摇的 8 条核心原则为标尺，筛选出**可直接偷师的高价值能力**、**需要借魂改壳的内核机理**、**必须坚决拒绝的反模式**，并给出已纳入 [终局自举任务清单](todos_self_hosted.md) 与 [Blood as teacher 基准 Skill](../skills/blood-as-teacher/SKILL.md) 的分期执行与量化达标蓝图（`BT-1..25`）。
-> **关联文档**：[Blood 语言特性全景](blood_features.md) · [终局自举任务清单](todos_self_hosted.md) · [ZX 最小语法设计](zx_design_doc.md) · [RX 配置驱动设计](rx_design_doc.md) · [The Zero Way](the_zero_way.md) · [State 与 Hooks 重设计](zx_state_hooks_plan.md) · [形式化证明方案 PX](zx_formal_verification_plan.md) · [冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md)
+> **写作目的**：将 [Blood 语言](file:///Users/xwd/Documents/MatrixAges/blood)（`v0.0.19`）作为一面架构参照镜，逐项拆解其语言设计、验证引擎、编译基础设施、双层后端与工具链工程实践；以 zray 不可动摇的 8 条核心原则为标尺，筛选出**可直接偷师的高价值能力**、**需要借魂改壳的内核机理**、**必须坚决拒绝的反模式**，并给出已纳入 [终局自举任务清单](todos_self_hosted.md)、[冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md) 与 [Blood as teacher 基准 Skill](../skills/blood-as-teacher/SKILL.md) 的分期执行与量化达标蓝图（`BT-1..29`）。
+> **关联文档**：[Blood 语言特性全景](blood_features.md) · [终局自举任务清单](todos_self_hosted.md) · [构建速度五大瓶颈与增量/分片提速方案（`BS-1..6`）](zx_build_speed_architecture_plan.md) · [冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md) · [ZX 最小语法设计](zx_design_doc.md) · [RX 配置驱动设计](rx_design_doc.md) · [The Zero Way](the_zero_way.md) · [State 与 Hooks 重设计](zx_state_hooks_plan.md) · [形式化证明方案 PX](zx_formal_verification_plan.md)
 
 ---
 
@@ -17,8 +17,8 @@ Blood 与 zray 站在同一条起跑线上：**全栈自举、追求 C/Rust 级�
 ```mermaid
 flowchart TD
     B["Blood 语言特性与基础设施"] --> F{"zray 8 条核心原则过滤"}
-    F -->|"零冲突且高度契合"| T1["第一梯队: 直接偷师 (BT-1..5 / BT-7 / BT-9 / BT-12)"]
-    F -->|"内核优良但外壳违例"| T2["第二梯队: 借魂不借壳 (BT-6 / BT-8 / BT-10 / BT-11)"]
+    F -->|"零冲突且高度契合"| T1["第一梯队: 直接偷师 (BT-1..5 / BT-7 / BT-9 / BT-12 / BT-26..28)"]
+    F -->|"内核优良但外壳违例"| T2["第二梯队: 借魂不借壳 (BT-6 / BT-8 / BT-10 / BT-11 / BT-29)"]
     F -->|"zray 已有更优解法"| T3["第三梯队: 保持 zray 自身路径 (无调用点注解 / 自动Effect行 / .px无侵入证明 / Cursor / State三纪元)"]
     F -->|"直接触犯红线"| T4["第四梯队: 坚决拒绝 (mut/move调用标注 / view T / 用户泛型Trait与宏 / 裸锁原子 / 内联契约 / 嵌入VM)"]
 ```
@@ -57,12 +57,13 @@ flowchart TD
 
 ### 3.2 第二梯队：借魂不借壳——按 zray 哲学变形吸收的 4 项机理
 
-| 编号        | Blood 原型                                                                 | 必须剥离的外壳（违背何原则）                                                                                | 在 zray 中的变形吸收落点                                                                                                                                                                                                                                                                                                                       |
-| ----------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`BT-6`**  | 确定性单线程调度/文件系统仿真层（`Tasks.Deterministic` + `MemFs`）         | 禁止引入 `provide { ... } { ... }` 语句块、函数签名 `needs` 与用户可见 `Task` 调度器（违 `P1`/`P6`/`P7`）。 | **直接对接 RX `<Provider>` 静态单态化**：保持 `std:fs`/`std:time`/`std:http`/`std:random`/`std:log` 能力声明不变，提供官方 `std:test/*` 内存替身模块，测试 `.rx` 用 `<Provider capability="fs" with="std:test/fs">` 静态替换，业务 `.zx` 零改动。                                                                                              |
-| **`BT-8`**  | `IoKind` 错误细分、`OsPath` 原始字节路径、`SecureMap`（vs `Wyhash`/`Map`） | 禁止把 `std.os.target() is .Linux` 等平台判断暴露给应用代码（违 `P7` 平台无关红线）。                       | **注入现有 `std:sys/*`、`std:fs`、`std:path`、`std:cli` 与网关底座**：统一平台无关 `IoKind` 语义错误（替代粗粒度异常）、补全 `std:fs` 原始字节路径接口；保留内建 `Map`/`Set` 无种子确定性 `Wyhash`（`packages/genz/src/analysis/map_runtime/declarations/hash/key.zx`），新增 `std:secure_map`（SipHash-1-3 + 随机密钥）供公网不可信输入使用。 |
-| **`BT-10`** | 字段级读写摘要（规则 5）与分支释放借用（Polonius）                         | 禁止引入调用点 `mut`/`move`、表面 `view T` 与 `from { ... }`（违 `P2`）。                                   | **全数沉入 `genz` 内部分析**：延续 `ZC-1..4`，在 `uniqueness/function/summary/`、`state/borrowing/` 与 `loop_copy/` 引入字段位图读写摘要与早退分支借用释放，不改一行用户语法即可继续削减残余 `copy(...)`。                                                                                                                                     |
-| **`BT-11`** | 内容寻址 `store_v2`、双层缓存与预编译 `std-store` + 双后端差分（`DIFF=1`） | 禁止取消文件路径身份改为无路径数据库托管源码（违 `P1` 与 `The Zero Way`）。                                 | **吸收双层指纹分离与预编译包产物**：保留磁盘 `.zx`/`.rx` 文件路径，将 `semantic_cache/` 与 `backends/zig/fingerprint/` 拆为 `interface_digest` + `body_digest` 双层摘要；发布随 `zxc` 打包的预编译只读 `std.zxcir`；并在 `CB-3` 落地 `ZXC_BACKEND_DIFF=1` 快慢双后端自动对拍。                                                                 |
+| 编号            | Blood 原型                                                                                                                | 必须剥离的外壳（违背何原则）                                                                                                                                           | 在 zray 中的变形吸收落点                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`BT-6`**      | 确定性单线程调度/文件系统仿真层（`Tasks.Deterministic` + `MemFs`）                                                        | 禁止引入 `provide { ... } { ... }` 语句块、函数签名 `needs` 与用户可见 `Task` 调度器（违 `P1`/`P6`/`P7`）。                                                            | **直接对接 RX `<Provider>` 静态单态化**：保持 `std:fs`/`std:time`/`std:http`/`std:random`/`std:log` 能力声明不变，提供官方 `std:test/*` 内存替身模块，测试 `.rx` 用 `<Provider capability="fs" with="std:test/fs">` 静态替换，业务 `.zx` 零改动。                                                                                                                                                                                                      |
+| **`BT-8`**      | `IoKind` 错误细分、`OsPath` 原始字节路径、`SecureMap`（vs `Wyhash`/`Map`）                                                | 禁止把 `std.os.target() is .Linux` 等平台判断暴露给应用代码（违 `P7` 平台无关红线）。                                                                                  | **注入现有 `std:sys/*`、`std:fs`、`std:path`、`std:cli` 与网关底座**：统一平台无关 `IoKind` 语义错误（替代粗粒度异常）、补全 `std:fs` 原始字节路径接口；保留内建 `Map`/`Set` 无种子确定性 `Wyhash`（`packages/genz/src/analysis/map_runtime/declarations/hash/key.zx`），新增 `std:secure_map`（SipHash-1-3 + 随机密钥）供公网不可信输入使用。                                                                                                         |
+| **`BT-10`**     | 字段级读写摘要（规则 5）与分支释放借用（Polonius）                                                                        | 禁止引入调用点 `mut`/`move`、表面 `view T` 与 `from { ... }`（违 `P2`）。                                                                                              | **全数沉入 `genz` 内部分析**：延续 `ZC-1..4`，在 `uniqueness/function/summary/`、`state/borrowing/` 与 `loop_copy/` 引入字段位图读写摘要与早退分支借用释放，不改一行用户语法即可继续削减残余 `copy(...)`。                                                                                                                                                                                                                                             |
+| **`BT-11`**     | 内容寻址 `store_v2`、双层缓存与预编译 `std-store` + 双后端差分（`DIFF=1`）                                                | 禁止取消文件路径身份改为无路径数据库托管源码（违 `P1` 与 `The Zero Way`）。                                                                                            | **吸收双层指纹分离与预编译包产物**：保留磁盘 `.zx`/`.rx` 文件路径，将 `semantic_cache/` 与 `backends/zig/fingerprint/` 拆为 `interface_digest` + `body_digest` 双层摘要；发布随 `zxc` 打包的预编译只读 `std.zxcir`；并在 `CB-3` 落地 `ZXC_BACKEND_DIFF=1` 快慢双后端自动对拍。                                                                                                                                                                         |
+| **`BT-26..29`** | 双层自举后端（`codegen` 共享布局 + `std_archive` + `Const/Cold/Hot` 分片 + `dev_*` 槽位热补丁/页签名 + 进程内 `libLLVM`） | 禁止把 BIR VM/闭包跳板塞入用户运行产物（违 `P3`），禁止用字符串拼接生 LLVM IR 或回扫生成文本（违 `P5`），且不在自举前抛弃 Zig 后端去硬啃 12.8 万行全量 LLVM 文本后端。 | **两阶段合流 `zx_cold_build_10s_simd_backend_plan.md`**：`MVS-5` 后先落地双后端唯一 `LayoutAbiTable`（`BT-26`）、预编译 `libzxc_std.a` 反向裁剪（`BT-27`）与分片 `Const/Cold/Hot` 三档分层（`BT-28`）；`FS-5` 后在 `CB-3d..f`（`BT-29`）落地预留槽位二进制热补丁 + 137 行零页缓存苹果自签名、结构化 `NativeGap` + 三路逐字节对拍，以及编译器宿主侧按需 `dlopen` 进程内 `libLLVM 18+`（强类型结构化 LLVM IR 内存直出 `.o`，用户产物仍 100% 静态链接）。 |
 
 > 说明：对于 Blood 的“高杠杆 `@derive`（如 `std.SoA` / `Eq`）”，基于 `P6`（`M4-轻`）坚决不开放用户态宏/反射；仅保留在 `genz` 内部对热路径循环数组布局做零语法自动优化的评估空间（衔接 `AR-13`/`AR-22`）。
 
@@ -409,3 +410,52 @@ grants:
 - **绑定验证**：`run_subsystems.py --group BT-25 --assert-target`。
 
 （注：`BT-1..11` 主要强化工具链 Lint、自观测 CLI、包安全、测试架构与编译前端增量指纹，由各自单元测试、E2E 快照及冷构建回归负责（其中 `BT-10` 同步绑定 `zoekt_q8`）；`BT-12` 到 `BT-25` 全部绑定到 [skills/blood-as-teacher/SKILL.md](../skills/blood-as-teacher/SKILL.md) 中 `run_bench.py` 与 `run_subsystems.py` 的可独立复跑硬基准与通过标准。）
+
+---
+
+## 6. 第五阶段：双层编译器后端与极速构建链路深度借鉴（`BT-26..29`，协同 `CB-3a..g`）
+
+> **架构单点事实源**：与终局 `< 10s` 冷构建直接耦合的后端分步实施细节统一汇总在 [冷构建 < 10s、`packages/simd` 与双层原生后端执行方案](zx_cold_build_10s_simd_backend_plan.md)（§2.4、§5.2.3、§5.3）；本节给出从 Blood 后端源码（非测试共 **301 文件 / 173,167 行**）提炼出的 **6 项核心借鉴机制**、zray 结构性减负边界与 `BT-26..29` 验收契约。
+
+### 6.1 Blood 后端实测源码规模与 zray 的取舍边界
+
+| Blood 后端目录                                     | 非测试文件 / 行数 | 核心职责                                                                                          | zray 吸收与裁剪决策                                                                                                                                              |
+| :------------------------------------------------- | ----------------: | :------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compiler/codegen/`                                |   `17f / 10,655L` | 跨后端唯一 `TypeLayout`（SSO / 48-bit niche / 紧凑枚举）与 `FnAbi` 决策                           | **全量吸收思想（→ `BT-26`）**：建立前中端唯一只读 `LayoutAbiTable`，双后端严禁各算各的偏移。                                                                     |
+| `compiler/asm/`                                    |   `23f / 12,300L` | 单趟 `BIR -> ARM64 / x86-64` 机器码编码、Mach-O 64 与 ELF 64 `.o` 写出                            | **吸收精髓并大幅减负（→ `CB-3b/c`）**：zray 全局无环、无递归、无闭包跳板 `NativeThunk`、无后端 `defer` 栈展开，所有权已在前中端消解，实现体量可压缩至 ~1/3–1/2。 |
+| `compiler/dev*`（`dev` + `dev_arm64` + `dev_x64`） |   `38f / 12,093L` | 预留槽位 `MH_EXECUTE` / `ELF64` 可执行映像直出、函数级原地热补丁与 137L 零页缓存苹果自签名        | **吸收槽位热补丁与页签名（→ `BT-29` / `CB-3d`）**：跳过外部 `ld` 把 `--dev`/`--watch` 单函数重编压入 `< 20 ms`；剥离运行时 VM 耦合。                             |
+| `compiler/emit/`                                   |  `104f / 56,677L` | 分片规划、`std_archive`（`1,322L`）预编静态库、`libllvm.blood`（`~900L`）进程内按需加载与冷热分档 | **精准吸收三大核心件（→ `BT-27` / `BT-28` / `BT-29`）**：预编 `libzxc_std.a` 反向裁剪、`Const/Cold/Hot` 三档分片优化、以及 `CB-3f` 可选进程内 `libLLVM 18+`。    |
+| `compiler/llvm/` + `compiler/link/`                |  `119f / 71,442L` | 20 平台全量 LLVM IR 发射、C-ABI 细节、Wasm 页运行时、Sanitizer 与链接准备                         | **自举前坚决不重复造轮子**：现阶段继续借力 `genz -> Zig -> LLVM` 兜底全平台，仅在 `FS-5` + `CB-3a..e` 稳定后按结构化 IR 演进 `CB-3f` `libLLVM` 通道。            |
+
+### 6.2 `BT-26..29` 分项执行规格与量化验收标准
+
+#### `BT-26`：双后端共享唯一 `LayoutAbiTable`（`TypeLayout` + `FnAbi` 单一事实源）
+
+- **借鉴来源**：Blood [layout.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/codegen/layout.blood) + [abi.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/codegen/abi.blood) + [compiler/llvm/AGENTS.md](file:///Users/xwd/Documents/MatrixAges/blood/compiler/llvm/AGENTS.md) 第一条铁律（“Layout is decided once in `codegen/layout.blood`”）。
+- **前置条件**：`MVS-5`（单一所有者 24B 容器统一布局）与 `BT-15`；**先于 `CB-3` 落地**。
+- **目标文件**：`packages/core/src/type_table/`、`packages/genz/src/analysis/types/layout/`、`packages/genz/src/analysis/functions/`。
+- **落地设计**：一次性计算并冻结每个具体类型的字节尺寸、自然对齐、字段重排偏移、24B SSO / 48-bit Slice niche 位掩码、紧凑联合 `tag_width`/`payload_offset`，以及每个函数的参数/返回值传递形态（`DirectReg` `<= 16 B` / `ConstPtrBorrow` / `MutPtrInPlace` / `SretOutPtr`）与纯计算死 `Allocator` 裁剪位；在测试/调试态自动发射 Zig `comptime` `@sizeOf`/`@alignOf`/`@offsetOf` 静态断言锁死物理一致性，供现有 `genz` 与未来 `CB-3` 原生/`libLLVM` 后端只读共享。
+
+#### `BT-27`：预编译只读标准库静态归档 `libzxc_std-<target>-<digest>.a` 与反向 BFS 调用图裁剪
+
+- **借鉴来源**：Blood [std_archive.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/emit/std_archive.blood)（`1,322L`）。
+- **前置条件**：`BT-11` `[x]`（前端 `std.zxcir`）、`MVS-5` 与 `BT-26`；**先于 `CB-3` 落地，并在 `CB-3c` 直接复用**。
+- **目标文件**：`packages/compiler/src/backends/zig/library/`、`packages/compiler/src/library/`、`packages/cli/src/cli/build/`、`packages/cli/build/`。
+- **落地设计**：补齐 `BT-11` 尚未覆盖的**后端机器码预编译闭环**——随 `zxc` 按目标平台生成并封存只读 `libzxc_std-<target>-<digest>.a` 与自认证依赖索引 `index.zxcpack`（含每个归档 `.o` 分桶的导出符号与跨桶传递依赖 `deps[]`）；用户执行 `zxc build` 时经 `O_NOFOLLOW` 固定目录链与流式 `SimdBlake3` 校验归档完整性，按用户可达调用图反向裁剪所有已被归档覆盖的 `std:*` 单元（零 `.zig` 生成、零标准库 `.o` 重编），直接将用户业务 `.o` 与 `libzxc_std.a` 交系统链接器（提供 `--no-std-archive` 回退开关）。
+- **量化验收**：暖工具链下 2 文件样例 `calc.zx --no-cache` 端到端全冷构建从 `~4.0s` 压降至 **`< 0.5s`**，且与 `--no-std-archive` 全量源码重编产物运行行为 100% 一致。
+
+#### `BT-28`：编译分片 `Const / Cold / Hot` 三档优化分层与冷桶物理隔离
+
+- **借鉴来源**：Blood [libllvm.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/emit/libllvm.blood)（`LIBLLVM_RECIPE` v22、`LIBLLVM_LEVEL_COLD`、`COLD_PREFIXES` 与 `emit_ir_all_cold`）。
+- **前置条件**：`CB-1a` `[x]`（自适应分区）；**可独立于 `CB-3` 在现有 `Zig/LLVM` 分区构建中先行落地，并在 `CB-3f` 复用同一分层表**。
+- **目标文件**：`packages/genz/src/analysis/partition/`、`packages/compiler/src/backends/zig/output/`、`packages/cli/src/cli/build/`。
+- **落地设计**：严格依据结构化 IR 事实（是否存在循环回边、`Vec<T, N>` SIMD 指令、热调用锥 vs 纯静态常量表 `*.const.zx`、单次启动入口、`std:cli` 参数/帮助渲染、错误诊断格式化分支，严禁回扫生成源码文本）将编译单元分入 **3 类物理隔离分片池**：`ConstShard` 走 `-O0` 零优化开销；`ColdShard` 独立成桶走轻量优化（禁自动循环展开与 SLP，仅做基础内联 + SROA + CSE + DCE，穿透私有冷辅助标识防“单函数污染整桶”）；`HotShard` 保持完整 `-OReleaseFast`/`-OReleaseSmall` 向量化与循环优化。
+- **量化验收**：自举与大型工程发布态后端编译总 CPU 耗时下降 **`>= 25%`**，且 `Blood as teacher` 41+5 基准套件运行耗时零回退（波动 `<= +1%`）。
+
+#### `BT-29`：`CB-3` 终局后端三项 Blood 内核机制（槽位增量热补丁 + 页哈希苹果自签名、`NativeGap` + 三路差分 Oracle、可选进程内结构化 `libLLVM 18+`）
+
+- **借鉴来源**：Blood [incremental.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/dev_arm64/incremental.blood)、[codesig.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/dev_arm64/codesig.blood)（`137L`）、[macho.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/dev_arm64/macho.blood)、[native.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/asm/native.blood)、[libllvm.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/emit/libllvm.blood)（`~900L`）。
+- **前置条件**：**全栈完全自举 `FS-5` `[x]` + `BT-26..28` `[x]`**，随 `CB-3d`、`CB-3e`、`CB-3f` 一体推进（全纯 RX/ZX + `FS-2` 原语实现，详见 [zx_cold_build_10s_simd_backend_plan.md §5.3](zx_cold_build_10s_simd_backend_plan.md#53-阶段三cb-3ag--双层原生后端槽位增量热补丁与可选进程内-libllvm严格排在-fs-5-之后)）：
+    1. **开发态预留槽位二进制热补丁 + 零页缓存苹果自签名（`CB-3d`）**：直出带固定间接跳板表与 `.text` 尾部预留空间的 `MH_EXECUTE` / `ELF64`；macOS arm64 内置纯 ZX 4 KiB 页 SHA-256 Ad-hoc 签名器（未写预留全零页直填 `ZERO_PAGE_SHA256` 常量免哈希，脏页 `>= 64` 页并行哈希），单函数编辑仅重编变更函数、原地覆写槽位并重签脏页后原子替换，免调 `ld`，单函数热重编 **`< 20 ms`**。
+    2. **结构化 `NativeGap` 显式回退 + 三路无缓存差分 Oracle（`CB-3e`）**：冷门未覆盖指令返回强类型 `NativeGap`（开发态平滑回退 LLVM，CI `ZXC_BACKEND_STRICT=1` 严禁退化）；`ZXC_BACKEND_DIFF=1` 在无裁决缓存下对 `LLVM 参考通道 / Fast Native 全冷直出 / Fast Native 函数编辑增量补丁` 三路独立编跑并逐字节校验 `stdout`/`stderr`/退出码/trap 信号。
+    3. **可选进程内按需动态加载 `libLLVM 18+`（`CB-3f`，后置于 `CB-3a..e` 稳定之后）**：严守 **`P3`（用户编译产物 100% 静态链接零运行库，`zxc` 本体零静态 LLVM 依赖，仅编译器宿主编译期按需 `dlopen` `libLLVM`，缺失时平滑回退 `Zig -> LLVM`）** 与 **`P5`（由 `core` IR 构造强类型结构化 LLVM IR 节点 + 统一 `llvm_printer` 输出内存缓冲，严禁字符串拼接模板或回扫生成文本）**；每 worker 线程在 `1 GiB` 预算内持有独立 `LLVMContext` 与 7 档 `LLVMTargetMachine`（含 `BT-28` `LEVEL_COLD`），内存直吐 `.o` 字节流（零 `.zig`/`.ll` 落盘、零子进程）。

@@ -33,6 +33,11 @@ export default function (in: Input): Output {
             message:
                 "Call.module cannot grant a setter; State authorization belongs inside the published RX module"
         },
+        CompiledCallStatus.MutFunction => {
+            code: "contract",
+            message:
+                "RX stage cannot call function 'default' with 'mut' parameters; keep RX module boundaries pure value-in/value-out"
+        },
         _ => {
             code: "capability",
             message:

@@ -37,7 +37,7 @@ export default function (in: Input): Output {
 
     const stmt = in.program.blocks.statements[in.index]
 
-    if (stmt.kind == StatementKind.Constant) {
+    if (stmt.kind == StatementKind.Constant || stmt.kind == StatementKind.MutBind) {
         return copy(in.shadows).push(
             encoding.sliceBytes(in.source, stmt.name.start, stmt.name.end)
         ).value

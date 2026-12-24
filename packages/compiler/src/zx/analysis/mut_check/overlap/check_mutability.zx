@@ -1,0 +1,96 @@
+import { RootClass } from "../model"
+import resolvePath from "../path/resolve"
+import checkMutConflict from "./check_mut_conflict"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { CanonicalPath, Context } from "../model"
+
+export type Input = {
+    ctx: Context,
+    place: u32,
+    span: Span,
+    live_after: u64[]
+}
+
+export type Output = { path: CanonicalPath, diagnostic: Diagnostic }
+
+export default function (in: Input): Output {
+    const { ctx } = in
+
+    const names = ctx.state.local.symbols.names
+
+    const path = resolvePath({
+        expressions: ctx.state.local.expressions,
+        tables: ctx.tables,
+        names,
+        info: ctx.sym_info,
+        expr_id: in.place,
+        follow_aliases: false,
+        closure_depth: ctx.closure_depth
+    })
+
+    if (!path.valid) {
+        const label = path.display.is_not_empty ? path.display : "expression"
+
+        return {
+            path,
+            diagnostic: e1Diagnostic(label, RootClass.ReadOnlyConstant, in.span)
+        }
+    }
+
+    const sym_info = ctx.sym_info
+    const via_depth = sym_info.sym_depth[path.via_sym]
+    const root_depth = sym_info.sym_depth[path.root_sym]
+
+    const mutable_root = match path.root_class {
+        RootClass.MutParam => true,
+        RootClass.LoopState => true,
+        RootClass.MutLocal => true,
+        RootClass.ExclusiveLocal => true,
+        _ => false
+    }
+
+    if (!mutable_root) {
+        return {
+            path,
+            diagnostic: e1Diagnostic(names[path.via_sym], path.root_class, in.span)
+        }
+    }
+
+    if (via_depth < ctx.closure_depth || root_depth < ctx.closure_depth) {
+        const cap_sym =
+            via_depth < ctx.closure_depth ? path.via_sym : path.root_sym
+
+        return {
+            path,
+            diagnostic: e1Diagnostic(names[cap_sym], RootClass.ReadOnlyCapture, in.span)
+        }
+    }
+
+    return {
+        path,
+        diagnostic: checkMutConflict({
+            ctx,
+            borrow_path: path,
+            borrow_span: in.span,
+            live_after: in.live_after
+        })
+    }
+}
+
+function e1Diagnostic(name: string, root_class: RootClass, span: Span): Diagnostic {
+    const label = match root_class {
+        RootClass.ReadOnlyInput => "input",
+        RootClass.ReadOnlyState => "state snapshot",
+        RootClass.ReadOnlyCapture => "captured binding",
+        _ => "constant"
+    }
+
+    return {
+        code: "ownership",
+        message: `cannot pass read-only ${label} '${name}' as 'mut'`,
+        start: span.start,
+        end: span.end
+    }
+}

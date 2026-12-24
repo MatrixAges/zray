@@ -425,6 +425,15 @@ pub const Call = struct {
         const id = options.ids[row];
         const base = options.shared_functions;
         const callee = try @import("project/mixed/state.zig").programView(compiler.metadataAllocator(), base.at(@backingInt(id)), id, base, options.types, options.native_modules);
+
+        if (callee.mut_mask != 0) {
+            const loc = options.calls.items(.node)[row].location;
+            const raw_name = options.calls.items(.name_source)[row].value;
+            const msg = try @import("call/target.zig").mutMessage(compiler.allocator, raw_name);
+
+            return compiler.failAt(loc, .contract, msg);
+        }
+
         const input = options.calls.items(.input)[row];
 
         work.row = row;

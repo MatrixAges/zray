@@ -2,9 +2,10 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import reference from "@/zx/analysis/analyzer/expressions/reference"
+import { reference } from "@/zx/analysis/analyzer/expressions"
 import { replace } from "@/zx/analysis/analyzer/iteration/update"
-import { advance } from "@/zx/analysis/analyzer/statements/scopes"
+import { buildMutWrite } from "@/zx/analysis/analyzer/mut_lower"
+import { advance, evaluate } from "@/zx/analysis/analyzer/statements/scopes"
 import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 
 import { binary, classify, decode } from "../../operators"
@@ -42,6 +43,30 @@ export default function (in: Input): Output {
             second: statement.second,
             span: statement.span
         })
+    }
+
+    if (frame.mut_write) {
+        const built = buildMutWrite({
+            state: work.state,
+            target_expr: frame.target,
+            rhs_expr: work.value,
+            operator: statement.operator,
+            span: statement.span
+        })
+
+        if (built.state.diagnostic.message.is_not_empty) {
+            return { ...work, state: built.state }
+        }
+
+        const next_scopes = evaluate({ scopes: work.scopes, value: built.value })
+
+        return {
+            ...work,
+            state: built.state,
+            scopes: next_scopes,
+            phase: Phase.ScopeNext,
+            frames.updates: work.frames.updates.pop().value
+        }
     }
 
     const value = match {

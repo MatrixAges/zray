@@ -1,0 +1,22 @@
+export type Input = { dst: u64[], src: u64[] }
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const len = in.dst.length < in.src.length ? in.dst.length : in.src.length
+
+    return loop({ pos: 0, items: copy(in.dst) }, {
+        while: cur => cur.pos < len,
+        next: cur => {
+            const current = cur.items[cur.pos]
+            const merged = current | in.src[cur.pos]
+
+            if (merged != current) {
+                cur.items[cur.pos] = merged
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
+}

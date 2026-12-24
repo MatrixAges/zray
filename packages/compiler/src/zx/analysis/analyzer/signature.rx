@@ -5,6 +5,12 @@
     <Args in={Initial.Input} out={Model.Signature} />
 
     <If on={$in.syntax.body.is_not_null}>
+        <If on={$in.syntax.default_parameters.is_not_empty}>
+            <Call fn="signature/resolve_default" in={$in} />
+
+            <Return value={$ctx.resolve_default} />
+        </If>
+
         <Task name="input" out={$ctx.resolve}>
             <Call
                 fn="signature/request"
@@ -77,6 +83,8 @@
                         span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                         input_type: $ctx.task.input.id,
                         output_type: $ctx.task.output.id,
+                        mut_mask: 0,
+                        params: [],
                         diagnostic: $ctx.check_capability
                     }}
                 />
@@ -93,6 +101,8 @@
                     span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                     input_type: $ctx.task.input.id,
                     output_type: $ctx.task.output.id,
+                    mut_mask: 0,
+                    params: [],
                     diagnostic: $ctx.task.output.diagnostic
                 }}
             />
@@ -109,6 +119,8 @@
                         span: $in.syntax.blocks.blocks[$in.syntax.body].span,
                         input_type: 0,
                         output_type: 0,
+                        mut_mask: 0,
+                        params: [],
                         diagnostic: $ctx.task.input.diagnostic
                     }}
                 />

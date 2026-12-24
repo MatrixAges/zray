@@ -18,7 +18,8 @@ export default function (in: Input): Output {
         branches: 0,
         selections: 0,
         setters: 0,
-        results: 0
+        results: 0,
+        mut_binds: 0
     }, {
         while: current =>
             current.valid && current.index < current.control.statement_kinds.length,
@@ -74,6 +75,12 @@ export default function (in: Input): Output {
                     payload < current.control.results.length
                 current.results += 1
             }
+            else if (kind == StatementKind.MutBind) {
+                current.valid =
+                    payload == current.mut_binds &&
+                    payload < current.control.mut_bind_values.length
+                current.mut_binds += 1
+            }
 
             current.index += 1
         }
@@ -87,6 +94,7 @@ export default function (in: Input): Output {
     const is_length_6 = result.selections == in.selection_subjects.length
     const is_length_7 = result.setters == in.setter_values.length
     const is_length_8 = result.results == in.results.length
+    const is_length_9 = result.mut_binds == in.mut_bind_values.length
 
     return (
         - result.valid
@@ -98,5 +106,6 @@ export default function (in: Input): Output {
         - and is_length_6
         - and is_length_7
         - and is_length_8
+        - and is_length_9
     )
 }

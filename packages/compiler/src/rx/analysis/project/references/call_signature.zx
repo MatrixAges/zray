@@ -1,4 +1,5 @@
 import readBool from "core/column_view/bool"
+import readU32 from "core/column_view/u32"
 import { i64_positive_magnitude, max_u64 } from "core/const"
 
 import { CallCallee, CallRoute } from "../../call"
@@ -14,6 +15,7 @@ import type { Input as Lookup } from "./lookup"
 export type Signatures = Lookup.Omit("owner") & {
     forwards: u64[],
     type_only: ReadColumn,
+    mut_masks: ReadColumn,
     members: Members
 }
 
@@ -72,6 +74,11 @@ export default function (in: Input): Output {
 
         return match {
             selection.row.is_null => { callee: CallCallee.MissingNamedFunction },
+            selection.mut_mask.is_not_zero => {
+                callee: CallCallee.MutFunction,
+                signature,
+                member: selection.row
+            },
             _ => { callee: CallCallee.NamedFunction, signature, member: selection.row }
         }
     }
@@ -91,10 +98,16 @@ export default function (in: Input): Output {
 
     const has_store = signatures.indices[owner] > i64_positive_magnitude
 
+    const has_mut = match {
+        signatures.mut_masks.bytes.is_empty => false,
+        _ => readU32({ ...signatures.mut_masks, row: signature }).is_not_zero
+    }
+
     return match {
         readBool({ column: signatures.type_only, row: signature }) => {
             callee: CallCallee.TypeOnly
         },
+        has_mut => { callee: CallCallee.MutFunction, signature },
         admission.setter && !has_store => { callee: CallCallee.MissingStore },
         _ => { callee: CallCallee.Function, signature }
     }

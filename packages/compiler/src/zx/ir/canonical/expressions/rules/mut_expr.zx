@@ -1,0 +1,92 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import typed from "./typed"
+
+import type { Check } from "./model"
+
+export type Input = Check
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const context = in.context
+    const expressions = context.expressions
+    const table = context.table
+
+    if (in.kind == ExpressionKind.MutRef) {
+        return typed({
+            expressions,
+            index: context.index,
+            id: expressions.lhs[in.payload],
+            type_id: in.type_id
+        })
+    }
+
+    if (in.kind == ExpressionKind.MutWrite) {
+        const target: u64 = expressions.lhs[in.payload]
+        const value: u64 = expressions.rhs[in.payload]
+
+        if (target >= context.index || value >= context.index) {
+            return false
+        }
+
+        return expressions.types[target] == expressions.types[value] &&
+            in.type_id == scalar_void
+    }
+
+    const first: u64 = expressions.lhs[in.payload]
+    const rhs: u64 = expressions.rhs[in.payload]
+    const place_id = expressions.extra[first]
+
+    if (rhs.is_zero) {
+        return typed({
+            expressions,
+            index: context.index,
+            id: place_id,
+            type_id: in.type_id
+        })
+    }
+
+    const place: u64 = place_id
+
+    if (place >= context.index) {
+        return false
+    }
+
+    const map_type: u64 = expressions.types[place]
+
+    if (kind(table.kinds[map_type]) != Kind.Map) {
+        return false
+    }
+
+    const key_type = table.first[map_type]
+    const val_type = table.second[map_type]
+
+    if (in.type_id != val_type) {
+        return false
+    }
+
+    const key_ok = typed({
+        expressions,
+        index: context.index,
+        id: expressions.extra[first + 1],
+        type_id: key_type
+    })
+
+    if (!key_ok) {
+        return false
+    }
+
+    const def = decodeOptional(expressions.extra[first + 2])
+
+    return def.is_null || typed({
+        expressions,
+        index: context.index,
+        id: def,
+        type_id: val_type
+    })
+}

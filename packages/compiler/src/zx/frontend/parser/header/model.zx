@@ -2,6 +2,12 @@ import type { Diagnostic, Span, Token } from "../../lexer"
 import type { Tree } from "../body"
 import type { ExprState } from "../expressions/state"
 
+export type PrivateParameter = {
+    name: Span
+    value: u64
+    is_mut: bool
+}
+
 export enum HeaderPhase {
     Open,
     Input,
@@ -28,6 +34,8 @@ export type Control = {
     phase: HeaderPhase,
     token: Token,
     has_store: bool,
+    default_parameters: PrivateParameter[],
+    default_return_type: u64,
     generator: bool,
     generator_return_type?: u64,
     output_seq_type?: u64,

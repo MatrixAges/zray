@@ -290,6 +290,7 @@ fn borrowRoot(body: anytype, storage: *RootStorage, identity: ?[]const u8) Root 
         .ownership = @fromBackingInt(@intCast(@backingInt(view.signature.output_ownership))),
         .store_mode = @fromBackingInt(@intCast(@backingInt(view.store_mode))),
         .root = if (view.body.root) |id| @backingInt(id) else null,
+        .mut_mask = view.signature.mut_mask,
         .initializer = identity != null,
         .native = if (native != null) storage.native_flags else null,
     };

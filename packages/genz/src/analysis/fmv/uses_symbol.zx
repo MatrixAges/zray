@@ -111,6 +111,11 @@ export default function (in: Input): Output {
                                 s.exprs.push(
                                     in.control.constant_values[payload]
                                 ).value
+                        } else if (kind == StatementKind.MutBind) {
+                            s.exprs =
+                                s.exprs.push(
+                                    in.control.mut_bind_values[payload]
+                                ).value
                         } else if (kind == StatementKind.Parallel) {
                             const p_first: u64 = in.control.parallel_first[payload]
                             const p_count: u64 = in.control.parallel_count[payload]

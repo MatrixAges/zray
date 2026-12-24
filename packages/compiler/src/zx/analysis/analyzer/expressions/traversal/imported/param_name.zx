@@ -1,0 +1,65 @@
+import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+
+import type { Symbols } from "core/symbol_table/model"
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    direct_fn?: u32,
+    import_index: u64,
+    tuple: bool,
+    arg_index: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { work } = in
+
+    const fn_id: u32? = match {
+        in.direct_fn.is_not_null => in.direct_fn,
+        _ => readBinding({ imports: work.imports, index: in.import_index }).id
+    }
+
+    if (fn_id.is_null) {
+        return "parameter"
+    }
+
+    const symbols = resolveSymbols(work, fn_id)
+
+    if (symbols.is_null) {
+        return "parameter"
+    }
+
+    const sym_idx = in.tuple ? 1 + in.arg_index : in.arg_index
+
+    if (sym_idx < symbols.names.length) {
+        return symbols.names[sym_idx]
+    }
+
+    return "parameter"
+}
+
+function resolveSymbols(work: Work, fn_id: u32): Symbols? {
+    if (work.state.local.self_function == fn_id) {
+        return work.state.local.symbols
+    }
+
+    const fn_row: u64 = fn_id
+    const base_len = work.functions.input_types.length
+    const extra = work.extra_functions
+
+    if (fn_row >= base_len && extra.is_not_null) {
+        const rel = fn_row - base_len
+
+        if (rel < extra.symbols.length) {
+            return extra.symbols[rel]
+        }
+    }
+
+    if (fn_row < work.fn_symbols.length) {
+        return work.fn_symbols[fn_row]
+    }
+
+    return null
+}

@@ -110,9 +110,13 @@ export default function (in: Input): Output {
                 current.index.is_zero => "",
                 _ => current.input.tokens[current.index - 1].text
             }
+            const next_is_colon =
+                current.index + 1 < current.input.tokens.length &&
+                current.input.tokens[current.index + 1].text == colon
+            const default_label = token.text == keyword_default && next_is_colon
             const selection =
                 parent.is_not_null &&
-                (token.text == keyword_case || token.text == keyword_default)
+                (token.text == keyword_case || default_label)
             const prior_selection = selection && current.selections[parent]
 
             const depth = (

@@ -48,6 +48,11 @@ export default function (in: Input): Output {
             mapping: in.frame.mapping,
             id: control.constant_values[payload]
         })).value,
+        StatementKind.MutBind => scheduled.push(frame({
+            op: map,
+            mapping: in.frame.mapping,
+            id: control.mut_bind_values[payload]
+        })).value,
         StatementKind.Destructure => scheduled.push(frame({
             op: map,
             mapping: in.frame.mapping,

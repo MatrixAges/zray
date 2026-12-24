@@ -1,0 +1,236 @@
+import appendMutBind from "core/control_table/append/mut_bind"
+import { scalar_u64 } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { append as bind, markMut } from "../../bindings"
+import { indexable } from "../../expressions/projections"
+import {
+    buildProject,
+    classifyMutBind,
+    MutBindKind,
+    validateMutPlace
+} from "../../mut_lower"
+import { name as readName } from "../../source"
+import { NameKind } from "../../source/state/model"
+import { Phase, Action } from "./model"
+import request from "./request"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Body } from "./model"
+
+export type Input = { body: Body, action: Action }
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const body = in.body
+    const pos = body.mut_binds.length - 1
+    const frame = body.mut_binds[pos]
+    const statement_id = frame.statement
+    const statement = body.expression.source.blocks.statements[statement_id]
+
+    const classified = classifyMutBind({
+        source: body.expression.source,
+        node: statement.first
+    })
+
+    const value = body.expression.value
+
+    if (in.action == Action.MutBindTarget) {
+        const state = body.expression.state
+        const target_type_id = state.local.expressions.types[value]
+
+        const target_row = row({
+            tables: { base: state.types.context.base, delta: state.types.delta },
+            id: target_type_id
+        })
+
+        if (classified.kind == MutBindKind.MapCoalesce) {
+            if (target_row.kind != Kind.Map) {
+                return failBind(body, {
+                    code: "ownership",
+                    message:
+                        "'??' initializer in 'mut' binding requires a Map '.get(key)' lookup (e.g. mut v = m.get(k) ?? init)",
+                    start: statement.span.start,
+                    end: statement.span.end
+                })
+            }
+
+            const place_check = validateMutPlace({
+                state,
+                source: body.expression.source,
+                ast_node: classified.target_node,
+                expr_id: value,
+                span: statement.span,
+                for_write: false
+            })
+
+            if (place_check.diagnostic.message.is_not_empty) {
+                return failBind(body, place_check.diagnostic)
+            }
+
+            if (frame.expected.is_not_null && frame.expected != target_row.second) {
+                return failBind(body, {
+                    code: "type_mismatch",
+                    message: "'mut' binding annotation does not match Map value type",
+                    start: statement.span.start,
+                    end: statement.span.end
+                })
+            }
+
+            const updated = body.mut_binds.with(pos, { ...frame, place: value })
+
+            return request({
+                body: { ...body, mut_binds: updated },
+                node: classified.key_node,
+                expected: target_row.first,
+                action: Action.MutBindKey
+            })
+        }
+
+        if (classified.kind == MutBindKind.MapGetCall) {
+            const message = match target_row.kind == Kind.Map {
+                true =>
+                    "'mut' map projection requires a '??' default initializer (e.g. mut v = m.get(k) ?? init)",
+                _ =>
+                    "'mut' argument must be a mutable place expression (variable, field, or index)"
+            }
+
+            return failBind(body, {
+                code: "ownership",
+                message,
+                start: statement.span.start,
+                end: statement.span.end
+            })
+        }
+
+        if (target_row.kind == Kind.Map) {
+            return failBind(body, {
+                code: "ownership",
+                message:
+                    "'mut' map projection requires a '??' default initializer (e.g. mut v = m.get(k) ?? init)",
+                start: statement.span.start,
+                end: statement.span.end
+            })
+        }
+
+        const checked = indexable({ state, target: value, span: statement.span })
+
+        if (checked.diagnostic.message.is_not_empty) {
+            return {
+                ...body,
+                expression.state: checked,
+                mut_binds: body.mut_binds.pop().value,
+                phase: Phase.Next
+            }
+        }
+
+        const updated = body.mut_binds.with(pos, { ...frame, place: value })
+
+        return request({
+            body: { ...body, expression.state: checked, mut_binds: updated },
+            node: classified.key_node,
+            expected: scalar_u64,
+            action: Action.MutBindKey
+        })
+    }
+
+    if (in.action == Action.MutBindKey) {
+        const state = body.expression.state
+        const target_type_id = state.local.expressions.types[frame.place]
+
+        const target_row = row({
+            tables: { base: state.types.context.base, delta: state.types.delta },
+            id: target_type_id
+        })
+
+        if (target_row.kind == Kind.Map) {
+            const updated = body.mut_binds.with(pos, { ...frame, key: value })
+
+            return request({
+                body: { ...body, mut_binds: updated },
+                node: classified.default_node,
+                expected: target_row.second,
+                action: Action.MutBindDefault
+            })
+        }
+    }
+
+    const proj = buildProject({
+        state: body.expression.state,
+        source: body.expression.source,
+        kind: classified.kind,
+        ast_node: statement.first,
+        place: frame.place,
+        key: frame.key,
+        value,
+        expected: frame.expected,
+        span: statement.span
+    })
+
+    const mut_binds = body.mut_binds.pop().value
+
+    if (proj.diagnostic.message.is_not_empty) {
+        return {
+            ...body,
+            expression.state.local.expressions: proj.expressions,
+            expression.state.diagnostic: proj.diagnostic,
+            mut_binds,
+            phase: Phase.Next
+        }
+    }
+
+    const block_frame = body.blocks.frames[body.blocks.frames.length - 1]
+
+    const name = readName({
+        source: body.expression.source,
+        kind: NameKind.Statement,
+        index: statement_id
+    })
+
+    const bound = bind({
+        local: {
+            ...body.expression.state.local,
+            expressions: proj.expressions,
+            has_mut_expr: true
+        },
+        name,
+        type_id: proj.expressions.types[proj.value],
+        scope_start: block_frame.active_mark
+    })
+
+    const success = bound.diagnostic.message.is_empty
+
+    const local = match success {
+        true => markMut({ local: bound.local, symbol: bound.id, is_mut: true }),
+        _ => bound.local
+    }
+
+    const pending = match success {
+        true => appendMutBind({
+            table: body.blocks.pending,
+            symbol: bound.id,
+            value: proj.value
+        }),
+        _ => body.blocks.pending
+    }
+
+    return {
+        ...body,
+        expression.state.local: local,
+        expression.state.diagnostic: bound.diagnostic,
+        blocks.pending: pending,
+        mut_binds,
+        phase: Phase.Next
+    }
+}
+
+function failBind(body: Body, diagnostic: Diagnostic): Body {
+    return {
+        ...body,
+        mut_binds: body.mut_binds.pop().value,
+        expression.state.diagnostic: diagnostic,
+        phase: Phase.Next
+    }
+}

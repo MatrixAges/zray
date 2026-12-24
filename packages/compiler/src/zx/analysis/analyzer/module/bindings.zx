@@ -10,7 +10,8 @@ export type Input = {
     state: Prepared,
     module: ModuleInput,
     private_bindings: FunctionBinding[],
-    private_tuples: bool[]
+    private_tuples: bool[],
+    private_mut_masks: u32[]
 }
 
 export type Output = { state: Prepared, imports: FunctionImports }
@@ -23,6 +24,9 @@ export default function (in: Input): Output {
     const tuples: bool[]? =
         in.private_tuples.is_empty ? null : in.private_tuples
 
+    const mut_masks: u32[]? =
+        in.private_mut_masks.is_empty ? null : in.private_mut_masks
+
     const base_privates = copy(in.private_bindings)
 
     if (span.is_null) {
@@ -32,6 +36,7 @@ export default function (in: Input): Output {
                 columns: imports.columns,
                 locals: base_privates,
                 local_tuples: tuples,
+                mut_masks,
                 count: imports.count + privates_count
             }
         }
@@ -55,14 +60,47 @@ export default function (in: Input): Output {
     }
 
     const locals = base_privates.push(binding).value
+    const self_tuple = in.state.local.param_count > 1
+
+    const self_tuples: bool[]? = match {
+        tuples.is_not_null => copy(tuples).push(self_tuple).value,
+        self_tuple => [true],
+        _ => null
+    }
+
+    const self_masks: u32[]? = match {
+        mut_masks.is_not_null =>
+            copy(mut_masks).push(in.state.local.param_mut_mask).value,
+        in.state.local.param_mut_mask.is_not_zero =>
+            zeroMasks(privates_count).push(in.state.local.param_mut_mask).value,
+        _ => null
+    }
 
     return {
-        state: { ...in.state, local.self_function: id },
+        state: {
+            ...in.state,
+            local.self_function: id,
+            local.self_mut_mask: in.state.local.param_mut_mask
+        },
         imports: {
             columns: imports.columns,
             locals,
-            local_tuples: tuples,
+            local_tuples: self_tuples,
+            mut_masks: self_masks,
             count: imports.count + locals.length
         }
     }
+}
+
+function zeroMasks(count: u64): u32[] {
+    const zeros: u32[] = []
+
+    return loop({ pos: 0, items: zeros }, {
+        while: cur => cur.pos < count,
+        next: cur => {
+            cur.items = cur.items.push(0).value
+            cur.pos += 1
+        },
+        return: cur => cur.items
+    })
 }

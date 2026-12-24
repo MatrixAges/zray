@@ -1,0 +1,46 @@
+export type Input = { set: u64[], direct_sym: u32?[] }
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    return loop({ pos: 0, out: in.set }, {
+        while: cur => cur.pos < in.direct_sym.length,
+        next: cur => {
+            const word = cur.pos >> 6
+            const bit: u64 = 1 << (cur.pos & 63)
+
+            if (word < cur.out.length && (cur.out[word] & bit).is_not_zero) {
+                cur.out = markAncestors(cur.out, in.direct_sym, cur.pos)
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.out
+    })
+}
+
+function markAncestors(set: u64[], direct_sym: u32?[], start: u64): u64[] {
+    const max_steps = direct_sym.length
+
+    return loop({
+        cur: direct_sym[start],
+        steps: 0,
+        out: set
+    }, {
+        while: st => st.cur.is_not_null && st.steps < max_steps,
+        next: st => {
+            const sym = st.cur.or_zero
+
+            const word = sym >> 6
+            const bit: u64 = 1 << (sym & 63)
+
+            if (word < st.out.length && (st.out[word] & bit).is_zero) {
+                st.out[word] = st.out[word] | bit
+            }
+
+            st.cur = direct_sym[sym]
+            st.steps += 1
+        },
+        return: st => st.out
+    })
+}

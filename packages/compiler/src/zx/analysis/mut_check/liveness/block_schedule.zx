@@ -1,0 +1,311 @@
+import { StatementKind } from "core/control_table/model"
+
+import exprUses from "./expr_uses"
+import propagateMutParents from "./propagate_mut_parents"
+import unionSets from "./union_sets"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    info: SymbolTableInfo,
+    word_count: u64,
+    block: u32,
+    live_out: u64[]
+}
+
+export type Output = { stmt_live_after: u64[][], live_in: u64[] }
+
+export type Frame = {
+    block: u32,
+    rem: u64,
+    cur_live: u64[],
+    slots: u64[][],
+    pending_kind: u8,
+    pending_stmt: u64,
+    pending_idx: u64,
+    pending_end: u64,
+    pending_acc: u64[]
+}
+
+export default function (in: Input): Output {
+    const { control, expressions, info, word_count, block, live_out } = in
+
+    const count: u64 = control.block_count[block]
+
+    const stack: Frame[] = [frame(
+        block,
+        count,
+        live_out,
+        emptySlots(count)
+    )]
+
+    return loop({ stack }, {
+        while: st => st.stack.length > 1 || st.stack[0].rem.is_positive,
+        next: st => {
+            const last = st.stack.length - 1
+            const top = st.stack[last]
+
+            if (top.rem.is_zero) {
+                const parent = st.stack[last - 1]
+                const joined = unionSets({ dst: parent.pending_acc, src: top.cur_live })
+
+                st.stack = st.stack.slice(0, last)
+                st.stack = st.stack.with(last - 1, { ...parent, pending_acc: joined })
+            } else if (top.pending_kind.is_not_zero) {
+                const payload = control.statement_payloads[top.pending_stmt]
+                const branch = top.pending_kind == 1
+                const idx = top.pending_idx
+
+                if (idx < top.pending_end) {
+                    const child = match branch {
+                        true => match idx {
+                            0 => control.branch_yes[payload],
+                            _ => control.branch_no[payload]
+                        },
+                        _ => control.case_bodies[idx]
+                    }
+
+                    const child_count: u64 = control.block_count[child]
+                    const next_frame = frame(
+                        child,
+                        child_count,
+                        top.cur_live,
+                        []
+                    )
+
+                    st.stack = st.stack.with(last, { ...top, pending_idx: idx + 1 })
+                    st.stack = st.stack.push(next_frame).value
+                } else {
+                    const expr = match branch {
+                        true => control.branch_conditions[payload],
+                        _ => control.selection_subjects[payload]
+                    }
+
+                    const joined = unionSets({
+                        dst: top.pending_acc,
+                        src: exprUses({
+                            expressions,
+                            info,
+                            word_count,
+                            expr
+                        })
+                    })
+
+                    st.stack = st.stack.with(last, {
+                        ...top,
+                        rem: top.rem - 1,
+                        cur_live: propagateMutParents({
+                            set: joined,
+                            direct_sym: info.mut_direct_sym
+                        }),
+                        pending_kind: 0,
+                        pending_acc: []
+                    })
+                }
+            } else {
+                const first: u64 = control.block_first[top.block]
+                const pos = top.rem - 1
+                const stmt = first + pos
+                const kind = control.statement_kinds[stmt]
+                const branch = kind == StatementKind.Branch
+
+                if (top.slots.is_not_empty) {
+                    st.stack = st.stack.with(
+                        last,
+                        { ...top, slots: top.slots.with(pos, top.cur_live) }
+                    )
+                }
+
+                const saved = st.stack[last]
+
+                if (branch || kind == StatementKind.Switch) {
+                    const payload = control.statement_payloads[stmt]
+                    const start: u64 = branch ? 0 : control.selection_first[payload]
+                    const size: u64 = branch ? 2 : control.selection_count[payload]
+
+                    st.stack = st.stack.with(last, {
+                        ...saved,
+                        pending_kind: branch ? 1 : 2,
+                        pending_stmt: stmt,
+                        pending_idx: start,
+                        pending_end: start + size,
+                        pending_acc: Array.filled(word_count, 0)
+                    })
+                } else {
+                    const before = stepStmtBefore(in, stmt, saved.cur_live)
+
+                    st.stack = st.stack.with(
+                        last,
+                        {
+                            ...saved,
+                            rem: pos,
+                            cur_live: propagateMutParents({
+                                set: before,
+                                direct_sym: info.mut_direct_sym
+                            })
+                        }
+                    )
+                }
+            }
+        },
+        return: st => ({
+            stmt_live_after: st.stack[0].slots,
+            live_in: st.stack[0].cur_live
+        })
+    })
+}
+
+function frame(
+    block: u32,
+    rem: u64,
+    cur_live: u64[],
+    slots: u64[][]
+): Frame {
+    return {
+        block,
+        rem,
+        cur_live,
+        slots,
+        pending_kind: 0,
+        pending_stmt: 0,
+        pending_idx: 0,
+        pending_end: 0,
+        pending_acc: []
+    }
+}
+
+function emptySlots(count: u64): u64[][] {
+    const empty: u64[][] = []
+    const blank: u64[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: st => st.pos < count,
+        next: st => {
+            st.out = st.out.push(blank).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function stepStmtBefore(arg: Input, stmt: u64, live_after: u64[]): u64[] {
+    const { control, expressions, info, word_count } = arg
+
+    const kind = control.statement_kinds[stmt]
+    const payload: u64 = control.statement_payloads[stmt]
+
+    if (kind == StatementKind.Evaluate) {
+        return unionSets({
+            dst: live_after,
+            src: exprUses({
+                expressions,
+                info,
+                word_count,
+                expr: control.evaluations[payload]
+            })
+        })
+    }
+
+    if (kind == StatementKind.Constant || kind == StatementKind.MutBind) {
+        const is_mut = kind == StatementKind.MutBind
+
+        const sym = match is_mut {
+            true => control.mut_bind_symbols[payload],
+            _ => control.constant_symbols[payload]
+        }
+
+        const expr = match is_mut {
+            true => control.mut_bind_values[payload],
+            _ => control.constant_values[payload]
+        }
+
+        const word = sym >> 6
+        const bit: u64 = 1 << (sym & 63)
+
+        const uses = exprUses({
+            expressions,
+            info,
+            word_count,
+            expr
+        })
+
+        return loop({ i: 0, uses }, {
+            while: st => st.i < word_count,
+            next: st => {
+                const live = live_after[st.i]
+                const remaining = st.i == word ? (live & ~bit) : live
+
+                st.uses[st.i] = st.uses[st.i] | remaining
+                st.i += 1
+            },
+            return: st => st.uses
+        })
+    }
+
+    if (kind == StatementKind.Destructure) {
+        return unionSets({
+            dst: live_after,
+            src: exprUses({
+                expressions,
+                info,
+                word_count,
+                expr: control.destructure_values[payload]
+            })
+        })
+    }
+
+    if (kind == StatementKind.StoreSet) {
+        return unionSets({
+            dst: live_after,
+            src: exprUses({
+                expressions,
+                info,
+                word_count,
+                expr: control.setter_values[payload]
+            })
+        })
+    }
+
+    if (kind == StatementKind.Parallel) {
+        const p_first: u64 = control.parallel_first[payload]
+        const p_count: u64 = control.parallel_count[payload]
+
+        return loop({ k: 0, acc: live_after }, {
+            while: p => p.k < p_count,
+            next: p => {
+                p.acc = unionSets({
+                    dst: p.acc,
+                    src: exprUses({
+                        expressions,
+                        info,
+                        word_count,
+                        expr: control.parallel_values[p_first + p.k]
+                    })
+                })
+                p.k += 1
+            },
+            return: p => p.acc
+        })
+    }
+
+    if (kind == StatementKind.Result) {
+        const expr = control.results[payload]
+
+        if (expr.is_not_null) {
+            return exprUses({
+                expressions,
+                info,
+                word_count,
+                expr
+            })
+        }
+
+        return Array.filled(word_count, 0)
+    }
+
+    return live_after
+}

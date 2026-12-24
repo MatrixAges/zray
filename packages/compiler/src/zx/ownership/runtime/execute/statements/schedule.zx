@@ -51,6 +51,27 @@ export default function (in: Input): Output {
                 }
             })
 
+        case StatementKind.MutBind:
+            const work = push({
+                work: in.work,
+                frame: {
+                    action: WorkAction.Constant,
+                    subject: control.mut_bind_symbols[payload],
+                    moving: false,
+                    index: 0
+                }
+            })
+
+            return push({
+                work,
+                frame: {
+                    action: WorkAction.Value,
+                    subject: control.mut_bind_values[payload],
+                    moving: false,
+                    index: 0
+                }
+            })
+
         case StatementKind.Result:
             const value = optionalId(control.results[payload])
 

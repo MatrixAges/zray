@@ -1,5 +1,6 @@
 import readBool from "core/column_view/bool"
 import readByte from "core/column_view/byte"
+import readU32 from "core/column_view/u32"
 
 import { publicPosition } from "@/zx/modules/binding"
 
@@ -9,12 +10,17 @@ export default function (in: Input): Output {
     const row = publicPosition({ names: in.names, name: in.name })
 
     if (row.is_null) {
-        return { row, has_store: false }
+        return { row, has_store: false, mut_mask: 0 }
     }
 
     const has_store = readBool({ column: in.stores, row })
 
+    const mut_mask = match {
+        in.mut_masks.bytes.is_empty => 0,
+        _ => readU32({ ...in.mut_masks, row })
+    }
+
     const callable = readByte({ column: in.kinds, row }) == in.callable
 
-    return { row: callable ? row : null, has_store }
+    return { row: callable ? row : null, has_store, mut_mask }
 }

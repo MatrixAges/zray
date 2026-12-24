@@ -1,0 +1,82 @@
+import integers from "std:integer"
+import { ValueKind } from "core/expression_table/append/model"
+import appendProjection from "core/expression_table/append/projection"
+import appendValue from "core/expression_table/append/value"
+
+import { markMut } from "../bindings"
+import constantStmt from "./constant"
+
+import type { GeneratorParam } from "../expressions/traversal/generator/state/model"
+import type { Prepared } from "../model"
+import type { Blocks } from "./blocks"
+
+export type Input = {
+    state: Prepared,
+    blocks: Blocks,
+    params: GeneratorParam[],
+    input_type: u32,
+    mut_mask: u32
+}
+
+export type Output = { state: Prepared, blocks: Blocks }
+
+export default function (in: Input): Output {
+    return loop({ pos: 0, state: in.state, blocks: in.blocks }, {
+        while: cur =>
+            cur.state.diagnostic.message.is_empty &&
+            cur.pos < in.params.length,
+        next: cur => {
+            const param = in.params[cur.pos]
+
+            const ref_expr = appendValue({
+                table: cur.state.local.expressions,
+                metadata: {
+                    type_id: in.input_type,
+                    span_start: param.span.start,
+                    span_end: param.span.end
+                },
+                kind: ValueKind.Reference,
+                value: 0
+            })
+
+            const proj_expr = appendProjection({
+                table: ref_expr.table,
+                metadata: {
+                    type_id: param.type_id,
+                    span_start: param.span.start,
+                    span_end: param.span.end
+                },
+                target: ref_expr.id,
+                index: integers.narrow(cur.pos),
+                tuple: true
+            })
+
+            const with_expr = { ...cur.state, local.expressions: proj_expr.table }
+
+            const bound = constantStmt({
+                state: with_expr,
+                blocks: cur.blocks,
+                name: { text: param.name, start: param.span.start, end: param.span.end },
+                value: proj_expr.id
+            })
+
+            if (bound.state.diagnostic.message.is_empty) {
+                const sym = integers.narrow(bound.state.local.symbols.names.length - 1)
+                const is_mut =
+                    cur.pos < 32 &&
+                    ((in.mut_mask >> integers.narrow(cur.pos)) & 1).is_not_zero
+
+                cur.state = {
+                    ...bound.state,
+                    local: markMut({ local: bound.state.local, symbol: sym, is_mut })
+                }
+            } else {
+                cur.state = bound.state
+            }
+
+            cur.blocks = bound.blocks
+            cur.pos += 1
+        },
+        return: cur => ({ state: cur.state, blocks: cur.blocks })
+    })
+}

@@ -191,6 +191,15 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
                 const fn_id: zx.ir.FunctionId = @fromBackingInt(dc.fn_id);
                 const base = options.shared_functions;
                 const callee = try @import("project/mixed/state.zig").programView(flow.metadataAllocator(), base.at(dc.fn_id), fn_id, base, flow.types, options.native_modules);
+
+                if (callee.mut_mask != 0) {
+                    return invalid(allocator, options, .{
+                        .code = .contract,
+                        .span = .{ .start = options.module.node.location.offset, .end = options.module.node.location.offset },
+                        .message = try target.mutMessage(allocator, dc.out_name),
+                    });
+                }
+
                 const arg = try @import("call.zig").unit(flow.metadataAllocator(), flow.owner, flow.types, options.module.node.location);
 
                 const cid = try flow.appendCall(.{

@@ -18,6 +18,20 @@ export default function (in: Input): Output {
         return []
     }
 
+    if (in.depth.is_zero) {
+        const { valid, counts } = in.slot_counts
+
+        if (root_idx >= valid.length || !valid[root_idx]) {
+            return []
+        }
+
+        const total = counts[root_idx]
+
+        if (total.is_zero || total > 128) {
+            return []
+        }
+    }
+
     const root_kind = kind(in.types.kinds[root_idx])
 
     if (root_kind == Kind.List) {
@@ -37,93 +51,71 @@ export default function (in: Input): Output {
         return []
     }
 
-    const empty_ret: bool[] = []
-
-    const ids_init: u32[] = [in.type_id]
-    const depths_init: u32[] = [in.depth]
-    const oks_init: bool[] = [in.ok_fn]
-    const flags_init: bool[] = []
+    const ids: u32[] = Array.filled(8, in.type_id)
+    const cursors: u64[] = Array.filled(8, 0)
+    const selected = root_idx < in.selected.length && in.selected[root_idx]
+    const enabled: bool[] = Array.filled(8, selected)
+    const capacity = in.depth.is_zero ? in.slot_counts.counts[root_idx] : 128
+    const flags: bool[] = Array.withCapacity(capacity)
 
     const res = loop({
-        flags: flags_init,
-        ids: ids_init,
-        depths: depths_init,
-        oks: oks_init,
+        ids,
+        cursors,
+        enabled,
+        flags,
+        levels: 1,
         overflow: false,
         any_true: false
     }, {
-        while: s => !s.overflow && s.ids.is_not_empty,
+        while: s => !s.overflow && s.levels.is_positive,
         next: s => {
-            const popped_id = s.ids.pop()
-            const popped_d = s.depths.pop()
-            const popped_ok = s.oks.pop()
-            const cur_id = popped_id[1]
-            const cur_d = popped_d[1]
-            const cur_ok = popped_ok[1]
+            const top = s.levels - 1
+            const parent = s.ids[top]
+            const k = s.cursors[top]
 
-            s.ids = popped_id[0]
-            s.depths = popped_d[0]
-            s.oks = popped_ok[0]
+            if (k >= in.types.second[parent]) {
+                s.levels -= 1
+            } else {
+                const pos = in.types.first[parent] + k
+                const child = match kind(in.types.kinds[parent]) {
+                    Kind.Object => in.types.field_types[pos],
+                    _ => in.types.children[pos]
+                }
 
-            const have_ok = cur_id.is_not_null && cur_d.is_not_null
+                s.cursors[top] += 1
 
-            if (have_ok && cur_ok.is_not_null) {
-                const idx: u64 = cur_id
-
-                if (cur_d < 8 && idx < in.types.kinds.length) {
-                    const t_kind = kind(in.types.kinds[idx])
-                    const is_sel = idx < in.selected.length && in.selected[idx]
-                    const next_ok = cur_ok && is_sel
+                if (in.depth + s.levels >= 8 || child >= in.types.kinds.length) {
+                    s.overflow = true
+                } else {
+                    const t_kind = kind(in.types.kinds[child])
+                    const is_sel = child < in.selected.length && in.selected[child]
+                    const ok = s.enabled[top] && is_sel
 
                     if (t_kind == Kind.List) {
                         if (s.flags.length >= 128) {
                             s.overflow = true
                         } else {
-                            const is_alloc =
-                                idx < in.alloc_types.length && in.alloc_types[idx]
-                            const slot_ok = next_ok && is_alloc
+                            const allocated =
+                                child < in.alloc_types.length && in.alloc_types[child]
+                            const slot_ok = ok && allocated
 
-                            s.flags = s.flags.push(slot_ok).value
-
-                            if (slot_ok) {
-                                s.any_true = true
-                            }
+                            s.flags = s.flags.appendAssumeCapacity(slot_ok)
+                            s.any_true = s.any_true || slot_ok
                         }
                     } else if (t_kind == Kind.Object || t_kind == Kind.Tuple) {
-                        const count: u64 = in.types.second[idx]
-                        const base_pos: u64 = in.types.first[idx]
-
-                        const pushed = loop({
-                            ids: s.ids,
-                            depths: s.depths,
-                            oks: s.oks,
-                            k: count
-                        }, {
-                            while: p => p.k.is_positive,
-                            next: p => {
-                                p.k -= 1
-                                const pos = base_pos + p.k
-                                const elem_id = match t_kind {
-                                    Kind.Object => in.types.field_types[pos],
-                                    _ => in.types.children[pos]
-                                }
-
-                                p.ids = p.ids.push(elem_id).value
-                                p.depths = p.depths.push(cur_d + 1).value
-                                p.oks = p.oks.push(next_ok).value
-                            }
-                        })
-
-                        s.ids = pushed.ids
-                        s.depths = pushed.depths
-                        s.oks = pushed.oks
+                        s.ids[s.levels] = child
+                        s.cursors[s.levels] = 0
+                        s.enabled[s.levels] = ok
+                        s.levels += 1
                     }
-                } else {
-                    s.overflow = true
                 }
             }
         }
     })
 
-    return res.overflow || !res.any_true ? empty_ret : res.flags
+    if (res.overflow || !res.any_true) {
+        return []
+    }
+
+    return res.flags
 }

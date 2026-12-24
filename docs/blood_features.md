@@ -2,7 +2,7 @@
 
 > **基线版本**：[anomalyco/blood](file:///Users/xwd/Documents/MatrixAges/blood)（`dev` 分支 commit `408777e`，语言快照 `v0.0.19`，MIT 协议）。
 > **定位声明**：早期 pre-alpha 自举系统编程语言，面向原生机器码与 WebAssembly；1.0 前不承诺向后兼容，其密码学（`std.crypto`、`std.hash` BLAKE3、`pkg/bls`、`pkg/jwt`、`pkg/kzg`、`pkg/merkle`、`pkg/secp256k1`）与 TLS（`pkg/tls`、`pkg/tls/io`、`pkg/http/tls`）均未经独立审计，严禁用于生产环境。
-> **zray 对比与借鉴蓝图**：见 [Blood as Teacher 借鉴分析与执行细节（`BT-1..12`）](blood_as_teacher.md)。
+> **zray 对比与借鉴蓝图**：见 [Blood as Teacher 借鉴分析与执行细节（`BT-1..29`）](blood_as_teacher.md)。
 
 ---
 
@@ -226,10 +226,10 @@ flowchart LR
     - `TargetPure`（读取 `size_of` / `std.os.target()` 等）：按目标平台缓存；
     - `Sandboxed`（仅用 `ambient_caps == 0` 的内存层如 `MemFs`）：进程内确定性沙箱运行；
     - `HostEffectful` / VM 不可跑用例：直接走原生测试且不固化缓存。
-- **三路执行与双原生后端**：
+- **三路执行与双原生后端（非测试源码合计 301 文件 / 173,167 行，共用 `compiler/codegen` 17f / 10,655L 唯一 `TypeLayout` 与 `FnAbi` 决策表）**：
     - **BIR VM**：驱动 `--trace`（故障时打印栈帧与最近 256 条事件及局部变量值）、`--fuzz`、编译期求值与纯测试；
-    - **自研快速开发后端（`dev_arm64` / `dev_x64`）**：直接生成 Mach-O / ELF 与 JIT 内存执行，跳过重型 LLVM 管线以换取极速 `--dev` 迭代；
-    - **LLVM 后端**：支持 20 个官方目标（macOS arm64/x64、Linux x64/arm64 gnu & musl、实验性 Windows、Android API 28+、WebAssembly `wasm32-unknown-unknown`/`wasm32-wasip1`、iOS/tvOS/visionOS/watchOS 静态库），支持 `--emit exe|cdylib|staticlib|dylib|ir`、`--emit-header`（生成带 `blood_thread_enter`/`blood_last_trap_code` 的 C 头文件）以及搭配 `--state-type` 的原生热重载 `dylib`。
+    - **自研快速开发后端（`asm` 23f / 12,300L + `dev`/`dev_arm64`/`dev_x64` 38f / 12,093L）**：单趟将 BIR 降级为 ARM64 / x86-64 机器码并写出 `MH_OBJECT` / `ELF64` `.o`；开发态直接输出预留 `.text` 尾部扩容区与间接分发表的 `MH_EXECUTE` / `ELF` 可执行映像及内存 JIT，配合 137 行纯 Blood 页级 SHA-256 苹果 Ad-hoc 签名器（[codesig.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/dev_arm64/codesig.blood)，未写全零 4 KiB 页直填 `ZERO_PAGE_SHA256` 常量免算哈希），支持改单函数后原地覆写槽位并仅重签脏页的毫秒级增量热补丁（[incremental.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/dev_arm64/incremental.blood)），遇未覆盖指令经结构化 `NativeGap` 显式回退并通过三路差分 Oracle 对拍；
+    - **LLVM 后端（`llvm` 89f / 57,156L + `emit` 104f / 56,677L + `link` 30f / 14,286L）**：支持 20 个官方目标（macOS arm64/x64、Linux x64/arm64 gnu & musl、实验性 Windows、Android API 28+、WebAssembly `wasm32-unknown-unknown`/`wasm32-wasip1`、iOS/tvOS/visionOS/watchOS 静态库），支持 `--emit exe|cdylib|staticlib|dylib|ir`、`--emit-header`（生成带 `blood_thread_enter`/`blood_last_trap_code` 的 C 头文件）以及搭配 `--state-type` 的原生热重载 `dylib`；其进程内编译驱动 [libllvm.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/emit/libllvm.blood)（~900L）不静态链接 LLVM，而在编译期按需动态加载宿主 `libLLVM 18+`，按每线程独立 `LLVMContext` + 7 档 `LLVMTargetMachine`（含 `ConstShard` `-O0`、冷分片极简 5 步 `LIBLLVM_LEVEL_COLD` 与热分片 `-O3`）在内存直出 `.o`，并配合预编译标准库静态包 [std_archive.blood](file:///Users/xwd/Documents/MatrixAges/blood/compiler/emit/std_archive.blood)（1,322L，`libblood_std-<digest>.a` + 反向依赖裁剪）消除标准库重编成本。
 
 ---
 

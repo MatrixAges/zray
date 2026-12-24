@@ -59,6 +59,7 @@ pub const Expression = struct {
         match_expr: Match,
         object: []const Field,
         map: []const MapEntry,
+        mut_arg: *const Expression,
     },
 };
 
@@ -72,6 +73,7 @@ pub const Statement = struct {
         evaluate: *const Expression,
         state_update: struct { target: *const Expression, value: *const Expression, operator: ?Operator },
         constant: struct { name: Name, annotation: ?*const Type = null, value: *const Expression },
+        mut_bind: struct { name: Name, annotation: ?*const Type = null, place: *const Expression, default_value: ?*const Expression = null },
         destructure: struct { names: []const Name = &.{}, pattern: ?*const BindingPattern = null, value: *const Expression },
         branch: struct { condition: *const Expression, yes: Block, no: ?Block },
         switch_stmt: struct { subject: *const Expression, cases: []const SwitchCase },
@@ -114,6 +116,7 @@ pub const Contract = struct {
 pub const PrivateParameter = struct {
     name: Name,
     value: *const Type,
+    is_mut: bool = false,
 };
 
 pub const PrivateFunction = struct {
@@ -138,5 +141,7 @@ pub const Program = struct {
     private_functions: []const PrivateFunction = &.{},
     function_name: ?Name = null,
     function_start: usize,
+    default_parameters: []const PrivateParameter = &.{},
+    default_return_type: ?*const Type = null,
     body: ?Block,
 };

@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import type { PortShape } from "../model"
@@ -8,7 +9,7 @@ export type Input = { members: Members, row: u64 }
 export type Output = PortShape
 
 export default function (in: Input): Output {
-    const { named, fallback } = in.members
+    const { named, fallback, mut_masks } = in.members
 
     const row = in.row
 
@@ -19,10 +20,16 @@ export default function (in: Input): Output {
     const first_named: u64 = fallback.is_null ? 0 : 1
     const index = row - first_named
 
+    const mut_mask: u32? = match {
+        mut_masks.is_not_null => readU32({ ...mut_masks, row: index }),
+        _ => null
+    }
+
     return {
         intrinsic: memory.readColumnOptionalU8(named.intrinsic, index),
         id: memory.readColumnOptionalU32(named.id, index),
         input_type: memory.readColumnOptionalU32(named.input_type, index),
-        output_type: memory.readColumnOptionalU32(named.output_type, index)
+        output_type: memory.readColumnOptionalU32(named.output_type, index),
+        mut_mask
     }
 }

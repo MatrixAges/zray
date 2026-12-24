@@ -16,16 +16,22 @@ export default function (in: Input): Output {
         max_offset
     ] = in
 
-    const { ownership, store_mode, root, control, stores } = entry
+    const { ownership, store_mode, root, mut_mask, control, stores } = entry
 
     return {
         source: {
-            ...entry.omit("ownership", "store_mode", "root"),
+            ...entry.omit(
+                "ownership",
+                "store_mode",
+                "root",
+                "mut_mask"
+            ),
             file,
             attributes: {
                 ownership,
                 store_mode,
                 root,
+                mut_mask,
                 initializer: false
             }
         },

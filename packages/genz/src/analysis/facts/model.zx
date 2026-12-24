@@ -50,3 +50,71 @@ export type State = Selections.Omit("keys") & { queries: Query[] }
 export type RetainedValue = Value & { state: State }
 
 export type Retained = Rows & { errors: string[]?[], value: RetainedValue, keys: u8[] }
+
+export type Core = Value & Selections & { grows: bool[], state_queries: Query[] }
+
+export type Errors = {
+    internal_functions: bool[],
+    groups: string[][],
+    error_groups: u32?[],
+    return_allocations: bool[]
+}
+
+export type Static = {
+    layout_types: Layout[],
+    fresh_outputs: bool[],
+    constructed_outputs: bool[],
+    opaque_types: bool[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[]
+}
+
+export type EntryHeap = { entry_flags: Flags, heap_first: u32[], heap_flags: bool[] }
+
+export type EntryHeapInput = Value & {
+    program: Program,
+    boundaries: Boundaries,
+    selected: bool[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[],
+    state_queries: Query[]
+}
+
+export type AllocatesInput = {
+    program: Program,
+    pure: bool[],
+    local: bool[],
+    groups: string[][],
+    error_groups: u32?[]
+}
+
+export type DropSafeInput = {
+    program: Program,
+    pure: bool[],
+    local: bool[],
+    fresh_outputs: bool[]
+}
+
+export type IdentityInput = { program: Program, pure: bool[] }
+
+export enum PartRequest {
+    Core(Input),
+    Errors(Input),
+    Static(Input),
+    EntryHeap(EntryHeapInput),
+    Allocates(AllocatesInput),
+    DropSafe(DropSafeInput),
+    Identity(IdentityInput)
+}
+
+export enum PartResponse {
+    Core(Core),
+    Errors(Errors),
+    Static(Static),
+    EntryHeap(EntryHeap),
+    Allocates(bool[]),
+    DropSafe(bool[]),
+    Identity(bool[])
+}

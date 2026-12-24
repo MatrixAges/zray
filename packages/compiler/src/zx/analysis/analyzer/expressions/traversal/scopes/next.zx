@@ -10,6 +10,7 @@ import complete from "./complete"
 import constantStmt from "./constant_stmt"
 import directStateRef from "./direct_state_ref"
 import { errorLiteral, isErrorLiteral, throwExpr } from "./divergence"
+import enterScopeMutBind from "./enter_mut_bind"
 import flushPending from "./flush_pending"
 
 import type { Frame } from "@/zx/analysis/analyzer/statements/scopes"
@@ -184,6 +185,7 @@ export default function (in: Input): Output {
 
     const local_statement = match statement.kind {
         StatementKind.Constant => true,
+        StatementKind.MutBind => true,
         StatementKind.Destructure => true,
         StatementKind.Evaluate => true,
         StatementKind.Branch => true,
@@ -229,6 +231,10 @@ export default function (in: Input): Output {
         return constantStmt({ work, id })
     }
 
+    if (statement.kind == StatementKind.MutBind) {
+        return enterScopeMutBind({ work: flushPending(work), id })
+    }
+
     if (statement.kind == StatementKind.StateUpdate) {
         const prepared_work = match isDirectFieldUpdate(work, frame, statement.first) {
             true => work,
@@ -240,7 +246,8 @@ export default function (in: Input): Output {
             frames.updates: prepared_work.frames.updates.push({
                 statement: id,
                 places: [],
-                target: 0
+                target: 0,
+                mut_write: false
             }).value,
             frames.actions: prepared_work.frames.actions.push(Action.StateTarget).value
         }

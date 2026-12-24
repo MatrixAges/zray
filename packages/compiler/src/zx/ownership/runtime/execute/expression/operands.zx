@@ -9,6 +9,7 @@ import { State } from "@/zx/ownership/places"
 
 import { WorkAction, push } from "../../work"
 
+import type { Work } from "../../work"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -217,5 +218,133 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.kind == ExpressionKind.MutRef) {
+        const work = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Borrowed,
+                subject: 0,
+                moving: false,
+                index: 0
+            }
+        })
+
+        return {
+            ...in.machine,
+            work: push({
+                work,
+                frame: {
+                    action: WorkAction.Value,
+                    subject: in.machine.program.expressions.lhs[in.payload],
+                    moving: false,
+                    index: 0
+                }
+            })
+        }
+    }
+
+    if (in.kind == ExpressionKind.MutProject) {
+        const expressions = in.machine.program.expressions
+        const first: u64 = expressions.lhs[in.payload]
+        const has_map = expressions.rhs[in.payload].is_not_zero
+
+        const base = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Borrowed,
+                subject: 0,
+                moving: false,
+                index: 0
+            }
+        })
+
+        const with_def = match {
+            has_map => pushOptionalValue(
+                base,
+                decodeOptional(expressions.extra[first + 2])
+            ),
+            _ => base
+        }
+
+        const with_key = match {
+            has_map => push({
+                work: with_def,
+                frame: {
+                    action: WorkAction.Value,
+                    subject: expressions.extra[first + 1],
+                    moving: false,
+                    index: 0
+                }
+            }),
+            _ => with_def
+        }
+
+        return {
+            ...in.machine,
+            work: push({
+                work: with_key,
+                frame: {
+                    action: WorkAction.Value,
+                    subject: expressions.extra[first],
+                    moving: false,
+                    index: 0
+                }
+            })
+        }
+    }
+
+    if (in.kind == ExpressionKind.MutWrite) {
+        const expressions = in.machine.program.expressions
+
+        const work = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.Copy,
+                subject: 0,
+                moving: false,
+                index: 0
+            }
+        })
+
+        const with_rhs = push({
+            work,
+            frame: {
+                action: WorkAction.Value,
+                subject: expressions.rhs[in.payload],
+                moving: false,
+                index: 0
+            }
+        })
+
+        return {
+            ...in.machine,
+            work: push({
+                work: with_rhs,
+                frame: {
+                    action: WorkAction.Value,
+                    subject: expressions.lhs[in.payload],
+                    moving: false,
+                    index: 0
+                }
+            })
+        }
+    }
+
     return { ...in.machine, complete: false }
+}
+
+function pushOptionalValue(work: Work, subject: u32?): Work {
+    if (subject.is_null) {
+        return work
+    }
+
+    return push({
+        work,
+        frame: {
+            action: WorkAction.Value,
+            subject,
+            moving: false,
+            index: 0
+        }
+    })
 }

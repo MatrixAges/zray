@@ -46,6 +46,27 @@ export default function (in: Input): Output {
         }
     }
 
+    if (k == StatementKind.MutBind) {
+        const w1 = copy(in.work).push({
+            kind: WorkKind.PushStmtShadows,
+            index: in.stmt_idx.or_zero,
+            is_default_top: false,
+            in_lambda: in.in_branch,
+            mark: 0
+        }).value
+
+        const w2 = match {
+            s.second.is_not_zero => pushExpr(w1, s.second - 1, in.in_branch),
+            _ => w1
+        }
+
+        return match {
+            s.first < in.program.expressions.nodes.length =>
+                pushExpr(w2, s.first, in.in_branch),
+            _ => w2
+        }
+    }
+
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
         return pushExpr(pushExpr(in.work, s.second, in.in_branch), s.first, in.in_branch)
     }

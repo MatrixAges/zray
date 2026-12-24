@@ -1,0 +1,61 @@
+import type { Tables } from "core/type_table/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../analyzer"
+
+export enum RootClass {
+    Unknown,
+    MutParam,
+    LoopState,
+    MutLocal,
+    ExclusiveLocal,
+    ReadOnlyInput,
+    ReadOnlyState,
+    ReadOnlyConstant,
+    ReadOnlyCapture
+}
+
+export enum SegmentKind {
+    Field,
+    TupleField,
+    Index
+}
+
+export type PathSegment = { kind: SegmentKind, index: u32, expr_id: u32 }
+
+export type CanonicalPath = {
+    valid: bool,
+    root_sym: u32,
+    via_sym: u32,
+    root_class: RootClass,
+    segments: PathSegment[],
+    display: string
+}
+
+export type ActiveBorrow = { sym: u32, path: CanonicalPath, span: Span }
+
+export type ActiveAlias = { sym: u32, path: CanonicalPath }
+
+export type ReadPath = { path: CanonicalPath, span: Span }
+
+export type SymbolTableInfo = {
+    classes: RootClass[],
+    sym_depth: u64[],
+    mut_parent_expr: u32?[],
+    mut_direct_sym: u32?[],
+    alias_expr: u32?[],
+    alias_is_ref: bool[]
+}
+
+export type Context = {
+    state: Prepared,
+    root?: u32,
+    source_bytes: u8[],
+    tables: Tables,
+    sym_info: SymbolTableInfo,
+    word_count: u64,
+    closure_depth: u64,
+    active_borrows: ActiveBorrow[],
+    active_aliases: ActiveAlias[],
+    diagnostic: Diagnostic
+}

@@ -19,7 +19,8 @@ export default function (in: Input): Output {
         "",
         [
             state({ prefix: in.prefix, stores: in.stores, mode: in.mode }),
-            bytes.encodeU64Le(ownership)
+            bytes.encodeU64Le(ownership),
+            bytes.encodeU32Le(in.mut_mask)
         ]
     )
 }

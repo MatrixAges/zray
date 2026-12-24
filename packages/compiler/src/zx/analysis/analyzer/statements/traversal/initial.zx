@@ -2,10 +2,12 @@ import { mark } from "@/zx/ir/canonical/refinement/facts"
 
 import { initial } from "../../expressions/traversal"
 import { enter, initial as empty } from "../blocks"
+import bindTupleParams from "../tuple_params"
 import { Phase } from "./model"
 
 import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
+import type { Symbols } from "core/symbol_table/model"
 import type { FunctionImports } from "../../context"
 import type { Source } from "../../expressions"
 import type {
@@ -22,6 +24,7 @@ export type Input = {
     imports: FunctionImports,
     functions: Functions,
     fn_files: string[],
+    fn_symbols?: Symbols[],
     extra_functions?: Complete,
     native_modules: Modules,
     hook_allowed: bool,
@@ -53,6 +56,7 @@ export default function (in: Input): Output {
     const expression = {
         ...base_expression,
         fn_files: in.fn_files,
+        fn_symbols: in.fn_symbols.or_empty,
         extra_functions: in.extra_functions,
         native_modules: in.native_modules,
         hook_allowed: in.hook_allowed,
@@ -69,12 +73,40 @@ export default function (in: Input): Output {
         block: in.block
     })
 
+    const default_params = in.state.local.default_params
+
+    if (default_params.length > 1 && expression.state.diagnostic.message.is_empty) {
+        const prelude = bindTupleParams({
+            state: expression.state,
+            blocks,
+            params: default_params,
+            input_type: in.state.input_type,
+            mut_mask: in.state.local.param_mut_mask
+        })
+
+        return {
+            expression: { ...expression, state: prelude.state },
+            blocks: prelude.blocks,
+            actions: [],
+            branches: [],
+            selections: [],
+            mut_binds: [],
+            mut_write_target: 0,
+            statement: 0,
+            slot: 0,
+            value: 0,
+            phase: Phase.Next
+        }
+    }
+
     return {
         expression,
         blocks: blocks,
         actions: [],
         branches: [],
         selections: [],
+        mut_binds: [],
+        mut_write_target: 0,
         statement: 0,
         slot: 0,
         value: 0,

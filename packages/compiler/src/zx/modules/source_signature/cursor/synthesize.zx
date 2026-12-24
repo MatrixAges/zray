@@ -74,7 +74,8 @@ export default function (in: Input): Output {
             members: [{
                 name: "next",
                 input_type: cursor_res.id,
-                output_type: output_res.id
+                output_type: output_res.id,
+                mut_mask: 0
             }],
             diagnostic: {
                 code: "",
@@ -106,8 +107,18 @@ export default function (in: Input): Output {
     }
 
     const members: CursorMember[] = [
-        { name: "start", input_type: init_res.id, output_type: output_res.id },
-        { name: "next", input_type: next_in_res.id, output_type: output_res.id }
+        {
+            name: "start",
+            input_type: init_res.id,
+            output_type: output_res.id,
+            mut_mask: 0
+        },
+        {
+            name: "next",
+            input_type: next_in_res.id,
+            output_type: output_res.id,
+            mut_mask: 0
+        }
     ]
 
     return {

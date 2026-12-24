@@ -63,6 +63,9 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
         .match_expr => |value| .{ .Match, match(self, value), @intCast(value.arms.len) },
         .object => |value| .{ .Object, object(self, value), @intCast(value.fields.len) },
         .union_match => |value| .{ .UnionMatch, unionMatch(self, value), @intCast(value.arms.len) },
+        .mut_ref => |value| .{ .MutRef, @backingInt(value), 0 },
+        .mut_project => |value| .{ .MutProject, mutProject(self, value), @intFromBool(value.key != null) },
+        .mut_write => |value| .{ .MutWrite, @backingInt(value.target), @backingInt(value.value) },
     };
 
     return header(self, row[0], row[1], row[2], source.type_id, source.span);
@@ -218,6 +221,14 @@ fn unionMatch(self: *Storage, value: ir.UnionMatch) u32 {
     for (value.arms) |arm| self.extra.appendAssumeCapacity(@backingInt(arm.result));
 
     return first;
+}
+
+fn mutProject(self: *Storage, value: @FieldType(Value, "mut_project")) u32 {
+    if (value.key) |key| {
+        return appendWords(self, &.{ @backingInt(value.place), @backingInt(key), optionalId(value.default_value) });
+    }
+
+    return appendWords(self, &.{@backingInt(value.place)});
 }
 
 fn retainedOffset(self: *const Storage, source: ir.Expression) ?usize {

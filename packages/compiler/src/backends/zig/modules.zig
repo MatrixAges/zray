@@ -608,7 +608,7 @@ pub const Sources = struct {
 
                 for (arenas) |*arena| arena.reset(512 << 10);
 
-                const batch_size: usize = 6144;
+                const batch_size: usize = 8192;
                 const batch_results = try temporary.alloc(Publication.Result, @min(positions.len, batch_size));
                 var commit_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 

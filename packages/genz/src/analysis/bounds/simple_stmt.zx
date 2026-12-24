@@ -59,6 +59,21 @@ export default function (in: Input): Output {
         }
     }
 
+    if (sk == StatementKind.MutBind) {
+        const val = control.mut_bind_values[pl]
+        const sym = control.mut_bind_symbols[pl]
+
+        return {
+            complex: false,
+            has_alias: true,
+            alias_sym: sym,
+            has_destr: false,
+            destr_pl: 0,
+            has_expr: true,
+            expr_id: val
+        }
+    }
+
     if (sk == StatementKind.Destructure) {
         const val = control.destructure_values[pl]
         const cap = expressions.kinds[val] == ExpressionKind.Capture

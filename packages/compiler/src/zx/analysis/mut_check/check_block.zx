@@ -1,0 +1,340 @@
+import { StatementKind } from "core/control_table/model"
+
+import checkExpr from "./expr/check_expr"
+import { checkReturnEscape } from "./expr/check_expr"
+import { blockLiveSchedule, unionSets } from "./liveness"
+import checkMutabilityRoot from "./overlap/check_mutability"
+import resolvePath from "./path/resolve"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Context } from "./model"
+
+export type Input = { ctx: Context, block: u32, live_out: u64[] }
+
+export type Output = Context
+
+export type BlockFrame = {
+    first: u64,
+    count: u64,
+    pos: u64,
+    live_out: u64[],
+    stmt_live_after: u64[][],
+    saved_borrows: u64,
+    saved_aliases: u64
+}
+
+export default function (in: Input): Output {
+    const { ctx, block, live_out } = in
+
+    if (ctx.diagnostic.message.is_not_empty) {
+        return ctx
+    }
+
+    const control = ctx.state.local.control
+
+    const base = {
+        control,
+        expressions: ctx.state.local.expressions,
+        info: ctx.sym_info,
+        word_count: ctx.word_count
+    }
+
+    const sched = blockLiveSchedule({ ...base, block, live_out })
+
+    const root = frame(
+        ctx,
+        block,
+        live_out,
+        sched.stmt_live_after
+    )
+
+    const stack: BlockFrame[] = [root]
+
+    const result = loop({ stack, c: ctx }, {
+        while: st => st.c.diagnostic.message.is_empty && st.stack.is_not_empty,
+        next: st => {
+            const index = st.stack.length - 1
+            const top = st.stack[index]
+
+            if (top.pos >= top.count) {
+                st.stack = st.stack.pop().value
+                st.c = leaveBlock(st.c, top)
+            } else {
+                st.stack = st.stack.with(index, { ...top, pos: top.pos + 1 })
+
+                const stmt = top.first + top.pos
+                const kind = control.statement_kinds[stmt]
+                const payload: u64 = control.statement_payloads[stmt]
+                const la = top.stmt_live_after[top.pos]
+
+                if (kind == StatementKind.Evaluate) {
+                    st.c = checkExpr({
+                        ctx: st.c,
+                        expr: control.evaluations[payload],
+                        live_after: la
+                    })
+                } else if (kind == StatementKind.Constant) {
+                    st.c = checkConstant(st.c, payload, la)
+                } else if (kind == StatementKind.MutBind) {
+                    st.c = checkMutBind(st.c, payload, la)
+                } else if (kind == StatementKind.Destructure) {
+                    st.c = checkExpr({
+                        ctx: st.c,
+                        expr: control.destructure_values[payload],
+                        live_after: la
+                    })
+                } else if (kind == StatementKind.StoreSet) {
+                    st.c = checkExpr({
+                        ctx: st.c,
+                        expr: control.setter_values[payload],
+                        live_after: la
+                    })
+                } else if (kind == StatementKind.Parallel) {
+                    st.c = checkParallel(st.c, payload, la)
+                } else if (kind == StatementKind.Branch) {
+                    const yes = control.branch_yes[payload]
+                    const no = control.branch_no[payload]
+                    const args = { ...base, live_out: la }
+                    const ys = blockLiveSchedule({ ...args, block: yes })
+                    const ns = blockLiveSchedule({ ...args, block: no })
+                    const cond_live = unionSets({ dst: ys.live_in, src: ns.live_in })
+
+                    st.c = checkExpr({
+                        ctx: st.c,
+                        expr: control.branch_conditions[payload],
+                        live_after: cond_live
+                    })
+
+                    if (st.c.diagnostic.message.is_empty) {
+                        const nf = frame(
+                            st.c,
+                            no,
+                            la,
+                            ns.stmt_live_after
+                        )
+                        const yf = frame(
+                            st.c,
+                            yes,
+                            la,
+                            ys.stmt_live_after
+                        )
+
+                        st.stack = st.stack.push(nf).value
+                        st.stack = st.stack.push(yf).value
+                    }
+                } else if (kind == StatementKind.Switch) {
+                    const first: u64 = control.selection_first[payload]
+                    const count: u64 = control.selection_count[payload]
+                    const slots: u64[][][] = []
+
+                    const cases = loop({ k: 0, live: la, slots }, {
+                        while: c => c.k < count,
+                        next: c => {
+                            const cs = blockLiveSchedule({
+                                ...base,
+                                block: control.case_bodies[first + c.k],
+                                live_out: la
+                            })
+
+                            c.live = unionSets({ dst: c.live, src: cs.live_in })
+                            c.slots = c.slots.push(cs.stmt_live_after).value
+                            c.k += 1
+                        }
+                    })
+
+                    st.c = checkExpr({
+                        ctx: st.c,
+                        expr: control.selection_subjects[payload],
+                        live_after: cases.live
+                    })
+
+                    if (st.c.diagnostic.message.is_empty) {
+                        const subject = st.c
+
+                        st.stack = loop({ k: count, stack: st.stack }, {
+                            while: c => c.k.is_positive,
+                            next: c => {
+                                c.k -= 1
+                                const id = control.case_bodies[first + c.k]
+                                const cf = frame(
+                                    subject,
+                                    id,
+                                    la,
+                                    cases.slots[c.k]
+                                )
+
+                                c.stack = c.stack.push(cf).value
+                            },
+                            return: c => c.stack
+                        })
+                    }
+                } else if (kind == StatementKind.Result) {
+                    const res_expr = control.results[payload]
+
+                    if (res_expr.is_not_null) {
+                        st.c = checkExpr({
+                            ctx: st.c,
+                            expr: res_expr,
+                            live_after: Array.filled(st.c.word_count, 0)
+                        })
+
+                        if (st.c.diagnostic.message.is_empty) {
+                            const esc = checkReturnEscape({ ctx: st.c, expr: res_expr })
+
+                            if (esc.message.is_not_empty) {
+                                st.c = { ...st.c, diagnostic: esc }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: st => st.c
+    })
+
+    if (result.diagnostic.message.is_not_empty) {
+        return leaveBlock(result, root)
+    }
+
+    return result
+}
+
+function frame(
+    ctx: Context,
+    block: u32,
+    live_out: u64[],
+    slots: u64[][]
+): BlockFrame {
+    const control = ctx.state.local.control
+
+    return {
+        first: control.block_first[block],
+        count: control.block_count[block],
+        pos: 0,
+        live_out,
+        stmt_live_after: slots,
+        saved_borrows: ctx.active_borrows.length,
+        saved_aliases: ctx.active_aliases.length
+    }
+}
+
+function leaveBlock(ctx: Context, top: BlockFrame): Context {
+    return {
+        ...ctx,
+        active_borrows: ctx.active_borrows.slice(0, top.saved_borrows),
+        active_aliases: ctx.active_aliases.slice(0, top.saved_aliases)
+    }
+}
+
+function checkConstant(ctx: Context, payload: u64, la: u64[]): Context {
+    const control = ctx.state.local.control
+    const expressions = ctx.state.local.expressions
+    const sym = control.constant_symbols[payload]
+    const val = control.constant_values[payload]
+    const checked = checkExpr({ ctx, expr: val, live_after: la })
+
+    if (
+        checked.diagnostic.message.is_not_empty ||
+            !checked.sym_info.alias_is_ref[sym]
+    ) {
+        return checked
+    }
+
+    const ap = resolvePath({
+        expressions,
+        tables: checked.tables,
+        names: checked.state.local.symbols.names,
+        info: checked.sym_info,
+        expr_id: val,
+        follow_aliases: true,
+        closure_depth: checked.closure_depth
+    })
+
+    if (!ap.valid) {
+        return checked
+    }
+
+    return {
+        ...checked,
+        active_aliases: checked.active_aliases.push({ sym, path: ap }).value
+    }
+}
+
+function checkMutBind(ctx: Context, payload: u64, la: u64[]): Context {
+    const control = ctx.state.local.control
+    const expressions = ctx.state.local.expressions
+    const sym = control.mut_bind_symbols[payload]
+    const val = control.mut_bind_values[payload]
+    const checked = checkExpr({ ctx, expr: val, live_after: la })
+
+    if (checked.diagnostic.message.is_not_empty) {
+        return checked
+    }
+
+    const place = expressions.extra[expressions.lhs[val]]
+    const val_span = exprSpan(expressions, val)
+
+    const mut_root = checkMutabilityRoot({
+        ctx: checked,
+        place,
+        span: val_span,
+        live_after: la
+    })
+
+    if (mut_root.diagnostic.message.is_not_empty) {
+        return { ...checked, diagnostic: mut_root.diagnostic }
+    }
+
+    const proj_path = resolvePath({
+        expressions,
+        tables: checked.tables,
+        names: checked.state.local.symbols.names,
+        info: checked.sym_info,
+        expr_id: val,
+        follow_aliases: false,
+        closure_depth: checked.closure_depth
+    })
+
+    return {
+        ...checked,
+        active_borrows: checked.active_borrows.push({
+            sym,
+            path: proj_path,
+            span: val_span
+        }).value
+    }
+}
+
+function checkParallel(ctx: Context, payload: u64, la: u64[]): Context {
+    const control = ctx.state.local.control
+    const p_first: u64 = control.parallel_first[payload]
+    const p_count: u64 = control.parallel_count[payload]
+
+    return loop({ k: 0, c: ctx }, {
+        while: p => p.c.diagnostic.message.is_empty && p.k < p_count,
+        next: p => {
+            p.c = checkExpr({
+                ctx: p.c,
+                expr: control.parallel_values[p_first + p.k],
+                live_after: la
+            })
+            p.k += 1
+        },
+        return: p => p.c
+    })
+}
+
+function exprSpan(expressions: Expressions, expr: u32): Span {
+    const start_idx: u64 = expr * 2
+    const end_idx = start_idx + 1
+
+    if (end_idx >= expressions.spans.length) {
+        return { start: 0, end: 0 }
+    }
+
+    return {
+        start: expressions.spans[start_idx],
+        end: expressions.spans[end_idx]
+    }
+}

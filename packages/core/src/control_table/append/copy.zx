@@ -3,6 +3,7 @@ import branch from "./branch"
 import constant from "./constant"
 import destructure from "./destructure"
 import evaluate from "./evaluate"
+import mutBind from "./mut_bind"
 import parallel from "./parallel"
 import result from "./result"
 import selection from "./selection"
@@ -73,6 +74,11 @@ export default function (in: Input): Output {
             table: in.target,
             slot: in.source.setter_slots[payload],
             value: in.source.setter_values[payload]
+        }),
+        StatementKind.MutBind => mutBind({
+            table: in.target,
+            symbol: in.source.mut_bind_symbols[payload],
+            value: in.source.mut_bind_values[payload]
         }),
         _ => result({
             table: in.target,

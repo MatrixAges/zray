@@ -2,14 +2,16 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import reference from "@/zx/analysis/analyzer/expressions/reference"
+import { reference } from "@/zx/analysis/analyzer/expressions"
 import { path, prepare } from "@/zx/analysis/analyzer/iteration/update"
+import { validateMutPlace } from "@/zx/analysis/analyzer/mut_lower"
 
 import { right } from "../../operators"
 import { Phase, Action } from "../model"
 import findPending from "./find_pending"
 import flushPending from "./flush_pending"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Place } from "@/zx/analysis/analyzer/iteration/update"
 import type { Prepared } from "@/zx/analysis/analyzer/model"
 import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes"
@@ -44,6 +46,50 @@ export default function (in: Input): Output {
             ExpressionKind.OptionalValue =>
             work.state.local.expressions.lhs[in.target_node],
         _ => in.target_node
+    }
+
+    const mut_root = findTargetRootSymbol(work.state.local.expressions, target_node)
+
+    const root_id: u64 = mut_root.or_zero
+    const is_non_state_root = mut_root.is_not_null && root_id != state_symbol
+
+    const is_mut_target =
+        is_non_state_root &&
+        root_id < work.state.local.mut_symbols.length &&
+        work.state.local.mut_symbols[root_id]
+
+    if (is_mut_target) {
+        const flushed = flushPending(work)
+        const statement = flushed.source.blocks.statements[in.frame.statement]
+
+        const place_check = validateMutPlace({
+            state: flushed.state,
+            source: flushed.source,
+            ast_node: statement.first,
+            expr_id: target_node,
+            span: in.span,
+            for_write: true
+        })
+
+        if (place_check.diagnostic.message.is_not_empty) {
+            return { ...flushed, state.diagnostic: place_check.diagnostic }
+        }
+
+        const empty_places: Place[] = []
+
+        return finishTarget({
+            work: flushed,
+            position: in.position,
+            frame: { ...in.frame, mut_write: true },
+            places: empty_places,
+            target: target_node,
+            state: flushed.state,
+            scopes: flushed.scopes,
+            operator: in.operator,
+            shift: in.shift,
+            second: in.second,
+            span: in.span
+        })
     }
 
     const source = path({
@@ -226,4 +272,35 @@ function finishTarget(arg: {
         frames.updates: updates,
         frames.actions: arg.work.frames.actions.push(action).value
     }
+}
+
+function findTargetRootSymbol(expressions: Expressions, expr: u32): u32? {
+    const none: u32? = null
+
+    return loop({ cur: expr, result: none, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            const k = expressions.kinds[st.cur]
+
+            if (k == ExpressionKind.Reference) {
+                st.result = expressions.lhs[st.cur]
+                st.done = true
+            } else {
+                const is_step = match k {
+                    ExpressionKind.Field => true,
+                    ExpressionKind.TupleField => true,
+                    ExpressionKind.Index => true,
+                    ExpressionKind.OptionalValue => true,
+                    _ => false
+                }
+
+                if (is_step) {
+                    st.cur = expressions.lhs[st.cur]
+                } else {
+                    st.done = true
+                }
+            }
+        },
+        return: st => st.result
+    })
 }

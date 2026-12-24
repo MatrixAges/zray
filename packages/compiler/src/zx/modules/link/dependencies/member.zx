@@ -92,11 +92,16 @@ export default function (in: Input): Output {
         readByte({ column: declarations.ownership, row: expected }) ==
         linked.ownership[actual]
 
+    const same_mut =
+        readU32({ ...declarations.mut_masks, row: expected }) ==
+        linked.mut_masks[actual]
+
     const compatible = (
         - same_file
         - and same_input
         - and same_output
         - and same_ownership
+        - and same_mut
     )
 
     return compatible ? Status.Ready : Status.Conflict

@@ -326,7 +326,7 @@ const Link = struct {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryExportAdmission", "library_export_admission");
     const StepInput = rule.ValueInput;
     const Publish = @typeInfo(@FieldType(StepInput, "publish")).optional.child;
-    const member_fields = .{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" };
+    const member_fields = .{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type", .mut_masks = "mut_mask" };
 
     fn step(allocator: std.mem.Allocator, input: rule.ValueInput) Error!rule.ValueOutput {
         return rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {

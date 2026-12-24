@@ -86,6 +86,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
             .file = unit.file_name,
             .external = if (unit.external != null) external else null,
             .ownership = @fromBackingInt(@intCast(@backingInt(unit.output_ownership))),
+            .mut_mask = unit.mut_mask,
             .allocator_argument = if (unit.external) |ext| ext.allocator_argument else false,
             .io_argument = if (unit.external) |ext| ext.io_argument else false,
             .process_argument = if (unit.external) |ext| ext.process_argument else false,

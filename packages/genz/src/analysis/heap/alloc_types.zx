@@ -59,19 +59,7 @@ export default function (in: Input): Output {
         return flags
     }
 
-    const found = loop({ hit: false, f: 0 }, {
-        while: s => !s.hit && s.f < fns.length,
-        next: s => {
-            if (hasUpdateTarget(fns[s.f], flags)) {
-                s.hit = true
-            }
-
-            s.f += 1
-        },
-        return: s => s.hit
-    })
-
-    if (!found) {
+    if (!fns.some(exprs => hasUpdateTarget(exprs, flags))) {
         return []
     }
 

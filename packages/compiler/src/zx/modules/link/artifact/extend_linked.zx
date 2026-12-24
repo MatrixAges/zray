@@ -19,7 +19,8 @@ export default function (in: Input): Output {
         files: copy(in.base.files),
         input_types: copy(in.base.input_types),
         output_types: copy(in.base.output_types),
-        ownership: copy(in.base.ownership)
+        ownership: copy(in.base.ownership),
+        mut_masks: copy(in.base.mut_masks)
     }, {
         while: state => state.index < added.length,
         next: state => {
@@ -35,13 +36,15 @@ export default function (in: Input): Output {
             state.input_types = state.input_types.push(row.input_types).value
             state.output_types = state.output_types.push(row.output_types).value
             state.ownership = state.ownership.push(code).value
+            state.mut_masks = state.mut_masks.push(row.mut_masks).value
             state.index += 1
         },
         return: state => ({
             files: state.files,
             input_types: state.input_types,
             output_types: state.output_types,
-            ownership: state.ownership
+            ownership: state.ownership,
+            mut_masks: state.mut_masks
         })
     })
 }

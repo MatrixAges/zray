@@ -2,7 +2,7 @@
 set -euo pipefail
 
 MODEL="gpt-6.3-astra"
-EFFORT="medium"
+EFFORT="high"
 SERVICE_TIER="default"
 SERVICE_TIER_EXPLICIT=0
 MAX_CONCURRENT=6
@@ -60,9 +60,8 @@ Options:
       --json-summary          Emit receipt.json to stdout instead of key=value summary
       --forget-topic <SLUG>   Remove saved session mapping for (workdir, slug)
   -m, --model <MODEL>         Codex model (default: gpt-6.3-astra)
-  -e, --effort <EFFORT>       Reasoning effort (default: medium)
+  -e, --effort <EFFORT>       Reasoning effort (default: high)
       --service-tier <TIER>   Service tier (default: CODEX_SPEED_TIER in AGENTS.md, fallback default)
-      --research              High-order thinking/research preset (gpt-6.3-astra, xhigh, default tier)
   -o, --output-file <FILE>    Path to save last agent message
       --events-file <FILE>    Path to save JSONL event stream
       --schema <FILE>         JSON Schema file for --output-schema
@@ -138,9 +137,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --research)
-      MODEL="gpt-6.3-astra"
-      EFFORT="xhigh"
-      shift
+      echo "ERROR: --research has been removed; deep research is owned by the main orchestrator agent." >&2
+      exit 2
       ;;
     -o|--output-file)
       LAST_MSG_FILE="${2:-}"
@@ -228,10 +226,6 @@ fi
 case "$SERVICE_TIER" in
   ultra-fast|ultra_fast) SERVICE_TIER="ultrafast" ;;
 esac
-
-if [[ "$SERVICE_TIER_EXPLICIT" -eq 0 && "$MODEL" == *-astra* ]]; then
-  SERVICE_TIER="default"
-fi
 
 if [[ "$LIST_ACTIVE" -eq 1 ]]; then
   python3 - "$LOCK_DIR" "$MAX_CONCURRENT" "$JSON_OUT" <<'PY'

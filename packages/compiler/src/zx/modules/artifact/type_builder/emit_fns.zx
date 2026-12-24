@@ -63,6 +63,7 @@ export default function (in: Input): Output {
         input_types: empty_u32,
         output_types: empty_u32,
         ownership: empty_own,
+        mut_masks: empty_u32,
         store_modes: empty_sm,
         contracts: empty_ctrs_list,
         externals: empty_opt_u32,
@@ -96,6 +97,7 @@ export default function (in: Input): Output {
             it.input_types = it.input_types.push(in_type).value
             it.output_types = it.output_types.push(out_type).value
             it.ownership = it.ownership.push(source.ownership[gid]).value
+            it.mut_masks = it.mut_masks.push(source.mut_masks[gid]).value
             it.store_modes = it.store_modes.push(source.store_modes[gid]).value
 
             if (ext_slot.is_null) {
@@ -167,6 +169,7 @@ export default function (in: Input): Output {
             input_types: it.input_types,
             output_types: it.output_types,
             ownership: it.ownership,
+            mut_masks: it.mut_masks,
             store_modes: it.store_modes,
             contracts: it.contracts,
             externals: it.externals,

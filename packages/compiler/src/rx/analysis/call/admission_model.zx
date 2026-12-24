@@ -22,7 +22,8 @@ export enum CallCallee {
     MissingForward,
     SetterOnForward,
     TypeOnly,
-    MissingStore
+    MissingStore,
+    MutFunction
 }
 
 export enum CompiledCallStatus {
@@ -33,7 +34,8 @@ export enum CompiledCallStatus {
     MissingExport,
     MissingFunction,
     Setter,
-    Transaction
+    Transaction,
+    MutFunction
 }
 
 export type Ports = { input_type: u32, output_type: u32 }
@@ -45,6 +47,7 @@ export type Publication = {
     member?: u64,
     edge?: u64,
     ports?: Ports,
+    callee_name?: string,
     route: CallRoute,
     local: bool
 }
@@ -59,6 +62,7 @@ export type CallAdmission = {
     target: ReferenceTarget,
     owner: u64,
     reference: string,
+    callee_name: string,
     named: bool,
     declared_setter: bool,
     setter: bool,

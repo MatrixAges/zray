@@ -1,0 +1,121 @@
+import appendMutProject from "core/expression_table/append/mut_project"
+
+import { subscript } from "../expressions/projections"
+import { MutBindKind } from "./classify_mut_bind"
+import validateMutPlace from "./validate_mut_place"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Diagnostic } from "../../semantic/resolving"
+import type { Source } from "../expressions"
+import type { Prepared } from "../model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    kind: MutBindKind,
+    ast_node: u64,
+    place: u32,
+    key: u32,
+    value: u32,
+    expected?: u32,
+    span: Span
+}
+
+export type Output = { expressions: Expressions, diagnostic: Diagnostic, value: u32 }
+
+export default function (in: Input): Output {
+    if (in.kind == MutBindKind.MapCoalesce) {
+        const type_id = in.state.local.expressions.types[in.value]
+
+        const projected = appendMutProject({
+            table: in.state.local.expressions,
+            metadata: { type_id, span_start: in.span.start, span_end: in.span.end },
+            place: in.place,
+            key: in.key,
+            default_value: in.value
+        })
+
+        return {
+            expressions: projected.table,
+            diagnostic: in.state.diagnostic,
+            value: projected.id
+        }
+    }
+
+    const target = in.pick(
+        "source",
+        "ast_node",
+        "expected",
+        "span"
+    )
+
+    if (in.kind == MutBindKind.Index) {
+        const node = in.source.tree.nodes[in.ast_node]
+
+        const sub = subscript({
+            state: in.state,
+            target: in.place,
+            index: in.value,
+            index_span: in.source.tree.nodes[node.second].span,
+            span: node.span
+        })
+
+        if (sub.state.diagnostic.message.is_not_empty) {
+            return {
+                expressions: sub.state.local.expressions,
+                diagnostic: sub.state.diagnostic,
+                value: 0
+            }
+        }
+
+        return projectPlace(sub.state, sub.value, target)
+    }
+
+    return projectPlace(in.state, in.value, target)
+}
+
+function projectPlace(
+    state: Prepared,
+    place: u32,
+    target: Input.Pick(
+        "source",
+        "ast_node",
+        "expected",
+        "span"
+    )
+): Output {
+    const checked = validateMutPlace({
+        state,
+        source: target.source,
+        ast_node: target.ast_node,
+        expr_id: place,
+        span: target.span,
+        for_write: false,
+        binding: { expected: target.expected }
+    })
+
+    const expressions = state.local.expressions
+
+    if (checked.diagnostic.message.is_not_empty) {
+        return { expressions, diagnostic: checked.diagnostic, value: 0 }
+    }
+
+    const projected = appendMutProject({
+        table: expressions,
+        metadata: {
+            type_id: expressions.types[place],
+            span_start: target.span.start,
+            span_end: target.span.end
+        },
+        place,
+        key: null,
+        default_value: null
+    })
+
+    return {
+        expressions: projected.table,
+        diagnostic: state.diagnostic,
+        value: projected.id
+    }
+}

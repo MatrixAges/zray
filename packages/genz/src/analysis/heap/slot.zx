@@ -7,6 +7,7 @@ import heapSource from "../collections/update/heap_source"
 import { objectMember } from "../uniqueness/function/levels"
 import { Definition } from "../uniqueness/order"
 import locateSlot from "./locate_slot"
+import buildSlotCounts from "./slot_count"
 import fastHeapExpr from "./slot_fast"
 import fieldSlotOffset from "./slot_offset"
 
@@ -28,10 +29,12 @@ export default function (in: Input): Output {
     const { table } = in
 
     const seen: ExprPath[] = []
+    const stack: ExprPath[] = Array.withCapacity(1)
     const start: ExprPath = { id: in.target, slot: in.slot }
 
     return loop({
-        pending: [start],
+        pending: stack.appendAssumeCapacity(start),
+        slot_counts: in.slot_counts,
         seen,
         steps: 0,
         valid: true,
@@ -39,10 +42,9 @@ export default function (in: Input): Output {
     }, {
         while: s => s.valid && s.pending.is_not_empty && s.steps < 2048,
         next: s => {
-            const popped = s.pending.pop()
-            const last = popped[1]
+            const [pending, last] = s.pending.pop()
 
-            s.pending = popped[0]
+            s.pending = pending
 
             if (last.is_not_null) {
                 const id = last.id
@@ -76,7 +78,13 @@ export default function (in: Input): Output {
                                 const dv_idx: u64 = dv
 
                                 if (dv_idx < table.types.length) {
+                                    const slot_counts = s.slot_counts ?? buildSlotCounts({
+                                        types: in.types
+                                    })
+
+                                    s.slot_counts = slot_counts
                                     const off = fieldSlotOffset({
+                                        slot_counts,
                                         types: in.types,
                                         type_id: table.types[dv],
                                         index: in.def_index[base],
@@ -165,7 +173,13 @@ export default function (in: Input): Output {
                         const lhs_idx: u64 = lhs
 
                         if (lhs_idx < table.types.length) {
+                            const slot_counts = s.slot_counts ?? buildSlotCounts({
+                                types: in.types
+                            })
+
+                            s.slot_counts = slot_counts
                             const off = fieldSlotOffset({
+                                slot_counts,
                                 types: in.types,
                                 type_id: table.types[lhs],
                                 index: rhs,
@@ -180,11 +194,19 @@ export default function (in: Input): Output {
                         } else {
                             s.valid = false
                         }
-                    } else if (e_kind == ExpressionKind.Object) {
+                    } else if (
+                        e_kind == ExpressionKind.Object || e_kind == ExpressionKind.Tuple
+                    ) {
                         if (row >= table.types.length) {
                             s.valid = false
                         } else {
+                            const slot_counts = s.slot_counts ?? buildSlotCounts({
+                                types: in.types
+                            })
+
+                            s.slot_counts = slot_counts
                             const loc = locateSlot({
+                                slot_counts,
                                 types: in.types,
                                 type_id: table.types[row],
                                 slot
@@ -192,6 +214,16 @@ export default function (in: Input): Output {
 
                             if (loc.is_null) {
                                 s.valid = false
+                            } else if (e_kind == ExpressionKind.Tuple) {
+                                if (loc.index < rhs) {
+                                    s.pending = pushPath(
+                                        s.pending,
+                                        table.extra[base + loc.index],
+                                        loc.inner
+                                    )
+                                } else {
+                                    s.valid = false
+                                }
                             } else {
                                 const member = objectMember({
                                     expressions: table,
@@ -222,26 +254,6 @@ export default function (in: Input): Output {
                                         s.valid = false
                                     }
                                 }
-                            }
-                        }
-                    } else if (e_kind == ExpressionKind.Tuple) {
-                        if (row >= table.types.length) {
-                            s.valid = false
-                        } else {
-                            const loc = locateSlot({
-                                types: in.types,
-                                type_id: table.types[row],
-                                slot
-                            })
-
-                            if (loc.is_not_null && loc.index < rhs) {
-                                s.pending = pushPath(
-                                    s.pending,
-                                    table.extra[base + loc.index],
-                                    loc.inner
-                                )
-                            } else {
-                                s.valid = false
                             }
                         }
                     } else if (e_kind == ExpressionKind.Call) {

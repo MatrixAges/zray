@@ -1,0 +1,68 @@
+<Module>
+    <Type from="model" as="Facts" />
+
+    <Args in={Facts.PartRequest} out={Facts.PartResponse} />
+
+    <Switch on={$in}>
+        <Case value={Facts.PartRequest.Core}>
+            <Call module="collect_core" in={$in.Core} />
+
+            <Return value={Facts.PartResponse.Core($ctx.collect_core)} />
+        </Case>
+
+        <Case value={Facts.PartRequest.Errors}>
+            <Call module="collect_errors" in={$in.Errors} />
+
+            <Return value={Facts.PartResponse.Errors($ctx.collect_errors)} />
+        </Case>
+
+        <Case value={Facts.PartRequest.Static}>
+            <Call module="collect_static" in={$in.Static} />
+
+            <Return value={Facts.PartResponse.Static($ctx.collect_static)} />
+        </Case>
+
+        <Case value={Facts.PartRequest.EntryHeap}>
+            <Call module="collect_entry_heap" in={$in.EntryHeap} />
+
+            <Return value={Facts.PartResponse.EntryHeap($ctx.collect_entry_heap)} />
+        </Case>
+
+        <Case value={Facts.PartRequest.Allocates}>
+            <Call
+                fn="../uniqueness/order/callee_allocates"
+                in={{
+                    types: $in.Allocates.program.types,
+                    ...$in.Allocates.program.functions.pick("expressions", "externals"),
+                    ...$in.Allocates.omit("program")
+                }}
+            />
+
+            <Return value={Facts.PartResponse.Allocates($ctx.callee_allocates)} />
+        </Case>
+
+        <Case value={Facts.PartRequest.DropSafe}>
+            <Call
+                fn="../uniqueness/order/callee_drop_safe"
+                in={{
+                    ...$in.DropSafe.program.pick("types", "functions"),
+                    ...$in.DropSafe.omit("program")
+                }}
+            />
+
+            <Return value={Facts.PartResponse.DropSafe($ctx.callee_drop_safe)} />
+        </Case>
+
+        <Case value={Facts.PartRequest.Identity}>
+            <Call
+                fn="../identity/free"
+                in={{
+                    ...$in.Identity.program.pick("types", "functions"),
+                    pure: $in.Identity.pure
+                }}
+            />
+
+            <Return value={Facts.PartResponse.Identity($ctx.free)} />
+        </Case>
+    </Switch>
+</Module>

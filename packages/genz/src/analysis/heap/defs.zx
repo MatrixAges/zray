@@ -27,24 +27,27 @@ export default function (in: Input): Output {
 
     const n = program.functions.expressions.length
 
-    const root_defs = collectUnitDefs({
-        control: program.control,
-        expressions: program.expressions,
-        sym_count: program.symbols.names.length
-    })
+    const root_defs = match {
+        !in.entry_value => emptyDefs(),
+        _ => collectUnitDefs({
+            control: program.control,
+            expressions: program.expressions,
+            sym_count: program.symbols.names.length
+        })
+    }
 
-    const fn_defs = program.functions.expressions.map((exprs, f) =>
-        collectUnitDefs({
+    const fn_defs = program.functions.expressions.map((exprs, f) => match {
+        program.functions.externals[f].is_not_null => emptyDefs(),
+        !local[f] || !values[f] => emptyDefs(),
+        _ => collectUnitDefs({
             control: program.functions.control[f],
             expressions: exprs,
             sym_count: program.functions.symbols[f].names.length
         })
-    ).value
+    }).value
 
-    const init_called: bool[] = Array.filled(program.functions.expressions.length, false)
-
-    const init_poisoned: bool[] =
-        Array.filled(program.functions.expressions.length, false)
+    const init_called: bool[] = Array.filled(n, false)
+    const init_poisoned: bool[] = Array.filled(n, false)
 
     const root_scan = scanExprCalls({
         exprs: program.expressions,
@@ -153,38 +156,29 @@ function scanExprCalls(arg: ScanCallsInput): { called: bool[], poisoned: bool[] 
     })
 }
 
+function emptyDefs(): Defs {
+    return {
+        def_kind: [],
+        def_value: [],
+        def_index: [],
+        returns: []
+    }
+}
+
 function collectUnitDefs(arg: UnitDefsInput): Defs {
-    const empty_kind: Definition[] = []
-    const empty_u32: u32[] = []
-    const empty_seen: bool[] = []
-
-    const init = loop({
-        def_kind: empty_kind,
-        def_value: empty_u32,
-        def_index: empty_u32,
-        seen: empty_seen,
-        pos: 0
-    }, {
-        while: s => s.pos < arg.sym_count,
-        next: s => {
-            const first = s.pos.is_zero
-
-            s.def_kind =
-                s.def_kind.push(first ? Definition.Input : Definition.Unknown).value
-            s.def_value = s.def_value.push(0).value
-            s.def_index = s.def_index.push(0).value
-            s.seen = s.seen.push(first).value
-            s.pos += 1
-        }
-    })
-
+    const init_kind: Definition[] = Array.filled(arg.sym_count, Definition.Unknown)
+    const init_value: u32[] = Array.filled(arg.sym_count, 0)
+    const init_index: u32[] = Array.filled(arg.sym_count, 0)
+    const init_seen: bool[] = Array.filled(arg.sym_count, false)
     const returns: u32[] = []
 
+    const has_input = arg.sym_count.is_positive
+
     const stmts = loop({
-        def_kind: init.def_kind,
-        def_value: init.def_value,
-        def_index: init.def_index,
-        seen: init.seen,
+        def_kind: has_input ? init_kind.with(0, Definition.Input) : init_kind,
+        def_value: init_value,
+        def_index: init_index,
+        seen: has_input ? init_seen.with(0, true) : init_seen,
         returns,
         pos: 0
     }, {

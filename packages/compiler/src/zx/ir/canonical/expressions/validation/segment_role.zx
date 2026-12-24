@@ -56,6 +56,10 @@ export default function (in: Input): Output {
             index < 2 + 2 * count => Role.OptionalSymbol,
             _ => Role.Expression
         },
+        ExpressionKind.MutProject => match {
+            index == 2 => Role.OptionalExpression,
+            _ => Role.Expression
+        },
         _ => Role.Expression
     }
 }

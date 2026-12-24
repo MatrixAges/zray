@@ -10,9 +10,9 @@
 - **主控（Orchestrator，即当前主会话）**：负责大方向拆解、波次规划与 `--owns` 归属协调、独立合规审计（`audit_wave.py`）、必要时的提示词纠偏，**并由主控亲自执行全部波次收口工作——严禁把波次收口（`wNNN-closeout`）委托给 Codex**。主控亲自承担收口期的 manifest / build 接线核验与集成、静态与 lint 复核、Tier 1 / Tier 2 构建与全部回归测试、三阶段自编译、字节一致性核验、无竞争冷基准测试、构建产物清理与 `.cleanup-keep` 更新、`docs/自举执行计划/` 文档收口（`waves/wave-NNN.md`、`README.md`、`越界写法治理清单.md`、`HANDOFF.md`）、Git 全量提交推送以及会话接力（`relay_goal_session.py`）。编码重构任务仍委托给 Codex worker；**收口期主控仅允许极少量局部胶水修正（直接 `edit_file`/`write_file` 修改源码累计 `≤ 8` 次、增量 `bootstrap-stage` 重试 `≤ 3` 次、单兵排查 `≤ 15` 分钟），超限必须立即停手并将具体根因拆回定向 Codex 修复任务**；严禁把收口变成无休止的单兵微调或性能追逐循环。
 - **执行者（Codex Worker）**：专注端到端完成分派范围内的源码自举迁移、重构与定向修复调试（以及退出前在 `--owns` 范围内自跑 `zig ast-check`、per-file `zxc format --write`、`zxc lint` 与 `git diff --check`）；**不再承担波次收口、全量三阶段自编译、冷基准、产物清理及波次文档收口**。
 - **模型分档与严格限制**（参数自动读取自 `AGENTS.md` 中的 `CODEX_DELEGATION` / `CODEX_SPEED_TIER` / `CODEX_CONCURRENT`）：
-    - 常规执行默认 `gpt-6.3-astra`、`medium`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `default`）、`--yolo`；
-    - 仅高阶思考/深度研究任务（复杂架构、顽固根因定位、算法/论文综合）允许经 `run_codex.sh --research` 或 `-m gpt-6.3-astra -e xhigh` 使用 `gpt-6.3-astra` `xhigh`（保持 `default` 档），且仅做单代理深度研究、由主控调度外部 `gpt-6.3-astra` (`medium`) worker 落地；**严禁将 `xhigh` 研究者用于常规编码、机械重构或常规构建回归**；
-    - **全模型强制关闭 `multi_agent` 与 `multi_agent_v2`**：无论常规 worker 或 `--research` 研究者（`gpt-6.3-astra`），严禁派生 Codex 内置子 agent；
+    - 常规执行默认 `gpt-6.3-astra`、`high`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `default`）、`--yolo`；
+    - **已移除 Codex research（`--research` / `xhigh` 研究者）**：深度研究、复杂架构分析与顽固根因定位一律由**主控（主 agent）**亲自负责，再由主控调度外部 `gpt-6.3-astra` (`high`, `default` 档) worker 落地；
+    - **全模型强制关闭 `multi_agent` 与 `multi_agent_v2`**：无论任何模型，严禁派生 Codex 内置子 agent；
     - 禁用 `--worktree`；强制显式 `export ZXC_RESIDENT_GENERATOR=0`；禁止遗留常驻守护进程/watcher/孤儿进程；保持 Codex 清理定时任务禁用。
 - **提示词精简原则**：所有公共执行红线与 `OUTCOME` 返回格式均已沉淀在 [RULES.md](RULES.md)。每次派发只需在启动提示词中注明阅读 `skills/codex-executor/RULES.md`，仅传本次任务差异目标、`--owns` 范围与特殊验收点（优先用 `write_file` 写到 `/tmp/`），严禁重复发送大段公共规则。
 - **有限度 Session 复用**：同主题通过 `-t <topic>` 复用，**单个 session 最多复用 1 次（1 次新建 + 最多 1 次 resume = 2 轮）**，达到上限后自动轮换新 session 或显式使用 `--new-session` / `--forget-topic`，避免长上下文消耗过多 token。
@@ -41,7 +41,7 @@
 
 1. **计划模式先行 + 整包/全子系统垂直承接（严禁想到哪写到哪与碎片化拆小）**：
     - **计划模式（先做计划、再做事情；先建独立计划文件再派单）**：每次准备实施前（动手写代码或派发任何 worker 之前），主控必须先对照 `docs/todos_self_hosted.md` 在 `docs/自举执行计划/plans/` 下创建独立的待办计划文件（`plan-NNN.md`），写明本次计划攻克的全部完整模块/子系统清单、严格互斥的 `--owns` 并发轨道分配以及 `- [ ]` 待办列表；每个并发 worker 启动提示词必须引用该计划文件中分配给它的具体条目并严格按清单执行，每完成并验证通过一项即在计划文件中勾选 `[x]`；执行过程中可根据实际反馈情况动态调整计划（先更新计划文件再调整执行，严禁先写完代码、准备提交前倒补计划）。
-    - **单执行者必须分配充实、高含金量的整块任务量**：例如单个执行者承接完整子系统端到端迁移、`A1` 整包全部伪 Store 清退、完整 `P1`/`A3`/`A4` 等大型改造，或 15–30+ 内聚文件的完整调用链重构；**严禁将原本内聚的任务拆成仅 3–5 个文件或几条 Store 的微碎片派给 6 个并发位**，充分利用 `gpt-6.3-astra` (`medium`) 单次会话的长程自治与复杂重构能力。
+    - **单执行者必须分配充实、高含金量的整块任务量**：例如单个执行者承接完整子系统端到端迁移、`A1` 整包全部伪 Store 清退、完整 `P1`/`A3`/`A4` 等大型改造，或 15–30+ 内聚文件的完整调用链重构；**严禁将原本内聚的任务拆成仅 3–5 个文件或几条 Store 的微碎片派给 6 个并发位**，充分利用 `gpt-6.3-astra` (`high`) 单次会话的长程自治与复杂重构能力。
     - 严禁“把 A.zig 拼进 B.zig”的假删文件配额，同时也**禁止把全部槽位分散到几十个大文件各抽 20 行导致整波 `0` 个 `.zig` 文件彻底退役**；每个并发 worker 启动提示词必须优先锁定可彻底端到端迁入 RX/ZX 并 `git rm` 物理删除的目标 `.zig` 文件群或完整子目录（同时保留 1 条主攻轨道持续拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件）。
     - 在波次规划与派单时即对齐 `AGENTS.md` 中的硬门禁与实质交付标准：**4 条架构防退化硬阻断**（`commit_fn <= 0`、`compiler`/`genz` `.store.rx <= 0`、`op_switch <= 0`、`entries.zig <= 0`）、`MAX_SINGLE <= +50`、`SEED_NET <= 0`、`unref=0`；**两条强制提交门槛**：（1）**以完整模块/子系统为提交单位**（原 `>= 3,000` 行门槛已于 2026-12-21 移除，不设行数下限，严禁注水）；（2）**必须存在本次实施前建立（并按实际反馈更新）的 `docs/自举执行计划/plans/plan-NNN.md` 独立待办计划文件**。**严禁任何为了凑满 3,000 行而作弊的行为**（禁止注水冗余/重复样板代码、机械拆碎片/纯转发壳、搬移或重命名已有 `.rx`/`.zx` 刷行数、或新增死代码/孤立模块/无用 `.d.zx` 充数，所有新增必须真实替换手写 Zig 并接入正式调用链）。同时**移除机械的 Zig 删行数与删文件数硬门槛**，改以**按完整模块/子系统端到端垂直迁移**、实质性**工作量证明（Proof of Work）**与**按模块推进验证**为准（严禁分散在多个无关大文件中各削几十行或靠 Zig 内部抽公共函数凑工作量）。
 2. **禁半途早停与先改后查 + 退出前自格式化**：执行者必须先一次性完成枚举清单中所有无阻塞目标的 RX/ZX 迁移，退出前自跑 `zig ast-check`、per-file `zxc format --write` 与 `zxc lint`，不得把简单排版返工留给串行收口。

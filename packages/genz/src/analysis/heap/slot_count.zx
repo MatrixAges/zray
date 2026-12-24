@@ -1,85 +1,136 @@
+import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import type { Table } from "core/type_table/model"
+import type { SlotCounts } from "./model"
 
-export type Input = { types: Table, type_id: u32 }
+export type Input = { types: Table }
 
-export type Output = u64?
+export type Output = SlotCounts
 
 export default function (in: Input): Output {
-    const idx: u64 = in.type_id
+    const { types } = in
 
-    if (idx >= in.types.kinds.length) {
-        return null
+    const n = types.kinds.length
+    const counts: u64[] = Array.filled(n, 0)
+    const composites: u32[] = []
+
+    const initial = loop({ counts, composites, t: 0 }, {
+        while: s => s.t < n,
+        next: s => {
+            const k = kind(types.kinds[s.t])
+
+            if (k == Kind.List) {
+                s.counts[s.t] = 1
+            } else if (k == Kind.Object || k == Kind.Tuple) {
+                s.composites = s.composites.push(integers.narrow(s.t)).value
+            }
+
+            s.t += 1
+        }
+    })
+
+    if (initial.composites.is_empty) {
+        return { counts: initial.counts, valid: Array.filled(n, true) }
     }
 
-    const root_kind = kind(in.types.kinds[idx])
-
-    if (root_kind == Kind.List) {
-        return 1
-    }
-
-    if (root_kind != Kind.Object && root_kind != Kind.Tuple) {
-        return 0
-    }
-
-    const zero_d: u32 = 0
-    const ids_init: u32[] = [in.type_id]
-    const depths_init: u32[] = [zero_d]
-    const zero: u64 = 0
+    const ids = initial.composites
+    const heights: u8[] = Array.filled(n, 0)
+    const next_counts: u64[] = Array.filled(ids.length, 0)
+    const next_heights: u8[] = Array.filled(ids.length, 0)
 
     return loop({
-        ids: ids_init,
-        depths: depths_init,
-        valid: true,
-        total: zero
+        counts: initial.counts,
+        heights,
+        next_counts,
+        next_heights,
+        changed: true,
+        pass: 0
     }, {
-        while: s => s.valid && s.ids.is_not_empty,
+        while: s => s.changed && s.pass < 8,
         next: s => {
-            const popped_id = s.ids.pop()
-            const popped_d = s.depths.pop()
-            const cur_id = popped_id[1]
-            const cur_d = popped_d[1]
+            const next = loop({ counts: s.next_counts, heights: s.next_heights, i: 0 }, {
+                while: c => c.i < ids.length,
+                next: c => {
+                    const row = compositeSlots(types, ids[c.i], {
+                        counts: s.counts,
+                        heights: s.heights
+                    })
 
-            s.ids = popped_id[0]
-            s.depths = popped_d[0]
+                    c.counts[c.i] = row.total
+                    c.heights[c.i] = row.height
+                    c.i += 1
+                }
+            })
 
-            if (cur_id.is_not_null && cur_d.is_not_null) {
-                const cur_idx: u64 = cur_id
+            const applied = loop({
+                counts: s.counts,
+                heights: s.heights,
+                changed: false,
+                i: 0
+            }, {
+                while: a => a.i < ids.length,
+                next: a => {
+                    const tid = ids[a.i]
+                    const count = next.counts[a.i]
+                    const height = next.heights[a.i]
 
-                if (cur_d < 8 && cur_idx < in.types.kinds.length) {
-                    const t_kind = kind(in.types.kinds[cur_idx])
-
-                    if (t_kind == Kind.List) {
-                        s.total += 1
-                    } else if (t_kind == Kind.Object || t_kind == Kind.Tuple) {
-                        const count: u64 = in.types.second[cur_idx]
-                        const base: u64 = in.types.first[cur_idx]
-
-                        const pushed = loop({ ids: s.ids, depths: s.depths, k: zero }, {
-                            while: p => p.k < count,
-                            next: p => {
-                                const pos = base + p.k
-                                const child = match t_kind {
-                                    Kind.Object => in.types.field_types[pos],
-                                    _ => in.types.children[pos]
-                                }
-
-                                p.ids = p.ids.push(child).value
-                                p.depths = p.depths.push(cur_d + 1).value
-                                p.k += 1
-                            }
-                        })
-
-                        s.ids = pushed.ids
-                        s.depths = pushed.depths
+                    if (a.counts[tid] != count || a.heights[tid] != height) {
+                        a.counts[tid] = count
+                        a.heights[tid] = height
+                        a.changed = true
                     }
-                } else {
-                    s.valid = false
+
+                    a.i += 1
+                }
+            })
+
+            s.counts = applied.counts
+            s.heights = applied.heights
+            s.next_counts = next.counts
+            s.next_heights = next.heights
+            s.changed = applied.changed
+            s.pass += 1
+        },
+        return: s => ({ counts: s.counts, valid: s.heights.map(h => h < 8).value })
+    })
+}
+
+function compositeSlots(
+    types: Table,
+    tid: u32,
+    previous: { counts: u64[], heights: u8[] }
+): { total: u64, height: u8 } {
+    const count: u64 = types.second[tid]
+    const base: u64 = types.first[tid]
+    const object = kind(types.kinds[tid]) == Kind.Object
+    const height: u8 = 0
+
+    return loop({ total: 0, height, k: 0 }, {
+        while: s => s.k < count && s.height < 8,
+        next: s => {
+            const pos = base + s.k
+            const child = object ? types.field_types[pos] : types.children[pos]
+
+            if (child >= previous.heights.length || previous.heights[child] >= 7) {
+                s.height = 8
+            } else {
+                const h = previous.heights[child]
+
+                if (h >= s.height) {
+                    s.height = h + 1
+                }
+
+                s.total += previous.counts[child]
+
+                if (s.total > 1000000000000) {
+                    s.height = 8
                 }
             }
+
+            s.k += 1
         },
-        return: s => s.valid ? s.total : null
+        return: s => ({ total: s.total, height: s.height })
     })
 }

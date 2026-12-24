@@ -44,6 +44,8 @@ export default function (in: Input): Output {
                 const simple_read = match kind {
                     ExpressionKind.Length => true,
                     ExpressionKind.Index => true,
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutWrite => true,
                     ExpressionKind.Unary => true,
                     ExpressionKind.AwaitTask => true,
                     ExpressionKind.CancelTask => true,
@@ -73,7 +75,7 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (kind == ExpressionKind.Index) {
+                    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
                         state.roots = readsPush({
                             roots: state.roots,
                             first: prepared_first,
@@ -165,6 +167,35 @@ export default function (in: Input): Output {
                         base: pos + 2,
                         span: count
                     })
+                } else if (kind == ExpressionKind.MutProject) {
+                    const pos: u64 = lhs
+
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: prepared_first,
+                        node: expressions.extra[pos],
+                        whole: false
+                    })
+
+                    if (rhs.is_not_zero) {
+                        state.roots = readsPush({
+                            roots: state.roots,
+                            first: prepared_first,
+                            node: expressions.extra[pos + 1],
+                            whole: true
+                        })
+
+                        const default_val = decodeOptional(expressions.extra[pos + 2])
+
+                        if (default_val.is_not_null) {
+                            state.roots = readsPush({
+                                roots: state.roots,
+                                first: prepared_first,
+                                node: default_val,
+                                whole: true
+                            })
+                        }
+                    }
                 } else if (kind == ExpressionKind.Call) {
                     state.roots = readsCall({
                         roots: state.roots,

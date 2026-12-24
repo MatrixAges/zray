@@ -104,12 +104,19 @@ pub const named = struct {
         const members = zx.memory.borrowListFields(member_path, .{ .names = "name", .values = if (signed) "kind" else "id" }, modules);
         const requests = zx.memory.borrowReadColumn(?[]const u8, "member", calls);
         const stores = if (signed) zx.memory.borrowListPath(bool, member_path, &.{"has_store"}, modules) else {};
+        const MemberRow = std.meta.Elem(Members);
+
+        const mut_masks = if (signed)
+            zx.memory.borrowListPath(u32, member_path, &.{ "ports", "mut_mask" }, modules)
+        else
+            zx.memory.ListColumn{ .bytes = &.{}, .count = 0, .list_offset = 0, .list_stride = 0, .offset = 0, .stride = 0 };
+
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const Input = entry.ValueInput;
         const SigOptChild = @typeInfo(@FieldType(Input, "signatures")).optional.child;
         const SigVal = zx.facade.DerefOne(SigOptChild);
-        const sig_val: SigVal = if (signed) .{ .stores = zx.columns.pointer(@FieldType(SigVal, "stores"), &stores), .callable = @backingInt(std.meta.Elem(Members).Kind.callable) } else undefined;
+        const sig_val: SigVal = if (signed) .{ .stores = zx.columns.pointer(@FieldType(SigVal, "stores"), &stores), .mut_masks = zx.columns.pointer(@FieldType(SigVal, "mut_masks"), &mut_masks), .callable = @backingInt(MemberRow.Kind.callable) } else undefined;
 
         const input: Input = .{
             .calls = zx.columns.pointer(@FieldType(Input, "calls"), &requests),

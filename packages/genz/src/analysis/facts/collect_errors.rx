@@ -1,0 +1,35 @@
+<Module>
+    <Type from="model" as="Facts" />
+
+    <Args in={Facts.Input} out={Facts.Errors} />
+
+    <Call
+        fn="internal"
+        in={{
+            externals: $in.program.functions.externals,
+            exported: $in.boundaries.exported
+        }}
+    />
+
+    <Call
+        fn="sources/collect"
+        in={{
+            types: $in.program.types,
+            functions: $in.error_functions,
+            entry_expressions: $in.program.expressions,
+            entry_control: $in.program.control,
+            internal_functions: $ctx.internal
+        }}
+    />
+
+    <Call module="core/error_effects/functions/functions" />
+
+    <Call
+        fn="function_errors"
+        in={{ source: $ctx.functions, externals: $in.program.functions.externals }}
+    />
+
+    <Return
+        value={{ internal_functions: $ctx.internal, ...$ctx.function_errors }}
+    />
+</Module>

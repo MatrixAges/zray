@@ -33,6 +33,7 @@ export default function (in: Input): Output {
         ExpressionKind.Length => table.lhs[payload],
         ExpressionKind.Field => table.lhs[payload],
         ExpressionKind.TupleField => table.lhs[payload],
+        ExpressionKind.MutRef => table.lhs[payload],
         ExpressionKind.Call => table.extra[lhs + 1],
         ExpressionKind.Unary => table.lhs[payload],
         ExpressionKind.UnionValue => decodeOptional(table.rhs[payload]),
@@ -53,6 +54,7 @@ export default function (in: Input): Output {
                     ExpressionKind.Some => Role.flow,
                     ExpressionKind.Length => Role.observe,
                     ExpressionKind.Unary => Role.observe,
+                    ExpressionKind.MutRef => Role.observe,
                     ExpressionKind.Call => Role.argument,
                     ExpressionKind.UnionValue => Role.member,
                     _ => Role.use
@@ -73,6 +75,62 @@ export default function (in: Input): Output {
                 action: Action.Operand,
                 first: in.id,
                 second: table.lhs[payload],
+                role: Role.observe
+            })
+        })
+    }
+
+    if (kind == ExpressionKind.MutWrite) {
+        return batch({
+            first: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.rhs[payload],
+                role: Role.use
+            }),
+            second: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.lhs[payload],
+                role: Role.observe
+            })
+        })
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (table.rhs[payload].is_zero) {
+            return batch({
+                first: push({
+                    action: Action.Operand,
+                    first: in.id,
+                    second: table.extra[lhs],
+                    role: Role.observe
+                })
+            })
+        }
+
+        const default_val = decodeOptional(table.extra[lhs + 2])
+
+        return batch({
+            first: match {
+                default_val.is_not_null => push({
+                    action: Action.Operand,
+                    first: in.id,
+                    second: default_val,
+                    role: Role.use
+                }),
+                _ => null
+            },
+            second: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[lhs + 1],
+                role: Role.observe
+            }),
+            third: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[lhs],
                 role: Role.observe
             })
         })
@@ -133,8 +191,6 @@ export default function (in: Input): Output {
             return batch({})
         }
 
-        // AlignedSlice mutations require unique in-place ownership (Role.use);
-        // handle-mutating ops (PageRegionWrite/PageRegionSetByte) mutate via OS handle as Role.observe.
         const first_role = match {
             isAlignedSliceMutation(op_kind) => Role.use,
             mutatesFirstArg(op_kind) => Role.observe,

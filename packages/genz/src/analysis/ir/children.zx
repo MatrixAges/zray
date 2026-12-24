@@ -26,6 +26,7 @@ export default function (in: Input): Output {
         ExpressionKind.Field => true,
         ExpressionKind.TupleField => true,
         ExpressionKind.Unary => true,
+        ExpressionKind.MutRef => true,
         _ => false
     }
 
@@ -41,11 +42,26 @@ export default function (in: Input): Output {
         return [table.extra[offset + 1]]
     }
 
-    if (kind == ExpressionKind.Index) {
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
         return [
             table.lhs[in.id],
             table.rhs[in.id]
         ]
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        if (count.is_zero) {
+            return [table.extra[offset]]
+        }
+
+        const default_val = decodeOptional(table.extra[offset + 2])
+
+        const pair: u32[] = [
+            table.extra[offset],
+            table.extra[offset + 1]
+        ]
+
+        return default_val.is_null ? pair : pair.push(default_val).value
     }
 
     if (kind == ExpressionKind.Binary) {

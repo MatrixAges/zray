@@ -14,6 +14,31 @@
             $in.module.syntax.generator_return_type.is_null
     }
     >
+        <If
+            on={$in.analysis.state.local.param_mut_mask.is_not_zero ||
+                $in.analysis.state.local.control.mut_bind_symbols.is_not_empty ||
+                $in.analysis.state.local.has_mut_expr}
+        >
+            <Call
+                fn="../../mut_check.checkMut"
+                in={{
+                    state: $in.analysis.state,
+                    root: $in.analysis.root,
+                    root_expr: null,
+                    source_bytes: $in.module.bytes
+                }}
+            />
+
+            <If on={$ctx.checkMut.message.is_not_empty}>
+                <Return
+                    value={{
+                        ...$in.analysis,
+                        state: { ...$in.analysis.state, diagnostic: $ctx.checkMut }
+                    }}
+                />
+            </If>
+        </If>
+
         <Call
             module="../ownership"
             in={{

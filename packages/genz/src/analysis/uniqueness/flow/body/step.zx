@@ -105,6 +105,7 @@ export default function (in: Input): Output {
             ExpressionKind.Some => true,
             ExpressionKind.Capture => true,
             ExpressionKind.Scope => true,
+            ExpressionKind.MutRef => true,
             _ => false
         }
     )
@@ -114,6 +115,7 @@ export default function (in: Input): Output {
             ExpressionKind.OptionalValue => expressions.lhs[node],
             ExpressionKind.Some => expressions.lhs[node],
             ExpressionKind.Capture => expressions.lhs[node],
+            ExpressionKind.MutRef => expressions.lhs[node],
             _ => expressions.extra[expressions.lhs[node]]
         }
 
@@ -123,6 +125,37 @@ export default function (in: Input): Output {
                 queue: in.state.queue,
                 first: body.prepared.first,
                 point: { node: target, slot }
+            })
+        }
+    }
+
+    if (kind == ExpressionKind.MutProject) {
+        const pos: u64 = expressions.lhs[node]
+
+        const default_val: u32? = match {
+            expressions.rhs[node].is_zero => null,
+            _ => decodeOptional(expressions.extra[pos + 2])
+        }
+
+        const queue = push({
+            queue: in.state.queue,
+            first: body.prepared.first,
+            point: {
+                node: expressions.extra[pos],
+                slot
+            }
+        })
+
+        if (default_val.is_null) {
+            return { ...in.state, queue }
+        }
+
+        return {
+            ...in.state,
+            queue: push({
+                queue,
+                first: body.prepared.first,
+                point: { node: default_val, slot }
             })
         }
     }

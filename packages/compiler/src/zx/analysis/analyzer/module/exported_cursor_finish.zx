@@ -10,6 +10,7 @@ export type Input = {
     privates: Complete,
     bindings: FunctionBinding[],
     tuples: bool[],
+    mut_masks: u32[],
     spans: Span[]
 }
 
@@ -42,6 +43,7 @@ export default function (in: Input): Output {
             input_types: functions.input_types.slice(0, last),
             output_types: functions.output_types.slice(0, last),
             ownership: functions.ownership.slice(0, last),
+            mut_masks: functions.mut_masks.slice(0, last),
             store_modes: functions.store_modes.slice(0, last),
             contracts: functions.contracts.slice(0, last),
             externals: functions.externals.slice(0, last),
@@ -53,6 +55,7 @@ export default function (in: Input): Output {
         },
         private_bindings: in.bindings.slice(0, last),
         private_tuples: in.tuples.slice(0, last),
+        private_mut_masks: in.mut_masks.slice(0, last),
         private_spans: in.spans.slice(0, last)
     }
 }

@@ -24,6 +24,7 @@ export type Output = {
     privates: Complete?,
     bindings: FunctionBinding[],
     tuples: bool[],
+    mut_masks: u32[],
     spans: Span[]
 }
 
@@ -98,6 +99,8 @@ export default function (in: Input): Output {
         span,
         name_span,
         params: [{name: "in", span: name_span, type_id: input_type}],
+        is_mut: [false],
+        mut_mask: 0,
         input_type,
         output_type,
         body,
@@ -120,6 +123,7 @@ export default function (in: Input): Output {
         privates,
         bindings: copy(analysis.private_bindings),
         tuples: copy(analysis.private_tuples),
+        mut_masks: copy(analysis.private_mut_masks),
         spans: copy(analysis.private_spans)
     }
 }

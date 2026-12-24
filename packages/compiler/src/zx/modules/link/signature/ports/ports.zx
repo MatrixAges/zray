@@ -1,6 +1,11 @@
 import type { Ownership } from "core/symbol_table/model"
 
-export type Ports = { input_type: u32, output_type: u32, ownership: Ownership }
+export type Ports = {
+    input_type: u32,
+    output_type: u32,
+    ownership: Ownership,
+    mut_mask: u32
+}
 
 export type Input = { ports: Ports, types: u32[] }
 
@@ -13,6 +18,7 @@ export default function (in: Input): Output {
     return {
         input_type: in.types[input_id],
         output_type: in.types[output_id],
-        ownership: in.ports.ownership
+        ownership: in.ports.ownership,
+        mut_mask: in.ports.mut_mask
     }
 }

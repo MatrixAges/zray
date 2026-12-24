@@ -13,6 +13,7 @@ import {
     add,
     subtract,
     colon,
+    keyword_mut,
     question,
     assign,
     bit_or_priority,
@@ -110,11 +111,14 @@ export default function (in: Input): Output {
     const operator =
         previous_priority != no_operator || priority(in.current) != no_operator
 
+    const keyword_space = in.previous == keyword_mut
+
     return match {
         (
             - after_open
             - or before_close
             - or operator
+            - or keyword_space
             - or in.previous == comma
         ) => 1,
         _ => in.actual

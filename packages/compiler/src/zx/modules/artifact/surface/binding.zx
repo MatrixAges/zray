@@ -8,6 +8,7 @@ export type Input = {
     id?: u32,
     input_type?: u32,
     output_type?: u32,
+    mut_mask?: u32,
     types: Mapping,
     functions: Mapping
 }
@@ -15,7 +16,7 @@ export type Input = {
 export type Output = Input.Omit("types", "functions")
 
 export default function (in: Input): Output {
-    const { name, namespace, id, input_type, output_type } = in
+    const { name, namespace, id, input_type, output_type, mut_mask } = in
 
     const is_cap_hook = id.is_null && input_type.is_null && output_type.is_not_null
 
@@ -25,7 +26,8 @@ export default function (in: Input): Output {
             namespace,
             id: null,
             input_type: null,
-            output_type: remap({ id: output_type, mapping: in.types })
+            output_type: remap({ id: output_type, mapping: in.types }),
+            mut_mask: null
         }
     }
 
@@ -37,7 +39,8 @@ export default function (in: Input): Output {
             namespace,
             id: null,
             input_type: null,
-            output_type: null
+            output_type: null,
+            mut_mask: null
         }
     }
 
@@ -46,6 +49,7 @@ export default function (in: Input): Output {
         namespace,
         id: remap({ id, mapping: in.functions }),
         input_type: remap({ id: input_type, mapping: in.types }),
-        output_type: remap({ id: output_type, mapping: in.types })
+        output_type: remap({ id: output_type, mapping: in.types }),
+        mut_mask
     }
 }

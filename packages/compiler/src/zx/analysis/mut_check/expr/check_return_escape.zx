@@ -1,0 +1,129 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { RootClass } from "../model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Context } from "../model"
+
+export type Input = { ctx: Context, expr: u32 }
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { expressions, symbols } = in.ctx.state.local
+
+    const info = in.ctx.sym_info
+    const extra = expressions.extra
+    const total = expressions.kinds.length
+    const work: u32[] = [in.expr]
+    const seen: bool[] = Array.filled(total, false)
+
+    return loop({
+        work,
+        seen,
+        pos: 0,
+        diagnostic: in.ctx.diagnostic
+    }, {
+        while: st => st.pos < st.work.length && st.diagnostic.message.is_empty,
+        next: st => {
+            const cur = st.work[st.pos]
+            st.pos += 1
+
+            if (cur < total && !st.seen[cur]) {
+                st.seen[cur] = true
+
+                const k = expressions.kinds[cur]
+                const lhs = expressions.lhs[cur]
+                const rhs = expressions.rhs[cur]
+                const first: u64 = lhs
+                const count: u64 = rhs
+
+                if (k == ExpressionKind.Reference && lhs < info.classes.length) {
+                    const sym = lhs
+
+                    if (info.classes[sym] == RootClass.MutLocal) {
+                        const span = exprSpan(expressions, cur)
+                        const name = symbols.names[sym]
+
+                        st.diagnostic = e4Diagnostic(name, span)
+                    } else if (sym < info.alias_is_ref.length && info.alias_is_ref[sym]) {
+                        const alias = info.alias_expr[sym]
+
+                        if (alias.is_not_null) {
+                            st.work = st.work.push(alias).value
+                        }
+                    }
+                } else if (k == ExpressionKind.Conditional) {
+                    st.work = st.work.push(extra[first]).value
+                    st.work = st.work.push(extra[first + 1]).value
+                } else if (k == ExpressionKind.List || k == ExpressionKind.Tuple) {
+                    st.work = st.work.concat(extra.slice(first, first + count)).value
+                } else if (k == ExpressionKind.Map) {
+                    st.work = st.work.concat(extra.slice(first, first + 2 * count)).value
+                } else if (k == ExpressionKind.Object) {
+                    const eval_count: u64 = extra[first]
+                    const start = first + 1 + 2 * count
+
+                    st.work = st.work.concat(extra.slice(start, start + eval_count)).value
+                } else if (k == ExpressionKind.Match || k == ExpressionKind.UnionMatch) {
+                    const is_union = k == ExpressionKind.UnionMatch
+                    const start = first + 2 + (is_union ? 2 * count : count)
+                    const fallback = extra[first + 1]
+
+                    st.work = st.work.concat(extra.slice(start, start + count)).value
+
+                    if (is_union) {
+                        const fb = decodeOptional(fallback)
+
+                        if (fb.is_not_null) {
+                            st.work = st.work.push(fb).value
+                        }
+                    } else {
+                        st.work = st.work.push(fallback).value
+                    }
+                } else {
+                    const value: u32? = match k {
+                        ExpressionKind.Some => lhs,
+                        ExpressionKind.OptionalValue => lhs,
+                        ExpressionKind.MutRef => lhs,
+                        ExpressionKind.Scope => extra[first],
+                        ExpressionKind.UnionValue => decodeOptional(rhs),
+                        _ => null
+                    }
+
+                    if (value.is_not_null) {
+                        st.work = st.work.push(value).value
+                    }
+                }
+            }
+        },
+        return: st => st.diagnostic
+    })
+}
+
+function e4Diagnostic(name: string, span: Span): Diagnostic {
+    return {
+        code: "ownership",
+        message:
+            `'mut' projection '${name}' cannot escape via return`,
+        start: span.start,
+        end: span.end
+    }
+}
+
+function exprSpan(expressions: Expressions, expr: u32): Span {
+    const start_idx: u64 = expr * 2
+    const end_idx = start_idx + 1
+
+    if (end_idx >= expressions.spans.length) {
+        return { start: 0, end: 0 }
+    }
+
+    return {
+        start: expressions.spans[start_idx],
+        end: expressions.spans[end_idx]
+    }
+}

@@ -1,0 +1,216 @@
+import strings from "std:string"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { lookup as constant } from "@/zx/analysis/constants"
+
+import { mismatchDetail } from "../expressions"
+import rootIdentifierName from "./root_identifier_name"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Diagnostic } from "../../semantic/resolving"
+import type { Source } from "../expressions"
+import type { Prepared } from "../model"
+
+export type Input = {
+    state: Prepared,
+    source: Source,
+    ast_node: u64,
+    expr_id: u32,
+    span: Span,
+    for_write: bool,
+    binding?: { expected?: u32 }
+}
+
+export type Output = { diagnostic: Diagnostic, root_symbol?: u32 }
+
+export default function (in: Input): Output {
+    const expressions = in.state.local.expressions
+    const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+    const empty_sym: u32? = null
+
+    const checked: Output = loop({
+        cur: in.expr_id,
+        done: false,
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        },
+        root_symbol: empty_sym
+    }, {
+        while: st => !st.done && st.diagnostic.message.is_empty,
+        next: st => {
+            const kind = expressions.kinds[st.cur]
+
+            if (kind == ExpressionKind.Reference) {
+                st.root_symbol = expressions.lhs[st.cur]
+                st.done = true
+            } else if (
+                kind == ExpressionKind.OptionalValue ||
+                    kind == ExpressionKind.Field
+            ) {
+                st.cur = expressions.lhs[st.cur]
+            } else if (kind == ExpressionKind.TupleField) {
+                const parent = expressions.lhs[st.cur]
+                const parent_kind = row({
+                    tables,
+                    id: expressions.types[parent]
+                }).kind
+
+                if (parent_kind == Kind.Vector) {
+                    st.diagnostic = {
+                        code: "ownership",
+                        message: match {
+                            in.for_write => "vector elements cannot be updated in place",
+                            _ =>
+                                "vector elements cannot be passed or projected as 'mut'"
+                        },
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                } else {
+                    st.cur = parent
+                }
+            } else if (kind == ExpressionKind.Index) {
+                const parent = expressions.lhs[st.cur]
+                const parent_type = expressions.types[parent]
+                const parent_kind = row({ tables, id: parent_type }).kind
+
+                if (parent_type == scalar_string) {
+                    st.diagnostic = {
+                        code: "ownership",
+                        message: "string bytes are immutable",
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                } else if (parent_kind == Kind.Vector) {
+                    st.diagnostic = {
+                        code: "ownership",
+                        message: match {
+                            in.for_write => "vector elements cannot be updated in place",
+                            _ =>
+                                "vector elements cannot be passed or projected as 'mut'"
+                        },
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                } else {
+                    const mutable_index = match parent_kind {
+                        Kind.List => true,
+                        Kind.FixedArray => true,
+                        Kind.AlignedSlice => true,
+                        _ => false
+                    }
+
+                    if (!mutable_index) {
+                        st.diagnostic = {
+                            code: "ownership",
+                            message:
+                                "indexed target cannot be passed or projected as 'mut'",
+                            start: in.span.start,
+                            end: in.span.end
+                        }
+                    } else {
+                        st.cur = parent
+                    }
+                }
+            } else {
+                const root_name = rootIdentifierName({
+                    source: in.source,
+                    node: in.ast_node
+                })
+                const root_label = root_name.or_empty
+
+                const is_const =
+                    root_name.is_not_null &&
+                    in.source.constant_values.is_not_null &&
+                    constant({
+                        active: in.state.local.active,
+                        names: in.state.local.symbols.names,
+                        constants: in.source.constant_values,
+                        name: root_name
+                    }).is_not_null
+
+                const message = match {
+                    is_const => strings.join(
+                        "",
+                        ["cannot pass read-only constant '", root_label, "' as 'mut'"]
+                    ),
+                    in.for_write =>
+                        "assignment target must be a mutable 'mut' variable, field, or index",
+                    _ =>
+                        "'mut' argument must be a mutable place expression (variable, field, or index)"
+                }
+
+                st.diagnostic = {
+                    code: "ownership",
+                    message,
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            }
+        },
+        return: st => ({ diagnostic: st.diagnostic, root_symbol: st.root_symbol })
+    })
+
+    const binding = in.binding
+
+    if (checked.diagnostic.message.is_not_empty || binding.is_null) {
+        return checked
+    }
+
+    return { ...checked, diagnostic: checkTargetType(in, binding.expected) }
+}
+
+function checkTargetType(target: Input, expected: u32?): Diagnostic {
+    const { state, expr_id, span } = target
+
+    const type_id = state.local.expressions.types[expr_id]
+
+    if (type_id.is_zero) {
+        return {
+            code: "type_mismatch",
+            message: "void results cannot be bound to a value",
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    const tables = { base: state.types.context.base, delta: state.types.delta }
+
+    if (row({ tables, id: type_id }).kind == Kind.Task) {
+        return {
+            code: "ownership",
+            message:
+                "a task binding must create its own task; task handles cannot be copied",
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    if (expected.is_not_null && type_id != expected) {
+        return {
+            code: "type_mismatch",
+            message: mismatchDetail({
+                tables,
+                nominal_base: state.types.nominal_base,
+                nominal_delta: state.types.nominal_delta,
+                expected,
+                actual: type_id
+            }),
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    return {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+}

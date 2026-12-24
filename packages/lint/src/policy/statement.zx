@@ -83,5 +83,14 @@ export default function (in: Input): Output {
         return work.push({ ...first, row: node.second }).value.push(first).value
     }
 
+    if (kind == StatementKind.MutBind) {
+        const rest = match {
+            node.second.is_zero => work,
+            _ => work.push({ ...first, row: node.second - 1 }).value
+        }
+
+        return rest.push(first).value
+    }
+
     return work.push(first).value
 }

@@ -35,7 +35,11 @@ export default function (in: Input): Output {
         ownership: Ownership.Copy
     })
 
-    const next_local: Local = { ...in.local, symbols: appended.table }
+    const next_local: Local = {
+        ...in.local,
+        symbols: appended.table,
+        mut_symbols: in.local.mut_symbols.push(false).value
+    }
 
     const local = match {
         type_id == scalar_bool => {

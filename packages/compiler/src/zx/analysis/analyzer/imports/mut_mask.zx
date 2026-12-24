@@ -1,0 +1,87 @@
+import read from "./read"
+
+import type { Complete } from "core/function_table/complete"
+import type { Functions } from "../functions"
+import type { FunctionImports } from "./model"
+
+export type Input = {
+    imports: FunctionImports,
+    functions: Functions,
+    extra_functions?: Complete,
+    self_function?: u32,
+    self_mut_mask: u32,
+    direct_fn?: u32,
+    import_index: u64
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (in.direct_fn.is_not_null) {
+        return maskById({
+            id: in.direct_fn,
+            functions: in.functions,
+            extra_functions: in.extra_functions,
+            self_function: in.self_function,
+            self_mut_mask: in.self_mut_mask
+        })
+    }
+
+    const { columns, locals, mut_masks } = in.imports
+
+    const is_local = columns.is_null || in.import_index < locals.length
+
+    const local_has_mask =
+        is_local &&
+        mut_masks.is_not_null &&
+        in.import_index < mut_masks.length
+
+    if (local_has_mask) {
+        return mut_masks[in.import_index]
+    }
+
+    const imported = read({ imports: in.imports, index: in.import_index })
+
+    if (imported.id.is_null) {
+        return 0
+    }
+
+    return maskById({
+        id: imported.id,
+        functions: in.functions,
+        extra_functions: in.extra_functions,
+        self_function: in.self_function,
+        self_mut_mask: in.self_mut_mask
+    })
+}
+
+function maskById(arg: {
+    id: u32,
+    functions: Functions,
+    extra_functions?: Complete,
+    self_function?: u32,
+    self_mut_mask: u32
+}): u32 {
+    if (arg.self_function == arg.id) {
+        return arg.self_mut_mask
+    }
+
+    const fn_row: u64 = arg.id
+    const base_len = arg.functions.mut_masks.length
+
+    if (fn_row < base_len) {
+        return arg.functions.mut_masks[fn_row]
+    }
+
+    const extra = arg.extra_functions
+
+    if (extra.is_not_null) {
+        const rel = fn_row - base_len
+
+        if (rel < extra.mut_masks.length) {
+            return extra.mut_masks[rel]
+        }
+    }
+
+    return 0
+}

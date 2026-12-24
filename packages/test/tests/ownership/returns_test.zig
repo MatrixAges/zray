@@ -1479,8 +1479,8 @@ test "csr out_held preserves call-site exclusivity for 50-slot (>2048) structs" 
         \\    g4: { ...seed.g4, f9: tail }
         \\  }
         \\  const res = helper(s)
-        \\  const [mut, _] = tail.push(30)
-        \\  return res.g0.f0[res.g0.f0.length - 1] * 100 + mut[mut.length - 1]
+        \\  const [updated, _] = tail.push(30)
+        \\  return res.g0.f0[res.g0.f0.length - 1] * 100 + updated[updated.length - 1]
         \\}
     ;
 

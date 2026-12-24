@@ -29,6 +29,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
     const member_view: Members = .{
         .named = named,
         .fallback = fallback,
+        .mut_masks = zx.columns.pointer(@typeInfo(@FieldType(Members, "mut_masks")).optional.child, &ports.mut_mask),
     };
 
     const exports = ir.Export.borrowNames(imported.exports);
@@ -143,6 +144,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
                 .id = if (row.id) |id| @fromBackingInt(id) else null,
                 .input_type = if (row.input_type) |id| @fromBackingInt(id) else null,
                 .output_type = if (row.output_type) |id| @fromBackingInt(id) else null,
+                .mut_mask = row.mut_mask orelse 0,
                 .intrinsic = if (row.intrinsic) |operation| @fromBackingInt(operation) else null,
             });
         }
@@ -174,7 +176,7 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
                 rows.appendAssumeCapacity(.{
                     .name = name,
                     .kind = @fromBackingInt(row.kind),
-                    .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) },
+                    .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type), .mut_mask = row.mut_mask },
                     .has_store = row.has_store,
                 });
             }

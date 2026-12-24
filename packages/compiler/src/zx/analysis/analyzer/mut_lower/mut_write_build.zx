@@ -1,0 +1,85 @@
+import appendMutWrite from "core/expression_table/append/mut_write"
+import { scalar_void } from "core/type_table/const"
+
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+
+import { mismatchDetail } from "../expressions"
+import { binary, decode } from "../expressions/operators"
+
+import type { Span } from "@/zx/frontend/lexer"
+import type { Prepared } from "../model"
+
+export type Input = {
+    state: Prepared,
+    target_expr: u32,
+    rhs_expr: u32,
+    operator: Operator,
+    span: Span
+}
+
+export type Output = { state: Prepared, value: u32 }
+
+export default function (in: Input): Output {
+    const rhs_res = match {
+        in.operator != Operator.None => binary({
+            state: in.state,
+            operator: decode(in.operator),
+            left: in.target_expr,
+            right: in.rhs_expr,
+            span: in.span
+        }),
+        _ => { state: in.state, value: in.rhs_expr }
+    }
+
+    if (rhs_res.state.diagnostic.message.is_not_empty) {
+        return { state: rhs_res.state, value: 0 }
+    }
+
+    const expressions = rhs_res.state.local.expressions
+    const target_type = expressions.types[in.target_expr]
+    const rhs_type = expressions.types[rhs_res.value]
+
+    if (target_type != rhs_type) {
+        return {
+            state: {
+                ...rhs_res.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: mismatchDetail({
+                        tables: {
+                            base: rhs_res.state.types.context.base,
+                            delta: rhs_res.state.types.delta
+                        },
+                        nominal_base: rhs_res.state.types.nominal_base,
+                        nominal_delta: rhs_res.state.types.nominal_delta,
+                        expected: target_type,
+                        actual: rhs_type
+                    }),
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            value: 0
+        }
+    }
+
+    const written = appendMutWrite({
+        table: expressions,
+        metadata: {
+            type_id: scalar_void,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: in.target_expr,
+        value: rhs_res.value
+    })
+
+    return {
+        state: {
+            ...rhs_res.state,
+            local.expressions: written.table,
+            local.has_mut_expr: true
+        },
+        value: written.id
+    }
+}

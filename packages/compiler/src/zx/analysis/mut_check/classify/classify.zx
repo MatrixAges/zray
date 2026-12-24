@@ -1,0 +1,324 @@
+import { StatementKind } from "core/control_table/model"
+
+import { RootClass } from "../model"
+import bindSymbol from "./bind_symbol"
+import walkExpr from "./walk_expr"
+
+import type { Tables } from "core/type_table/model"
+import type { Local } from "../../analyzer"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    local: Local,
+    tables: Tables,
+    root?: u32,
+    root_expr?: u32
+}
+
+export type Output = SymbolTableInfo
+
+export type BlockCursor = { block: u32, pos: u64, value?: u32 }
+
+export default function (in: Input): Output {
+    const { local, tables } = in
+
+    const expressions = local.expressions
+
+    const info = markParams(allocateArrays(local.symbols.names.length), local)
+    const exprs: bool[] = Array.filled(expressions.kinds.length, false)
+
+    if (in.root_expr.is_not_null) {
+        const walked = walkExpr({
+            info,
+            visited: { blocks: [], exprs },
+            expressions,
+            tables,
+            expr: in.root_expr,
+            depth: 0
+        })
+
+        return linkParents(walked.info)
+    }
+
+    if (in.root.is_not_null) {
+        const walked = walkBlock(
+            in,
+            in.root,
+            info,
+            exprs
+        )
+
+        return linkParents(walked)
+    }
+
+    return info
+}
+
+function linkParents(info: SymbolTableInfo): SymbolTableInfo {
+    return loop({ pos: 0, parents: info.mut_direct_sym }, {
+        while: st => st.pos < st.parents.length,
+        next: st => {
+            const parent = st.parents[st.pos]
+
+            if (parent.is_not_null && info.classes[parent] != RootClass.MutLocal) {
+                st.parents[st.pos] = null
+            }
+
+            st.pos += 1
+        },
+        return: st => ({ ...info, mut_direct_sym: st.parents })
+    })
+}
+
+function allocateArrays(count: u64): SymbolTableInfo {
+    const none: u32? = null
+
+    return {
+        classes: Array.filled(count, RootClass.Unknown),
+        sym_depth: Array.filled(count, 0),
+        mut_parent_expr: Array.filled(count, none),
+        mut_direct_sym: Array.filled(count, none),
+        alias_expr: Array.filled(count, none),
+        alias_is_ref: Array.filled(count, false)
+    }
+}
+
+function markParams(info: SymbolTableInfo, local: Local): SymbolTableInfo {
+    const count = info.classes.length
+
+    if (count.is_zero) {
+        return info
+    }
+
+    const pc = local.param_count
+    const mask = local.param_mut_mask
+
+    if (pc <= 1) {
+        const is_mut_first = pc == 1 && (mask & 1).is_not_zero
+
+        const cls = match is_mut_first {
+            true => RootClass.MutParam,
+            _ => RootClass.ReadOnlyInput
+        }
+
+        return { ...info, classes: info.classes.with(0, cls) }
+    }
+
+    const updated = info.classes.with(0, RootClass.ReadOnlyInput)
+
+    return loop({ pos: 0, classes: updated }, {
+        while: st => st.pos < pc && 1 + st.pos < count,
+        next: st => {
+            const sym = 1 + st.pos
+
+            const cls = match {
+                st.pos < 32 && ((mask >> st.pos.trunc_u32) & 1).is_not_zero =>
+                    RootClass.MutParam,
+                _ => RootClass.ReadOnlyInput
+            }
+
+            st.classes = st.classes.with(sym, cls)
+            st.pos += 1
+        },
+        return: st => ({ ...info, classes: st.classes })
+    })
+}
+
+function walkBlock(
+    arg: Input,
+    root: u32,
+    info: SymbolTableInfo,
+    exprs: bool[]
+): SymbolTableInfo {
+    const { control, expressions } = arg.local
+
+    const tables = arg.tables
+    const depth: u64 = 0
+    const base = { expressions, tables, depth }
+    const blocks: bool[] = Array.filled(control.block_count.length, false)
+    const stack: BlockCursor[] = [{ block: root, pos: 0, value: null }]
+
+    return loop({ stack, info, visited: { blocks, exprs } }, {
+        while: st => st.stack.is_not_empty,
+        next: st => {
+            const last = st.stack.length - 1
+            const { block, pos, value } = st.stack[last]
+            st.stack = st.stack.slice(0, last)
+
+            if (value.is_not_null) {
+                const result = walkExpr({
+                    ...base,
+                    info: st.info,
+                    visited: st.visited,
+                    expr: value
+                })
+
+                st.info = result.info
+                st.visited = result.visited
+            }
+
+            const fresh = block < st.visited.blocks.length && !st.visited.blocks[block]
+
+            if (pos.is_positive || fresh) {
+                if (pos.is_zero) {
+                    st.visited = {
+                        ...st.visited,
+                        blocks: st.visited.blocks.with(block, true)
+                    }
+                }
+
+                const count: u64 = control.block_count[block]
+
+                if (pos < count) {
+                    if (pos + 1 < count) {
+                        st.stack = st.stack.push({
+                            block,
+                            pos: pos + 1,
+                            value: null
+                        }).value
+                    }
+
+                    const first: u64 = control.block_first[block]
+                    const stmt = first + pos
+                    const kind = control.statement_kinds[stmt]
+                    const payload: u64 = control.statement_payloads[stmt]
+
+                    const expr: u32? = match kind {
+                        StatementKind.Evaluate => control.evaluations[payload],
+                        StatementKind.Constant => control.constant_values[payload],
+                        StatementKind.MutBind => control.mut_bind_values[payload],
+                        StatementKind.Destructure => control.destructure_values[payload],
+                        StatementKind.StoreSet => control.setter_values[payload],
+                        StatementKind.Branch => control.branch_conditions[payload],
+                        StatementKind.Switch => control.selection_subjects[payload],
+                        StatementKind.Result => control.results[payload],
+                        _ => null
+                    }
+
+                    if (expr.is_not_null) {
+                        const result = walkExpr({
+                            ...base,
+                            info: st.info,
+                            visited: st.visited,
+                            expr
+                        })
+
+                        st.info = result.info
+                        st.visited = result.visited
+
+                        const is_mut = kind == StatementKind.MutBind
+
+                        if (kind == StatementKind.Constant || is_mut) {
+                            const sym = match is_mut {
+                                true => control.mut_bind_symbols[payload],
+                                _ => control.constant_symbols[payload]
+                            }
+
+                            st.info = bindSymbol({
+                                ...base,
+                                info: st.info,
+                                sym,
+                                value: expr,
+                                is_mut
+                            })
+                        } else if (kind == StatementKind.Destructure) {
+                            const start: u64 = control.destructure_first[payload]
+                            const size: u64 = control.destructure_count[payload]
+                            const val: u32 = expr
+
+                            st.info = loop({ k: 0, info: st.info }, {
+                                while: d => d.k < size,
+                                next: d => {
+                                    const sym = control.destructure_symbols[start + d.k]
+
+                                    if (sym.is_not_null) {
+                                        d.info = bindSymbol({
+                                            ...base,
+                                            info: d.info,
+                                            sym,
+                                            value: val,
+                                            is_mut: false
+                                        })
+                                    }
+
+                                    d.k += 1
+                                },
+                                return: d => d.info
+                            })
+                        }
+                    }
+
+                    if (kind == StatementKind.Parallel) {
+                        const p_first: u64 = control.parallel_first[payload]
+                        const p_count: u64 = control.parallel_count[payload]
+
+                        const p_res = loop({ k: 0, info: st.info, visited: st.visited }, {
+                            while: p => p.k < p_count,
+                            next: p => {
+                                const r = walkExpr({
+                                    ...base,
+                                    info: p.info,
+                                    visited: p.visited,
+                                    expr: control.parallel_values[p_first + p.k]
+                                })
+
+                                p.info = r.info
+                                p.visited = r.visited
+
+                                const psym = control.parallel_symbols[p_first + p.k]
+
+                                if (psym.is_not_null) {
+                                    p.info = {
+                                        ...p.info,
+                                        classes: p.info.classes.with(
+                                            psym,
+                                            RootClass.ExclusiveLocal
+                                        ),
+                                        sym_depth: p.info.sym_depth.with(psym, depth)
+                                    }
+                                }
+
+                                p.k += 1
+                            },
+                            return: p => p
+                        })
+
+                        st.info = p_res.info
+                        st.visited = p_res.visited
+                    } else if (kind == StatementKind.Branch) {
+                        st.stack = st.stack.push({
+                            block: control.branch_no[payload],
+                            pos: 0,
+                            value: null
+                        }).value
+                        st.stack = st.stack.push({
+                            block: control.branch_yes[payload],
+                            pos: 0,
+                            value: null
+                        }).value
+                    } else if (kind == StatementKind.Switch) {
+                        const start: u64 = control.selection_first[payload]
+                        const size: u64 = control.selection_count[payload]
+
+                        st.stack = loop({ rem: size, stack: st.stack }, {
+                            while: c => c.rem.is_positive,
+                            next: c => {
+                                c.rem -= 1
+
+                                const idx = start + c.rem
+
+                                c.stack = c.stack.push({
+                                    block: control.case_bodies[idx],
+                                    pos: 0,
+                                    value: control.case_values[idx]
+                                }).value
+                            },
+                            return: c => c.stack
+                        })
+                    }
+                }
+            }
+        },
+        return: st => st.info
+    })
+}

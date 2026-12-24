@@ -32,6 +32,7 @@ export default function (in: Input): Output {
             FrameKind.Yield => true,
             FrameKind.YieldAll => true,
             FrameKind.Throw => true,
+            FrameKind.MutArg => true,
             _ => false
         }
     )
@@ -45,14 +46,18 @@ export default function (in: Input): Output {
             FrameKind.Yield => ExprKind.Yield,
             FrameKind.YieldAll => ExprKind.YieldAll,
             FrameKind.Throw => ExprKind.Throw,
+            FrameKind.MutArg => ExprKind.Mut,
             _ => ExprKind.Cancel
         }
+
+        const node_end =
+            kind == ExprKind.Mut ? in.state.tree.nodes[result].span.end : end
 
         const value = {
             ...node({
                 kind: kind,
                 start,
-                end,
+                end: node_end,
                 depth: child_depth + 1
             }),
             first: result

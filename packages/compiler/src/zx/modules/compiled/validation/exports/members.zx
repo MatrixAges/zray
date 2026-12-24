@@ -1,3 +1,4 @@
+import { readU32 as readListU32 } from "core/column_view/list"
 import memory from "memory"
 
 import text from "@/zx/ir/canonical/native/text"
@@ -75,6 +76,11 @@ export default function (in: Input): Output {
             const id = memory.readListOptionalU32(members.ids, row, index)
             const input = memory.readListOptionalU32(members.inputs, row, index)
             const output = memory.readListOptionalU32(members.outputs, row, index)
+            const mut_mask = readListU32({
+                column: members.mut_masks,
+                row,
+                member: index
+            })
             const intrinsic = memory.readColumnOptionalU8(intrinsics, index)
 
             const named = text(name) || (name.is_empty && intrinsic.is_not_null)
@@ -85,7 +91,12 @@ export default function (in: Input): Output {
                 const complete = id.is_not_null && input.is_not_null && output.is_not_null
 
                 if (intrinsic.is_not_null) {
-                    current.valid = id.is_null && input.is_null && output.is_null
+                    current.valid = (
+                        - id.is_null
+                        - and input.is_null
+                        - and output.is_null
+                        - and mut_mask.is_zero
+                    )
                 } else if (complete) {
                     const linked: u64 = id
                     const functions = in.functions
@@ -95,7 +106,8 @@ export default function (in: Input): Output {
                     if (current.valid) {
                         current.valid =
                             input == functions.input_types[linked] &&
-                            output == functions.output_types[linked]
+                            output == functions.output_types[linked] &&
+                            mut_mask == functions.mut_masks[linked]
                     }
                 } else {
                     current.valid = false

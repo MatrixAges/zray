@@ -1,11 +1,18 @@
+import integers from "std:integer"
 import row from "core/type_table/row"
 
+import { lookup } from "@/zx/analysis/analyzer/bindings"
 import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+import { isPlaceSyntax, rootIdentifierName } from "@/zx/analysis/analyzer/mut_lower"
+import { lookup as constant } from "@/zx/analysis/constants"
+import { text as readText } from "@/zx/analysis/semantic/resolving/source"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
 import { Phase, Action } from "../model"
 import intrinsic from "../utilities/next"
 import finish from "./finish"
 import invalid from "./invalid"
+import paramName from "./param_name"
 
 import type { Work } from "../model"
 
@@ -55,9 +62,158 @@ export default function (in: Input): Output {
         _ => input
     }
 
+    const arg_id = frame.arguments[frame.index]
+    const arg_node = in.source.tree.nodes[arg_id]
+    const is_mut_arg = arg_node.kind == ExprKind.Mut
+
+    const param_is_mut =
+        frame.index < 32 &&
+        ((frame.mut_mask >> integers.narrow(frame.index)) & 1).is_not_zero
+
+    if (is_mut_arg && !param_is_mut) {
+        const name = paramName({
+            work: in,
+            direct_fn,
+            import_index: frame.import_index,
+            tuple: frame.tuple,
+            arg_index: frame.index
+        })
+
+        return {
+            ...in,
+            state.diagnostic: {
+                code: "ownership",
+                message:
+                    `parameter '${name}' is not declared 'mut'; remove 'mut' at the call site`,
+                start: arg_node.span.start,
+                end: arg_node.span.end
+            }
+        }
+    }
+
+    if (param_is_mut) {
+        const inner = is_mut_arg ? arg_node.first : arg_id
+
+        if (!isPlaceSyntax({ source: in.source, node: inner })) {
+            const name = paramName({
+                work: in,
+                direct_fn,
+                import_index: frame.import_index,
+                tuple: frame.tuple,
+                arg_index: frame.index
+            })
+
+            const message = match is_mut_arg {
+                true =>
+                    "'mut' argument must be a mutable place expression (variable, field, or index)",
+                _ =>
+                    `parameter '${name}' is declared 'mut' and requires a mutable place passed with 'mut'`
+            }
+
+            return {
+                ...in,
+                state.diagnostic: {
+                    code: "ownership",
+                    message,
+                    start: arg_node.span.start,
+                    end: arg_node.span.end
+                }
+            }
+        }
+
+        const root_name = rootIdentifierName({ source: in.source, node: inner })
+        const root_label = root_name.or_empty
+
+        if (!is_mut_arg) {
+            const root_sym: u32? = match root_name.is_not_null {
+                true => lookup({
+                    active: in.state.local.active,
+                    names: in.state.local.symbols.names,
+                    scope_floor: in.state.local.scope_floor,
+                    name: root_label
+                }),
+                _ => null
+            }
+
+            const sym_idx: u64 = root_sym.or_zero
+
+            const is_mut_root =
+                root_sym.is_not_null &&
+                sym_idx < in.state.local.mut_symbols.length &&
+                in.state.local.mut_symbols[sym_idx]
+
+            if (!is_mut_root) {
+                const name = paramName({
+                    work: in,
+                    direct_fn,
+                    import_index: frame.import_index,
+                    tuple: frame.tuple,
+                    arg_index: frame.index
+                })
+
+                const has_bytes =
+                    arg_node.span.start <= arg_node.span.end &&
+                    arg_node.span.end <= in.source.bytes.length
+
+                const raw_place = match has_bytes {
+                    true => readText({
+                        source: in.source.bytes,
+                        span: arg_node.span
+                    }).text,
+                    _ => ""
+                }
+
+                const place_text =
+                    raw_place.is_not_empty ? raw_place : root_label
+
+                return {
+                    ...in,
+                    state.diagnostic: {
+                        code: "ownership",
+                        message:
+                            `parameter '${name}' is declared 'mut'; pass non-'mut' place '${place_text}' with explicit 'mut' at the call site`,
+                        start: arg_node.span.start,
+                        end: arg_node.span.end
+                    }
+                }
+            }
+        } else {
+            const is_const =
+                root_name.is_not_null &&
+                in.source.constant_values.is_not_null &&
+                constant({
+                    active: in.state.local.active,
+                    names: in.state.local.symbols.names,
+                    constants: in.source.constant_values,
+                    name: root_label
+                }).is_not_null
+
+            if (is_const) {
+                return {
+                    ...in,
+                    state.diagnostic: {
+                        code: "ownership",
+                        message:
+                            `cannot pass read-only constant '${root_label}' as 'mut'`,
+                        start: arg_node.span.start,
+                        end: arg_node.span.end
+                    }
+                }
+            }
+        }
+
+        return {
+            ...in,
+            node: inner,
+            expected: null,
+            phase: Phase.Evaluate,
+            frames.actions: in.frames.actions.push(Action.Imported).value
+        }
+    }
+
     return {
         ...in,
-        node: frame.arguments[frame.index],
+        node: arg_id,
         expected: expected,
         phase: Phase.Evaluate,
         frames.actions: in.frames.actions.push(Action.Imported).value

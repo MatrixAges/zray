@@ -368,7 +368,7 @@ pub fn surfaceLayout(comptime LayoutField: type) LayoutField {
     const exports_val = comptime zx.facade.DerefOne(ExportsField){ .offset = @offsetOf(S, "exports"), .width = @sizeOf(E), .id = @offsetOf(E, "type_id"), .name = @offsetOf(E, "name") };
     const constants_val = comptime zx.facade.DerefOne(ConstantsField){ .offset = @offsetOf(S, "constant_exports"), .width = @sizeOf(C), .type_id = @offsetOf(C, "type_id"), .name = @offsetOf(C, "name"), .value = @offsetOf(C, "value") };
     const initializers_val = comptime zx.facade.DerefOne(InitializersField){ .offset = @offsetOf(S, "store_initializers"), .width = @sizeOf(I) };
-    const members_val = comptime zx.facade.DerefOne(MembersField){ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .intrinsic = @offsetOf(M, "intrinsic") };
+    const members_val = comptime zx.facade.DerefOne(MembersField){ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .mut_mask = @offsetOf(M, "mut_mask"), .intrinsic = @offsetOf(M, "intrinsic") };
 
     const value = comptime Layout{
         .input_type = @offsetOf(S, "input_type"),
@@ -421,6 +421,7 @@ pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.F
         .input_type = function.input_type,
         .output_type = function.output_type,
         .output_ownership = function.output_ownership,
+        .mut_mask = function.mut_mask,
         .symbols = function.symbols,
         .expressions = function.expressions,
         .body = function.body,

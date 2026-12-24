@@ -1,5 +1,5 @@
 const Layouts = @import("../ir.zig").Layouts;
-pub const Kind = if (Layouts != void) Layouts.StatementKind else enum { Evaluate, Constant, Parallel, Destructure, Branch, Switch, StoreSet, Result };
+pub const Kind = if (Layouts != void) Layouts.StatementKind else enum { Evaluate, Constant, Parallel, Destructure, Branch, Switch, StoreSet, Result, MutBind };
 
 pub const Table = struct {
     pub const validStructure = Validation.structure;
@@ -18,6 +18,8 @@ pub const Table = struct {
     destructure_symbols: []const ?u32 = &.{},
     destructure_values: []const u32 = &.{},
     evaluations: []const u32 = &.{},
+    mut_bind_symbols: []const u32 = &.{},
+    mut_bind_values: []const u32 = &.{},
     parallel_count: []const u32 = &.{},
     parallel_first: []const u32 = &.{},
     parallel_symbols: []const ?u32 = &.{},
@@ -48,6 +50,7 @@ const Validation = struct {
 
         if (table.statement_kinds.len != table.statement_payloads.len) return false;
         if (table.constant_values.len != table.constant_symbols.len) return false;
+        if (table.mut_bind_values.len != table.mut_bind_symbols.len) return false;
         if (table.parallel_first.len != table.parallel_count.len) return false;
         if (table.parallel_values.len != table.parallel_symbols.len) return false;
         if (table.destructure_values.len != table.destructure_first.len or table.destructure_values.len != table.destructure_count.len) return false;
@@ -61,7 +64,7 @@ const Validation = struct {
         if (!segments(table.selection_first, table.selection_count, table.case_bodies.len)) return false;
         if (!segments(table.block_first, table.block_count, table.statement_kinds.len)) return false;
 
-        const lengths = [_]usize{ table.evaluations.len, table.constant_values.len, table.parallel_first.len, table.destructure_values.len, table.branch_conditions.len, table.selection_subjects.len, table.setter_values.len, table.results.len };
+        const lengths = [_]usize{ table.evaluations.len, table.constant_values.len, table.parallel_first.len, table.destructure_values.len, table.branch_conditions.len, table.selection_subjects.len, table.setter_values.len, table.results.len, table.mut_bind_values.len };
         var counts: [lengths.len]usize = @splat(0);
 
         for (table.statement_kinds, table.statement_payloads) |kind, payload| {
@@ -138,6 +141,7 @@ pub const Rows = struct {
         switch_stmt: struct { subject: ir.ExprId, cases: Cases, exhaustive: bool },
         store_set: @FieldType(ir.Statement, "store_set"),
         result: ?ir.ExprId,
+        mut_bind: @FieldType(ir.Statement, "mut_bind"),
     };
     pub fn block(control: *const model.Table, root: ir.BlockId) Block {
         const index = @backingInt(root);
@@ -169,6 +173,7 @@ pub const Rows = struct {
             },
             .StoreSet => .{ .store_set = .{ .slot = control.setter_slots[payload], .value = @fromBackingInt(control.setter_values[payload]) } },
             .Result => .{ .result = if (control.results[payload]) |id| @fromBackingInt(id) else null },
+            .MutBind => .{ .mut_bind = .{ .symbol = @fromBackingInt(control.mut_bind_symbols[payload]), .value = @fromBackingInt(control.mut_bind_values[payload]) } },
         };
     }
     pub const Invocations = struct {

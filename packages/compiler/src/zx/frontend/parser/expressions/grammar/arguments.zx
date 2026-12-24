@@ -1,6 +1,8 @@
-import { Symbol } from "@/zx/frontend/lexer"
+import { max_nesting_depth } from "core/const"
 
-import { consume, frame, Phase, FrameKind, ExprKind, takeFrame } from "../state"
+import { Keyword, Symbol } from "@/zx/frontend/lexer"
+
+import { consume, fail, frame, Phase, FrameKind, ExprKind, takeFrame } from "../state"
 import finish from "./arguments_finish"
 import beginBinary from "./begin_binary"
 
@@ -51,6 +53,46 @@ export default function (in: Input): Output {
                 control: taken.state.control
             },
             phase: Phase.ObjectName
+        })
+    }
+
+    if (taken.frame.flag && taken.state.control.token.word == Keyword.Mut) {
+        if (taken.state.control.depth >= max_nesting_depth) {
+            return fail({
+                state: taken.state,
+                code: "unsupported",
+                message: "syntax nesting exceeds 256 levels"
+            })
+        }
+
+        const depth = taken.state.control.depth + 1
+
+        const continuation = frame({
+            kind: FrameKind.MutArg,
+            start: taken.state.control.token.span.start,
+            depth
+        })
+
+        const arg_frames =
+            taken.state.frames.push(taken.frame).value.push(continuation).value
+
+        const arg_control: ExprControl = {
+            ...taken.state.control,
+            depth,
+            minimum: 0,
+            allow_lambda: false,
+            fresh_family: true
+        }
+
+        return consume({
+            state: {
+                prepared: taken.state.prepared,
+                tree: taken.state.tree,
+                types: taken.state.types,
+                frames: arg_frames,
+                control: arg_control
+            },
+            phase: Phase.BeginBinary
         })
     }
 

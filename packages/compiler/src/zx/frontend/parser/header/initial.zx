@@ -2,7 +2,7 @@ import { emptyTree } from "../body/state"
 import { HeaderPhase } from "./model"
 
 import type { ExprState } from "../expressions/state"
-import type { Contract, State } from "./model"
+import type { Contract, PrivateParameter, State } from "./model"
 
 export type Input = ExprState
 
@@ -10,6 +10,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const contracts: Contract[] = []
+    const default_parameters: PrivateParameter[] = []
     const failed = in.control.lexical_diagnostic.is_not_zero
 
     const token = {
@@ -29,6 +30,8 @@ export default function (in: Input): Output {
             phase: failed ? HeaderPhase.Done : HeaderPhase.Open,
             token: token,
             has_store: false,
+            default_parameters,
+            default_return_type: 0,
             generator: false,
             generator_return_type: null,
             output_seq_type: null,

@@ -9,11 +9,11 @@ export type Input = Members & { names: string[], indices: u64[], namespace?: str
 export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { names, indices, named, fallback, namespace } = in
+    const { names, indices, named, fallback, mut_masks, namespace } = in
 
     const empty: Row[] = []
 
-    const members = { named, fallback }
+    const members = { named, fallback, mut_masks }
 
     return loop({ row: 0, rows: empty }, {
         while: state => state.row < names.length,

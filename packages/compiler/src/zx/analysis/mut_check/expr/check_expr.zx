@@ -1,0 +1,349 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import exprChildren from "../classify/children"
+import { branchSubjLive, exprUses, scopeLiveAfter, unionSets } from "../liveness"
+import { RootClass } from "../model"
+import checkCallOverlap from "../overlap/check_call"
+import bindScopeEntry from "./bind_scope_entry"
+import checkMutExpr from "./check_mut_expr"
+import checkReadAccess from "./check_read_access"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Context, SymbolTableInfo } from "../model"
+
+export { default as checkReturnEscape } from "./check_return_escape"
+
+export type Input = { ctx: Context, expr: u32, live_after: u64[] }
+
+export type Output = Context
+
+export enum WorkKind {
+    EvalExpr,
+    BindScope,
+    PopScope,
+    SetClosure
+}
+
+export type WorkItem = {
+    kind: WorkKind,
+    expr: u32,
+    live_after: u64[],
+    sym: u32,
+    b_len: u64,
+    a_len: u64,
+    depth: u64
+}
+
+export default function (in: Input): Output {
+    const expressions = in.ctx.state.local.expressions
+    const extra = expressions.extra
+    const info = in.ctx.sym_info
+    const base = { expressions, info, word_count: in.ctx.word_count }
+
+    const root: WorkItem = {
+        kind: WorkKind.EvalExpr,
+        expr: in.expr,
+        live_after: in.live_after,
+        sym: 0,
+        b_len: 0,
+        a_len: 0,
+        depth: 0
+    }
+
+    const stack: WorkItem[] = [root]
+
+    const initial_ctx: Context = {
+        ...in.ctx,
+        active_borrows: copy(in.ctx.active_borrows),
+        active_aliases: copy(in.ctx.active_aliases)
+    }
+
+    const result = loop({ ctx: initial_ctx, stack }, {
+        while: st => st.ctx.diagnostic.message.is_empty && st.stack.is_not_empty,
+        next: st => {
+            const item = st.stack[st.stack.length - 1]
+            st.stack = st.stack.pop().value
+
+            const { expr, live_after } = item
+
+            if (item.kind == WorkKind.BindScope) {
+                st.ctx = bindScopeEntry({ ctx: st.ctx, sym: item.sym, val: expr })
+            } else if (item.kind == WorkKind.PopScope) {
+                st.ctx = {
+                    ...st.ctx,
+                    active_borrows: st.ctx.active_borrows.slice(0, item.b_len),
+                    active_aliases: st.ctx.active_aliases.slice(0, item.a_len)
+                }
+            } else if (item.kind == WorkKind.SetClosure) {
+                st.ctx = { ...st.ctx, closure_depth: item.depth }
+            } else if (expr < expressions.kinds.length) {
+                const ctx = st.ctx
+                const k = expressions.kinds[expr]
+                const first: u64 = expressions.lhs[expr]
+                const rhs = expressions.rhs[expr]
+
+                const is_place = match k {
+                    ExpressionKind.Reference => true,
+                    ExpressionKind.Field => true,
+                    ExpressionKind.TupleField => true,
+                    ExpressionKind.Index => true,
+                    _ => false
+                }
+
+                const is_mut = match k {
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutProject => true,
+                    ExpressionKind.MutWrite => true,
+                    _ => false
+                }
+
+                if (is_place || is_mut) {
+                    const args = { ctx, expr, live_after }
+                    const access = match is_place {
+                        true => checkReadAccess(args),
+                        _ => checkMutExpr(args)
+                    }
+
+                    if (access.diagnostic.message.is_not_empty) {
+                        st.ctx = { ...ctx, diagnostic: access.diagnostic }
+                    } else {
+                        st.stack = pushList(st.stack, item, access.child_exprs)
+                    }
+                } else if (k == ExpressionKind.Call) {
+                    const diagnostic = checkCallOverlap({
+                        ctx,
+                        call_expr: expr,
+                        live_after
+                    })
+
+                    if (diagnostic.message.is_not_empty) {
+                        st.ctx = { ...ctx, diagnostic }
+                    } else {
+                        const arg = extra[first + 1]
+                        st.stack = st.stack.push({ ...item, expr: arg }).value
+                    }
+                } else if (k == ExpressionKind.Scope) {
+                    const body = extra[first]
+                    const count: u64 = rhs
+                    const slots = scopeLiveAfter({
+                        ...base,
+                        scope_expr: expr,
+                        live_out: live_after
+                    })
+
+                    st.stack = st.stack.push(popScope(ctx, item)).value
+
+                    if (!isSyntheticLoopCarrier(
+                        expressions,
+                        info,
+                        body,
+                        expr
+                    )) {
+                        st.stack = st.stack.push({ ...item, expr: body }).value
+                    }
+
+                    st.stack = loop({ pos: count, stack: st.stack }, {
+                        while: binding => binding.pos.is_positive,
+                        next: binding => {
+                            binding.pos -= 1
+                            const sym = decodeOptional(extra[first + 1 + binding.pos])
+                            const val = extra[first + 1 + count + binding.pos]
+
+                            if (sym.is_not_null) {
+                                binding.stack = binding.stack.push({
+                                    ...item,
+                                    kind: WorkKind.BindScope,
+                                    sym,
+                                    expr: val
+                                }).value
+                            }
+
+                            binding.stack = binding.stack.push({
+                                ...item,
+                                expr: val,
+                                live_after: slots[binding.pos]
+                            }).value
+                        },
+                        return: binding => binding.stack
+                    })
+                } else if (k == ExpressionKind.Conditional) {
+                    const yes = extra[first]
+                    const no = extra[first + 1]
+
+                    if (!isSyntheticLoopCarrier(
+                        expressions,
+                        info,
+                        no,
+                        expr
+                    )) {
+                        st.stack = st.stack.push({ ...item, expr: no }).value
+                    }
+
+                    if (!isSyntheticLoopCarrier(
+                        expressions,
+                        info,
+                        yes,
+                        expr
+                    )) {
+                        st.stack = st.stack.push({ ...item, expr: yes }).value
+                    }
+
+                    st.stack = st.stack.push({ ...item, expr: rhs }).value
+                } else if (k == ExpressionKind.Iteration) {
+                    const body = extra[first + 5]
+                    const cond = extra[first + 4]
+                    const init = extra[first]
+                    const uses = unionSets({
+                        dst: exprUses({ ...base, expr: cond }),
+                        src: exprUses({ ...base, expr: body })
+                    })
+                    const step = {
+                        ...item,
+                        live_after: unionSets({ dst: live_after, src: uses })
+                    }
+
+                    st.stack = st.stack.push({ ...step, expr: body }).value
+                    st.stack = st.stack.push({ ...step, expr: cond }).value
+                    st.stack = st.stack.push({ ...step, expr: init }).value
+                } else if (k == ExpressionKind.Match || k == ExpressionKind.UnionMatch) {
+                    const is_union = k == ExpressionKind.UnionMatch
+                    const subject = extra[first]
+                    const fallback = extra[first + 1]
+                    const count: u64 = rhs
+                    const offset = is_union ? 2 * count : count
+                    const exit = popScope(ctx, item)
+
+                    if (!is_union || decodeOptional(fallback).is_not_null) {
+                        st.stack = st.stack.push(exit).value
+                        st.stack = st.stack.push({ ...item, expr: fallback }).value
+                    }
+
+                    st.stack = loop({ pos: count, stack: st.stack }, {
+                        while: arm => arm.pos.is_positive,
+                        next: arm => {
+                            arm.pos -= 1
+                            const index = first + 2 + arm.pos
+                            const body = extra[index + offset]
+
+                            arm.stack = arm.stack.push(exit).value
+                            arm.stack = arm.stack.push({ ...item, expr: body }).value
+
+                            if (!is_union) {
+                                const test = extra[index]
+                                arm.stack = arm.stack.push({ ...item, expr: test }).value
+                            }
+                        },
+                        return: arm => arm.stack
+                    })
+
+                    if (is_union || decodeOptional(subject).is_not_null) {
+                        const subj_live = branchSubjLive({
+                            ...base,
+                            expr,
+                            is_union,
+                            live_after
+                        })
+
+                        st.stack = st.stack.push({
+                            ...item,
+                            expr: subject,
+                            live_after: subj_live
+                        }).value
+                    }
+                } else if (k == ExpressionKind.Transform || k == ExpressionKind.Task) {
+                    const depth = ctx.closure_depth
+                    const restore = { ...item, kind: WorkKind.SetClosure, depth }
+                    const enter = { ...restore, depth: depth + 1 }
+
+                    st.stack = st.stack.push(restore).value
+
+                    if (k == ExpressionKind.Task) {
+                        const captures = extra.slice(first + 1, first + 1 + rhs)
+                        const body = extra[first]
+
+                        st.stack = st.stack.push({ ...item, expr: body }).value
+                        st.stack = pushList(st.stack, item, captures)
+                        st.stack = st.stack.push(enter).value
+                    } else {
+                        const source = extra[first + 1]
+                        const body = extra[first + 2]
+                        const init = decodeOptional(extra[first + 3])
+
+                        st.stack = st.stack.push({ ...item, expr: body }).value
+                        st.stack = st.stack.push(enter).value
+
+                        if (init.is_not_null) {
+                            st.stack = st.stack.push({ ...item, expr: init }).value
+                        }
+
+                        st.stack = st.stack.push({ ...item, expr: source }).value
+                    }
+                } else {
+                    const children = exprChildren({ expressions, expr })
+                    st.stack = pushList(st.stack, item, children)
+                }
+            }
+        },
+        return: st => st.ctx
+    })
+
+    if (result.diagnostic.message.is_not_empty) {
+        return {
+            ...result,
+            active_borrows: in.ctx.active_borrows,
+            active_aliases: in.ctx.active_aliases,
+            closure_depth: in.ctx.closure_depth
+        }
+    }
+
+    return result
+}
+
+function pushList(stack: WorkItem[], item: WorkItem, exprs: u32[]): WorkItem[] {
+    return loop({ stack, pos: exprs.length }, {
+        while: st => st.pos.is_positive,
+        next: st => {
+            st.pos -= 1
+            st.stack = st.stack.push({
+                ...item,
+                expr: exprs[st.pos]
+            }).value
+        },
+        return: st => st.stack
+    })
+}
+
+function popScope(ctx: Context, item: WorkItem): WorkItem {
+    return {
+        ...item,
+        kind: WorkKind.PopScope,
+        b_len: ctx.active_borrows.length,
+        a_len: ctx.active_aliases.length
+    }
+}
+
+function isSyntheticLoopCarrier(
+    expressions: Expressions,
+    info: SymbolTableInfo,
+    expr: u32,
+    parent: u32
+): bool {
+    const kinds = expressions.kinds
+
+    if (expr >= kinds.length || kinds[expr] != ExpressionKind.Reference) {
+        return false
+    }
+
+    const sym = expressions.lhs[expr]
+
+    if (sym >= info.classes.length || info.classes[sym] != RootClass.LoopState) {
+        return false
+    }
+
+    const spans = expressions.spans
+    const a: u64 = expr * 2
+    const b: u64 = parent * 2
+
+    return spans[a] == spans[b] && spans[a + 1] == spans[b + 1]
+}

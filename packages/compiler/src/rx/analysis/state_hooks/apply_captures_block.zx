@@ -67,6 +67,28 @@ export default function (in: Input): Output {
         return { work: next_w, shadows: in.shadows }
     }
 
+    if (k == StatementKind.MutBind) {
+        const w1 = copy(in.work).push({
+            kind: WorkKind.PushStmtShadows,
+            index: si,
+            is_default_top: false,
+            in_lambda: false,
+            mark: 0
+        }).value
+
+        const w2 = match {
+            stmt.second.is_not_zero => pushExpr(w1, stmt.second - 1),
+            _ => w1
+        }
+
+        const next_w = match {
+            stmt.first < in.program.expressions.nodes.length => pushExpr(w2, stmt.first),
+            _ => w2
+        }
+
+        return { work: next_w, shadows: in.shadows }
+    }
+
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
         return {
             work: pushExpr(pushExpr(in.work, stmt.second), stmt.first),

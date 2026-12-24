@@ -35,7 +35,12 @@ export default function (in: Input): Output {
     })
 
     return {
-        local: { ...in.local, symbols: symbol.table, expressions: reference.table },
+        local: {
+            ...in.local,
+            symbols: symbol.table,
+            mut_symbols: in.local.mut_symbols.push(false).value,
+            expressions: reference.table
+        },
         symbol: symbol.id,
         reference: reference.id
     }

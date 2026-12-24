@@ -1,0 +1,235 @@
+import integers from "std:integer"
+import { scalar_void } from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+
+import checkCapability from "../../analysis/analyzer/signature/check_capability"
+import { update } from "../../analysis/semantic/constructing"
+import { initial, run } from "../../analysis/semantic/resolving"
+import { empty, prepare } from "../../analysis/semantic/types/hash_index"
+
+import type { Types } from "../../analysis/analyzer/types/state/model"
+import type { Diagnostic } from "../../analysis/semantic/resolving"
+import type { TypeHashIndex } from "../../analysis/semantic/types/hash_index"
+import type { Span } from "../../frontend/lexer"
+import type { Program } from "../../frontend/parser/syntax/model"
+
+export type Input = { syntax: Program, types: Types }
+
+export type Output = {
+    types: Types,
+    span: Span,
+    input_type: u32,
+    output_type: u32,
+    mut_mask: u32,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const { syntax } = in
+
+    const body = syntax.body
+
+    const span: Span = match {
+        body.is_not_null => syntax.blocks.blocks[body].span,
+        _ => { start: 0, end: 0 }
+    }
+
+    const empty_types: u32[] = []
+
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const zero_mask: u32 = 0
+
+    const resolved_params = loop({
+        types: in.types,
+        index: 0,
+        ids: empty_types,
+        mut_mask: zero_mask,
+        diagnostic: empty_diag
+    }, {
+        while: cur =>
+            cur.diagnostic.message.is_empty &&
+            cur.index < syntax.default_parameters.length,
+        next: cur => {
+            const param = syntax.default_parameters[cur.index]
+            const res = resolveRef(cur.types, param.value)
+
+            cur.types = res.types
+            cur.diagnostic = res.diagnostic
+
+            if (res.diagnostic.message.is_empty) {
+                cur.ids = cur.ids.push(res.id).value
+
+                if (param.is_mut && cur.index < 32) {
+                    const bit: u32 = 1
+
+                    cur.mut_mask =
+                        cur.mut_mask | (bit << integers.narrow(cur.index))
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (resolved_params.diagnostic.message.is_not_empty) {
+        return {
+            types: resolved_params.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            diagnostic: resolved_params.diagnostic
+        }
+    }
+
+    const input_res = buildInputType(resolved_params.types, resolved_params.ids, span)
+
+    if (input_res.diagnostic.message.is_not_empty) {
+        return {
+            types: input_res.types,
+            span,
+            input_type: 0,
+            output_type: 0,
+            mut_mask: 0,
+            diagnostic: input_res.diagnostic
+        }
+    }
+
+    const output_res = match {
+        syntax.default_return_type.is_zero => {
+            types: input_res.types,
+            id: scalar_void,
+            diagnostic: empty_diag
+        },
+        _ => resolveRef(input_res.types, syntax.default_return_type - 1)
+    }
+
+    if (output_res.diagnostic.message.is_not_empty) {
+        return {
+            types: output_res.types,
+            span,
+            input_type: input_res.id,
+            output_type: 0,
+            mut_mask: resolved_params.mut_mask,
+            diagnostic: output_res.diagnostic
+        }
+    }
+
+    const cap_diag = checkCapability({
+        types: output_res.types,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        span,
+        allow_capability_output: false
+    })
+
+    return {
+        types: output_res.types,
+        span,
+        input_type: input_res.id,
+        output_type: output_res.id,
+        mut_mask: resolved_params.mut_mask,
+        diagnostic: cap_diag
+    }
+}
+
+function resolveRef(
+    types: Types,
+    index: u64
+): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const prepared = initial({
+        context: types.context,
+        delta: types.delta,
+        delta_index: types.delta_index,
+        cache: types.cache,
+        initialize: false,
+        named: false,
+        name: { text: "", start: 0, end: 0 },
+        reference: { enumeration: false, index }
+    })
+
+    const result = run(prepared)
+
+    return {
+        types: {
+            ...types,
+            delta: result.delta,
+            delta_index: result.delta_index,
+            cache: result.cache
+        },
+        id: result.result,
+        diagnostic: result.diagnostic
+    }
+}
+
+function buildInputType(
+    types: Types,
+    ids: u32[],
+    span: Span
+): { types: Types, id: u32, diagnostic: Diagnostic } {
+    const empty_diag: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (ids.is_empty) {
+        return { types, id: scalar_void, diagnostic: empty_diag }
+    }
+
+    if (ids.is_single) {
+        return {
+            types,
+            id: ids[0],
+            diagnostic: empty_diag
+        }
+    }
+
+    const tables = { base: types.context.base, delta: types.delta }
+
+    const delta_index: TypeHashIndex? = match {
+        types.delta_index.is_not_null || types.delta.kinds.length >= 64 => prepare([
+            types.delta,
+            types.delta_index ?? empty({})
+        ]),
+        _ => null
+    }
+
+    const result = update({
+        base_index: types.context.base_index,
+        delta_index,
+        tables,
+        candidate: {
+            kind: Kind.Tuple,
+            first: 0,
+            second: 0,
+            label: "",
+            children: ids,
+            fields: { names: [], types: [] },
+            names: []
+        }
+    })
+
+    const diagnostic: Diagnostic = match {
+        result.diagnostic.message.is_empty => empty_diag,
+        _ => {
+            code: result.diagnostic.code,
+            message: result.diagnostic.message,
+            start: span.start,
+            end: span.end
+        }
+    }
+
+    return {
+        types: { ...types, delta: result.delta, delta_index: result.delta_index },
+        id: result.id,
+        diagnostic
+    }
+}

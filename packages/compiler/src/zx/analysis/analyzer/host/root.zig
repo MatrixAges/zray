@@ -191,6 +191,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .input_type = @fromBackingInt(output.analysis.input_type),
         .output_type = @fromBackingInt(output.analysis.output_type),
         .output_ownership = @fromBackingInt(@backingInt(output.analysis.output_ownership)),
+        .mut_mask = output.analysis.mut_mask,
         .symbols = body.symbols,
         .expressions = body.expressions,
         .body = body.control,

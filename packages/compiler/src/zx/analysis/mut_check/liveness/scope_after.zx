@@ -1,0 +1,97 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
+import exprUses from "./expr_uses"
+import propagateMutParents from "./propagate_mut_parents"
+import unionSets from "./union_sets"
+
+import type { Expressions } from "core/expression_table/model"
+import type { SymbolTableInfo } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    info: SymbolTableInfo,
+    word_count: u64,
+    scope_expr: u32,
+    live_out: u64[]
+}
+
+export type Output = u64[][]
+
+export default function (in: Input): Output {
+    const { expressions, info, word_count } = in
+
+    const first: u64 = expressions.lhs[in.scope_expr]
+    const count: u64 = expressions.rhs[in.scope_expr]
+    const extra = expressions.extra
+
+    const res_uses = exprUses({
+        expressions,
+        info,
+        word_count,
+        expr: extra[first]
+    })
+
+    const after_res = propagateMutParents({
+        set: unionSets({ dst: in.live_out, src: res_uses }),
+        direct_sym: info.mut_direct_sym
+    })
+
+    const init_slots = emptySlots(count)
+
+    return loop({ rem: count, cur: after_res, slots: init_slots }, {
+        while: st => st.rem.is_positive,
+        next: st => {
+            const pos = st.rem - 1
+            const raw_sym = decodeOptional(extra[first + 1 + pos])
+            const val = extra[first + 1 + count + pos]
+
+            const uses = exprUses({
+                expressions,
+                info,
+                word_count,
+                expr: val
+            })
+            const live = st.cur
+            st.slots = st.slots.with(pos, live)
+
+            const with_val = loop({ i: 0, uses }, {
+                while: cur => cur.i < word_count,
+                next: cur => {
+                    const word = live[cur.i]
+
+                    if (raw_sym.is_not_null && (raw_sym >> 6) == cur.i) {
+                        const bit: u64 = 1 << (raw_sym & 63)
+
+                        cur.uses[cur.i] = cur.uses[cur.i] | (word & ~bit)
+                    } else {
+                        cur.uses[cur.i] = cur.uses[cur.i] | word
+                    }
+
+                    cur.i += 1
+                },
+                return: cur => cur.uses
+            })
+
+            st.cur = propagateMutParents({
+                set: with_val,
+                direct_sym: info.mut_direct_sym
+            })
+            st.rem = pos
+        },
+        return: st => st.slots
+    })
+}
+
+function emptySlots(count: u64): u64[][] {
+    const empty: u64[][] = []
+    const blank: u64[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: st => st.pos < count,
+        next: st => {
+            st.out = st.out.push(blank).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}

@@ -2,6 +2,9 @@ import binary from "core/expression_table/append/binary"
 import call from "core/expression_table/append/call"
 import collection from "core/expression_table/append/collection"
 import conditional from "core/expression_table/append/conditional"
+import mutProject from "core/expression_table/append/mut_project"
+import mutRef from "core/expression_table/append/mut_ref"
+import mutWrite from "core/expression_table/append/mut_write"
 import parallel from "core/expression_table/append/parallel"
 import index from "core/expression_table/append/subscript"
 import task from "core/expression_table/append/task"
@@ -130,6 +133,24 @@ export default function (in: Input): Output {
             metadata: in.metadata,
             mapped,
             has_subject: decodeOptional(source.extra[first]).is_not_null
+        }),
+        ExpressionKind.MutRef => mutRef({
+            table: in.table,
+            metadata: in.metadata,
+            place: mapped[0]
+        }),
+        ExpressionKind.MutProject => mutProject({
+            table: in.table,
+            metadata: in.metadata,
+            place: mapped[0],
+            key: count.is_zero ? null : mapped.second,
+            default_value: count.is_zero ? null : mapped.third
+        }),
+        ExpressionKind.MutWrite => mutWrite({
+            table: in.table,
+            metadata: in.metadata,
+            target: mapped[0],
+            value: mapped[1]
         }),
         _ => copyObject({
             table: in.table,

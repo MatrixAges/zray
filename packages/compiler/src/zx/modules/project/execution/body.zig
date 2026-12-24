@@ -177,6 +177,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .forwarded_members = fwd_members_view,
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
+        .mut_mask = program.mut_mask,
     };
 
     const outcome = entry.executeCanonical(project.allocator, .{

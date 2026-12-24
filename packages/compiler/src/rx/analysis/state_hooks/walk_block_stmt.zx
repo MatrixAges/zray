@@ -114,6 +114,25 @@ export default function (in: Input): Output {
         }
     }
 
+    if (stmt.kind == StatementKind.MutBind) {
+        const w1 = pushExpr({
+            work: pushShadow(state.work, item.index),
+            index: stmt.second.is_not_zero ? stmt.second - 1 : 0,
+            in_lambda: item.in_lambda,
+            valid: stmt.second.is_not_zero
+        })
+
+        return {
+            ...state,
+            work: pushExpr({
+                work: w1,
+                index: stmt.first,
+                in_lambda: item.in_lambda,
+                valid: stmt.first < program.expressions.nodes.length
+            })
+        }
+    }
+
     if (stmt.kind == StatementKind.Destructure) {
         return {
             ...state,

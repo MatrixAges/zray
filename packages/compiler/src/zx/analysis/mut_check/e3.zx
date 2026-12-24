@@ -1,0 +1,42 @@
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+
+export type Input = {
+    path: string,
+    borrow_span: Span,
+    access_span: Span,
+    source_bytes: u8[]
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const lc = lineCol(in.source_bytes, in.borrow_span.start)
+
+    return {
+        code: "ownership",
+        message:
+            `overlapping access to '${in.path}' while borrowed as 'mut' at ${lc.line}:${lc.col}; bind read-only values to a local constant first`,
+        start: in.access_span.start,
+        end: in.access_span.end
+    }
+}
+
+function lineCol(source_bytes: u8[], offset: u64): { line: u64, col: u64 } {
+    const limit = offset <= source_bytes.length ? offset : source_bytes.length
+
+    return loop({ pos: 0, line: 1, col: 1 }, {
+        while: cur => cur.pos < limit,
+        next: cur => {
+            if (source_bytes[cur.pos] == '\n') {
+                cur.line += 1
+                cur.col = 1
+            } else {
+                cur.col += 1
+            }
+
+            cur.pos += 1
+        },
+        return: cur => ({ line: cur.line, col: cur.col })
+    })
+}

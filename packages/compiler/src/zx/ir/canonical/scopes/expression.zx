@@ -137,6 +137,9 @@ export default function (in: Input): Output {
         ExpressionKind.Call => children(in),
         ExpressionKind.ListOperation => children(in),
         ExpressionKind.SystemOp => children(in),
+        ExpressionKind.MutRef => children(in),
+        ExpressionKind.MutProject => children(in),
+        ExpressionKind.MutWrite => children(in),
         _ => { state: in.state, local: in.local, next: StepNext.Done(true) }
     }
 }

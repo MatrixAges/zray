@@ -21,21 +21,15 @@
 
     <If on={$in.has_body}>
         <Call
-            fn="bindings/append"
-            in={{
-                local: $ctx.initial,
-                name: {
-                    text: "in",
-                    start: $in.signature.span.start,
-                    end: $in.signature.span.end
-                },
-                type_id: $in.signature.input_type,
-                scope_start: 0
-            }}
+            fn="signature/bind_input"
+            in={{ local: $ctx.initial, signature: $in.signature }}
         />
 
         <Return
-            value={{ local: $ctx.append.local, diagnostic: $ctx.append.diagnostic }}
+            value={{
+                local: $ctx.bind_input.local,
+                diagnostic: $ctx.bind_input.diagnostic
+            }}
         />
 
         <Else>

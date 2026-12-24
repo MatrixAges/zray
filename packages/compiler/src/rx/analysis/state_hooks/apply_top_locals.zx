@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     const stmt = program.blocks.statements[stmt_idx]
 
-    if (stmt.kind == StatementKind.Constant) {
+    if (stmt.kind == StatementKind.Constant || stmt.kind == StatementKind.MutBind) {
         const name = encoding.sliceBytes(hooks.source, stmt.name.start, stmt.name.end)
 
         const taints = collectExprTaints({
@@ -69,7 +69,21 @@ export default function (in: Input): Output {
             locals
         })
 
-        return copy(locals).push({ name, taints }).value
+        const extra_taints = match {
+            stmt.kind == StatementKind.MutBind && stmt.second.is_not_zero =>
+                collectExprTaints({
+                    source: hooks.source,
+                    program,
+                    expr_idx: stmt.second - 1,
+                    locals
+                }),
+            _ => []
+        }
+
+        return copy(locals).push({
+            name,
+            taints: mergeUnique(taints, extra_taints)
+        }).value
     }
 
     if (stmt.kind == StatementKind.Destructure) {

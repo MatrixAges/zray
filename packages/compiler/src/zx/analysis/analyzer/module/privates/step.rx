@@ -6,12 +6,9 @@
     <Call fn="skip_generator" in={$in} />
 
     <If on={$ctx.skip_generator}>
-        <Return
-            value={{
-                state: { ...$in.state, pos: $in.state.pos + 1 },
-                running: $in.state.pos + 1 < $in.state.order.length
-            }}
-        />
+        <Call fn="check_gen_step" in={$in.state} />
+
+        <Return value={$ctx.check_gen_step} />
     </If>
 
     <Call
@@ -71,6 +68,34 @@
         />
 
         <Return value={$ctx.fail_one} />
+    </If>
+
+    <If
+        on={$ctx.finish.state.local.param_mut_mask.is_not_zero ||
+            $ctx.finish.state.local.control.mut_bind_symbols.is_not_empty ||
+            $ctx.finish.state.local.has_mut_expr}
+    >
+        <Call
+            fn="@/zx/analysis/mut_check.checkMut"
+            in={{
+                state: $ctx.finish.state,
+                root: $ctx.finish.root,
+                root_expr: null,
+                source_bytes: $ctx.prepare_one.loop_state.module.bytes
+            }}
+        />
+
+        <If on={$ctx.checkMut.message.is_not_empty}>
+            <Call
+                fn="fail_one"
+                in={{
+                    loop_state: $ctx.prepare_one.loop_state,
+                    state: { ...$ctx.finish.state, diagnostic: $ctx.checkMut }
+                }}
+            />
+
+            <Return value={$ctx.fail_one} />
+        </If>
     </If>
 
     <Call

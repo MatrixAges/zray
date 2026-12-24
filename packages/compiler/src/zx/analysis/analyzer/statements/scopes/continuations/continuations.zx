@@ -1,8 +1,13 @@
+import type { Place } from "@/zx/analysis/analyzer/iteration/update"
 import type { Mark } from "@/zx/ir/canonical/refinement/facts"
-import type { Place } from "../../../iteration/update"
 import type { Interval } from "../../selection"
 
-export type StateUpdate = { statement: u64, places: Place[], target: u32 }
+export type StateUpdate = {
+    statement: u64,
+    places: Place[],
+    target: u32,
+    mut_write: bool
+}
 
 export type StateBranch = {
     statement: u64,

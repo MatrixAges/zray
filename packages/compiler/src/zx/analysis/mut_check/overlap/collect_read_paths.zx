@@ -1,0 +1,233 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import exprChildren from "../classify/children"
+import resolvePath from "../path/resolve"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Tables } from "core/type_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { ReadPath, SymbolTableInfo } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    tables: Tables,
+    names: string[],
+    info: SymbolTableInfo,
+    expr: u32,
+    closure_depth: u64
+}
+
+export type Output = ReadPath[]
+
+export default function (in: Input): Output {
+    const { expressions, tables, names, info, closure_depth } = in
+
+    const total = expressions.kinds.length
+    const empty_reads: ReadPath[] = []
+
+    if (in.expr >= total) {
+        return empty_reads
+    }
+
+    const seen_init = emptyBools(total)
+    const work_init: u32[] = [in.expr]
+
+    return loop({
+        work: work_init,
+        pos: 0,
+        seen: seen_init,
+        reads: empty_reads
+    }, {
+        while: st => st.pos < st.work.length,
+        next: st => {
+            const cur = st.work[st.pos]
+
+            st.pos += 1
+
+            if (cur < total && !st.seen[cur]) {
+                st.seen = st.seen.with(cur, true)
+
+                const k = expressions.kinds[cur]
+
+                const skip_mut =
+                    k == ExpressionKind.MutRef ||
+                    k == ExpressionKind.MutProject ||
+                    k == ExpressionKind.MutWrite
+
+                if (skip_mut) {
+                } else if (isPlaceNode(k)) {
+                    const p = resolvePath({
+                        expressions,
+                        tables,
+                        names,
+                        info,
+                        expr_id: cur,
+                        follow_aliases: true,
+                        closure_depth
+                    })
+
+                    if (p.valid) {
+                        st.reads = st.reads.push({
+                            path: p,
+                            span: exprSpan(expressions, cur)
+                        }).value
+                        st.work = st.work.concat(
+                            collectPlaceIndexExprs(expressions, cur)
+                        ).value
+                    } else {
+                        st.work = st.work.concat(allChildren(expressions, cur)).value
+                    }
+                } else {
+                    st.work = st.work.concat(allChildren(expressions, cur)).value
+                }
+            }
+        },
+        return: st => st.reads
+    })
+}
+
+function isPlaceNode(k: ExpressionKind): bool {
+    return match k {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Index => true,
+        _ => false
+    }
+}
+
+function collectPlaceIndexExprs(expressions: Expressions, expr: u32): u32[] {
+    const empty: u32[] = []
+    const max_steps = expressions.kinds.length
+
+    return loop({ cur: expr, steps: 0, out: empty }, {
+        while: st => st.steps < max_steps && isPlaceNode(expressions.kinds[st.cur]),
+        next: st => {
+            const k = expressions.kinds[st.cur]
+
+            if (k == ExpressionKind.Index) {
+                st.out = st.out.push(expressions.rhs[st.cur]).value
+            }
+
+            if (k == ExpressionKind.Reference) {
+                st.steps = max_steps
+            } else {
+                st.cur = expressions.lhs[st.cur]
+                st.steps += 1
+            }
+        },
+        return: st => st.out
+    })
+}
+
+function emptyBools(count: u64): bool[] {
+    const empty: bool[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: st => st.pos < count,
+        next: st => {
+            st.out = st.out.push(false).value
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+}
+
+function allChildren(expressions: Expressions, expr: u32): u32[] {
+    const k = expressions.kinds[expr]
+    const lhs = expressions.lhs[expr]
+    const rhs = expressions.rhs[expr]
+    const first: u64 = lhs
+    const extra = expressions.extra
+
+    if (k == ExpressionKind.Scope) {
+        const count: u64 = rhs
+        const out_init: u32[] = [extra[first]]
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out.push(extra[first + 1 + count + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out
+        })
+    }
+
+    if (k == ExpressionKind.Iteration) {
+        return [
+            extra[first],
+            extra[first + 4],
+            extra[first + 5]
+        ]
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const count: u64 = rhs
+        const fb = decodeOptional(extra[first + 1])
+
+        const out_init = match fb.is_not_null {
+            true => [
+                extra[first],
+                fb.or_zero
+            ],
+            _ => [extra[first]]
+        }
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out.push(extra[first + 2 + 2 * count + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out
+        })
+    }
+
+    if (k == ExpressionKind.Transform) {
+        const init_e = decodeOptional(extra[first + 3])
+
+        return match init_e.is_not_null {
+            true => [
+                extra[first + 1],
+                extra[first + 2],
+                init_e.or_zero
+            ],
+            _ => [
+                extra[first + 1],
+                extra[first + 2]
+            ]
+        }
+    }
+
+    if (k == ExpressionKind.Task) {
+        const count: u64 = rhs
+        const out_init: u32[] = [extra[first]]
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out.push(extra[first + 1 + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out
+        })
+    }
+
+    return exprChildren({ expressions, expr })
+}
+
+function exprSpan(expressions: Expressions, expr: u32): Span {
+    const start_idx: u64 = expr * 2
+    const end_idx = start_idx + 1
+
+    if (end_idx >= expressions.spans.length) {
+        return { start: 0, end: 0 }
+    }
+
+    return {
+        start: expressions.spans[start_idx],
+        end: expressions.spans[end_idx]
+    }
+}

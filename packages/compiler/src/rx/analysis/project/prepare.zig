@@ -311,7 +311,8 @@ const InvocationPreparation = struct {
     const Publication = Opt.child(Opt.ptr(entry.ValueOutput, "Checked"), "publication");
     const Route = @FieldType(Publication, "route");
     const CalleeRoute = @FieldType(Publication, "callee");
-    const Member = std.meta.Elem(@FieldType(@FieldType(frontend.project.signature_project.Module, "signature"), "members"));
+    const SignatureBody = @FieldType(frontend.project.signature_project.Module, "signature");
+    const Member = std.meta.Elem(@FieldType(SignatureBody, "members"));
     const member_fields = .{ .names = "name", .kinds = "kind", .stores = "has_store" };
 
     pub const Invocation = struct {
@@ -335,15 +336,17 @@ const InvocationPreparation = struct {
         catalog_instances: memory.TextColumn = undefined,
         catalog_artifacts: memory.TextColumn = undefined,
         compiled_members: CompiledMembers = undefined,
-        compiled_admission: CompiledAdmission = .{ .member = null, .setter = false },
+        compiled_admission: CompiledAdmission = .{ .member = null, .setter = false, .name = null },
         compiled_member: CompiledMember = undefined,
         compiled_check: Opt.ptr(CompiledView, "check") = undefined,
         compiled_names: memory.TextColumn = undefined,
         signature_view: SignatureView = undefined,
         sources: Opt.ptr(SignatureView, "sources") = undefined,
         type_only: memory.ReadColumn = undefined,
+        mut_masks: memory.ReadColumn = undefined,
         members: Opt.ptr(SignatureView, "members") = undefined,
         member_columns: memory.ListFields(member_fields) = undefined,
+        member_mut_masks: memory.ListColumn = undefined,
         pub fn initViews(self: *Invocation) void {
             self.reference = self.loader.references.view(@TypeOf(self.reference), .call);
             self.edges = .{ .references = self.reference, .edge = self.loader.references.position };
@@ -352,10 +355,13 @@ const InvocationPreparation = struct {
 
             self.sources = .{ .zx_count = signatures.graph.sources.zx_count, .rx_end = signatures.graph.sources.rx_end };
             self.type_only = memory.borrowNestedColumn(bool, &.{ "signature", "type_only" }, signatures.modules);
+            self.mut_masks = memory.borrowNestedColumn(u32, &.{ "signature", "ports", "mut_mask" }, signatures.modules);
             self.member_columns = memory.borrowListFields(&.{ "signature", "members" }, member_fields, signatures.modules);
+            self.member_mut_masks = memory.borrowListPath(u32, &.{ "signature", "members" }, &.{ "ports", "mut_mask" }, signatures.modules);
 
             self.member_columns.fill(&self.members);
 
+            self.members.mut_masks = zx.columns.pointer(@FieldType(@TypeOf(self.members), "mut_masks"), @as(*const memory.ListColumn, &self.member_mut_masks));
             self.members.callable = @backingInt(Member.Kind.callable);
 
             self.signature_view = .{
@@ -363,6 +369,7 @@ const InvocationPreparation = struct {
                 .sources = self.sources,
                 .forwards = signatures.forwards,
                 .type_only = zx.columns.pointer(@FieldType(SignatureView, "type_only"), @as(*const @TypeOf(self.type_only), &self.type_only)),
+                .mut_masks = zx.columns.pointer(@FieldType(SignatureView, "mut_masks"), @as(*const @TypeOf(self.mut_masks), &self.mut_masks)),
                 .members = self.members,
             };
 
@@ -420,7 +427,9 @@ const InvocationPreparation = struct {
         return loader.fail(Flow.borrow(rx.ast.Location, issue.location).*, issue.code, issue.message);
     }
     fn failLibrary(state: *const Invocation, issue: anytype) Loader.Error {
-        return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
+        const attr = state.attributes.module orelse state.attributes.function;
+
+        return state.loader.fail(attr.?.value_location, issue.code, issue.message);
     }
     fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous")) Loader.Error!bool {
         const raw_node = Flow.borrow(rx.ast.Node, node).*;
@@ -470,6 +479,7 @@ const InvocationPreparation = struct {
             },
             .owner = if (edge.target == .source) edge.target.source else 0,
             .reference = if (state.attributes.function) |attribute| attribute.value else "",
+            .callee_name = if (state.attributes.function orelse state.attributes.module) |attribute| attribute.value else "",
             .named = edge.named,
             .declared_setter = state.attributes.setter != null,
             .setter = state.setter != null,
@@ -776,7 +786,7 @@ const InvocationPreparation = struct {
             break :selected state.compiled_member;
         } else null;
 
-        state.compiled_admission = .{ .member = member, .setter = state.setter != null };
+        state.compiled_admission = .{ .member = member, .setter = state.setter != null, .name = state.admission.callee_name };
 
         state.compiled_check = .{
             .words = binding.checked,

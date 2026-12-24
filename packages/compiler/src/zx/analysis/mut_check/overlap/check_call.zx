@@ -1,0 +1,220 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import e3Diagnostic from "../e3"
+import pathsOverlap from "../path/overlaps"
+import checkMutability from "./check_mutability"
+import checkReadConflict from "./check_read_conflict"
+import collectReadPaths from "./collect_read_paths"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { CanonicalPath, Context, ReadPath } from "../model"
+
+export type Input = { ctx: Context, call_expr: u32, live_after: u64[] }
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { ctx, call_expr, live_after } = in
+
+    const expressions = ctx.state.local.expressions
+    const extra = expressions.extra
+    const arg_expr = extra[expressions.lhs[call_expr] + 1]
+    const args = unpackArgs(expressions, arg_expr)
+
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const empty_muts: { path: CanonicalPath, span: Span }[] = []
+    const empty_reads: ReadPath[] = []
+
+    const scanned = loop({
+        pos: 0,
+        muts: empty_muts,
+        reads: empty_reads,
+        diag: ok
+    }, {
+        while: st => st.diag.message.is_empty && st.pos < args.length,
+        next: st => {
+            const a = args[st.pos]
+
+            if (expressions.kinds[a] == ExpressionKind.MutRef) {
+                const inner = expressions.lhs[a]
+                const span = exprSpan(expressions, a)
+                const mut_res = checkMutability({
+                    ctx,
+                    place: inner,
+                    span,
+                    live_after
+                })
+
+                if (mut_res.diagnostic.message.is_not_empty) {
+                    st.diag = mut_res.diagnostic
+                } else {
+                    const dup = findOverlapMut(
+                        ctx,
+                        st.muts,
+                        mut_res.path,
+                        span
+                    )
+
+                    if (dup.message.is_not_empty) {
+                        st.diag = dup
+                    } else {
+                        st.muts = st.muts.push({ path: mut_res.path, span }).value
+                    }
+                }
+            } else {
+                const rps = collectReadPaths({
+                    expressions,
+                    tables: ctx.tables,
+                    names: ctx.state.local.symbols.names,
+                    info: ctx.sym_info,
+                    expr: a,
+                    closure_depth: ctx.closure_depth
+                })
+
+                st.reads = st.reads.concat(rps).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st
+    })
+
+    if (scanned.diag.message.is_not_empty) {
+        return scanned.diag
+    }
+
+    return loop({ pos: 0, diag: ok }, {
+        while: st => st.diag.message.is_empty && st.pos < scanned.reads.length,
+        next: st => {
+            const rp = scanned.reads[st.pos]
+
+            const outer_r = checkReadConflict({
+                ctx,
+                read_path: rp.path,
+                access_span: rp.span,
+                live_after
+            })
+
+            if (outer_r.message.is_not_empty) {
+                st.diag = outer_r
+            } else {
+                st.diag = checkReadAgainstCallMuts(ctx, scanned.muts, rp)
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diag
+    })
+}
+
+function unpackArgs(expressions: Expressions, arg_expr: u32): u32[] {
+    if (expressions.kinds[arg_expr] != ExpressionKind.Tuple) {
+        return [arg_expr]
+    }
+
+    const first: u64 = expressions.lhs[arg_expr]
+    const count: u64 = expressions.rhs[arg_expr]
+
+    return expressions.extra.slice(first, first + count)
+}
+
+function findOverlapMut(
+    ctx: Context,
+    prev: { path: CanonicalPath, span: Span }[],
+    path: CanonicalPath,
+    span: Span
+): Diagnostic {
+    const expressions = ctx.state.local.expressions
+
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    return loop({ pos: 0, diag: ok }, {
+        while: st => st.diag.message.is_empty && st.pos < prev.length,
+        next: st => {
+            const cur = prev[st.pos]
+
+            if (pathsOverlap({
+                expressions,
+                a: path,
+                b: cur.path,
+                borrow: null
+            })) {
+                st.diag = e3Diagnostic({
+                    path: path.display,
+                    borrow_span: cur.span,
+                    access_span: span,
+                    source_bytes: ctx.source_bytes
+                })
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diag
+    })
+}
+
+function checkReadAgainstCallMuts(
+    ctx: Context,
+    muts: { path: CanonicalPath, span: Span }[],
+    rp: ReadPath
+): Diagnostic {
+    const expressions = ctx.state.local.expressions
+
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    return loop({ pos: 0, diag: ok }, {
+        while: st => st.diag.message.is_empty && st.pos < muts.length,
+        next: st => {
+            const cur = muts[st.pos]
+
+            if (pathsOverlap({
+                expressions,
+                a: rp.path,
+                b: cur.path,
+                borrow: null
+            })) {
+                st.diag = e3Diagnostic({
+                    path: rp.path.display,
+                    borrow_span: cur.span,
+                    access_span: rp.span,
+                    source_bytes: ctx.source_bytes
+                })
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diag
+    })
+}
+
+function exprSpan(expressions: Expressions, expr: u32): Span {
+    const start_idx: u64 = expr * 2
+    const end_idx = start_idx + 1
+
+    if (end_idx >= expressions.spans.length) {
+        return { start: 0, end: 0 }
+    }
+
+    return {
+        start: expressions.spans[start_idx],
+        end: expressions.spans[end_idx]
+    }
+}

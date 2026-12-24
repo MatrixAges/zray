@@ -23,5 +23,5 @@
 - [x] Hot-path fast paths in `uniqueness/owned/{reuse_loop,reuse_reset,drop_safe,map_set_owned}.zx` & `callee_drop_safe.zx`; compiler build (`ReleaseSmall` `bootstrap-stage test`), CLI install (`ReleaseSafe`), `test-bt17` (5/5) & 8 core suites + `test-ownership-contracts` all pass.
 - [x] `MVS-0` isolated benchmark vs `blood_bench_bin` (`<= 1.01x` time, `<= 1.03x` RSS, `423.9 KB` vs `713.5 KB`, `GO`).
 - [x] 3× isolated `smoke_stage1.py` (`11.92–11.97s`, `537–588MB`, `15.42MB`, `PASS`) + `run_bench.py --only alloc_churn_mixed,str_push,nested_map_vec_mut`.
-- [x] Update `docs/zx_inout_mutable_value_semantics_plan.md`, `docs/todos_self_hosted.md`, `wave-599.md`, `HANDOFF.md`.
+- [x] Update `docs/zx_mut_mutable_value_semantics_plan.md`, `docs/todos_self_hosted.md`, `wave-599.md`, `HANDOFF.md`.
 - [x] `npm run format`, `format:check`, `test:rules`, `check_repo_rules.py`, `audit_wave.py --base HEAD --diagnosis-gate --check-serve`, commit & push.

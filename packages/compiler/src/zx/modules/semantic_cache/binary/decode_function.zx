@@ -29,7 +29,8 @@ export default function (in: Input): Output {
     const port_mod = readOptU32(port_out.stream)
     const own_byte = readU8(port_mod.stream)
     const mode_byte = readU8(own_byte.stream)
-    const alloc_arg = readBool(mode_byte.stream)
+    const mut_mask = readU32(mode_byte.stream)
+    const alloc_arg = readBool(mut_mask.stream)
     const io_arg = readBool(alloc_arg.stream)
     const proc_arg = readBool(io_arg.stream)
     const exp_tuple = readBool(proc_arg.stream)
@@ -75,6 +76,8 @@ export default function (in: Input): Output {
                 setter_slots: [],
                 setter_values: [],
                 results: [],
+                mut_bind_symbols: [],
+                mut_bind_values: [],
                 block_first: [],
                 block_count: []
             }
@@ -163,6 +166,7 @@ export default function (in: Input): Output {
             concurrent: concurrent.value,
             store_mode,
             root: root_opt.value,
+            mut_mask: mut_mask.value,
             control,
             store_table
         }

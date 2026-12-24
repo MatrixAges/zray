@@ -1,3 +1,4 @@
+import { readU32 as readListU32 } from "core/column_view/list"
 import memory from "memory"
 
 import selectColumn from "../../../../core/list_column/select"
@@ -29,6 +30,7 @@ export default function (in: Input): Output {
             const min = memory.readListOptionalU32(members.inputs, row, s.idx)
             const mout = memory.readListOptionalU32(members.outputs, row, s.idx)
             const mint = memory.readColumnOptionalU8(intrinsics, s.idx)
+            const mmut = readListU32({ column: members.mut_masks, row, member: s.idx })
 
             s.rows = s.rows.push({
                 name: mn,
@@ -36,6 +38,7 @@ export default function (in: Input): Output {
                 id: mid,
                 input_type: min,
                 output_type: mout,
+                mut_mask: mmut,
                 intrinsic: mint
             }).value
             s.idx += 1

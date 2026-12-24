@@ -137,15 +137,19 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        ...state,
-        frames: state.frames.concat([
-            { ...next, op: InlineOp.LowerSwitch },
-            frame({
-                op: map,
-                mapping: current.mapping,
-                id: control.selection_subjects[payload]
-            })
-        ]).value
+    if (kind == StatementKind.Switch) {
+        return {
+            ...state,
+            frames: state.frames.concat([
+                { ...next, op: InlineOp.LowerSwitch },
+                frame({
+                    op: map,
+                    mapping: current.mapping,
+                    id: control.selection_subjects[payload]
+                })
+            ]).value
+        }
     }
+
+    return { ...state, failed: true }
 }

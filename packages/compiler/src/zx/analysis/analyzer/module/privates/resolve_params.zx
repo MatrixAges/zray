@@ -1,4 +1,5 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -15,20 +16,30 @@ export type Input = {
     bytes: u8[],
     parameters: PrivateParameter[],
     first: u64,
-    count: u64
+    count: u64,
+    allow_in: bool
 }
 
-export type Output = { state: Prepared, params: ResolvedParam[], type_ids: u32[] }
+export type Output = {
+    state: Prepared,
+    params: ResolvedParam[],
+    type_ids: u32[],
+    is_mut: bool[],
+    mut_mask: u32
+}
 
 export default function (in: Input): Output {
     const empty_params: ResolvedParam[] = []
     const empty_types: u32[] = []
+    const empty_muts: bool[] = []
 
     return loop({
         state: in.state,
         pos: 0,
         params: empty_params,
-        type_ids: empty_types
+        type_ids: empty_types,
+        is_mut: empty_muts,
+        mut_mask: integers.narrow(0)
     }, {
         while: cur => cur.state.diagnostic.message.is_empty && cur.pos < in.count,
         next: cur => {
@@ -41,7 +52,7 @@ export default function (in: Input): Output {
 
             const reserved = (
                 - dollar
-                - or param == "in"
+                - or (!in.allow_in && param == "in")
                 - or param == "_"
             )
 
@@ -72,6 +83,16 @@ export default function (in: Input): Output {
                     diagnostic: {
                         code: "name",
                         message: "duplicate parameter name",
+                        start: raw.name.start,
+                        end: raw.name.end
+                    }
+                }
+            } else if (raw.is_mut && cur.pos >= 32) {
+                cur.state = {
+                    ...cur.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "functions support at most 32 parameters with 'mut'",
                         start: raw.name.start,
                         end: raw.name.end
                     }
@@ -122,6 +143,13 @@ export default function (in: Input): Output {
                             type_id: resolved.id
                         }).value
                         cur.type_ids = cur.type_ids.push(resolved.id).value
+                        cur.is_mut = cur.is_mut.push(raw.is_mut).value
+
+                        if (raw.is_mut) {
+                            const bit: u32 = 1 << integers.narrow(cur.pos)
+
+                            cur.mut_mask = cur.mut_mask | bit
+                        }
                     }
                 }
             }
@@ -131,7 +159,9 @@ export default function (in: Input): Output {
         return: cur => ({
             state: cur.state,
             params: cur.params,
-            type_ids: cur.type_ids
+            type_ids: cur.type_ids,
+            is_mut: cur.is_mut,
+            mut_mask: cur.mut_mask
         })
     })
 }

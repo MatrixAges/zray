@@ -1,0 +1,53 @@
+<Module>
+    <Type from="model" as="Facts" />
+
+    <Args in={Facts.Input} out={Facts.Core} />
+
+    <Call
+        fn="../value/local"
+        in={{ program: $in.program }}
+    />
+
+    <Call
+        fn="../capability/growth/evaluate"
+        in={{ functions: $in.program.functions }}
+    />
+
+    <Call
+        module="../state/select"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            local: $ctx.local,
+            grows: $ctx.evaluate
+        }}
+    />
+
+    <Call
+        fn="../state/queries/build"
+        in={{
+            types: $in.program.types,
+            selected: $ctx.select.selected,
+            element_storage: $ctx.select.element_storage
+        }}
+    />
+
+    <Call
+        fn="../value/summary"
+        in={{
+            program: $in.program,
+            queries: $ctx.build,
+            local: $ctx.local,
+            grows: $ctx.evaluate
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.summary,
+            ...$ctx.select,
+            grows: $ctx.evaluate,
+            state_queries: $ctx.build
+        }}
+    />
+</Module>

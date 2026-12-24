@@ -47,6 +47,12 @@ export default function (in: Input): Output {
                                 loop_expr: none_body,
                                 loop_body: none_body
                             }).value
+                        } else if (sk == StatementKind.MutBind) {
+                            s.frames = s.frames.push({
+                                expr: in.control.mut_bind_values[pl],
+                                loop_expr: none_body,
+                                loop_body: none_body
+                            }).value
                         } else if (sk == StatementKind.Parallel) {
                             const p_first: u64 = in.control.parallel_first[pl]
                             const p_end = p_first + in.control.parallel_count[pl]

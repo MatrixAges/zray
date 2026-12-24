@@ -15,7 +15,8 @@ export default function (in: Input): Output {
         return {
             ports: {
                 input_type: readU32({ ...signature.inputs, row }),
-                output_type: readU32({ ...signature.outputs, row })
+                output_type: readU32({ ...signature.outputs, row }),
+                mut_mask: readU32({ ...signature.mut_masks, row })
             },
             has_store: readByte({ column: signature.stores, row }).is_not_zero,
             invalid: false

@@ -1,0 +1,244 @@
+import strings from "std:string"
+import { StatementKind } from "core/control_table/model"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import {
+    classifyOperator,
+    decodeOperator,
+    operatorRight
+} from "../../expressions"
+import { buildMutWrite, validateMutPlace } from "../../mut_lower"
+import evaluate from "../evaluate"
+import { Phase, Action } from "./model"
+import request from "./request"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
+import type { Prepared } from "../../model"
+import type { Body } from "./model"
+
+export type Input = { body: Body, action: Action }
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const body = in.body
+    const state = body.expression.state
+    const statement = body.expression.source.blocks.statements[body.statement]
+
+    if (in.action == Action.MutWriteTarget) {
+        const target_expr = body.expression.value
+
+        const place_check = validateMutPlace({
+            state,
+            source: body.expression.source,
+            ast_node: statement.first,
+            expr_id: target_expr,
+            span: statement.span,
+            for_write: true
+        })
+
+        if (place_check.diagnostic.message.is_not_empty) {
+            return {
+                ...body,
+                expression.state.diagnostic: place_check.diagnostic,
+                phase: Phase.Next
+            }
+        }
+
+        const root_sym = place_check.root_symbol.or_zero
+
+        const is_mut =
+            root_sym < state.local.mut_symbols.length &&
+            state.local.mut_symbols[root_sym]
+
+        if (!is_mut) {
+            return {
+                ...body,
+                expression.state.diagnostic: {
+                    code: "ownership",
+                    message: nonMutAssignMessage(state, root_sym),
+                    start: statement.span.start,
+                    end: statement.span.end
+                },
+                phase: Phase.Next
+            }
+        }
+
+        const op = decodeOperator(statement.operator)
+        const flags = classifyOperator(op)
+        const target_type = state.local.expressions.types[target_expr]
+
+        const operand = match flags.shift {
+            false => { state, expected: target_type },
+            _ => shiftedOperand({
+                state,
+                tree: body.expression.source.tree,
+                operator: op,
+                left: target_expr,
+                right: statement.second,
+                span: statement.span
+            })
+        }
+
+        if (operand.state.diagnostic.message.is_not_empty) {
+            return { ...body, expression.state: operand.state, phase: Phase.Next }
+        }
+
+        return request({
+            body: {
+                ...body,
+                expression.state: operand.state,
+                mut_write_target: target_expr
+            },
+            node: statement.second,
+            expected: operand.expected,
+            action: Action.MutWriteValue
+        })
+    }
+
+    const built = buildMutWrite({
+        state,
+        target_expr: body.mut_write_target,
+        rhs_expr: body.expression.value,
+        operator: statement.operator,
+        span: statement.span
+    })
+
+    if (built.state.diagnostic.message.is_not_empty) {
+        return { ...body, expression.state: built.state, phase: Phase.Next }
+    }
+
+    const emitted = evaluate({
+        state: built.state,
+        blocks: body.blocks,
+        value: built.value,
+        span: statement.span
+    })
+
+    return {
+        ...body,
+        expression.state: emitted.state,
+        blocks: emitted.blocks,
+        phase: Phase.Next
+    }
+}
+
+function nonMutAssignMessage(state: Prepared, sym: u32): string {
+    const name = state.local.symbols.names[sym]
+    const pc = state.local.param_count
+
+    const is_input = match {
+        pc <= 1 => sym.is_zero,
+        _ => sym <= pc
+    }
+
+    if (is_input) {
+        return strings.join("", ["cannot pass read-only input '", name, "' as 'mut'"])
+    }
+
+    const control = state.local.control
+    const expressions = state.local.expressions
+
+    const bound_expr = findBoundExpr(control, sym)
+
+    if (bound_expr.is_not_null) {
+        const root_kind = traceRootKind(expressions, bound_expr)
+
+        if (root_kind == ExpressionKind.StoreGet) {
+            return strings.join(
+                "",
+                ["cannot pass read-only state snapshot '", name, "' as 'mut'"]
+            )
+        }
+
+        const is_const_alias = match root_kind {
+            ExpressionKind.Reference => true,
+            ExpressionKind.Field => true,
+            ExpressionKind.TupleField => true,
+            ExpressionKind.Index => true,
+            _ => false
+        }
+
+        if (is_const_alias) {
+            return strings.join(
+                "",
+                ["cannot pass read-only constant '", name, "' as 'mut'"]
+            )
+        }
+    }
+
+    return strings.join(
+        "",
+        [
+            "cannot assign to non-'mut' binding '",
+            name,
+            "'; only 'mut' parameters and 'mut' projections can be updated directly"
+        ]
+    )
+}
+
+function findBoundExpr(control: Control, sym: u32): u32? {
+    const none: u32? = null
+
+    return loop({ pos: 0, found: none }, {
+        while: cur =>
+            cur.found.is_null && cur.pos < control.statement_kinds.length,
+        next: cur => {
+            if (control.statement_kinds[cur.pos] == StatementKind.Constant) {
+                const payload: u64 = control.statement_payloads[cur.pos]
+
+                if (control.constant_symbols[payload] == sym) {
+                    cur.found = control.constant_values[payload]
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.found
+    })
+}
+
+function shiftedOperand(arg: {
+    state: Prepared,
+    tree: ExprTree,
+    operator: BinaryOperator,
+    left: u32,
+    right: u64,
+    span: Span
+}): { state: Prepared, expected?: u32 } {
+    const shifted = operatorRight({
+        state: arg.state,
+        tree: arg.tree,
+        operator: arg.operator,
+        left: arg.left,
+        right: arg.right,
+        span: arg.span
+    })
+
+    return { state: shifted.state, expected: shifted.expected }
+}
+
+function traceRootKind(expressions: Expressions, expr: u32): ExpressionKind {
+    return loop({ cur: expr, steps: 0 }, {
+        while: st => {
+            const k = expressions.kinds[st.cur]
+            const within = st.steps < expressions.kinds.length
+
+            return match k {
+                ExpressionKind.Field => within,
+                ExpressionKind.TupleField => within,
+                ExpressionKind.Index => within,
+                ExpressionKind.OptionalValue => within,
+                _ => false
+            }
+        },
+        next: st => {
+            st.cur = expressions.lhs[st.cur]
+            st.steps += 1
+        },
+        return: st => expressions.kinds[st.cur]
+    })
+}

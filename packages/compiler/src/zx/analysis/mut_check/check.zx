@@ -1,0 +1,82 @@
+import checkBlock from "./check_block"
+import classify from "./classify/classify"
+import checkExpr from "./expr/check_expr"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Prepared } from "../analyzer"
+import type { Context } from "./model"
+
+export type Input = {
+    state: Prepared,
+    root?: u32,
+    root_expr?: u32,
+    source_bytes: u8[]
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    if (in.state.diagnostic.message.is_not_empty) {
+        return in.state.diagnostic
+    }
+
+    const local = in.state.local
+
+    const no_bindings =
+        local.param_mut_mask.is_zero && local.control.mut_bind_symbols.is_empty
+
+    if (no_bindings && !local.has_mut_expr) {
+        return in.state.diagnostic
+    }
+
+    if (in.root_expr.is_not_null) {
+        const ctx = context(in, null, in.root_expr)
+
+        return checkExpr({
+            ctx,
+            expr: in.root_expr,
+            live_after: Array.filled(ctx.word_count, 0)
+        }).diagnostic
+    }
+
+    if (in.root.is_not_null) {
+        const ctx = context(in, in.root, null)
+
+        return checkBlock({
+            ctx,
+            block: in.root,
+            live_out: Array.filled(ctx.word_count, 0)
+        }).diagnostic
+    }
+
+    return in.state.diagnostic
+}
+
+function context(arg: Input, root: u32?, root_expr: u32?): Context {
+    const { state, source_bytes } = arg
+
+    const tables = { base: state.types.context.base, delta: state.types.delta }
+
+    return {
+        state,
+        root,
+        source_bytes,
+        tables,
+        sym_info: classify({
+            local: state.local,
+            tables,
+            root,
+            root_expr
+        }),
+        word_count: (state.local.symbols.names.length + 63) >> 6,
+        closure_depth: 0,
+        active_borrows: [],
+        active_aliases: [],
+        diagnostic: {
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
+        }
+    }
+}

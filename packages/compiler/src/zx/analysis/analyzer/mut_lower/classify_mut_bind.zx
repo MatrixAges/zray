@@ -1,0 +1,120 @@
+import { Operator } from "@/zx/frontend/parser/expressions/prepare"
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { text } from "../../semantic/resolving/source"
+import isPlaceSyntax from "./is_place_syntax"
+
+import type { Source } from "../expressions"
+
+export enum MutBindKind {
+    Place,
+    Index,
+    MapCoalesce,
+    MapGetCall,
+    InvalidCoalesce,
+    InvalidPlace
+}
+
+export type Input = { source: Source, node: u64 }
+
+export type Output = {
+    kind: MutBindKind,
+    target_node: u64,
+    key_node: u64,
+    default_node: u64
+}
+
+export default function (in: Input): Output {
+    const { source, node } = in
+
+    const rhs = source.tree.nodes[node]
+
+    if (rhs.kind == ExprKind.Binary && rhs.operator == Operator.Coalesce) {
+        const receiver = mapGetReceiver(source, rhs.first)
+
+        if (receiver.is_null) {
+            return {
+                kind: MutBindKind.InvalidCoalesce,
+                target_node: 0,
+                key_node: 0,
+                default_node: 0
+            }
+        }
+
+        const lhs = source.tree.nodes[rhs.first]
+
+        return {
+            kind: MutBindKind.MapCoalesce,
+            target_node: receiver,
+            key_node: source.tree.extra_data[lhs.head],
+            default_node: rhs.second
+        }
+    }
+
+    if (rhs.kind == ExprKind.Index) {
+        return {
+            kind: MutBindKind.Index,
+            target_node: rhs.first,
+            key_node: rhs.second,
+            default_node: 0
+        }
+    }
+
+    const get_receiver = mapGetReceiver(source, node)
+
+    if (get_receiver.is_not_null) {
+        return {
+            kind: MutBindKind.MapGetCall,
+            target_node: get_receiver,
+            key_node: source.tree.extra_data[rhs.head],
+            default_node: 0
+        }
+    }
+
+    if (isPlaceSyntax({ source, node })) {
+        return {
+            kind: MutBindKind.Place,
+            target_node: node,
+            key_node: 0,
+            default_node: 0
+        }
+    }
+
+    return {
+        kind: MutBindKind.InvalidPlace,
+        target_node: 0,
+        key_node: 0,
+        default_node: 0
+    }
+}
+
+function mapGetReceiver(source: Source, call_id: u64): u64? {
+    const call = source.tree.nodes[call_id]
+
+    if (call.kind != ExprKind.Call || call.count != 1) {
+        return null
+    }
+
+    const callee = source.tree.nodes[call.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return null
+    }
+
+    const native = source.native
+
+    const field_name = match {
+        native.is_not_null => native.text.expression_names[call.first],
+        _ => text({ source: source.bytes, span: callee.name }).text
+    }
+
+    if (field_name != "get") {
+        return null
+    }
+
+    if (!isPlaceSyntax({ source, node: callee.first })) {
+        return null
+    }
+
+    return callee.first
+}

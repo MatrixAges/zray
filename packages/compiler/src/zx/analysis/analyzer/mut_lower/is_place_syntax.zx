@@ -1,0 +1,27 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import type { Source } from "../expressions"
+
+export type Input = { source: Source, node: u64 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({ cur: in.node, ok: false, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            const node = in.source.tree.nodes[st.cur]
+
+            if (node.kind == ExprKind.Identifier) {
+                st.ok = true
+                st.done = true
+            } else if (node.kind == ExprKind.Field || node.kind == ExprKind.Index) {
+                st.cur = node.first
+            } else {
+                st.ok = false
+                st.done = true
+            }
+        },
+        return: st => st.ok
+    })
+}

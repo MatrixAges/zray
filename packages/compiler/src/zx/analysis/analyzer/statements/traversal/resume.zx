@@ -1,6 +1,8 @@
 import binding from "./binding"
 import branch from "./branch"
 import { Action } from "./model"
+import resumeMutBind from "./resume_mut_bind"
+import resumeMutWrite from "./resume_mut_write"
 import selection from "./selection/resume"
 
 import type { Body } from "./model"
@@ -13,6 +15,24 @@ export default function (in: Input): Output {
     const action = in.actions[in.actions.length - 1]
 
     const body = { ...in, actions: in.actions.pop().value }
+
+    const is_mut_bind = (
+        match action {
+            Action.MutBindTarget => true,
+            Action.MutBindKey => true,
+            Action.MutBindDefault => true,
+            Action.MutBindPlace => true,
+            _ => false
+        }
+    )
+
+    if (is_mut_bind) {
+        return resumeMutBind({ body, action })
+    }
+
+    if (action == Action.MutWriteTarget || action == Action.MutWriteValue) {
+        return resumeMutWrite({ body, action })
+    }
 
     const condition = (
         match action {

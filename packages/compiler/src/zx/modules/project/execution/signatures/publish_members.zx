@@ -28,6 +28,7 @@ export default function (in: Input): Output {
                 kind: readByte({ column: forwarded.kinds, row }),
                 input_type: readId({ ...forwarded.inputs, row }),
                 output_type: readId({ ...forwarded.outputs, row }),
+                mut_mask: readId({ ...forwarded.mut_masks, row }),
                 has_store: readByte({ column: forwarded.stores, row }).is_not_zero,
                 source: memory.readTextColumn(
                     forwarded.sources,

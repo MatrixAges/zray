@@ -6,6 +6,107 @@
     <Call module="../../analysis/analyzer/declarations" in={$in.declarations} />
 
     <If on={$ctx.declarations.diagnostic.message.is_empty}>
+        <If on={$in.declarations.syntax.default_parameters.is_not_empty}>
+            <Call
+                fn="default_mut"
+                in={{ syntax: $in.declarations.syntax, types: $ctx.declarations.types }}
+            />
+
+            <If on={$ctx.default_mut.diagnostic.message.is_empty}>
+                <Call
+                    fn="../../analysis/analyzer/exports"
+                    in={{
+                        state: {
+                            types: $ctx.default_mut.types,
+                            diagnostic: $ctx.default_mut.diagnostic
+                        }
+                    }}
+                />
+
+                <If on={$ctx.exports.state.diagnostic.message.is_empty}>
+                    <Call
+                        fn="../../analysis/constants/borrowed_values"
+                        in={$in.constant_rows}
+                    />
+
+                    <Call
+                        module="../../analysis/constants/declarations/analyze"
+                        in={{
+                            ...$in.declarations.pick("bytes", "syntax", "native"),
+                            types: $ctx.exports.state.types,
+                            imports: $ctx.borrowed_values
+                        }}
+                    />
+
+                    <Return
+                        value={{
+                            type_delta: $ctx.analyze.types.delta,
+                            nominal_delta: $ctx.analyze.types.nominal_delta,
+                            input_type: $ctx.default_mut.input_type,
+                            output_type: $ctx.default_mut.output_type,
+                            mut_mask: $ctx.default_mut.mut_mask,
+                            members: [],
+                            surface: {
+                                export_names: $ctx.exports.names,
+                                export_types: $ctx.exports.types,
+                                constant_scope: $ctx.analyze.scope,
+                                constant_first: $ctx.analyze.first
+                            },
+                            type_only:
+                                $in.declarations.syntax.body.is_null ||
+                                $in.declarations.syntax.generator,
+                            has_store: $in.declarations.syntax.has_store,
+                            diagnostic: $ctx.analyze.diagnostic
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        type_delta: $ctx.exports.state.types.delta,
+                        nominal_delta: $ctx.exports.state.types.nominal_delta,
+                        input_type: $ctx.default_mut.input_type,
+                        output_type: $ctx.default_mut.output_type,
+                        mut_mask: $ctx.default_mut.mut_mask,
+                        members: [],
+                        surface: {
+                            export_names: [],
+                            export_types: [],
+                            constant_scope: null,
+                            constant_first: 0
+                        },
+                        type_only:
+                            $in.declarations.syntax.body.is_null ||
+                            $in.declarations.syntax.generator,
+                        has_store: $in.declarations.syntax.has_store,
+                        diagnostic: $ctx.exports.state.diagnostic
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    type_delta: $ctx.default_mut.types.delta,
+                    nominal_delta: $ctx.default_mut.types.nominal_delta,
+                    input_type: $ctx.default_mut.input_type,
+                    output_type: $ctx.default_mut.output_type,
+                    mut_mask: $ctx.default_mut.mut_mask,
+                    members: [],
+                    surface: {
+                        export_names: [],
+                        export_types: [],
+                        constant_scope: null,
+                        constant_first: 0
+                    },
+                    type_only:
+                        $in.declarations.syntax.body.is_null ||
+                        $in.declarations.syntax.generator,
+                    has_store: $in.declarations.syntax.has_store,
+                    diagnostic: $ctx.default_mut.diagnostic
+                }}
+            />
+        </If>
+
         <Call
             module="../../analysis/analyzer/signature"
             in={{
@@ -64,6 +165,7 @@
                                 nominal_delta: $ctx.execute.types.nominal_delta,
                                 input_type: $ctx.signature.input_type,
                                 output_type: $ctx.execute.output_type,
+                                mut_mask: 0,
                                 members: $ctx.execute.members,
                                 surface: {
                                     export_names: $ctx.exports.names,
@@ -85,6 +187,7 @@
                         nominal_delta: $ctx.analyze.types.nominal_delta,
                         input_type: $ctx.signature.input_type,
                         output_type: $ctx.signature.output_type,
+                        mut_mask: 0,
                         members: [],
                         surface: {
                             export_names: $ctx.exports.names,
@@ -107,6 +210,7 @@
                     nominal_delta: $ctx.exports.state.types.nominal_delta,
                     input_type: $ctx.signature.input_type,
                     output_type: $ctx.signature.output_type,
+                    mut_mask: 0,
                     members: [],
                     surface: {
                         export_names: [],
@@ -129,6 +233,7 @@
                         nominal_delta: $ctx.signature.types.nominal_delta,
                         input_type: $ctx.signature.input_type,
                         output_type: $ctx.signature.output_type,
+                        mut_mask: 0,
                         members: [],
                         surface: {
                             export_names: [],

@@ -28,15 +28,17 @@ export default function (in: Input): Output {
                 input_type: functions.inputs[id],
                 output_type: functions.outputs[id],
                 store_count: functions.stores[id].paths.length,
-                store_mode: functions.modes[id]
+                store_mode: functions.modes[id],
+                mut_mask: functions.mut_masks[id]
             },
             _ => null
         }
 
-        const permitted = admit({ member, setter: reply.setter })
+        const permitted = admit({ member, setter: reply.setter, name: reply.name })
 
         return match permitted.status {
             CompiledCallStatus.Ready => { function_id: id },
+            CompiledCallStatus.MutFunction => { message: permitted.message },
             CompiledCallStatus.MissingFunction => { message: not_executable_library },
             _ => { message: unauthorized_transaction }
         }
@@ -44,6 +46,15 @@ export default function (in: Input): Output {
 
     if (id.is_null) {
         return { message: not_executable_zx }
+    }
+
+    if (functions.mut_masks[id].is_not_zero) {
+        const name = reply.name ?? "default"
+
+        return {
+            message:
+                `RX stage cannot call function '${name}' with 'mut' parameters; keep RX module boundaries pure value-in/value-out`
+        }
     }
 
     return { function_id: id }

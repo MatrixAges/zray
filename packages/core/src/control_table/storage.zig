@@ -9,6 +9,8 @@ statement_payloads: column_storage.List(model.Table, "statement_payloads") = .em
 evaluations: column_storage.List(model.Table, "evaluations") = .empty,
 constant_symbols: column_storage.List(model.Table, "constant_symbols") = .empty,
 constant_values: column_storage.List(model.Table, "constant_values") = .empty,
+mut_bind_symbols: column_storage.List(model.Table, "mut_bind_symbols") = .empty,
+mut_bind_values: column_storage.List(model.Table, "mut_bind_values") = .empty,
 parallel_first: column_storage.List(model.Table, "parallel_first") = .empty,
 parallel_count: column_storage.List(model.Table, "parallel_count") = .empty,
 parallel_symbols: column_storage.List(model.Table, "parallel_symbols") = .empty,
@@ -197,6 +199,14 @@ pub const BlockWriter = struct {
 
                     break :blk .{ .Result, payload };
                 },
+                .mut_bind => |item| blk: {
+                    const payload = self.mut_bind_values.items.len;
+
+                    self.mut_bind_symbols.appendAssumeCapacity(@backingInt(item.symbol));
+                    self.mut_bind_values.appendAssumeCapacity(@backingInt(item.value));
+
+                    break :blk .{ .MutBind, payload };
+                },
             };
 
             self.statement_kinds.appendAssumeCapacity(row[0]);
@@ -241,6 +251,7 @@ pub const BlockWriter = struct {
             },
             .store_set => try add(&counts, &.{ "setter_slots", "setter_values" }, 1),
             .result => try add(&counts, &.{"results"}, 1),
+            .mut_bind => try add(&counts, &.{ "mut_bind_symbols", "mut_bind_values" }, 1),
         };
 
         inline for (fields, 0..) |name, index| {

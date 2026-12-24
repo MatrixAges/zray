@@ -19,7 +19,8 @@ export default function (in: Input): Output {
     const input_types = readU32s(in)
     const output_types = readU32s(input_types.stream)
     const own_bytes = readU8s(output_types.stream)
-    const ext_modules = readU32s(own_bytes.stream)
+    const mut_masks = readU32s(own_bytes.stream)
+    const ext_modules = readU32s(mut_masks.stream)
     const ext_allocators = readBools(ext_modules.stream)
     const ext_io = readBools(ext_allocators.stream)
     const ext_process = readBools(ext_io.stream)
@@ -95,6 +96,7 @@ export default function (in: Input): Output {
             input_types: input_types.values,
             output_types: output_types.values,
             ownership,
+            mut_masks: mut_masks.values,
             externals: externals.values,
             external: {
                 inputs: inputs_res.items,

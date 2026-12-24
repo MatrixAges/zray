@@ -2,15 +2,21 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import countSlots from "./slot_count"
-
 import type { Table } from "core/type_table/model"
+import type { SlotCounts } from "./model"
 
-export type Input = { types: Table, type_id: u32, slot: u32 }
+export type Input = {
+    slot_counts: SlotCounts,
+    types: Table,
+    type_id: u32,
+    slot: u32
+}
 
 export type Output = { index: u32, inner: u32 }?
 
 export default function (in: Input): Output {
+    const { counts, valid } = in.slot_counts
+
     const type_idx: u64 = in.type_id
 
     if (type_idx >= in.types.kinds.length) {
@@ -45,16 +51,15 @@ export default function (in: Input): Output {
                 Kind.Object => in.types.field_types[pos],
                 _ => in.types.children[pos]
             }
-            const c = countSlots({ types: in.types, type_id: child })
 
-            if (c.is_null) {
+            if (child >= valid.length || !valid[child]) {
                 s.valid = false
-            } else if (target_slot < s.offset + c) {
+            } else if (target_slot < s.offset + counts[child]) {
                 s.found = true
                 s.index = integers.narrow(s.k)
                 s.inner = integers.narrow(target_slot - s.offset)
             } else {
-                s.offset += c
+                s.offset += counts[child]
                 s.k += 1
             }
         }

@@ -2,14 +2,22 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Stores } from "core/store_table/model"
 import type { Symbols } from "core/symbol_table/model"
+import type { Span } from "@/zx/frontend/lexer"
 import type { Refinement } from "../../ir/canonical/refinement"
 import type { Captures } from "./run_captures"
+
+export type GeneratorParam = { name: string, span: Span, type_id: u32 }
 
 export type Local = {
     symbols: Symbols
     expressions: Expressions
     control: Control
     active: u32[]
+    mut_symbols: bool[]
+    param_count: u64
+    param_mut_mask: u32
+    has_mut_expr: bool
+    default_params: GeneratorParam[]
     scope_floor: u64
     lambda_depth: u64
     expression_bindings: u32[]
@@ -18,6 +26,7 @@ export type Local = {
     captures: Captures
     output_type: u32
     self_function?: u32
+    self_mut_mask: u32
     draft_symbol?: u32
     stores: Stores
     allow_store: bool

@@ -149,8 +149,8 @@ test "zx-negative-parse: const requires an initializer" {
     try h.parseInvalid("export type Input = u64\n export type Output = void\n export default function (in: Input): Output { const value }", .syntax);
 }
 
-test "zx-negative-parse: ordinary variable reassignment is forbidden" {
-    try h.parseInvalid("export type Input = u64\n export type Output = void\n export default function (in: Input): Output { in = 2 }", .syntax);
+test "zx-ownership: reject reassignment of read-only input" {
+    try h.analyzeCase("export type Input = u64\n export type Output = void\n export default function (in: Input): Output { in = 2 }", .ownership);
 }
 
 test "zx-negative-parse: unterminated interpolation is lexical failure" {

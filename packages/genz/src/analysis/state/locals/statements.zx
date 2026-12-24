@@ -28,6 +28,12 @@ export default function (in: Input): Output {
                     index: current.index,
                     symbol: control.constant_symbols[payload]
                 })
+            } else if (statement_kind == StatementKind.MutBind) {
+                current.index = add({
+                    facts,
+                    index: current.index,
+                    symbol: control.mut_bind_symbols[payload]
+                })
             } else if (statement_kind == StatementKind.Destructure) {
                 const start_position: u64 = control.destructure_first[payload]
                 const remaining: u64 = control.destructure_count[payload]

@@ -22,6 +22,7 @@ export default function (in: Input): Output {
         input_types: [],
         output_types: [],
         ownership: [],
+        mut_masks: [],
         externals: [],
         external: emptyExternal()
     }
@@ -35,6 +36,7 @@ export default function (in: Input): Output {
         input_types: empty.input_types,
         output_types: empty.output_types,
         ownership: empty.ownership,
+        mut_masks: empty.mut_masks,
         externals: empty.externals,
         ext_inputs: empty.external.inputs,
         ext_modules: empty.external.modules,
@@ -99,6 +101,10 @@ export default function (in: Input): Output {
                             current.ownership.push(
                                 current.source.ownership[selected]
                             ).value
+                        current.mut_masks =
+                            current.mut_masks.push(
+                                current.source.mut_masks[selected]
+                            ).value
                         current.externals = current.externals.push(null).value
                     } else if (mapped.native_module.is_null) {
                         current.valid = false
@@ -127,6 +133,10 @@ export default function (in: Input): Output {
                         current.ownership =
                             current.ownership.push(
                                 current.source.ownership[selected]
+                            ).value
+                        current.mut_masks =
+                            current.mut_masks.push(
+                                current.source.mut_masks[selected]
                             ).value
                         current.externals = current.externals.push(next_ext).value
                         current.ext_inputs =
@@ -179,6 +189,7 @@ export default function (in: Input): Output {
         input_types: result.input_types,
         output_types: result.output_types,
         ownership: result.ownership,
+        mut_masks: result.mut_masks,
         externals: result.externals,
         external: {
             inputs: result.ext_inputs,

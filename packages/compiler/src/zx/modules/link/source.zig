@@ -142,7 +142,7 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
         .function_prefix = range_prefix,
     };
 
-    const bindings = zx.memory.borrowReadFields(.{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" }, body.input.members);
+    const bindings = zx.memory.borrowReadFields(.{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type", .mut_masks = "mut_mask" }, body.input.members);
     const member_source = bindings.bind(MemberSource);
 
     const members_view: Members = .{

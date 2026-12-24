@@ -32,6 +32,9 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const mut_default =
+        stmt.kind == StatementKind.MutBind && stmt.second.is_positive
+
     if (stmt.kind == StatementKind.StateUpdate) {
         const target = nodes[stmt.first]
 
@@ -45,11 +48,18 @@ export default function (in: Input): Output {
         if (base.kind != ExprKind.Identifier || !same) {
             return false
         }
-    } else if (!tail || stmt.first.is_zero) {
+    } else if (!tail && !mut_default) {
+        return false
+    } else if (tail && stmt.first.is_zero) {
         return false
     }
 
-    const row = tail ? stmt.first - 1 : stmt.second
+    const row = match {
+        tail => stmt.first - 1,
+        mut_default => stmt.second - 1,
+        _ => stmt.second
+    }
+
     const rhs = nodes[row]
     const span = rhs.span
 

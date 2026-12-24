@@ -31,6 +31,7 @@ export default function (in: Input): Output {
         input_types: [],
         output_types: [],
         ownership: [],
+        mut_masks: [],
         store_modes: [],
         contracts: [],
         externals: [],
@@ -44,6 +45,7 @@ export default function (in: Input): Output {
 
     const empty_bindings: FunctionBinding[] = []
     const empty_tuples: bool[] = []
+    const empty_masks: u32[] = []
     const empty_spans: Span[] = []
     const empty_c_exports: CExportRow[] = []
     const base_generators: GeneratorInfo[] = []
@@ -77,6 +79,7 @@ export default function (in: Input): Output {
         state: in.state,
         base_functions: in.module.context.functions,
         base_fn_files: in.module.context.complete_functions.files,
+        base_fn_symbols: in.module.context.complete_functions.symbols,
         signatures: in.signatures,
         generators,
         imported_generators: in.imported_generators,
@@ -87,6 +90,7 @@ export default function (in: Input): Output {
         privates: empty_privates,
         bindings: empty_bindings,
         tuples: empty_tuples,
+        mut_masks: empty_masks,
         spans: empty_spans,
         c_exports: empty_c_exports,
         base_count: in.module.context.functions.input_types.length,

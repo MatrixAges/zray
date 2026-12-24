@@ -3,6 +3,7 @@ import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
 import { StatementKind, Phase } from "../model"
 import { consume, expression, fail } from "../state"
 
+import type { Token } from "@/zx/frontend/lexer"
 import type { State } from "../model"
 
 export type Input = State
@@ -15,6 +16,7 @@ export default function (in: Input): Output {
 
     const kind = match word {
         Keyword.Const => StatementKind.Constant,
+        Keyword.Mut => StatementKind.MutBind,
         Keyword.Return => StatementKind.Result,
         Keyword.Throw => StatementKind.Throw,
         Keyword.Yield => StatementKind.Yield,
@@ -34,6 +36,10 @@ export default function (in: Input): Output {
 
     if (word == Keyword.Const) {
         return consume({ state, phase: Phase.ConstName })
+    }
+
+    if (word == Keyword.Mut) {
+        return consume({ state, phase: Phase.MutName })
     }
 
     if (word == Keyword.Throw) {
@@ -81,7 +87,18 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const updating = state.control.state_block
+        const streams = state.expression.prepared.lexical.interpolations
+
+        const tokens = match {
+            state.expression.control.stream.is_zero =>
+                state.expression.prepared.lexical.lexed.tokens,
+            _ => streams[state.expression.control.stream - 1].lexed.tokens
+        }
+
+        const place_assign = is_identifier &&
+            startsPlaceAssign(tokens, state.expression.control.index)
+
+        const updating = state.control.state_block || place_assign
 
         return expression({
             state,
@@ -96,4 +113,93 @@ export default function (in: Input): Output {
         message:
             "expected const, if, switch, return or a state update; ordinary mutation is forbidden"
     })
+}
+
+function startsPlaceAssign(tokens: Token[], index: u64): bool {
+    const pos = loop(index + 1, {
+        while: cur => cur < tokens.length && isPlaceStep(tokens, cur),
+        next: cur => {
+            if (tokens[cur].symbol == Symbol.Dot) {
+                cur += 2
+            } else {
+                cur = skipBracketGroup(tokens, cur)
+            }
+        }
+    })
+
+    if (pos >= tokens.length) {
+        return false
+    }
+
+    const sym = tokens[pos].symbol
+
+    if (sym == Symbol.Assign) {
+        return true
+    }
+
+    if (isCompoundAssignSymbol(sym) && pos + 1 < tokens.length) {
+        return tokens[pos + 1].symbol == Symbol.Assign
+    }
+
+    return false
+}
+
+function isPlaceStep(tokens: Token[], pos: u64): bool {
+    const sym = tokens[pos].symbol
+
+    if (sym == Symbol.Dot && pos + 1 < tokens.length) {
+        const field = tokens[pos + 1]
+
+        return field.kind == Kind.Identifier || field.kind == Kind.Keyword
+    }
+
+    if (sym == Symbol.OpenBracket) {
+        return skipBracketGroup(tokens, pos) > pos
+    }
+
+    return false
+}
+
+function skipBracketGroup(tokens: Token[], open_pos: u64): u64 {
+    const scanned = loop({ pos: open_pos + 1, depth: 1 }, {
+        while: cur => cur.pos < tokens.length && cur.depth.is_positive,
+        next: cur => {
+            const tok = tokens[cur.pos]
+
+            if (tok.kind == Kind.Eof) {
+                cur.pos = tokens.length
+            } else {
+                if (tok.symbol == Symbol.OpenBracket) {
+                    cur.depth += 1
+                } else if (tok.symbol == Symbol.CloseBracket) {
+                    cur.depth -= 1
+                }
+
+                cur.pos += 1
+            }
+        },
+        return: cur => cur
+    })
+
+    return scanned.depth.is_zero ? scanned.pos : open_pos
+}
+
+function isCompoundAssignSymbol(sym: Symbol): bool {
+    return match sym {
+        Symbol.Plus => true,
+        Symbol.Minus => true,
+        Symbol.Star => true,
+        Symbol.Slash => true,
+        Symbol.Percent => true,
+        Symbol.Ampersand => true,
+        Symbol.Pipe => true,
+        Symbol.Caret => true,
+        Symbol.ShiftLeft => true,
+        Symbol.ShiftRight => true,
+        Symbol.WrapAdd => true,
+        Symbol.WrapSub => true,
+        Symbol.WrapMul => true,
+        Symbol.SatSub => true,
+        _ => false
+    }
 }

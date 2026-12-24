@@ -1,0 +1,73 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import resolvePath from "../path/resolve"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Context } from "../model"
+
+export type Input = { ctx: Context, sym: u32, val: u32 }
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const { ctx, sym, val } = in
+
+    const expressions = ctx.state.local.expressions
+
+    if (expressions.kinds[val] == ExpressionKind.MutProject) {
+        const proj_path = resolvePath({
+            expressions,
+            tables: ctx.tables,
+            names: ctx.state.local.symbols.names,
+            info: ctx.sym_info,
+            expr_id: val,
+            follow_aliases: false,
+            closure_depth: ctx.closure_depth
+        })
+
+        return {
+            ...ctx,
+            active_borrows: ctx.active_borrows.push({
+                sym,
+                path: proj_path,
+                span: exprSpan(expressions, val)
+            }).value
+        }
+    }
+
+    if (ctx.sym_info.alias_is_ref[sym]) {
+        const ap = resolvePath({
+            expressions,
+            tables: ctx.tables,
+            names: ctx.state.local.symbols.names,
+            info: ctx.sym_info,
+            expr_id: val,
+            follow_aliases: true,
+            closure_depth: ctx.closure_depth
+        })
+
+        if (ap.valid) {
+            return {
+                ...ctx,
+                active_aliases: ctx.active_aliases.push({ sym, path: ap }).value
+            }
+        }
+    }
+
+    return ctx
+}
+
+function exprSpan(expressions: Expressions, expr: u32): Span {
+    const start_idx: u64 = expr * 2
+    const end_idx = start_idx + 1
+
+    if (end_idx >= expressions.spans.length) {
+        return { start: 0, end: 0 }
+    }
+
+    return {
+        start: expressions.spans[start_idx],
+        end: expressions.spans[end_idx]
+    }
+}

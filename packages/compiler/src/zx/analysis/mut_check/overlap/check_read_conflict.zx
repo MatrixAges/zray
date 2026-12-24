@@ -1,0 +1,58 @@
+import e3Diagnostic from "../e3"
+import pathsOverlap from "../path/overlaps"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { CanonicalPath, Context } from "../model"
+
+export type Input = {
+    ctx: Context,
+    read_path: CanonicalPath,
+    access_span: Span,
+    live_after: u64[]
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { ctx, read_path, access_span, live_after } = in
+
+    const expressions = ctx.state.local.expressions
+
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    return loop({ pos: 0, diag: ok }, {
+        while: st =>
+            st.diag.message.is_empty && st.pos < ctx.active_borrows.length,
+        next: st => {
+            const ab = ctx.active_borrows[st.pos]
+            const word = ab.sym >> 6
+            const bit: u64 = 1 << (ab.sym & 63)
+            const live = word < live_after.length && (live_after[word] & bit).is_not_zero
+
+            const conflict = live && pathsOverlap({
+                expressions,
+                a: read_path,
+                b: ab.path,
+                borrow: { sym: ab.sym, parents: ctx.sym_info.mut_direct_sym }
+            })
+
+            if (conflict) {
+                st.diag = e3Diagnostic({
+                    path: read_path.display,
+                    borrow_span: ab.span,
+                    access_span,
+                    source_bytes: ctx.source_bytes
+                })
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diag
+    })
+}

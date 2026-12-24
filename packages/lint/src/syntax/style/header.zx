@@ -6,7 +6,10 @@ import { ImportKind } from "../../../zx/frontend/parser/imports/model"
 import { NameKind } from "../../naming"
 import binding from "./binding"
 
-import type { PrivateFunction } from "../../../zx/frontend/parser/syntax/model"
+import type {
+    PrivateFunction,
+    PrivateParameter
+} from "../../../zx/frontend/parser/syntax/model"
 import type { Span } from "../../source"
 import type { Header, Issue } from "./model"
 
@@ -29,6 +32,16 @@ export default function (in: Input): Output {
         if (issue.is_not_null) {
             return issue
         }
+    }
+
+    const default_param_issue = parameterListIssue(
+        source,
+        header.default_parameters,
+        true
+    )
+
+    if (default_param_issue.is_not_null) {
+        return default_param_issue
     }
 
     const names = loop({ row: 0, issue: empty }, {
@@ -148,13 +161,21 @@ function privateFunctionIssue(
         fn_item.first_parameter + fn_item.parameter_count
     )
 
+    return parameterListIssue(source, params, false)
+}
+
+function parameterListIssue(
+    source: u8[],
+    params: PrivateParameter[],
+    allow_in: bool
+): Issue? {
     const empty: Issue? = null
 
     return loop({ row: 0, issue: empty }, {
         while: state => state.issue.is_null && state.row < params.length,
         next: state => {
             const span = params[state.row].name
-            const reserved = reservedParameterIssue(source, span)
+            const reserved = reservedParameterIssue(source, span, allow_in)
 
             if (reserved.is_not_null) {
                 state.issue = reserved
@@ -208,7 +229,7 @@ function reservedFunctionIssue(source: u8[], span: Span): Issue? {
     }
 }
 
-function reservedParameterIssue(source: u8[], span: Span): Issue? {
+function reservedParameterIssue(source: u8[], span: Span, allow_in: bool): Issue? {
     const [failure, name] = try decodeUtf8(
         borrowU8Range(source, span.start, span.end - span.start)
     )
@@ -218,7 +239,7 @@ function reservedParameterIssue(source: u8[], span: Span): Issue? {
     }
 
     const message: string? = match {
-        name == "in" =>
+        !allow_in && name == "in" =>
             "parameter name 'in' is reserved for the default export function; choose another name",
         name == "_" => "parameter name '_' is reserved; choose a descriptive name",
         strings.startsWith(name, "$") =>

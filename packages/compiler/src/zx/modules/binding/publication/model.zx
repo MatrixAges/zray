@@ -1,4 +1,4 @@
-import type { NamedRows } from "memory"
+import type { NamedRows, ReadColumn } from "memory"
 import type { Source } from "../../artifact/surface"
 import type { PortShape, Result } from "../model"
 
@@ -20,7 +20,11 @@ export type FunctionColumns =
         "intrinsic"
     )
 
-export type Members = { named: FunctionColumns, fallback?: Binding }
+export type Members = {
+    named: FunctionColumns,
+    fallback?: Binding,
+    mut_masks?: ReadColumn
+}
 
 export type Destinations = { aliases: Aliases, functions?: Members }
 

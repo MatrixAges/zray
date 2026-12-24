@@ -9,8 +9,12 @@ import {
 } from "@/zx/analysis/analyzer/capability"
 import checkHookContext from "@/zx/analysis/analyzer/capability/hook/check_hook_context"
 import items from "@/zx/analysis/analyzer/expressions/items"
-import { read as readBinding } from "@/zx/analysis/analyzer/imports"
+import {
+    mutMask,
+    read as readBinding
+} from "@/zx/analysis/analyzer/imports"
 
+import { flushPending } from "../../scopes"
 import intrinsic from "../../utilities/enter"
 import { native_arity_message, tuple_arity_message, input_arity_message } from "../const"
 import invalid from "../invalid"
@@ -193,11 +197,22 @@ export default function (in: Input): Output {
         })
     }
 
+    const callee_mut_mask = mutMask({
+        imports: work.imports,
+        functions: work.functions,
+        extra_functions: work.extra_functions,
+        self_function: work.state.local.self_function,
+        self_mut_mask: work.state.local.self_mut_mask,
+        direct_fn: null,
+        import_index: in.index
+    })
+
     const frame: Imported = {
         node: work.node,
         direct_fn: null,
         import_index: in.index,
         tuple,
+        mut_mask: callee_mut_mask,
         arguments: items({
             extra_data: work.source.tree.extra_data,
             head: node.head,
@@ -207,7 +222,15 @@ export default function (in: Input): Output {
         values: []
     }
 
-    return next({ ...work, frames.imported: work.frames.imported.push(frame).value })
+    const prepared = match callee_mut_mask.is_not_zero {
+        true => flushPending(work),
+        _ => work
+    }
+
+    return next({
+        ...prepared,
+        frames.imported: prepared.frames.imported.push(frame).value
+    })
 }
 
 function fail(work: Work, diag: Diagnostic): Work {

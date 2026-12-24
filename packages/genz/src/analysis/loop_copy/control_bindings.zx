@@ -90,6 +90,14 @@ export default function (in: Input): Output {
                                 s.has_rhs[sym] = true
                                 s.rhs[sym] = in.control.constant_values[pl]
                             }
+                        } else if (sk == StatementKind.MutBind) {
+                            const sym: u64 = in.control.mut_bind_symbols[pl]
+
+                            if (sym < in.symbol_count) {
+                                s.is_local[sym] = true
+                                s.has_rhs[sym] = true
+                                s.rhs[sym] = in.control.mut_bind_values[pl]
+                            }
                         } else if (sk == StatementKind.Destructure) {
                             const df: u64 = in.control.destructure_first[pl]
                             const de = df + in.control.destructure_count[pl]

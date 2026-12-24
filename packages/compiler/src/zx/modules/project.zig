@@ -376,7 +376,7 @@ pub const Project = struct {
         const default: ?FunctionImport = if (exported.function) |id| binding: {
             const index = @backingInt(id);
 
-            break :binding .{ .name = "", .id = id, .input_type = @fromBackingInt(self.functions.input_types.items[index]), .output_type = @fromBackingInt(self.functions.output_types.items[index]) };
+            break :binding .{ .name = "", .id = id, .input_type = @fromBackingInt(self.functions.input_types.items[index]), .output_type = @fromBackingInt(self.functions.output_types.items[index]), .mut_mask = self.functions.mut_masks.items[index] };
         } else null;
 
         return .{ .exports = exported.types, .constant_exports = exported.constants, .members = exported.members, .default_member = default };

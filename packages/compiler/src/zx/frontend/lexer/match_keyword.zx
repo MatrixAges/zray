@@ -8,7 +8,7 @@ export type Input = { source: u8[], start: u64, end: u64 }
 export type Output = Keyword
 
 export default function (in: Input): Output {
-    if (in.end <= in.start || in.end > in.source.length) {
+    if (in.end <= in.start) {
         return Keyword.Dead
     }
 
@@ -24,37 +24,32 @@ export default function (in: Input): Output {
         const word = match {
             in.start + 8 <= in.source.length =>
                 bytes.readU64LeOrZero(in.source, in.start) & mask,
-            in.source.length >= 8 => readTail(in.source, in.start) & mask,
-            _ => packShort(in.source, in.start, in.end)
+            _ => packShort(in.source, in.start, len)
         }
 
         return matchKeywordWord({ word, tail: 0, len })
     }
 
     const lo = bytes.readU64LeOrZero(in.source, in.start)
-    const tail = bytes.readU64LeOrZero(in.source, in.end - 8) >> ((16 - len) << 3)
+    const b8: u64 = in.source[in.start + 8]
+    const b9: u64 = len >= 10 ? in.source[in.start + 9] : 0
+    const b10: u64 = len == 11 ? in.source[in.start + 10] : 0
+    const tail = b8 | (b9 << 8) | (b10 << 16)
 
     return matchKeywordWord({ word: lo, tail, len })
 }
 
-function packShort(source: u8[], start: u64, end: u64): u64 {
-    const zero: u64 = 0
+function packShort(source: u8[], start: u64, len: u64): u64 {
+    const empty: u64 = 0
 
-    const packed = loop({ pos: start, shift: zero, word: zero }, {
-        while: current => current.pos < end && current.pos < source.length,
+    const packed = loop({ index: empty, word: empty }, {
+        while: current => current.index < len,
         next: current => {
-            const byte64: u64 = source[current.pos]
-            current.word = current.word | (byte64 << current.shift)
-            current.pos += 1
-            current.shift += 8
+            const byte64: u64 = source[start + current.index]
+            current.word = current.word | (byte64 << (current.index << 3))
+            current.index += 1
         }
     })
 
     return packed.word
-}
-
-function readTail(source: u8[], start: u64): u64 {
-    const offset = source.length - 8
-
-    return bytes.readU64LeOrZero(source, offset) >> ((start - offset) << 3)
 }

@@ -3,14 +3,20 @@ import type { Mapping } from "@/zx/modules/artifact/remapping"
 
 export type Names = { names: TextColumn, intrinsics: ReadColumn, count: u64 }
 
-export type Source = Names & { ids: ReadColumn, inputs: ReadColumn, outputs: ReadColumn }
+export type Source = Names & {
+    ids: ReadColumn,
+    inputs: ReadColumn,
+    outputs: ReadColumn,
+    mut_masks: ReadColumn
+}
 
 export type Lists = {
     names: ListColumn,
     intrinsics: ListColumn,
     ids: ListColumn,
     inputs: ListColumn,
-    outputs: ListColumn
+    outputs: ListColumn,
+    mut_masks: ListColumn
 }
 
 export type Selection = { lists: Lists, row: u64, count: u64 }
@@ -20,6 +26,7 @@ export type Row = {
     id?: u32,
     input_type?: u32,
     output_type?: u32,
+    mut_mask?: u32,
     intrinsic?: u8,
     namespace?: string
 }

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import strings from "std:string"
 import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
@@ -66,7 +67,8 @@ export default function (in: Input): Output {
                     bytes,
                     parameters: syntax.private_parameters,
                     first: pf.first_parameter,
-                    count: pf.parameter_count
+                    count: pf.parameter_count,
+                    allow_in: false
                 })
 
                 cur.state = param_res.state
@@ -247,7 +249,29 @@ export default function (in: Input): Output {
                                 })
                             }
 
-                            if (c_gen_bad) {
+                            const gen_has_mut =
+                                (pf.generator || cursor) &&
+                                param_res.mut_mask.is_not_zero
+
+                            if (gen_has_mut) {
+                                const bad_idx =
+                                    param_res.is_mut.findIndex(v => v).or_zero
+                                const bad_param = param_res.params[bad_idx]
+
+                                cur.state.diagnostic = {
+                                    code: "ownership",
+                                    message: strings.join(
+                                        "",
+                                        [
+                                            "'mut' projection '",
+                                            bad_param.name,
+                                            "' cannot live across a 'yield' suspension or closure capture"
+                                        ]
+                                    ),
+                                    start: bad_param.span.start,
+                                    end: bad_param.span.end
+                                }
+                            } else if (c_gen_bad) {
                                 cur.state.diagnostic = {
                                     code: "contract",
                                     message:
@@ -294,6 +318,8 @@ export default function (in: Input): Output {
                                     span: pf.span,
                                     name_span: pf.name,
                                     params: param_res.params,
+                                    is_mut: param_res.is_mut,
+                                    mut_mask: param_res.mut_mask,
                                     input_type: input_res.id,
                                     output_type: ret.id,
                                     body: pf.body,

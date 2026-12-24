@@ -1,0 +1,128 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, expr: u32 }
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+    const k = expressions.kinds[in.expr]
+    const lhs = expressions.lhs[in.expr]
+    const rhs = expressions.rhs[in.expr]
+    const first: u64 = lhs
+    const extra = expressions.extra
+
+    const single: u32? = match k {
+        ExpressionKind.Some => lhs,
+        ExpressionKind.Capture => lhs,
+        ExpressionKind.AwaitTask => lhs,
+        ExpressionKind.CancelTask => lhs,
+        ExpressionKind.OptionalValue => lhs,
+        ExpressionKind.Field => lhs,
+        ExpressionKind.TupleField => lhs,
+        ExpressionKind.Length => lhs,
+        ExpressionKind.Unary => lhs,
+        ExpressionKind.MutRef => lhs,
+        ExpressionKind.Call => extra[first + 1],
+        ExpressionKind.UnionValue => decodeOptional(rhs),
+        _ => null
+    }
+
+    if (single.is_not_null) {
+        return [single]
+    }
+
+    if (k == ExpressionKind.Index || k == ExpressionKind.MutWrite) {
+        return [lhs, rhs]
+    }
+
+    if (k == ExpressionKind.Binary) {
+        return extra.slice(first, first + 2)
+    }
+
+    if (k == ExpressionKind.Conditional || k == ExpressionKind.ListUpdate) {
+        return [
+            rhs,
+            extra[first],
+            extra[first + 1]
+        ]
+    }
+
+    if (k == ExpressionKind.MutProject) {
+        if (rhs.is_zero) {
+            return [extra[first]]
+        }
+
+        const def_e = decodeOptional(extra[first + 2])
+
+        if (def_e.is_not_null) {
+            return [
+                extra[first],
+                extra[first + 1],
+                def_e
+            ]
+        }
+
+        return extra.slice(first, first + 2)
+    }
+
+    const count: u64 = rhs
+    const empty: u32[] = []
+
+    const seq_kind = match k {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Parallel => true,
+        _ => false
+    }
+
+    if (seq_kind) {
+        return extra.slice(first, first + count)
+    }
+
+    if (k == ExpressionKind.Map) {
+        return extra.slice(first, first + 2 * count)
+    }
+
+    if (k == ExpressionKind.SystemOp) {
+        return extra.slice(first + 2, first + 2 + count)
+    }
+
+    if (k == ExpressionKind.Object) {
+        const eval_count: u64 = extra[first]
+
+        const start = first + 1 + 2 * count
+
+        return extra.slice(start, start + eval_count)
+    }
+
+    if (k == ExpressionKind.ListOperation) {
+        return extra.slice(first + 1, first + 2 + count)
+    }
+
+    if (k == ExpressionKind.Match) {
+        const subj = decodeOptional(extra[first])
+
+        const out_init = match subj.is_not_null {
+            true => [subj.or_zero],
+            _ => empty
+        }
+
+        return loop({ pos: 0, out: out_init }, {
+            while: st => st.pos < count,
+            next: st => {
+                st.out = st.out
+                    .push(extra[first + 2 + st.pos]).value
+                    .push(extra[first + 2 + count + st.pos]).value
+                st.pos += 1
+            },
+            return: st => st.out.push(extra[first + 1]).value
+        })
+    }
+
+    return empty
+}

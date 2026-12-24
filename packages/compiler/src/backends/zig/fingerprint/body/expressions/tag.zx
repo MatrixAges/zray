@@ -40,7 +40,10 @@ import {
     expression_union_value,
     expression_union_match,
     expression_map,
-    expression_system_op
+    expression_system_op,
+    expression_mut_ref,
+    expression_mut_project,
+    expression_mut_write
 } from "../const"
 
 export type Input = ExpressionKind
@@ -88,6 +91,9 @@ export default function (in: Input): Output {
         ExpressionKind.UnionMatch => expression_union_match,
         ExpressionKind.Map => expression_map,
         ExpressionKind.SystemOp => expression_system_op,
+        ExpressionKind.MutRef => expression_mut_ref,
+        ExpressionKind.MutProject => expression_mut_project,
+        ExpressionKind.MutWrite => expression_mut_write,
         _ => expression_object
     }
 }

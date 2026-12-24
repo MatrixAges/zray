@@ -1,0 +1,25 @@
+import { checkGenerator } from "@/zx/analysis/mut_check"
+
+import expressionSource from "../expression_source"
+import failOne from "./fail_one"
+
+import type { LoopState, Traversal } from "./model"
+
+export type Input = LoopState
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    const sig = in.signatures[in.order[in.pos]]
+    const source = expressionSource([in.module, in.constant_scope])
+
+    const diag = checkGenerator({ source, block: sig.body })
+
+    if (diag.message.is_not_empty) {
+        return failOne({ loop_state: in, state: { ...in.state, diagnostic: diag } })
+    }
+
+    const next_pos = in.pos + 1
+
+    return { state: { ...in, pos: next_pos }, running: next_pos < in.order.length }
+}

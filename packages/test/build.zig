@@ -1255,6 +1255,29 @@ pub fn build(b: *std.Build) void {
 
     ownership_step.dependOn(&b.addRunArtifact(ownership_tests).step);
 
+    const mut_step = b.step("test-mut", "Validate MVS-1/MVS-2 mut syntax, RX E5 boundary guard, exclusivity checker, and formatting");
+
+    const mut_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ownership/mut_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "lint", .module = compiler.module("lint") },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const mut_tests = b.addTest(.{
+        .name = "mut-tests",
+        .root_module = mut_mod,
+    });
+
+    mut_step.dependOn(&b.addRunArtifact(mut_tests).step);
+    ownership_step.dependOn(mut_step);
+
     const m5_dx11_step = b.step("test-m5-dx11", "Validate M5 arena/RX loop scratch, DX-11 copy fast paths, and DX-12 zero-alloc rollbacks");
 
     const m5_dx11_specs = [_]struct { name: []const u8, path: []const u8 }{

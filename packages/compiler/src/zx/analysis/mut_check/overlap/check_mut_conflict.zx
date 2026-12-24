@@ -1,0 +1,96 @@
+import e3Diagnostic from "../e3"
+import pathsOverlap from "../path/overlaps"
+
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { CanonicalPath, Context } from "../model"
+
+export type Input = {
+    ctx: Context,
+    borrow_path: CanonicalPath,
+    borrow_span: Span,
+    live_after: u64[]
+}
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { ctx, borrow_path, borrow_span, live_after } = in
+
+    const expressions = ctx.state.local.expressions
+
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    const borrow_hit = loop({ pos: 0, diag: ok }, {
+        while: st =>
+            st.diag.message.is_empty && st.pos < ctx.active_borrows.length,
+        next: st => {
+            const ab = ctx.active_borrows[st.pos]
+            const word = ab.sym >> 6
+            const bit: u64 = 1 << (ab.sym & 63)
+            const live = word < live_after.length && (live_after[word] & bit).is_not_zero
+
+            const conflict = live && pathsOverlap({
+                expressions,
+                a: borrow_path,
+                b: ab.path,
+                borrow: { sym: ab.sym, parents: ctx.sym_info.mut_direct_sym }
+            })
+
+            if (conflict) {
+                st.diag = e3Diagnostic({
+                    path: borrow_path.display,
+                    borrow_span: ab.span,
+                    access_span: borrow_span,
+                    source_bytes: ctx.source_bytes
+                })
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diag
+    })
+
+    if (borrow_hit.message.is_not_empty) {
+        return borrow_hit
+    }
+
+    return loop({ pos: 0, diag: ok }, {
+        while: st =>
+            st.diag.message.is_empty && st.pos < ctx.active_aliases.length,
+        next: st => {
+            const aa = ctx.active_aliases[st.pos]
+
+            const word = aa.sym >> 6
+            const bit: u64 = 1 << (aa.sym & 63)
+            const live = word < live_after.length && (live_after[word] & bit).is_not_zero
+
+            const alias_hit =
+                live &&
+                aa.sym != borrow_path.via_sym &&
+                pathsOverlap({
+                    expressions,
+                    a: borrow_path,
+                    b: aa.path,
+                    borrow: null
+                })
+
+            if (alias_hit) {
+                st.diag = e3Diagnostic({
+                    path: borrow_path.display,
+                    borrow_span,
+                    access_span: borrow_span,
+                    source_bytes: ctx.source_bytes
+                })
+            }
+
+            st.pos += 1
+        },
+        return: st => st.diag
+    })
+}

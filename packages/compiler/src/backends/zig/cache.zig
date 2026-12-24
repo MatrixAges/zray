@@ -722,6 +722,7 @@ pub const Fingerprint = struct {
                 .stores = zx.columns.pointer(@FieldType(EntryData, "stores"), &program.stores),
                 .mode = @fromBackingInt(@backingInt(program.store_mode)),
                 .type_only = program.type_only,
+                .mut_mask = program.mut_mask,
                 .entry_flags = &flags,
                 .members = members_val,
             } else undefined;

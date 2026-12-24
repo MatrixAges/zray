@@ -58,12 +58,13 @@ export default function (in: Input): Output {
     const m_ids = readOptU32s(m_ns.stream)
     const m_in_t = readOptU32s(m_ids.stream)
     const m_out_t = readOptU32s(m_in_t.stream)
+    const m_mut = readU32s(m_out_t.stream)
     const t_len = t_names.values.length
     const c_len = c_names.values.length
     const ci_len = ci_kinds.values.length
     const m_len = m_names.values.length
 
-    const ok_type_len = m_out_t.stream.valid && t_ids.values.length == t_len
+    const ok_type_len = m_mut.stream.valid && t_ids.values.length == t_len
 
     const ok_const_len = [
         c_types.values.length,
@@ -92,7 +93,8 @@ export default function (in: Input): Output {
         m_ns.values.length,
         m_ids.values.length,
         m_in_t.values.length,
-        m_out_t.values.length
+        m_out_t.values.length,
+        m_mut.values.length
     ].every(n => n == m_len)
 
     const ok_lens = (
@@ -230,6 +232,7 @@ export default function (in: Input): Output {
                     id: m_ids.values[state.index],
                     input_type: m_in_t.values[state.index],
                     output_type: m_out_t.values[state.index],
+                    mut_mask: m_mut.values[state.index],
                     intrinsic
                 }
 
@@ -240,7 +243,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        stream: { ...m_out_t.stream, valid: members_res.ok },
+        stream: { ...m_mut.stream, valid: members_res.ok },
         types: types_res,
         constants: consts_res.items,
         members: members_res.items

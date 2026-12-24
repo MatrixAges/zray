@@ -32,6 +32,26 @@ export default function (in: Input): Output {
         return { state: in.state, symbol: found }
     }
 
+    const mut_symbols = in.state.local.mut_symbols
+
+    if (in.source < mut_symbols.length && mut_symbols[in.source]) {
+        const name = in.state.local.symbols.names[in.source]
+
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "ownership",
+                    message:
+                        `'mut' projection '${name}' cannot live across a 'yield' suspension or closure capture`,
+                    start: in.span.start,
+                    end: in.span.end
+                }
+            },
+            symbol: in.source
+        }
+    }
+
     const value = reference({
         expressions: in.state.local.expressions,
         tables: { base: in.state.types.context.base, delta: in.state.types.delta },
@@ -99,7 +119,12 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: { ...state, local.symbols: bound.table, local.captures: captures },
+        state: {
+            ...state,
+            local.symbols: bound.table,
+            local.mut_symbols: state.local.mut_symbols.push(false).value,
+            local.captures: captures
+        },
         symbol: bound.id
     }
 }

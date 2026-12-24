@@ -35,7 +35,9 @@ export default function (in: Input): Output {
     const case_bodies = readU32s(sel_exh.stream)
     const setter_slots = readU32s(case_bodies.stream)
     const setter_vals = readU32s(setter_slots.stream)
-    const block_first = readU32s(setter_vals.stream)
+    const mut_bind_syms = readU32s(setter_vals.stream)
+    const mut_bind_vals = readU32s(mut_bind_syms.stream)
+    const block_first = readU32s(mut_bind_vals.stream)
     const block_count = readU32s(block_first.stream)
     const par_syms = readOptU32s(block_count.stream)
     const dest_syms = readOptU32s(par_syms.stream)
@@ -85,6 +87,8 @@ export default function (in: Input): Output {
             setter_slots: setter_slots.values,
             setter_values: setter_vals.values,
             results: results.values,
+            mut_bind_symbols: mut_bind_syms.values,
+            mut_bind_values: mut_bind_vals.values,
             block_first: block_first.values,
             block_count: block_count.values
         }

@@ -220,6 +220,14 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == StatementKind.MutBind) {
+        return {
+            st: { ...st, valid: false, message: "unsupported hardware statement" },
+            stack: rest_stack,
+            results
+        }
+    }
+
     return {
         st: { ...st, valid: false, message: "unsupported hardware statement" },
         stack: rest_stack,

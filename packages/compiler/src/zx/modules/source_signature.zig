@@ -8,11 +8,11 @@ pub const Ports = SignaturePorts;
 const SignaturePorts = struct {
     input_type: ir.TypeId,
     output_type: ir.TypeId,
+    mut_mask: u32 = 0,
 };
 
 pub const Member = struct {
     pub const Kind = enum(u8) { callable, deferred, intrinsic };
-
     name: []const u8,
     kind: Kind,
     ports: Ports = .{ .input_type = Types.scalarId(.void), .output_type = Types.scalarId(.void) },
@@ -57,7 +57,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const forwarded = frame.signature_members.items;
     const readable = @import("function_import.zig").Readable.borrowRows(native);
     const named_view = readable.view(@FieldType(Source, "named"));
-    const source: Source = .{ .named = named_view, .fallback = null };
+    const source: Source = .{ .named = named_view, .fallback = null, .mut_masks = zx.columns.pointer(@typeInfo(@FieldType(Source, "mut_masks")).optional.child, &readable.mut_mask) };
     const Exports = @FieldType(Input, "exports");
     const TypesPair = @FieldType(Exports, "types");
     const ConstantsPair = @FieldType(Exports, "constants");
@@ -68,7 +68,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
     const own_constants = ConstantRows.borrow(signature.constant_exports);
     const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
-    const decl_view: @FieldType(Input, "declaration") = .{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .has_store = signature.has_store };
+    const decl_view: @FieldType(Input, "declaration") = .{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .mut_mask = signature.ports.mut_mask, .has_store = signature.has_store };
     const kinds_view = kinds(@FieldType(Input, "kinds"));
     const own_exp_view = ir.Export.viewNames(TypeRows, &own_exports);
     const fwd_exp_view = ir.Export.viewNames(TypeRows, &fwd_exports);
@@ -87,6 +87,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const fwd_kinds = zx.memory.borrowReadColumn(Member.Kind, "kind", forwarded);
     const fwd_inputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "input_type" }, forwarded);
     const fwd_outputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "output_type" }, forwarded);
+    const fwd_mut_masks = zx.memory.borrowNestedColumn(u32, &.{ "ports", "mut_mask" }, forwarded);
     const fwd_stores = zx.memory.borrowReadColumn(bool, "has_store", forwarded);
     const fwd_sources = zx.memory.borrowTextColumn("source", forwarded);
     const Forwarded = @FieldType(Input, "forwarded");
@@ -97,6 +98,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
         .kinds = zx.columns.pointer(@FieldType(Forwarded, "kinds"), &fwd_kinds),
         .inputs = zx.columns.pointer(@FieldType(Forwarded, "inputs"), &fwd_inputs),
         .outputs = zx.columns.pointer(@FieldType(Forwarded, "outputs"), &fwd_outputs),
+        .mut_masks = zx.columns.pointer(@FieldType(Forwarded, "mut_masks"), &fwd_mut_masks),
         .stores = zx.columns.pointer(@FieldType(Forwarded, "stores"), &fwd_stores),
         .sources = zx.columns.pointer(@FieldType(Forwarded, "sources"), &fwd_sources),
         .callable = @backingInt(Member.Kind.callable),
@@ -133,9 +135,9 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
 
     @memcpy(members[result.members.len..], signature.members);
 
-    for (members[0..result.members.len], result.members) |*slot, row| slot.* = .{ .name = row.name, .kind = @fromBackingInt(row.kind), .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) }, .source = row.source, .has_store = row.has_store };
+    for (members[0..result.members.len], result.members) |*slot, row| slot.* = .{ .name = row.name, .kind = @fromBackingInt(row.kind), .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type), .mut_mask = row.mut_mask }, .source = row.source, .has_store = row.has_store };
 
-    signature.* = .{ .members = members, .exports = declarations.types, .constant_exports = declarations.constants, .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type) }, .has_store = result.has_store, .type_only = result.type_only, .has_deferred_source = result.deferred != null, .deferred_source = result.deferred orelse "" };
+    signature.* = .{ .members = members, .exports = declarations.types, .constant_exports = declarations.constants, .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type), .mut_mask = result.mut_mask }, .has_store = result.has_store, .type_only = result.type_only, .has_deferred_source = result.deferred != null, .deferred_source = result.deferred orelse "" };
 
     try publishSourceCapabilitiesAndHooks(project, frame, signature, type_table);
 }
@@ -336,7 +338,7 @@ pub const Generated = struct {
 
         if (empty_surface) {
             return .{
-                .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
+                .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type), .mut_mask = output.mut_mask },
                 .exports = &.{},
                 .constant_exports = &.{},
                 .members = members,
@@ -348,7 +350,7 @@ pub const Generated = struct {
         const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else if (err == error.IntegerOverflow or err == error.Overflow or err == error.TableFull) error.InternalOverflow else unreachable;
 
         return .{
-            .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
+            .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type), .mut_mask = output.mut_mask },
             .exports = try interface.exportRows(types.allocator, published.surface.?.exports),
             .constant_exports = try interface.constantRows(types.allocator, published.surface.?.constants),
             .members = members,

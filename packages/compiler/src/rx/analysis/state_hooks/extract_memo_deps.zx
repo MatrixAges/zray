@@ -61,7 +61,10 @@ export default function (in: Input): Output {
                 } else if (item.kind == WorkKind.PushStmtShadows) {
                     const s = in.program.blocks.statements[item.index]
 
-                    if (s.kind == StatementKind.Constant) {
+                    if (
+                        s.kind == StatementKind.Constant ||
+                            s.kind == StatementKind.MutBind
+                    ) {
                         st.inner = st.inner.push(
                             encoding.sliceBytes(
                                 in.source,

@@ -158,7 +158,12 @@ export default function (in: Input): Output {
                             statements.finds.push(
                                 control.setter_values[payload]
                             ).value
-                    } else {
+                    } else if (kind == StatementKind.MutBind) {
+                        statements.finds =
+                            statements.finds.push(
+                                control.mut_bind_values[payload]
+                            ).value
+                    } else if (kind == StatementKind.Result) {
                         const value = control.results[payload]
 
                         if (value.is_not_null) {

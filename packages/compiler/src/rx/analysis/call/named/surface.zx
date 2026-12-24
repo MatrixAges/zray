@@ -1,4 +1,8 @@
-import { readBool as readListBool, readByte as readListByte } from "core/column_view/list"
+import {
+    readBool as readListBool,
+    readByte as readListByte,
+    readU32 as readListU32
+} from "core/column_view/list"
 
 import { select } from "../../result_name"
 import position from "./member_position"
@@ -10,6 +14,7 @@ export type Members = {
     names: ListColumn,
     kinds: ListColumn,
     stores: ListColumn,
+    mut_masks: ListColumn,
     callable: u8
 }
 
@@ -23,13 +28,18 @@ export default function (in: Input): Output {
     const row = position({ names: members.names, module, name })
 
     if (row.is_null) {
-        return { row, has_store: false }
+        return { row, has_store: false, mut_mask: 0 }
     }
 
     const has_store = readListBool({ column: members.stores, row: module, member: row })
 
+    const mut_mask = match {
+        members.mut_masks.bytes.is_empty => 0,
+        _ => readListU32({ column: members.mut_masks, row: module, member: row })
+    }
+
     const callable = readListByte({ column: members.kinds, row: module, member: row }) ==
         members.callable
 
-    return { row: callable ? row : null, has_store }
+    return { row: callable ? row : null, has_store, mut_mask }
 }

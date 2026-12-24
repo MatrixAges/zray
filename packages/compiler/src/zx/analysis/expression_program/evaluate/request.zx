@@ -28,9 +28,15 @@ export default function (in: Input): Output {
             columns: in.input.import_columns,
             locals: [],
             local_tuples: null,
+            mut_masks: null,
             count: in.input.import_columns.count
         },
-        _ => { locals: [], local_tuples: null, count: 0 }
+        _ => {
+            locals: [],
+            local_tuples: null,
+            mut_masks: null,
+            count: 0
+        }
     }
 
     const functions = match {
@@ -39,6 +45,7 @@ export default function (in: Input): Output {
                 "input_types",
                 "output_types",
                 "ownership",
+                "mut_masks",
                 "stores",
                 "expressions",
                 "control",

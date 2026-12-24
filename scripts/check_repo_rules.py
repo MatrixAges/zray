@@ -547,7 +547,7 @@ def check_zxc_lint(
     if res.returncode == 0:
         return []
     raw_lines = [ln for ln in (res.stderr.splitlines() + res.stdout.splitlines()) if ln.strip()]
-    err_lines = [ln for ln in raw_lines if not ln.startswith("warning[")]
+    err_lines = [ln for ln in raw_lines if not ln.startswith(("warning[", "hint[", "hint:"))]
     return err_lines or raw_lines or [f"zxc lint failed (exit {res.returncode})"]
 
 

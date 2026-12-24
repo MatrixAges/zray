@@ -20,7 +20,7 @@ export type Constants = { prefix: TypePrefix, constants: Rows, parts: u8[][] }
 
 export type State = { prefix: TypePrefix, stores: Stores, mode: StoreMode }
 
-export type FunctionState = State & { ownership: Ownership }
+export type FunctionState = State & { ownership: Ownership, mut_mask: u32 }
 
 export type DualDigest = { digest: u8[], interface_digest: u8[], body_digest: u8[] }
 
@@ -35,5 +35,6 @@ export type Entry = Body & {
     constants: Rows,
     stores: Stores,
     mode: StoreMode,
-    type_only: bool
+    type_only: bool,
+    mut_mask: u32
 }

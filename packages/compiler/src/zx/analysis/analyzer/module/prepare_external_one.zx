@@ -101,14 +101,17 @@ export default function (in: Input): Output {
     })
 
     const priv_tuples = collectTuples(ext.private_bindings, res_privs.signatures)
+    const priv_masks = collectMutMasks(ext.private_bindings, res_privs.signatures)
 
     const tuples: bool[]? = priv_tuples.is_empty ? null : priv_tuples
+    const mut_masks: u32[]? = priv_masks.is_empty ? null : priv_masks
     const locals: FunctionBinding[] = ext.private_bindings
 
     const imports: FunctionImports = {
         columns: ext.import_columns,
         locals,
         local_tuples: tuples,
+        mut_masks,
         count: ext.import_columns.count + locals.length
     }
 
@@ -173,6 +176,39 @@ function findSigIsTuple(sigs: ResolvedSignature[], name: string): bool {
         next: cur => {
             if (sigs[cur.idx].name == name) {
                 cur.result = sigs[cur.idx].params.length > 1
+                cur.done = true
+            }
+
+            cur.idx += 1
+        },
+        return: cur => cur.result
+    })
+}
+
+function collectMutMasks(bindings: FunctionBinding[], sigs: ResolvedSignature[]): u32[] {
+    const empty_masks: u32[] = []
+
+    return loop({ k: 0, items: empty_masks }, {
+        while: st => st.k < bindings.length,
+        next: st => {
+            const name = bindings[st.k].name
+            const mask = findSigMutMask(sigs, name)
+
+            st.items = st.items.push(mask).value
+            st.k += 1
+        },
+        return: st => st.items
+    })
+}
+
+function findSigMutMask(sigs: ResolvedSignature[], name: string): u32 {
+    const zero: u32 = 0
+
+    return loop({ idx: 0, result: zero, done: false }, {
+        while: cur => !cur.done && cur.idx < sigs.length,
+        next: cur => {
+            if (sigs[cur.idx].name == name) {
+                cur.result = sigs[cur.idx].mut_mask
                 cur.done = true
             }
 

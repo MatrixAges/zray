@@ -1,0 +1,230 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CallIndex, ProvenanceInput } from "./model"
+
+export type Input = ProvenanceInput.Pick(
+    "program",
+    "local",
+    "values",
+    "entry_value"
+) & { heap_first: u32[] }
+
+export type Output = CallIndex
+
+export default function (in: Input): Output {
+    const { program, heap_first } = in
+
+    const functions = program.functions
+    const n = functions.expressions.length
+    const initial_enabled: bool[] = Array.filled(n, false)
+
+    const enabled = loop({ flags: initial_enabled, f: 0 }, {
+        while: s => s.f < n,
+        next: s => {
+            const f = s.f
+
+            s.flags[f] = in.local[f] && in.values[f] && functions.externals[f].is_null
+            s.f += 1
+        },
+        return: s => s.flags
+    })
+
+    const root = rootCalls(in)
+    const first: u32[] = Array.filled(n + 1, 0)
+    const has_work: bool[] = Array.filled(n, false)
+    const active_fns: u32[] = []
+    const targets: u32[] = []
+    const callees: u32[] = []
+
+    const calls = loop({
+        first,
+        targets,
+        callees,
+        has_work,
+        active_fns,
+        f: 0
+    }, {
+        while: s => s.f < n,
+        next: s => {
+            const f = s.f
+
+            if (enabled[f]) {
+                const exprs = functions.expressions[f]
+                const sites = loop({ targets: s.targets, callees: s.callees, r: 0 }, {
+                    while: c => c.r < exprs.kinds.length,
+                    next: c => {
+                        if (exprs.kinds[c.r] == ExpressionKind.Call) {
+                            const base: u64 = exprs.lhs[c.r]
+                            const id = exprs.extra[base]
+
+                            if (id < n && heap_first[id] < heap_first[id + 1]) {
+                                c.targets = c.targets.push(exprs.extra[base + 1]).value
+                                c.callees = c.callees.push(id).value
+                            }
+                        }
+
+                        c.r += 1
+                    }
+                })
+
+                s.targets = sites.targets
+                s.callees = sites.callees
+
+                const has_calls = s.first[f] < s.targets.length
+                const has_output = heap_first[n + f] < heap_first[n + f + 1]
+
+                if (has_calls || has_output) {
+                    s.has_work[f] = true
+                    s.active_fns = s.active_fns.push(integers.narrow(f)).value
+                }
+            }
+
+            s.first[f + 1] = integers.narrow(s.targets.length)
+            s.f += 1
+        }
+    })
+
+    const graph = {
+        expressions: functions.expressions,
+        active_fns: calls.active_fns,
+        heap_first
+    }
+
+    const degrees: u32[] = Array.filled(n + 1, 0)
+    const empty: u32[] = []
+    const counted = reverseEdges(graph, degrees, empty)
+
+    const zero: u32 = 0
+
+    const ends = loop({ offsets: counted.offsets, total: zero, f: 0 }, {
+        while: s => s.f <= n,
+        next: s => {
+            s.total += s.offsets[s.f]
+            s.offsets[s.f] = s.total
+            s.f += 1
+        }
+    })
+
+    const callers: u32[] = Array.filled(ends.total, 0)
+
+    const reverse = match {
+        ends.total.is_zero => ({ offsets: ends.offsets, callers }),
+        _ => reverseEdges(graph, ends.offsets, callers)
+    }
+
+    return {
+        root_call_targets: root.targets,
+        root_call_callees: root.callees,
+        root_calls_callee: root.outputs,
+        fn_call_first: calls.first,
+        fn_call_targets: calls.targets,
+        fn_call_callees: calls.callees,
+        has_work: calls.has_work,
+        active_fns: calls.active_fns,
+        rev_first: reverse.offsets,
+        rev_callers: reverse.callers
+    }
+}
+
+function rootCalls(arg: Input): { targets: u32[], callees: u32[], outputs: bool[] } {
+    const { program, heap_first } = arg
+
+    const n = program.functions.expressions.length
+    const exprs = program.expressions
+    const limit = arg.entry_value ? exprs.kinds.length : 0
+    const outputs: bool[] = Array.filled(n, false)
+    const targets: u32[] = []
+    const callees: u32[] = []
+
+    return loop({
+        targets,
+        callees,
+        outputs,
+        r: 0
+    }, {
+        while: s => s.r < limit,
+        next: s => {
+            if (exprs.kinds[s.r] == ExpressionKind.Call) {
+                const base: u64 = exprs.lhs[s.r]
+                const id = exprs.extra[base]
+
+                if (id < n) {
+                    if (heap_first[id] < heap_first[id + 1]) {
+                        s.targets = s.targets.push(exprs.extra[base + 1]).value
+                        s.callees = s.callees.push(id).value
+                    }
+
+                    if (heap_first[n + id] < heap_first[n + id + 1]) {
+                        s.outputs[id] = true
+                    }
+                }
+            }
+
+            s.r += 1
+        },
+        return: s => ({ targets: s.targets, callees: s.callees, outputs: s.outputs })
+    })
+}
+
+function reverseEdges(
+    graph: { expressions: Expressions[], active_fns: u32[], heap_first: u32[] },
+    offsets: u32[],
+    callers: u32[]
+): { offsets: u32[], callers: u32[] } {
+    const { expressions, active_fns, heap_first } = graph
+
+    const n = expressions.length
+    const fill = callers.is_not_empty
+    const seen_by: u32[] = Array.filled(n, integers.narrow(n))
+
+    return loop({
+        offsets,
+        callers,
+        seen_by,
+        remaining: active_fns.length
+    }, {
+        while: s => s.remaining.is_positive,
+        next: s => {
+            s.remaining -= 1
+            const f = active_fns[s.remaining]
+            const exprs = expressions[f]
+
+            const edges = loop({
+                offsets: s.offsets,
+                callers: s.callers,
+                seen_by: s.seen_by,
+                r: 0
+            }, {
+                while: e => e.r < exprs.kinds.length,
+                next: e => {
+                    if (exprs.kinds[e.r] == ExpressionKind.Call) {
+                        const id = exprs.extra[exprs.lhs[e.r]]
+                        const row = n + id
+
+                        if (id < n && e.seen_by[id] != f) {
+                            e.seen_by[id] = f
+
+                            if (heap_first[row] < heap_first[row + 1]) {
+                                if (fill) {
+                                    e.offsets[id] -= 1
+                                    e.callers[e.offsets[id]] = f
+                                } else {
+                                    e.offsets[id] += 1
+                                }
+                            }
+                        }
+                    }
+
+                    e.r += 1
+                }
+            })
+
+            s.offsets = edges.offsets
+            s.callers = edges.callers
+            s.seen_by = edges.seen_by
+        },
+        return: s => ({ offsets: s.offsets, callers: s.callers })
+    })
+}

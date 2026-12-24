@@ -160,5 +160,12 @@ export default function (in: Input): Output {
     const c6 = writeOptU32s({ into: c5, values: in.members.map(m => m.id).value })
     const c7 = writeOptU32s({ into: c6, values: in.members.map(m => m.input_type).value })
 
-    return writeOptU32s({ into: c7, values: in.members.map(m => m.output_type).value })
+    const c8 = writeOptU32s({
+        into: c7,
+        values: in.members.map(m => m.output_type).value
+    })
+
+    const m_mut = bytes.encodeU32sLe(in.members.map(m => m.mut_mask.or_zero).value)
+
+    return { meta: c8.meta, strings: c8.strings, cols: c8.cols.push(m_mut).value }
 }

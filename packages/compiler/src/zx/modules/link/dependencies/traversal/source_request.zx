@@ -60,6 +60,7 @@ export default function (in: Input): Output {
                 ids: selectColumn({ source: source.ids, row: target }),
                 inputs: selectColumn({ source: source.inputs, row: target }),
                 outputs: selectColumn({ source: source.outputs, row: target }),
+                mut_masks: selectColumn({ source: source.mut_masks, row: target }),
                 intrinsics: selectColumn({ source: source.intrinsics, row: target }),
                 count: memory.listLength(source.ids, target)
             },
@@ -69,7 +70,9 @@ export default function (in: Input): Output {
                     selectColumn({ source: signatures.input_types, row: target }),
                 output_types:
                     selectColumn({ source: signatures.output_types, row: target }),
-                ownership: selectColumn({ source: signatures.ownership, row: target })
+                ownership: selectColumn({ source: signatures.ownership, row: target }),
+                mut_masks:
+                    selectColumn({ source: signatures.mut_masks, row: target })
             },
             aliases: {
                 names: selectColumn({ source: aliases.names, row: target }),

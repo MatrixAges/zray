@@ -52,7 +52,10 @@ export enum ExpressionKind {
     UnionValue,
     UnionMatch,
     Map,
-    SystemOp
+    SystemOp,
+    MutRef,
+    MutProject,
+    MutWrite
 }
 
 export enum SystemOpKind {
@@ -234,7 +237,8 @@ export enum StatementKind {
     Branch,
     Switch,
     StoreSet,
-    Result
+    Result,
+    MutBind
 }
 
 export type Control = {
@@ -243,6 +247,8 @@ export type Control = {
     evaluations: u32[]
     constant_symbols: u32[]
     constant_values: u32[]
+    mut_bind_symbols: u32[]
+    mut_bind_values: u32[]
     parallel_first: u32[]
     parallel_count: u32[]
     parallel_symbols: u32?[]

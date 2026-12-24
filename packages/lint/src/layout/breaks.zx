@@ -210,9 +210,14 @@ export default function (in: Input): Output {
                 const join_return = return_width.is_positive && return_width <= budget
                 const join = flat || attached || join_return
                 const line = !join && requested
+                const next_is_colon =
+                    next < graph.input.tokens.length &&
+                    graph.input.tokens[next].text == colon
+                const default_label =
+                    token.text == keyword_default && next_is_colon
                 const selection =
                     parent.is_not_null &&
-                    (token.text == keyword_case || token.text == keyword_default)
+                    (token.text == keyword_case || default_label)
 
                 if (current.index.is_zero || line) {
                     const parent_level = match {

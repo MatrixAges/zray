@@ -11,7 +11,12 @@ import type {
 import type { Root } from "@/zx/modules/artifact/materializing/publication"
 
 export type Source = Root.Omit("external", "native_module", "attributes") &
-    Attributes.Pick("ownership", "store_mode", "root") & { external: bool }
+    Attributes.Pick(
+        "ownership",
+        "store_mode",
+        "root",
+        "mut_mask"
+    ) & { external: bool }
 
 export type Input = {
     source: Source,
@@ -30,7 +35,12 @@ export default function (in: Input): Output {
     const { root, control, stores } = source
 
     const attributes: Attributes = {
-        ...source.pick("ownership", "store_mode", "root"),
+        ...source.pick(
+            "ownership",
+            "store_mode",
+            "root",
+            "mut_mask"
+        ),
         allocator_argument: false,
         io_argument: false,
         process_argument: false,

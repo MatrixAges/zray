@@ -19,12 +19,14 @@ export default function (in: Input): Output {
         const selected = signature({
             kinds: facts.kinds,
             stores: facts.stores,
+            mut_masks: facts.mut_masks,
             callable: facts.callable,
             names,
             name
         })
 
-        return selected.row.is_not_null && !selected.has_store
+        return selected.row.is_not_null && !selected.has_store &&
+            selected.mut_mask.is_zero
     }
 
     if (ids.is_null) {

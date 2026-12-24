@@ -13,7 +13,8 @@ export type Member = Binding.Pick(
     "name",
     "id",
     "input_type",
-    "output_type"
+    "output_type",
+    "mut_mask"
 ) & { entry: bool }
 
 export type Output = Member?
@@ -57,6 +58,7 @@ export default function (in: Input): Output {
         id: function_id,
         input_type,
         output_type,
+        mut_mask: in.mut_mask,
         entry: in.name.is_empty && !in.intrinsic
     }
 }

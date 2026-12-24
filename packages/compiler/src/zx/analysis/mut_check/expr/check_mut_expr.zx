@@ -1,0 +1,155 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { RootClass } from "../model"
+import checkMutabilityRoot from "../overlap/check_mutability"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
+import type { Span } from "@/zx/frontend/lexer"
+import type { Context } from "../model"
+
+export type Input = { ctx: Context, expr: u32, live_after: u64[] }
+
+export type Output = { diagnostic: Diagnostic, child_exprs: u32[] }
+
+export default function (in: Input): Output {
+    const { ctx, expr, live_after } = in
+
+    const expressions = ctx.state.local.expressions
+    const k = expressions.kinds[expr]
+    const lhs = expressions.lhs[expr]
+    const rhs = expressions.rhs[expr]
+    const first: u64 = lhs
+    const extra = expressions.extra
+    const span = exprSpan(expressions, expr)
+
+    const place = match k {
+        ExpressionKind.MutProject => extra[first],
+        _ => lhs
+    }
+
+    const mut_root = checkMutabilityRoot({
+        ctx,
+        place,
+        span,
+        live_after
+    })
+
+    if (mut_root.diagnostic.message.is_not_empty) {
+        if (mut_root.path.valid) {
+            const cap = checkClosureRef(ctx, mut_root.path.root_sym, span)
+
+            if (cap.message.is_not_empty) {
+                return { diagnostic: cap, child_exprs: [] }
+            }
+
+            const cap_via = checkClosureRef(ctx, mut_root.path.via_sym, span)
+
+            if (cap_via.message.is_not_empty) {
+                return { diagnostic: cap_via, child_exprs: [] }
+            }
+        }
+
+        return { diagnostic: mut_root.diagnostic, child_exprs: [] }
+    }
+
+    const diagnostic = mut_root.diagnostic
+    const indices = collectPlaceIndices(expressions, place)
+
+    if (k == ExpressionKind.MutWrite) {
+        return { diagnostic, child_exprs: indices.push(rhs).value }
+    }
+
+    if (k == ExpressionKind.MutProject && rhs.is_not_zero) {
+        const key_expr = extra[first + 1]
+        const def_opt = decodeOptional(extra[first + 2])
+        const with_key = indices.push(key_expr).value
+
+        const child_exprs = match def_opt.is_not_null {
+            true => with_key.push(def_opt.or_zero).value,
+            _ => with_key
+        }
+
+        return { diagnostic, child_exprs }
+    }
+
+    return { diagnostic, child_exprs: indices }
+}
+
+function collectPlaceIndices(expressions: Expressions, expr: u32): u32[] {
+    const max_steps = expressions.kinds.length
+    const empty: u32[] = []
+
+    return loop({ cur: expr, steps: 0, out: empty }, {
+        while: st => st.steps < max_steps && isPlaceStep(expressions.kinds[st.cur]),
+        next: st => {
+            const k = expressions.kinds[st.cur]
+
+            if (k == ExpressionKind.Index) {
+                st.out = st.out.push(expressions.rhs[st.cur]).value
+            }
+
+            st.cur = expressions.lhs[st.cur]
+            st.steps += 1
+        },
+        return: st => st.out
+    })
+}
+
+function isPlaceStep(k: ExpressionKind): bool {
+    return match k {
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Index => true,
+        ExpressionKind.OptionalValue => true,
+        _ => false
+    }
+}
+
+function checkClosureRef(ctx: Context, sym: u32, span: Span): Diagnostic {
+    const ok: Diagnostic = {
+        code: "",
+        message: "",
+        start: 0,
+        end: 0
+    }
+
+    if (sym >= ctx.sym_info.classes.length) {
+        return ok
+    }
+
+    const cls = ctx.sym_info.classes[sym]
+    const depth = ctx.sym_info.sym_depth[sym]
+    const is_mut = cls == RootClass.MutParam || cls == RootClass.MutLocal
+
+    if (is_mut && depth < ctx.closure_depth) {
+        return e4Diagnostic(ctx.state.local.symbols.names[sym], span)
+    }
+
+    return ok
+}
+
+function e4Diagnostic(name: string, span: Span): Diagnostic {
+    return {
+        code: "ownership",
+        message:
+            `'mut' projection '${name}' cannot live across a 'yield' suspension or closure capture`,
+        start: span.start,
+        end: span.end
+    }
+}
+
+function exprSpan(expressions: Expressions, expr: u32): Span {
+    const start_idx: u64 = expr * 2
+    const end_idx = start_idx + 1
+
+    if (end_idx >= expressions.spans.length) {
+        return { start: 0, end: 0 }
+    }
+
+    return {
+        start: expressions.spans[start_idx],
+        end: expressions.spans[end_idx]
+    }
+}

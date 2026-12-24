@@ -59,6 +59,7 @@ export type FunctionBinding = {
     id?: u32,
     input_type?: u32,
     output_type?: u32,
+    mut_mask?: u32,
     intrinsic?: u8
 }
 
@@ -72,7 +73,11 @@ export type PortRows = {
     count: u64
 }
 
-export type BindingColumns = PortRows & { namespace: ReadColumn, name: TextColumn }
+export type BindingColumns = PortRows & {
+    namespace: ReadColumn,
+    name: TextColumn,
+    mut_mask: ReadColumn
+}
 
 export type Result = {
     alias_names: string[],

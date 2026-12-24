@@ -8,6 +8,7 @@ pub fn value(program: ir.Program) ir.Function {
         .stores = program.stores,
         .store_mode = program.store_mode,
         .output_ownership = program.output_ownership,
+        .mut_mask = program.mut_mask,
         .file_name = program.file_name,
         .input_type = program.input_type,
         .output_type = program.output_type,
@@ -42,6 +43,7 @@ pub fn applyBody(allocator: std.mem.Allocator, target: *anyopaque, body: anytype
     program.input_type = @fromBackingInt(body.input_types);
     program.output_type = @fromBackingInt(body.output_types);
     program.output_ownership = @fromBackingInt(@backingInt(body.ownership));
+    program.mut_mask = body.mut_masks;
     program.store_mode = @fromBackingInt(@backingInt(body.store_modes));
     program.symbols = columns.view(ir.SymbolTable, body.symbols);
     program.expressions = columns.view(ir.ExpressionTable, body.expressions);

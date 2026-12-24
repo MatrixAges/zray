@@ -1,0 +1,49 @@
+<Module>
+    <Type from="model" as="Facts" />
+
+    <Args in={Facts.Input} out={Facts.Static} />
+
+    <Call fn="../types/layout" in={$in.program.types} />
+
+    <Call
+        fn="../capability/io"
+        in={{ functions: $in.program.functions }}
+    />
+
+    <Call
+        fn="../capability/process"
+        in={{ functions: $in.program.functions }}
+    />
+
+    <Call
+        fn="../capability/tasks"
+        in={{ functions: $in.program.functions }}
+    />
+
+    <Call
+        fn="../types/fresh_outputs"
+        in={{ program: $in.program }}
+    />
+
+    <Call
+        fn="../value/constructed_outputs"
+        in={{ functions: $in.program.functions }}
+    />
+
+    <Call
+        fn="../uniqueness/order/placement_opaque_input"
+        in={$in.program.types}
+    />
+
+    <Return
+        value={{
+            layout_types: $ctx.layout,
+            fresh_outputs: $ctx.fresh_outputs,
+            constructed_outputs: $ctx.constructed_outputs,
+            opaque_types: $ctx.placement_opaque_input,
+            io: $ctx.io,
+            process: $ctx.process,
+            tasks: $ctx.tasks
+        }}
+    />
+</Module>

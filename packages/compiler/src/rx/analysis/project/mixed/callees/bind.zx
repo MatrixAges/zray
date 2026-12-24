@@ -1,3 +1,4 @@
+import readIndirectText from "core/column_view/indirect_text"
 import memory from "memory"
 
 import {
@@ -125,13 +126,29 @@ export default function (in: Input): Output {
                     target
                 }
             } else if (id.is_not_null) {
-                state.output.cursor.ids = state.output.cursor.ids.push(id).value
+                if (in.functions.mut_masks[id].is_not_zero) {
+                    const ref_name = readIndirectText({
+                        column: calls.references,
+                        index: position
+                    })
+                    const display_name = ref_name.is_empty ? "default" : ref_name
 
-                const id_u64: u64 = id
-                const required = id_u64 + 1
+                    state.output.effect = {
+                        kind: EffectKind.Reject,
+                        position,
+                        name: false,
+                        message:
+                            `RX stage cannot call function '${display_name}' with 'mut' parameters; keep RX module boundaries pure value-in/value-out`
+                    }
+                } else {
+                    state.output.cursor.ids = state.output.cursor.ids.push(id).value
 
-                if (required > state.output.cursor.required_functions) {
-                    state.output.cursor.required_functions = required
+                    const id_u64: u64 = id
+                    const required = id_u64 + 1
+
+                    if (required > state.output.cursor.required_functions) {
+                        state.output.cursor.required_functions = required
+                    }
                 }
             } else {
                 const message = match action {

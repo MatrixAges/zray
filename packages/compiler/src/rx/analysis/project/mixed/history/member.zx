@@ -1,3 +1,4 @@
+import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import type { Members } from "./link_state/link_model"
@@ -41,6 +42,13 @@ export default function (in: Input): Output {
     const right_output = memory.readColumnOptionalU32(right.output_type, row)
 
     if (left_output != right_output) {
+        return false
+    }
+
+    const left_mut = readU32({ ...left.mut_mask, row })
+    const right_mut = readU32({ ...right.mut_mask, row })
+
+    if (left_mut != right_mut) {
         return false
     }
 

@@ -1,0 +1,160 @@
+import { Symbol } from "../../lexer"
+import { parseParams, parseType, token as tokenAt } from "../program/private"
+import { cursorArgs, isSeq } from "../types"
+import { HeaderPhase } from "./model"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const tokens = in.expression.prepared.lexical.lexed.tokens
+
+    const params = parseParams({
+        prepared: in.expression.prepared,
+        types: in.expression.types,
+        index: in.expression.control.index
+    })
+
+    if (params.diagnostic.message.is_not_empty) {
+        return {
+            expression: {
+                ...in.expression,
+                types: params.types,
+                control.index: params.index
+            },
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: params.diagnostic
+            }
+        }
+    }
+
+    if (params.count.is_zero) {
+        return {
+            expression: {
+                ...in.expression,
+                types: params.types,
+                control.index: params.index
+            },
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: {
+                    code: "syntax",
+                    start: in.control.token.span.start,
+                    end: in.control.token.span.end,
+                    message: "expected parameter name"
+                }
+            }
+        }
+    }
+
+    const colon = tokenAt({ prepared: in.expression.prepared, index: params.index })
+
+    if (colon.symbol != Symbol.Colon) {
+        return {
+            expression: {
+                ...in.expression,
+                types: params.types,
+                control.index: params.index
+            },
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: {
+                    code: "syntax",
+                    start: colon.span.start,
+                    end: colon.span.end,
+                    message: "expected : and return type"
+                }
+            }
+        }
+    }
+
+    const ret = parseType({ tokens, types: params.types, start: params.index + 1 })
+
+    if (ret.diagnostic.message.is_not_empty) {
+        return {
+            expression: { ...in.expression, types: ret.types, control.index: ret.index },
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: ret.diagnostic
+            }
+        }
+    }
+
+    const args = {
+        source: in.expression.prepared.source,
+        tree: ret.types.tree,
+        id: ret.result
+    }
+
+    if (isSeq(args) || cursorArgs(args).is_not_zero) {
+        const start_tok = tokenAt({
+            prepared: in.expression.prepared,
+            index: params.index + 1
+        })
+
+        const end_tok = tokenAt({
+            prepared: in.expression.prepared,
+            index: ret.index.is_not_zero ? ret.index - 1 : 0
+        })
+
+        return {
+            expression: { ...in.expression, types: ret.types, control.index: ret.index },
+            body: in.body,
+            contracts: in.contracts,
+            control: {
+                ...in.control,
+                phase: HeaderPhase.Done,
+                diagnostic: {
+                    code: "contract",
+                    start: start_tok.span.start,
+                    end: end_tok.span.end,
+                    message: "'mut' parameters cannot be used on generator functions"
+                }
+            }
+        }
+    }
+
+    const last_tok = tokenAt({
+        prepared: in.expression.prepared,
+        index: ret.index.is_not_zero ? ret.index - 1 : 0
+    })
+
+    return {
+        expression: {
+            prepared: in.expression.prepared,
+            tree: in.expression.tree,
+            types: ret.types,
+            frames: in.expression.frames,
+            control: {
+                ...in.expression.control,
+                index: ret.index,
+                root_index: ret.index,
+                last_end: last_tok.span.end
+            }
+        },
+        body: in.body,
+        contracts: in.contracts,
+        control: {
+            ...in.control,
+            phase: HeaderPhase.Contract,
+            default_parameters: params.added,
+            default_return_type: ret.result + 1
+        }
+    }
+}

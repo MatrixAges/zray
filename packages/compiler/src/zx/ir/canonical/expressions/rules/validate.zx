@@ -7,6 +7,7 @@ import atoms from "./atoms"
 import calls from "./calls"
 import control from "./control"
 import iteration from "./iteration"
+import mutExpr from "./mut_expr"
 import objects from "./objects"
 import operation from "./operation"
 import operators from "./operators"
@@ -88,6 +89,9 @@ export default function (in: Input): Output {
         ExpressionKind.Scope => scope(check),
         ExpressionKind.ListOperation => operation(check),
         ExpressionKind.SystemOp => systemOp(check),
+        ExpressionKind.MutRef => mutExpr(check),
+        ExpressionKind.MutProject => mutExpr(check),
+        ExpressionKind.MutWrite => mutExpr(check),
         _ => atoms(check)
     }
 }

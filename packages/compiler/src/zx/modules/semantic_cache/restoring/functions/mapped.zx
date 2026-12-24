@@ -29,8 +29,15 @@ export default function (in: Input): Output {
 
     const input_matches = types[input] == (current.input_type.or_zero)
     const output_matches = types[output] == (current.output_type.or_zero)
+    const mut_matches = previous.mut_mask.or_zero == current.mut_mask.or_zero
 
-    if (!input_matches || !output_matches) {
+    const mismatch = (
+        - !input_matches
+        - or !output_matches
+        - or !mut_matches
+    )
+
+    if (mismatch) {
         return null
     }
 

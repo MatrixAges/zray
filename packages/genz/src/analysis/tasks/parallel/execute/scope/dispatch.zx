@@ -174,7 +174,7 @@ function dispatchPrepared(req: {
     result: u32,
     outcome: ScopeOutcomeType
 }): Dispatch {
-    const mut = planMutable({ sources: req.alias_sources, mutable: req.mutable })
+    const mut_plan = planMutable({ sources: req.alias_sources, mutable: req.mutable })
 
     return {
         emit: req.emit,
@@ -182,8 +182,8 @@ function dispatchPrepared(req: {
         uses_io: false,
         action: HostAction.ScopeSetup({
             ...req.setup,
-            mutable_apply: mut.apply,
-            mutable_restore: mut.restore
+            mutable_apply: mut_plan.apply,
+            mutable_restore: mut_plan.restore
         }),
         pending: PendingState.Scope({
             result: req.result,

@@ -85,6 +85,15 @@ function stepBlock(work: WorkItem[], program: Program, stmt_idx: u64): WorkItem[
         return work
     }
 
+    if (k == StatementKind.MutBind) {
+        const w1 = match {
+            s.second.is_not_zero => pushExpr(work, s.second - 1),
+            _ => copy(work)
+        }
+
+        return s.first < program.expressions.nodes.length ? pushExpr(w1, s.first) : w1
+    }
+
     if (k == StatementKind.StateUpdate || k == StatementKind.StoreSet) {
         return pushExpr(pushExpr(work, s.second), s.first)
     }

@@ -1,4 +1,4 @@
-import { Kind, Symbol } from "@/zx/frontend/lexer"
+import { Keyword, Kind, Symbol } from "@/zx/frontend/lexer"
 
 import parseType from "./parse_type"
 import tokenAt from "./token"
@@ -85,32 +85,39 @@ export default function (in: Input): Output {
         while: state => !state.done && state.diagnostic.message.is_empty,
         next: state => {
             const pt = tokenAt({ prepared: in.prepared, index: state.index })
+            const is_mut = pt.word == Keyword.Mut
+            const name_index = is_mut ? state.index + 1 : state.index
 
-            if (pt.symbol == Symbol.OpenBrace) {
+            const name_tok = match {
+                is_mut => tokenAt({ prepared: in.prepared, index: name_index }),
+                _ => pt
+            }
+
+            if (name_tok.symbol == Symbol.OpenBrace) {
                 state.diagnostic = {
                     code: "contract",
-                    start: pt.span.start,
-                    end: pt.span.end,
+                    start: name_tok.span.start,
+                    end: name_tok.span.end,
                     message:
                         "private functions must use positional parameters and cannot access shared state"
                 }
-            } else if (pt.kind != Kind.Identifier) {
+            } else if (name_tok.kind != Kind.Identifier) {
                 state.diagnostic = {
                     code: "syntax",
-                    start: pt.span.start,
-                    end: pt.span.end,
+                    start: name_tok.span.start,
+                    end: name_tok.span.end,
                     message: "expected parameter name"
                 }
-            } else if (pt.dollar) {
+            } else if (name_tok.dollar) {
                 state.diagnostic = {
                     code: "contract",
-                    start: pt.span.start,
-                    end: pt.span.end,
+                    start: name_tok.span.start,
+                    end: name_tok.span.end,
                     message:
                         "private functions must use positional parameters and cannot access shared state"
                 }
             } else {
-                const colon = tokenAt({ prepared: in.prepared, index: state.index + 1 })
+                const colon = tokenAt({ prepared: in.prepared, index: name_index + 1 })
 
                 if (colon.symbol != Symbol.Colon) {
                     state.diagnostic = {
@@ -123,7 +130,7 @@ export default function (in: Input): Output {
                     const parsed = parseType({
                         tokens,
                         types: state.types,
-                        start: state.index + 2
+                        start: name_index + 2
                     })
 
                     state.types = parsed.types
@@ -137,15 +144,16 @@ export default function (in: Input): Output {
                         if (state.count > 5) {
                             state.diagnostic = {
                                 code: "contract",
-                                start: pt.span.start,
-                                end: pt.span.end,
+                                start: name_tok.span.start,
+                                end: name_tok.span.end,
                                 message:
                                     "private functions support at most 5 parameters; pass a record type instead"
                             }
                         } else {
                             state.added = state.added.push({
-                                name: pt.span,
-                                value: parsed.result
+                                name: name_tok.span,
+                                value: parsed.result,
+                                is_mut
                             }).value
 
                             const sep = tokenAt({

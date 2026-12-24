@@ -1,0 +1,19 @@
+import type { Local } from "../local"
+
+export type Input = { local: Local, symbol: u32, is_mut: bool }
+
+export type Output = Local
+
+export default function (in: Input): Output {
+    const target: u64 = in.symbol
+
+    const padded = loop({ items: in.local.mut_symbols, needed: target + 1 }, {
+        while: cur => cur.items.length < cur.needed,
+        next: cur => {
+            cur.items = cur.items.push(false).value
+        },
+        return: cur => cur.items
+    })
+
+    return { ...in.local, mut_symbols: padded.with(target, in.is_mut) }
+}

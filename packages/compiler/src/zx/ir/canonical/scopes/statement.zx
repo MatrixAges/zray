@@ -84,6 +84,16 @@ function startSimple(in_step: StepInput, kind: StatementKind, payload: u64): Ste
         return visitExpr(in_step, 1, value)
     }
 
+    if (kind == StatementKind.MutBind) {
+        const value: u64 = control.mut_bind_values[payload]
+
+        if (program.body.expressions.kinds[value] != ExpressionKind.MutProject) {
+            return doneStep(in_step, false)
+        }
+
+        return visitExpr(in_step, 1, value)
+    }
+
     const expr_id: u64 = match kind {
         StatementKind.Constant => control.constant_values[payload],
         StatementKind.Destructure => control.destructure_values[payload],
@@ -115,6 +125,19 @@ function finishSimple(in_step: StepInput, kind: StatementKind, payload: u64): St
             context: in_step.context,
             state: in_step.state,
             payload
+        })
+
+        return { state: res.state, local: in_step.local, next: StepNext.Done(res.valid) }
+    }
+
+    if (kind == StatementKind.MutBind) {
+        const res = declareValue({
+            program,
+            state: in_step.state,
+            symbol: control.mut_bind_symbols[payload],
+            value: control.mut_bind_values[payload],
+            owner: 0,
+            mode: Declaration.Ordinary
         })
 
         return { state: res.state, local: in_step.local, next: StepNext.Done(res.valid) }

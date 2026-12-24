@@ -1,0 +1,24 @@
+import integers from "std:integer"
+
+import { StatementKind } from "../model"
+import header from "./header"
+
+import type { Control } from "../model"
+
+export type Input = { table: Control, symbol: u32, value: u32 }
+
+export type Output = Control
+
+export default function (in: Input): Output {
+    const table = header({
+        table: in.table,
+        kind: StatementKind.MutBind,
+        payload: integers.narrow(in.table.mut_bind_symbols.length)
+    })
+
+    return {
+        ...table,
+        mut_bind_symbols: table.mut_bind_symbols.push(in.symbol).value,
+        mut_bind_values: table.mut_bind_values.push(in.value).value
+    }
+}

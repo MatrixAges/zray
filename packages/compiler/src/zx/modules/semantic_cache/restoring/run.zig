@@ -150,6 +150,7 @@ const PublicationView = struct {
             .output_type = @backingInt(value.output_type),
             .native_module = if (value.external) |external| @backingInt(external.module) else null,
             .ownership = @fromBackingInt(@intCast(@backingInt(value.output_ownership))),
+            .mut_mask = value.mut_mask,
             .store_mode = @fromBackingInt(@intCast(@backingInt(value.store_mode))),
             .root = if (value.body.root) |id| @backingInt(id) else null,
             .stores = zx.columns.pointer(@FieldType(Body, "stores"), &value.stores),

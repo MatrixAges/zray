@@ -18,7 +18,7 @@ export type Output = Binding[]
 export default function (in: Input): Output {
     const { imports, start, mapping } = in
 
-    const ports = imports.omit("name", "namespace")
+    const ports = imports.omit("name", "namespace", "mut_mask")
 
     return loop({ index: start, members: copy(in.existing) }, {
         while: state => state.index < imports.count,

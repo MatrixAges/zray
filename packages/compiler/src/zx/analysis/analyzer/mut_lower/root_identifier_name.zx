@@ -1,0 +1,35 @@
+import { ExprKind } from "@/zx/frontend/parser/expressions/state"
+
+import { text } from "../../semantic/resolving/source"
+
+import type { Source } from "../expressions"
+
+export type Input = { source: Source, node: u64 }
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const none: string? = null
+
+    return loop({ cur: in.node, result: none, done: false }, {
+        while: st => !st.done,
+        next: st => {
+            const node = in.source.tree.nodes[st.cur]
+
+            if (node.kind == ExprKind.Identifier) {
+                const native = in.source.native
+
+                st.result = match {
+                    native.is_not_null => native.text.expression_names[st.cur],
+                    _ => text({ source: in.source.bytes, span: node.name }).text
+                }
+                st.done = true
+            } else if (node.kind == ExprKind.Field || node.kind == ExprKind.Index) {
+                st.cur = node.first
+            } else {
+                st.done = true
+            }
+        },
+        return: st => st.result
+    })
+}

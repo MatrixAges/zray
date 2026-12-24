@@ -24,5 +24,12 @@ export default function (in: Input): Output {
         ownership: in.ownership
     })
 
-    return { state: { ...in.state, local.symbols: result.table }, symbol: result.id }
+    return {
+        state: {
+            ...in.state,
+            local.symbols: result.table,
+            local.mut_symbols: in.state.local.mut_symbols.push(false).value
+        },
+        symbol: result.id
+    }
 }

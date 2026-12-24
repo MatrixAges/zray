@@ -105,5 +105,6 @@ pub fn bindMember(comptime Member: type, function: ir.FunctionId, functions: *co
         .output_type = functions.output_types.items[row],
         .store_count = functions.stores.items[row].count(),
         .store_mode = @fromBackingInt(@backingInt(functions.store_modes.items[row])),
+        .mut_mask = functions.mut_masks.items[row],
     };
 }

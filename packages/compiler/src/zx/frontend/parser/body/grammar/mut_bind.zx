@@ -1,0 +1,69 @@
+import { Kind, Symbol } from "@/zx/frontend/lexer"
+
+import { initial as typeInitial } from "../../types"
+import { Phase } from "../model"
+import { consume, expect, fail } from "../state"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const token = in.expression.control.token
+    const symbol = token.symbol
+
+    if (in.control.phase == Phase.MutAssign) {
+        if (symbol != Symbol.Assign) {
+            return fail({ state: in, code: "syntax", message: "expected =" })
+        }
+
+        return consume({ state: in, phase: Phase.BeginValue })
+    }
+
+    if (in.control.phase == Phase.MutAfterName) {
+        if (symbol != Symbol.Colon) {
+            return expect({
+                state: in,
+                symbol: Symbol.Assign,
+                phase: Phase.BeginValue,
+                message: "expected ="
+            })
+        }
+
+        const index = in.expression.control.index + 1
+        const initial = typeInitial({ start: index, depth: in.frame.depth })
+
+        const types = {
+            tree: in.expression.types.tree,
+            frames: initial.frames,
+            control: { ...initial.control, index }
+        }
+
+        const state = {
+            expression: {
+                prepared: in.expression.prepared,
+                tree: in.expression.tree,
+                types,
+                frames: in.expression.frames,
+                control: in.expression.control
+            },
+            tree: in.tree,
+            frames: in.frames,
+            suspended: in.suspended,
+            frame: in.frame,
+            control: in.control
+        }
+
+        return consume({ state, phase: Phase.Type })
+    }
+
+    if (token.kind != Kind.Identifier) {
+        return fail({ state: in, code: "syntax", message: "expected an identifier" })
+    }
+
+    const name = { start: token.span.start, end: token.span.end }
+
+    return consume({ state: { ...in, frame.name: name }, phase: Phase.MutAfterName })
+}
