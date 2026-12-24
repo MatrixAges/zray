@@ -1,0 +1,171 @@
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+
+import exprs from "./drop_map_exprs"
+
+import type { State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+import type { Loops, Symbols } from "./model"
+
+export type Input = {
+    ctx: Context,
+    stmts: Statements,
+    scopes: Loops,
+    symbols: Symbols,
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    u8_many_ptr: u32
+}
+
+export type Output = { ctx: Context, stmts: Statements, scopes: Loops }
+
+export default function (in: Input): Output {
+    const e = exprs(in.omit("stmts", "scopes"))
+
+    const { symbols } = in
+
+    const yes_scope = open(in.stmts)
+
+    const b_entry_ty = binding({
+        state: yes_scope.state,
+        name: "EntryType",
+        value: e.entry_expr,
+        mutable: false
+    })
+
+    const cap_scope = open(b_entry_ty)
+
+    const b_hvc = binding({
+        state: cap_scope.state,
+        name: "has_val_cap",
+        value: e.has_vc_expr,
+        mutable: false
+    })
+
+    const b_hov = binding({
+        state: b_hvc,
+        name: "has_owned_val",
+        value: e.has_ov_expr,
+        mutable: false
+    })
+
+    const loop_outer = open(b_hov)
+
+    const b_idx = binding({
+        state: loop_outer.state,
+        name: "map_idx",
+        type_expr: symbols.size,
+        value: symbols.zero,
+        mutable: true
+    })
+
+    const lp_scope = open(b_idx)
+
+    const b_entry = binding({
+        state: lp_scope.state,
+        name: "entry",
+        value: e.entry_at,
+        mutable: false
+    })
+
+    const de_scope = open(b_entry)
+
+    const de_eval = evaluate({
+        state: de_scope.state,
+        value: e.drop_entry,
+        discard: false
+    })
+
+    const after_de = branch({
+        scope: { ...de_scope, state: de_eval },
+        condition: e.c_entry_nonplain
+    })
+
+    const ov_scope = open(after_de)
+    const ev_scope = open(ov_scope.state)
+    const ev_eval = evaluate({ state: ev_scope.state, value: e.free_val, discard: false })
+
+    const after_ev = branch({
+        scope: { ...ev_scope, state: ev_eval },
+        condition: e.e_vc_nz
+    })
+
+    const after_ov = branch({
+        scope: { ...ov_scope, state: after_ev },
+        condition: e.c_has_ov
+    })
+
+    const lp_step = assignment({
+        state: after_ov,
+        target: e.map_idx_id,
+        value: e.next_idx
+    })
+
+    const built_lp = whileLoop({
+        scope: { ...lp_scope, state: lp_step },
+        columns: in.scopes.pick(
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ),
+        condition: e.idx_lt
+    })
+
+    const after_loop = branch({
+        scope: { ...loop_outer, state: built_lp.state },
+        condition: e.c_need_loop
+    })
+
+    const after_free_e = evaluate({
+        state: after_loop,
+        value: e.free_entries,
+        discard: false
+    })
+
+    const mask_scope = open(after_free_e)
+
+    const b_bc = binding({
+        state: mask_scope.state,
+        name: "bcount",
+        value: e.bcount_expr,
+        mutable: false
+    })
+
+    const b_raw = binding({
+        state: b_bc,
+        name: "raw",
+        value: e.raw_ptr,
+        mutable: false
+    })
+
+    const after_fb = evaluate({ state: b_raw, value: e.free_buckets, discard: false })
+
+    const after_mask = branch({
+        scope: { ...mask_scope, state: after_fb },
+        condition: e.mask_nz
+    })
+
+    const after_cap = branch({
+        scope: { ...cap_scope, state: after_mask },
+        condition: e.cap_nz
+    })
+
+    const after_ret = result({ state: after_cap, value: null })
+
+    const stmts = branch({
+        scope: { ...yes_scope, state: after_ret },
+        condition: e.c_map
+    })
+
+    return { ctx: e.ctx, stmts, scopes: { ...in.scopes, ...built_lp.columns } }
+}

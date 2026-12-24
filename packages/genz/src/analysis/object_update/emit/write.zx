@@ -1,9 +1,26 @@
-import { assignment, binding, field, identifier } from "@/ast/context"
+import integers from "std:integer"
+
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    field,
+    identifier,
+    integer as integerExpr
+} from "@/ast/context"
+import { ExpressionsBinaryOperator, StatementsKind } from "@/printer/model"
 import { integer } from "@/printer/text"
 
 import clearOrigin from "./clear_origin"
 
-import type { Changes, State as Input, State as Output } from "./model"
+import type { State as Context } from "@/ast/context"
+import type {
+    Changes,
+    InnerStatements,
+    State as Input,
+    State as Output
+} from "./model"
 
 export default function (in: Input): Output {
     const changes = in.source.changes
@@ -29,19 +46,21 @@ export default function (in: Input): Output {
     const first: u64 = in.source.types.first[type_id]
     const index = first + in.source.field
 
-    const updated = field({
-        state: value.state,
+    const written = writeMember({
+        context: value.state,
+        inner: in.inner,
         target: target.id,
-        name: in.source.types.field_names[index].bytes
+        field_name: in.source.types.field_names[index].bytes,
+        value: value.id,
+        reset: in.source.reset_empty == true
     })
 
-    const written = assignment({
-        state: updated.state,
-        target: updated.id,
-        value: value.id
+    return clearOrigin({
+        ...in,
+        target: target.id,
+        context: written.context,
+        inner: written.inner
     })
-
-    return clearOrigin({ ...in, target: target.id, context: written })
 }
 
 function writeMulti(req: { state: Input, changes: Changes }): Output {
@@ -67,8 +86,9 @@ function writeMulti(req: { state: Input, changes: Changes }): Output {
 
     const type_id: u64 = state.source.type_id
     const fields: u64 = state.source.types.first[type_id]
+    const reset_fields = state.source.reset_fields
 
-    const written_context = loop({ context: bound_context, index: 0 }, {
+    const written = loop({ context: bound_context, inner: state.inner, index: 0 }, {
         while: cur => cur.index < changes.values.length,
         next: cur => {
             const position: u64 = changes.positions[cur.index]
@@ -79,24 +99,105 @@ function writeMulti(req: { state: Input, changes: Changes }): Output {
                 name: indexedValueName(state.source.value_name, cur.index)
             })
 
-            const member = field({
-                state: value.state,
+            const reset =
+                reset_fields.is_not_null &&
+                cur.index < reset_fields.length &&
+                reset_fields[cur.index]
+
+            const step = writeMember({
+                context: value.state,
+                inner: cur.inner,
                 target: target.id,
-                name: state.source.types.field_names[index].bytes
+                field_name: state.source.types.field_names[index].bytes,
+                value: value.id,
+                reset
             })
 
-            cur.context = assignment({
-                state: member.state,
-                target: member.id,
-                value: value.id
-            })
-
+            cur.context = step.context
+            cur.inner = step.inner
             cur.index += 1
         },
-        return: cur => cur.context
+        return: cur => ({ context: cur.context, inner: cur.inner })
     })
 
-    return clearOrigin({ ...state, target: target.id, context: written_context })
+    return clearOrigin({
+        ...state,
+        target: target.id,
+        context: written.context,
+        inner: written.inner
+    })
+}
+
+function writeMember(req: {
+    context: Context,
+    inner?: InnerStatements,
+    target: u32,
+    field_name: u8[],
+    value: u32,
+    reset: bool
+}): { context: Context, inner?: InnerStatements } {
+    const member = field({ state: req.context, target: req.target, name: req.field_name })
+
+    if (!req.reset) {
+        return {
+            context: assignment({
+                state: member.state,
+                target: member.id,
+                value: req.value
+            }),
+            inner: req.inner
+        }
+    }
+
+    const cap_field = field({ state: member.state, target: member.id, name: "cap".bytes })
+
+    const len_field = field({
+        state: cap_field.state,
+        target: member.id,
+        name: "len".bytes
+    })
+
+    const zero_expr = integerExpr({ state: len_field.state, value: 0 })
+
+    const cond_expr = binary({
+        state: zero_expr.state,
+        operator: ExpressionsBinaryOperator.NotEqual,
+        left: cap_field.id,
+        right: zero_expr.id
+    })
+
+    const cur_inner: InnerStatements = req.inner ?? { tags: [], offsets: [] }
+    const yes_local = integers.narrow(cur_inner.tags.length)
+    const no_local = yes_local + 1
+    const stmts = cond_expr.state.statements
+    const yes_off = integers.narrow(stmts.assignment_target.length)
+    const no_off = yes_off + 1
+
+    const with_assign_cols: Context = {
+        ...cond_expr.state,
+        statements.assignment_target:
+            stmts.assignment_target.push(len_field.id).value.push(member.id).value,
+        statements.assignment_value:
+            stmts.assignment_value.push(zero_expr.id).value.push(req.value).value
+    }
+
+    const next_inner: InnerStatements = {
+        tags: cur_inner.tags.push(StatementsKind.Assignment).value.push(
+            StatementsKind.Assignment
+        ).value,
+        offsets: cur_inner.offsets.push(yes_off).value.push(no_off).value
+    }
+
+    const branched = branch({
+        state: with_assign_cols,
+        condition: cond_expr.id,
+        yes_start: yes_local,
+        yes_count: 1,
+        no_start: no_local,
+        no_count: 1
+    })
+
+    return { context: branched, inner: next_inner }
 }
 
 function indexedValueName(base: u8[], index: u64): u8[] {

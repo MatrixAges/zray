@@ -26,7 +26,12 @@ export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
     if (in.array.is_not_null) {
-        return allocateArray({ emit: in.emit, layout: in.array, size: in.value })
+        return allocateArray({
+            emit: in.emit,
+            layout: in.array,
+            size: in.value,
+            scratch: in.scratch
+        })
     }
 
     if (in.operator == UnaryOperator.Copy) {

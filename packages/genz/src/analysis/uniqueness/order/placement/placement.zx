@@ -1,13 +1,16 @@
+import integers from "std:integer"
 import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import backing from "../backing"
+import callEligible from "../placement_call"
 import candidate from "../placement_candidate"
 import retained from "../placement_retained"
 import nestedScopes from "../placement_scopes"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
 
-import type { Input, Output } from "../placement_model"
+import type { Input, Output, Source } from "../placement_model"
 
 export type { Input, Output } from "../placement_model"
 
@@ -15,17 +18,18 @@ export default function (in: Input): Output {
     const { source, order } = in
 
     const expressions = source.expressions
-    const repeated = order.nodes.repeated
-    const escapes = retained(in)
+    const live = retained(in)
+    const has_top_scope = hasTopScope({ source, time: order.nodes.time })
 
-    const available = expressions.kinds.map((kind, row) => candidate({
+    const targets = expressions.kinds.map((kind, row) => candidate({
         kind,
         row,
         source,
         order,
-        escapes: escapes[row],
+        live_region: live[row],
         store_count: in.store_count,
-        thread: in.thread
+        thread: in.thread,
+        has_top_scope
     })).value
 
     const empty_threads: bool[] = []
@@ -37,7 +41,7 @@ export default function (in: Input): Output {
 
     const parents = order.graph.repeated.parent
 
-    const base_nested = nestedScopes({ available, repeated, parents })
+    const base_nested = nestedScopes({ targets, parents })
 
     const nested = loop({ nested: base_nested, rep: 0 }, {
         while: state => state.rep < thread_reps.length,
@@ -64,25 +68,28 @@ export default function (in: Input): Output {
     })
 
     const none: bool? = null
-    const sites = Array.filled(available.length, none)
+    const sites = Array.filled(targets.length, none)
     const iterations: u32[] = []
 
     const selected = loop({ sites, iterations, row: 0 }, {
-        while: current => current.row < available.length,
+        while: current => current.row < targets.length,
         next: current => {
-            const repetition = repeated[current.row]
-            const in_loop = repetition != max_u32
+            const target = targets[current.row]
 
-            const suspended = in_loop && nested[repetition]
-            if (available[current.row] && !suspended) {
-                current.sites[current.row] = in_loop
+            if (target.is_not_null) {
+                const in_loop = target != max_u32
+                const suspended = in_loop && nested[target]
 
-                if (in_loop) {
-                    const row: u64 = repetition
-                    const owner = order.graph.repeated.owner[row]
+                if (!suspended) {
+                    current.sites[current.row] = in_loop
 
-                    if (!current.iterations.some(iteration => iteration == owner)) {
-                        current.iterations = current.iterations.push(owner).value
+                    if (in_loop) {
+                        const region: u64 = target
+                        const owner = order.graph.repeated.owner[region]
+
+                        if (!current.iterations.some(iteration => iteration == owner)) {
+                            current.iterations = current.iterations.push(owner).value
+                        }
                     }
                 }
             }
@@ -124,4 +131,38 @@ export default function (in: Input): Output {
         store_backed,
         ephemeral_getters: getters(in)
     }
+}
+
+function hasTopScope(arg: { source: Source, time: u32[] }): bool {
+    const { source, time } = arg
+    const { kinds, lhs, extra } = source.expressions
+
+    return loop({ row: 0, found: false }, {
+        while: s => !s.found && s.row < kinds.length,
+        next: s => {
+            if (time[s.row] != max_u32) {
+                const kind = kinds[s.row]
+
+                if (kind == ExpressionKind.Iteration) {
+                    s.found = true
+                } else if (kind == ExpressionKind.Call) {
+                    const callee: u64 = extra[lhs[s.row]]
+
+                    const ext_or_impure =
+                        source.externals[callee].is_not_null ||
+                        (!source.pure[callee] && !source.local[callee])
+
+                    if (
+                        ext_or_impure &&
+                            callEligible([source, integers.narrow(callee)])
+                    ) {
+                        s.found = true
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
 }

@@ -1,0 +1,25 @@
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type Input = { table: FullExpressions, obj: u32, field_id: u32 }
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { table, obj, field_id } = in
+
+    const first: u64 = table.lhs[obj]
+    const count: u64 = table.rhs[obj]
+    const empty: u32? = null
+
+    return loop({ k: 0, val: empty }, {
+        while: f => f.val.is_null && f.k < count,
+        next: f => {
+            if (table.extra[first + 1 + f.k] == field_id) {
+                f.val = table.extra[first + 1 + count + f.k]
+            }
+
+            f.k += 1
+        },
+        return: f => f.val
+    })
+}

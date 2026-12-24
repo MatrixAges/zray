@@ -1,0 +1,310 @@
+import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { aggregate, children } from "@/analysis/types/reachability"
+
+import staticCandidate from "../../static_list/candidate"
+
+import type { Table } from "core/type_table/model"
+import type { Functions } from "../../model"
+
+export type Input = {
+    types: Table,
+    functions: Functions,
+    pure: bool[],
+    local: bool[],
+    fresh_outputs: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const fn_count = in.functions.output_types.length
+
+    if (fn_count.is_zero) {
+        return []
+    }
+
+    const storage_free = computeStorageFree(in.types)
+    const empty_callees: u32[] = []
+    const init_edges: u32[][] = Array.withCapacity(fn_count)
+
+    const initial = loop({
+        f: 0,
+        no_rodata: Array.filled(fn_count, false),
+        edges: init_edges
+    }, {
+        while: s => s.f < fn_count,
+        next: s => {
+            const f = s.f
+            const ext_len = in.functions.externals.length
+            const is_local = f < ext_len && in.functions.externals[f].is_null
+            const is_pure = f < in.pure.length && in.pure[f]
+            const is_local_fn = f < in.local.length && in.local[f]
+            const eligible = is_local && (is_pure || is_local_fn)
+
+            if (eligible) {
+                const scanned = scanFunction(
+                    in.types,
+                    in.functions,
+                    storage_free,
+                    f
+                )
+
+                s.no_rodata[f] = scanned.ok
+                s.edges = s.edges.appendAssumeCapacity(scanned.callees)
+            } else {
+                s.edges = s.edges.appendAssumeCapacity(empty_callees)
+            }
+
+            s.f += 1
+        }
+    })
+
+    const propagated = loop({ no_rodata: initial.no_rodata, changed: true }, {
+        while: s => s.changed,
+        next: s => {
+            const step = loop({ f: 0, no_rodata: s.no_rodata, changed: false }, {
+                while: p => p.f < fn_count,
+                next: p => {
+                    if (p.no_rodata[p.f]) {
+                        const hit = initial.edges[p.f].some(
+                            g => g >= p.no_rodata.length || !p.no_rodata[g]
+                        )
+
+                        if (hit) {
+                            p.no_rodata[p.f] = false
+                            p.changed = true
+                        }
+                    }
+
+                    p.f += 1
+                }
+            })
+
+            s.no_rodata = step.no_rodata
+            s.changed = step.changed
+        },
+        return: s => s.no_rodata
+    })
+
+    return loop({ f: 0, out: Array.filled(fn_count, false) }, {
+        while: s => s.f < fn_count,
+        next: s => {
+            const f = s.f
+
+            if (propagated[f]) {
+                const free_in = isStorageFree(storage_free, in.functions.input_types[f])
+                const is_fresh = f < in.fresh_outputs.length && in.fresh_outputs[f]
+
+                s.out[f] = free_in || is_fresh
+            }
+
+            s.f += 1
+        },
+        return: s => s.out
+    })
+}
+
+function scanFunction(
+    types: Table,
+    functions: Functions,
+    storage_free: bool[],
+    f: u64
+): { ok: bool, callees: u32[] } {
+    const empty: u32[] = []
+    const stores = functions.stores[f]
+
+    if (stores.paths.is_not_empty || stores.types.is_not_empty) {
+        return { ok: false, callees: empty }
+    }
+
+    const exprs = functions.expressions[f]
+    const fn_count = functions.externals.length
+
+    return loop({ row: 0, ok: true, callees: empty }, {
+        while: s => s.ok && s.row < exprs.kinds.length,
+        next: s => {
+            const row = s.row
+            const ek = exprs.kinds[row]
+
+            if (ek == ExpressionKind.String) {
+                const str_idx: u64 = exprs.lhs[row]
+
+                s.ok =
+                    str_idx < exprs.strings.length &&
+                    exprs.strings[str_idx].bytes.is_empty
+            } else if (ek == ExpressionKind.List) {
+                const count: u64 = exprs.rhs[row]
+
+                if (count.is_not_zero) {
+                    s.ok = !staticCandidate({
+                        types,
+                        kinds: exprs.kinds,
+                        lhs: exprs.lhs,
+                        rhs: exprs.rhs,
+                        type_id: exprs.types[row],
+                        items: exprs.extra,
+                        first_item: exprs.lhs[row],
+                        item_count: count
+                    })
+                }
+            } else if (ek == ExpressionKind.ListOperation) {
+                s.ok =
+                    decodeCollectionKind(exprs.extra[exprs.lhs[row]]) !=
+                    CollectionKind.Slice
+            } else if (ek == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(exprs.rhs[row])
+
+                s.ok = match op {
+                    UnaryOperator.StringTrim => false,
+                    UnaryOperator.StringTrimStart => false,
+                    UnaryOperator.StringTrimEnd => false,
+                    _ => true
+                }
+            } else if (ek == ExpressionKind.StoreGet) {
+                s.ok = false
+            } else if (ek == ExpressionKind.SystemOp) {
+                s.ok = isStorageFree(storage_free, exprs.types[row])
+            } else if (ek == ExpressionKind.Call) {
+                const callee = exprs.extra[exprs.lhs[row]]
+                const c_row: u64 = callee
+
+                if (c_row >= fn_count) {
+                    s.ok = false
+                } else if (functions.externals[c_row].is_not_null) {
+                    s.ok = isStorageFree(storage_free, functions.output_types[c_row])
+                } else if (!isStorageFree(storage_free, functions.output_types[c_row])) {
+                    if (!s.callees.some(item => item == callee)) {
+                        s.callees = s.callees.push(callee).value
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => ({ ok: s.ok, callees: s.callees })
+    })
+}
+
+function computeStorageFree(types: Table): bool[] {
+    const type_count = types.kinds.length
+    const init_free: bool[] = Array.filled(type_count, false)
+    const empty_pending: u32[] = []
+
+    const pass1 = loop({ t: 0, storage_free: init_free, pending: empty_pending }, {
+        while: s => s.t < type_count,
+        next: s => {
+            const t = s.t
+            const form = kind(types.kinds[t])
+            const compound =
+                form == Kind.Optional || form == Kind.FixedArray || aggregate(form)
+
+            if (form == Kind.Scalar) {
+                if (types.first[t] != scalar_string) {
+                    s.storage_free[t] = true
+                }
+            } else if (compound) {
+                const range = children({ types, row: t, form })
+                const check = inspectChildren(range, t, s.storage_free)
+
+                if (check.ok) {
+                    s.storage_free[t] = true
+
+                    if (check.has_forward) {
+                        s.pending = s.pending.push(integers.narrow(t)).value
+                    }
+                }
+            } else {
+                s.storage_free[t] = match form {
+                    Kind.Enumeration => true,
+                    Kind.ErrorSet => true,
+                    Kind.Vector => true,
+                    Kind.Atomic => true,
+                    _ => false
+                }
+            }
+
+            s.t += 1
+        }
+    })
+
+    if (pass1.pending.is_empty) {
+        return pass1.storage_free
+    }
+
+    return loop({ storage_free: pass1.storage_free, changed: true }, {
+        while: s => s.changed,
+        next: s => {
+            const step = loop({ p_idx: 0, storage_free: s.storage_free, changed: false }, {
+                while: p => p.p_idx < pass1.pending.length,
+                next: p => {
+                    const t: u64 = pass1.pending[p.p_idx]
+
+                    if (p.storage_free[t]) {
+                        const range = children({
+                            types,
+                            row: t,
+                            form: kind(types.kinds[t])
+                        })
+                        const check = inspectChildren(
+                            range,
+                            p.storage_free.length,
+                            p.storage_free
+                        )
+
+                        if (!check.ok) {
+                            p.storage_free[t] = false
+                            p.changed = true
+                        }
+                    }
+
+                    p.p_idx += 1
+                }
+            })
+
+            s.storage_free = step.storage_free
+            s.changed = step.changed
+        },
+        return: s => s.storage_free
+    })
+}
+
+function inspectChildren(
+    range: { items: u32[], first: u64, end: u64 },
+    limit: u64,
+    storage_free: bool[]
+): { ok: bool, has_forward: bool } {
+    return loop({ i: range.first, ok: true, has_forward: false }, {
+        while: s => s.ok && s.i < range.end,
+        next: s => {
+            const c: u64 = range.items[s.i]
+
+            if (c >= storage_free.length) {
+                s.ok = false
+            } else if (c >= limit) {
+                s.has_forward = true
+            } else if (!storage_free[c]) {
+                s.ok = false
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.ok, has_forward: s.has_forward })
+    })
+}
+
+function isStorageFree(storage_free: bool[], root: u32): bool {
+    const row: u64 = root
+
+    return row < storage_free.length && storage_free[row]
+}

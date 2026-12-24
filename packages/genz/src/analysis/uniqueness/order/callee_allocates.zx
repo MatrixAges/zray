@@ -87,16 +87,25 @@ export default function (in: Input): Output {
 
             const pure_or_local = is_pure || is_local
 
+            const ext_alloc = (
+                - is_ext
+                - and is_local
+                - and err_group.is_not_null
+                - and !known_non_alloc
+                - and !parallel_fn
+            )
+            const int_alloc = !is_ext && pure_or_local && !known_non_alloc
+
             st.known_non_allocating[r] = known_non_alloc
             st.opaque_target[r] = opaque_fn || is_ext
-            st.eligible[r] = !is_ext && pure_or_local && !known_non_alloc
+            st.eligible[r] = int_alloc || ext_alloc
             st.self_allocates[r] =
                 opaque_fn || parallel_fn || in.expressions[r].kinds.is_empty
             st.r += 1
         }
     })
 
-    const init_edges: u32[][] = []
+    const init_edges: u32[][] = Array.withCapacity(fn_count)
     const no_callees: u32[] = []
 
     const scanned = loop({
@@ -113,7 +122,7 @@ export default function (in: Input): Output {
                 st.self_allocates[r]
 
             if (skip) {
-                st.call_edges = st.call_edges.push(no_callees).value
+                st.call_edges = st.call_edges.appendAssumeCapacity(no_callees)
             } else {
                 const exprs = in.expressions[r]
 
@@ -148,9 +157,9 @@ export default function (in: Input): Output {
 
                 if (fn_scan.allocates) {
                     st.self_allocates[r] = true
-                    st.call_edges = st.call_edges.push(no_callees).value
+                    st.call_edges = st.call_edges.appendAssumeCapacity(no_callees)
                 } else {
-                    st.call_edges = st.call_edges.push(fn_scan.callees).value
+                    st.call_edges = st.call_edges.appendAssumeCapacity(fn_scan.callees)
                 }
             }
 

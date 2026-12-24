@@ -1,6 +1,6 @@
 import { max_u32 } from "core/const"
 
-export type Input = { available: bool[], repeated: u32[], parents: u32[] }
+export type Input = { targets: u32?[], parents: u32[] }
 
 export type Output = bool[]
 
@@ -8,11 +8,13 @@ export default function (in: Input): Output {
     const nested = Array.filled(in.parents.length, false)
 
     return loop({ nested, row: 0 }, {
-        while: state => state.row < in.available.length,
+        while: state => state.row < in.targets.length,
         next: state => {
-            const owner = in.repeated[state.row]
+            const target = in.targets[state.row]
 
-            if (in.available[state.row] && owner != max_u32) {
+            if (target.is_not_null && target != max_u32) {
+                const owner: u64 = target
+
                 state.nested = loop({
                     nested: state.nested,
                     parent: in.parents[owner]

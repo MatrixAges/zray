@@ -1,15 +1,47 @@
+import integers from "std:integer"
+
 import type { State as Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    const stmts = in.context.statements
+    const top_count: u32 = integers.narrow(stmts.tags.length)
+    const inner = in.inner
+
+    const published_stmts = match {
+        inner.is_null || inner.tags.is_empty => stmts,
+        _ => {
+            ...stmts,
+            tags: stmts.tags.concat(inner.tags).value,
+            offsets: stmts.offsets.concat(inner.offsets).value,
+            branch_yes_start: rebaseStarts(
+                stmts.branch_yes_start,
+                in.source.statement_base + top_count
+            ),
+            branch_no_start: rebaseStarts(
+                stmts.branch_no_start,
+                in.source.statement_base + top_count
+            )
+        }
+    }
+
     return {
         ...in.context.pick(
             "expressions",
             "forms",
-            "statements",
             "variables",
             "valid"
         ),
+        statements: published_stmts,
         fields: null,
-        root: in.target
+        root: in.target,
+        statement_count: stmts.tags.length
     }
+}
+
+function rebaseStarts(starts: u32[], base: u32): u32[] {
+    if (starts.is_empty) {
+        return starts
+    }
+
+    return starts.map(s => s + base).value
 }

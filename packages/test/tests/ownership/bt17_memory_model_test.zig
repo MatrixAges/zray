@@ -1,0 +1,556 @@
+const std = @import("std");
+const compiler = @import("compiler");
+
+fn runEmittedModulesTest(
+    allocator: std.mem.Allocator,
+    sources: []const compiler.project.Source,
+    check_source: ?fn (bundle: *const compiler.zig.ModuleBundle) anyerror!void,
+    runner_code: []const u8,
+) !void {
+    var analysis = try compiler.project.analyze(allocator, sources, .{
+        .entry = "main.zx",
+        .root_dir = "/project",
+    });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    try std.testing.expect(try compiler.validateIr(allocator, analysis.value.ir) == null);
+
+    var bundle = try compiler.zig.emitModules(allocator, &analysis);
+
+    defer bundle.deinit();
+
+    if (check_source) |check_fn| {
+        try check_fn(&bundle);
+    }
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(dir_path);
+
+    var arg_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arg_arena.deinit();
+
+    const scratch = arg_arena.allocator();
+
+    const entry_file = if (std.mem.endsWith(u8, bundle.entry.name, ".zig"))
+        bundle.entry.name
+    else
+        try std.fmt.allocPrint(scratch, "{s}.zig", .{bundle.entry.name});
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = bundle.types });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = entry_file, .data = bundle.entry.source });
+
+    const ModuleSpec = struct {
+        stem: []const u8,
+        file: []const u8,
+        path: []const u8,
+        source: []const u8,
+    };
+
+    var mod_specs = try scratch.alloc(ModuleSpec, bundle.modules.len);
+
+    for (bundle.modules, 0..) |mod, i| {
+        const stem = if (std.mem.endsWith(u8, mod.name, ".zig"))
+            mod.name[0 .. mod.name.len - 4]
+
+        else
+            mod.name;
+
+        const file = if (std.mem.endsWith(u8, mod.name, ".zig"))
+            mod.name
+
+        else
+            try std.fmt.allocPrint(scratch, "{s}.zig", .{stem});
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = file, .data = mod.source });
+
+        mod_specs[i] = .{
+            .stem = stem,
+            .file = file,
+            .path = try std.fs.path.join(scratch, &.{ dir_path, file }),
+            .source = mod.source,
+        };
+    }
+
+    const driver_code = try std.fmt.allocPrint(
+        scratch,
+        \\const entry = struct {{
+        \\    pub fn callRawValue(alloc: @import("std").mem.Allocator) !@import("application").Output {{
+        \\        return @import("application").executeValue(alloc, {{}});
+        \\    }}
+        \\    pub fn callExecuteArena(arena: *@import("std").heap.ArenaAllocator) !@import("application").Output {{
+        \\        return @import("application").execute(arena, {{}});
+        \\    }}
+        \\}};
+        \\{s}
+    ,
+        .{runner_code},
+    );
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = driver_code });
+
+    const runner_path = try std.fs.path.join(scratch, &.{ dir_path, "runner.zig" });
+    const entry_path = try std.fs.path.join(scratch, &.{ dir_path, entry_file });
+    const abi_path = try std.fs.path.join(scratch, &.{ dir_path, "zxc_abi.zig" });
+    var argv: std.ArrayList([]const u8) = .empty;
+    const root_arg = try std.fmt.allocPrint(scratch, "-Mroot={s}", .{runner_path});
+    const app_arg = try std.fmt.allocPrint(scratch, "-Mapplication={s}", .{entry_path});
+    const abi_arg = try std.fmt.allocPrint(scratch, "-Mzxc_abi={s}", .{abi_path});
+
+    try argv.appendSlice(scratch, &.{ "zig", "test", "--dep", "application", "--dep", "zxc_abi", root_arg, "--dep", "zxc_abi" });
+
+    for (mod_specs) |spec| {
+        if (std.mem.indexOf(u8, bundle.entry.source, spec.stem) != null) {
+            try argv.appendSlice(scratch, &.{ "--dep", spec.stem });
+        }
+    }
+
+    try argv.append(scratch, app_arg);
+
+    for (mod_specs) |spec| {
+        try argv.appendSlice(scratch, &.{ "--dep", "zxc_abi" });
+
+        for (mod_specs) |other| {
+            if (!std.mem.eql(u8, other.stem, spec.stem) and std.mem.indexOf(u8, spec.source, other.stem) != null) {
+                try argv.appendSlice(scratch, &.{ "--dep", other.stem });
+            }
+        }
+
+        const mod_arg = try std.fmt.allocPrint(scratch, "-M{s}={s}", .{ spec.stem, spec.path });
+
+        try argv.append(scratch, mod_arg);
+    }
+
+    try argv.append(scratch, abi_arg);
+
+    const proc = try std.process.run(allocator, std.testing.io, .{
+        .argv = argv.items,
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(proc.stdout);
+        allocator.free(proc.stderr);
+    }
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("emitted runner failed:\n{s}\n{s}\n--- entry ---\n{s}\n--- types ---\n{s}\n", .{ proc.stdout, proc.stderr, bundle.entry.source, bundle.types });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+const counting_allocator_src =
+    \\const CountingAllocator = struct {
+    \\    child: std.mem.Allocator,
+    \\    live_bytes: usize = 0,
+    \\    peak_live_bytes: usize = 0,
+    \\    total_alloc_bytes: usize = 0,
+    \\    alloc_count: usize = 0,
+    \\    free_count: usize = 0,
+    \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+    \\        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    \\    }
+    \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+    \\        self.live_bytes += len;
+    \\        self.total_alloc_bytes += len;
+    \\        self.alloc_count += 1;
+    \\        if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+    \\        return ptr;
+    \\    }
+    \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        if (!self.child.rawResize(buf, alignment, new_len, ret_addr)) return false;
+    \\        if (new_len >= buf.len) {
+    \\            const delta = new_len - buf.len;
+    \\            self.live_bytes += delta;
+    \\            self.total_alloc_bytes += delta;
+    \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+    \\        } else {
+    \\            self.live_bytes -= buf.len - new_len;
+    \\        }
+    \\        return true;
+    \\    }
+    \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        const ptr = self.child.rawRemap(buf, alignment, new_len, ret_addr) orelse return null;
+    \\        if (new_len >= buf.len) {
+    \\            const delta = new_len - buf.len;
+    \\            self.live_bytes += delta;
+    \\            self.total_alloc_bytes += delta;
+    \\            if (self.live_bytes > self.peak_live_bytes) self.peak_live_bytes = self.live_bytes;
+    \\        } else {
+    \\            self.live_bytes -= buf.len - new_len;
+    \\        }
+    \\        return ptr;
+    \\    }
+    \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        self.live_bytes -= buf.len;
+    \\        self.free_count += 1;
+    \\        self.child.rawFree(buf, alignment, ret_addr);
+    \\    }
+    \\};
+;
+
+test "BT-17: zx.Arena graded small-block freelist and LargeNode rawFree/rawRemap" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  return 7
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null, "const std = @import(\"std\");\nconst zxc_abi = @import(\"zxc_abi\");\n" ++ counting_allocator_src ++
+        \\test "small freelist reuse (32B..4096B) and LargeNode immediate free/remap" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var arena = zxc_abi.zx.Arena.init(counting.allocator());
+        \\        defer arena.deinit();
+        \\        const alloc = arena.allocator();
+        \\
+        \\        // Exhaust inline_buf first, then repeatedly alloc & free 128B blocks so freelist reuses chunks.
+        \\        const hold = try alloc.alloc(u8, 1200);
+        \\        @memset(hold, 0xaa);
+        \\        const allocs_after_chunk = counting.alloc_count;
+        \\        const peak_after_chunk = counting.peak_live_bytes;
+        \\        for (0..500) |i| {
+        \\            const blk = try alloc.alloc(u8, 128);
+        \\            blk[0] = @truncate(i);
+        \\            alloc.free(blk);
+        \\        }
+        \\        try std.testing.expectEqual(allocs_after_chunk, counting.alloc_count);
+        \\        try std.testing.expectEqual(peak_after_chunk, counting.peak_live_bytes);
+        \\
+        \\        // Large (> 4096B) blocks link as LargeNode and free/remap immediately to child.
+        \\        for (0..20) |i| {
+        \\            const large = try alloc.alloc(u8, 8192);
+        \\            large[0] = @truncate(i);
+        \\            const grown = try alloc.realloc(large, 16384);
+        \\            try std.testing.expect(grown.len == 16384);
+        \\            alloc.free(grown);
+        \\        }
+        \\        try std.testing.expect(counting.free_count >= 20);
+        \\        try std.testing.expect(counting.peak_live_bytes < 64 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+fn checkReclaimingExecute(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_exec_arena") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "defer (zx_exec_arena).deinit();") != null);
+}
+
+test "BT-17: reclaiming execute wrapper, nested outer-arena rewind, ListUpdate & s.buf=[] reuse" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_seed_row: u64[] = []
+        \\  const seed: u64[][] = Array.filled(4, empty_seed_row)
+        \\  const total_grid = loop({ outer: 0, grid: seed, sum: 0 }, {
+        \\    while: s => s.outer < 200,
+        \\    next: s => {
+        \\      const idx = s.outer % 4
+        \\      const empty_row: u64[] = []
+        \\      const next_row = loop({ j: 0, buf: empty_row }, {
+        \\        while: r => r.j < 64,
+        \\        next: r => {
+        \\          r.buf = r.buf.push(s.outer + r.j)[0]
+        \\          r.j += 1
+        \\        },
+        \\        return: r => r.buf
+        \\      })
+        \\      s.grid[idx] = next_row
+        \\      s.sum += s.grid[idx][63]
+        \\      s.outer += 1
+        \\    },
+        \\    return: s => s.sum
+        \\  })
+        \\
+        \\  // Exclusive loop-state s.buf = [] reset reuses capacity via len = 0
+        \\  const empty_buf: u64[] = []
+        \\  const str_total = loop({ i: 0, buf: empty_buf, acc: 0 }, {
+        \\    while: s => s.i < 300,
+        \\    next: s => {
+        \\      s.buf = s.buf.push(65 + (s.i % 26))[0]
+        \\      if (s.buf.length >= 64) {
+        \\        s.acc += s.buf[0] + s.buf.length
+        \\        s.buf = []
+        \\      }
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.buf.length
+        \\  })
+        \\  return total_grid + str_total
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkReclaimingExecute, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "execute reclaims transient heap and OOM safety holds" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\    defer std_arena.deinit();
+        \\    const out = try entry.callExecuteArena(&std_arena);
+        \\    try std.testing.expectEqual(@as(u64, 33106), out);
+        \\    // Must not accumulate 200 * 64 u64 vectors in monotonic std_arena!
+        \\    try std.testing.expect(counting.peak_live_bytes < 64 * 1024);
+        \\
+        \\    try std.testing.checkAllAllocationFailures(
+        \\        std.testing.allocator,
+        \\        struct {
+        \\            fn run(alloc: std.mem.Allocator) !void {
+        \\                var a = std.heap.ArenaAllocator.init(alloc);
+        \\                defer a.deinit();
+        \\                const v = try entry.callExecuteArena(&a);
+        \\                try std.testing.expectEqual(@as(u64, 33106), v);
+        \\            }
+        \\        }.run,
+        \\        .{},
+        \\    );
+        \\}
+    );
+}
+
+test "BT-17: Map.setOwned slice-value overwrite Drop and negative aliasing safety" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_row: u64[] = []
+        \\  const empty_map: Map<u64, u64[]> = Map.empty()
+        \\  // Exclusive owned-slice Map overwrite frees replaced slice on each overwrite
+        \\  const m_res = loop({ i: 0, m: empty_map }, {
+        \\    while: s => s.i < 256,
+        \\    next: s => {
+        \\      const key = s.i % 8
+        \\      const v = loop({ k: 0, buf: empty_row }, {
+        \\        while: r => r.k < 32,
+        \\        next: r => {
+        \\          r.buf = r.buf.push(s.i + r.k)[0]
+        \\          r.k += 1
+        \\        },
+        \\        return: r => r.buf
+        \\      })
+        \\      s.m = s.m.set(key, v)[0]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.m
+        \\  })
+        \\
+        \\  // Negative safety test: shallow snapshot alias shares backing buffers -> must NOT double-free or UAF
+        \\  const base_list: u64[][] = [[1, 2, 3], [4, 5, 6]]
+        \\  const alias_list = base_list
+        \\  const updated_list = loop({ k: 0, xs: base_list }, {
+        \\    while: s => s.k < 1,
+        \\    next: s => {
+        \\      s.xs[0] = [99, 100]
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.xs
+        \\  })
+        \\  const list_ok = alias_list[0][0] == 1 && updated_list[0][0] == 99
+        \\
+        \\  const m0: Map<u64, u64[]> = Map.empty()
+        \\  const base_map = m0.set(1, [7, 8, 9])[0]
+        \\  const alias_map = base_map
+        \\  const updated_map = base_map.set(1, [10, 11])[0]
+        \\  const a1 = alias_map.get(1) ?? empty_row
+        \\  const u1 = updated_map.get(1) ?? empty_row
+        \\  const map_ok = a1[0] == 7 && u1[0] == 10
+        \\
+        \\  const g3 = m_res.get(3) ?? empty_row
+        \\  return g3[0] + (list_ok ? 10 : 0) + (map_ok ? 20 : 0)
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkReclaimingExecute, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "Map.setOwned bounds peak memory and aliased snapshot remains valid" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\    defer std_arena.deinit();
+        \\    const out = try entry.callExecuteArena(&std_arena);
+        \\    // key 3 last updated at i = 251 (248 + 3 = 251); + 10 + 20 = 281
+        \\    try std.testing.expectEqual(@as(u64, 281), out);
+        \\    try std.testing.expect(counting.peak_live_bytes < 64 * 1024);
+        \\}
+    );
+}
+
+test "BT-17: loop-capture escape prevents scratch UAF and Destructure try reclaims scratch" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\function buildIndex(n: u64): { bases: u64[], total: u64 } {
+        \\  const bases0: u64[] = Array.withCapacity(n + 1)
+        \\  const meta = loop({ i: 0, total: 0, bases: bases0 }, {
+        \\    while: s => s.i < n,
+        \\    next: s => {
+        \\      s.bases = s.bases.appendAssumeCapacity(s.total)
+        \\      s.total += (s.i % 7) + 1
+        \\      s.i += 1
+        \\    },
+        \\    return: s => ({ bases: s.bases.appendAssumeCapacity(s.total), total: s.total })
+        \\  })
+        \\
+        \\  const packed0: u64[] = Array.withCapacity(n * 4)
+        \\  const packed_buf = loop({ i: 0, buf: packed0 }, {
+        \\    while: s => s.i < n,
+        \\    next: s => {
+        \\      const b = meta.bases[s.i]
+        \\      s.buf = s.buf.appendAssumeCapacity(b)
+        \\      s.buf = s.buf.appendAssumeCapacity(b + 1)
+        \\      s.buf = s.buf.appendAssumeCapacity(b + 2)
+        \\      s.buf = s.buf.appendAssumeCapacity(b + 3)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.buf
+        \\  })
+        \\
+        \\  const folded_packed = loop({ i: 0, acc: 0 }, {
+        \\    while: s => s.i < packed_buf.length,
+        \\    next: s => {
+        \\      s.acc = s.acc ^ (packed_buf[s.i] + s.i)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\
+        \\  return { bases: meta.bases, total: meta.total ^ folded_packed }
+        \\}
+        \\
+        \\function buildTemp(n: u64): u64[] {
+        \\  if (n == 0) {
+        \\    throw error.Empty
+        \\  }
+        \\  const tmp0: u64[] = Array.withCapacity(n)
+        \\  return loop({ i: 0, buf: tmp0 }, {
+        \\    while: s => s.i < n,
+        \\    next: s => {
+        \\      s.buf = s.buf.appendAssumeCapacity(s.i * 3 + 7)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.buf
+        \\  })
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\  const idx = buildIndex(64)
+        \\
+        \\  // 100 * 256 * 8 = 200 KiB + 65 * 8 = 520 B churn before folding idx.bases:
+        \\  // must reclaim scratch per call while keeping returned idx.bases intact.
+        \\  const temp_sum = loop({ k: 0, acc: 0 }, {
+        \\    while: s => s.k < 101,
+        \\    next: s => {
+        \\      const [err, buf] = try buildTemp(s.k < 100 ? 256 : 65)
+        \\      if (err != null) {
+        \\        s.acc += 0
+        \\      } else {
+        \\        s.acc += buf[0] + buf.length
+        \\      }
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\
+        \\  const bases_fold = loop({ i: 0, acc: 0 }, {
+        \\    while: s => s.i < idx.bases.length,
+        \\    next: s => {
+        \\      s.acc += idx.bases[s.i] * (s.i + 1)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\
+        \\  return idx.total + bases_fold + temp_sum
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkReclaimingExecute, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "loop-capture escape survives and destructure try reclaims scratch" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\    defer std_arena.deinit();
+        \\    const out = try entry.callExecuteArena(&std_arena);
+        \\    // idx.total = 253 ^ 288 = 477, bases_fold = 357695, temp_sum = 100 * 263 + 72 = 26372
+        \\    try std.testing.expectEqual(@as(u64, 384544), out);
+        \\    try std.testing.expect(counting.peak_live_bytes < 64 * 1024);
+        \\}
+    );
+}
+
+test "BT-17: fail-closed budget prevents aliasing corruption on deep const chain loop reset" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const init_buf: u64[] = [7, 8]
+        \\  const empty_buf: u64[] = []
+        \\  return loop({ step: 0, buf: init_buf, kept: empty_buf, acc: 0 }, {
+        \\    while: s => s.step < 6,
+        \\    next: s => {
+        \\      const a0 = s.buf
+        \\      const a1 = a0
+        \\      const a2 = a1
+        \\      const a3 = a2
+        \\      const a4 = a3
+        \\      const a5 = a4
+        \\      const a6 = a5
+        \\      const a7 = a6
+        \\      const a8 = a7
+        \\      const a9 = a8
+        \\      const a10 = a9
+        \\      const a11 = a10
+        \\      s.acc += s.kept.is_not_empty ? s.kept[0] : 0
+        \\      s.kept = a11
+        \\      s.buf = []
+        \\      s.buf = s.buf.push(s.step * 10 + 1).value.push(s.step * 10 + 2).value
+        \\      s.step += 1
+        \\    },
+        \\    return: s => s.acc + (s.kept.is_not_empty ? s.kept[0] : 0) + s.buf[0]
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkReclaimingExecute, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "deep alias chain loop reset preserves kept slice without UAF or overwrite" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\    defer std_arena.deinit();
+        \\    const out = try entry.callExecuteArena(&std_arena);
+        \\    try std.testing.expectEqual(@as(u64, 163), out);
+        \\}
+    );
+}

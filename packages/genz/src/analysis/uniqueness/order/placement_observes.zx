@@ -10,7 +10,9 @@ import {
 } from "core/expression_table/kinds"
 
 import { Definition, Role } from "./model"
+import { func_local } from "./placement_const"
 import storageFree from "./placement_storage_free"
+import isWithin from "./placement_within"
 
 import type { Table } from "core/type_table/model"
 import type { Input as Placement } from "./placement_model"
@@ -31,6 +33,7 @@ export default function (in: Input): Output {
     const { edges, definitions } = order.graph
 
     const repeated = order.nodes.repeated
+    const parents = order.graph.repeated.parent
     const child = edges.child[edge]
     const parent = edges.parent[edge]
     const role = edges.role[edge]
@@ -40,17 +43,55 @@ export default function (in: Input): Output {
         const symbol: u64 = edges.index[edge]
 
         const local = definitions.kind[symbol] == Definition.Value &&
-            definitions.value[symbol] == child && definitions.repeated[symbol] == region
+            definitions.value[symbol] == child &&
+            isWithin({
+                use_region: definitions.repeated[symbol],
+                def_region: region,
+                parents
+            })
 
         return local ? Use.Read : Use.Escape
     }
 
-    if (parent == max_u32 || repeated[parent] != region) {
-        return Use.Escape
+    if (parent == max_u32) {
+        return match {
+            role == Role.evaluation && region == func_local => Use.Read,
+            _ => Use.Escape
+        }
     }
 
     const table = source.expressions
     const row: u64 = parent
+
+    if (table.kinds[row] == ExpressionKind.Iteration) {
+        return match role {
+            Role.observe => Use.Read,
+            Role.initial => Use.Borrow,
+            Role.use => Use.Borrow,
+            _ => Use.Escape
+        }
+    }
+
+    const child_row: u64 = child
+    const binding: u64 = table.lhs[child_row]
+
+    const is_val_ref =
+        table.kinds[child_row] == ExpressionKind.Reference &&
+        binding < definitions.kind.length &&
+        definitions.kind[binding] == Definition.Value
+
+    const def_region = is_val_ref ? definitions.repeated[binding] : region
+
+    if (
+        !isWithin({
+            use_region: repeated[parent],
+            def_region,
+            parents
+        })
+    ) {
+        return Use.Escape
+    }
+
     const lhs: u64 = table.lhs[row]
 
     if (table.kinds[row] == ExpressionKind.Call) {
@@ -91,7 +132,7 @@ export default function (in: Input): Output {
             _ => Use.Borrow
         },
         ExpressionKind.ListOperation => match {
-            (region != max_u32 || placement.thread) && match decodeCollectionKind(
+            match decodeCollectionKind(
                 table.extra[table.lhs[row]]
             ) {
                 CollectionKind.Push => true,
@@ -103,6 +144,10 @@ export default function (in: Input): Output {
                 CollectionKind.Sort => true,
                 CollectionKind.Reverse => true,
                 CollectionKind.Splice => true,
+                CollectionKind.MapSet => true,
+                CollectionKind.MapDelete => true,
+                CollectionKind.SetAdd => true,
+                CollectionKind.SetDelete => true,
                 _ => false
             } => Use.Borrow,
             table.extra[lhs + 1] != child => Use.Escape,
@@ -124,6 +169,7 @@ export default function (in: Input): Output {
         ExpressionKind.TupleField => readOrBorrow(source.types, table.types[row]),
         ExpressionKind.OptionalValue => readOrBorrow(source.types, table.types[row]),
         ExpressionKind.Some => Use.Borrow,
+        ExpressionKind.Capture => Use.Borrow,
         ExpressionKind.UnionValue => Use.Borrow,
         ExpressionKind.Scope => role == Role.flow ? Use.Borrow : Use.Escape,
         ExpressionKind.Conditional => role == Role.flow ? Use.Borrow : Use.Read,
@@ -131,6 +177,11 @@ export default function (in: Input): Output {
         ExpressionKind.UnionMatch => role == Role.flow ? Use.Borrow : Use.Read,
         ExpressionKind.Binary => match {
             decodeBinaryOperator(table.rhs[row]) == BinaryOperator.Coalesce => Use.Borrow,
+            decodeBinaryOperator(table.rhs[row]) == BinaryOperator.ArrayFilled => match {
+                table.extra[lhs + 1] == child =>
+                    readOrBorrow(source.types, table.types[child]),
+                _ => Use.Read
+            },
             storageFree([
                 source.types,
                 table.types[row]
@@ -140,6 +191,8 @@ export default function (in: Input): Output {
         ExpressionKind.Template => Use.Read,
         ExpressionKind.Unary => match {
             decodeUnaryOperator(table.rhs[row]) == UnaryOperator.Copy => Use.Read,
+            decodeUnaryOperator(table.rhs[row]) == UnaryOperator.ArrayWithCapacity =>
+                Use.Read,
             storageFree([
                 source.types,
                 table.types[row]

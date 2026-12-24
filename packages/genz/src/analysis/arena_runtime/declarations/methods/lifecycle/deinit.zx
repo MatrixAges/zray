@@ -1,10 +1,11 @@
 import {
     assignment,
     binding,
+    expressionStatement,
     variable
 } from "@/ast/context"
 
-import { addFn, stmtPos, whileLoop } from "../../ast"
+import { addFn, methodCall, stmtPos, whileLoop } from "../../ast"
 import { scrubInline, releaseChunk } from "../debug/hooks"
 import deinitExprs from "./deinit_exprs"
 
@@ -69,34 +70,52 @@ export default function (in: Input): Output {
         body_count: loop_count
     })
 
+    const clear_call = methodCall({
+        state: s_d2,
+        target: s_d2.symbols.self_id,
+        member: "clearDirect",
+        arguments: []
+    })
+
+    const clear_stmt = expressionStatement({
+        state: clear_call.state.context,
+        value: clear_call.id
+    })
+
+    const s_d3: State = {
+        ...clear_call.state,
+        context: clear_stmt,
+        valid: clear_call.state.valid && clear_stmt.valid
+    }
+
     const r_ctx0 = assignment({
-        state: s_d2.context,
+        state: s_d3.context,
         target: e.self_first,
-        value: s_d2.symbols.null_val
+        value: s_d3.symbols.null_val
     })
 
     const r_ctx1 = assignment({
         state: r_ctx0,
         target: e.self_cur,
-        value: s_d2.symbols.null_val
+        value: s_d3.symbols.null_val
     })
 
     const r_ctx2 = assignment({
         state: r_ctx1,
         target: e.self_end,
-        value: s_d2.symbols.zero
+        value: s_d3.symbols.zero
     })
 
     const r_ctx3 = assignment({
         state: r_ctx2,
         target: e.self_inline_end,
-        value: s_d2.symbols.zero
+        value: s_d3.symbols.zero
     })
 
     const s_deinit: State = {
-        ...s_d2,
+        ...s_d3,
         context: r_ctx3,
-        valid: s_d2.valid && r_ctx3.valid
+        valid: s_d3.valid && r_ctx3.valid
     }
 
     return addFn({

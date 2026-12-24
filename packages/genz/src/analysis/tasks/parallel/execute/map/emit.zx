@@ -7,6 +7,7 @@ import { emitLiteral, emitOperation } from "@/analysis/map_runtime"
 import { effects } from "@/ast/rows"
 
 import { MapOp } from "./model"
+import isSetOwned from "./set_owned_check"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { EntryInput } from "@/analysis/map_runtime"
@@ -20,7 +21,7 @@ export type Input = {
     opt_elem_type_expr?: u32
 }
 
-export type Output = { emit: EmitState, value: u32 }
+export type Output = { emit: EmitState, value: u32, used_scratch?: bool }
 
 export default function (in: Input): Output {
     const { eval, cursor } = in
@@ -91,6 +92,27 @@ export default function (in: Input): Output {
     }
 
     const expr_flags = sourceFlags({ id: eval.id, flags: eval.projection.flags })
+    const in_place = mutating && expr_flags.in_place
+    const scratch: bool? = mutating ? eval.scratch : null
+    const val_ir: u32 = count > 1 ? eval.expressions.extra[first + 3] : 0
+    const val_type: u32 = count > 1 ? eval.expressions.types[val_ir] : 0
+
+    const set_owned = op == MapOp.MapSet && count > 1 && isSetOwned({
+        eval_id: eval.id,
+        target_id: cursor.target_id,
+        in_place,
+        scratch,
+        state_active: eval.store.active,
+        selected: eval.projection.selected,
+        types: eval.types,
+        expressions: eval.expressions,
+        control: eval.scope.control,
+        store_backed: eval.update.store_backed,
+        slot_first: eval.update.first,
+        transfers: eval.update.transfers,
+        val_ir,
+        val_type
+    })
 
     const out = emitOperation({
         origin,
@@ -100,10 +122,12 @@ export default function (in: Input): Output {
         op,
         target_expr: lowered[0],
         target_id: cursor.target_id,
-        in_place: mutating && expr_flags.in_place,
+        in_place,
         store_backed: eval.update.store_backed,
         slot_first: eval.update.first,
         transfers: eval.update.transfers,
+        scratch,
+        set_owned,
         key_expr: count.is_positive ? lowered[1] : null,
         key_type: match {
             count.is_positive =>
@@ -112,12 +136,7 @@ export default function (in: Input): Output {
             _ => null
         },
         val_expr: count > 1 ? lowered[2] : null,
-        val_type: match {
-            count > 1 =>
-                eval.expressions
-                .types[eval.expressions.extra[first + 3]],
-            _ => null
-        },
+        val_type: count > 1 ? val_type : null,
         opt_elem_type_expr: in.opt_elem_type_expr
     })
 
@@ -140,5 +159,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return { emit: published.state, value: out.root }
+    return { emit: published.state, value: out.root, used_scratch: scratch }
 }

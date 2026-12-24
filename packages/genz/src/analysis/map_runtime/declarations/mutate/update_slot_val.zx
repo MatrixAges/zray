@@ -1,0 +1,194 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    dereference,
+    expressionStatement,
+    field,
+    identifier,
+    pointer,
+    slice
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { addFn, branchStmt, stmtPos } from "../ast"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = Env
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const entry_ptr_ty = pointer({ state: in.state.context, value: symbols.entry })
+    const entry_id = identifier({ state: entry_ptr_ty.state, name: "entry" })
+    const val_id = identifier({ state: entry_id.state, name: "val" })
+    const entry_deref = dereference({ state: val_id.state, value: entry_id.id })
+
+    const entry_val = field({
+        state: entry_deref.state,
+        target: entry_deref.id,
+        name: "val"
+    })
+
+    const entry_cap = field({
+        state: entry_val.state,
+        target: entry_deref.id,
+        name: "val_cap"
+    })
+
+    const entry_val_ptr = field({
+        state: entry_cap.state,
+        target: entry_val.id,
+        name: "ptr"
+    })
+
+    const new_val_ptr = field({
+        state: entry_val_ptr.state,
+        target: val_id.id,
+        name: "ptr"
+    })
+
+    const cap_nz = binary({
+        state: new_val_ptr.state,
+        operator: O.NotEqual,
+        left: entry_cap.id,
+        right: symbols.zero
+    })
+
+    const ptr_ne = binary({
+        state: cap_nz.state,
+        operator: O.NotEqual,
+        left: entry_val_ptr.id,
+        right: new_val_ptr.id
+    })
+
+    const should_free = binary({
+        state: ptr_ne.state,
+        operator: O.LogicalAnd,
+        left: cap_nz.id,
+        right: ptr_ne.id
+    })
+
+    const mut_ptr = builtin({
+        state: should_free.state,
+        name: B.ConstCast,
+        arguments: [entry_val_ptr.id]
+    })
+
+    const free_slc = slice({
+        state: mut_ptr.state,
+        target: mut_ptr.id,
+        start: symbols.zero,
+        end: entry_cap.id
+    })
+
+    const free_call = call({
+        state: free_slc.state,
+        callee: in.free_fn,
+        arguments: [free_slc.id],
+        fallible: false
+    })
+
+    const excl_dp = binary({
+        state: free_call.state,
+        operator: O.LogicalAnd,
+        left: in.excl_id,
+        right: in.drop_prev_id
+    })
+
+    const drop_and = binary({
+        state: excl_dp.state,
+        operator: O.LogicalAnd,
+        left: excl_dp.id,
+        right: in.has_slice_val_id
+    })
+
+    const c_drop = comptimeExpr({ state: drop_and.state, value: drop_and.id })
+    const c_slice = comptimeExpr({ state: c_drop.state, value: in.has_slice_val_id })
+
+    const s_pre: State = {
+        ...in.state,
+        context: c_slice.state,
+        valid: in.state.valid && c_slice.state.valid
+    }
+
+    const free_yes_start = stmtPos(s_pre)
+
+    const fy1 = expressionStatement({ state: s_pre.context, value: free_call.id })
+
+    const s_fy: State = { ...s_pre, context: fy1, valid: s_pre.valid && fy1.valid }
+    const free_yes_count = stmtPos(s_fy) - free_yes_start
+
+    const drop_yes_start = stmtPos(s_fy)
+
+    const s_dy = branchStmt({
+        state: s_fy,
+        condition: should_free.id,
+        yes_start: free_yes_start,
+        yes_count: free_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const drop_yes_count = stmtPos(s_dy) - drop_yes_start
+
+    const cap_yes_start = stmtPos(s_dy)
+
+    const cy1 = assignment({
+        state: s_dy.context,
+        target: entry_cap.id,
+        value: in.val_cap_id
+    })
+
+    const s_cy: State = { ...s_dy, context: cy1, valid: s_dy.valid && cy1.valid }
+    const cap_yes_count = stmtPos(s_cy) - cap_yes_start
+
+    const body_start = stmtPos(s_cy)
+
+    const b1 = branchStmt({
+        state: s_cy,
+        condition: c_drop.id,
+        yes_start: drop_yes_start,
+        yes_count: drop_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const b2 = assignment({ state: b1.context, target: entry_val.id, value: val_id.id })
+
+    const s_b3 = branchStmt({
+        state: { ...b1, context: b2, valid: b1.valid && b2.valid },
+        condition: c_slice.id,
+        yes_start: cap_yes_start,
+        yes_count: cap_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return addFn({
+        state: s_b3,
+        name: "updateSlotVal",
+        params: [
+            { name: "allocator", value: in.alloc_type },
+            { name: "entry", value: entry_ptr_ty.id },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: symbols.void_prim,
+        body_start,
+        body_count: stmtPos(s_b3) - body_start,
+        inlined: true,
+        exported: false
+    })
+}

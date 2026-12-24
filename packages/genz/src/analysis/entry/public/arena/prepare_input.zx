@@ -1,4 +1,5 @@
 import { emitOrigin } from "@/analysis/lower_state/emit"
+import { placementStorageFree as storageFree } from "@/analysis/uniqueness/order"
 
 import type { Arena, Input as Output } from "./model"
 
@@ -6,10 +7,13 @@ export type Input = Arena
 
 export default function (in: Input): Output {
     const origin = emitOrigin(in.state)
+    const reclaim = storageFree([in.types, in.output_type])
 
     return {
         ...in.inner.pick("name", "parameters", "return_type"),
         bases: { ...origin, capture: null },
-        declaration_base: in.state.log.decl_count
+        declaration_base: in.state.log.decl_count,
+        reclaim,
+        shared_types: in.state.lower.flags.shared_types
     }
 }

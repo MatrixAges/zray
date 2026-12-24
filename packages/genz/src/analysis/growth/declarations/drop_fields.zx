@@ -1,0 +1,102 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    subscript
+} from "@/ast/context"
+import { branch, evaluate, open } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "@/printer/model"
+
+import { drop_fields_name, drop_name } from "../const"
+import complete from "./complete"
+import { idx_name, value_name } from "./const"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const t_id = symbols.element
+    const idx = identifier({ state: in.context, name: idx_name.bytes })
+    const val = identifier({ state: idx.state, name: value_name.bytes })
+
+    const ti = builtin({ state: val.state, name: F.TypeInfo, arguments: [t_id] })
+    const ti_struct = field({ state: ti.state, target: ti.id, name: "struct" })
+
+    const field_names = field({
+        state: ti_struct.state,
+        target: ti_struct.id,
+        name: "field_names"
+    })
+
+    const len = field({ state: field_names.state, target: field_names.id, name: "len" })
+
+    const less = binary({
+        state: len.state,
+        operator: B.Less,
+        left: idx.id,
+        right: len.id
+    })
+
+    const cond = comptimeExpr({ state: less.state, value: less.id })
+    const fname = subscript({ state: cond.state, target: field_names.id, index: idx.id })
+
+    const src_field = builtin({
+        state: fname.state,
+        name: F.Field,
+        arguments: [val.id, fname.id]
+    })
+
+    const field_ty = builtin({
+        state: src_field.state,
+        name: F.FieldType,
+        arguments: [t_id, fname.id]
+    })
+
+    const drop_fn = identifier({ state: field_ty.state, name: drop_name.bytes })
+
+    const call_drop = call({
+        state: drop_fn.state,
+        callee: drop_fn.id,
+        arguments: [field_ty.id, symbols.allocator, src_field.id],
+        fallible: false
+    })
+
+    const next_idx = binary({
+        state: call_drop.state,
+        operator: B.Add,
+        left: idx.id,
+        right: symbols.one
+    })
+
+    const fields_fn = identifier({ state: next_idx.state, name: drop_fields_name.bytes })
+
+    const step_call = call({
+        state: fields_fn.state,
+        callee: fields_fn.id,
+        arguments: [
+            t_id,
+            next_idx.id,
+            symbols.allocator,
+            val.id
+        ],
+        fallible: false
+    })
+
+    const yes_scope = open(in.statements)
+    const e1 = evaluate({ state: yes_scope.state, value: call_drop.id, discard: false })
+    const e2 = evaluate({ state: e1, value: step_call.id, discard: false })
+    const stmts = branch({ scope: { ...yes_scope, state: e2 }, condition: cond.id })
+
+    return complete({
+        state: { ...in, context: step_call.state, statements: stmts },
+        method: Method.DropFields
+    })
+}

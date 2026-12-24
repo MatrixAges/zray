@@ -1,0 +1,173 @@
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+
+import complete from "./complete"
+import exprs from "./drop_exprs"
+import dropMap from "./drop_map"
+import dropPtrSlice from "./drop_ptr_slice"
+import dropSlice from "./drop_slice"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const e = exprs(in)
+    const st = e.state
+
+    const { symbols } = st
+
+    const plain_scope = open(st.statements)
+    const plain_ret = result({ state: plain_scope.state, value: null })
+
+    const after_plain = branch({
+        scope: { ...plain_scope, state: plain_ret },
+        condition: e.c_plain
+    })
+
+    const opt_scope = open(after_plain)
+    const opt_inner = open(opt_scope.state)
+
+    const opt_eval = evaluate({
+        state: opt_inner.state,
+        value: e.call_opt,
+        discard: false
+    })
+
+    const opt_unwrap = branch({
+        scope: { ...opt_inner, state: opt_eval },
+        condition: e.val_id,
+        capture: "inner"
+    })
+
+    const opt_ret = result({ state: opt_unwrap, value: null })
+
+    const after_opt = branch({
+        scope: { ...opt_scope, state: opt_ret },
+        condition: e.c_opt
+    })
+
+    const arr_scope = open(after_opt)
+    const arr_nonplain_scope = open(arr_scope.state)
+
+    const b_arr_idx = binding({
+        state: arr_nonplain_scope.state,
+        name: "arr_idx",
+        type_expr: symbols.size,
+        value: symbols.zero,
+        mutable: true
+    })
+
+    const arr_lp = open(b_arr_idx)
+    const arr_eval = evaluate({ state: arr_lp.state, value: e.arr_call, discard: false })
+
+    const arr_step = assignment({
+        state: arr_eval,
+        target: e.arr_idx_id,
+        value: e.arr_next
+    })
+
+    const built_arr = whileLoop({
+        scope: { ...arr_lp, state: arr_step },
+        columns: st.scopes.pick(
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ),
+        condition: e.arr_lt
+    })
+
+    const after_arr_nonplain = branch({
+        scope: { ...arr_nonplain_scope, state: built_arr.state },
+        condition: e.c_arr_nonplain
+    })
+
+    const arr_ret = result({ state: after_arr_nonplain, value: null })
+
+    const after_arr = branch({
+        scope: { ...arr_scope, state: arr_ret },
+        condition: e.c_arr
+    })
+
+    const union_scope = open(after_arr)
+
+    const union_eval = evaluate({
+        state: union_scope.state,
+        value: e.call_union,
+        discard: false
+    })
+
+    const union_ret = result({ state: union_eval, value: null })
+
+    const after_union = branch({
+        scope: { ...union_scope, state: union_ret },
+        condition: e.c_union
+    })
+
+    const after_ptr_slice = dropPtrSlice({
+        ctx: st.context,
+        stmts: after_union,
+        scopes: { ...st.scopes, ...built_arr.columns },
+        symbols,
+        val_id: e.val_id,
+        drop_fn: e.drop_fn,
+        plain_fn: e.plain_fn,
+        c_ptr_slice: e.c_ptr_slice,
+        ptr_info_id: e.ptr_info_id
+    })
+
+    const struct_scope = open(after_ptr_slice.stmts)
+
+    const after_slice = dropSlice({
+        ctx: after_ptr_slice.ctx,
+        stmts: struct_scope.state,
+        scopes: after_ptr_slice.scopes,
+        symbols,
+        t_id: e.t_id,
+        val_id: e.val_id,
+        drop_fn: e.drop_fn,
+        plain_fn: e.plain_fn
+    })
+
+    const after_map = dropMap({
+        ctx: after_slice.ctx,
+        stmts: after_slice.stmts,
+        scopes: after_slice.scopes,
+        symbols,
+        t_id: e.t_id,
+        val_id: e.val_id,
+        drop_fn: e.drop_fn,
+        plain_fn: e.plain_fn,
+        u8_many_ptr: e.u8_many_ptr
+    })
+
+    const fields_eval = evaluate({
+        state: after_map.stmts,
+        value: e.call_fields,
+        discard: false
+    })
+
+    const struct_ret = result({ state: fields_eval, value: null })
+
+    const stmts = branch({
+        scope: { ...struct_scope, state: struct_ret },
+        condition: e.c_struct
+    })
+
+    return complete({
+        state: {
+            ...st,
+            context: after_map.ctx,
+            statements: stmts,
+            scopes: after_map.scopes
+        },
+        method: Method.Drop
+    })
+}

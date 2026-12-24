@@ -12,7 +12,8 @@ export type Input = Evaluation.Pick(
     "aligned_slice",
     "source_type",
     "exact",
-    "shared"
+    "shared",
+    "drop_safe"
 ) & BufferPlan & { emit: EmitState, evaluated: Evaluated }
 
 export type Output = { emit: EmitState, update: UpdateInput }
@@ -29,6 +30,15 @@ export default function (in: Input): Output {
 
     const current = emitOrigin(layout_res.state)
 
+    const drop_old = (
+        - in.drop_safe
+        - and in.in_place
+        - and in.represented
+        - and !in.fixed_array
+        - and !in.aligned_slice
+        - and !in.deferred
+    )
+
     return {
         emit: layout_res.state,
         update: {
@@ -44,7 +54,8 @@ export default function (in: Input): Output {
             direct: in.direct,
             grow: in.grow,
             exact: in.exact,
-            shared: in.shared
+            shared: in.shared,
+            drop_old
         }
     }
 }

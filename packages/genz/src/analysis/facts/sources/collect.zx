@@ -31,6 +31,17 @@ export type Cursor = {
 }
 
 export default function (in: Input): Output {
+    const fn_count = in.functions.input_types.length
+
+    if (fn_count.is_zero) {
+        return {
+            bits: [],
+            names: [],
+            unknown: [],
+            callees: []
+        }
+    }
+
     const delta: Table = {
         kinds: [],
         first: [],
@@ -46,14 +57,14 @@ export default function (in: Input): Output {
 
     const initial_sources: Cursor = {
         index: 0,
-        bits: [],
-        names: [],
-        unknown: [],
-        callees: []
+        bits: Array.withCapacity(fn_count),
+        names: Array.withCapacity(fn_count),
+        unknown: Array.withCapacity(fn_count),
+        callees: Array.withCapacity(fn_count)
     }
 
     return loop(initial_sources, {
-        while: state => state.index < in.functions.input_types.length,
+        while: state => state.index < fn_count,
         next: state => {
             const proven = match {
                 in.functions.externals[state.index].is_null => prove({
@@ -77,19 +88,17 @@ export default function (in: Input): Output {
 
             const row = finish(walk(started))
 
-            state.bits = state.bits.push(row.bits).value
-            state.names = state.names.push(row.names).value
-            state.unknown = state.unknown.push(row.unknown).value
-            state.callees = state.callees.push(row.callees).value
+            state.bits = state.bits.appendAssumeCapacity(row.bits)
+            state.names = state.names.appendAssumeCapacity(row.names)
+            state.unknown = state.unknown.appendAssumeCapacity(row.unknown)
+            state.callees = state.callees.appendAssumeCapacity(row.callees)
             state.index += 1
         },
-        return: state => {
-            return {
-                bits: state.bits,
-                names: state.names,
-                unknown: state.unknown,
-                callees: state.callees
-            }
-        }
+        return: state => ({
+            bits: state.bits,
+            names: state.names,
+            unknown: state.unknown,
+            callees: state.callees
+        })
     })
 }

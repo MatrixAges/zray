@@ -1,7 +1,21 @@
-import { assignment, evaluate } from "@/ast/body"
-import { builtin, subscript as index } from "@/ast/context"
+import { fresh } from "@/ast"
+import { assignment, binding, branch, evaluate } from "@/ast/body"
+import {
+    binary,
+    builtin,
+    call,
+    field,
+    identifier,
+    integer,
+    subscript as index
+} from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { ExpressionsBuiltinName } from "@/printer/model"
+import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
+
+import { allocator_name } from "../../construction"
+import runtimeRef from "../../runtime/ref"
+import { cap_field } from "../../types/state"
+import { drop_member } from "./const"
 
 import type { Candidate, Input as Source, Written as Output } from "./model"
 
@@ -32,15 +46,87 @@ export default function (in: Input): Output {
 
     const slot = index({ state: offset.state, target: in.buffer.id, index: offset.id })
 
-    const written = assignment({
-        state: { context: slot.state, body: in.buffer.body },
-        target: slot.id,
-        value: in.source.value
+    if (!in.source.drop_old) {
+        const written = assignment({
+            state: { context: slot.state, body: in.buffer.body },
+            target: slot.id,
+            value: in.source.value
+        })
+
+        return {
+            source: in.source,
+            ...written,
+            root: in.buffer.id,
+            fields: emptyFields({})
+        }
+    }
+
+    const old_name = fresh({ serial: slot.state.serial, prefix: "zx_old_" })
+
+    const saved = binding({
+        state: {
+            context: { ...slot.state, serial: old_name.serial },
+            body: in.buffer.body
+        },
+        name: old_name.name,
+        value: slot.id
+    })
+
+    const written = assignment({ state: saved, target: slot.id, value: in.source.value })
+
+    const old_ident = identifier({ state: written.context, name: old_name.name })
+
+    const old_type = builtin({
+        state: old_ident.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [old_ident.id]
+    })
+
+    const allocator = identifier({ state: old_type.state, name: allocator_name.bytes })
+
+    const drop_ref = runtimeRef({
+        state: allocator.state,
+        shared_types: in.source.shared,
+        name: drop_member
+    })
+
+    const drop_call = call({
+        state: drop_ref.state,
+        callee: drop_ref.id,
+        arguments: [old_type.id, allocator.id, old_ident.id],
+        fallible: false
+    })
+
+    const target_cap = field({
+        state: drop_call.state,
+        target: in.source.target,
+        name: cap_field.bytes
+    })
+
+    const zero = integer({ state: target_cap.state, value: 0 })
+
+    const cap_nz = binary({
+        state: zero.state,
+        operator: ExpressionsBinaryOperator.NotEqual,
+        left: target_cap.id,
+        right: zero.id
+    })
+
+    const drop_stmt = evaluate({
+        state: { context: cap_nz.state, body: { tags: [], offsets: [] } },
+        value: drop_call.id,
+        discard: false
+    })
+
+    const guarded = branch({
+        state: { context: drop_stmt.context, body: written.body },
+        condition: cap_nz.id,
+        yes: drop_stmt.body
     })
 
     return {
         source: in.source,
-        ...written,
+        ...guarded,
         root: in.buffer.id,
         fields: emptyFields({})
     }

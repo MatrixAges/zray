@@ -1,19 +1,46 @@
-import { binary, identifier, integer, result } from "@/ast/context"
+import {
+    assignment,
+    binary,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript,
+    variable
+} from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { ExpressionsKind as K } from "@/printer/model"
 
-import { addFn, branchStmt, callId, methodCall, probeInit, stmtPos } from "../ast"
+import {
+    addFn,
+    branchStmt,
+    callId,
+    methodCall,
+    probeInit,
+    stmtPos,
+    whileLoop,
+    wrapper
+} from "../ast"
 import makeEnv from "./env"
+import freeOldBuffers from "./free_old_buffers"
 import setFast from "./set_fast"
 import setSlow from "./set_slow"
+import updateSlotVal from "./update_slot_val"
 
 import type { State } from "../model"
+import type { Env } from "./env"
 
 export type Input = State
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const s_slow = setSlow(in)
+    const s_helpers = updateSlotVal(
+        makeEnv(freeOldBuffers(makeEnv(clearSliceCaps(makeEnv(in)))))
+    )
+
+    const s_slow = setSlow(s_helpers)
     const env = makeEnv(s_slow)
 
     const { symbols } = env.state
@@ -68,12 +95,42 @@ export default function (in: Input): Output {
             symbols.allocator,
             env.key_id,
             val_id.id,
-            env.excl_id
+            env.val_cap_id,
+            env.excl_id,
+            env.drop_prev_id
+        ]
+    })
+
+    const set_wrap_call = methodCall({
+        state: slow_call.state,
+        target: symbols.self_id,
+        member: "setWithCap",
+        arguments: [
+            symbols.allocator,
+            env.key_id,
+            val_id.id,
+            symbols.zero,
+            env.excl_id,
+            symbols.no
+        ]
+    })
+
+    const owned_wrap_call = methodCall({
+        state: set_wrap_call.state,
+        target: symbols.self_id,
+        member: "setWithCap",
+        arguments: [
+            symbols.allocator,
+            env.key_id,
+            val_id.id,
+            env.val_cap_id,
+            env.excl_id,
+            env.drop_prev_id
         ]
     })
 
     const fast = setFast({
-        env: { ...env, state: slow_call.state },
+        env: { ...env, state: owned_wrap_call.state },
         val_id: val_id.id,
         h_id: h_id.id,
         tag_id: tag_id.id,
@@ -104,10 +161,45 @@ export default function (in: Input): Output {
     })
 
     const r_slow = result({ state: s_b0.context, value: slow_call.id })
-    const s_done: State = { ...s_b0, context: r_slow, valid: s_b0.valid && r_slow.valid }
 
-    return addFn({
-        state: s_done,
+    const s_with_cap: State = {
+        ...s_b0,
+        context: r_slow,
+        valid: s_b0.valid && r_slow.valid
+    }
+
+    const with_cap_count = stmtPos(s_with_cap) - body_start
+
+    const after_with_cap = addFn({
+        state: s_with_cap,
+        name: "setWithCap",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start,
+        body_count: with_cap_count,
+        inlined: true,
+        exported: false
+    })
+
+    const set_start = stmtPos(after_with_cap)
+    const set_ret = result({ state: after_with_cap.context, value: set_wrap_call.id })
+
+    const s_set: State = {
+        ...after_with_cap,
+        context: set_ret,
+        valid: after_with_cap.valid && set_ret.valid
+    }
+
+    const after_set = addFn({
+        state: s_set,
         name: "set",
         params: [
             { name: "self", value: symbols.this_type },
@@ -117,9 +209,137 @@ export default function (in: Input): Output {
             { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: env.ret_type,
+        body_start: set_start,
+        body_count: stmtPos(s_set) - set_start,
+        inlined: true,
+        exported: true
+    })
+
+    const owned_start = stmtPos(after_set)
+    const owned_ret = result({ state: after_set.context, value: owned_wrap_call.id })
+
+    const s_owned: State = {
+        ...after_set,
+        context: owned_ret,
+        valid: after_set.valid && owned_ret.valid
+    }
+
+    return addFn({
+        state: s_owned,
+        name: "setOwned",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start: owned_start,
+        body_count: stmtPos(s_owned) - owned_start,
+        inlined: true,
+        exported: true
+    })
+}
+
+function clearSliceCaps(arg: Env): State {
+    const { symbols } = arg.state
+
+    const entries_ty = wrapper({
+        state: arg.state,
+        kind: K.MutableSlice,
+        value: symbols.entry
+    })
+
+    const entries_id = identifier({ state: entries_ty.state.context, name: "entries" })
+    const i_id = identifier({ state: entries_id.state, name: "i" })
+    const entries_len = field({ state: i_id.state, target: entries_id.id, name: "len" })
+
+    const lt_len = binary({
+        state: entries_len.state,
+        operator: O.Less,
+        left: i_id.id,
+        right: entries_len.id
+    })
+
+    const entry_at = subscript({
+        state: lt_len.state,
+        target: entries_id.id,
+        index: i_id.id
+    })
+
+    const entry_cap = field({
+        state: entry_at.state,
+        target: entry_at.id,
+        name: "val_cap"
+    })
+
+    const next_i = binary({
+        state: entry_cap.state,
+        operator: O.Add,
+        left: i_id.id,
+        right: symbols.one
+    })
+
+    const c_slice = comptimeExpr({ state: next_i.state, value: arg.has_slice_val_id })
+
+    const s_pre: State = {
+        ...entries_ty.state,
+        context: c_slice.state,
+        valid: entries_ty.state.valid && c_slice.state.valid
+    }
+
+    const loop_body_start = stmtPos(s_pre)
+
+    const lb1 = assignment({
+        state: s_pre.context,
+        target: entry_cap.id,
+        value: symbols.zero
+    })
+
+    const lb2 = assignment({ state: lb1, target: i_id.id, value: next_i.id })
+    const s_lb: State = { ...s_pre, context: lb2, valid: s_pre.valid && lb2.valid }
+    const loop_body_count = stmtPos(s_lb) - loop_body_start
+
+    const yes_start = stmtPos(s_lb)
+
+    const y1 = variable({
+        state: s_lb.context,
+        name: "i",
+        type_expr: symbols.usize_prim,
+        value: symbols.zero
+    })
+
+    const s_y = whileLoop({
+        state: { ...s_lb, context: y1, valid: s_lb.valid && y1.valid },
+        condition: lt_len.id,
+        body_start: loop_body_start,
+        body_count: loop_body_count
+    })
+
+    const yes_count = stmtPos(s_y) - yes_start
+
+    const body_start = stmtPos(s_y)
+
+    const s_done = branchStmt({
+        state: s_y,
+        condition: c_slice.id,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return addFn({
+        state: s_done,
+        name: "clearSliceCaps",
+        params: [{ name: "entries", value: entries_ty.id }],
+        return_type: symbols.void_prim,
         body_start,
         body_count: stmtPos(s_done) - body_start,
         inlined: true,
-        exported: true
+        exported: false
     })
 }

@@ -1,26 +1,12 @@
-import { assignment, binary, binding, result, variable } from "@/ast/context"
-import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { assignment, result } from "@/ast/context"
 
-import { branchStmt, stmtPos, whileLoop } from "../../ast"
-import inlineFast from "./inline_fast"
+import { stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 import type { Output as GrowExprs } from "./grow_exprs"
 import type { Output as GrowLink } from "./grow_link_exprs"
-import type { Output as SearchLoop } from "./search"
 
-export type Input = {
-    search: SearchLoop,
-    grow: GrowExprs,
-    link: GrowLink,
-    ptr_cast_self: u32,
-    header_expr: u32,
-    align_bytes: u32,
-    self_cur: u32,
-    self_end: u32,
-    align_id: u32,
-    len_id: u32
-}
+export type Input = { grow: GrowExprs, link: GrowLink }
 
 export type Output = {
     state: State,
@@ -29,8 +15,7 @@ export type Output = {
     link_yes: u32,
     link_yes_count: u32,
     link_no: u32,
-    link_no_count: u32,
-    body_start: u32
+    link_no_count: u32
 }
 
 export default function (in: Input): Output {
@@ -68,143 +53,13 @@ export default function (in: Input): Output {
 
     const s_ln: State = { ...s_ly, context: ln_ctx, valid: s_ly.valid && ln_ctx.valid }
 
-    const link_no_count = stmtPos(s_ln) - link_no
-
-    const inl = inlineFast({ state: s_ln, align_id: in.align_id, len_id: in.len_id })
-
-    const inline_start = stmtPos(inl.state)
-
-    const i0 = binding({
-        state: inl.state.context,
-        name: "inline_slice",
-        type_expr: sym.u8_mut_slice,
-        value: inl.inline_buf_addr
-    })
-
-    const i1 = binding({
-        state: i0,
-        name: "inline_base",
-        type_expr: sym.usize_prim,
-        value: inl.inline_base_expr
-    })
-
-    const i2 = binding({
-        state: i1,
-        name: "inline_aligned",
-        type_expr: sym.usize_prim,
-        value: inl.inline_aligned_expr
-    })
-
-    const i3 = binding({
-        state: i2,
-        name: "inline_offset",
-        type_expr: sym.usize_prim,
-        value: inl.inline_offset_expr
-    })
-
-    const s_inl_pre: State = {
-        ...inl.state,
-        context: i3,
-        valid: inl.state.valid && i3.valid
-    }
-
-    const s_after_inl = branchStmt({
-        state: s_inl_pre,
-        condition: inl.inline_fits,
-        yes_start: inl.yes_start,
-        yes_count: inl.yes_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const body_start = stmtPos(s_after_inl)
-
-    const p0 = binding({
-        state: s_after_inl.context,
-        name: "self",
-        type_expr: sym.this_ptr,
-        value: in.ptr_cast_self
-    })
-
-    const debug = s_prep.debug
-
-    const flags = binding({
-        state: p0,
-        name: "flags",
-        type_expr: sym.u8_prim,
-        value: debug.flags
-    })
-
-    const cached = branchStmt({
-        state: {
-            ...s_after_inl,
-            context: flags,
-            valid: s_after_inl.valid && flags.valid
-        },
-        condition: debug.cache,
-        yes_start: inline_start,
-        yes_count: body_start - inline_start,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const search = binary({
-        state: cached.context,
-        operator: O.LogicalAnd,
-        left: debug.cache,
-        right: in.search.condition
-    })
-
-    const p1 = binding({
-        state: search.state,
-        name: "header",
-        type_expr: sym.usize_prim,
-        value: in.header_expr
-    })
-
-    const p2 = binding({
-        state: p1,
-        name: "align_bytes",
-        type_expr: sym.usize_prim,
-        value: in.align_bytes
-    })
-
-    const p3 = variable({
-        state: p2,
-        name: "cur",
-        type_expr: sym.opt_chunk_ptr,
-        value: in.self_cur
-    })
-
-    const p4 = variable({
-        state: p3,
-        name: "tail",
-        type_expr: sym.opt_chunk_ptr,
-        value: in.self_cur
-    })
-
-    const p5 = variable({
-        state: p4,
-        name: "end",
-        type_expr: sym.usize_prim,
-        value: in.self_end
-    })
-
-    const s_loop = whileLoop({
-        state: { ...cached, context: p5, valid: cached.valid && p5.valid },
-        condition: search.id,
-        body_start: in.search.loop_start,
-        body_count: in.search.loop_count
-    })
-
     return {
-        state: s_loop,
+        state: s_ln,
         oom_start,
         oom_count,
         link_yes,
         link_yes_count,
         link_no,
-        link_no_count,
-        body_start
+        link_no_count: stmtPos(s_ln) - link_no
     }
 }

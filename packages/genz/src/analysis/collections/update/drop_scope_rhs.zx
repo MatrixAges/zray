@@ -1,0 +1,48 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import dropLive from "./drop_live"
+import { Query as LiveQuery } from "./drop_live"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type Input = { table: FullExpressions, control?: Control, sym: u32 }
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { table, sym } = in
+
+    const empty: u32? = null
+
+    const found = loop({ row: 0, found: empty }, {
+        while: s => s.found.is_null && s.row < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.row] == ExpressionKind.Scope) {
+                const first: u64 = table.lhs[s.row]
+                const count: u64 = table.rhs[s.row]
+
+                s.found = loop({ i: 0, hit: empty }, {
+                    while: b => b.hit.is_null && b.i < count,
+                    next: b => {
+                        if (table.extra[first + 1 + b.i] == sym) {
+                            b.hit = table.extra[first + 1 + count + b.i]
+                        }
+
+                        b.i += 1
+                    },
+                    return: b => b.hit
+                })
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+
+    if (found.is_not_null || in.control.is_null) {
+        return found
+    }
+
+    return dropLive(LiveQuery.ControlConst({ control: in.control, sym })).expr
+}

@@ -1,0 +1,257 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    slice,
+    subscript,
+    text,
+    unary
+} from "@/ast/context"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import type { State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+import type { Loops, Symbols } from "./model"
+
+export type Input = {
+    ctx: Context,
+    stmts: Statements,
+    scopes: Loops,
+    symbols: Symbols,
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32
+}
+
+export type Output = { ctx: Context, stmts: Statements, scopes: Loops }
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const from_txt = text({ state: in.ctx, kind: K.String, value: "fromSlice" })
+    const ptr_txt = text({ state: from_txt.state, kind: K.String, value: "ptr" })
+    const len_txt = text({ state: ptr_txt.state, kind: K.String, value: "len" })
+    const cap_txt = text({ state: len_txt.state, kind: K.String, value: "cap" })
+
+    const has_from = builtin({
+        state: cap_txt.state,
+        name: F.HasDecl,
+        arguments: [in.t_id, from_txt.id]
+    })
+
+    const has_ptr = builtin({
+        state: has_from.state,
+        name: F.HasField,
+        arguments: [in.t_id, ptr_txt.id]
+    })
+
+    const has_len = builtin({
+        state: has_ptr.state,
+        name: F.HasField,
+        arguments: [in.t_id, len_txt.id]
+    })
+
+    const has_cap = builtin({
+        state: has_len.state,
+        name: F.HasField,
+        arguments: [in.t_id, cap_txt.id]
+    })
+
+    const a1 = binary({
+        state: has_cap.state,
+        operator: B.LogicalAnd,
+        left: has_from.id,
+        right: has_ptr.id
+    })
+
+    const a2 = binary({
+        state: a1.state,
+        operator: B.LogicalAnd,
+        left: a1.id,
+        right: has_len.id
+    })
+
+    const a3 = binary({
+        state: a2.state,
+        operator: B.LogicalAnd,
+        left: a2.id,
+        right: has_cap.id
+    })
+
+    const c_slice = comptimeExpr({ state: a3.state, value: a3.id })
+
+    const v_ptr = field({ state: c_slice.state, target: in.t_id, name: "ptr" })
+    const val_ptr = field({ state: v_ptr.state, target: in.val_id, name: "ptr" })
+    const val_len = field({ state: val_ptr.state, target: in.val_id, name: "len" })
+    const val_cap = field({ state: val_len.state, target: in.val_id, name: "cap" })
+
+    const cap_nz = binary({
+        state: val_cap.state,
+        operator: B.NotEqual,
+        left: val_cap.id,
+        right: symbols.zero
+    })
+
+    const ptr_ft = builtin({
+        state: cap_nz.state,
+        name: F.FieldType,
+        arguments: [in.t_id, ptr_txt.id]
+    })
+
+    const ptr_ti = builtin({
+        state: ptr_ft.state,
+        name: F.TypeInfo,
+        arguments: [ptr_ft.id]
+    })
+
+    const ptr_info = field({ state: ptr_ti.state, target: ptr_ti.id, name: "pointer" })
+    const elem_expr = field({ state: ptr_info.state, target: ptr_info.id, name: "child" })
+    const elem_id = identifier({ state: elem_expr.state, name: "Elem" })
+
+    const elem_plain = call({
+        state: elem_id.state,
+        callee: in.plain_fn,
+        arguments: [elem_id.id],
+        fallible: false
+    })
+
+    const elem_nonplain = unary({
+        state: elem_plain.state,
+        operator: U.Not,
+        operand: elem_plain.id
+    })
+
+    const c_elem_nonplain = comptimeExpr({
+        state: elem_nonplain.state,
+        value: elem_nonplain.id
+    })
+
+    const idx_id = identifier({ state: c_elem_nonplain.state, name: "slice_idx" })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: B.Less,
+        left: idx_id.id,
+        right: val_len.id
+    })
+
+    const elem_at = subscript({
+        state: idx_lt.state,
+        target: val_ptr.id,
+        index: idx_id.id
+    })
+
+    const drop_elem = call({
+        state: elem_at.state,
+        callee: in.drop_fn,
+        arguments: [elem_id.id, symbols.allocator, elem_at.id],
+        fallible: false
+    })
+
+    const next_idx = binary({
+        state: drop_elem.state,
+        operator: B.Add,
+        left: idx_id.id,
+        right: symbols.one
+    })
+
+    const free_fn = field({
+        state: next_idx.state,
+        target: symbols.allocator,
+        name: "free"
+    })
+
+    const buf_slc = slice({
+        state: free_fn.state,
+        target: val_ptr.id,
+        start: symbols.zero,
+        end: val_cap.id
+    })
+
+    const free_buf = call({
+        state: buf_slc.state,
+        callee: free_fn.id,
+        arguments: [buf_slc.id],
+        fallible: false
+    })
+
+    const yes_scope = open(in.stmts)
+    const cap_scope = open(yes_scope.state)
+
+    const b_elem = binding({
+        state: cap_scope.state,
+        name: "Elem",
+        value: elem_expr.id,
+        mutable: false
+    })
+
+    const elem_scope = open(b_elem)
+
+    const b_idx = binding({
+        state: elem_scope.state,
+        name: "slice_idx",
+        type_expr: symbols.size,
+        value: symbols.zero,
+        mutable: true
+    })
+
+    const lp_scope = open(b_idx)
+
+    const lp_drop = evaluate({
+        state: lp_scope.state,
+        value: drop_elem.id,
+        discard: false
+    })
+
+    const lp_step = assignment({ state: lp_drop, target: idx_id.id, value: next_idx.id })
+
+    const built_lp = whileLoop({
+        scope: { ...lp_scope, state: lp_step },
+        columns: in.scopes.pick(
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ),
+        condition: idx_lt.id
+    })
+
+    const after_elem = branch({
+        scope: { ...elem_scope, state: built_lp.state },
+        condition: c_elem_nonplain.id
+    })
+
+    const after_free = evaluate({ state: after_elem, value: free_buf.id, discard: false })
+
+    const after_cap = branch({
+        scope: { ...cap_scope, state: after_free },
+        condition: cap_nz.id
+    })
+
+    const after_ret = result({ state: after_cap, value: null })
+
+    const stmts = branch({
+        scope: { ...yes_scope, state: after_ret },
+        condition: c_slice.id
+    })
+
+    return { ctx: free_buf.state, stmts, scopes: { ...in.scopes, ...built_lp.columns } }
+}

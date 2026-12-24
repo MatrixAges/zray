@@ -20,12 +20,19 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const body_start = (
-        - state.source.bases.statement_base
-        - add integers.narrow(value.state.statements.tags.length)
-    )
+    const stmt_len = integers.narrow(value.state.statements.tags.length)
 
     const context = result({ state: value.state, value: value.id })
+
+    const body_start = match state.source.reclaim {
+        true => state.source.bases.statement_base,
+        _ => state.source.bases.statement_base + stmt_len
+    }
+
+    const body_count: u32 = match state.source.reclaim {
+        true => integers.narrow(context.statements.tags.length),
+        _ => 1
+    }
 
     const declaration = appendFunction({
         table: in.declarations,
@@ -39,7 +46,7 @@ export default function (in: Input): Output {
             parameters_count: integers.narrow(state.source.parameters.name.length),
             return_type: state.source.return_type,
             body_start,
-            body_count: 1,
+            body_count,
             exported: true,
             abi_export: false,
             inlined: false,
@@ -57,6 +64,7 @@ export default function (in: Input): Output {
         extra: state.extra,
         parameters: state.parameters,
         statements: context.statements,
+        variables: context.variables,
         declarations: declaration.table,
         valid
     }

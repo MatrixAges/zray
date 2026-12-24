@@ -1,0 +1,188 @@
+import {
+    assignment,
+    binary,
+    binding,
+    boolean,
+    builtin,
+    field,
+    identifier,
+    optionalUnwrap,
+    variable
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { branchStmt, stmtPos, whileLoop } from "../../ast"
+
+import type { State } from "../../model"
+
+export type Input = {
+    state: State,
+    mem_int: u32,
+    lg_start: u32,
+    lg_count: u32,
+    sm_start: u32,
+    sm_count: u32
+}
+
+export type Output = { state: State, start: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const sym = in.state.symbols
+
+    const self_direct = field({
+        state: in.state.context,
+        target: sym.self_id,
+        name: "direct_head"
+    })
+
+    const is_direct_id = identifier({ state: self_direct.state, name: "is_direct" })
+    const direct_node_id = identifier({ state: is_direct_id.state, name: "direct_node" })
+    const cur_node_id = identifier({ state: direct_node_id.state, name: "cur_node" })
+    const bool_false = boolean({ state: cur_node_id.state, value: false })
+    const bool_true = boolean({ state: bool_false.state, value: true })
+
+    const direct_head_nz = binary({
+        state: bool_true.state,
+        operator: O.NotEqual,
+        left: self_direct.id,
+        right: sym.null_val
+    })
+
+    const direct_node_nz = binary({
+        state: direct_head_nz.state,
+        operator: O.NotEqual,
+        left: direct_node_id.id,
+        right: sym.null_val
+    })
+
+    const unwrap_direct = optionalUnwrap({
+        state: direct_node_nz.state,
+        value: direct_node_id.id
+    })
+
+    const cur_int = builtin({
+        state: unwrap_direct.state,
+        name: B.IntFromPtr,
+        arguments: [cur_node_id.id]
+    })
+
+    const node_size = builtin({
+        state: cur_int.state,
+        name: B.SizeOf,
+        arguments: [sym.large_node_id]
+    })
+
+    const expected_payload = binary({
+        state: node_size.state,
+        operator: O.Add,
+        left: cur_int.id,
+        right: node_size.id
+    })
+
+    const addr_eq = binary({
+        state: expected_payload.state,
+        operator: O.Equal,
+        left: in.mem_int,
+        right: expected_payload.id
+    })
+
+    const cur_next = field({ state: addr_eq.state, target: cur_node_id.id, name: "next" })
+
+    const s_prep: State = {
+        ...in.state,
+        context: cur_next.state,
+        valid: in.state.valid && cur_next.state.valid
+    }
+
+    const hit_start = stmtPos(s_prep)
+
+    const h0 = assignment({
+        state: s_prep.context,
+        target: is_direct_id.id,
+        value: bool_true.id
+    })
+
+    const h1 = assignment({ state: h0, target: direct_node_id.id, value: sym.null_val })
+
+    const s_hit: State = { ...s_prep, context: h1, valid: s_prep.valid && h1.valid }
+    const hit_count = stmtPos(s_hit) - hit_start
+
+    const miss_start = stmtPos(s_hit)
+
+    const m0 = assignment({
+        state: s_hit.context,
+        target: direct_node_id.id,
+        value: cur_next.id
+    })
+
+    const s_miss: State = { ...s_hit, context: m0, valid: s_hit.valid && m0.valid }
+    const miss_count = stmtPos(s_miss) - miss_start
+
+    const lp_start = stmtPos(s_miss)
+
+    const b_cur = binding({
+        state: s_miss.context,
+        name: "cur_node",
+        type_expr: sym.large_node_ptr,
+        value: unwrap_direct.id
+    })
+
+    const s_lp = branchStmt({
+        state: { ...s_miss, context: b_cur, valid: s_miss.valid && b_cur.valid },
+        condition: addr_eq.id,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: miss_start,
+        no_count: miss_count
+    })
+
+    const lp_count = stmtPos(s_lp) - lp_start
+    const walk_start = stmtPos(s_lp)
+
+    const v_node = variable({
+        state: s_lp.context,
+        name: "direct_node",
+        type_expr: sym.opt_large_node_ptr,
+        value: self_direct.id
+    })
+
+    const s_walk = whileLoop({
+        state: { ...s_lp, context: v_node, valid: s_lp.valid && v_node.valid },
+        condition: direct_node_nz.id,
+        body_start: lp_start,
+        body_count: lp_count
+    })
+
+    const walk_count = stmtPos(s_walk) - walk_start
+    const start = stmtPos(s_walk)
+
+    const v_found = variable({
+        state: s_walk.context,
+        name: "is_direct",
+        type_expr: sym.bool_prim,
+        value: bool_false.id
+    })
+
+    const s_after_walk = branchStmt({
+        state: { ...s_walk, context: v_found, valid: s_walk.valid && v_found.valid },
+        condition: direct_head_nz.id,
+        yes_start: walk_start,
+        yes_count: walk_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_done = branchStmt({
+        state: s_after_walk,
+        condition: is_direct_id.id,
+        yes_start: in.lg_start,
+        yes_count: in.lg_count,
+        no_start: in.sm_start,
+        no_count: in.sm_count
+    })
+
+    return { state: s_done, start, count: stmtPos(s_done) - start }
+}

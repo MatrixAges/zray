@@ -12,6 +12,7 @@ export type Evaluation = {
     exact: bool,
     shared: bool,
     proven: bool,
+    drop_safe: bool,
     source_type: u32,
     target: u32,
     index: u32,
@@ -26,9 +27,18 @@ export type Expressions = TableExpressions.Pick(
     "extra"
 )
 
+export type UpdateTable = TableExpressions.Pick(
+    "kinds",
+    "types",
+    "lhs",
+    "rhs",
+    "extra",
+    "strings"
+)
+
 export type Buffer = {
     types: Table,
-    table: Expressions,
+    table: UpdateTable,
     cache: Cache,
     first: u32[],
     transfers: u64[],

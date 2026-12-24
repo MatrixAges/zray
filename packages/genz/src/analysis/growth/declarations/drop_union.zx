@@ -1,0 +1,166 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    importPath as imported,
+    standard_name,
+    subscript
+} from "@/ast/context"
+import { branch, evaluate, open, result } from "@/ast/statements/builder"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "@/printer/model"
+
+import { drop_name, drop_union_name } from "../const"
+import complete from "./complete"
+import { idx_name, value_name } from "./const"
+import { Method } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const t_id = symbols.element
+    const idx = identifier({ state: in.context, name: idx_name.bytes })
+    const val = identifier({ state: idx.state, name: value_name.bytes })
+
+    const ti = builtin({ state: val.state, name: F.TypeInfo, arguments: [t_id] })
+    const ti_union = field({ state: ti.state, target: ti.id, name: "union" })
+
+    const field_names = field({
+        state: ti_union.state,
+        target: ti_union.id,
+        name: "field_names"
+    })
+
+    const field_types = field({
+        state: field_names.state,
+        target: ti_union.id,
+        name: "field_types"
+    })
+
+    const len = field({ state: field_types.state, target: field_names.id, name: "len" })
+
+    const less = binary({
+        state: len.state,
+        operator: B.Less,
+        left: idx.id,
+        right: len.id
+    })
+
+    const cond = comptimeExpr({ state: less.state, value: less.id })
+    const fname = subscript({ state: cond.state, target: field_names.id, index: idx.id })
+    const ftype = subscript({ state: fname.state, target: field_types.id, index: idx.id })
+
+    const active_tag_fn = imported({
+        state: ftype.state,
+        module: standard_name,
+        path: ["meta", "activeTag"]
+    })
+
+    const active_tag = call({
+        state: active_tag_fn.state,
+        callee: active_tag_fn.id,
+        arguments: [val.id],
+        fallible: false
+    })
+
+    const tag_fn = imported({
+        state: active_tag.state,
+        module: standard_name,
+        path: ["meta", "Tag"]
+    })
+
+    const tag_ty = call({
+        state: tag_fn.state,
+        callee: tag_fn.id,
+        arguments: [t_id],
+        fallible: false
+    })
+
+    const tag_member = builtin({
+        state: tag_ty.state,
+        name: F.Field,
+        arguments: [tag_ty.id, fname.id]
+    })
+
+    const tag_match = binary({
+        state: tag_member.state,
+        operator: B.Equal,
+        left: active_tag.id,
+        right: tag_member.id
+    })
+
+    const payload = builtin({
+        state: tag_match.state,
+        name: F.Field,
+        arguments: [val.id, fname.id]
+    })
+
+    const drop_fn = identifier({ state: payload.state, name: drop_name.bytes })
+
+    const call_drop = call({
+        state: drop_fn.state,
+        callee: drop_fn.id,
+        arguments: [ftype.id, symbols.allocator, payload.id],
+        fallible: false
+    })
+
+    const next_idx = binary({
+        state: call_drop.state,
+        operator: B.Add,
+        left: idx.id,
+        right: symbols.one
+    })
+
+    const union_fn = identifier({ state: next_idx.state, name: drop_union_name.bytes })
+
+    const step_call = call({
+        state: union_fn.state,
+        callee: union_fn.id,
+        arguments: [
+            t_id,
+            next_idx.id,
+            symbols.allocator,
+            val.id
+        ],
+        fallible: false
+    })
+
+    const yes_scope = open(in.statements)
+    const match_scope = open(yes_scope.state)
+
+    const hit_drop = evaluate({
+        state: match_scope.state,
+        value: call_drop.id,
+        discard: false
+    })
+
+    const hit_ret = result({ state: hit_drop, value: null })
+
+    const after_match = branch({
+        scope: { ...match_scope, state: hit_ret },
+        condition: tag_match.id
+    })
+
+    const step_eval = evaluate({
+        state: after_match,
+        value: step_call.id,
+        discard: false
+    })
+
+    const stmts = branch({
+        scope: { ...yes_scope, state: step_eval },
+        condition: cond.id
+    })
+
+    return complete({
+        state: { ...in, context: step_call.state, statements: stmts },
+        method: Method.DropUnion
+    })
+}

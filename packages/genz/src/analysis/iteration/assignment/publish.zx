@@ -18,12 +18,12 @@ export default function (in: Input): Output {
 
     const writes = writeAssignment(assignments, mark)
 
-    const tags = match {
+    const top_tags = match {
         snapshots.tags.is_empty => writes.tags,
         _ => snapshots.tags.concat(writes.tags).value
     }
 
-    const offsets = match {
+    const top_offsets = match {
         snapshots.offsets.is_empty => writes.offsets,
         _ => snapshots.offsets.concat(writes.offsets).value
     }
@@ -46,6 +46,25 @@ export default function (in: Input): Output {
         }
     }).state
 
+    const top_count: u32 = integers.narrow(top_tags.length)
+    const inner_base = after_expr.log.stmt_count + top_count
+
+    const yes_starts = rebaseStarts(writes.branch_yes_start, inner_base)
+    const no_starts = rebaseStarts(writes.branch_no_start, inner_base)
+
+    const tags = match {
+        writes.inner_tags.is_empty => top_tags,
+        _ => top_tags.concat(writes.inner_tags).value
+    }
+
+    const offsets = match {
+        writes.inner_offsets.is_empty => top_offsets,
+        _ => top_offsets.concat(writes.inner_offsets).value
+    }
+
+    const branch_count = writes.branch_condition.length
+    const empty_cap: u8[]? = null
+
     const after_stmt = emitPublish({
         state: after_expr,
         publication: {
@@ -65,14 +84,22 @@ export default function (in: Input): Output {
                     constant_value: snapshots.constant_value,
                     constant_exported: snapshots.constant_exported,
                     assignment_target: writes.assignment_target,
-                    assignment_value: writes.assignment_value
+                    assignment_value: writes.assignment_value,
+                    branch_condition: writes.branch_condition,
+                    branch_yes_start: yes_starts,
+                    branch_yes_len: writes.branch_yes_len,
+                    branch_no_start: no_starts,
+                    branch_no_len: writes.branch_no_len,
+                    branch_capture: Array.filled(branch_count, empty_cap),
+                    branch_capture_reference: Array.filled(branch_count, false),
+                    branch_error_capture: Array.filled(branch_count, empty_cap)
                 },
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
     }).state
 
-    return { emit: after_stmt, count: integers.narrow(tags.length) }
+    return { emit: after_stmt, count: top_count }
 }
 
 function writeAssignment(assignments: Assignments, mark: Write?): Assignments {
@@ -84,9 +111,18 @@ function writeAssignment(assignments: Assignments, mark: Write?): Assignments {
         assignments.assignment_target.append(mark.target)
 
     return {
+        ...assignments,
         tags: assignments.tags.push(StatementsKind.Assignment).value,
         offsets: assignments.offsets.push(target_off).value,
         assignment_target,
         assignment_value: assignments.assignment_value.push(mark.value).value
     }
+}
+
+function rebaseStarts(starts: u32[], base: u32): u32[] {
+    if (starts.is_empty) {
+        return starts
+    }
+
+    return starts.map(s => s + base).value
 }

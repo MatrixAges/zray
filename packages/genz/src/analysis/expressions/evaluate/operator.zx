@@ -59,7 +59,8 @@ export type MaterializeArrayInput = {
     type_id: u32,
     state_active: bool,
     element_storage: bool[],
-    represented: bool[]
+    represented: bool[],
+    scratch?: bool
 }
 
 export default function (in: Input): Output {
@@ -79,7 +80,8 @@ export default function (in: Input): Output {
         type_id,
         state_active: in.state_active,
         element_storage: in.element_storage,
-        represented: in.represented
+        represented: in.represented,
+        scratch: in.scratch
     }, creates_array)
 
     const next_emit = resolved.emit
@@ -186,7 +188,8 @@ function materializeArray(req: MaterializeArrayInput): MaterializedArray {
         array: {
             type_id: req.type_id,
             selected: req.state_active && req.represented[req.type_id],
-            element: materialized.id
+            element: materialized.id,
+            scratch: req.scratch
         }
     }
 }

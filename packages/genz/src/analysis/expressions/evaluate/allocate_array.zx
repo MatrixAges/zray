@@ -14,21 +14,27 @@ import {
 import { empty } from "@/ast/fields"
 import { ExpressionsBuiltinName as F } from "@/printer/model"
 
+import { resultOwner } from "../../allocator"
 import { publishAst as publish } from "../../collections/workflow"
-import { allocator_name } from "../../construction"
 import { head } from "../../state/list"
 import { len_field, ptr_field } from "../../types/state"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Body, StateBody } from "@/ast/body"
 
-export type ArrayLayout = { element: u32, type_id: u32, selected: bool }
+export type ArrayLayout = {
+    element: u32,
+    type_id: u32,
+    selected: bool,
+    scratch?: bool
+}
 
 export type Input = {
     emit: EmitState,
     layout: ArrayLayout,
     size: u32,
-    fill?: u32
+    fill?: u32,
+    scratch?: bool
 }
 
 export type Output = { emit: EmitState, value: u32 }
@@ -48,7 +54,12 @@ export default function (in: Input): Output {
 
     const body: Body = { tags: [], offsets: [] }
 
-    const allocator = identifier({ state: initialize(bases), name: allocator_name.bytes })
+    const scratch = in.scratch.is_not_null ? in.scratch : in.layout.scratch
+
+    const allocator = identifier({
+        state: initialize(bases),
+        name: resultOwner(scratch).bytes
+    })
 
     const size = builtin({
         state: allocator.state,

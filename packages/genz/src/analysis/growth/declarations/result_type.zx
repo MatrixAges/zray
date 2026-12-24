@@ -78,7 +78,15 @@ export default function (in: Input): Output {
         return fallible({ state: in.state, payload: in.state.symbols.unit })
     }
 
-    if (in.method == Method.ConvertFields) {
+    const unit_return = match in.method {
+        Method.ConvertFields => true,
+        Method.DropFields => true,
+        Method.DropUnion => true,
+        Method.Drop => true,
+        _ => false
+    }
+
+    if (unit_return) {
         return { state: in.state, id: in.state.symbols.unit }
     }
 

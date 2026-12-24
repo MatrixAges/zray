@@ -14,6 +14,11 @@
     />
 
     <Call
+        fn="reuse_reset"
+        in={$in}
+    />
+
+    <Call
         fn="../../transform/execute/fresh_name"
         in={{ emit: $in.emit }}
     />
@@ -32,7 +37,9 @@
             statement_base: $ctx.emitOrigin.statement_base,
             clear_origin: $in.change.clear_origin,
             in_place: false,
-            changes: $ctx.reuse_changes.changes
+            changes: $ctx.reuse_changes.changes,
+            reset_empty: $ctx.reuse_reset.reset_empty,
+            reset_fields: $ctx.reuse_reset.reset_fields
         }}
     />
 
@@ -61,7 +68,7 @@
         fn="@/ast/log/pack_span"
         in={{
             start: $ctx.fresh_name.emit.log.stmt_count,
-            len: $ctx.statements.statements.tags.length
+            len: $ctx.statements.statement_count
         }}
     />
 

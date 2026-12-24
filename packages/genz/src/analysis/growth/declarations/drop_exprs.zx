@@ -1,0 +1,297 @@
+import {
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    nullValue,
+    subscript,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import {
+    drop_fields_name,
+    drop_name,
+    drop_union_name,
+    is_plain_data_name
+} from "../const"
+import { value_name } from "./const"
+import wrapper from "./wrapper"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    t_id: u32,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    c_plain: u32,
+    c_opt: u32,
+    call_opt: u32,
+    c_arr: u32,
+    c_arr_nonplain: u32,
+    arr_idx_id: u32,
+    arr_lt: u32,
+    arr_call: u32,
+    arr_next: u32,
+    c_union: u32,
+    call_union: u32,
+    c_ptr_slice: u32,
+    ptr_info_id: u32,
+    c_struct: u32,
+    call_fields: u32,
+    u8_many_ptr: u32
+}
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const t_id = symbols.element
+    const val = identifier({ state: in.context, name: value_name.bytes })
+    const inner = identifier({ state: val.state, name: "inner" })
+    const arr_idx = identifier({ state: inner.state, name: "arr_idx" })
+
+    const drop_fn = identifier({ state: arr_idx.state, name: drop_name.bytes })
+    const plain_fn = identifier({ state: drop_fn.state, name: is_plain_data_name.bytes })
+    const fields_fn = identifier({ state: plain_fn.state, name: drop_fields_name.bytes })
+    const union_fn = identifier({ state: fields_fn.state, name: drop_union_name.bytes })
+
+    const is_plain = call({
+        state: union_fn.state,
+        callee: plain_fn.id,
+        arguments: [t_id],
+        fallible: false
+    })
+
+    const c_plain = comptimeExpr({ state: is_plain.state, value: is_plain.id })
+
+    const ti = builtin({ state: c_plain.state, name: F.TypeInfo, arguments: [t_id] })
+    const opt_lit = text({ state: ti.state, kind: K.EnumLiteral, value: "optional" })
+    const arr_lit = text({ state: opt_lit.state, kind: K.EnumLiteral, value: "array" })
+    const union_lit = text({ state: arr_lit.state, kind: K.EnumLiteral, value: "union" })
+
+    const struct_lit = text({
+        state: union_lit.state,
+        kind: K.EnumLiteral,
+        value: "struct"
+    })
+
+    const ptr_lit = text({
+        state: struct_lit.state,
+        kind: K.EnumLiteral,
+        value: "pointer"
+    })
+
+    const slice_lit = text({ state: ptr_lit.state, kind: K.EnumLiteral, value: "slice" })
+
+    const is_opt = binary({
+        state: slice_lit.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: opt_lit.id
+    })
+
+    const c_opt = comptimeExpr({ state: is_opt.state, value: is_opt.id })
+
+    const inner_ty = builtin({
+        state: c_opt.state,
+        name: F.TypeOf,
+        arguments: [inner.id]
+    })
+
+    const call_opt = call({
+        state: inner_ty.state,
+        callee: drop_fn.id,
+        arguments: [inner_ty.id, symbols.allocator, inner.id],
+        fallible: false
+    })
+
+    const is_arr = binary({
+        state: call_opt.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: arr_lit.id
+    })
+
+    const c_arr = comptimeExpr({ state: is_arr.state, value: is_arr.id })
+
+    const arr_info = field({ state: c_arr.state, target: ti.id, name: "array" })
+    const arr_len = field({ state: arr_info.state, target: arr_info.id, name: "len" })
+    const arr_child = field({ state: arr_len.state, target: arr_info.id, name: "child" })
+
+    const arr_plain = call({
+        state: arr_child.state,
+        callee: plain_fn.id,
+        arguments: [arr_child.id],
+        fallible: false
+    })
+
+    const arr_nonplain = binary({
+        state: arr_plain.state,
+        operator: B.Equal,
+        left: arr_plain.id,
+        right: symbols.no
+    })
+
+    const c_arr_nonplain = comptimeExpr({
+        state: arr_nonplain.state,
+        value: arr_nonplain.id
+    })
+
+    const arr_lt = binary({
+        state: c_arr_nonplain.state,
+        operator: B.Less,
+        left: arr_idx.id,
+        right: arr_len.id
+    })
+
+    const arr_elem = subscript({ state: arr_lt.state, target: val.id, index: arr_idx.id })
+
+    const arr_call = call({
+        state: arr_elem.state,
+        callee: drop_fn.id,
+        arguments: [arr_child.id, symbols.allocator, arr_elem.id],
+        fallible: false
+    })
+
+    const arr_next = binary({
+        state: arr_call.state,
+        operator: B.Add,
+        left: arr_idx.id,
+        right: symbols.one
+    })
+
+    const is_union = binary({
+        state: arr_next.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: union_lit.id
+    })
+
+    const union_info = field({ state: is_union.state, target: ti.id, name: "union" })
+
+    const tag_ty = field({
+        state: union_info.state,
+        target: union_info.id,
+        name: "tag_type"
+    })
+
+    const null_val = nullValue(tag_ty.state)
+
+    const has_tag = binary({
+        state: null_val.state,
+        operator: B.NotEqual,
+        left: tag_ty.id,
+        right: null_val.id
+    })
+
+    const union_and = binary({
+        state: has_tag.state,
+        operator: B.LogicalAnd,
+        left: is_union.id,
+        right: has_tag.id
+    })
+
+    const c_union = comptimeExpr({ state: union_and.state, value: union_and.id })
+
+    const call_union = call({
+        state: c_union.state,
+        callee: union_fn.id,
+        arguments: [
+            t_id,
+            symbols.zero,
+            symbols.allocator,
+            val.id
+        ],
+        fallible: false
+    })
+
+    const is_ptr = binary({
+        state: call_union.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: ptr_lit.id
+    })
+
+    const ptr_info = field({ state: is_ptr.state, target: ti.id, name: "pointer" })
+    const ptr_size = field({ state: ptr_info.state, target: ptr_info.id, name: "size" })
+
+    const is_ptr_slice = binary({
+        state: ptr_size.state,
+        operator: B.Equal,
+        left: ptr_size.id,
+        right: slice_lit.id
+    })
+
+    const ptr_slice_and = binary({
+        state: is_ptr_slice.state,
+        operator: B.LogicalAnd,
+        left: is_ptr.id,
+        right: is_ptr_slice.id
+    })
+
+    const c_ptr_slice = comptimeExpr({
+        state: ptr_slice_and.state,
+        value: ptr_slice_and.id
+    })
+
+    const is_struct = binary({
+        state: c_ptr_slice.state,
+        operator: B.Equal,
+        left: ti.id,
+        right: struct_lit.id
+    })
+
+    const c_struct = comptimeExpr({ state: is_struct.state, value: is_struct.id })
+
+    const call_fields = call({
+        state: c_struct.state,
+        callee: fields_fn.id,
+        arguments: [
+            t_id,
+            symbols.zero,
+            symbols.allocator,
+            val.id
+        ],
+        fallible: false
+    })
+
+    const u8_many = wrapper({
+        state: { ...in, context: call_fields.state },
+        kind: K.ManyPointer,
+        value: symbols.byte_type
+    })
+
+    return {
+        state: u8_many.state,
+        t_id,
+        val_id: val.id,
+        drop_fn: drop_fn.id,
+        plain_fn: plain_fn.id,
+        c_plain: c_plain.id,
+        c_opt: c_opt.id,
+        call_opt: call_opt.id,
+        c_arr: c_arr.id,
+        c_arr_nonplain: c_arr_nonplain.id,
+        arr_idx_id: arr_idx.id,
+        arr_lt: arr_lt.id,
+        arr_call: arr_call.id,
+        arr_next: arr_next.id,
+        c_union: c_union.id,
+        call_union: call_union.id,
+        c_ptr_slice: c_ptr_slice.id,
+        ptr_info_id: ptr_info.id,
+        c_struct: c_struct.id,
+        call_fields: call_fields.id,
+        u8_many_ptr: u8_many.id
+    }
+}

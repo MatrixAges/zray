@@ -9,13 +9,14 @@
 
 ## Latest Completed Wave
 
-- [wave-597.md](waves/wave-597.md)：完成并提交 `BT-16` 核心底座（16-way SIMD SwissTable `zx.Map` + ARM64 NEON `shrn` 组匹配 + O(1) swap-remove `delete` + 短串哈希/等值快路径、内联 `pushExclusive` 2x 扩容与自适应 MSD/IPS4o 整数基数排序 + 2-寄存器无分支 `finishWindow`）；`vec_push_pop` `0.49x`、`vec_push` `0.45x`、`bytes_push` `0.99x`、`map_u64_lookup` `0.73x`、`map_insert_u64` `0.86x`、`map_str_insert` `0.92x`、`zoekt_query` `0.50x`、`zoekt_build` `1.07x`；3× 隔离 `smoke_stage1` `11.77–11.78s / 506–561MB / 15.25MB`；保留 `[ ] BT-16` 与 `[ ] DX-43` 待 `BT-17` 等收敛。
+- [wave-598.md](waves/wave-598.md)：完成并提交 `BT-17` 确定性内存模型核心底座（8 级 `zx.Arena` freelist/`LargeNode`、`zx_exec_arena` 入口回收、区域树 `live_region` 逃逸分层、O(T) 存储预计算、`Map.setSlow`/`setOwned`、`zx.drop` + `ListUpdate` 覆写释放与循环空切片复用 + fail-closed 预算收紧 + `modules.zig` 单批发射）；`alloc_churn_mixed` `0.73x / 2.98 MiB`、`map_insert_u64` `2.19 MiB (0.91x)`、`nested_map_vec_mut` `18.84 MiB`（-31.7×）、`zoekt_build` `168.95ms / 210.64 MiB (0.68x)`、`test-bt17` 5/5 + 8 核心套件全绿、3× `smoke_stage1` `11.72/11.91/11.73s` (`551/542/565MB`, `15.47MB`, `PASS`)；保留 `[ ] BT-17` 待 `TK-0..4` / `AR-32` / `BT-19..25` 收口。
 
 ## Next Queue
 
-1. **编译器优化与性能底座（`BT-17` → 收口 `BT-12`/`BT-16`/`DX-43`）**：
-    - `BT-17`（循环 scratch arena rewind 与线程本地分级小块 Slab / 空闲链表分配器，攻克 `map_insert_u64`/`nested_map_vec_mut`/`str_push`/`interner_100k`/`heapsort`/`hashmap`/`gzip` RSS 与分配延迟）；
-    - `BT-19`..`BT-25`（SoA、`Map` 单次探测 `entry` 原语、`gzip`/1BRC mmap+SIMD，收口 `[ ] BT-12`/`[ ] BT-16`/`[ ] DX-43`）及 `DX-42`、`BIR-0..4`、`GBIR-0..5`。
+1. **优先收敛架构瘦身与原型验证（`AR-32` + `AR-22` / `TK-0`）**：
+    - `TK-0`（手写 Zig 原型验证无新语法零拷贝转移与所有权对齐 Blood 内存/耗时/体积，[方案](../zx_take_ownership_transfer_plan.md)）；
+    - `AR-32`（将 4 套 `48f / ~7,768L` 临时遍历器统一收敛回 `uniqueness/` 共享 IR 事实并保持 fail-closed）与 `AR-22`（下沉 15 组重名 `ast/*.zx` 与短组合子收敛 `455f / 49,609L` 运行时 AST 膨胀，压回 `smoke_stage1` 余量与体积）；
+    - `BT-17` 收尾（`TK-1..4` 合流解决剩余 `diff_10k`/`nested_map_vec_mut`/`interner_100k`/`json_parse`/`hex_decode` RSS/延迟）与 `BT-12` / `BT-16` / `DX-42` / `DX-43` → `BT-13..25` → `BIR-0..4` / `GBIR-0..5`。
 2. **其余编译器架构整改与全量自举收口直至 `docs/todos_self_hosted.md` 100% 清零**：
-    - `AR-6` → `AR-1..3` → `AR-8`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`22`/`25`/`26`、`AR-9`/`13`/`14`；
+    - `AR-6` → `AR-1..3` → `AR-8`、`AR-24`、`AR-28`、`AR-10`/`18`/`19`/`25`/`26`、`AR-9`/`13`/`14`；
     - `SH-2.2` / `SH-2.3`（+ `AR-20`/`21`/`23`）→ `SH-3.1..3.3` → `SH-4.1/4.3/4.4` → `SH-5.1..5.3` + `FS-4` → `SH-6` → `FS-5` → `GW-6` CI 复验 + `CB-3`。

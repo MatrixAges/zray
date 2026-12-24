@@ -2,13 +2,15 @@ import {
     binding,
     builtin,
     call,
+    errdefer,
     expressionStatement,
+    field,
     slice,
     tryValue
 } from "@/ast/context"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import { allocBuckets } from "../ast"
+import { allocBuckets, callId } from "../ast"
 
 import type { State } from "../model"
 
@@ -45,14 +47,29 @@ export default function (in: Input): Output {
 
     const try_entries = tryValue({ state: alloc_entries.state, value: alloc_entries.id })
 
-    const s1 = binding({
+    const free_fn = field({
         state: try_entries.state,
+        target: symbols.allocator,
+        name: "free"
+    })
+
+    const free_entries = call({
+        state: free_fn.state,
+        callee: free_fn.id,
+        arguments: [in.ids.entries],
+        fallible: false
+    })
+
+    const s1 = binding({
+        state: free_entries.state,
         name: in.names.entries.bytes,
         value: try_entries.id
     })
 
+    const s1_ed = errdefer({ state: s1, value: free_entries.id })
+
     const s_buckets = allocBuckets({
-        state: { ...in.state, context: s1, valid: in.state.valid && s1.valid },
+        state: { ...in.state, context: s1_ed, valid: in.state.valid && s1_ed.valid },
         alloc_target: symbols.allocator,
         bcount: in.bucket_count,
         raw_name: in.names.raw,
@@ -60,8 +77,14 @@ export default function (in: Input): Output {
         ctrl_name: in.names.ctrl
     })
 
+    const clear_call = callId({
+        state: s_buckets,
+        name: "clearSliceCaps",
+        arguments: [in.ids.entries]
+    })
+
     const entries_src = slice({
-        state: s_buckets.context,
+        state: clear_call.state.context,
         target: in.self_fields.entries,
         start: symbols.zero,
         end: in.self_fields.len
@@ -116,6 +139,7 @@ export default function (in: Input): Output {
     const e1 = expressionStatement({ state: copy_slots.state, value: copy_entries.id })
     const e2 = expressionStatement({ state: e1, value: copy_ctrl.id })
     const e3 = expressionStatement({ state: e2, value: copy_slots.id })
+    const e4 = expressionStatement({ state: e3, value: clear_call.id })
 
-    return { ...s_buckets, context: e3, valid: s_buckets.valid && e3.valid }
+    return { ...clear_call.state, context: e4, valid: clear_call.state.valid && e4.valid }
 }

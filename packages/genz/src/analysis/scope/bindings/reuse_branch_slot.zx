@@ -1,0 +1,49 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { table: Expressions, parent: u32, slot: u32 }
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { table, parent, slot } = in
+
+    const k = table.kinds[parent]
+    const slot_u64: u64 = slot
+
+    if (k == ExpressionKind.Conditional) {
+        return match slot_u64 {
+            1 => 0,
+            2 => 1,
+            _ => null
+        }
+    }
+
+    if (k == ExpressionKind.Match) {
+        const first: u64 = table.lhs[parent]
+        const count: u64 = table.rhs[parent]
+        const subject = decodeOptional(table.extra[first])
+
+        if (subject.is_not_null && slot_u64.is_zero) {
+            return null
+        }
+
+        const adj = slot_u64 - (subject.is_null ? 0 : 1)
+
+        if (adj < count * 2) {
+            return adj.is_odd ? (adj / 2) : null
+        }
+
+        return adj == count * 2 ? count : null
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const count: u64 = table.rhs[parent]
+
+        return (slot_u64 >= 1 && slot_u64 <= count + 1) ? (slot_u64 - 1) : null
+    }
+
+    return null
+}

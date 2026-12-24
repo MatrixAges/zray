@@ -1,0 +1,211 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import branchExclusion from "./branch_exclusion"
+import ownedIteration from "./owned_iteration"
+import ownedListValue from "./owned_list_value"
+import scopeBinding from "./scope_binding"
+import treeLinks from "./tree_links"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./tree_links"
+
+export type Input = {
+    table: FullExpressions,
+    control: Control,
+    types: TypeTable,
+    store_backed: bool[],
+    root: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, control, types, store_backed, root } = in
+
+    const links = treeLinks(table)
+    const work: u32[] = [root]
+
+    return loop({ work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            const k = table.kinds[cur]
+
+            if (k == ExpressionKind.Scope) {
+                s.work = s.work.push(table.extra[table.lhs[cur]]).value
+            } else if (k == ExpressionKind.Conditional) {
+                const first: u64 = table.lhs[cur]
+
+                s.work = s.work.push(table.extra[first]).value.push(
+                    table.extra[first + 1]
+                ).value
+            } else if (k == ExpressionKind.Match) {
+                const first: u64 = table.lhs[cur]
+                const count: u64 = table.rhs[cur]
+
+                s.work = s.work.push(table.extra[first + 1]).value
+
+                s.work = loop({ i: 0, work: s.work }, {
+                    while: a => a.i < count,
+                    next: a => {
+                        a.work = a.work.push(table.extra[first + 2 + count + a.i]).value
+                        a.i += 1
+                    },
+                    return: a => a.work
+                })
+            } else if (k == ExpressionKind.UnionMatch) {
+                const first: u64 = table.lhs[cur]
+                const count: u64 = table.rhs[cur]
+                const fb = decodeOptional(table.extra[first + 1])
+
+                if (fb.is_not_null) {
+                    s.work = s.work.push(fb).value
+                }
+
+                s.work = loop({ i: 0, work: s.work }, {
+                    while: a => a.i < count,
+                    next: a => {
+                        a.work =
+                            a.work.push(table.extra[first + 2 + 2 * count + a.i]).value
+                        a.i += 1
+                    },
+                    return: a => a.work
+                })
+            } else if (k == ExpressionKind.Reference) {
+                const blocked = cur < store_backed.length && store_backed[cur]
+                const sym = table.lhs[cur]
+
+                if (blocked || !branchExclusion({
+                    table,
+                    links,
+                    sym,
+                    node: cur
+                })) {
+                    s.ok = false
+                } else {
+                    const bound = scopeBinding({
+                        table,
+                        control,
+                        sym,
+                        ref_node: cur,
+                        cross_iteration: false
+                    })
+
+                    if (bound.is_null) {
+                        s.ok = false
+                    } else {
+                        s.work = s.work.push(bound).value
+                    }
+                }
+            } else if (k == ExpressionKind.Iteration) {
+                s.ok = ownedIteration({
+                    table,
+                    control,
+                    types,
+                    store_backed,
+                    links,
+                    iter_id: cur,
+                    field_idx: null
+                })
+            } else if (k == ExpressionKind.Field) {
+                const iter_id = resolveIterationTarget({
+                    table,
+                    control,
+                    store_backed,
+                    links,
+                    start: table.lhs[cur]
+                })
+
+                s.ok = iter_id.is_not_null && ownedIteration({
+                    table,
+                    control,
+                    types,
+                    store_backed,
+                    links,
+                    iter_id,
+                    field_idx: table.rhs[cur]
+                })
+            } else {
+                s.ok = ownedListValue({
+                    table,
+                    control,
+                    types,
+                    store_backed,
+                    links,
+                    root: cur,
+                    allow_empty: false
+                })
+            }
+        },
+        return: s => s.ok && s.work.is_empty
+    })
+}
+
+function resolveIterationTarget(arg: {
+    table: FullExpressions,
+    control: Control,
+    store_backed: bool[],
+    links: TreeLinks,
+    start: u32
+}): u32? {
+    const { table, control, store_backed, links, start } = arg
+
+    const empty: u32? = null
+
+    return loop({
+        cur: start,
+        depth: 0,
+        done: false,
+        found: empty
+    }, {
+        while: s => !s.done && s.depth < 8,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.Iteration) {
+                s.found = s.cur
+                s.done = true
+            } else if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const blocked = s.cur < store_backed.length && store_backed[s.cur]
+                const sym = table.lhs[s.cur]
+
+                if (blocked || !branchExclusion({
+                    table,
+                    links,
+                    sym,
+                    node: s.cur
+                })) {
+                    s.done = true
+                } else {
+                    const bound = scopeBinding({
+                        table,
+                        control,
+                        sym,
+                        ref_node: s.cur,
+                        cross_iteration: false
+                    })
+
+                    if (bound.is_null) {
+                        s.done = true
+                    } else {
+                        s.cur = bound
+                        s.depth += 1
+                    }
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
+}

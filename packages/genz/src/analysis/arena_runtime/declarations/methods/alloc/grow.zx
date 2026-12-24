@@ -1,65 +1,77 @@
-import { assignment, binding, result } from "@/ast/context"
+import { assignment, binary, binding, result, variable } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt } from "../../ast"
+import { branchStmt, whileLoop } from "../../ast"
 import { scrubChunk } from "../debug/hooks"
-import growExprs from "./grow_exprs"
-import growLinkExprs from "./grow_link_exprs"
-import growSpans from "./grow_spans"
 
 import type { State } from "../../model"
+import type { Output as GrowExprs } from "./grow_exprs"
+import type { Output as GrowLink } from "./grow_link_exprs"
+import type { Output as GrowSpans } from "./grow_spans"
 import type { Output as SearchLoop } from "./search"
 
 export type Input = {
+    state: State,
     search: SearchLoop,
-    ptr_cast_self: u32,
+    ge: GrowExprs,
+    le: GrowLink,
+    sp: GrowSpans,
     header_expr: u32,
-    align_bytes: u32,
     self_cur: u32,
-    self_end: u32,
-    ids: {
-        header_id: u32,
-        align_id: u32,
-        len_id: u32,
-        ret_addr_id: u32,
-        align_bytes_id: u32
-    }
+    self_end: u32
 }
 
-export type Output = { state: State, body_start: u32 }
+export type Output = State
 
 export default function (in: Input): Output {
-    const ge = growExprs({
-        search: in.search,
-        header_id: in.ids.header_id,
-        len_id: in.ids.len_id,
-        ret_addr_id: in.ids.ret_addr_id,
-        align_bytes_id: in.ids.align_bytes_id
+    const { ge, le, sp } = in
+
+    const sym = in.state.symbols
+
+    const search_cond = binary({
+        state: in.state.context,
+        operator: O.LogicalAnd,
+        left: in.state.debug.cache,
+        right: in.search.condition
     })
 
-    const le = growLinkExprs({
-        exprs: ge,
-        header_id: in.ids.header_id,
-        align_id: in.ids.align_id,
-        len_id: in.ids.len_id
+    const p1 = binding({
+        state: search_cond.state,
+        name: "header",
+        type_expr: sym.usize_prim,
+        value: in.header_expr
     })
 
-    const sp = growSpans({
-        search: in.search,
-        grow: ge,
-        link: le,
-        ptr_cast_self: in.ptr_cast_self,
-        header_expr: in.header_expr,
-        align_bytes: in.align_bytes,
-        self_cur: in.self_cur,
-        self_end: in.self_end,
-        align_id: in.ids.align_id,
-        len_id: in.ids.len_id
+    const p3 = variable({
+        state: p1,
+        name: "cur",
+        type_expr: sym.opt_chunk_ptr,
+        value: in.self_cur
     })
 
-    const sym = sp.state.symbols
+    const p4 = variable({
+        state: p3,
+        name: "tail",
+        type_expr: sym.opt_chunk_ptr,
+        value: in.self_cur
+    })
+
+    const p5 = variable({
+        state: p4,
+        name: "end",
+        type_expr: sym.usize_prim,
+        value: in.self_end
+    })
+
+    const s_loop = whileLoop({
+        state: { ...in.state, context: p5, valid: in.state.valid && p5.valid },
+        condition: search_cond.id,
+        body_start: in.search.loop_start,
+        body_count: in.search.loop_count
+    })
 
     const g0 = binding({
-        state: sp.state.context,
+        state: s_loop.context,
         name: "prev_size",
         type_expr: sym.usize_prim,
         value: ge.prev_expr
@@ -100,7 +112,7 @@ export default function (in: Input): Output {
         value: ge.raw_alloc
     })
 
-    const s_g0: State = { ...sp.state, context: g5, valid: sp.state.valid && g5.valid }
+    const s_g0: State = { ...s_loop, context: g5, valid: s_loop.valid && g5.valid }
 
     const s_after_oom = branchStmt({
         state: s_g0,
@@ -160,11 +172,7 @@ export default function (in: Input): Output {
 
     const f2 = assignment({ state: f1, target: le.self_cur, value: ge.chunk_id })
     const f3 = assignment({ state: f2, target: le.self_end, value: le.new_end })
-
     const f4 = result({ state: f3, value: le.ret_ptr })
 
-    return {
-        state: { ...s_linked, context: f4, valid: s_linked.valid && f4.valid },
-        body_start: sp.body_start
-    }
+    return { ...s_linked, context: f4, valid: s_linked.valid && f4.valid }
 }

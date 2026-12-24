@@ -1,0 +1,129 @@
+import { binary, binding, builtin, identifier, result } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { addFn, stmtPos } from "../../ast"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const sym = in.symbols
+
+    const len_id = identifier({ state: in.context, name: "len" })
+    const align_id = identifier({ state: len_id.state, name: "align_bytes" })
+    const need_id = identifier({ state: align_id.state, name: "need" })
+
+    const inner_max = builtin({
+        state: need_id.state,
+        name: B.Max,
+        arguments: [len_id.id, align_id.id]
+    })
+
+    const thirty_two_usize = builtin({
+        state: inner_max.state,
+        name: B.As,
+        arguments: [sym.usize_prim, sym.thirty_two]
+    })
+
+    const need_expr = builtin({
+        state: thirty_two_usize.state,
+        name: B.Max,
+        arguments: [thirty_two_usize.id, inner_max.id]
+    })
+
+    const need_minus_one = binary({
+        state: need_expr.state,
+        operator: O.Subtract,
+        left: need_id.id,
+        right: sym.one
+    })
+
+    const clz_call = builtin({
+        state: need_minus_one.state,
+        name: B.Clz,
+        arguments: [need_minus_one.id]
+    })
+
+    const clz_usize = builtin({
+        state: clz_call.state,
+        name: B.As,
+        arguments: [sym.usize_prim, clz_call.id]
+    })
+
+    const size_of_usize = builtin({
+        state: clz_usize.state,
+        name: B.SizeOf,
+        arguments: [sym.usize_prim]
+    })
+
+    const bits_usize = binary({
+        state: size_of_usize.state,
+        operator: O.Multiply,
+        left: size_of_usize.id,
+        right: sym.eight
+    })
+
+    const bits_as_usize = builtin({
+        state: bits_usize.state,
+        name: B.As,
+        arguments: [sym.usize_prim, bits_usize.id]
+    })
+
+    const sub_clz = binary({
+        state: bits_as_usize.state,
+        operator: O.Subtract,
+        left: bits_as_usize.id,
+        right: clz_usize.id
+    })
+
+    const five_usize = builtin({
+        state: sub_clz.state,
+        name: B.As,
+        arguments: [sym.usize_prim, sym.five]
+    })
+
+    const cls_expr = binary({
+        state: five_usize.state,
+        operator: O.Subtract,
+        left: sub_clz.id,
+        right: five_usize.id
+    })
+
+    const s_prep: State = {
+        ...in,
+        context: cls_expr.state,
+        valid: in.valid && cls_expr.state.valid
+    }
+
+    const body_start = stmtPos(s_prep)
+
+    const b0 = binding({
+        state: s_prep.context,
+        name: "need",
+        type_expr: sym.usize_prim,
+        value: need_expr.id
+    })
+
+    const b1 = result({ state: b0, value: cls_expr.id })
+
+    const s_done: State = { ...s_prep, context: b1, valid: s_prep.valid && b1.valid }
+
+    return addFn({
+        state: s_done,
+        name: "sizeClass",
+        params: [
+            { name: "len", value: sym.usize_prim },
+            { name: "align_bytes", value: sym.usize_prim }
+        ],
+        return_type: sym.usize_prim,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
+        exported: false
+    })
+}

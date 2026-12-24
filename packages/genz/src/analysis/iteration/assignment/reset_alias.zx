@@ -1,0 +1,243 @@
+import integers from "std:integer"
+
+import { ExpressionsKind } from "@/printer/model"
+
+import propagateTaint from "./reset_taint"
+import unwrapConstant from "./unwrap_constant"
+
+import type { MergedExpressions } from "@/ast/builder"
+import type { AstLog } from "@/ast/log"
+
+export type Input = {
+    log: AstLog,
+    root_target?: u32,
+    target_name?: u8[],
+    field_name?: u8[],
+    root_value?: u32,
+    other_values?: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { log, root_target, target_name, field_name, root_value, other_values } = in
+
+    const exprs = log.state.expressions.table
+    const state_name = resolveStateName(exprs, root_target, target_name)
+
+    if (state_name.is_null) {
+        return false
+    }
+
+    const len = exprs.tags.length
+    const tainted: bool[] = Array.filled(len, false)
+
+    const seeded = loop({ i: 0, tainted, bad: false }, {
+        while: s => !s.bad && s.i < len,
+        next: s => {
+            const tag = exprs.tags[s.i]
+            const off: u64 = exprs.offsets[s.i]
+
+            if (tag == ExpressionsKind.Identifier) {
+                if (exprs.identifier[off] == state_name) {
+                    if (field_name.is_null) {
+                        s.tainted = s.tainted.with(s.i, true)
+                    } else if (hasDirectEscape(log, integers.narrow(s.i))) {
+                        s.bad = true
+                    }
+                }
+            } else if (field_name.is_not_null && tag == ExpressionsKind.Field) {
+                const tgt: u64 = exprs.field_target[off]
+
+                const is_ident_tgt =
+                    tgt < len &&
+                    exprs.tags[tgt] == ExpressionsKind.Identifier
+
+                const seed_field =
+                    is_ident_tgt &&
+                    exprs.identifier[exprs.offsets[tgt]] == state_name &&
+                    exprs.field_name[off] == field_name
+
+                if (seed_field) {
+                    s.tainted = s.tainted.with(s.i, true)
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ tainted: s.tainted, bad: s.bad })
+    })
+
+    if (seeded.bad) {
+        return false
+    }
+
+    const propagated = propagateTaint({ log, initial: seeded.tainted })
+
+    if (propagated.bad) {
+        return false
+    }
+
+    if (other_values.is_not_null) {
+        return !escapesInBatch(log, other_values, propagated.tainted)
+    }
+
+    if (root_value.is_not_null) {
+        return !escapesInRootObject(
+            log,
+            root_value,
+            field_name,
+            propagated.tainted
+        )
+    }
+
+    return true
+}
+
+function resolveStateName(
+    exprs: MergedExpressions,
+    root_target: u32?,
+    target_name: u8[]?
+): u8[]? {
+    if (target_name.is_not_null) {
+        return target_name
+    }
+
+    const valid_ident =
+        root_target.is_not_null &&
+        root_target < exprs.tags.length &&
+        exprs.tags[root_target] == ExpressionsKind.Identifier
+
+    if (valid_ident) {
+        return exprs.identifier[exprs.offsets[root_target]]
+    }
+
+    return null
+}
+
+function hasDirectEscape(log: AstLog, ident_id: u32): bool {
+    const ast = log.state
+    const exprs = ast.expressions.table
+
+    return loop({ i: 0, bad: false }, {
+        while: s => !s.bad && s.i < exprs.tags.length,
+        next: s => {
+            const tag = exprs.tags[s.i]
+            const off: u64 = exprs.offsets[s.i]
+
+            if (tag == ExpressionsKind.Object) {
+                const first: u64 = exprs.object_fields_start[off]
+                const count: u64 = exprs.object_fields_len[off]
+
+                s.bad = loop({ k: 0, hit: false }, {
+                    while: f => !f.hit && f.k < count,
+                    next: f => {
+                        if (ast.fields.value[first + f.k] == ident_id) {
+                            f.hit = true
+                        }
+
+                        f.k += 1
+                    },
+                    return: f => f.hit
+                })
+            } else if (tag == ExpressionsKind.Array) {
+                s.bad = exprs.array_values[off].includes(ident_id)
+            } else if (tag == ExpressionsKind.Tuple) {
+                s.bad = exprs.tuple[off].includes(ident_id)
+            } else if (tag == ExpressionsKind.Call) {
+                s.bad = exprs.call_arguments[off].includes(ident_id)
+            }
+
+            s.i += 1
+        },
+        return: s => s.bad
+    })
+}
+
+function escapesInBatch(log: AstLog, values: u32[], tainted: bool[]): bool {
+    const ast = log.state
+    const exprs = ast.expressions.table
+
+    return loop({ work: copy(values), bad: false, steps: 0 }, {
+        while: s => !s.bad && s.work.is_not_empty && s.steps < 128,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (cur < tainted.length && tainted[cur]) {
+                s.bad = true
+            } else if (cur < exprs.tags.length) {
+                const tag = exprs.tags[cur]
+                const off: u64 = exprs.offsets[cur]
+
+                if (tag == ExpressionsKind.Object) {
+                    const first: u64 = exprs.object_fields_start[off]
+                    const count: u64 = exprs.object_fields_len[off]
+
+                    s.work = loop({ k: 0, work: s.work }, {
+                        while: f => f.k < count,
+                        next: f => {
+                            f.work = f.work.push(ast.fields.value[first + f.k]).value
+                            f.k += 1
+                        },
+                        return: f => f.work
+                    })
+                } else if (tag == ExpressionsKind.Array) {
+                    s.work = s.work.concat(exprs.array_values[off]).value
+                } else if (tag == ExpressionsKind.Tuple) {
+                    s.work = s.work.concat(exprs.tuple[off]).value
+                } else if (tag == ExpressionsKind.Identifier) {
+                    const next_id = unwrapConstant({ log, start: cur })
+
+                    if (next_id != cur) {
+                        s.work = s.work.push(next_id).value
+                    }
+                }
+            }
+        },
+        return: s => s.bad || s.work.is_not_empty
+    })
+}
+
+function escapesInRootObject(
+    log: AstLog,
+    root_value: u32,
+    field_name: u8[]?,
+    tainted: bool[]
+): bool {
+    if (field_name.is_null) {
+        return false
+    }
+
+    const ast = log.state
+    const exprs = ast.expressions.table
+    const resolved = unwrapConstant({ log, start: root_value })
+
+    if (resolved >= exprs.tags.length || exprs.tags[resolved] != ExpressionsKind.Object) {
+        return true
+    }
+
+    const off: u64 = exprs.offsets[resolved]
+    const first: u64 = exprs.object_fields_start[off]
+    const count: u64 = exprs.object_fields_len[off]
+
+    return loop({ i: 0, bad: false }, {
+        while: s => !s.bad && s.i < count,
+        next: s => {
+            const pos = first + s.i
+
+            if (ast.fields.name[pos] != field_name) {
+                const fval: u64 = ast.fields.value[pos]
+
+                if (fval < tainted.length && tainted[fval]) {
+                    s.bad = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.bad
+    })
+}

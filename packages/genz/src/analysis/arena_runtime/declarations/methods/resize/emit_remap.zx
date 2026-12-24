@@ -1,24 +1,21 @@
-import { call, identifier, result } from "@/ast/context"
+import { binding, call, identifier, result } from "@/ast/context"
 
 import { addFn, branchStmt, stmtPos } from "../../ast"
+import inlineFast from "./inline_fast"
+import largeRemap from "./large_remap"
 
 import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
-import type { Output as CheckExprs } from "./check_exprs"
 
-export type Input = { state: State, base: BaseExprs, check: CheckExprs }
+export type Input = { state: State, base: BaseExprs }
 
 export type Output = State
 
 export default function (in: Input): Output {
     const b = in.base
-    const c = in.check
-    const s0 = in.state
-    const sym = s0.symbols
+    const sym = in.state.symbols
 
-    const rm_yes = stmtPos(s0)
-
-    const resize_fn = identifier({ state: s0.context, name: "resize" })
+    const resize_fn = identifier({ state: in.state.context, name: "resize" })
 
     const call_resize = call({
         state: resize_fn.state,
@@ -33,53 +30,174 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const s_rm0: State = {
-        ...s0,
-        context: call_resize.state,
-        valid: s0.valid && call_resize.state.valid
+    const inl = inlineFast({
+        state: {
+            ...in.state,
+            context: call_resize.state,
+            valid: in.state.valid && call_resize.state.valid
+        },
+        base: b
+    })
+
+    const null_start = stmtPos(inl.state)
+    const r_null = result({ state: inl.state.context, value: sym.null_val })
+
+    const s_null: State = {
+        ...inl.state,
+        context: r_null,
+        valid: inl.state.valid && r_null.valid
     }
 
-    const rm_y_ctx = result({ state: s_rm0.context, value: c.mem_ptr })
+    const null_count = stmtPos(s_null) - null_start
 
-    const s_rm_y: State = {
-        ...s_rm0,
-        context: rm_y_ctx,
-        valid: s_rm0.valid && rm_y_ctx.valid
+    const lg = largeRemap({
+        state: s_null,
+        base: b,
+        null_start,
+        null_count
+    })
+
+    const ptr_ret_start = stmtPos(lg.state)
+    const r_ptr = result({ state: lg.state.context, value: b.mem_ptr })
+
+    const s_ptr_ret: State = {
+        ...lg.state,
+        context: r_ptr,
+        valid: lg.state.valid && r_ptr.valid
     }
 
-    const rm_yes_count = stmtPos(s_rm_y) - rm_yes
-    const rm_start = stmtPos(s_rm_y)
+    const ptr_ret_count = stmtPos(s_ptr_ret) - ptr_ret_start
 
-    const s_rm_if = branchStmt({
-        state: s_rm_y,
+    const zero_start = stmtPos(s_ptr_ret)
+
+    const s_zero_body = branchStmt({
+        state: s_ptr_ret,
+        condition: b.new_len_eq_zero,
+        yes_start: ptr_ret_start,
+        yes_count: ptr_ret_count,
+        no_start: null_start,
+        no_count: null_count
+    })
+
+    const zero_count = stmtPos(s_zero_body) - zero_start
+    const inl_start = stmtPos(s_zero_body)
+
+    const s_inl_body = branchStmt({
+        state: s_zero_body,
         condition: call_resize.id,
-        yes_start: rm_yes,
-        yes_count: rm_yes_count,
+        yes_start: ptr_ret_start,
+        yes_count: ptr_ret_count,
+        no_start: null_start,
+        no_count: null_count
+    })
+
+    const inl_count = stmtPos(s_inl_body) - inl_start
+    const sm_start = stmtPos(s_inl_body)
+
+    const s_sm_body = branchStmt({
+        state: s_inl_body,
+        condition: b.same_small_class,
+        yes_start: ptr_ret_start,
+        yes_count: ptr_ret_count,
+        no_start: null_start,
+        no_count: null_count
+    })
+
+    const sm_count = stmtPos(s_sm_body) - sm_start
+    const fn_start = stmtPos(s_sm_body)
+
+    const s_after_zero = branchStmt({
+        state: s_sm_body,
+        condition: b.len_eq_zero,
+        yes_start: zero_start,
+        yes_count: zero_count,
         no_start: 0,
         no_count: 0
     })
 
-    const rm_ret = result({ state: s_rm_if.context, value: sym.null_val })
+    const f0 = binding({
+        state: s_after_zero.context,
+        name: "self",
+        type_expr: sym.this_ptr,
+        value: b.ptr_cast_self
+    })
 
-    const s_remap: State = {
-        ...s_rm_if,
-        context: rm_ret,
-        valid: s_rm_if.valid && rm_ret.valid
+    const f1 = binding({
+        state: f0,
+        name: "inline_slice",
+        type_expr: sym.u8_mut_slice,
+        value: inl.inline_buf_addr
+    })
+
+    const f2 = binding({
+        state: f1,
+        name: "inline_base",
+        type_expr: sym.usize_prim,
+        value: inl.inline_base_expr
+    })
+
+    const f3 = binding({
+        state: f2,
+        name: "mem_addr",
+        type_expr: sym.usize_prim,
+        value: inl.mem_addr_expr
+    })
+
+    const s_after_inl = branchStmt({
+        state: { ...s_after_zero, context: f3, valid: s_after_zero.valid && f3.valid },
+        condition: inl.in_inline,
+        yes_start: inl_start,
+        yes_count: inl_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const f4 = binding({
+        state: s_after_inl.context,
+        name: "align_bytes",
+        type_expr: sym.usize_prim,
+        value: b.align_bytes_expr
+    })
+
+    const s_after_sm = branchStmt({
+        state: { ...s_after_inl, context: f4, valid: s_after_inl.valid && f4.valid },
+        condition: b.is_small,
+        yes_start: sm_start,
+        yes_count: sm_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_after_lg = branchStmt({
+        state: s_after_sm,
+        condition: b.new_is_large,
+        yes_start: lg.start,
+        yes_count: lg.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_end = result({ state: s_after_lg.context, value: sym.null_val })
+
+    const s_done: State = {
+        ...s_after_lg,
+        context: r_end,
+        valid: s_after_lg.valid && r_end.valid
     }
 
     return addFn({
-        state: s_remap,
+        state: s_done,
         name: "remap",
         params: [
             { name: "context", value: sym.anyopaque_ptr },
             { name: "memory", value: sym.u8_mut_slice },
-            { name: "alignment", value: b.align_type },
+            { name: "alignment", value: sym.align_type },
             { name: "new_len", value: sym.usize_prim },
             { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.opt_u8_many_ptr,
-        body_start: rm_start,
-        body_count: stmtPos(s_remap) - rm_start,
+        body_start: fn_start,
+        body_count: stmtPos(s_done) - fn_start,
         exported: false
     })
 }

@@ -1,6 +1,7 @@
 import type { FieldRows } from "ast_rows"
+import type { Table } from "core/type_table/model"
 import type { EmitState } from "@/analysis/lower_state/emit"
-import type { Input as Bases, State as Context } from "@/ast/context"
+import type { Input as Bases, State as Context, Variables } from "@/ast/context"
 import type { FunctionColumns as Functions } from "@/ast/declarations"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 import type { Columns as Forms } from "@/ast/expressions/forms/model"
@@ -12,12 +13,16 @@ export type Input = {
     parameters: FieldRows,
     return_type: u32,
     bases: Bases,
-    declaration_base: u32
+    declaration_base: u32,
+    reclaim: bool,
+    shared_types: bool
 }
 
 export type Arena = {
     state: EmitState,
-    inner: Input.Pick("name", "parameters", "return_type")
+    inner: Input.Pick("name", "parameters", "return_type"),
+    output_type: u32,
+    types: Table
 }
 
 export type ArenaResult = { state: EmitState, span: u64 }
@@ -52,6 +57,7 @@ export type Output = {
     extra: Extra,
     parameters: Fields,
     statements: Statements,
+    variables: Variables,
     declarations: Functions,
     valid: bool
 }

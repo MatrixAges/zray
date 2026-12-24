@@ -1,7 +1,10 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
+    BinaryOperator,
     CollectionKind,
     ExpressionKind,
     TransformKind,
@@ -63,8 +66,16 @@ export default function (in: Input): Output {
                 },
                 ExpressionKind.Template => expressions.rhs[row].is_not_zero,
                 ExpressionKind.List => expressions.rhs[row].is_not_zero,
-                ExpressionKind.Unary =>
-                    decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
+                ExpressionKind.Unary => match decodeUnaryOperator(
+                    expressions.rhs[row]
+                ) {
+                    UnaryOperator.Copy => true,
+                    UnaryOperator.ArrayWithCapacity => true,
+                    _ => false
+                },
+                ExpressionKind.Binary =>
+                    decodeBinaryOperator(expressions.rhs[row]) ==
+                    BinaryOperator.ArrayFilled,
                 _ => false
             }
         )
@@ -72,24 +83,33 @@ export default function (in: Input): Output {
 
     return loop({
         expressions,
-        has_iteration: false,
+        has_scope: false,
         has_candidate: false,
         row: 0
     }, {
         while: state =>
-            !(state.has_iteration && state.has_candidate) &&
+            !(state.has_scope && state.has_candidate) &&
             state.row < state.expressions.kinds.length,
         next: state => {
             const kind = state.expressions.kinds[state.row]
 
             if (kind == ExpressionKind.Iteration) {
-                state.has_iteration = true
+                state.has_scope = true
             } else if (kind == ExpressionKind.Call) {
-                if (callEligible([
-                    source,
-                    expressions.extra[expressions.lhs[state.row]]
-                ])) {
+                const callee: u64 = expressions.extra[expressions.lhs[state.row]]
+
+                const ext_or_impure =
+                    in.externals[callee].is_not_null ||
+                    (!in.pure[callee] && !in.local[callee])
+
+                const call_ok = callEligible([source, integers.narrow(callee)])
+
+                if (call_ok) {
                     state.has_candidate = true
+
+                    if (ext_or_impure) {
+                        state.has_scope = true
+                    }
                 }
             } else if (kind == ExpressionKind.Transform) {
                 const transform_kind = decodeTransformKind(
@@ -119,6 +139,10 @@ export default function (in: Input): Output {
                     CollectionKind.Sort => true,
                     CollectionKind.Reverse => true,
                     CollectionKind.Splice => true,
+                    CollectionKind.MapSet => true,
+                    CollectionKind.MapDelete => true,
+                    CollectionKind.SetAdd => true,
+                    CollectionKind.SetDelete => true,
                     _ => false
                 }
 
@@ -129,16 +153,22 @@ export default function (in: Input): Output {
                 if (state.expressions.rhs[state.row].is_not_zero) {
                     state.has_candidate = true
                 }
+            } else if (kind == ExpressionKind.Unary) {
+                const op = decodeUnaryOperator(state.expressions.rhs[state.row])
+
+                if (op == UnaryOperator.Copy || op == UnaryOperator.ArrayWithCapacity) {
+                    state.has_candidate = true
+                }
             } else if (
-                kind == ExpressionKind.Unary &&
-                    decodeUnaryOperator(state.expressions.rhs[state.row]) ==
-                    UnaryOperator.Copy
+                kind == ExpressionKind.Binary &&
+                    decodeBinaryOperator(state.expressions.rhs[state.row]) ==
+                    BinaryOperator.ArrayFilled
             ) {
                 state.has_candidate = true
             }
 
             state.row += 1
         },
-        return: state => state.has_iteration && state.has_candidate
+        return: state => state.has_scope && state.has_candidate
     })
 }

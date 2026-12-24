@@ -23,7 +23,8 @@ import {
     dst_name,
     idx_name,
     out_name,
-    src_name
+    src_name,
+    value_name
 } from "./const"
 import { Method } from "./model"
 import parameterType from "./parameter_type"
@@ -98,6 +99,19 @@ export default function (in: Input): Output {
         Method.Convert => [dst_name, src_name],
         Method.IsPlainFields => [t_name, idx_name],
         Method.IsPlainData => [t_name],
+        Method.DropFields => [
+            t_name,
+            idx_name,
+            allocator_name,
+            value_name
+        ],
+        Method.DropUnion => [
+            t_name,
+            idx_name,
+            allocator_name,
+            value_name
+        ],
+        Method.Drop => [t_name, allocator_name, value_name],
         Method.CopySlice => [
             t_name,
             allocator_name,

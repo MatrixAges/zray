@@ -24,7 +24,25 @@ export default function (in: Input): Output {
         exported: false
     })
 
-    const alloc_type = stdPath({ state: s1, parts: ["mem", "Allocator"] })
+    const large_struct = structType({
+        state: s1,
+        fields: [
+            { name: "prev", value: s1.symbols.opt_large_node_ptr },
+            { name: "next", value: s1.symbols.opt_large_node_ptr },
+            { name: "alloc_ptr", value: s1.symbols.u8_many_ptr },
+            { name: "alloc_len", value: s1.symbols.usize_prim },
+            { name: "alloc_align", value: s1.symbols.align_type }
+        ]
+    })
+
+    const s2 = addConst({
+        state: large_struct.state,
+        name: "LargeNode",
+        value: large_struct.id,
+        exported: false
+    })
+
+    const alloc_type = stdPath({ state: s2, parts: ["mem", "Allocator"] })
 
     const child_id = identifier({ state: alloc_type.state.context, name: "child" })
 

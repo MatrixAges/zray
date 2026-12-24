@@ -1,0 +1,230 @@
+import {
+    address,
+    binary,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    field,
+    identifier,
+    slice,
+    subscript,
+    text,
+    unary
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import type { State as Context } from "@/ast/context"
+import type { Symbols } from "./model"
+
+export type Input = {
+    ctx: Context,
+    symbols: Symbols,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    ptr_info_id: u32
+}
+
+export type Output = {
+    ctx: Context,
+    len_nz: u32,
+    elem_expr: u32,
+    c_elem_nonplain: u32,
+    idx_id: u32,
+    idx_lt: u32,
+    drop_elem: u32,
+    next_idx: u32,
+    c_elem_nonzero: u32,
+    c_has_arena: u32,
+    vt_eq: u32,
+    c_is_const: u32,
+    free_const: u32,
+    free_mut: u32
+}
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const val_len = field({ state: in.ctx, target: in.val_id, name: "len" })
+    const val_ptr = field({ state: val_len.state, target: in.val_id, name: "ptr" })
+
+    const len_nz = binary({
+        state: val_ptr.state,
+        operator: B.NotEqual,
+        left: val_len.id,
+        right: symbols.zero
+    })
+
+    const elem_expr = field({
+        state: len_nz.state,
+        target: in.ptr_info_id,
+        name: "child"
+    })
+
+    const elem_id = identifier({ state: elem_expr.state, name: "Elem" })
+
+    const elem_plain = call({
+        state: elem_id.state,
+        callee: in.plain_fn,
+        arguments: [elem_id.id],
+        fallible: false
+    })
+
+    const elem_nonplain = unary({
+        state: elem_plain.state,
+        operator: U.Not,
+        operand: elem_plain.id
+    })
+
+    const c_elem_nonplain = comptimeExpr({
+        state: elem_nonplain.state,
+        value: elem_nonplain.id
+    })
+
+    const idx_id = identifier({ state: c_elem_nonplain.state, name: "ptr_slice_idx" })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: B.Less,
+        left: idx_id.id,
+        right: val_len.id
+    })
+
+    const elem_at = subscript({
+        state: idx_lt.state,
+        target: in.val_id,
+        index: idx_id.id
+    })
+
+    const drop_elem = call({
+        state: elem_at.state,
+        callee: in.drop_fn,
+        arguments: [elem_id.id, symbols.allocator, elem_at.id],
+        fallible: false
+    })
+
+    const next_idx = binary({
+        state: drop_elem.state,
+        operator: B.Add,
+        left: idx_id.id,
+        right: symbols.one
+    })
+
+    const elem_size = builtin({
+        state: next_idx.state,
+        name: F.SizeOf,
+        arguments: [elem_id.id]
+    })
+
+    const elem_nonzero = binary({
+        state: elem_size.state,
+        operator: B.NotEqual,
+        left: elem_size.id,
+        right: symbols.zero
+    })
+
+    const c_elem_nonzero = comptimeExpr({
+        state: elem_nonzero.state,
+        value: elem_nonzero.id
+    })
+
+    const this_ty = builtin({ state: c_elem_nonzero.state, name: F.This, arguments: [] })
+    const arena_txt = text({ state: this_ty.state, kind: K.String, value: "Arena" })
+
+    const has_arena = builtin({
+        state: arena_txt.state,
+        name: F.HasDecl,
+        arguments: [this_ty.id, arena_txt.id]
+    })
+
+    const c_has_arena = comptimeExpr({ state: has_arena.state, value: has_arena.id })
+
+    const alloc_vt = field({
+        state: c_has_arena.state,
+        target: symbols.allocator,
+        name: "vtable"
+    })
+
+    const arena_id = identifier({ state: alloc_vt.state, name: "Arena" })
+    const arena_vt = field({ state: arena_id.state, target: arena_id.id, name: "vtable" })
+    const arena_vt_ptr = address({ state: arena_vt.state, value: arena_vt.id })
+
+    const vt_eq = binary({
+        state: arena_vt_ptr.state,
+        operator: B.Equal,
+        left: alloc_vt.id,
+        right: arena_vt_ptr.id
+    })
+
+    const attrs_fld = field({ state: vt_eq.state, target: in.ptr_info_id, name: "attrs" })
+
+    const is_const_fld = field({
+        state: attrs_fld.state,
+        target: attrs_fld.id,
+        name: "const"
+    })
+
+    const c_is_const = comptimeExpr({ state: is_const_fld.state, value: is_const_fld.id })
+
+    const mut_ptr = builtin({
+        state: c_is_const.state,
+        name: F.ConstCast,
+        arguments: [val_ptr.id]
+    })
+
+    const const_slc = slice({
+        state: mut_ptr.state,
+        target: mut_ptr.id,
+        start: symbols.zero,
+        end: val_len.id
+    })
+
+    const mut_slc = slice({
+        state: const_slc.state,
+        target: val_ptr.id,
+        start: symbols.zero,
+        end: val_len.id
+    })
+
+    const free_fn = field({
+        state: mut_slc.state,
+        target: symbols.allocator,
+        name: "free"
+    })
+
+    const free_const = call({
+        state: free_fn.state,
+        callee: free_fn.id,
+        arguments: [const_slc.id],
+        fallible: false
+    })
+
+    const free_mut = call({
+        state: free_const.state,
+        callee: free_fn.id,
+        arguments: [mut_slc.id],
+        fallible: false
+    })
+
+    return {
+        ctx: free_mut.state,
+        len_nz: len_nz.id,
+        elem_expr: elem_expr.id,
+        c_elem_nonplain: c_elem_nonplain.id,
+        idx_id: idx_id.id,
+        idx_lt: idx_lt.id,
+        drop_elem: drop_elem.id,
+        next_idx: next_idx.id,
+        c_elem_nonzero: c_elem_nonzero.id,
+        c_has_arena: c_has_arena.id,
+        vt_eq: vt_eq.id,
+        c_is_const: c_is_const.id,
+        free_const: free_const.id,
+        free_mut: free_mut.id
+    }
+}

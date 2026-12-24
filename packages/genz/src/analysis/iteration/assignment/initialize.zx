@@ -1,18 +1,37 @@
+import canReuseEmptySlice from "./can_reuse_empty_slice"
 import needsSplit from "./needs_split"
 
 import type { Input, Prepared as Output } from "./model"
 
 export default function (in: Input): Output {
+    const split = in.active && needsSplit({ facts: in.facts, type_id: in.type_id })
+
+    const reuse_direct = !split && canReuseEmptySlice({
+        emit: in.emit,
+        types: in.facts.types,
+        selected: in.facts.selected,
+        active: in.active,
+        type_id: in.type_id,
+        root_target: in.target,
+        root_value: in.value,
+        expr_value: in.value
+    })
+
     return {
         source: in,
-        split: in.active && needsSplit({ facts: in.facts, type_id: in.type_id }),
+        split,
+        reuse_direct,
         state: {
             expressions: {
                 tags: [],
                 offsets: [],
                 identifier: [],
                 field_target: [],
-                field_name: []
+                field_name: [],
+                integer: [],
+                binary_operator: [],
+                binary_left: [],
+                binary_right: []
             },
             snapshots: {
                 tags: [],
@@ -26,7 +45,14 @@ export default function (in: Input): Output {
                 tags: [],
                 offsets: [],
                 assignment_target: [],
-                assignment_value: []
+                assignment_value: [],
+                branch_condition: [],
+                branch_yes_start: [],
+                branch_yes_len: [],
+                branch_no_start: [],
+                branch_no_len: [],
+                inner_tags: [],
+                inner_offsets: []
             },
             field_name_source: [],
             serial: in.serial,

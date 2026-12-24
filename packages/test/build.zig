@@ -1284,6 +1284,27 @@ pub fn build(b: *std.Build) void {
         m5_dx11_step.dependOn(&b.addRunArtifact(tests).step);
     }
 
+    const bt17_step = b.step("test-bt17", "Validate BT-17 graded Arena freelist/LargeNode, reclaiming execute, and deterministic Drop");
+
+    const bt17_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ownership/bt17_memory_model_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const bt17_tests = b.addTest(.{
+        .name = "bt17-tests",
+        .root_module = bt17_mod,
+    });
+
+    bt17_step.dependOn(&b.addRunArtifact(bt17_tests).step);
+    ownership_step.dependOn(bt17_step);
     ownership_step.dependOn(m5_dx11_step);
 
     const zc_zero_copy_step = b.step("test-zc-zero-copy", "Validate ZC-1..4 and DX-25 zero-copy codegen invariants");

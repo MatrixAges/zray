@@ -1,0 +1,145 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import findScopeRhs from "./drop_scope_rhs"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type Input = {
+    table: FullExpressions,
+    target: u32,
+    index: u32,
+    value: u32
+}
+
+export type Output = { ok: bool, modified: u32[] }
+
+export default function (in: Input): Output {
+    const { table, target, index, value } = in
+
+    const empty: u32[] = []
+    const unwrapped = unwrapScopes(table, value)
+
+    if (
+        unwrapped >= table.kinds.length ||
+            table.kinds[unwrapped] != ExpressionKind.Object
+    ) {
+        return { ok: false, modified: empty }
+    }
+
+    const first: u64 = table.lhs[unwrapped]
+    const count: u64 = table.rhs[unwrapped]
+
+    return loop({ i: 0, modified: empty, preserved_any: false }, {
+        while: s => s.i < count,
+        next: s => {
+            const fid = table.extra[first + 1 + s.i]
+            const fval = table.extra[first + 1 + count + s.i]
+
+            if (isSameSlotField({
+                table,
+                target,
+                index,
+                fid,
+                fval
+            })) {
+                s.preserved_any = true
+            } else {
+                s.modified = s.modified.push(fval).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.preserved_any, modified: s.modified })
+    })
+}
+
+function unwrapScopes(table: FullExpressions, start: u32): u32 {
+    return loop({ cur: start, depth: 0 }, {
+        while: s =>
+            s.depth < 8 &&
+            s.cur < table.kinds.length &&
+            table.kinds[s.cur] == ExpressionKind.Scope,
+        next: s => {
+            s.cur = table.extra[table.lhs[s.cur]]
+            s.depth += 1
+        },
+        return: s => s.cur
+    })
+}
+
+function isSameSlotField(
+    q: {
+        table: FullExpressions,
+        target: u32,
+        index: u32,
+        fid: u32,
+        fval: u32
+    }
+): bool {
+    const { table, target, index, fid, fval } = q
+
+    const val = unwrapScopes(table, fval)
+
+    const valid_field =
+        val < table.kinds.length &&
+        table.kinds[val] == ExpressionKind.Field &&
+        table.rhs[val] == fid
+
+    if (!valid_field) {
+        return false
+    }
+
+    const slot_expr = loop({
+        cur: table.lhs[val],
+        depth: 0
+    }, {
+        while: s => s.depth < 8 && s.cur < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const rhs = findScopeRhs({
+                    table,
+                    sym: table.lhs[s.cur]
+                })
+
+                if (rhs.is_not_null) {
+                    s.cur = rhs
+                    s.depth += 1
+                } else {
+                    s.depth = 8
+                }
+            } else {
+                s.depth = 8
+            }
+        },
+        return: s => s.cur
+    })
+
+    if (
+        slot_expr >= table.kinds.length ||
+            table.kinds[slot_expr] != ExpressionKind.Index
+    ) {
+        return false
+    }
+
+    return sameRefOrNode(table, table.lhs[slot_expr], target) &&
+        sameRefOrNode(table, table.rhs[slot_expr], index)
+}
+
+function sameRefOrNode(table: FullExpressions, a: u32, b: u32): bool {
+    if (a == b) {
+        return true
+    }
+
+    if (a >= table.kinds.length || b >= table.kinds.length) {
+        return false
+    }
+
+    return table.kinds[a] == ExpressionKind.Reference &&
+        table.kinds[b] == ExpressionKind.Reference &&
+        table.lhs[a] == table.lhs[b]
+}

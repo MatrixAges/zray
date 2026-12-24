@@ -1,0 +1,145 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveFieldValues from "./drop_iter_resolve"
+import findScopeRhs from "./drop_scope_rhs"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type Input = {
+    table: FullExpressions,
+    expr: u32,
+    loop_sym: u32,
+    field_id?: u32
+}
+
+export type Output = { ok: bool, items: u32[] }
+
+export default function (in: Input): Output {
+    const { table, expr, loop_sym, field_id } = in
+
+    const empty: u32[] = []
+    const work: u32[] = [expr]
+
+    return loop({
+        work,
+        steps: 0,
+        out: empty,
+        ok: true
+    }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 128,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (top >= table.kinds.length) {
+                s.out = s.out.push(top).value
+            } else {
+                const k = table.kinds[top]
+
+                if (k == ExpressionKind.Scope) {
+                    s.work = s.work.push(table.extra[table.lhs[top]]).value
+                } else if (k == ExpressionKind.Conditional) {
+                    const lhs: u64 = table.lhs[top]
+
+                    s.work = s.work.push(table.extra[lhs]).value
+                    s.work = s.work.push(table.extra[lhs + 1]).value
+                } else if (k == ExpressionKind.Match || k == ExpressionKind.UnionMatch) {
+                    s.work = s.work.concat(getMatchArms(table, top)).value
+                } else if (k == ExpressionKind.Reference) {
+                    const sym = table.lhs[top]
+
+                    if (field_id.is_not_null || sym != loop_sym) {
+                        const rhs = findScopeRhs({ table, sym })
+
+                        if (rhs.is_not_null) {
+                            s.work = s.work.push(rhs).value
+                        } else {
+                            s.out = s.out.push(top).value
+                        }
+                    }
+                } else if (k == ExpressionKind.Field) {
+                    if (field_id.is_not_null && table.rhs[top] == field_id) {
+                        const res = resolveFieldValues({
+                            table,
+                            base: table.lhs[top],
+                            field_id,
+                            loop_sym
+                        })
+
+                        if (!res.ok) {
+                            s.ok = false
+                        } else if (res.non_derived) {
+                            s.out = s.out.push(top).value
+                        } else {
+                            s.work = s.work.concat(res.values).value
+                        }
+                    } else {
+                        s.out = s.out.push(top).value
+                    }
+                } else if (k == ExpressionKind.ListUpdate) {
+                    s.work = s.work.push(table.rhs[top]).value
+                } else if (k == ExpressionKind.ListOperation) {
+                    const base: u64 = table.lhs[top]
+                    const op = decodeCollectionKind(table.extra[base])
+                    const preserves = match op {
+                        CollectionKind.AssumeCapacitySlice => true,
+                        CollectionKind.AppendAssumeCapacity => true,
+                        CollectionKind.AppendSliceAssumeCapacity => true,
+                        _ => false
+                    }
+
+                    if (preserves) {
+                        s.work = s.work.push(table.extra[base + 1]).value
+                    } else {
+                        s.out = s.out.push(top).value
+                    }
+                } else if (k == ExpressionKind.TupleField) {
+                    const src = table.lhs[top]
+                    const is_op =
+                        src < table.kinds.length &&
+                        table.kinds[src] == ExpressionKind.ListOperation
+
+                    if (table.rhs[top].is_zero && is_op) {
+                        s.work = s.work.push(
+                            table.extra[table.lhs[src] + 1]
+                        ).value
+                    } else {
+                        s.out = s.out.push(top).value
+                    }
+                } else {
+                    s.out = s.out.push(top).value
+                }
+            }
+        },
+        return: s => ({ ok: s.ok && s.work.is_empty, items: s.out })
+    })
+}
+
+function getMatchArms(table: FullExpressions, id: u64): u32[] {
+    const offset: u64 = table.lhs[id]
+    const count: u64 = table.rhs[id]
+    const is_match = table.kinds[id] == ExpressionKind.Match
+    const first = is_match ? offset + 2 + count : offset + 2 + 2 * count
+    const empty: u32[] = []
+
+    const with_arms = loop({ i: 0, arms: empty }, {
+        while: s => s.i < count,
+        next: s => {
+            s.arms = s.arms.push(table.extra[first + s.i]).value
+            s.i += 1
+        },
+        return: s => s.arms
+    })
+
+    if (is_match) {
+        return with_arms.push(table.extra[offset + 1]).value
+    }
+
+    const fallback = decodeOptional(table.extra[offset + 1])
+
+    return fallback.is_not_null ? with_arms.push(fallback).value : with_arms
+}

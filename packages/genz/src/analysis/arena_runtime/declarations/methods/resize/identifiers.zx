@@ -1,4 +1,4 @@
-import { identifier } from "@/ast/context"
+import { idents } from "@/analysis/map_runtime/declarations/ast"
 
 import type { State } from "../../model"
 
@@ -11,52 +11,50 @@ export type Output = {
     align_id: u32,
     new_len_id: u32,
     ret_addr_id: u32,
-    hdr_id: u32,
-    chunk_id: u32,
-    raw_id: u32,
-    base_id: u32,
-    start_id: u32,
-    req_id: u32,
-    grown_id: u32,
-    target_id: u32,
-    chunk_align_id: u32
+    align_bytes_id: u32,
+    node_id: u32,
+    alloc_ptr_id: u32,
+    alloc_len_id: u32,
+    alloc_align_id: u32,
+    hdr_off_id: u32,
+    max_usize_id: u32,
+    new_total_id: u32
 }
 
 export default function (in: Input): Output {
-    const ctx_id = identifier({ state: in.context, name: "context" })
-    const mem_id = identifier({ state: ctx_id.state, name: "memory" })
-    const align_id = identifier({ state: mem_id.state, name: "alignment" })
-    const new_len_id = identifier({ state: align_id.state, name: "new_len" })
-    const ret_addr_id = identifier({ state: new_len_id.state, name: "ret_addr" })
-    const hdr_id = identifier({ state: ret_addr_id.state, name: "header" })
-    const chunk_id = identifier({ state: hdr_id.state, name: "chunk" })
-    const raw_id = identifier({ state: chunk_id.state, name: "raw" })
-    const base_id = identifier({ state: raw_id.state, name: "base_addr" })
-    const start_id = identifier({ state: base_id.state, name: "start" })
-    const req_id = identifier({ state: start_id.state, name: "required" })
-    const grown_id = identifier({ state: req_id.state, name: "grown" })
-    const target_id = identifier({ state: grown_id.state, name: "target" })
-    const chunk_align_id = identifier({ state: target_id.state, name: "chunk_align" })
+    const ids = idents({
+        state: in.context,
+        names: [
+            "context",
+            "memory",
+            "alignment",
+            "new_len",
+            "ret_addr",
+            "align_bytes",
+            "node",
+            "alloc_ptr",
+            "alloc_len",
+            "alloc_align",
+            "hdr_off",
+            "max_usize",
+            "new_total"
+        ]
+    })
 
     return {
-        state: {
-            ...in,
-            context: chunk_align_id.state,
-            valid: in.valid && chunk_align_id.state.valid
-        },
-        ctx_id: ctx_id.id,
-        mem_id: mem_id.id,
-        align_id: align_id.id,
-        new_len_id: new_len_id.id,
-        ret_addr_id: ret_addr_id.id,
-        hdr_id: hdr_id.id,
-        chunk_id: chunk_id.id,
-        raw_id: raw_id.id,
-        base_id: base_id.id,
-        start_id: start_id.id,
-        req_id: req_id.id,
-        grown_id: grown_id.id,
-        target_id: target_id.id,
-        chunk_align_id: chunk_align_id.id
+        state: { ...in, context: ids.state, valid: in.valid && ids.state.valid },
+        ctx_id: ids.ids[0],
+        mem_id: ids.ids[1],
+        align_id: ids.ids[2],
+        new_len_id: ids.ids[3],
+        ret_addr_id: ids.ids[4],
+        align_bytes_id: ids.ids[5],
+        node_id: ids.ids[6],
+        alloc_ptr_id: ids.ids[7],
+        alloc_len_id: ids.ids[8],
+        alloc_align_id: ids.ids[9],
+        hdr_off_id: ids.ids[10],
+        max_usize_id: ids.ids[11],
+        new_total_id: ids.ids[12]
     }
 }

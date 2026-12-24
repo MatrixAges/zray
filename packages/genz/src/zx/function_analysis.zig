@@ -59,6 +59,7 @@ process: []const bool,
 /// Functions that start tasks, themselves or through their callees.
 tasks: []const bool,
 callee_allocates: []const bool = &.{},
+callee_drop_safe: []const bool = &.{},
 opaque_types: []const bool = &.{},
 internal_functions: []const bool = &.{},
 /// The errors each function raises, null where unknown.

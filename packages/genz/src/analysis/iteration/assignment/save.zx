@@ -1,12 +1,31 @@
 import { header } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
 
+import canReuseEmptySlice from "./can_reuse_empty_slice"
+import emitReset from "./emit_reset"
 import snapshot from "./snapshot"
 
-import type { Pair as Input, State as Output } from "./model"
+import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const value = snapshot({ state: in.state, value: in.value })
+
+    if (
+        canReuseEmptySlice({
+            emit: in.emit,
+            types: in.source.types,
+            selected: in.source.selected,
+            active: in.active,
+            type_id: in.type_id,
+            root_target: in.root_target,
+            root_value: in.root_value,
+            expr_value: in.expr_value,
+            field_pos: in.field_pos,
+            field_name: in.field_name
+        })
+    ) {
+        return emitReset({ state: value.state, target: in.target, value: value.id })
+    }
 
     const row = header({
         ...value.state.assignments.pick("tags", "offsets"),
@@ -17,14 +36,12 @@ export default function (in: Input): Output {
 
     return {
         ...value.state,
-        assignments: {
-            tags: row.tags,
-            offsets: row.offsets,
-            assignment_target:
-                value.state.assignments.assignment_target.push(in.target).value,
-            assignment_value:
-                value.state.assignments.assignment_value.push(value.id).value
-        },
+        assignments.tags: row.tags,
+        assignments.offsets: row.offsets,
+        assignments.assignment_target:
+            value.state.assignments.assignment_target.push(in.target).value,
+        assignments.assignment_value:
+            value.state.assignments.assignment_value.push(value.id).value,
         valid: value.state.valid && row.valid
     }
 }

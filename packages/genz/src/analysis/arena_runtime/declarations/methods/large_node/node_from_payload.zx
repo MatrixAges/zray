@@ -1,0 +1,49 @@
+import { binary, builtin } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import type { State } from "../../model"
+
+export type Input = { state: State, ptr_expr: u32 }
+
+export type Output = { state: State, node_expr: u32 }
+
+export default function (in: Input): Output {
+    const sym = in.state.symbols
+
+    const ptr_int = builtin({
+        state: in.state.context,
+        name: B.IntFromPtr,
+        arguments: [in.ptr_expr]
+    })
+
+    const node_size = builtin({
+        state: ptr_int.state,
+        name: B.SizeOf,
+        arguments: [sym.large_node_id]
+    })
+
+    const node_addr = binary({
+        state: node_size.state,
+        operator: O.Subtract,
+        left: ptr_int.id,
+        right: node_size.id
+    })
+
+    const node_ptr = builtin({
+        state: node_addr.state,
+        name: B.PtrFromInt,
+        arguments: [node_addr.id]
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: node_ptr.state,
+            valid: in.state.valid && node_ptr.state.valid
+        },
+        node_expr: node_ptr.id
+    }
+}

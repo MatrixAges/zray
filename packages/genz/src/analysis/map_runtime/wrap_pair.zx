@@ -8,7 +8,8 @@ export type Input = {
     state: State,
     shared_types: bool,
     pair_expr: u32,
-    elem_type_expr?: u32
+    elem_type_expr?: u32,
+    first_stmt?: u64
 }
 
 export type Output = Node
@@ -18,7 +19,7 @@ export default function (in: Input): Output {
 
     const res_name = fresh({ serial: blk_label.serial, prefix: "zx_map_res_" })
 
-    const stmt_start = in.state.statements.tags.length
+    const stmt_start = in.first_stmt ?? in.state.statements.tags.length
 
     const bound = binding({
         state: { ...in.state, serial: res_name.serial },

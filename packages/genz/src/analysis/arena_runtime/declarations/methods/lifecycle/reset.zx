@@ -3,11 +3,12 @@ import {
     assignment,
     binding,
     binary,
+    expressionStatement,
     variable
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { addFn, branchStmt, stmtPos, whileLoop } from "../../ast"
+import { addFn, branchStmt, methodCall, stmtPos, whileLoop } from "../../ast"
 import { scrubInline, releaseChunk, scrubChunk } from "../debug/hooks"
 import resetExprs from "./reset_exprs"
 
@@ -95,7 +96,7 @@ export default function (in: Input): Output {
 
     const rel_drop = variable({
         state: s_unlinked.context,
-        name: "drop",
+        name: "drop_chunk",
         type_expr: sym.opt_chunk_ptr,
         value: e.chunk_id
     })
@@ -171,8 +172,26 @@ export default function (in: Input): Output {
 
     const cleaned = scrubInline({ state: s_outer, context: f0 })
 
+    const clear_call = methodCall({
+        state: { ...s_outer, context: cleaned, valid: s_outer.valid && cleaned.valid },
+        target: sym.self_id,
+        member: "clearDirect",
+        arguments: []
+    })
+
+    const clear_stmt = expressionStatement({
+        state: clear_call.state.context,
+        value: clear_call.id
+    })
+
+    const s_cleared: State = {
+        ...clear_call.state,
+        context: clear_stmt,
+        valid: clear_call.state.valid && clear_stmt.valid
+    }
+
     const f1 = variable({
-        state: cleaned,
+        state: s_cleared.context,
         name: "retained",
         type_expr: sym.usize_prim,
         value: sym.zero
@@ -192,7 +211,11 @@ export default function (in: Input): Output {
         value: e.self_first
     })
 
-    const s_fn_pre: State = { ...s_outer, context: f3, valid: s_outer.valid && f3.valid }
+    const s_fn_pre: State = {
+        ...s_cleared,
+        context: f3,
+        valid: s_cleared.valid && f3.valid
+    }
 
     const s_fn_loop = whileLoop({
         state: s_fn_pre,

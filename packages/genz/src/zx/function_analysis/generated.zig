@@ -52,6 +52,7 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .process = retained.process,
         .tasks = retained.tasks,
         .callee_allocates = retained.callee_allocates,
+        .callee_drop_safe = retained.callee_drop_safe,
         .opaque_types = retained.opaque_types,
         .internal_functions = retained.internal_functions,
         .errors = retained.errors,

@@ -1,0 +1,184 @@
+import {
+    assignment,
+    binary,
+    binding,
+    expressionStatement,
+    field,
+    identifier,
+    optionalUnwrap,
+    slice,
+    variable
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { addFn, methodCall, stmtPos, whileLoop } from "../../ast"
+import { scrubBytes } from "../debug/hooks"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const sym = in.symbols
+
+    const self_direct = field({
+        state: in.context,
+        target: sym.self_id,
+        name: "direct_head"
+    })
+
+    const self_free_heads = field({
+        state: self_direct.state,
+        target: sym.self_id,
+        name: "free_heads"
+    })
+
+    const self_child = field({
+        state: self_free_heads.state,
+        target: sym.self_id,
+        name: "child"
+    })
+
+    const direct_id = identifier({ state: self_child.state, name: "direct" })
+    const dnode_id = identifier({ state: direct_id.state, name: "dnode" })
+    const dptr_id = identifier({ state: dnode_id.state, name: "dptr" })
+    const dlen_id = identifier({ state: dptr_id.state, name: "dlen" })
+    const dalign_id = identifier({ state: dlen_id.state, name: "dalign" })
+
+    const direct_ne_null = binary({
+        state: dalign_id.state,
+        operator: O.NotEqual,
+        left: direct_id.id,
+        right: sym.null_val
+    })
+
+    const unwrap_direct = optionalUnwrap({
+        state: direct_ne_null.state,
+        value: direct_id.id
+    })
+
+    const dnode_next = field({
+        state: unwrap_direct.state,
+        target: dnode_id.id,
+        name: "next"
+    })
+
+    const dnode_ptr = field({
+        state: dnode_next.state,
+        target: dnode_id.id,
+        name: "alloc_ptr"
+    })
+
+    const dnode_len = field({
+        state: dnode_ptr.state,
+        target: dnode_id.id,
+        name: "alloc_len"
+    })
+
+    const dnode_align = field({
+        state: dnode_len.state,
+        target: dnode_id.id,
+        name: "alloc_align"
+    })
+
+    const hdr_off = methodCall({
+        state: {
+            ...in,
+            context: dnode_align.state,
+            valid: in.valid && dnode_align.state.valid
+        },
+        target: dalign_id.id,
+        member: "toByteUnits",
+        arguments: []
+    })
+
+    const payload_slice = slice({
+        state: hdr_off.state.context,
+        target: dptr_id.id,
+        start: hdr_off.id,
+        end: dlen_id.id
+    })
+
+    const raw_slice = slice({
+        state: payload_slice.state,
+        target: dptr_id.id,
+        start: sym.zero,
+        end: dlen_id.id
+    })
+
+    const free_call = methodCall({
+        state: {
+            ...hdr_off.state,
+            context: raw_slice.state,
+            valid: hdr_off.state.valid && raw_slice.state.valid
+        },
+        target: self_child.id,
+        member: "rawFree",
+        arguments: [raw_slice.id, dalign_id.id, sym.zero]
+    })
+
+    const s_prep = free_call.state
+    const loop_start = stmtPos(s_prep)
+
+    const b0 = binding({ state: s_prep.context, name: "dnode", value: unwrap_direct.id })
+
+    const b1 = assignment({ state: b0, target: direct_id.id, value: dnode_next.id })
+    const b2 = binding({ state: b1, name: "dptr", value: dnode_ptr.id })
+    const b3 = binding({ state: b2, name: "dlen", value: dnode_len.id })
+    const b4 = binding({ state: b3, name: "dalign", value: dnode_align.id })
+
+    const scrubbed = scrubBytes({
+        state: b4,
+        condition: s_prep.debug.scrub,
+        bytes: payload_slice.id,
+        name: "rtScrubSlice"
+    })
+
+    const b5 = expressionStatement({ state: scrubbed, value: free_call.id })
+
+    const s_body: State = { ...s_prep, context: b5, valid: s_prep.valid && b5.valid }
+    const loop_count = stmtPos(s_body) - loop_start
+    const fn_start = stmtPos(s_body)
+
+    const f0 = binding({
+        state: s_body.context,
+        name: "flags",
+        type_expr: sym.u8_prim,
+        value: s_body.debug.flags
+    })
+
+    const v0 = variable({ state: f0, name: "direct", value: self_direct.id })
+
+    const s_loop = whileLoop({
+        state: { ...s_body, context: v0, valid: s_body.valid && v0.valid },
+        condition: direct_ne_null.id,
+        body_start: loop_start,
+        body_count: loop_count
+    })
+
+    const c0 = assignment({
+        state: s_loop.context,
+        target: self_direct.id,
+        value: sym.null_val
+    })
+
+    const c1 = assignment({
+        state: c0,
+        target: self_free_heads.id,
+        value: sym.free_heads_default
+    })
+
+    const s_done: State = { ...s_loop, context: c1, valid: s_loop.valid && c1.valid }
+
+    return addFn({
+        state: s_done,
+        name: "clearDirect",
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: stmtPos(s_done) - fn_start,
+        exported: false
+    })
+}

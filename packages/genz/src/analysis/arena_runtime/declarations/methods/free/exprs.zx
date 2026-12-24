@@ -1,10 +1,16 @@
-import { binary, builtin, field, identifier, optionalUnwrap } from "@/ast/context"
+import {
+    binary,
+    builtin,
+    field,
+    identifier,
+    optionalUnwrap
+} from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { stdPath } from "../../ast"
+import { methodCall } from "../../ast"
 import headerConst from "../header_const"
 
 import type { State } from "../../model"
@@ -14,33 +20,37 @@ export type Input = State
 export type Output = {
     state: State,
     header_expr: u32,
-    align_type: u32,
+    mem_id: u32,
+    mem_ptr: u32,
+    mem_len: u32,
+    mem_int: u32,
     align_id: u32,
+    align_bytes_id: u32,
+    align_bytes_expr: u32,
     ret_addr_id: u32,
     base_id: u32,
     ptr_cast_self: u32,
     self_cur: u32,
     self_end: u32,
+    self_child: u32,
     cur_ne_null: u32,
     unwrap_cur: u32,
     cast_raw: u32,
     base_expr: u32,
-    mem_len: u32,
-    mem_int: u32
+    is_large: u32,
+    len_nz: u32
 }
 
 export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
-
-    const ctx_id = identifier({ state: align_type.state.context, name: "context" })
-
+    const ctx_id = identifier({ state: header_expr.state.context, name: "context" })
     const mem_id = identifier({ state: ctx_id.state, name: "memory" })
     const align_id = identifier({ state: mem_id.state, name: "alignment" })
     const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
-    const chunk_id = identifier({ state: ret_addr_id.state, name: "chunk" })
+    const align_bytes_id = identifier({ state: ret_addr_id.state, name: "align_bytes" })
+    const chunk_id = identifier({ state: align_bytes_id.state, name: "chunk" })
     const raw_id = identifier({ state: chunk_id.state, name: "raw" })
     const hdr_id = identifier({ state: raw_id.state, name: "header" })
     const base_id = identifier({ state: hdr_id.state, name: "base_addr" })
@@ -57,16 +67,33 @@ export default function (in: Input): Output {
         arguments: [align_cast_ctx.id]
     })
 
+    const align_bytes_expr = methodCall({
+        state: {
+            ...header_expr.state,
+            context: ptr_cast_self.state,
+            valid: header_expr.state.valid && ptr_cast_self.state.valid
+        },
+        target: align_id.id,
+        member: "toByteUnits",
+        arguments: []
+    })
+
     const self_cur = field({
-        state: ptr_cast_self.state,
+        state: align_bytes_expr.state.context,
         target: sym.self_id,
         name: "current"
     })
 
     const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
-    const cur_ne_null = binary({
+    const self_child = field({
         state: self_end.state,
+        target: sym.self_id,
+        name: "child"
+    })
+
+    const cur_ne_null = binary({
+        state: self_child.state,
         operator: O.NotEqual,
         left: self_cur.id,
         right: sym.null_val
@@ -102,25 +129,59 @@ export default function (in: Input): Output {
         arguments: [mem_ptr.id]
     })
 
+    const len_nz = binary({
+        state: mem_int.state,
+        operator: O.NotEqual,
+        left: mem_len.id,
+        right: sym.zero
+    })
+
+    const gt_small_len = binary({
+        state: len_nz.state,
+        operator: O.Greater,
+        left: mem_len.id,
+        right: sym.small_max
+    })
+
+    const gt_small_align = binary({
+        state: gt_small_len.state,
+        operator: O.Greater,
+        left: align_bytes_id.id,
+        right: sym.chunk_align
+    })
+
+    const is_large = binary({
+        state: gt_small_align.state,
+        operator: O.LogicalOr,
+        left: gt_small_len.id,
+        right: gt_small_align.id
+    })
+
     return {
         state: {
-            ...align_type.state,
-            context: mem_int.state,
-            valid: align_type.state.valid && mem_int.state.valid
+            ...align_bytes_expr.state,
+            context: is_large.state,
+            valid: align_bytes_expr.state.valid && is_large.state.valid
         },
         header_expr: header_expr.id,
-        align_type: align_type.id,
+        mem_id: mem_id.id,
+        mem_ptr: mem_ptr.id,
+        mem_len: mem_len.id,
+        mem_int: mem_int.id,
         align_id: align_id.id,
+        align_bytes_id: align_bytes_id.id,
+        align_bytes_expr: align_bytes_expr.id,
         ret_addr_id: ret_addr_id.id,
         base_id: base_id.id,
         ptr_cast_self: ptr_cast_self.id,
         self_cur: self_cur.id,
         self_end: self_end.id,
+        self_child: self_child.id,
         cur_ne_null: cur_ne_null.id,
         unwrap_cur: unwrap_cur.id,
         cast_raw: cast_raw.id,
         base_expr: base_expr.id,
-        mem_len: mem_len.id,
-        mem_int: mem_int.id
+        is_large: is_large.id,
+        len_nz: len_nz.id
     }
 }

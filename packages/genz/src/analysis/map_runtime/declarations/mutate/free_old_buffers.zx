@@ -1,0 +1,220 @@
+import {
+    alignedConstSlice,
+    binary,
+    binding,
+    builtin,
+    call,
+    comptime as comptimeExpr,
+    expressionStatement,
+    identifier,
+    integer,
+    slice
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { ExpressionsKind as K } from "@/printer/model"
+
+import { addFn, asType, branchStmt, stmtPos, wrapper } from "../ast"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = Env
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const old_bcount_id = identifier({ state: in.state.context, name: "old_bcount" })
+    const old_raw_id = identifier({ state: old_bcount_id.state, name: "old_raw" })
+    const five = integer({ state: old_raw_id.state, value: 5 })
+
+    const cap_nz = binary({
+        state: five.state,
+        operator: O.NotEqual,
+        left: in.self_cap,
+        right: symbols.zero
+    })
+
+    const mask_nz = binary({
+        state: cap_nz.state,
+        operator: O.NotEqual,
+        left: in.self_mask,
+        right: symbols.zero
+    })
+
+    const old_entries_slc = slice({
+        state: mask_nz.state,
+        target: in.self_entries,
+        start: symbols.zero,
+        end: in.self_cap
+    })
+
+    const free_entries = call({
+        state: old_entries_slc.state,
+        callee: in.free_fn,
+        arguments: [old_entries_slc.id],
+        fallible: false
+    })
+
+    const mask_usize = asType({
+        state: {
+            ...in.state,
+            context: free_entries.state,
+            valid: in.state.valid && free_entries.state.valid
+        },
+        target_type: symbols.usize_prim,
+        value: in.self_mask
+    })
+
+    const old_bcount_expr = binary({
+        state: mask_usize.state.context,
+        operator: O.Add,
+        left: mask_usize.id,
+        right: symbols.one
+    })
+
+    const align_slots = builtin({
+        state: old_bcount_expr.state,
+        name: B.AlignCast,
+        arguments: [in.self_slots]
+    })
+
+    const raw_ptr = builtin({
+        state: align_slots.state,
+        name: B.PtrCast,
+        arguments: [align_slots.id]
+    })
+
+    const raw_bytes = binary({
+        state: raw_ptr.state,
+        operator: O.Multiply,
+        left: old_bcount_id.id,
+        right: five.id
+    })
+
+    const raw_slc = slice({
+        state: raw_bytes.state,
+        target: old_raw_id.id,
+        start: symbols.zero,
+        end: raw_bytes.id
+    })
+
+    const align_slc = builtin({
+        state: raw_slc.state,
+        name: B.AlignCast,
+        arguments: [raw_slc.id]
+    })
+
+    const aligned_u8_slc = alignedConstSlice({
+        state: align_slc.state,
+        alignment: 64,
+        element: symbols.u8_prim
+    })
+
+    const cast_buckets = builtin({
+        state: aligned_u8_slc.state,
+        name: B.As,
+        arguments: [aligned_u8_slc.id, align_slc.id]
+    })
+
+    const free_buckets_call = call({
+        state: cast_buckets.state,
+        callee: in.free_fn,
+        arguments: [cast_buckets.id],
+        fallible: false
+    })
+
+    const raw_ptr_ty = wrapper({
+        state: {
+            ...mask_usize.state,
+            context: free_buckets_call.state,
+            valid: mask_usize.state.valid && free_buckets_call.state.valid
+        },
+        kind: K.ManyPointer,
+        value: symbols.u8_prim
+    })
+
+    const c_excl = comptimeExpr({ state: raw_ptr_ty.state.context, value: in.excl_id })
+
+    const s_pre: State = {
+        ...raw_ptr_ty.state,
+        context: c_excl.state,
+        valid: raw_ptr_ty.state.valid && c_excl.state.valid
+    }
+
+    const mask_yes_start = stmtPos(s_pre)
+
+    const my1 = binding({
+        state: s_pre.context,
+        name: "old_bcount",
+        value: old_bcount_expr.id
+    })
+
+    const my2 = binding({
+        state: my1,
+        name: "old_raw",
+        type_expr: raw_ptr_ty.id,
+        value: raw_ptr.id
+    })
+
+    const my3 = expressionStatement({ state: my2, value: free_buckets_call.id })
+    const s_my: State = { ...s_pre, context: my3, valid: s_pre.valid && my3.valid }
+    const mask_yes_count = stmtPos(s_my) - mask_yes_start
+
+    const cap_yes_start = stmtPos(s_my)
+    const cy1 = expressionStatement({ state: s_my.context, value: free_entries.id })
+
+    const s_cy = branchStmt({
+        state: { ...s_my, context: cy1, valid: s_my.valid && cy1.valid },
+        condition: mask_nz.id,
+        yes_start: mask_yes_start,
+        yes_count: mask_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const cap_yes_count = stmtPos(s_cy) - cap_yes_start
+
+    const excl_yes_start = stmtPos(s_cy)
+
+    const s_ey = branchStmt({
+        state: s_cy,
+        condition: cap_nz.id,
+        yes_start: cap_yes_start,
+        yes_count: cap_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const excl_yes_count = stmtPos(s_ey) - excl_yes_start
+
+    const body_start = stmtPos(s_ey)
+
+    const s_done = branchStmt({
+        state: s_ey,
+        condition: c_excl.id,
+        yes_start: excl_yes_start,
+        yes_count: excl_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return addFn({
+        state: s_done,
+        name: "freeOldBuffers",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: in.alloc_type },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: symbols.void_prim,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
+        inlined: true,
+        exported: false
+    })
+}

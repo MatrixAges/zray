@@ -1,6 +1,23 @@
-import { assignment, binding, result, variable } from "@/ast/context"
+import {
+    assignment,
+    binding,
+    call,
+    errdefer,
+    expressionStatement,
+    identifier,
+    result,
+    variable
+} from "@/ast/context"
 
-import { addFn, allocBuckets, branchStmt, coldHint, stmtPos, whileLoop } from "../ast"
+import {
+    addFn,
+    allocBuckets,
+    branchStmt,
+    callId,
+    coldHint,
+    stmtPos,
+    whileLoop
+} from "../ast"
 import makeEnv from "./env"
 import setSlowAlloc from "./set_slow_alloc"
 import setSlowInit from "./set_slow_init"
@@ -55,8 +72,30 @@ export default function (in: Input): Output {
         entry_obj: prep.entry_obj
     })
 
-    const body_start = stmtPos(alloc_plan.state)
-    const s_cold = coldHint(alloc_plan.state)
+    const new_entries_id = identifier({
+        state: alloc_plan.state.context,
+        name: "new_entries"
+    })
+
+    const free_new_entries = call({
+        state: new_entries_id.state,
+        callee: env.free_fn,
+        arguments: [new_entries_id.id],
+        fallible: false
+    })
+
+    const free_old_call = callId({
+        state: {
+            ...alloc_plan.state,
+            context: free_new_entries.state,
+            valid: alloc_plan.state.valid && free_new_entries.state.valid
+        },
+        name: "freeOldBuffers",
+        arguments: [symbols.self_id, symbols.allocator, env.excl_id]
+    })
+
+    const body_start = stmtPos(free_old_call.state)
+    const s_cold = coldHint(free_old_call.state)
 
     const s_init = branchStmt({
         state: s_cold,
@@ -164,8 +203,10 @@ export default function (in: Input): Output {
         value: alloc_plan.try_e
     })
 
+    const ed_e = errdefer({ state: b_e, value: free_new_entries.id })
+
     const s_cpe = branchStmt({
-        state: { ...s_cg, context: b_e, valid: s_cg.valid && b_e.valid },
+        state: { ...s_cg, context: ed_e, valid: s_cg.valid && ed_e.valid },
         condition: alloc_plan.len_pos,
         yes_start: alloc_plan.cp_e_start,
         yes_count: alloc_plan.cp_e_count,
@@ -204,7 +245,13 @@ export default function (in: Input): Output {
         no_count: alloc_plan.rehash_no_count
     })
 
-    const r_ctx = result({ state: s_rh.context, value: alloc_plan.ret_tuple })
+    const s_free_old = expressionStatement({
+        state: s_rh.context,
+        value: free_old_call.id
+    })
+
+    const r_ctx = result({ state: s_free_old, value: alloc_plan.ret_tuple })
+
     const s_done: State = { ...s_rh, context: r_ctx, valid: s_rh.valid && r_ctx.valid }
 
     return addFn({
@@ -215,7 +262,9 @@ export default function (in: Input): Output {
             { name: "allocator", value: env.alloc_type },
             { name: "key", value: symbols.k },
             { name: "val", value: symbols.v },
-            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
         ],
         return_type: env.ret_type,
         body_start,

@@ -1,0 +1,300 @@
+import {
+    address,
+    binary,
+    field,
+    object,
+    subscript,
+    tuple
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { appendFields, callId, ctzU32 } from "../ast"
+
+import type { Node, State as Context } from "@/ast/context"
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    val_id: u32,
+    h_id: u32,
+    tag_id: u32,
+    g_id: u32,
+    ms_id: u32,
+    em_id: u32,
+    b_id: u32,
+    slot_id: u32,
+    prev_id: u32
+}
+
+export type Output = {
+    state: State,
+    fast_cond: u32,
+    ms_nz: u32,
+    b_ms: u32,
+    slot_at: u32,
+    entry_val: u32,
+    eql_call: u32,
+    update_call: u32,
+    hit_ret: u32,
+    can_ins: u32,
+    b_em: u32,
+    self_e_dst: u32,
+    self_c_dst: u32,
+    self_s_dst: u32,
+    new_entry: u32,
+    res_len: u32,
+    res_gl: u32,
+    len_inc: u32,
+    gl_dec: u32,
+    ins_ret: u32
+}
+
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const cap_nz = binary({
+        state: env.state.context,
+        operator: O.NotEqual,
+        left: env.self_cap,
+        right: symbols.zero
+    })
+
+    const mask_nz = binary({
+        state: cap_nz.state,
+        operator: O.NotEqual,
+        left: env.self_mask,
+        right: symbols.zero
+    })
+
+    const excl_cap = binary({
+        state: mask_nz.state,
+        operator: O.LogicalAnd,
+        left: env.excl_id,
+        right: cap_nz.id
+    })
+
+    const fast_cond = binary({
+        state: excl_cap.state,
+        operator: O.LogicalAnd,
+        left: excl_cap.id,
+        right: mask_nz.id
+    })
+
+    const s_ctz = {
+        ...env.state,
+        context: fast_cond.state,
+        valid: env.state.valid && fast_cond.state.valid
+    }
+
+    const ctz_ms = ctzU32({ state: s_ctz, value: in.ms_id })
+    const ctz_em = ctzU32({ state: ctz_ms.state, value: in.em_id })
+
+    const ms_nz = binary({
+        state: ctz_em.state.context,
+        operator: O.NotEqual,
+        left: in.ms_id,
+        right: symbols.zero
+    })
+
+    const b_ms = binary({
+        state: ms_nz.state,
+        operator: O.Add,
+        left: in.g_id,
+        right: ctz_ms.id
+    })
+
+    const slot_at = subscript({
+        state: b_ms.state,
+        target: env.self_slots,
+        index: in.b_id
+    })
+
+    const entry_at = subscript({
+        state: slot_at.state,
+        target: env.self_entries,
+        index: in.slot_id
+    })
+
+    const entry_key = field({ state: entry_at.state, target: entry_at.id, name: "key" })
+    const entry_val = field({ state: entry_key.state, target: entry_at.id, name: "val" })
+
+    const eql_call = callId({
+        state: {
+            ...ctz_em.state,
+            context: entry_val.state,
+            valid: ctz_em.state.valid && entry_val.state.valid
+        },
+        name: "eqlKey",
+        arguments: [entry_key.id, env.key_id]
+    })
+
+    const res_entries = field({
+        state: eql_call.state.context,
+        target: env.res_id,
+        name: "entries"
+    })
+
+    const res_entry = subscript({
+        state: res_entries.state,
+        target: res_entries.id,
+        index: in.slot_id
+    })
+
+    const res_entry_addr = address({ state: res_entry.state, value: res_entry.id })
+
+    const update_call = callId({
+        state: {
+            ...eql_call.state,
+            context: res_entry_addr.state,
+            valid: eql_call.state.valid && res_entry_addr.state.valid
+        },
+        name: "updateSlotVal",
+        arguments: [
+            symbols.allocator,
+            res_entry_addr.id,
+            in.val_id,
+            env.val_cap_id,
+            env.excl_id,
+            env.drop_prev_id
+        ]
+    })
+
+    const hit_ret = tupleExpr(update_call.state.context, env.res_id, in.prev_id)
+
+    const em_nz = binary({
+        state: hit_ret.state,
+        operator: O.NotEqual,
+        left: in.em_id,
+        right: symbols.zero
+    })
+
+    const len_lt_cap = binary({
+        state: em_nz.state,
+        operator: O.Less,
+        left: env.self_len,
+        right: env.self_cap
+    })
+
+    const gl_pos = binary({
+        state: len_lt_cap.state,
+        operator: O.Greater,
+        left: env.self_growth_left,
+        right: symbols.zero
+    })
+
+    const em_cap = binary({
+        state: gl_pos.state,
+        operator: O.LogicalAnd,
+        left: em_nz.id,
+        right: len_lt_cap.id
+    })
+
+    const can_ins = binary({
+        state: em_cap.state,
+        operator: O.LogicalAnd,
+        left: em_cap.id,
+        right: gl_pos.id
+    })
+
+    const b_em = binary({
+        state: can_ins.state,
+        operator: O.Add,
+        left: in.g_id,
+        right: ctz_em.id
+    })
+
+    const self_e_dst = subscript({
+        state: b_em.state,
+        target: env.self_entries,
+        index: env.self_len
+    })
+
+    const self_c_dst = subscript({
+        state: self_e_dst.state,
+        target: env.self_ctrl,
+        index: in.b_id
+    })
+
+    const self_s_dst = subscript({
+        state: self_c_dst.state,
+        target: env.self_slots,
+        index: in.b_id
+    })
+
+    const entry_fields = appendFields({
+        state: {
+            ...update_call.state,
+            context: self_s_dst.state,
+            valid: update_call.state.valid && self_s_dst.state.valid
+        },
+        fields: [
+            { name: "key", value: env.key_id },
+            { name: "val", value: in.val_id },
+            { name: "val_cap", value: env.entry_val_cap }
+        ]
+    })
+
+    const new_entry = object({
+        state: entry_fields.state.context,
+        type_expr: null,
+        first: entry_fields.start,
+        count: entry_fields.count
+    })
+
+    const res_len = field({ state: new_entry.state, target: env.res_id, name: "len" })
+
+    const res_gl = field({
+        state: res_len.state,
+        target: env.res_id,
+        name: "growth_left"
+    })
+
+    const len_inc = binary({
+        state: res_gl.state,
+        operator: O.Add,
+        left: env.self_len,
+        right: symbols.one
+    })
+
+    const gl_dec = binary({
+        state: len_inc.state,
+        operator: O.Subtract,
+        left: env.self_growth_left,
+        right: symbols.one
+    })
+
+    const ins_ret = tupleExpr(gl_dec.state, env.res_id, symbols.null_val)
+
+    return {
+        state: {
+            ...entry_fields.state,
+            context: ins_ret.state,
+            valid: entry_fields.state.valid && ins_ret.state.valid
+        },
+        fast_cond: fast_cond.id,
+        ms_nz: ms_nz.id,
+        b_ms: b_ms.id,
+        slot_at: slot_at.id,
+        entry_val: entry_val.id,
+        eql_call: eql_call.id,
+        update_call: update_call.id,
+        hit_ret: hit_ret.id,
+        can_ins: can_ins.id,
+        b_em: b_em.id,
+        self_e_dst: self_e_dst.id,
+        self_c_dst: self_c_dst.id,
+        self_s_dst: self_s_dst.id,
+        new_entry: new_entry.id,
+        res_len: res_len.id,
+        res_gl: res_gl.id,
+        len_inc: len_inc.id,
+        gl_dec: gl_dec.id,
+        ins_ret: ins_ret.id
+    }
+}
+
+function tupleExpr(state: Context, first: u32, second: u32): Node {
+    return tuple({ state, values: [first, second] })
+}

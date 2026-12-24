@@ -1,0 +1,33 @@
+import { func_escape, func_local } from "./placement_const"
+
+export type Input = { use_region: u32, def_region: u32, parents: u32[] }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.use_region == func_escape) {
+        return false
+    }
+
+    if (in.def_region == func_local) {
+        return true
+    }
+
+    if (in.def_region == func_escape || in.use_region == func_local) {
+        return false
+    }
+
+    return loop({ cur: in.use_region, found: false }, {
+        while: s => !s.found && s.cur < in.parents.length,
+        next: s => {
+            if (s.cur == in.def_region) {
+                s.found = true
+            } else {
+                const idx: u64 = s.cur
+
+                s.cur = in.parents[idx]
+            }
+        },
+        return: s => s.found
+    })
+}

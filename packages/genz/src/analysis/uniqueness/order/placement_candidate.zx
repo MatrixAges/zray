@@ -1,8 +1,10 @@
 import { max_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
+    BinaryOperator,
     CollectionKind,
     ExpressionKind,
     TransformKind,
@@ -12,6 +14,7 @@ import { scalar_void } from "core/type_table/const"
 
 import staticCandidate from "../../static_list/candidate"
 import callEligible from "./placement_call"
+import { func_escape, func_local } from "./placement_const"
 import storageFree from "./placement_storage_free"
 
 import type { Source } from "./placement_model"
@@ -22,12 +25,13 @@ export type Input = {
     row: u64,
     source: Source,
     order: Plan,
-    escapes: bool,
+    live_region: u32,
     store_count: u64,
-    thread: bool
+    thread: bool,
+    has_top_scope: bool
 }
 
-export type Output = bool
+export type Output = u32?
 
 export default function (in: Input): Output {
     const { kind, order, row } = in
@@ -35,7 +39,7 @@ export default function (in: Input): Output {
     const { repeated, time } = order.nodes
 
     if (time[row] == max_u32) {
-        return false
+        return null
     }
 
     const type_id = expressions.types[row]
@@ -44,22 +48,38 @@ export default function (in: Input): Output {
 
     const repetition = repeated[row]
 
-    if (in.escapes && !storage_free) {
-        return false
+    if (!storage_free && in.live_region == func_escape) {
+        return null
     }
 
+    const repeats = order.graph.repeated
+
+    const target_region = match {
+        storage_free => repetition,
+        in.live_region == func_escape => func_escape,
+        repetition == max_u32 => func_local,
+        in.live_region >= repeats.parent.length => func_escape,
+        _ => in.live_region
+    }
+
+    if (target_region == func_escape) {
+        return null
+    }
+
+    const top_level = target_region == func_local
+
     if (in.store_count.is_zero) {
-        const outside_scope = !in.thread && repetition == max_u32
+        const outside_scope = !in.thread && top_level && !in.has_top_scope
 
         const skip_site =
             outside_scope || (storage_free && kind != ExpressionKind.Call)
 
         if (skip_site) {
-            return false
+            return null
         }
     }
 
-    const in_scope = repetition != max_u32 || in.thread
+    const in_scope = !top_level || in.thread || in.has_top_scope
 
     const possible = match kind {
         ExpressionKind.Call => type_id != scalar_void && callEligible([
@@ -74,7 +94,7 @@ export default function (in: Input): Output {
             _ => false
         },
         ExpressionKind.ListOperation => match {
-            repetition != max_u32 => match decodeCollectionKind(
+            !top_level || in.has_top_scope => match decodeCollectionKind(
                 expressions.extra[expressions.lhs[row]]
             ) {
                 CollectionKind.Push => true,
@@ -86,6 +106,10 @@ export default function (in: Input): Output {
                 CollectionKind.Sort => true,
                 CollectionKind.Reverse => true,
                 CollectionKind.Splice => true,
+                CollectionKind.MapSet => true,
+                CollectionKind.MapDelete => true,
+                CollectionKind.SetAdd => true,
+                CollectionKind.SetDelete => true,
                 _ => false
             },
             in.thread => match decodeCollectionKind(
@@ -94,6 +118,10 @@ export default function (in: Input): Output {
                 CollectionKind.Push => true,
                 CollectionKind.Append => true,
                 CollectionKind.Concat => true,
+                CollectionKind.MapSet => true,
+                CollectionKind.MapDelete => true,
+                CollectionKind.SetAdd => true,
+                CollectionKind.SetDelete => true,
                 _ => false
             },
             _ => false
@@ -122,24 +150,99 @@ export default function (in: Input): Output {
                 rhs: expressions.rhs
             })
         },
-        ExpressionKind.Unary =>
+        ExpressionKind.Unary => in_scope && match decodeUnaryOperator(
+            expressions.rhs[row]
+        ) {
+            UnaryOperator.Copy => true,
+            UnaryOperator.ArrayWithCapacity => true,
+            _ => false
+        },
+        ExpressionKind.Binary =>
             in_scope &&
-            decodeUnaryOperator(expressions.rhs[row]) == UnaryOperator.Copy,
+            decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.ArrayFilled,
         _ => false
     }
 
     if (!possible) {
+        return null
+    }
+
+    if (top_level) {
+        if (
+            repetition != max_u32 &&
+                insideConcurrent(repetition, repeats.parent, repeats.concurrent)
+        ) {
+            return null
+        }
+
+        return target_region
+    }
+
+    if (
+        repetition != max_u32 && hasConcurrentPath({
+            inner: repetition,
+            outer: target_region,
+            parents: repeats.parent,
+            concurrent: repeats.concurrent
+        })
+    ) {
+        return null
+    }
+
+    const region: u64 = target_region
+    const owner: u64 = repeats.owner[region]
+
+    if (
+        repeats.concurrent[region] ||
+            expressions.kinds[owner] != ExpressionKind.Iteration
+    ) {
+        return null
+    }
+
+    return target_region
+}
+
+function insideConcurrent(rep: u32, parents: u32[], concurrent: bool[]): bool {
+    return loop({ cur: rep, found: false }, {
+        while: s => !s.found && s.cur < parents.length,
+        next: s => {
+            const idx: u64 = s.cur
+
+            if (concurrent[idx]) {
+                s.found = true
+            } else {
+                s.cur = parents[idx]
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function hasConcurrentPath(
+    arg: {
+        inner: u32,
+        outer: u32,
+        parents: u32[],
+        concurrent: bool[]
+    }
+): bool {
+    if (arg.outer >= arg.parents.length || arg.inner == func_local) {
         return false
     }
 
-    if (repetition == max_u32) {
-        return true
-    }
+    return loop({ cur: arg.inner, blocked: false, reached: false }, {
+        while: s => !s.blocked && !s.reached && s.cur < arg.parents.length,
+        next: s => {
+            const idx: u64 = s.cur
 
-    const region: u64 = repetition
-    const repeats = order.graph.repeated
-    const owner: u64 = repeats.owner[region]
-
-    return !repeats.concurrent[region] &&
-        expressions.kinds[owner] == ExpressionKind.Iteration
+            if (arg.concurrent[idx]) {
+                s.blocked = true
+            } else if (s.cur == arg.outer) {
+                s.reached = true
+            } else {
+                s.cur = arg.parents[idx]
+            }
+        },
+        return: s => s.blocked || !s.reached
+    })
 }

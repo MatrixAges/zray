@@ -1,10 +1,21 @@
-import { builtin, field, identifier } from "@/ast/context"
-import { ExpressionsBuiltinName as B } from "@/printer/model"
+import {
+    binary,
+    binding,
+    builtin,
+    conditional,
+    field,
+    identifier,
+    result
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
 
-import { addFn, methodCall, stdPath, stmtPos } from "../../ast"
+import { addFn, branchStmt, methodCall, stmtPos } from "../../ast"
 import headerConst from "../header_const"
-import allocGrow from "./grow"
-import allocSearch from "./search"
+import slotClass from "./slot_class"
+import smallAlloc from "./small_alloc"
 
 import type { State } from "../../model"
 
@@ -16,18 +27,27 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
-
-    const ctx_id = identifier({ state: align_type.state.context, name: "context" })
-
+    const ctx_id = identifier({ state: header_expr.state.context, name: "context" })
     const len_id = identifier({ state: ctx_id.state, name: "len" })
     const align_id = identifier({ state: len_id.state, name: "alignment" })
     const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
     const hdr_id = identifier({ state: ret_addr_id.state, name: "header" })
     const align_bytes_id = identifier({ state: hdr_id.state, name: "align_bytes" })
+    const cls_id = identifier({ state: align_bytes_id.state, name: "cls" })
+    const slot_size_id = identifier({ state: cls_id.state, name: "slot_size" })
+
+    const slot_align_bytes_id = identifier({
+        state: slot_size_id.state,
+        name: "slot_align_bytes"
+    })
+
+    const slot_align_id = identifier({
+        state: slot_align_bytes_id.state,
+        name: "slot_align"
+    })
 
     const align_cast_ctx = builtin({
-        state: align_bytes_id.state,
+        state: slot_align_id.state,
         name: B.AlignCast,
         arguments: [ctx_id.id]
     })
@@ -40,64 +60,179 @@ export default function (in: Input): Output {
 
     const to_bytes = methodCall({
         state: {
-            ...align_type.state,
+            ...header_expr.state,
             context: ptr_cast_self.state,
-            valid: align_type.state.valid && ptr_cast_self.state.valid
+            valid: header_expr.state.valid && ptr_cast_self.state.valid
         },
         target: align_id.id,
         member: "toByteUnits",
         arguments: []
     })
 
-    const self_cur = field({
+    const zero_ptr = builtin({
         state: to_bytes.state.context,
+        name: B.PtrFromInt,
+        arguments: [align_bytes_id.id]
+    })
+
+    const zero_ret_ptr = builtin({
+        state: zero_ptr.state,
+        name: B.As,
+        arguments: [sym.u8_many_ptr, zero_ptr.id]
+    })
+
+    const len_eq_zero = binary({
+        state: zero_ret_ptr.state,
+        operator: O.Equal,
+        left: len_id.id,
+        right: sym.zero
+    })
+
+    const le_small_len = binary({
+        state: len_eq_zero.state,
+        operator: O.LessEqual,
+        left: len_id.id,
+        right: sym.small_max
+    })
+
+    const le_small_align = binary({
+        state: le_small_len.state,
+        operator: O.LessEqual,
+        left: align_bytes_id.id,
+        right: sym.chunk_align
+    })
+
+    const is_small = binary({
+        state: le_small_align.state,
+        operator: O.LogicalAnd,
+        left: le_small_len.id,
+        right: le_small_align.id
+    })
+
+    const self_cur = field({
+        state: is_small.state,
         target: sym.self_id,
         name: "current"
     })
 
     const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
-    const s_prep: State = {
-        ...to_bytes.state,
-        context: self_end.state,
-        valid: to_bytes.state.valid && self_end.state.valid
-    }
-
-    const s_loop = allocSearch({
-        state: s_prep,
-        header_id: hdr_id.id,
-        align_id: align_id.id,
-        len_id: len_id.id
+    const sc = slotClass({
+        state: { ...to_bytes.state, context: self_end.state },
+        len_id: len_id.id,
+        align_bytes_id: align_bytes_id.id,
+        cls_id: cls_id.id
     })
 
-    const s_done = allocGrow({
-        search: s_loop,
-        ptr_cast_self: ptr_cast_self.id,
+    const slot_lt_64 = binary({
+        state: sc.state.context,
+        operator: O.Less,
+        left: slot_size_id.id,
+        right: sym.chunk_align
+    })
+
+    const slot_align_bytes_expr = conditional({
+        state: slot_lt_64.state,
+        condition: slot_lt_64.id,
+        yes: slot_size_id.id,
+        no: sym.chunk_align
+    })
+
+    const slot_align_expr = methodCall({
+        state: {
+            ...sc.state,
+            context: slot_align_bytes_expr.state,
+            valid: sc.state.valid && slot_align_bytes_expr.state.valid
+        },
+        target: sym.align_type,
+        member: "fromByteUnits",
+        arguments: [slot_align_bytes_id.id]
+    })
+
+    const large_call = methodCall({
+        state: slot_align_expr.state,
+        target: sym.self_id,
+        member: "allocLarge",
+        arguments: [len_id.id, align_id.id, ret_addr_id.id]
+    })
+
+    const sm = smallAlloc({
+        state: large_call.state,
         header_expr: header_expr.id,
-        align_bytes: to_bytes.id,
         self_cur: self_cur.id,
         self_end: self_end.id,
-        ids: {
-            header_id: hdr_id.id,
-            align_id: align_id.id,
-            len_id: len_id.id,
-            ret_addr_id: ret_addr_id.id,
-            align_bytes_id: align_bytes_id.id
-        }
+        align_id: align_id.id,
+        len_id: len_id.id,
+        hdr_id: hdr_id.id,
+        cls_id: cls_id.id,
+        slot_size_id: slot_size_id.id,
+        slot_align_bytes_id: slot_align_bytes_id.id,
+        slot_align_id: slot_align_id.id,
+        ret_addr_id: ret_addr_id.id,
+        cls_expr: sc.cls_expr,
+        slot_size_expr: sc.slot_size_expr,
+        slot_align_bytes_expr: slot_align_bytes_expr.id,
+        slot_align_expr: slot_align_expr.id
     })
 
+    const zero_start = stmtPos(sm.state)
+    const z0 = result({ state: sm.state.context, value: zero_ret_ptr.id })
+    const s_zero: State = { ...sm.state, context: z0, valid: sm.state.valid && z0.valid }
+    const zero_count = stmtPos(s_zero) - zero_start
+    const body_start = stmtPos(s_zero)
+
+    const a0 = binding({
+        state: s_zero.context,
+        name: "self",
+        type_expr: sym.this_ptr,
+        value: ptr_cast_self.id
+    })
+
+    const a1 = binding({
+        state: a0,
+        name: "align_bytes",
+        type_expr: sym.usize_prim,
+        value: to_bytes.id
+    })
+
+    const s_after_zero = branchStmt({
+        state: { ...s_zero, context: a1, valid: s_zero.valid && a1.valid },
+        condition: len_eq_zero.id,
+        yes_start: zero_start,
+        yes_count: zero_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s_after_small = branchStmt({
+        state: s_after_zero,
+        condition: is_small.id,
+        yes_start: sm.start,
+        yes_count: sm.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_large = result({ state: s_after_small.context, value: large_call.id })
+
+    const s_done: State = {
+        ...s_after_small,
+        context: r_large,
+        valid: s_after_small.valid && r_large.valid
+    }
+
     return addFn({
-        state: s_done.state,
+        state: s_done,
         name: "alloc",
         params: [
             { name: "context", value: sym.anyopaque_ptr },
             { name: "len", value: sym.usize_prim },
-            { name: "alignment", value: align_type.id },
+            { name: "alignment", value: sym.align_type },
             { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.opt_u8_many_ptr,
-        body_start: s_done.body_start,
-        body_count: stmtPos(s_done.state) - s_done.body_start,
+        body_start,
+        body_count: stmtPos(s_done) - body_start,
         exported: false
     })
 }

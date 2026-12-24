@@ -1,0 +1,176 @@
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import hasNoEscapingAlias from "./reset_alias"
+import unwrapConstant from "./unwrap_constant"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { AstLog } from "@/ast/log"
+
+export type Input = {
+    emit: EmitState,
+    types: TypeTable,
+    selected: bool[],
+    active: bool,
+    type_id: u32,
+    root_target?: u32,
+    root_value?: u32,
+    target_name?: u8[],
+    other_values?: u32[],
+    expr_value?: u32,
+    field_pos?: u64,
+    field_name?: u8[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (!in.active || in.expr_value.is_null) {
+        return false
+    }
+
+    const type_idx: u64 = in.type_id
+
+    if (
+        type_idx >= in.types.kinds.length ||
+            kind(in.types.kinds[type_idx]) != Kind.List
+    ) {
+        return false
+    }
+
+    if (type_idx >= in.selected.length || !in.selected[type_idx]) {
+        return false
+    }
+
+    if (in.emit.lower.flags.borrow_input) {
+        return false
+    }
+
+    if (in.field_pos.is_not_null && in.emit.lower.loop_fields.is_not_null) {
+        const lf = in.emit.lower.loop_fields
+
+        if (in.field_pos >= lf.borrowed.length || lf.borrowed[in.field_pos]) {
+            return false
+        }
+    }
+
+    const elem_type = in.types.first[type_idx]
+
+    if (!isPlainScalar(in.types, elem_type)) {
+        return false
+    }
+
+    if (!isStaticEmptySlice(in.emit.log, in.expr_value)) {
+        return false
+    }
+
+    return hasNoEscapingAlias({
+        log: in.emit.log,
+        root_target: in.root_target,
+        target_name: in.target_name,
+        field_name: in.field_name,
+        root_value: in.root_value,
+        other_values: in.other_values
+    })
+}
+
+function isPlainScalar(types: TypeTable, elem_type: u32): bool {
+    const idx: u64 = elem_type
+
+    if (idx >= types.kinds.length) {
+        return false
+    }
+
+    return match kind(types.kinds[idx]) {
+        Kind.Scalar => types.first[idx] != scalar_string,
+        Kind.Enumeration => true,
+        Kind.ErrorSet => true,
+        _ => false
+    }
+}
+
+function isStaticEmptySlice(log: AstLog, expr_id: u32): bool {
+    const ast = log.state
+    const resolved = unwrapConstant({ log, start: expr_id })
+    const exprs = ast.expressions.table
+
+    if (resolved >= exprs.tags.length || exprs.tags[resolved] != ExpressionsKind.Call) {
+        return false
+    }
+
+    const off: u64 = exprs.offsets[resolved]
+    const callee = exprs.call_callee[off]
+    const args = exprs.call_arguments[off]
+
+    const invalid_call =
+        args.length != 2 ||
+        callee >= exprs.tags.length ||
+        exprs.tags[callee] != ExpressionsKind.Field
+
+    if (invalid_call) {
+        return false
+    }
+
+    if (exprs.field_name[exprs.offsets[callee]] != "fromSlice".bytes) {
+        return false
+    }
+
+    const arr_id = unwrapEmptySliceArg(log, args[0])
+
+    if (arr_id >= exprs.tags.length || exprs.tags[arr_id] != ExpressionsKind.Array) {
+        return false
+    }
+
+    return exprs.array_values[exprs.offsets[arr_id]].is_empty
+}
+
+function unwrapEmptySliceArg(log: AstLog, start: u32): u32 {
+    const exprs = log.state.expressions.table
+
+    return loop({ id: start, depth: 0, done: false }, {
+        while: s => !s.done && s.depth < 16,
+        next: s => {
+            if (s.id >= exprs.tags.length) {
+                s.done = true
+            } else {
+                const tag = exprs.tags[s.id]
+                const off: u64 = exprs.offsets[s.id]
+
+                if (tag == ExpressionsKind.Identifier) {
+                    const next_id = unwrapConstant({ log, start: s.id })
+
+                    if (next_id == s.id) {
+                        s.done = true
+                    } else {
+                        s.id = next_id
+                        s.depth += 1
+                    }
+                } else if (tag == ExpressionsKind.Builtin) {
+                    const is_as =
+                        exprs.builtin_name[off] == ExpressionsBuiltinName.As &&
+                        exprs.builtin_arguments[off].length >= 2
+
+                    if (is_as) {
+                        s.id = exprs.builtin_arguments[off][1]
+                        s.depth += 1
+                    } else {
+                        s.done = true
+                    }
+                } else if (tag == ExpressionsKind.ComptimeValue) {
+                    s.id = exprs.comptime_value[off]
+                    s.depth += 1
+                } else if (tag == ExpressionsKind.AddressOf) {
+                    s.id = exprs.address_of[off]
+                    s.depth += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.id
+    })
+}

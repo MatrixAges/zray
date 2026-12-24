@@ -1,0 +1,295 @@
+import { max_u32 } from "core/const"
+import child from "core/expression_table/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import branchExclusion from "./branch_exclusion"
+import verifyBody from "./owned_iteration_body"
+import checkNoEscapes from "./owned_iteration_escapes"
+import ownedListValue from "./owned_list_value"
+import scopeBinding from "./scope_binding"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./tree_links"
+
+export type Input = {
+    table: FullExpressions,
+    control: Control,
+    types: TypeTable,
+    store_backed: bool[],
+    links: TreeLinks,
+    iter_id: u32,
+    field_idx?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, control, types, store_backed, links, iter_id, field_idx } = in
+
+    const first: u64 = table.lhs[iter_id]
+    const init_expr = table.extra[first]
+    const cond_param = table.extra[first + 1]
+    const body_param = table.extra[first + 2]
+    const cond_expr = table.extra[first + 4]
+    const body_expr = table.extra[first + 5]
+    const state_type = table.types[iter_id]
+
+    const field_init = resolveFieldInit({
+        table,
+        control,
+        store_backed,
+        links,
+        expr: init_expr,
+        field_idx
+    })
+
+    if (field_init.is_null) {
+        return false
+    }
+
+    const init_ok = ownedListValue({
+        table,
+        control,
+        types,
+        store_backed,
+        links,
+        root: field_init,
+        allow_empty: true
+    })
+
+    if (!init_ok) {
+        return false
+    }
+
+    if (!checkCondition(
+        table,
+        links,
+        cond_expr,
+        cond_param,
+        field_idx
+    )) {
+        return false
+    }
+
+    const body_nodes = collectReachable(table, body_expr)
+    const state_syms: u32[] = [body_param]
+    const list_syms: u32[] = []
+
+    const body = verifyBody({
+        table,
+        control,
+        types,
+        store_backed,
+        links,
+        body_nodes,
+        body_expr,
+        state_type,
+        field_idx,
+        state_syms,
+        list_syms
+    })
+
+    if (!body.ok) {
+        return false
+    }
+
+    return checkNoEscapes({
+        table,
+        links,
+        body_nodes,
+        body_expr,
+        state_type,
+        field_idx,
+        state_syms: body.state_syms,
+        list_syms: body.list_syms
+    })
+}
+
+function resolveFieldInit(arg: {
+    table: FullExpressions,
+    control: Control,
+    store_backed: bool[],
+    links: TreeLinks,
+    expr: u32,
+    field_idx?: u32
+}): u32? {
+    if (arg.field_idx.is_null) {
+        return arg.expr
+    }
+
+    return extractObjectField({
+        table: arg.table,
+        control: arg.control,
+        store_backed: arg.store_backed,
+        links: arg.links,
+        expr: arg.expr,
+        field_idx: arg.field_idx
+    })
+}
+
+function extractObjectField(arg: {
+    table: FullExpressions,
+    control: Control,
+    store_backed: bool[],
+    links: TreeLinks,
+    expr: u32,
+    field_idx: u32
+}): u32? {
+    const { table, control, store_backed, links, expr, field_idx } = arg
+
+    const empty: u32? = null
+
+    return loop({
+        cur: expr,
+        depth: 0,
+        done: false,
+        found: empty
+    }, {
+        while: s => !s.done && s.depth < 8,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.Object) {
+                s.found = objectFieldValue(table, s.cur, field_idx)
+                s.done = true
+            } else if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const blocked = s.cur < store_backed.length && store_backed[s.cur]
+                const sym = table.lhs[s.cur]
+
+                if (blocked || !branchExclusion({
+                    table,
+                    links,
+                    sym,
+                    node: s.cur
+                })) {
+                    s.done = true
+                } else {
+                    const bound = scopeBinding({
+                        table,
+                        control,
+                        sym,
+                        ref_node: s.cur,
+                        cross_iteration: false
+                    })
+
+                    if (bound.is_null) {
+                        s.done = true
+                    } else {
+                        s.cur = bound
+                        s.depth += 1
+                    }
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function objectFieldValue(table: FullExpressions, obj: u32, field_idx: u32): u32? {
+    const first: u64 = table.lhs[obj]
+    const count: u64 = table.rhs[obj]
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: s => s.hit.is_null && s.i < count,
+        next: s => {
+            if (table.extra[first + 1 + s.i] == field_idx) {
+                s.hit = table.extra[first + 1 + count + s.i]
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function collectReachable(table: FullExpressions, root: u32): u32[] {
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(table.kinds.length, false)
+    const nodes: u32[] = []
+
+    return loop({ work, seen, nodes }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (!s.seen[top]) {
+                s.seen = s.seen.with(top, true)
+                s.nodes = s.nodes.push(top).value
+
+                s.work = loop({ idx: 0, work: s.work, done: false }, {
+                    while: c => !c.done,
+                    next: c => {
+                        const item = child({ table, id: top, index: c.idx })
+
+                        if (item.is_null) {
+                            c.done = true
+                        } else {
+                            c.work = c.work.push(item).value
+                            c.idx += 1
+                        }
+                    },
+                    return: c => c.work
+                })
+            }
+        },
+        return: s => s.nodes
+    })
+}
+
+function checkCondition(
+    table: FullExpressions,
+    links: TreeLinks,
+    cond_expr: u32,
+    cond_param: u32,
+    field_idx: u32?
+): bool {
+    const nodes = collectReachable(table, cond_expr)
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < nodes.length,
+        next: s => {
+            const n = nodes[s.i]
+
+            if (
+                table.kinds[n] == ExpressionKind.Reference &&
+                    table.lhs[n] == cond_param
+            ) {
+                const p = links.parents[n]
+
+                if (p == max_u32) {
+                    s.ok = false
+                } else if (field_idx.is_null) {
+                    const k = table.kinds[p]
+
+                    s.ok = k == ExpressionKind.Length ||
+                        (k == ExpressionKind.Index && table.lhs[p] == n)
+                } else if (
+                    table.kinds[p] == ExpressionKind.Field && table.lhs[p] == n
+                ) {
+                    if (table.rhs[p] == field_idx) {
+                        const gp = links.parents[p]
+                        const gk = gp != max_u32 ? table.kinds[gp] : ExpressionKind.None
+
+                        s.ok = gk == ExpressionKind.Length ||
+                            (gk == ExpressionKind.Index && table.lhs[gp] == p)
+                    }
+                } else {
+                    s.ok = false
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

@@ -1,0 +1,139 @@
+import {
+    assignment,
+    binding,
+    branch,
+    close,
+    elseBranch,
+    evaluate,
+    open,
+    result,
+    whileLoop
+} from "@/ast/statements/builder"
+
+import exprs from "./drop_ptr_slice_exprs"
+
+import type { State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+import type { Loops, Symbols } from "./model"
+
+export type Input = {
+    ctx: Context,
+    stmts: Statements,
+    scopes: Loops,
+    symbols: Symbols,
+    val_id: u32,
+    drop_fn: u32,
+    plain_fn: u32,
+    c_ptr_slice: u32,
+    ptr_info_id: u32
+}
+
+export type Output = { ctx: Context, stmts: Statements, scopes: Loops }
+
+export default function (in: Input): Output {
+    const e = exprs(in.omit("stmts", "scopes", "c_ptr_slice"))
+
+    const { symbols } = in
+
+    const yes_scope = open(in.stmts)
+    const len_nz_scope = open(yes_scope.state)
+
+    const b_elem = binding({
+        state: len_nz_scope.state,
+        name: "Elem",
+        value: e.elem_expr,
+        mutable: false
+    })
+
+    const elem_scope = open(b_elem)
+
+    const b_idx = binding({
+        state: elem_scope.state,
+        name: "ptr_slice_idx",
+        type_expr: symbols.size,
+        value: symbols.zero,
+        mutable: true
+    })
+
+    const lp_scope = open(b_idx)
+
+    const lp_drop = evaluate({
+        state: lp_scope.state,
+        value: e.drop_elem,
+        discard: false
+    })
+
+    const lp_step = assignment({ state: lp_drop, target: e.idx_id, value: e.next_idx })
+
+    const built_lp = whileLoop({
+        scope: { ...lp_scope, state: lp_step },
+        columns: in.scopes.pick(
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ),
+        condition: e.idx_lt
+    })
+
+    const after_elem = branch({
+        scope: { ...elem_scope, state: built_lp.state },
+        condition: e.c_elem_nonplain
+    })
+
+    const size_scope = open(after_elem)
+    const has_arena_scope = open(size_scope.state)
+    const vtable_scope = open(has_arena_scope.state)
+
+    const const_yes = close(
+        evaluate({
+            state: open(vtable_scope.state).state,
+            value: e.free_const,
+            discard: false
+        })
+    )
+
+    const no_free_scope = open(const_yes.state)
+
+    const no_free_eval = evaluate({
+        state: no_free_scope.state,
+        value: e.free_mut,
+        discard: false
+    })
+
+    const after_const = elseBranch({
+        scope: { ...no_free_scope, state: no_free_eval },
+        condition: e.c_is_const,
+        yes_first: const_yes.first,
+        yes_count: const_yes.count
+    })
+
+    const after_vt = branch({
+        scope: { ...vtable_scope, state: after_const },
+        condition: e.vt_eq
+    })
+
+    const after_arena = branch({
+        scope: { ...has_arena_scope, state: after_vt },
+        condition: e.c_has_arena
+    })
+
+    const after_size = branch({
+        scope: { ...size_scope, state: after_arena },
+        condition: e.c_elem_nonzero
+    })
+
+    const after_len_nz = branch({
+        scope: { ...len_nz_scope, state: after_size },
+        condition: e.len_nz
+    })
+
+    const after_ret = result({ state: after_len_nz, value: null })
+
+    const stmts = branch({
+        scope: { ...yes_scope, state: after_ret },
+        condition: in.c_ptr_slice
+    })
+
+    return { ctx: e.ctx, stmts, scopes: { ...in.scopes, ...built_lp.columns } }
+}

@@ -95,11 +95,25 @@ export default function (in: Input): Output {
         arguments: [prev_id.id, sym.two]
     })
 
-    const grown_expr = binary({
+    const grown_raw = binary({
         state: half_prev.state,
         operator: O.SaturatingAdd,
         left: prev_id.id,
         right: half_prev.id
+    })
+
+    const lt_cap = binary({
+        state: grown_raw.state,
+        operator: O.Less,
+        left: grown_raw.id,
+        right: sym.chunk_cap
+    })
+
+    const grown_expr = conditional({
+        state: lt_cap.state,
+        condition: lt_cap.id,
+        yes: grown_raw.id,
+        no: sym.chunk_cap
     })
 
     const size_expr = builtin({

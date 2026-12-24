@@ -4,14 +4,16 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Definition, Role } from "./model"
 import analyzeFieldOnly from "./placement/field_only"
+import { func_escape, func_local } from "./placement_const"
 import classify from "./placement_observes"
 import { Use } from "./placement_observes"
+import isWithin from "./placement_within"
 
 import type { Input as Placement } from "./placement_model"
 
 export type Input = Placement
 
-export type Output = bool[]
+export type Output = u32[]
 
 export default function (in: Input): Output {
     const { source, order } = in
@@ -19,18 +21,21 @@ export default function (in: Input): Output {
     const { definitions, edges, setters, results } = order.graph
     const { repeated, time } = order.nodes
 
-    const uses = edges.child.map((child, edge) => classify([in, edge])).value
+    const parents = order.graph.repeated.parent
 
-    const seed = Array.filled(expressions.kinds.length, false)
+    const uses = edges.child.map((child, edge) => classify([in, edge])).value
 
     const links = loop({
         aliases: Array.filled(expressions.kinds.length, max_u32),
-        crosses: seed,
+        crosses: Array.filled(expressions.kinds.length, false),
+        live: Array.filled(expressions.kinds.length, max_u32),
         row: 0
     }, {
         while: state => state.row < expressions.kinds.length,
         next: state => {
             const row = state.row
+
+            state.live[row] = repeated[row]
 
             if (
                 expressions.kinds[row] == ExpressionKind.Reference &&
@@ -44,8 +49,11 @@ export default function (in: Input): Output {
                     _ => max_u32
                 }
 
-                state.crosses[row] = definitions.kind[binding] != Definition.Value ||
-                    definitions.repeated[binding] != repeated[row]
+                state.crosses[row] = !isWithin({
+                    use_region: repeated[row],
+                    def_region: definitions.repeated[binding],
+                    parents
+                })
             }
 
             state.row += 1
@@ -54,22 +62,18 @@ export default function (in: Input): Output {
 
     const { aliases, crosses } = links
 
-    const roots = loop({
-        retained: Array.filled(expressions.kinds.length, false),
-        result: 0,
-        setter: 0
-    }, {
+    const roots = loop({ live: links.live, result: 0, setter: 0 }, {
         while: state => state.result < results.length || state.setter < setters.length,
         next: state => {
             if (state.result < results.length) {
-                state.retained[results[state.result]] = true
+                state.live[results[state.result]] = func_escape
                 state.result += 1
             } else {
-                state.retained[setters[state.setter].value] = true
+                state.live[setters[state.setter].value] = func_escape
                 state.setter += 1
             }
         },
-        return: state => state.retained
+        return: state => state.live
     })
 
     const narrowed = analyzeFieldOnly({
@@ -85,11 +89,11 @@ export default function (in: Input): Output {
     const member_head = narrowed.member_head
     const member_next = narrowed.member_next
 
-    return loop({ retained: roots, changed: true }, {
+    return loop({ live: roots, changed: true }, {
         while: state => state.changed,
         next: state => {
             const joined = loop({
-                retained: state.retained,
+                live: state.live,
                 edge: 0,
                 row: 0,
                 changed: false
@@ -107,32 +111,64 @@ export default function (in: Input): Output {
                             role == Role.member &&
                             parent != max_u32
                         const is_narrowed_member =
-                            skip_member && field_only[parent]
+                            skip_member &&
+                            field_only[parent] &&
+                            pass.live[parent] != func_escape
 
                         if (!is_narrowed_member) {
-                            const escapes = use == Use.Escape ||
-                                (
-                                    use == Use.Borrow &&
-                                        pass
-                                        .retained[parent]
-                                )
+                            if (role == Role.bind) {
+                                if (use == Use.Escape) {
+                                    if (pass.live[child] != func_escape) {
+                                        pass.live[child] = func_escape
+                                        pass.changed = true
+                                    }
+                                } else if (pass.live[child] != func_escape) {
+                                    const symbol: u64 = edges.index[position]
+                                    const def_rep = definitions.repeated[symbol]
 
-                            if (escapes) {
+                                    const target = match {
+                                        parent != max_u32 => lca({
+                                            a: def_rep,
+                                            b: repeated[parent],
+                                            parents
+                                        }),
+                                        _ => def_rep
+                                    }
+
+                                    const next_live = lca({
+                                        a: pass.live[child],
+                                        b: target,
+                                        parents
+                                    })
+
+                                    if (next_live != pass.live[child]) {
+                                        pass.live[child] = next_live
+                                        pass.changed = true
+                                    }
+                                }
+                            } else if (use == Use.Escape) {
+                                if (pass.live[child] != func_escape) {
+                                    pass.live[child] = func_escape
+                                    pass.changed = true
+                                }
+                            } else if (use == Use.Borrow) {
+                                const parent_row: u64 = parent
+                                const target_live = pass.live[parent_row]
+
                                 const owner = match {
-                                    has_field_only && use == Use.Borrow &&
-                                        parent != max_u32 => resolveFieldOnlyOwner(
-                                            child,
-                                            aliases,
-                                            field_only
-                                        ),
+                                    has_field_only => resolveFieldOnlyOwner(
+                                        child,
+                                        aliases,
+                                        field_only
+                                    ),
                                     _ => max_u32
                                 }
 
                                 if (owner != max_u32) {
-                                    const field_id = expressions.rhs[parent]
+                                    const field_id = expressions.rhs[parent_row]
 
                                     const marked = loop({
-                                        retained: pass.retained,
+                                        live: pass.live,
                                         member: member_head[owner],
                                         changed: pass.changed
                                     }, {
@@ -142,11 +178,14 @@ export default function (in: Input): Output {
 
                                             if (edges.index[m] == field_id) {
                                                 const member_child: u64 = edges.child[m]
+                                                const next_live = lca({
+                                                    a: cur.live[member_child],
+                                                    b: target_live,
+                                                    parents
+                                                })
 
-                                                if (
-                                                    !cur.retained[member_child]
-                                                ) {
-                                                    cur.retained[member_child] = true
+                                                if (next_live != cur.live[member_child]) {
+                                                    cur.live[member_child] = next_live
                                                     cur.changed = true
                                                 }
                                             }
@@ -155,11 +194,45 @@ export default function (in: Input): Output {
                                         }
                                     })
 
-                                    pass.retained = marked.retained
+                                    pass.live = marked.live
                                     pass.changed = marked.changed
-                                } else if (!pass.retained[child]) {
-                                    pass.retained[child] = true
-                                    pass.changed = true
+                                } else {
+                                    const cur_live = pass.live[child]
+
+                                    if (
+                                        cur_live != target_live &&
+                                            cur_live != func_escape
+                                    ) {
+                                        const next_live = lca({
+                                            a: cur_live,
+                                            b: target_live,
+                                            parents
+                                        })
+
+                                        if (next_live != cur_live) {
+                                            pass.live[child] = next_live
+                                            pass.changed = true
+                                        }
+                                    }
+                                }
+                            } else if (pass.live[child] != func_escape) {
+                                const cur_live = pass.live[child]
+                                const target_rep = match {
+                                    parent != max_u32 => repeated[parent],
+                                    _ => func_local
+                                }
+
+                                if (cur_live != target_rep) {
+                                    const next_live = lca({
+                                        a: cur_live,
+                                        b: target_rep,
+                                        parents
+                                    })
+
+                                    if (next_live != cur_live) {
+                                        pass.live[child] = next_live
+                                        pass.changed = true
+                                    }
                                 }
                             }
                         }
@@ -169,18 +242,32 @@ export default function (in: Input): Output {
                         const row = pass.row
                         const alias = aliases[row]
 
-                        const outlives_alias = crosses[row] || pass.retained[row]
+                        if (alias != max_u32) {
+                            const target_live = match {
+                                crosses[row] => func_escape,
+                                _ => pass.live[row]
+                            }
+                            const narrowed_alias =
+                                has_field_only &&
+                                field_only[alias] &&
+                                target_live != func_escape
 
-                        const live_alias = alias != max_u32 && outlives_alias
-                        const narrowed_alias =
-                            live_alias && has_field_only && field_only[alias]
+                            if (!narrowed_alias) {
+                                const value: u64 = alias
+                                const cur_live = pass.live[value]
 
-                        if (live_alias && !narrowed_alias) {
-                            const value: u64 = alias
+                                if (cur_live != func_escape && cur_live != target_live) {
+                                    const next_live = lca({
+                                        a: cur_live,
+                                        b: target_live,
+                                        parents
+                                    })
 
-                            if (!pass.retained[value]) {
-                                pass.retained[value] = true
-                                pass.changed = true
+                                    if (next_live != cur_live) {
+                                        pass.live[value] = next_live
+                                        pass.changed = true
+                                    }
+                                }
                             }
                         }
 
@@ -189,10 +276,10 @@ export default function (in: Input): Output {
                 }
             })
 
-            state.retained = joined.retained
+            state.live = joined.live
             state.changed = joined.changed
         },
-        return: state => state.retained
+        return: state => state.live
     })
 }
 
@@ -208,4 +295,38 @@ function resolveFieldOnlyOwner(target: u64, aliases: u32[], field_only: bool[]):
     }
 
     return max_u32
+}
+
+function lca(arg: { a: u32, b: u32, parents: u32[] }): u32 {
+    if (arg.a == func_escape || arg.b == func_escape) {
+        return func_escape
+    }
+
+    if (arg.a == func_local || arg.b == func_local) {
+        return func_local
+    }
+
+    if (arg.a == arg.b) {
+        return arg.a
+    }
+
+    return loop({ cur: arg.a, found: func_local }, {
+        while: s => s.found == func_local && s.cur < arg.parents.length,
+        next: s => {
+            if (
+                isWithin({
+                    use_region: arg.b,
+                    def_region: s.cur,
+                    parents: arg.parents
+                })
+            ) {
+                s.found = s.cur
+            } else {
+                const idx: u64 = s.cur
+
+                s.cur = arg.parents[idx]
+            }
+        },
+        return: s => s.found
+    })
 }

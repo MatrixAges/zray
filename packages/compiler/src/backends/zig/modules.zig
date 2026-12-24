@@ -495,7 +495,7 @@ pub const Sources = struct {
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const direct_smp = job.batch.cache != null and !job.batch.cache.?.pack_sources;
 
-            defer self.scratch.reset(2 << 20);
+            defer self.scratch.reset(4 << 20);
 
             const source = try job.batch.generate(if (direct_smp) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit);
 
@@ -608,7 +608,7 @@ pub const Sources = struct {
 
                 for (arenas) |*arena| arena.reset(512 << 10);
 
-                const batch_size: usize = 512;
+                const batch_size: usize = 6144;
                 const batch_results = try temporary.alloc(Publication.Result, @min(positions.len, batch_size));
                 var commit_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 

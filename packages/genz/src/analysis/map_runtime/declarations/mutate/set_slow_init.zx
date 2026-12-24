@@ -4,6 +4,7 @@ import {
     binding,
     builtin,
     call,
+    errdefer,
     field,
     identifier,
     integer,
@@ -58,13 +59,24 @@ export default function (in: Input): Output {
 
     const try_e = tryValue({ state: alloc_e.state, value: alloc_e.id })
 
+    const free_e = call({
+        state: try_e.state,
+        callee: env.free_fn,
+        arguments: [new_entries_id.id],
+        fallible: false
+    })
+
     const entry_fields = appendFields({
         state: {
             ...env.state,
-            context: try_e.state,
-            valid: env.state.valid && try_e.state.valid
+            context: free_e.state,
+            valid: env.state.valid && free_e.state.valid
         },
-        fields: [{ name: "key", value: env.key_id }, { name: "val", value: in.val_id }]
+        fields: [
+            { name: "key", value: env.key_id },
+            { name: "val", value: in.val_id },
+            { name: "val_cap", value: env.entry_val_cap }
+        ]
     })
 
     const entry_obj = object({
@@ -159,7 +171,8 @@ export default function (in: Input): Output {
     const start = stmtPos(s_pre)
 
     const b_e = binding({ state: s_pre.context, name: "new_entries", value: try_e.id })
-    const s_e0 = assignment({ state: b_e, target: e0_sub.id, value: entry_obj.id })
+    const ed_e = errdefer({ state: b_e, value: free_e.id })
+    const s_e0 = assignment({ state: ed_e, target: e0_sub.id, value: entry_obj.id })
 
     const s_buckets = allocBuckets({
         state: { ...s_pre, context: s_e0, valid: s_pre.valid && s_e0.valid },

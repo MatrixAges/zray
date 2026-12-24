@@ -1,0 +1,104 @@
+import { assignment, field, identifier } from "@/ast/context"
+
+import { addFn, branchStmt, stmtPos } from "../../ast"
+
+import type { State } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const sym = in.symbols
+
+    const node_id = identifier({ state: in.context, name: "node" })
+    const p_id = identifier({ state: node_id.state, name: "p" })
+    const n_id = identifier({ state: p_id.state, name: "n" })
+
+    const node_prev = field({ state: n_id.state, target: node_id.id, name: "prev" })
+    const node_next = field({ state: node_prev.state, target: node_id.id, name: "next" })
+    const p_next = field({ state: node_next.state, target: p_id.id, name: "next" })
+    const n_prev = field({ state: p_next.state, target: n_id.id, name: "prev" })
+
+    const self_direct = field({
+        state: n_prev.state,
+        target: sym.self_id,
+        name: "direct_head"
+    })
+
+    const s_prep: State = {
+        ...in,
+        context: self_direct.state,
+        valid: in.valid && self_direct.state.valid
+    }
+
+    const py_start = stmtPos(s_prep)
+
+    const py_ctx = assignment({
+        state: s_prep.context,
+        target: p_next.id,
+        value: node_next.id
+    })
+
+    const s_py: State = {
+        ...s_prep,
+        context: py_ctx,
+        valid: s_prep.valid && py_ctx.valid
+    }
+
+    const py_count = stmtPos(s_py) - py_start
+    const pn_start = stmtPos(s_py)
+
+    const pn_ctx = assignment({
+        state: s_py.context,
+        target: self_direct.id,
+        value: node_next.id
+    })
+
+    const s_pn: State = { ...s_py, context: pn_ctx, valid: s_py.valid && pn_ctx.valid }
+    const pn_count = stmtPos(s_pn) - pn_start
+    const ny_start = stmtPos(s_pn)
+
+    const ny_ctx = assignment({
+        state: s_pn.context,
+        target: n_prev.id,
+        value: node_prev.id
+    })
+
+    const s_ny: State = { ...s_pn, context: ny_ctx, valid: s_pn.valid && ny_ctx.valid }
+    const ny_count = stmtPos(s_ny) - ny_start
+    const fn_start = stmtPos(s_ny)
+
+    const s_after_prev = branchStmt({
+        state: s_ny,
+        condition: node_prev.id,
+        yes_start: py_start,
+        yes_count: py_count,
+        no_start: pn_start,
+        no_count: pn_count,
+        capture: "p".bytes
+    })
+
+    const s_done = branchStmt({
+        state: s_after_prev,
+        condition: node_next.id,
+        yes_start: ny_start,
+        yes_count: ny_count,
+        no_start: 0,
+        no_count: 0,
+        capture: "n".bytes
+    })
+
+    return addFn({
+        state: s_done,
+        name: "unlinkNode",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "node", value: sym.large_node_ptr }
+        ],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: stmtPos(s_done) - fn_start,
+        exported: false
+    })
+}

@@ -2,8 +2,10 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { Role } from "../model"
+import { Definition, Role } from "../model"
+import { func_escape } from "../placement_const"
 import { Use } from "../placement_observes"
+import isWithin from "../placement_within"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Input as Placement } from "../placement_model"
@@ -13,7 +15,7 @@ export type Input = {
     uses: Use[],
     aliases: u32[],
     crosses: bool[],
-    roots: bool[]
+    roots: u32[]
 }
 
 export type Output = {
@@ -26,6 +28,7 @@ export type Output = {
 export type ProjectionCheck = {
     expressions: Expressions,
     repeated: u32[],
+    parents: u32[],
     parent: u32,
     target: u64,
     owner: u64
@@ -34,8 +37,11 @@ export type ProjectionCheck = {
 export default function (in: Input): Output {
     const { source, order } = in.placement
     const { expressions } = source
-    const { edges } = order.graph
+    const { edges, definitions } = order.graph
     const { repeated, time } = order.nodes
+
+    const parents = order.graph.repeated.parent
+
     const { uses, aliases, crosses, roots } = in
 
     const seeded = loop({
@@ -49,7 +55,7 @@ export default function (in: Input): Output {
             const is_literal = isObjectOrTuple(expressions.kinds[row])
 
             const live_unrooted = is_literal && time[row] != max_u32
-            const eligible_literal = live_unrooted && !roots[row]
+            const eligible_literal = live_unrooted && roots[row] != func_escape
 
             if (eligible_literal) {
                 state.eligible[row] = true
@@ -82,12 +88,16 @@ export default function (in: Input): Output {
                 const projected = isDirectProjection({
                     expressions,
                     repeated,
+                    parents,
                     parent,
                     target: child,
                     owner: child
                 })
 
-                if (!same_bind && !projected) {
+                const invalidated =
+                    !same_bind && (!projected || uses[edge] == Use.Escape)
+
+                if (invalidated) {
                     state.eligible[child] = false
                 }
             }
@@ -101,12 +111,13 @@ export default function (in: Input): Output {
                     const projected = isDirectProjection({
                         expressions,
                         repeated,
+                        parents,
                         parent,
                         target: child,
                         owner
                     })
 
-                    if (!projected) {
+                    if (!projected || uses[edge] == Use.Escape) {
                         state.eligible[owner] = false
                     }
                 }
@@ -125,8 +136,11 @@ export default function (in: Input): Output {
 
             if (alias != max_u32) {
                 const owner: u64 = alias
+                const binding: u64 = expressions.lhs[row]
+                const non_value = definitions.kind[binding] != Definition.Value
 
-                const escaping_alias = crosses[row] || roots[row]
+                const escaping_alias =
+                    crosses[row] || non_value || roots[row] == func_escape
 
                 if (state.eligible[owner] && escaping_alias) {
                     state.eligible[owner] = false
@@ -184,7 +198,7 @@ function isObjectOrTuple(kind: ExpressionKind): bool {
 }
 
 function isDirectProjection(check: ProjectionCheck): bool {
-    const { expressions, repeated, parent, target, owner } = check
+    const { expressions, repeated, parents, parent, target, owner } = check
 
     if (parent == max_u32) {
         return false
@@ -201,6 +215,10 @@ function isDirectProjection(check: ProjectionCheck): bool {
     }
 
     return kind_match &&
-        repeated[parent_row] == repeated[owner] &&
+        isWithin({
+            use_region: repeated[parent_row],
+            def_region: repeated[owner],
+            parents
+        }) &&
         expressions.lhs[parent_row] == target
 }

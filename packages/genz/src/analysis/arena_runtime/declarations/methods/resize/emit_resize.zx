@@ -1,93 +1,287 @@
-import { binding, result } from "@/ast/context"
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    field,
+    result,
+    slice,
+    unary
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
 
-import { addFn, branchStmt, stmtPos } from "../../ast"
+import { addFn, branchStmt, methodCall, stmtPos } from "../../ast"
+import inlineFast from "./inline_fast"
 
 import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
-import type { Output as BodyFirst } from "./body_first"
-import type { Output as GrowExprs } from "./grow_exprs"
-import type { Output as Spans } from "./spans"
 
-export type Input = {
-    base: BaseExprs,
-    grow: GrowExprs,
-    spans: Spans,
-    first: BodyFirst
-}
+export type Input = BaseExprs
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const b = in.base
-    const gr = in.grow
-    const sp = in.spans
-    const s_after_fc = in.first.state
-    const sym = s_after_fc.symbols
+    const b = in
+    const sym = b.state.symbols
 
-    const g0 = binding({
-        state: s_after_fc.context,
-        name: "required",
-        type_expr: sym.usize_prim,
-        value: gr.req_expr
+    const bool_false = binary({
+        state: b.state.context,
+        operator: O.NotEqual,
+        left: sym.zero,
+        right: sym.zero
     })
 
-    const g1 = binding({
-        state: g0,
-        name: "grown",
-        type_expr: sym.usize_prim,
-        value: gr.grown_expr
+    const bool_true = binary({
+        state: bool_false.state,
+        operator: O.Equal,
+        left: sym.zero,
+        right: sym.zero
     })
 
-    const g2 = binding({
-        state: g1,
-        name: "target",
-        type_expr: sym.usize_prim,
-        value: gr.target_expr
+    const self_child = field({
+        state: bool_true.state,
+        target: sym.self_id,
+        name: "child"
     })
 
-    const g3 = binding({ state: g2, name: "chunk_align", value: b.chunk_align })
+    const mem_ptr_int = builtin({
+        state: self_child.state,
+        name: B.IntFromPtr,
+        arguments: [b.mem_ptr]
+    })
 
-    const s_g: State = { ...s_after_fc, context: g3, valid: s_after_fc.valid && g3.valid }
+    const node_ptr_int = builtin({
+        state: mem_ptr_int.state,
+        name: B.IntFromPtr,
+        arguments: [b.node_alloc_ptr]
+    })
 
-    const s_after_gt = branchStmt({
-        state: s_g,
-        condition: gr.grow_target_call,
-        yes_start: sp.gt_start,
-        yes_count: sp.gt_count,
+    const node_hdr_off = binary({
+        state: node_ptr_int.state,
+        operator: O.Subtract,
+        left: mem_ptr_int.id,
+        right: node_ptr_int.id
+    })
+
+    const raw_slice = slice({
+        state: node_hdr_off.state,
+        target: b.node_alloc_ptr,
+        start: sym.zero,
+        end: b.node_alloc_len
+    })
+
+    const raw_resize = methodCall({
+        state: {
+            ...b.state,
+            context: raw_slice.state,
+            valid: b.state.valid && raw_slice.state.valid
+        },
+        target: self_child.id,
+        member: "rawResize",
+        arguments: [
+            raw_slice.id,
+            b.node_alloc_align,
+            b.new_total_id,
+            b.ret_addr_id
+        ]
+    })
+
+    const resize_failed = unary({
+        state: raw_resize.state.context,
+        operator: U.Not,
+        operand: raw_resize.id
+    })
+
+    const inl = inlineFast({
+        state: {
+            ...raw_resize.state,
+            context: resize_failed.state,
+            valid: raw_resize.state.valid && resize_failed.state.valid
+        },
+        base: b
+    })
+
+    const false_start = stmtPos(inl.state)
+    const f_ret = result({ state: inl.state.context, value: bool_false.id })
+
+    const s_false: State = {
+        ...inl.state,
+        context: f_ret,
+        valid: inl.state.valid && f_ret.valid
+    }
+
+    const false_count = stmtPos(s_false) - false_start
+
+    const zero_start = stmtPos(s_false)
+    const z_ret = result({ state: s_false.context, value: b.new_len_eq_zero })
+
+    const s_zero: State = {
+        ...s_false,
+        context: z_ret,
+        valid: s_false.valid && z_ret.valid
+    }
+
+    const zero_count = stmtPos(s_zero) - zero_start
+
+    const lg_resize_start = stmtPos(s_zero)
+
+    const l0 = binding({
+        state: s_zero.context,
+        name: "node",
+        type_expr: sym.large_node_ptr,
+        value: b.node_expr
+    })
+
+    const l1 = binding({
+        state: l0,
+        name: "hdr_off",
+        type_expr: sym.usize_prim,
+        value: node_hdr_off.id
+    })
+
+    const l2 = binding({
+        state: l1,
+        name: "max_usize",
+        type_expr: sym.usize_prim,
+        value: b.max_usize_expr
+    })
+
+    const s_ov = branchStmt({
+        state: { ...s_zero, context: l2, valid: s_zero.valid && l2.valid },
+        condition: b.overflow_cond,
+        yes_start: false_start,
+        yes_count: false_count,
         no_start: 0,
         no_count: 0
     })
 
-    const s_after_gr = branchStmt({
-        state: s_after_gt,
-        condition: gr.try_req_cond,
-        yes_start: sp.gr_start,
-        yes_count: sp.gr_count,
+    const l3 = binding({
+        state: s_ov.context,
+        name: "new_total",
+        type_expr: sym.usize_prim,
+        value: b.new_total_expr
+    })
+
+    const s_rr = branchStmt({
+        state: { ...s_ov, context: l3, valid: s_ov.valid && l3.valid },
+        condition: resize_failed.id,
+        yes_start: false_start,
+        yes_count: false_count,
         no_start: 0,
         no_count: 0
     })
 
-    const r_end_ctx = result({ state: s_after_gr.context, value: b.bool_false })
+    const l4 = assignment({
+        state: s_rr.context,
+        target: b.node_alloc_len,
+        value: b.new_total_id
+    })
 
-    const s_resize: State = {
-        ...s_after_gr,
-        context: r_end_ctx,
-        valid: s_after_gr.valid && r_end_ctx.valid
+    const l5 = result({ state: l4, value: bool_true.id })
+    const s_lg_res: State = { ...s_rr, context: l5, valid: s_rr.valid && l5.valid }
+    const lg_resize_count = stmtPos(s_lg_res) - lg_resize_start
+
+    const lg_branch_start = stmtPos(s_lg_res)
+
+    const s_lg_branch = branchStmt({
+        state: s_lg_res,
+        condition: b.new_is_large,
+        yes_start: lg_resize_start,
+        yes_count: lg_resize_count,
+        no_start: false_start,
+        no_count: false_count
+    })
+
+    const lg_branch_count = stmtPos(s_lg_branch) - lg_branch_start
+    const fn_start = stmtPos(s_lg_branch)
+
+    const s_after_zero = branchStmt({
+        state: s_lg_branch,
+        condition: b.len_eq_zero,
+        yes_start: zero_start,
+        yes_count: zero_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s0 = binding({
+        state: s_after_zero.context,
+        name: "self",
+        type_expr: sym.this_ptr,
+        value: b.ptr_cast_self
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: "inline_slice",
+        type_expr: sym.u8_mut_slice,
+        value: inl.inline_buf_addr
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: "inline_base",
+        type_expr: sym.usize_prim,
+        value: inl.inline_base_expr
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: "mem_addr",
+        type_expr: sym.usize_prim,
+        value: inl.mem_addr_expr
+    })
+
+    const s_after_inl = branchStmt({
+        state: { ...s_after_zero, context: s3, valid: s_after_zero.valid && s3.valid },
+        condition: inl.in_inline,
+        yes_start: inl.yes_start,
+        yes_count: inl.yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s4 = binding({
+        state: s_after_inl.context,
+        name: "align_bytes",
+        type_expr: sym.usize_prim,
+        value: b.align_bytes_expr
+    })
+
+    const s_after_lg = branchStmt({
+        state: { ...s_after_inl, context: s4, valid: s_after_inl.valid && s4.valid },
+        condition: b.is_large,
+        yes_start: lg_branch_start,
+        yes_count: lg_branch_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const r_small = result({ state: s_after_lg.context, value: b.same_small_class })
+
+    const s_done: State = {
+        ...s_after_lg,
+        context: r_small,
+        valid: s_after_lg.valid && r_small.valid
     }
 
     return addFn({
-        state: s_resize,
+        state: s_done,
         name: "resize",
         params: [
             { name: "context", value: sym.anyopaque_ptr },
             { name: "memory", value: sym.u8_mut_slice },
-            { name: "alignment", value: b.align_type },
+            { name: "alignment", value: sym.align_type },
             { name: "new_len", value: sym.usize_prim },
             { name: "ret_addr", value: sym.usize_prim }
         ],
         return_type: sym.bool_prim,
-        body_start: in.first.r_start,
-        body_count: stmtPos(s_resize) - in.first.r_start,
+        body_start: fn_start,
+        body_count: stmtPos(s_done) - fn_start,
         exported: false
     })
 }

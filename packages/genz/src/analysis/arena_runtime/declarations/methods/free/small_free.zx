@@ -1,0 +1,243 @@
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    dereference,
+    field,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { branchStmt, stmtPos } from "../../ast"
+import slotClass from "../alloc/slot_class"
+import { scrubBytes } from "../debug/hooks"
+
+import type { State } from "../../model"
+import type { Output as FreeExprs } from "./exprs"
+
+export type Input = FreeExprs
+
+export type Output = { state: State, start: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const e = in
+    const sym = e.state.symbols
+
+    const cls_id = identifier({ state: e.state.context, name: "cls" })
+    const slot_size_id = identifier({ state: cls_id.state, name: "slot_size" })
+
+    const sc = slotClass({
+        state: {
+            ...e.state,
+            context: slot_size_id.state,
+            valid: e.state.valid && slot_size_id.state.valid
+        },
+        len_id: e.mem_len,
+        align_bytes_id: e.align_bytes_id,
+        cls_id: cls_id.id
+    })
+
+    const slot_slice = slice({
+        state: sc.state.context,
+        target: e.mem_ptr,
+        start: sym.zero,
+        end: slot_size_id.id
+    })
+
+    const self_free_heads = field({
+        state: slot_slice.state,
+        target: sym.self_id,
+        name: "free_heads"
+    })
+
+    const head_slot = subscript({
+        state: self_free_heads.state,
+        target: self_free_heads.id,
+        index: cls_id.id
+    })
+
+    const align_ptr = builtin({
+        state: head_slot.state,
+        name: B.AlignCast,
+        arguments: [e.mem_ptr]
+    })
+
+    const ptr_cast = builtin({
+        state: align_ptr.state,
+        name: B.PtrCast,
+        arguments: [align_ptr.id]
+    })
+
+    const as_ptr = builtin({
+        state: ptr_cast.state,
+        name: B.As,
+        arguments: [sym.opt_u8_many_ptr_ptr, ptr_cast.id]
+    })
+
+    const slot_deref = dereference({ state: as_ptr.state, value: as_ptr.id })
+
+    const mem_end = binary({
+        state: slot_deref.state,
+        operator: O.Add,
+        left: e.mem_int,
+        right: e.mem_len
+    })
+
+    const arena_end = binary({
+        state: mem_end.state,
+        operator: O.Add,
+        left: e.base_id,
+        right: e.self_end
+    })
+
+    const len_le_end = binary({
+        state: arena_end.state,
+        operator: O.LessEqual,
+        left: e.mem_len,
+        right: e.self_end
+    })
+
+    const eq_end = binary({
+        state: len_le_end.state,
+        operator: O.Equal,
+        left: mem_end.id,
+        right: arena_end.id
+    })
+
+    const is_last = binary({
+        state: eq_end.state,
+        operator: O.LogicalAnd,
+        left: len_le_end.id,
+        right: eq_end.id
+    })
+
+    const rewound_end = binary({
+        state: is_last.state,
+        operator: O.Subtract,
+        left: e.self_end,
+        right: e.mem_len
+    })
+
+    const s_prep: State = {
+        ...sc.state,
+        context: rewound_end.state,
+        valid: sc.state.valid && rewound_end.state.valid
+    }
+
+    const upd_start = stmtPos(s_prep)
+
+    const cleaned_rewind = scrubBytes({
+        state: s_prep.context,
+        condition: s_prep.debug.scrub,
+        bytes: e.mem_id,
+        name: "rtScrubSlice"
+    })
+
+    const u_ctx = assignment({
+        state: cleaned_rewind,
+        target: e.self_end,
+        value: rewound_end.id
+    })
+
+    const s_u: State = { ...s_prep, context: u_ctx, valid: s_prep.valid && u_ctx.valid }
+    const upd_count = stmtPos(s_u) - upd_start
+
+    const tip_start = stmtPos(s_u)
+
+    const f0 = binding({ state: s_u.context, name: "chunk", value: e.unwrap_cur })
+
+    const f1 = binding({
+        state: f0,
+        name: "header",
+        type_expr: sym.usize_prim,
+        value: e.header_expr
+    })
+
+    const f2 = binding({
+        state: f1,
+        name: "raw",
+        type_expr: sym.u8_many_ptr,
+        value: e.cast_raw
+    })
+
+    const f3 = binding({
+        state: f2,
+        name: "base_addr",
+        type_expr: sym.usize_prim,
+        value: e.base_expr
+    })
+
+    const s_after_upd = branchStmt({
+        state: { ...s_u, context: f3, valid: s_u.valid && f3.valid },
+        condition: is_last.id,
+        yes_start: upd_start,
+        yes_count: upd_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const tip_count = stmtPos(s_after_upd) - tip_start
+    const nocache_start = stmtPos(s_after_upd)
+
+    const s_nocache = branchStmt({
+        state: s_after_upd,
+        condition: e.cur_ne_null,
+        yes_start: tip_start,
+        yes_count: tip_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const nocache_count = stmtPos(s_nocache) - nocache_start
+    const cache_start = stmtPos(s_nocache)
+
+    const c0 = binding({
+        state: s_nocache.context,
+        name: "cls",
+        type_expr: sym.usize_prim,
+        value: sc.cls_expr
+    })
+
+    const c1 = binding({
+        state: c0,
+        name: "slot_size",
+        type_expr: sym.usize_prim,
+        value: sc.slot_size_expr
+    })
+
+    const c2 = scrubBytes({
+        state: c1,
+        condition: s_nocache.debug.scrub,
+        bytes: slot_slice.id,
+        name: "rtScrubSlice"
+    })
+
+    const c3 = assignment({ state: c2, target: slot_deref.id, value: head_slot.id })
+    const c4 = assignment({ state: c3, target: head_slot.id, value: e.mem_ptr })
+
+    const s_cache: State = {
+        ...s_nocache,
+        context: c4,
+        valid: s_nocache.valid && c4.valid
+    }
+
+    const cache_count = stmtPos(s_cache) - cache_start
+    const start = stmtPos(s_cache)
+
+    const s_done = branchStmt({
+        state: s_cache,
+        condition: s_cache.debug.cache,
+        yes_start: cache_start,
+        yes_count: cache_count,
+        no_start: nocache_start,
+        no_count: nocache_count
+    })
+
+    return { state: s_done, start, count: stmtPos(s_done) - start }
+}

@@ -87,12 +87,42 @@ export default function (in: Input): Output {
 }
 
 function classifyElementType(types: Table, root: u32): { plain: bool, map_set: bool } {
+    const root_idx: u64 = root
+
+    if (root_idx >= types.kinds.length) {
+        return { plain: true, map_set: false }
+    }
+
+    const root_form = kind(types.kinds[root_idx])
+
+    if (root_form == Kind.Scalar) {
+        return {
+            plain: types.first[root_idx] != scalar_string,
+            map_set: false
+        }
+    }
+
+    if (root_form == Kind.Map || root_form == Kind.Set) {
+        return { plain: false, map_set: true }
+    }
+
+    if (root_form == Kind.Atomic || root_form == Kind.AlignedSlice) {
+        return { plain: false, map_set: false }
+    }
+
+    if (!unary(root_form) && !aggregate(root_form)) {
+        return {
+            plain: root_form == Kind.Enumeration || root_form == Kind.ErrorSet,
+            map_set: false
+        }
+    }
+
     const work: u32[] = [root]
-    const visited: bool[] = Array.filled(types.kinds.length, false)
+    const seen: u64[] = []
 
     return loop({
         work,
-        visited,
+        seen,
         plain: true,
         map_set: false
     }, {
@@ -102,9 +132,7 @@ function classifyElementType(types: Table, root: u32): { plain: bool, map_set: b
 
             s.work = s.work.pop().value
 
-            if (top < types.kinds.length && !s.visited[top]) {
-                s.visited = s.visited.with(top, true)
-
+            if (top < types.kinds.length) {
                 const form = kind(types.kinds[top])
 
                 if (form == Kind.Scalar) {
@@ -121,11 +149,19 @@ function classifyElementType(types: Table, root: u32): { plain: bool, map_set: b
                         s.plain = false
                     }
 
-                    const range = children({ types, row: top, form })
+                    if (!s.seen.includes(top)) {
+                        if (s.seen.length >= 256) {
+                            s.plain = false
+                            s.map_set = true
+                        } else {
+                            s.seen = s.seen.push(top).value
+                            const range = children({ types, row: top, form })
 
-                    s.work = s.work.concat(
-                        range.items.slice(range.first, range.end)
-                    ).value
+                            s.work = s.work.concat(
+                                range.items.slice(range.first, range.end)
+                            ).value
+                        }
+                    }
                 } else if (form != Kind.Enumeration && form != Kind.ErrorSet) {
                     s.plain = false
                 }

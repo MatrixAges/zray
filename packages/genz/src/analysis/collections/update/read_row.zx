@@ -2,7 +2,9 @@ import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
 
 import { selected as represented } from "../../state/list"
 import { sourceFlags } from "../workflow"
+import dropSafe from "./drop_safe"
 
+import type { Control } from "core/control_table/model"
 import type { Buffer, Input as Update } from "./workflow"
 
 export type Input = Update.Pick("emit", "ast", "shared") & {
@@ -10,6 +12,8 @@ export type Input = Update.Pick("emit", "ast", "shared") & {
     may_grow: bool,
     flags: u8[],
     proven_bounds: bool[],
+    callee_drop_safe: bool[],
+    control: Control,
     buffer: Buffer.Omit("types", "in_place", "grow")
 }
 
@@ -35,20 +39,40 @@ export default function (in: Input): Output {
     const id_row: u64 = in.id
     const proven = id_row < in.proven_bounds.length && in.proven_bounds[id_row]
     const base: u64 = expressions.lhs[in.id]
+    const index = expressions.extra[base]
+    const value = expressions.extra[base + 1]
+
+    const is_represented = chosen && represented({
+        active: true,
+        chosen,
+        kind: source_kind
+    })
+
+    const drop_safe = is_represented && flags.in_place && dropSafe({
+        table: expressions,
+        types: elements.types,
+        store_backed: in.buffer.store_backed,
+        callee_drop_safe: in.callee_drop_safe,
+        control: in.control,
+        source_type,
+        target,
+        value
+    })
 
     return {
         emit: in.emit,
         ast: in.ast,
-        represented: chosen && represented({ active: true, chosen, kind: source_kind }),
+        represented: is_represented,
         fixed_array,
         aligned_slice,
         exact: !in.may_grow,
         shared: in.shared,
         proven,
+        drop_safe,
         source_type,
         target,
-        index: expressions.extra[base],
-        value: expressions.extra[base + 1],
+        index,
+        value,
         buffer: {
             ...in.buffer,
             types: elements.types,

@@ -1,0 +1,129 @@
+import integers from "std:integer"
+
+import { header as exprHeader } from "@/ast/expressions"
+import { header as stmtHeader } from "@/ast/statements"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsKind,
+    StatementsKind
+} from "@/printer/model"
+
+import type { State } from "./model"
+
+export type Input = { state: State, target: u32, value: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const cap_slot = in.state.expressions.field_name.length
+
+    const cap_field = exprHeader({
+        ...in.state.expressions.pick("tags", "offsets"),
+        base: in.state.base,
+        kind: ExpressionsKind.Field,
+        offset: cap_slot
+    })
+
+    const len_field = exprHeader({
+        tags: cap_field.tags,
+        offsets: cap_field.offsets,
+        base: in.state.base,
+        kind: ExpressionsKind.Field,
+        offset: cap_slot + 1
+    })
+
+    const zero_expr = exprHeader({
+        tags: len_field.tags,
+        offsets: len_field.offsets,
+        base: in.state.base,
+        kind: ExpressionsKind.Integer,
+        offset: in.state.expressions.integer.length
+    })
+
+    const cond_expr = exprHeader({
+        tags: zero_expr.tags,
+        offsets: zero_expr.offsets,
+        base: in.state.base,
+        kind: ExpressionsKind.Binary,
+        offset: in.state.expressions.binary_operator.length
+    })
+
+    const a = in.state.assignments
+    const yes_local = integers.narrow(a.inner_tags.length)
+    const yes_off = integers.narrow(a.assignment_target.length)
+
+    const yes_row = stmtHeader({
+        tags: a.inner_tags,
+        offsets: a.inner_offsets,
+        base: 0,
+        kind: StatementsKind.Assignment,
+        offset: yes_off
+    })
+
+    const no_local = integers.narrow(yes_row.tags.length)
+    const no_off = integers.narrow(a.assignment_target.length + 1)
+
+    const no_row = stmtHeader({
+        tags: yes_row.tags,
+        offsets: yes_row.offsets,
+        base: 0,
+        kind: StatementsKind.Assignment,
+        offset: no_off
+    })
+
+    const branch_row = stmtHeader({
+        tags: a.tags,
+        offsets: a.offsets,
+        base: 0,
+        kind: StatementsKind.Branch,
+        offset: a.branch_condition.length
+    })
+
+    const valid = (
+        - in.state.valid
+        - and cap_field.valid
+        - and len_field.valid
+        - and zero_expr.valid
+        - and cond_expr.valid
+        - and yes_row.valid
+        - and no_row.valid
+        - and branch_row.valid
+    )
+
+    return {
+        ...in.state,
+        expressions.tags: cond_expr.tags,
+        expressions.offsets: cond_expr.offsets,
+        expressions.field_target:
+            in.state.expressions.field_target.push(in.target).value.push(in.target).value,
+        expressions.field_name:
+            in.state.expressions.field_name.push("cap".bytes).value.push(
+                "len".bytes
+            ).value,
+        expressions.integer: in.state.expressions.integer.push(0).value,
+        expressions.binary_operator:
+            in.state.expressions.binary_operator.push(
+                ExpressionsBinaryOperator.NotEqual
+            ).value,
+        expressions.binary_left:
+            in.state.expressions.binary_left.push(cap_field.id).value,
+        expressions.binary_right:
+            in.state.expressions.binary_right.push(zero_expr.id).value,
+        field_name_source:
+            in.state.field_name_source.push(null).value.push(null).value,
+        assignments.tags: branch_row.tags,
+        assignments.offsets: branch_row.offsets,
+        assignments.assignment_target:
+            a.assignment_target.push(len_field.id).value.push(in.target).value,
+        assignments.assignment_value:
+            a.assignment_value.push(zero_expr.id).value.push(in.value).value,
+        assignments.branch_condition: a.branch_condition.push(cond_expr.id).value,
+        assignments.branch_yes_start: a.branch_yes_start.push(yes_local).value,
+        assignments.branch_yes_len: a.branch_yes_len.push(1).value,
+        assignments.branch_no_start: a.branch_no_start.push(no_local).value,
+        assignments.branch_no_len: a.branch_no_len.push(1).value,
+        assignments.inner_tags: no_row.tags,
+        assignments.inner_offsets: no_row.offsets,
+        valid
+    }
+}

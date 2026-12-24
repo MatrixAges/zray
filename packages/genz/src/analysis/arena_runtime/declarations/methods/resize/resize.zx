@@ -1,10 +1,6 @@
 import baseExprs from "./base_exprs"
-import bodyFirst from "./body_first"
-import checkExprs from "./check_exprs"
 import emitRemap from "./emit_remap"
 import emitResize from "./emit_resize"
-import growExprs from "./grow_exprs"
-import spans from "./spans"
 
 import type { State } from "../../model"
 
@@ -14,19 +10,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const base = baseExprs(in)
-    const check = checkExprs(base)
+    const s_resize = emitResize(base)
 
-    const grow = growExprs({ base, check })
-
-    const sp = spans({ base, check, grow })
-    const first = bodyFirst({ base, check, spans: sp })
-
-    const s_resize = emitResize({
-        base,
-        grow,
-        spans: sp,
-        first
-    })
-
-    return emitRemap({ state: s_resize, base, check })
+    return emitRemap({ state: s_resize, base })
 }

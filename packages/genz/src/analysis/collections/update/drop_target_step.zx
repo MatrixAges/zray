@@ -1,0 +1,75 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type Input = { table: FullExpressions, idx: u64, k: ExpressionKind }
+
+export type Output = { next?: u32, check?: u32 }
+
+export default function (in: Input): Output {
+    const { table, idx, k } = in
+
+    if (k == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[idx]
+        const op = decodeCollectionKind(table.extra[base])
+
+        if (op == CollectionKind.AssumeCapacitySlice) {
+            return {
+                next: table.extra[base + 1]
+            }
+        }
+
+        if (
+            op == CollectionKind.AppendAssumeCapacity ||
+                op == CollectionKind.AppendSliceAssumeCapacity
+        ) {
+            return {
+                next: table.extra[base + 1],
+                check: table.extra[base + 2]
+            }
+        }
+
+        return {}
+    }
+
+    if (table.rhs[idx].is_not_zero) {
+        return {}
+    }
+
+    const src: u64 = table.lhs[idx]
+
+    if (
+        src >= table.kinds.length ||
+            table.kinds[src] != ExpressionKind.ListOperation
+    ) {
+        return {}
+    }
+
+    const base: u64 = table.lhs[src]
+    const op = decodeCollectionKind(table.extra[base])
+    const recv = table.extra[base + 1]
+
+    return match op {
+        CollectionKind.Push => {
+            next: recv,
+            check: table.extra[base + 2]
+        },
+        CollectionKind.Append => {
+            next: recv,
+            check: table.extra[base + 2]
+        },
+        CollectionKind.Concat => {
+            next: recv,
+            check: table.extra[base + 2]
+        },
+        CollectionKind.Splice => {
+            next: recv,
+            check: table.extra[base + 4]
+        },
+        CollectionKind.Pop => { next: recv },
+        CollectionKind.Sort => { next: recv },
+        CollectionKind.Reverse => { next: recv },
+        _ => {}
+    }
+}

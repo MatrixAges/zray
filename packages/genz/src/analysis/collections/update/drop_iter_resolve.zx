@@ -1,0 +1,107 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import lookupObjectField from "./drop_object_field"
+import findScopeRhs from "./drop_scope_rhs"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+
+export type Input = {
+    table: FullExpressions,
+    base: u32,
+    field_id: u32,
+    loop_sym: u32
+}
+
+export type Output = {
+    ok: bool,
+    direct_hit: bool,
+    values: u32[],
+    non_derived: bool
+}
+
+export default function (in: Input): Output {
+    const { table, base, field_id, loop_sym } = in
+
+    const empty: u32[] = []
+    const work: u32[] = [base]
+
+    return loop({
+        work,
+        steps: 0,
+        direct_hit: false,
+        values: empty,
+        non_derived: false
+    }, {
+        while: s => s.work.is_not_empty && s.steps < 64,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (top >= table.kinds.length) {
+                s.non_derived = true
+            } else {
+                const k = table.kinds[top]
+
+                if (k == ExpressionKind.Scope) {
+                    s.work = s.work.push(table.extra[table.lhs[top]]).value
+                } else if (k == ExpressionKind.Reference) {
+                    const sym = table.lhs[top]
+
+                    if (sym == loop_sym) {
+                        s.direct_hit = true
+                    } else {
+                        const rhs = findScopeRhs({ table, sym })
+
+                        if (rhs.is_not_null) {
+                            s.work = s.work.push(rhs).value
+                        } else {
+                            s.non_derived = true
+                        }
+                    }
+                } else if (k == ExpressionKind.Object) {
+                    const fval = lookupObjectField({ table, obj: top, field_id })
+
+                    if (fval.is_not_null) {
+                        s.values = s.values.push(fval).value
+                    } else {
+                        s.non_derived = true
+                    }
+                } else if (k == ExpressionKind.Conditional) {
+                    const lhs: u64 = table.lhs[top]
+
+                    s.work = s.work.push(table.extra[lhs]).value
+                    s.work = s.work.push(table.extra[lhs + 1]).value
+                } else if (k == ExpressionKind.ListUpdate) {
+                    s.work = s.work.push(table.rhs[top]).value
+                } else if (k == ExpressionKind.ListOperation) {
+                    const op_base: u64 = table.lhs[top]
+                    const op = decodeCollectionKind(table.extra[op_base])
+
+                    const preserves = match op {
+                        CollectionKind.AssumeCapacitySlice => true,
+                        CollectionKind.AppendAssumeCapacity => true,
+                        CollectionKind.AppendSliceAssumeCapacity => true,
+                        _ => false
+                    }
+
+                    if (preserves) {
+                        s.work = s.work.push(table.extra[op_base + 1]).value
+                    } else {
+                        s.non_derived = true
+                    }
+                } else {
+                    s.non_derived = true
+                }
+            }
+        },
+        return: s => ({
+            ok: s.work.is_empty,
+            direct_hit: s.direct_hit || s.work.is_not_empty,
+            values: s.values,
+            non_derived: s.non_derived || s.work.is_not_empty
+        })
+    })
+}

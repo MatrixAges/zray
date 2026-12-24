@@ -1,0 +1,348 @@
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import armId from "./reuse_branch_slot"
+import isSafeListFlow from "./reuse_flow"
+import isDirectRead from "./reuse_read"
+import isReturnedState from "./reuse_state_return"
+import collectLoopSyms from "./reuse_syms"
+
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./reuse_links"
+
+export type Input = {
+    table: Expressions,
+    links: TreeLinks,
+    iter_id: u32,
+    field_idx: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, links, iter_id, field_idx } = in
+
+    const first: u64 = table.lhs[iter_id]
+    const init_expr = table.extra[first]
+    const cond_param = table.extra[first + 1]
+    const body_param = table.extra[first + 2]
+    const body_expr = table.extra[first + 5]
+    const state_type = table.types[init_expr]
+
+    if (!checkCondition({
+        table,
+        links,
+        cond_param,
+        field_idx
+    })) {
+        return false
+    }
+
+    const syms = collectLoopSyms({
+        table,
+        body_nodes: links.body_nodes,
+        body_param,
+        state_type,
+        field_idx
+    })
+
+    if (!syms.ok) {
+        return false
+    }
+
+    return checkBody({
+        table,
+        links,
+        body_expr,
+        state_type,
+        field_idx,
+        state_syms: syms.state_syms,
+        list_syms: syms.list_syms
+    })
+}
+
+function checkCondition(arg: {
+    table: Expressions,
+    links: TreeLinks,
+    cond_param: u32,
+    field_idx: u32
+}): bool {
+    const { table, links, cond_param, field_idx } = arg
+
+    const nodes = links.cond_nodes
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < nodes.length,
+        next: s => {
+            const n = nodes[s.i]
+
+            if (
+                table.kinds[n] == ExpressionKind.Reference &&
+                    table.lhs[n] == cond_param
+            ) {
+                const p = links.parents[n]
+
+                const is_field =
+                    p != max_u32 &&
+                    table.kinds[p] == ExpressionKind.Field &&
+                    table.lhs[p] == n
+
+                if (!is_field) {
+                    s.ok = false
+                } else if (table.rhs[p] == field_idx) {
+                    s.ok = isDirectRead({
+                        table,
+                        parent: links.parents[p],
+                        node: p,
+                        allow_copy: false
+                    })
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkBody(arg: {
+    table: Expressions,
+    links: TreeLinks,
+    body_expr: u32,
+    state_type: u32,
+    field_idx: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+}): bool {
+    const {
+        table,
+        links,
+        body_expr,
+        state_type,
+        field_idx,
+        state_syms,
+        list_syms
+    } = arg
+
+    const nodes = links.body_nodes
+    const empty_nodes: u32[] = []
+    const empty_syms: u32[] = []
+
+    const checked = loop({
+        i: 0,
+        ok: true,
+        used_nodes: empty_nodes,
+        used_syms: empty_syms
+    }, {
+        while: s => s.ok && s.i < nodes.length,
+        next: s => {
+            const n = nodes[s.i]
+
+            if (table.kinds[n] == ExpressionKind.Reference) {
+                const sym = table.lhs[n]
+
+                if (state_syms.includes(sym)) {
+                    const p = links.parents[n]
+
+                    if (p != max_u32 && table.kinds[p] == ExpressionKind.Field) {
+                        if (table.lhs[p] != n) {
+                            s.ok = false
+                        } else if (table.rhs[p] == field_idx) {
+                            const gp = links.parents[p]
+
+                            if (!isDirectRead({
+                                table,
+                                parent: gp,
+                                node: p,
+                                allow_copy: true
+                            })) {
+                                if (!isSafeListFlow({
+                                    table,
+                                    links,
+                                    node: p,
+                                    body_expr,
+                                    state_type,
+                                    field_idx,
+                                    state_syms,
+                                    list_syms
+                                })) {
+                                    s.ok = false
+                                } else {
+                                    s.used_nodes = s.used_nodes.push(p).value
+                                    s.used_syms = s.used_syms.push(sym).value
+                                }
+                            }
+                        }
+                    } else if (!isReturnedState({
+                        table,
+                        links,
+                        node: n,
+                        body_expr,
+                        state_syms
+                    })) {
+                        s.ok = false
+                    }
+                } else if (list_syms.includes(sym)) {
+                    const p = links.parents[n]
+
+                    if (!isDirectRead({
+                        table,
+                        parent: p,
+                        node: n,
+                        allow_copy: true
+                    })) {
+                        if (!isSafeListFlow({
+                            table,
+                            links,
+                            node: n,
+                            body_expr,
+                            state_type,
+                            field_idx,
+                            state_syms,
+                            list_syms
+                        })) {
+                            s.ok = false
+                        } else {
+                            s.used_nodes = s.used_nodes.push(n).value
+                            s.used_syms = s.used_syms.push(sym).value
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.ok, nodes: s.used_nodes, syms: s.used_syms })
+    })
+
+    if (!checked.ok) {
+        return false
+    }
+
+    return allConsumersExclusive({
+        table,
+        links,
+        nodes: checked.nodes,
+        syms: checked.syms
+    })
+}
+
+function allConsumersExclusive(arg: {
+    table: Expressions,
+    links: TreeLinks,
+    nodes: u32[],
+    syms: u32[]
+}): bool {
+    const { table, links, nodes, syms } = arg
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < nodes.length,
+        next: s => {
+            s.ok = loop({ j: s.i + 1, ok: true }, {
+                while: inner => inner.ok && inner.j < nodes.length,
+                next: inner => {
+                    if (syms[s.i] == syms[inner.j]) {
+                        inner.ok = mutuallyExclusive(
+                            table,
+                            links,
+                            nodes[s.i],
+                            nodes[inner.j]
+                        )
+                    }
+
+                    inner.j += 1
+                },
+                return: inner => inner.ok
+            })
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function mutuallyExclusive(
+    table: Expressions,
+    links: TreeLinks,
+    a: u32,
+    b: u32
+): bool {
+    if (a == b) {
+        return false
+    }
+
+    const empty_chain: u32[] = []
+
+    const chain_a = loop({ cur: a, items: empty_chain, depth: 0 }, {
+        while: s => s.cur != max_u32 && s.depth < 512,
+        next: s => {
+            s.items = s.items.push(s.cur).value
+            s.cur = links.parents[s.cur]
+            s.depth += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({
+        cur: b,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.cur != max_u32 && s.depth < 512,
+        next: s => {
+            const parent = links.parents[s.cur]
+
+            if (parent == max_u32) {
+                s.done = true
+            } else {
+                const match_a = findChildWithParent(links.parents, chain_a, parent)
+
+                if (match_a.is_not_null) {
+                    if (match_a != s.cur) {
+                        const arm_a = armId({
+                            table,
+                            parent,
+                            slot: links.slots[match_a]
+                        })
+
+                        const arm_b = armId({
+                            table,
+                            parent,
+                            slot: links.slots[s.cur]
+                        })
+
+                        s.ok = (
+                            - arm_a.is_not_null
+                            - and arm_b.is_not_null
+                            - and arm_a != arm_b
+                        )
+                    }
+
+                    s.done = true
+                } else {
+                    s.cur = parent
+                    s.depth += 1
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function findChildWithParent(parents: u32[], chain: u32[], parent: u32): u32? {
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: s => s.hit.is_null && s.i < chain.length,
+        next: s => {
+            const node = chain[s.i]
+
+            if (parents[node] == parent) {
+                s.hit = node
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}

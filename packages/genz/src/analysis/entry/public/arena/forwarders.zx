@@ -27,6 +27,10 @@ import type { Prepared as Output, State } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
+    if (in.source.reclaim) {
+        return { state: in, declarations: emptyFunctions({}), valid: in.context.valid }
+    }
+
     const u8_t = primitive({ state: in.context, value: P.U8 })
     const usize_t = primitive({ state: u8_t.state, value: P.Usize })
     const bool_t = primitive({ state: usize_t.state, value: P.Bool })

@@ -57,6 +57,31 @@
                 />
 
                 <If on={$ctx.operator.binary.is_not_null}>
+                    <If on={$ctx.operator.binary.array.is_not_null}>
+                        <Call
+                            fn="with_scratch"
+                            in={[
+                                {
+                                    emit: $ctx.operator.emit,
+                                    pending: Parallel.PendingState.Operands(
+                                        $ctx.operator.omit("emit")
+                                    ),
+                                    work: {
+                                        expression: {
+                                            id: $ctx.operator.binary.left_ir,
+                                            layout: false
+                                        }
+                                    },
+                                    uses_context: false,
+                                    uses_io: false
+                                },
+                                $in.scratch
+                            ]}
+                        />
+
+                        <Return value={$ctx.with_scratch} />
+                    </If>
+
                     <Return
                         value={{
                             emit: $ctx.operator.emit,

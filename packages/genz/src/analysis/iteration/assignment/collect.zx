@@ -1,19 +1,22 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { ExpressionsKind } from "@/printer/model"
 import { integer } from "@/printer/text"
 
 import fields from "./fields"
 import needsSplit from "./needs_split"
 import save from "./save"
+import unwrapConstant from "./unwrap_constant"
 
+import type { AstLog } from "@/ast/log"
 import type { Step as Input, State as Output } from "./model"
 
 export default function collect(in: Input): Output {
     const index: u64 = in.type_id
 
     if (!needsSplit({ facts: in.source, type_id: in.type_id })) {
-        return save(in.omit("source", "type_id"))
+        return save(in)
     }
 
     const types = in.source.types
@@ -50,12 +53,29 @@ export default function collect(in: Input): Output {
                 name
             })
 
+            const child_expr = resolveFieldExpr({
+                log: in.emit.log,
+                expr_id: in.expr_value,
+                is_object: object,
+                field_name: name.name,
+                index: current.index
+            })
+
+            const is_top_field = object && in.target == in.root_target
+
             current.state = collect({
+                emit: in.emit,
                 source: in.source,
                 state: pair.state,
                 type_id: child,
                 target: pair.target,
-                value: pair.value
+                value: pair.value,
+                active: in.active,
+                root_target: in.root_target,
+                root_value: in.root_value,
+                expr_value: child_expr,
+                field_pos: is_top_field ? current.index : null,
+                field_name: is_top_field ? name.name : null
             })
             current.index += 1
         },
@@ -63,4 +83,55 @@ export default function collect(in: Input): Output {
     })
 
     return collected
+}
+
+function resolveFieldExpr(arg: {
+    log: AstLog,
+    expr_id?: u32,
+    is_object: bool,
+    field_name: u8[],
+    index: u64
+}): u32? {
+    if (arg.expr_id.is_null) {
+        return null
+    }
+
+    const ast = arg.log.state
+    const resolved = unwrapConstant({ log: arg.log, start: arg.expr_id })
+    const exprs = ast.expressions.table
+
+    if (resolved >= exprs.tags.length) {
+        return null
+    }
+
+    const tag = exprs.tags[resolved]
+    const off: u64 = exprs.offsets[resolved]
+
+    if (arg.is_object && tag == ExpressionsKind.Object) {
+        const first: u64 = exprs.object_fields_start[off]
+        const count: u64 = exprs.object_fields_len[off]
+        const empty: u32? = null
+
+        return loop({ i: 0, hit: empty }, {
+            while: s => s.hit.is_null && s.i < count,
+            next: s => {
+                const pos = first + s.i
+
+                if (ast.fields.name[pos] == arg.field_name) {
+                    s.hit = ast.fields.value[pos]
+                }
+
+                s.i += 1
+            },
+            return: s => s.hit
+        })
+    }
+
+    if (!arg.is_object && tag == ExpressionsKind.Tuple) {
+        const items = exprs.tuple[off]
+
+        return arg.index < items.length ? items[arg.index] : null
+    }
+
+    return null
 }

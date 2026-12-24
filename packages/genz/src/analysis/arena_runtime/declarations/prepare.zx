@@ -9,6 +9,7 @@ import {
     nullValue,
     pointer,
     primitive,
+    tuple,
     undefined as undefinedValue
 } from "@/ast/context"
 import { create as makeDeclarations } from "@/ast/declarations/table"
@@ -19,8 +20,16 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { inline_capacity, rewind_retain_limit } from "../const"
-import { wrapper } from "./ast"
+import {
+    chunk_size_cap,
+    freelist_classes,
+    inline_capacity,
+    min_slot_bytes,
+    rewind_retain_limit,
+    small_max_align,
+    small_max_bytes
+} from "../const"
+import { stdPath, wrapper } from "./ast"
 import conditions from "./methods/debug/conditions"
 
 import type { Input, State } from "./model"
@@ -43,11 +52,17 @@ export default function (in: Input): Output {
     })
 
     const zero = integer({ state: anyopaque_ptr.state, value: 0 })
-    const two = integer({ state: zero.state, value: 2 })
-    const chunk_align = integer({ state: two.state, value: 64 })
+    const one = integer({ state: zero.state, value: 1 })
+    const two = integer({ state: one.state, value: 2 })
+    const five = integer({ state: two.state, value: 5 })
+    const eight = integer({ state: five.state, value: freelist_classes })
+    const thirty_two = integer({ state: eight.state, value: min_slot_bytes })
+    const chunk_align = integer({ state: thirty_two.state, value: small_max_align })
     const min_chunk = integer({ state: chunk_align.state, value: 512 })
     const inline_cap = integer({ state: min_chunk.state, value: inline_capacity })
-    const rewind_limit = integer({ state: inline_cap.state, value: rewind_retain_limit })
+    const small_max = integer({ state: inline_cap.state, value: small_max_bytes })
+    const chunk_cap = integer({ state: small_max.state, value: chunk_size_cap })
+    const rewind_limit = integer({ state: chunk_cap.state, value: rewind_retain_limit })
 
     const inline_buf_type = fixedArray({
         state: rewind_limit.state,
@@ -58,11 +73,32 @@ export default function (in: Input): Output {
     const null_val = nullValue(inline_buf_type.state)
     const undef_val = undefinedValue(null_val.state)
 
-    const chunk_id = identifier({ state: undef_val.state, name: "Chunk" })
+    const free_heads_default = tuple({
+        state: undef_val.state,
+        values: [
+            null_val.id,
+            null_val.id,
+            null_val.id,
+            null_val.id,
+            null_val.id,
+            null_val.id,
+            null_val.id,
+            null_val.id
+        ]
+    })
+
+    const chunk_id = identifier({ state: free_heads_default.state, name: "Chunk" })
 
     const chunk_ptr = pointer({ state: chunk_id.state, value: chunk_id.id })
 
-    const self_id = identifier({ state: chunk_ptr.state, name: "self" })
+    const large_node_id = identifier({ state: chunk_ptr.state, name: "LargeNode" })
+
+    const large_node_ptr = pointer({
+        state: large_node_id.state,
+        value: large_node_id.id
+    })
+
+    const self_id = identifier({ state: large_node_ptr.state, name: "self" })
 
     const this_type = builtin({
         state: self_id.state,
@@ -100,13 +136,22 @@ export default function (in: Input): Output {
             anyopaque_ptr: anyopaque_ptr.id,
             u8_many_ptr: 0,
             opt_u8_many_ptr: 0,
+            opt_u8_many_ptr_ptr: 0,
             u8_mut_slice: 0,
             inline_buf_type: inline_buf_type.id,
+            free_heads_type: 0,
+            free_heads_default: free_heads_default.id,
             zero: zero.id,
+            one: one.id,
             two: two.id,
+            five: five.id,
+            eight: eight.id,
+            thirty_two: thirty_two.id,
             chunk_align: chunk_align.id,
             min_chunk: min_chunk.id,
             inline_cap: inline_cap.id,
+            small_max: small_max.id,
+            chunk_cap: chunk_cap.id,
             rewind_limit: rewind_limit.id,
             null_val: null_val.id,
             undef_val: undef_val.id,
@@ -118,6 +163,9 @@ export default function (in: Input): Output {
             chunk_id: chunk_id.id,
             chunk_ptr: chunk_ptr.id,
             opt_chunk_ptr: 0,
+            large_node_id: large_node_id.id,
+            large_node_ptr: large_node_ptr.id,
+            opt_large_node_ptr: 0,
             self_id: self_id.id,
             this_type: this_type.id,
             this_ptr: this_ptr.id
@@ -139,8 +187,25 @@ export default function (in: Input): Output {
         value: u8_many.id
     })
 
+    const opt_u8_many_ptr_ptr = pointer({
+        state: opt_u8_many.state.context,
+        value: opt_u8_many.id
+    })
+
+    const free_heads_type = fixedArray({
+        state: opt_u8_many_ptr_ptr.state,
+        length: eight.id,
+        element: opt_u8_many.id
+    })
+
+    const s_fh: State = {
+        ...opt_u8_many.state,
+        context: free_heads_type.state,
+        valid: opt_u8_many.state.valid && free_heads_type.state.valid
+    }
+
     const u8_mut_slice = wrapper({
-        state: opt_u8_many.state,
+        state: s_fh,
         kind: ExpressionsKind.MutableSlice,
         value: u8_prim.id
     })
@@ -151,15 +216,30 @@ export default function (in: Input): Output {
         value: chunk_ptr.id
     })
 
+    const opt_large_node_ptr = wrapper({
+        state: opt_chunk_ptr.state,
+        kind: ExpressionsKind.OptionalType,
+        value: large_node_ptr.id
+    })
+
+    const align_type = stdPath({
+        state: opt_large_node_ptr.state,
+        parts: ["mem", "Alignment"]
+    })
+
     return {
-        ...opt_chunk_ptr.state,
+        ...align_type.state,
         arena_decls_start: (
             - in.declaration_base
-            - add integers.narrow(opt_chunk_ptr.state.declarations.tags.length)
+            - add integers.narrow(align_type.state.declarations.tags.length)
         ),
         symbols.u8_many_ptr: u8_many.id,
         symbols.opt_u8_many_ptr: opt_u8_many.id,
+        symbols.opt_u8_many_ptr_ptr: opt_u8_many_ptr_ptr.id,
         symbols.u8_mut_slice: u8_mut_slice.id,
-        symbols.opt_chunk_ptr: opt_chunk_ptr.id
+        symbols.free_heads_type: free_heads_type.id,
+        symbols.opt_chunk_ptr: opt_chunk_ptr.id,
+        symbols.opt_large_node_ptr: opt_large_node_ptr.id,
+        symbols.align_type: align_type.id
     }
 }

@@ -1,11 +1,11 @@
-import { binary, builtin, field, optionalUnwrap } from "@/ast/context"
+import { binary, builtin, call, field, identifier } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
 import { methodCall, stdPath } from "../../ast"
-import headerConst from "../header_const"
+import { nodeFromPayload } from "../large_node"
 import resizeIdentifiers from "./identifiers"
 
 import type { State } from "../../model"
@@ -14,49 +14,42 @@ export type Input = State
 
 export type Output = {
     state: State,
-    header_expr: u32,
-    align_type: u32,
-    chunk_align: u32,
     ctx_id: u32,
     mem_id: u32,
     align_id: u32,
     new_len_id: u32,
     ret_addr_id: u32,
-    hdr_id: u32,
-    chunk_id: u32,
-    raw_id: u32,
-    base_id: u32,
-    start_id: u32,
-    req_id: u32,
-    grown_id: u32,
-    target_id: u32,
-    chunk_align_id: u32,
+    align_bytes_id: u32,
+    node_id: u32,
+    alloc_ptr_id: u32,
+    alloc_len_id: u32,
+    alloc_align_id: u32,
+    hdr_off_id: u32,
+    max_usize_id: u32,
+    new_total_id: u32,
+    mem_ptr: u32,
+    mem_len: u32,
     ptr_cast_self: u32,
-    self_cur: u32,
-    self_end: u32,
-    self_child: u32,
-    cur_eq_null: u32,
-    bool_false: u32,
-    bool_true: u32,
-    unwrap_cur: u32,
-    cast_raw: u32,
-    base_expr: u32
+    align_bytes_expr: u32,
+    len_eq_zero: u32,
+    new_len_eq_zero: u32,
+    is_large: u32,
+    is_small: u32,
+    new_is_large: u32,
+    same_small_class: u32,
+    node_expr: u32,
+    node_alloc_ptr: u32,
+    node_alloc_len: u32,
+    node_alloc_align: u32,
+    hdr_off_expr: u32,
+    max_usize_expr: u32,
+    overflow_cond: u32,
+    new_total_expr: u32
 }
 
 export default function (in: Input): Output {
-    const sym = in.symbols
-    const header_expr = headerConst(in)
-
-    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
-
-    const chunk_align = methodCall({
-        state: align_type.state,
-        target: align_type.id,
-        member: "fromByteUnits",
-        arguments: [sym.chunk_align]
-    })
-
-    const ids = resizeIdentifiers(chunk_align.state)
+    const ids = resizeIdentifiers(in)
+    const sym = ids.state.symbols
 
     const align_cast_ctx = builtin({
         state: ids.state.context,
@@ -70,94 +63,261 @@ export default function (in: Input): Output {
         arguments: [align_cast_ctx.id]
     })
 
-    const self_cur = field({
-        state: ptr_cast_self.state,
-        target: sym.self_id,
-        name: "current"
+    const align_bytes_expr = methodCall({
+        state: {
+            ...ids.state,
+            context: ptr_cast_self.state,
+            valid: ids.state.valid && ptr_cast_self.state.valid
+        },
+        target: ids.align_id,
+        member: "toByteUnits",
+        arguments: []
     })
 
-    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
-
-    const self_child = field({
-        state: self_end.state,
-        target: sym.self_id,
-        name: "child"
+    const mem_ptr = field({
+        state: align_bytes_expr.state.context,
+        target: ids.mem_id,
+        name: "ptr"
     })
 
-    const cur_eq_null = binary({
-        state: self_child.state,
+    const mem_len = field({ state: mem_ptr.state, target: ids.mem_id, name: "len" })
+
+    const len_eq_zero = binary({
+        state: mem_len.state,
         operator: O.Equal,
-        left: self_cur.id,
-        right: sym.null_val
+        left: mem_len.id,
+        right: sym.zero
     })
 
-    const bool_false = binary({
-        state: cur_eq_null.state,
+    const new_len_eq_zero = binary({
+        state: len_eq_zero.state,
+        operator: O.Equal,
+        left: ids.new_len_id,
+        right: sym.zero
+    })
+
+    const gt_small_len = binary({
+        state: new_len_eq_zero.state,
+        operator: O.Greater,
+        left: mem_len.id,
+        right: sym.small_max
+    })
+
+    const gt_small_align = binary({
+        state: gt_small_len.state,
+        operator: O.Greater,
+        left: ids.align_bytes_id,
+        right: sym.chunk_align
+    })
+
+    const is_large = binary({
+        state: gt_small_align.state,
+        operator: O.LogicalOr,
+        left: gt_small_len.id,
+        right: gt_small_align.id
+    })
+
+    const le_small_len = binary({
+        state: is_large.state,
+        operator: O.LessEqual,
+        left: mem_len.id,
+        right: sym.small_max
+    })
+
+    const le_small_align = binary({
+        state: le_small_len.state,
+        operator: O.LessEqual,
+        left: ids.align_bytes_id,
+        right: sym.chunk_align
+    })
+
+    const is_small = binary({
+        state: le_small_align.state,
+        operator: O.LogicalAnd,
+        left: le_small_len.id,
+        right: le_small_align.id
+    })
+
+    const new_gt_small = binary({
+        state: is_small.state,
+        operator: O.Greater,
+        left: ids.new_len_id,
+        right: sym.small_max
+    })
+
+    const new_nz = binary({
+        state: new_gt_small.state,
         operator: O.NotEqual,
-        left: sym.zero,
+        left: ids.new_len_id,
         right: sym.zero
     })
 
-    const bool_true = binary({
-        state: bool_false.state,
+    const align_gt_64_nz = binary({
+        state: new_nz.state,
+        operator: O.LogicalAnd,
+        left: gt_small_align.id,
+        right: new_nz.id
+    })
+
+    const new_is_large = binary({
+        state: align_gt_64_nz.state,
+        operator: O.LogicalOr,
+        left: new_gt_small.id,
+        right: align_gt_64_nz.id
+    })
+
+    const new_le_small = binary({
+        state: new_is_large.state,
+        operator: O.LessEqual,
+        left: ids.new_len_id,
+        right: sym.small_max
+    })
+
+    const size_class_fn = identifier({ state: new_le_small.state, name: "sizeClass" })
+
+    const new_cls = call({
+        state: size_class_fn.state,
+        callee: size_class_fn.id,
+        arguments: [ids.new_len_id, ids.align_bytes_id],
+        fallible: false
+    })
+
+    const old_cls = call({
+        state: new_cls.state,
+        callee: size_class_fn.id,
+        arguments: [mem_len.id, ids.align_bytes_id],
+        fallible: false
+    })
+
+    const same_cls = binary({
+        state: old_cls.state,
         operator: O.Equal,
-        left: sym.zero,
-        right: sym.zero
+        left: new_cls.id,
+        right: old_cls.id
     })
 
-    const unwrap_cur = optionalUnwrap({ state: bool_true.state, value: self_cur.id })
-
-    const cast_raw = builtin({
-        state: unwrap_cur.state,
-        name: B.PtrCast,
-        arguments: [ids.chunk_id]
+    const same_small_class = binary({
+        state: same_cls.state,
+        operator: O.LogicalAnd,
+        left: new_le_small.id,
+        right: same_cls.id
     })
 
-    const raw_int = builtin({
-        state: cast_raw.state,
+    const node_alloc_ptr = field({
+        state: same_small_class.state,
+        target: ids.node_id,
+        name: "alloc_ptr"
+    })
+
+    const node_alloc_len = field({
+        state: node_alloc_ptr.state,
+        target: ids.node_id,
+        name: "alloc_len"
+    })
+
+    const node_alloc_align = field({
+        state: node_alloc_len.state,
+        target: ids.node_id,
+        name: "alloc_align"
+    })
+
+    const mem_ptr_int = builtin({
+        state: node_alloc_align.state,
         name: B.IntFromPtr,
-        arguments: [ids.raw_id]
+        arguments: [mem_ptr.id]
     })
 
-    const base_expr = binary({
-        state: raw_int.state,
+    const alloc_ptr_int = builtin({
+        state: mem_ptr_int.state,
+        name: B.IntFromPtr,
+        arguments: [ids.alloc_ptr_id]
+    })
+
+    const hdr_off_expr = binary({
+        state: alloc_ptr_int.state,
+        operator: O.Subtract,
+        left: mem_ptr_int.id,
+        right: alloc_ptr_int.id
+    })
+
+    const std_math = stdPath({
+        state: {
+            ...align_bytes_expr.state,
+            context: hdr_off_expr.state,
+            valid: align_bytes_expr.state.valid && hdr_off_expr.state.valid
+        },
+        parts: ["math"]
+    })
+
+    const max_usize_expr = methodCall({
+        state: std_math.state,
+        target: std_math.id,
+        member: "maxInt",
+        arguments: [sym.usize_prim]
+    })
+
+    const max_rem = binary({
+        state: max_usize_expr.state.context,
+        operator: O.Subtract,
+        left: ids.max_usize_id,
+        right: ids.hdr_off_id
+    })
+
+    const overflow_cond = binary({
+        state: max_rem.state,
+        operator: O.Greater,
+        left: ids.new_len_id,
+        right: max_rem.id
+    })
+
+    const new_total_expr = binary({
+        state: overflow_cond.state,
         operator: O.Add,
-        left: raw_int.id,
-        right: ids.hdr_id
+        left: ids.new_len_id,
+        right: ids.hdr_off_id
+    })
+
+    const np = nodeFromPayload({
+        state: {
+            ...max_usize_expr.state,
+            context: new_total_expr.state,
+            valid: max_usize_expr.state.valid && new_total_expr.state.valid
+        },
+        ptr_expr: mem_ptr.id
     })
 
     return {
-        state: {
-            ...ids.state,
-            context: base_expr.state,
-            valid: ids.state.valid && base_expr.state.valid
-        },
-        header_expr: header_expr.id,
-        align_type: align_type.id,
-        chunk_align: chunk_align.id,
+        state: np.state,
         ctx_id: ids.ctx_id,
         mem_id: ids.mem_id,
         align_id: ids.align_id,
         new_len_id: ids.new_len_id,
         ret_addr_id: ids.ret_addr_id,
-        hdr_id: ids.hdr_id,
-        chunk_id: ids.chunk_id,
-        raw_id: ids.raw_id,
-        base_id: ids.base_id,
-        start_id: ids.start_id,
-        req_id: ids.req_id,
-        grown_id: ids.grown_id,
-        target_id: ids.target_id,
-        chunk_align_id: ids.chunk_align_id,
+        align_bytes_id: ids.align_bytes_id,
+        node_id: ids.node_id,
+        alloc_ptr_id: ids.alloc_ptr_id,
+        alloc_len_id: ids.alloc_len_id,
+        alloc_align_id: ids.alloc_align_id,
+        hdr_off_id: ids.hdr_off_id,
+        max_usize_id: ids.max_usize_id,
+        new_total_id: ids.new_total_id,
+        mem_ptr: mem_ptr.id,
+        mem_len: mem_len.id,
         ptr_cast_self: ptr_cast_self.id,
-        self_cur: self_cur.id,
-        self_end: self_end.id,
-        self_child: self_child.id,
-        cur_eq_null: cur_eq_null.id,
-        bool_false: bool_false.id,
-        bool_true: bool_true.id,
-        unwrap_cur: unwrap_cur.id,
-        cast_raw: cast_raw.id,
-        base_expr: base_expr.id
+        align_bytes_expr: align_bytes_expr.id,
+        len_eq_zero: len_eq_zero.id,
+        new_len_eq_zero: new_len_eq_zero.id,
+        is_large: is_large.id,
+        is_small: is_small.id,
+        new_is_large: new_is_large.id,
+        same_small_class: same_small_class.id,
+        node_expr: np.node_expr,
+        node_alloc_ptr: node_alloc_ptr.id,
+        node_alloc_len: node_alloc_len.id,
+        node_alloc_align: node_alloc_align.id,
+        hdr_off_expr: hdr_off_expr.id,
+        max_usize_expr: max_usize_expr.id,
+        overflow_cond: overflow_cond.id,
+        new_total_expr: new_total_expr.id
     }
 }

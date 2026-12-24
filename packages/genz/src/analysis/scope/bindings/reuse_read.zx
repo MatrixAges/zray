@@ -1,0 +1,38 @@
+import { max_u32 } from "core/const"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    parent: u32,
+    node: u32,
+    allow_copy: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, parent, node, allow_copy } = in
+
+    if (parent == max_u32) {
+        return false
+    }
+
+    const k = table.kinds[parent]
+
+    if (k == ExpressionKind.Length) {
+        return true
+    }
+
+    if (k == ExpressionKind.Index) {
+        return table.lhs[parent] == node
+    }
+
+    if (allow_copy && k == ExpressionKind.Unary) {
+        return decodeUnaryOperator(table.rhs[parent]) == UnaryOperator.Copy
+    }
+
+    return false
+}

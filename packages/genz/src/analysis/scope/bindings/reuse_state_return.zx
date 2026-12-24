@@ -1,0 +1,69 @@
+import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import armId from "./reuse_branch_slot"
+
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./reuse_links"
+
+export type Input = {
+    table: Expressions,
+    links: TreeLinks,
+    node: u32,
+    body_expr: u32,
+    state_syms: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, links, node, body_expr, state_syms } = in
+
+    return loop({
+        cur: node,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 64,
+        next: s => {
+            if (s.cur == body_expr) {
+                s.ok = true
+                s.done = true
+            } else {
+                const p = links.parents[s.cur]
+
+                if (p == max_u32) {
+                    s.done = true
+                } else if (table.kinds[p] == ExpressionKind.Scope) {
+                    const first: u64 = table.lhs[p]
+                    const count: u64 = table.rhs[p]
+                    const slot: u64 = links.slots[s.cur]
+
+                    if (table.extra[first] == s.cur) {
+                        s.cur = p
+                        s.depth += 1
+                    } else if (slot < count) {
+                        const sym = decodeOptional(table.extra[first + 1 + slot])
+
+                        s.ok = sym.is_not_null && state_syms.includes(sym)
+                        s.done = true
+                    } else {
+                        s.done = true
+                    }
+                } else if (armId({
+                    table,
+                    parent: p,
+                    slot: links.slots[s.cur]
+                }).is_not_null) {
+                    s.cur = p
+                    s.depth += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}

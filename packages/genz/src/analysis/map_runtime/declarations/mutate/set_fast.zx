@@ -1,19 +1,13 @@
 import {
     assignment,
-    binary,
     binding,
-    field,
-    identifier,
-    integer,
-    object,
+    expressionStatement,
     result,
-    subscript,
-    tuple,
     variable
 } from "@/ast/context"
-import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { appendFields, branchStmt, callId, ctzU32, stmtPos } from "../ast"
+import { branchStmt, stmtPos } from "../ast"
+import setFastExprs from "./set_fast_exprs"
 
 import type { State } from "../model"
 import type { Env } from "./env"
@@ -51,233 +45,42 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const cap_nz = binary({
-        state: env.state.context,
-        operator: O.NotEqual,
-        left: env.self_cap,
-        right: symbols.zero
+    const e = setFastExprs({
+        env,
+        val_id: in.val_id,
+        h_id: in.h_id,
+        tag_id: in.tag_id,
+        g_id: in.g_id,
+        ms_id: in.ms_id,
+        em_id: in.em_id,
+        b_id: in.b_id,
+        slot_id: in.slot_id,
+        prev_id: in.prev_id
     })
 
-    const mask_nz = binary({
-        state: cap_nz.state,
-        operator: O.NotEqual,
-        left: env.self_mask,
-        right: symbols.zero
-    })
-
-    const excl_cap = binary({
-        state: mask_nz.state,
-        operator: O.LogicalAnd,
-        left: env.excl_id,
-        right: cap_nz.id
-    })
-
-    const fast_cond = binary({
-        state: excl_cap.state,
-        operator: O.LogicalAnd,
-        left: excl_cap.id,
-        right: mask_nz.id
-    })
-
-    const s_ctz = {
-        ...env.state,
-        context: fast_cond.state,
-        valid: env.state.valid && fast_cond.state.valid
-    }
-
-    const ctz_ms = ctzU32({ state: s_ctz, value: in.ms_id })
-    const ctz_em = ctzU32({ state: ctz_ms.state, value: in.em_id })
-
-    const ms_nz = binary({
-        state: ctz_em.state.context,
-        operator: O.NotEqual,
-        left: in.ms_id,
-        right: symbols.zero
-    })
-
-    const b_ms = binary({
-        state: ms_nz.state,
-        operator: O.Add,
-        left: in.g_id,
-        right: ctz_ms.id
-    })
-
-    const slot_at = subscript({
-        state: b_ms.state,
-        target: env.self_slots,
-        index: in.b_id
-    })
-
-    const entry_at = subscript({
-        state: slot_at.state,
-        target: env.self_entries,
-        index: in.slot_id
-    })
-
-    const entry_key = field({ state: entry_at.state, target: entry_at.id, name: "key" })
-    const entry_val = field({ state: entry_key.state, target: entry_at.id, name: "val" })
-
-    const eql_call = callId({
-        state: {
-            ...ctz_em.state,
-            context: entry_val.state,
-            valid: ctz_em.state.valid && entry_val.state.valid
-        },
-        name: "eqlKey",
-        arguments: [entry_key.id, env.key_id]
-    })
-
-    const res_entries = field({
-        state: eql_call.state.context,
-        target: env.res_id,
-        name: "entries"
-    })
-
-    const res_entry = subscript({
-        state: res_entries.state,
-        target: res_entries.id,
-        index: in.slot_id
-    })
-
-    const res_entry_val = field({
-        state: res_entry.state,
-        target: res_entry.id,
-        name: "val"
-    })
-
-    const hit_ret = tuple({
-        state: res_entry_val.state,
-        values: [env.res_id, in.prev_id]
-    })
-
-    const em_nz = binary({
-        state: hit_ret.state,
-        operator: O.NotEqual,
-        left: in.em_id,
-        right: symbols.zero
-    })
-
-    const len_lt_cap = binary({
-        state: em_nz.state,
-        operator: O.Less,
-        left: env.self_len,
-        right: env.self_cap
-    })
-
-    const gl_pos = binary({
-        state: len_lt_cap.state,
-        operator: O.Greater,
-        left: env.self_growth_left,
-        right: symbols.zero
-    })
-
-    const em_cap = binary({
-        state: gl_pos.state,
-        operator: O.LogicalAnd,
-        left: em_nz.id,
-        right: len_lt_cap.id
-    })
-
-    const can_ins = binary({
-        state: em_cap.state,
-        operator: O.LogicalAnd,
-        left: em_cap.id,
-        right: gl_pos.id
-    })
-
-    const b_em = binary({
-        state: can_ins.state,
-        operator: O.Add,
-        left: in.g_id,
-        right: ctz_em.id
-    })
-
-    const self_e_dst = subscript({
-        state: b_em.state,
-        target: env.self_entries,
-        index: env.self_len
-    })
-
-    const self_c_dst = subscript({
-        state: self_e_dst.state,
-        target: env.self_ctrl,
-        index: in.b_id
-    })
-
-    const self_s_dst = subscript({
-        state: self_c_dst.state,
-        target: env.self_slots,
-        index: in.b_id
-    })
-
-    const entry_fields = appendFields({
-        state: {
-            ...eql_call.state,
-            context: self_s_dst.state,
-            valid: eql_call.state.valid && self_s_dst.state.valid
-        },
-        fields: [{ name: "key", value: env.key_id }, { name: "val", value: in.val_id }]
-    })
-
-    const new_entry = object({
-        state: entry_fields.state.context,
-        type_expr: null,
-        first: entry_fields.start,
-        count: entry_fields.count
-    })
-
-    const res_len = field({ state: new_entry.state, target: env.res_id, name: "len" })
-
-    const res_gl = field({
-        state: res_len.state,
-        target: env.res_id,
-        name: "growth_left"
-    })
-
-    const len_inc = binary({
-        state: res_gl.state,
-        operator: O.Add,
-        left: env.self_len,
-        right: symbols.one
-    })
-
-    const gl_dec = binary({
-        state: len_inc.state,
-        operator: O.Subtract,
-        left: env.self_growth_left,
-        right: symbols.one
-    })
-
-    const ins_ret = tuple({ state: gl_dec.state, values: [env.res_id, symbols.null_val] })
-
-    const s_pre: State = {
-        ...entry_fields.state,
-        context: ins_ret.state,
-        valid: entry_fields.state.valid && ins_ret.state.valid
-    }
-
+    const s_pre = e.state
     const eql_hit_start = stmtPos(s_pre)
 
     const eh1 = binding({
         state: s_pre.context,
         name: "prev",
         type_expr: env.opt_v,
-        value: entry_val.id
+        value: e.entry_val
     })
 
     const eh2 = variable({ state: eh1, name: "res", value: symbols.self_id })
-    const eh3 = assignment({ state: eh2, target: res_entry_val.id, value: in.val_id })
-    const eh4 = result({ state: eh3, value: hit_ret.id })
+    const eh3 = expressionStatement({ state: eh2, value: e.update_call })
+    const eh4 = result({ state: eh3, value: e.hit_ret })
     const s_eh: State = { ...s_pre, context: eh4, valid: s_pre.valid && eh4.valid }
     const eql_hit_count = stmtPos(s_eh) - eql_hit_start
 
     const ms_yes_start = stmtPos(s_eh)
-    const my1 = binding({ state: s_eh.context, name: "b", value: b_ms.id })
-    const my2 = binding({ state: my1, name: "slot", value: slot_at.id })
+    const my1 = binding({ state: s_eh.context, name: "b", value: e.b_ms })
+    const my2 = binding({ state: my1, name: "slot", value: e.slot_at })
 
     const s_ms = branchStmt({
         state: { ...s_eh, context: my2, valid: s_eh.valid && my2.valid },
-        condition: eql_call.id,
+        condition: e.eql_call,
         yes_start: eql_hit_start,
         yes_count: eql_hit_count,
         no_start: 0,
@@ -287,14 +90,14 @@ export default function (in: Input): Output {
     const ms_yes_count = stmtPos(s_ms) - ms_yes_start
 
     const em_yes_start = stmtPos(s_ms)
-    const ey1 = binding({ state: s_ms.context, name: "b", value: b_em.id })
-    const ey2 = assignment({ state: ey1, target: self_e_dst.id, value: new_entry.id })
-    const ey3 = assignment({ state: ey2, target: self_c_dst.id, value: in.tag_id })
-    const ey4 = assignment({ state: ey3, target: self_s_dst.id, value: env.self_len })
+    const ey1 = binding({ state: s_ms.context, name: "b", value: e.b_em })
+    const ey2 = assignment({ state: ey1, target: e.self_e_dst, value: e.new_entry })
+    const ey3 = assignment({ state: ey2, target: e.self_c_dst, value: in.tag_id })
+    const ey4 = assignment({ state: ey3, target: e.self_s_dst, value: env.self_len })
     const ey5 = variable({ state: ey4, name: "res", value: symbols.self_id })
-    const ey6 = assignment({ state: ey5, target: res_len.id, value: len_inc.id })
-    const ey7 = assignment({ state: ey6, target: res_gl.id, value: gl_dec.id })
-    const ey8 = result({ state: ey7, value: ins_ret.id })
+    const ey6 = assignment({ state: ey5, target: e.res_len, value: e.len_inc })
+    const ey7 = assignment({ state: ey6, target: e.res_gl, value: e.gl_dec })
+    const ey8 = result({ state: ey7, value: e.ins_ret })
     const s_ey: State = { ...s_ms, context: ey8, valid: s_ms.valid && ey8.valid }
     const em_yes_count = stmtPos(s_ey) - em_yes_start
 
@@ -303,7 +106,7 @@ export default function (in: Input): Output {
 
     const s_eb = branchStmt({
         state: { ...s_ey, context: eb1, valid: s_ey.valid && eb1.valid },
-        condition: can_ins.id,
+        condition: e.can_ins,
         yes_start: em_yes_start,
         yes_count: em_yes_count,
         no_start: 0,
@@ -334,7 +137,7 @@ export default function (in: Input): Output {
 
     const s_fast = branchStmt({
         state: { ...s_eb, context: f5, valid: s_eb.valid && f5.valid },
-        condition: ms_nz.id,
+        condition: e.ms_nz,
         yes_start: ms_yes_start,
         yes_count: ms_yes_count,
         no_start: em_blk_start,
@@ -343,7 +146,7 @@ export default function (in: Input): Output {
 
     return {
         state: s_fast,
-        fast_cond: fast_cond.id,
+        fast_cond: e.fast_cond,
         start,
         count: stmtPos(s_fast) - start
     }

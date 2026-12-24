@@ -1,0 +1,58 @@
+import { binary, builtin, call, identifier } from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import type { State } from "../../model"
+
+export type Input = {
+    state: State,
+    len_id: u32,
+    align_bytes_id: u32,
+    cls_id: u32
+}
+
+export type Output = { state: State, cls_expr: u32, slot_size_expr: u32 }
+
+export default function (in: Input): Output {
+    const sym = in.state.symbols
+
+    const size_class_fn = identifier({ state: in.state.context, name: "sizeClass" })
+
+    const cls_call = call({
+        state: size_class_fn.state,
+        callee: size_class_fn.id,
+        arguments: [in.len_id, in.align_bytes_id],
+        fallible: false
+    })
+
+    const thirty_two_usize = builtin({
+        state: cls_call.state,
+        name: B.As,
+        arguments: [sym.usize_prim, sym.thirty_two]
+    })
+
+    const shift_amt = builtin({
+        state: thirty_two_usize.state,
+        name: B.Truncate,
+        arguments: [in.cls_id]
+    })
+
+    const slot_size_expr = binary({
+        state: shift_amt.state,
+        operator: O.ShiftLeft,
+        left: thirty_two_usize.id,
+        right: shift_amt.id
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: slot_size_expr.state,
+            valid: in.state.valid && slot_size_expr.state.valid
+        },
+        cls_expr: cls_call.id,
+        slot_size_expr: slot_size_expr.id
+    }
+}

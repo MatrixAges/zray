@@ -1,0 +1,346 @@
+import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
+
+import branchExclusion from "./branch_exclusion"
+
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+import type { TreeLinks } from "./tree_links"
+
+export type Input = {
+    table: FullExpressions,
+    links: TreeLinks,
+    body_nodes: u32[],
+    body_expr: u32,
+    state_type: u32,
+    field_idx?: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const {
+        table,
+        links,
+        body_nodes,
+        body_expr,
+        state_type,
+        field_idx,
+        state_syms,
+        list_syms
+    } = in
+
+    const empty_nodes: u32[] = []
+    const empty_syms: u32[] = []
+
+    const checked = loop({
+        i: 0,
+        ok: true,
+        nodes: empty_nodes,
+        syms: empty_syms
+    }, {
+        while: s => s.ok && s.i < body_nodes.length,
+        next: s => {
+            const n = body_nodes[s.i]
+
+            if (table.kinds[n] == ExpressionKind.Reference) {
+                const sym = table.lhs[n]
+
+                if (field_idx.is_not_null && state_syms.includes(sym)) {
+                    const p = links.parents[n]
+
+                    if (p != max_u32 && table.kinds[p] == ExpressionKind.Field) {
+                        if (table.lhs[p] != n) {
+                            s.ok = false
+                        } else if (table.rhs[p] == field_idx) {
+                            const gp = links.parents[p]
+                            const is_read =
+                                gp != max_u32 && isReadInspection(table, gp, p)
+
+                            if (!is_read) {
+                                if (
+                                    !isValidConsumer({
+                                        table,
+                                        links,
+                                        parent: gp,
+                                        node: p,
+                                        body_expr,
+                                        state_type,
+                                        field_idx
+                                    })
+                                ) {
+                                    s.ok = false
+                                } else {
+                                    s.nodes = s.nodes.push(p).value
+                                    s.syms = s.syms.push(sym).value
+                                }
+                            }
+                        }
+                    } else if (!isReturnedState(
+                        table,
+                        links,
+                        p,
+                        n,
+                        body_expr
+                    )) {
+                        s.ok = false
+                    }
+                } else {
+                    const track_list =
+                        (field_idx.is_null && state_syms.includes(sym)) ||
+                        list_syms.includes(sym)
+
+                    if (track_list) {
+                        const p = links.parents[n]
+                        const is_read = p != max_u32 && isReadInspection(table, p, n)
+
+                        if (!is_read) {
+                            const ok_consumer = isValidConsumer({
+                                table,
+                                links,
+                                parent: p,
+                                node: n,
+                                body_expr,
+                                state_type,
+                                field_idx
+                            })
+
+                            if (!ok_consumer) {
+                                s.ok = false
+                            } else {
+                                s.nodes = s.nodes.push(n).value
+                                s.syms = s.syms.push(sym).value
+                            }
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.ok, nodes: s.nodes, syms: s.syms })
+    })
+
+    if (!checked.ok) {
+        return false
+    }
+
+    return allConsumersExclusive(
+        table,
+        links,
+        checked.nodes,
+        checked.syms
+    )
+}
+
+function isReadInspection(table: FullExpressions, parent: u32, node: u32): bool {
+    const k = table.kinds[parent]
+
+    return k == ExpressionKind.Length ||
+        (k == ExpressionKind.Index && table.lhs[parent] == node)
+}
+
+function isBranchResultSlot(
+    table: FullExpressions,
+    links: TreeLinks,
+    parent: u32,
+    node: u32
+): bool {
+    const k = table.kinds[parent]
+    const slot: u64 = links.slots[node]
+
+    if (k == ExpressionKind.Conditional) {
+        return slot == 1 || slot == 2
+    }
+
+    if (k == ExpressionKind.Match) {
+        const first: u64 = table.lhs[parent]
+        const count: u64 = table.rhs[parent]
+        const subject = decodeOptional(table.extra[first])
+
+        if (subject.is_not_null && slot.is_zero) {
+            return false
+        }
+
+        const adj = slot - (subject.is_null ? 0 : 1)
+
+        return (adj < count * 2 && adj.is_odd) || adj == count * 2
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const count: u64 = table.rhs[parent]
+
+        return slot >= 1 && slot <= count + 1
+    }
+
+    return false
+}
+
+function isReturnedState(
+    table: FullExpressions,
+    links: TreeLinks,
+    parent: u32,
+    node: u32,
+    body_expr: u32
+): bool {
+    if (node == body_expr || parent == max_u32) {
+        return node == body_expr
+    }
+
+    if (table.kinds[parent] == ExpressionKind.Scope) {
+        return table.extra[table.lhs[parent]] == node
+    }
+
+    return isBranchResultSlot(
+        table,
+        links,
+        parent,
+        node
+    )
+}
+
+function isValidConsumer(arg: {
+    table: FullExpressions,
+    links: TreeLinks,
+    parent: u32,
+    node: u32,
+    body_expr: u32,
+    state_type: u32,
+    field_idx?: u32
+}): bool {
+    const { table, links, parent, node, body_expr, state_type, field_idx } = arg
+
+    if (node == body_expr && field_idx.is_null) {
+        return true
+    }
+
+    if (parent == max_u32) {
+        return false
+    }
+
+    const k = table.kinds[parent]
+
+    if (k == ExpressionKind.Scope) {
+        return true
+    }
+
+    if (isBranchResultSlot(
+        table,
+        links,
+        parent,
+        node
+    )) {
+        return true
+    }
+
+    if (k == ExpressionKind.ListUpdate) {
+        return table.rhs[parent] == node
+    }
+
+    if (k == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[parent]
+
+        if (table.extra[base + 1] != node) {
+            return false
+        }
+
+        const op = decodeCollectionKind(table.extra[base])
+        const gp = links.parents[parent]
+
+        const in_tuple0 =
+            gp != max_u32 &&
+            table.kinds[gp] == ExpressionKind.TupleField &&
+            table.rhs[gp].is_zero
+
+        return match op {
+            CollectionKind.AppendAssumeCapacity => true,
+            CollectionKind.AppendSliceAssumeCapacity => true,
+            CollectionKind.AssumeCapacitySlice => true,
+            CollectionKind.Push => in_tuple0,
+            CollectionKind.Append => in_tuple0,
+            CollectionKind.Concat => in_tuple0,
+            CollectionKind.Pop => in_tuple0,
+            CollectionKind.Sort => in_tuple0,
+            CollectionKind.Reverse => in_tuple0,
+            CollectionKind.Splice => in_tuple0,
+            _ => false
+        }
+    }
+
+    if (k == ExpressionKind.Transform) {
+        const base: u64 = table.lhs[parent]
+
+        if (table.extra[base + 1] != node) {
+            return false
+        }
+
+        const op = decodeTransformKind(table.extra[base])
+
+        return op == TransformKind.Map ||
+            op == TransformKind.Filter ||
+            op == TransformKind.Sort
+    }
+
+    if (k == ExpressionKind.Object && field_idx.is_not_null) {
+        if (table.types[parent] != state_type) {
+            return false
+        }
+
+        const first: u64 = table.lhs[parent]
+        const count: u64 = table.rhs[parent]
+
+        return loop({ i: 0, hit: false, done: false }, {
+            while: s => !s.done && s.i < count,
+            next: s => {
+                if (table.extra[first + 1 + s.i] == field_idx) {
+                    s.hit = table.extra[first + 1 + count + s.i] == node
+                    s.done = true
+                }
+
+                s.i += 1
+            },
+            return: s => s.hit
+        })
+    }
+
+    return false
+}
+
+function allConsumersExclusive(
+    table: FullExpressions,
+    links: TreeLinks,
+    nodes: u32[],
+    syms: u32[]
+): bool {
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < nodes.length,
+        next: s => {
+            s.ok = loop({ j: s.i + 1, ok: true }, {
+                while: inner => inner.ok && inner.j < nodes.length,
+                next: inner => {
+                    if (syms[s.i] == syms[inner.j]) {
+                        inner.ok = branchExclusion({
+                            table,
+                            links,
+                            node: nodes[s.i],
+                            other: nodes[inner.j]
+                        })
+                    }
+
+                    inner.j += 1
+                },
+                return: inner => inner.ok
+            })
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

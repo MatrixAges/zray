@@ -1,5 +1,19 @@
 import integers from "std:integer"
 
+import {
+    binary,
+    builtin,
+    conditional,
+    field,
+    identifier,
+    text
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+
 import { addConst, structType } from "../ast"
 
 import type { State } from "../model"
@@ -9,18 +23,82 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const entry_struct = structType({
-        state: in,
-        fields: [
-            { name: "key", value: in.symbols.k },
-            { name: "val", value: in.symbols.v }
-        ]
+    const ti_v = builtin({
+        state: in.context,
+        name: F.TypeInfo,
+        arguments: [in.symbols.v]
     })
 
+    const ptr_lit = text({ state: ti_v.state, kind: K.EnumLiteral, value: "pointer" })
+
+    const is_ptr = binary({
+        state: ptr_lit.state,
+        operator: B.Equal,
+        left: ti_v.id,
+        right: ptr_lit.id
+    })
+
+    const ti_ptr = field({ state: is_ptr.state, target: ti_v.id, name: "pointer" })
+    const ptr_sz = field({ state: ti_ptr.state, target: ti_ptr.id, name: "size" })
+    const slice_lit = text({ state: ptr_sz.state, kind: K.EnumLiteral, value: "slice" })
+
+    const is_slice = binary({
+        state: slice_lit.state,
+        operator: B.Equal,
+        left: ptr_sz.id,
+        right: slice_lit.id
+    })
+
+    const is_slice_ptr = binary({
+        state: is_slice.state,
+        operator: B.LogicalAnd,
+        left: is_ptr.id,
+        right: is_slice.id
+    })
+
+    const has_slice_id = identifier({ state: is_slice_ptr.state, name: "has_slice_val" })
+
+    const val_cap_ty = conditional({
+        state: has_slice_id.state,
+        condition: has_slice_id.id,
+        yes: in.symbols.usize_prim,
+        no: in.symbols.void_prim
+    })
+
+    const val_cap_def = conditional({
+        state: val_cap_ty.state,
+        condition: has_slice_id.id,
+        yes: in.symbols.zero,
+        no: in.symbols.unit_val
+    })
+
+    const s_prep: State = {
+        ...in,
+        context: val_cap_def.state,
+        valid: in.valid && val_cap_def.state.valid
+    }
+
     const decls_start = (
-        - entry_struct.state.source.declaration_base
-        - add integers.narrow(entry_struct.state.declarations.tags.length)
+        - s_prep.source.declaration_base
+        - add integers.narrow(s_prep.declarations.tags.length)
     )
+
+    const with_has_slice = addConst({
+        state: s_prep,
+        name: "has_slice_val",
+        type_expr: in.symbols.bool_prim,
+        value: is_slice_ptr.id,
+        exported: false
+    })
+
+    const entry_struct = structType({
+        state: with_has_slice,
+        fields: [
+            { name: "key", value: in.symbols.k },
+            { name: "val", value: in.symbols.v },
+            { name: "val_cap", value: val_cap_ty.id, default_value: val_cap_def.id }
+        ]
+    })
 
     const added = addConst({
         state: entry_struct.state,
@@ -29,5 +107,5 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    return { ...added, map_decls_start: decls_start, map_decls_count: 1 }
+    return { ...added, map_decls_start: decls_start, map_decls_count: 2 }
 }

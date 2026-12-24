@@ -1,7 +1,8 @@
 import {
-    assignment,
+    address,
     binary,
     binding,
+    expressionStatement,
     field,
     identifier,
     result,
@@ -57,18 +58,27 @@ export default function (in: Input): Output {
         index: inplace.slot_idx_id
     })
 
-    const cow_entry_val = field({
-        state: cow_entry.state,
-        target: cow_entry.id,
-        name: "val"
+    const cow_entry_addr = address({ state: cow_entry.state, value: cow_entry.id })
+
+    const update_call = callId({
+        state: {
+            ...inplace.state,
+            context: cow_entry_addr.state,
+            valid: inplace.state.valid && cow_entry_addr.state.valid
+        },
+        name: "updateSlotVal",
+        arguments: [
+            symbols.allocator,
+            cow_entry_addr.id,
+            in.val_id,
+            env.val_cap_id,
+            symbols.no,
+            symbols.no
+        ]
     })
 
     const cow_ret_obj = mapObject({
-        state: {
-            ...inplace.state,
-            context: cow_entry_val.state,
-            valid: inplace.state.valid && cow_entry_val.state.valid
-        },
+        state: update_call.state,
         entries_ptr: cow_entries_ptr.id,
         len: env.self_len,
         cap: env.self_len,
@@ -157,11 +167,7 @@ export default function (in: Input): Output {
         }
     })
 
-    const h5 = assignment({
-        state: h4.context,
-        target: cow_entry_val.id,
-        value: in.val_id
-    })
+    const h5 = expressionStatement({ state: h4.context, value: update_call.id })
 
     const h6 = result({ state: h5, value: cow_ret.id })
     const s_done: State = { ...h4, context: h6, valid: h4.valid && h6.valid }

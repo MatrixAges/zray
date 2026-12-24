@@ -1,16 +1,26 @@
 import integers from "std:integer"
 
+import { arena_type_name as zx_arena_name } from "@/analysis/arena_runtime/const"
 import { arena_name, heap_name, arena_type_name } from "@/analysis/functions/signature"
+import runtimeRef from "@/analysis/runtime/ref"
 import {
     address as addressOf,
+    deferExpression,
+    field,
     identifier,
     initialize,
+    method,
     object,
     pointer,
-    standardField as standard
+    standardField as standard,
+    variable
 } from "@/ast/context"
 import { appendValues as appendFields } from "@/ast/fields"
 
+import { allocator_method } from "../const"
+
+import type { FieldRows } from "ast_rows"
+import type { State as Context } from "@/ast/context"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -23,6 +33,81 @@ export default function (in: Input): Output {
 
     const arena_ptr = pointer({ state: arena_type.state, value: arena_type.id })
 
+    const parameters = in.parameters
+
+    const base_fields = {
+        ...parameters,
+        name: copy(parameters.name).with(0, arena_name.bytes),
+        value: copy(parameters.value).with(0, arena_ptr.id),
+        default_value: copy(parameters.default_value).with(0, null),
+        comptime_parameter: copy(parameters.comptime_parameter).with(0, false)
+    }
+
+    if (in.reclaim) {
+        const child = field({
+            state: arena_ptr.state,
+            target: arena.id,
+            name: "child_allocator"
+        })
+
+        const zx_arena = runtimeRef({
+            state: child.state,
+            shared_types: in.shared_types,
+            name: zx_arena_name
+        })
+
+        const init_call = method({
+            state: zx_arena.state,
+            target: zx_arena.id,
+            path: ["init"],
+            arguments: [child.id]
+        })
+
+        const exec_arena_name = "zx_exec_arena".bytes
+
+        const declared = variable({
+            state: init_call.state,
+            name: exec_arena_name,
+            value: init_call.id
+        })
+
+        const exec_arena = identifier({ state: declared, name: exec_arena_name })
+
+        const deinit_call = method({
+            state: exec_arena.state,
+            target: exec_arena.id,
+            path: ["deinit"],
+            arguments: []
+        })
+
+        const deferred = deferExpression({
+            state: deinit_call.state,
+            value: deinit_call.id
+        })
+
+        const exec_alloc = method({
+            state: deferred,
+            target: exec_arena.id,
+            path: [allocator_method],
+            arguments: []
+        })
+
+        const remaining = collectArgs({
+            context: exec_alloc.state,
+            allocator_id: exec_alloc.id,
+            parameters
+        })
+
+        return {
+            source: in,
+            context: remaining.context,
+            extra: { mutable_slice: [], many_pointer: [], optional_type: [] },
+            parameters: base_fields,
+            arguments: remaining.arguments,
+            arena_ptr: arena_ptr.id
+        }
+    }
+
     const alloc_type = standard({ state: arena_ptr.state, path: ["mem", "Allocator"] })
 
     const vtable_type = standard({
@@ -34,16 +119,6 @@ export default function (in: Input): Output {
     const fn_resize = identifier({ state: fn_alloc.state, name: "zxArenaResize" })
     const fn_remap = identifier({ state: fn_resize.state, name: "zxArenaRemap" })
     const fn_free = identifier({ state: fn_remap.state, name: "zxArenaFree" })
-
-    const parameters = in.parameters
-
-    const base_fields = {
-        ...parameters,
-        name: copy(parameters.name).with(0, arena_name.bytes),
-        value: copy(parameters.value).with(0, arena_ptr.id),
-        default_value: copy(parameters.default_value).with(0, null),
-        comptime_parameter: copy(parameters.comptime_parameter).with(0, false)
-    }
 
     const vtable_start = in.bases.field_base + integers.narrow(base_fields.name.length)
 
@@ -87,20 +162,10 @@ export default function (in: Input): Output {
         count: 2
     })
 
-    const arguments: u32[] = [allocator.id]
-
-    const remaining = loop({ context: allocator.state, arguments, index: 1 }, {
-        while: current => current.index < parameters.name.length,
-        next: current => {
-            const value = identifier({
-                state: current.context,
-                name: parameters.name[current.index]
-            })
-
-            current.context = value.state
-            current.arguments = current.arguments.push(value.id).value
-            current.index += 1
-        }
+    const remaining = collectArgs({
+        context: allocator.state,
+        allocator_id: allocator.id,
+        parameters
     })
 
     return {
@@ -111,4 +176,29 @@ export default function (in: Input): Output {
         arguments: remaining.arguments,
         arena_ptr: arena_ptr.id
     }
+}
+
+function collectArgs(
+    args: {
+        context: Context,
+        allocator_id: u32,
+        parameters: FieldRows
+    }
+): { context: Context, arguments: u32[] } {
+    const arguments: u32[] = [args.allocator_id]
+
+    return loop({ context: args.context, arguments, index: 1 }, {
+        while: current => current.index < args.parameters.name.length,
+        next: current => {
+            const value = identifier({
+                state: current.context,
+                name: args.parameters.name[current.index]
+            })
+
+            current.context = value.state
+            current.arguments = current.arguments.push(value.id).value
+            current.index += 1
+        },
+        return: current => current.pick("context", "arguments")
+    })
 }
