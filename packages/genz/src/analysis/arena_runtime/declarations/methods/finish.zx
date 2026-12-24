@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { containerType, stdPath } from "../ast"
+import { containerType, stdPath } from "@/analysis/runtime_ast"
 
 import type { State } from "../model"
 
@@ -9,55 +9,55 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const alloc_type = stdPath({ state: in, parts: ["mem", "Allocator"] })
+    const alloc_type = stdPath({ state: in.ast, parts: ["mem", "Allocator"] })
 
-    const s = alloc_type.state
+    const a = alloc_type.state
 
     const decls_count = (
-        - s.source.declaration_base
-        - add integers.narrow(s.declarations.tags.length)
-        - sub s.arena_decls_start
+        - a.source.declaration_base
+        - add integers.narrow(a.declarations.tags.length)
+        - sub in.arena_decls_start
     )
 
     const container = containerType({
-        state: s,
+        state: a,
         fields: [
             { name: "child", value: alloc_type.id },
             {
                 name: "first",
-                value: s.symbols.opt_chunk_ptr,
-                default_value: s.symbols.null_val
+                value: in.symbols.opt_chunk_ptr,
+                default_value: in.symbols.null_val
             },
             {
                 name: "current",
-                value: s.symbols.opt_chunk_ptr,
-                default_value: s.symbols.null_val
+                value: in.symbols.opt_chunk_ptr,
+                default_value: in.symbols.null_val
             },
-            { name: "end", value: s.symbols.usize_prim, default_value: s.symbols.zero },
+            { name: "end", value: in.symbols.usize_prim, default_value: in.symbols.zero },
             {
                 name: "inline_end",
-                value: s.symbols.usize_prim,
-                default_value: s.symbols.zero
+                value: in.symbols.usize_prim,
+                default_value: in.symbols.zero
             },
             {
                 name: "inline_buf",
-                value: s.symbols.inline_buf_type,
-                default_value: s.symbols.undef_val
+                value: in.symbols.inline_buf_type,
+                default_value: in.symbols.undef_val
             },
             {
                 name: "free_heads",
-                value: s.symbols.free_heads_type,
-                default_value: s.symbols.free_heads_default
+                value: in.symbols.free_heads_type,
+                default_value: in.symbols.free_heads_default
             },
             {
                 name: "direct_head",
-                value: s.symbols.opt_large_node_ptr,
-                default_value: s.symbols.null_val
+                value: in.symbols.opt_large_node_ptr,
+                default_value: in.symbols.null_val
             }
         ],
-        decls_start: s.arena_decls_start,
+        decls_start: in.arena_decls_start,
         decls_count
     })
 
-    return { ...container.state, arena_container: container.id }
+    return { ...in, ast: container.state, arena_container: container.id }
 }

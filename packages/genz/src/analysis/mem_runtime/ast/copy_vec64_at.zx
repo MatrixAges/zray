@@ -10,12 +10,7 @@ import sliceChunk from "./slice_chunk"
 import type { Node as ContextNode, State as Context } from "@/ast/context"
 import type { State, Symbols } from "../model"
 
-export type Work = State.Pick(
-    "context",
-    "statements",
-    "symbols",
-    "valid"
-)
+export type Work = State.Pick("ast", "statements", "symbols")
 
 export type Output = Work
 
@@ -23,7 +18,7 @@ export type Input = { state: Work, offset: u32 }
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const k48 = integer({ state: in.state.context, value: 48 })
+    const k48 = integer({ state: in.state.ast.context, value: 48 })
 
     const off1 = binary({
         state: k48.state,
@@ -127,9 +122,9 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: v3.state,
-        statements: a3,
-        valid: in.state.valid && v3.state.valid && a3.valid
+        ast.context: v3.state,
+        ast.valid: in.state.ast.valid && v3.state.valid,
+        statements: a3
     }
 }
 

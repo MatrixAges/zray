@@ -1,3 +1,4 @@
+import { callId } from "@/analysis/runtime_ast"
 import { binary, builtin, field, identifier, subscript } from "@/ast/context"
 import {
     assignment,
@@ -14,7 +15,7 @@ import {
     StatementsKind
 } from "@/printer/model"
 
-import { callId, castExpr } from "../ast"
+import { castExpr } from "../ast"
 
 import type { State } from "../model"
 
@@ -24,7 +25,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const k0_id = identifier({ state: in.context, name: "k0" })
+    const k0_id = identifier({ state: in.ast.context, name: "k0" })
     const d0_id = identifier({ state: k0_id.state, name: "d0" })
     const same_id = identifier({ state: d0_id.state, name: "same_probe" })
     const pi_id = identifier({ state: same_id.state, name: "pi" })
@@ -40,7 +41,11 @@ export default function (in: Input): Output {
     })
 
     const k0_call = callId({
-        state: { ...in, context: item_0.state },
+        state: {
+            ...in.ast,
+            context: item_0.state,
+            valid: in.ast.valid && item_0.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, item_0.id]
     })
@@ -59,15 +64,21 @@ export default function (in: Input): Output {
         right: syms.sixty_three
     })
 
+    const ast_k0 = {
+        ...k0_call.state,
+        context: k0_mk.state,
+        valid: k0_call.state.valid && k0_mk.state.valid
+    }
+
     const d0_val = castExpr({
-        state: { ...k0_call.state, context: k0_mk.state },
+        state: { ...in, ast: ast_k0 },
         target: syms.usize_prim,
         value: k0_mk.id,
         truncate: true
     })
 
     const pi_lt_64 = binary({
-        state: d0_val.state.context,
+        state: d0_val.state.ast.context,
         operator: Op.Less,
         left: pi_id.id,
         right: syms.sixty_four
@@ -80,7 +91,11 @@ export default function (in: Input): Output {
     })
 
     const kpi_call = callId({
-        state: { ...d0_val.state, context: item_pi.state },
+        state: {
+            ...d0_val.state.ast,
+            context: item_pi.state,
+            valid: d0_val.state.ast.valid && item_pi.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, item_pi.id]
     })
@@ -99,15 +114,21 @@ export default function (in: Input): Output {
         right: syms.sixty_three
     })
 
+    const ast_kpi = {
+        ...kpi_call.state,
+        context: kpi_mk.state,
+        valid: kpi_call.state.valid && kpi_mk.state.valid
+    }
+
     const dpi_val = castExpr({
-        state: { ...kpi_call.state, context: kpi_mk.state },
+        state: { ...d0_val.state, ast: ast_kpi },
         target: syms.usize_prim,
         value: kpi_mk.id,
         truncate: true
     })
 
     const dpi_ne_d0 = binary({
-        state: dpi_val.state.context,
+        state: dpi_val.state.ast.context,
         operator: Op.NotEqual,
         left: dpi_val.id,
         right: d0_id.id
@@ -134,7 +155,11 @@ export default function (in: Input): Output {
     })
 
     const ksi_call = callId({
-        state: { ...dpi_val.state, context: item_si.state },
+        state: {
+            ...dpi_val.state.ast,
+            context: item_si.state,
+            valid: dpi_val.state.ast.valid && item_si.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, item_si.id]
     })
@@ -180,8 +205,14 @@ export default function (in: Input): Output {
         right: clz_d.id
     })
 
+    const ast_nrb = {
+        ...ksi_call.state,
+        context: nrb_raw.state,
+        valid: ksi_call.state.valid && nrb_raw.state.valid
+    }
+
     const nrb_val = castExpr({
-        state: { ...ksi_call.state, context: nrb_raw.state },
+        state: { ...dpi_val.state, ast: ast_nrb },
         target: syms.u8_prim,
         value: nrb_raw.id,
         truncate: true
@@ -194,7 +225,7 @@ export default function (in: Input): Output {
     })
 
     const nrb_le_sh = binary({
-        state: shift_u8.state.context,
+        state: shift_u8.state.ast.context,
         operator: Op.LessEqual,
         left: next_rb_id.id,
         right: shift_u8.id
@@ -298,9 +329,9 @@ export default function (in: Input): Output {
 
     return {
         ...shift_u8.state,
-        context: nrb_le_sh.state,
+        ast.context: nrb_le_sh.state,
+        ast.valid: shift_u8.state.ast.valid && nrb_le_sh.state.valid,
         statements: br_same,
-        whiles: done_diff.columns,
-        valid: shift_u8.state.valid && nrb_le_sh.state.valid && br_same.valid
+        whiles: done_diff.columns
     }
 }

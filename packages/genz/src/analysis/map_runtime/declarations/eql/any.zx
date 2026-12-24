@@ -1,7 +1,7 @@
+import { addFn, branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import { binary, builtin, identifier, result } from "@/ast/context"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
 
-import { addFn, branchStmt, stmtPos } from "../ast"
 import anyParts from "./any_parts"
 
 import type { State } from "../model"
@@ -13,7 +13,7 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const a_id = identifier({ state: in.context, name: "a" })
+    const a_id = identifier({ state: in.ast.context, name: "a" })
     const b_id = identifier({ state: a_id.state, name: "b" })
 
     const t_expr = builtin({
@@ -29,7 +29,11 @@ export default function (in: Input): Output {
     })
 
     const parts = anyParts({
-        state: { ...in, context: ti.state, valid: in.valid && ti.state.valid },
+        state: {
+            ...in,
+            ast.context: ti.state,
+            ast.valid: in.ast.valid && ti.state.valid
+        },
         a_id: a_id.id,
         b_id: b_id.id,
         t_expr: t_expr.id,
@@ -37,42 +41,42 @@ export default function (in: Input): Output {
     })
 
     const fb_eq = binary({
-        state: parts.state.context,
+        state: parts.state.ast.context,
         operator: ExpressionsBinaryOperator.Equal,
         left: a_id.id,
         right: b_id.id
     })
 
-    const s_fb_pre: State = {
-        ...parts.state,
+    const a_fb_pre = {
+        ...parts.state.ast,
         context: fb_eq.state,
-        valid: parts.state.valid && fb_eq.state.valid
+        valid: parts.state.ast.valid && fb_eq.state.valid
     }
 
-    const fb_start = stmtPos(s_fb_pre)
+    const fb_start = stmtPos(a_fb_pre)
 
-    const fb_ctx = result({ state: s_fb_pre.context, value: fb_eq.id })
+    const fb_ctx = result({ state: a_fb_pre.context, value: fb_eq.id })
 
-    const s_fb_done: State = {
-        ...s_fb_pre,
+    const a_fb_done = {
+        ...a_fb_pre,
         context: fb_ctx,
-        valid: s_fb_pre.valid && fb_ctx.valid
+        valid: a_fb_pre.valid && fb_ctx.valid
     }
 
     const chained = loop({
-        state: s_fb_done,
+        ast: a_fb_done,
         pos: parts.cases.length,
         else_start: fb_start,
-        else_count: stmtPos(s_fb_done) - fb_start
+        else_count: stmtPos(a_fb_done) - fb_start
     }, {
         while: x => x.pos.is_positive,
         next: x => {
             x.pos -= 1
             const c = parts.cases[x.pos]
-            const s_branch = stmtPos(x.state)
+            const s_branch = stmtPos(x.ast)
 
-            x.state = branchStmt({
-                state: x.state,
+            x.ast = branchStmt({
+                state: x.ast,
                 condition: c.cond,
                 yes_start: c.yes_start,
                 yes_count: c.yes_count,
@@ -80,21 +84,24 @@ export default function (in: Input): Output {
                 no_count: x.else_count
             })
             x.else_start = s_branch
-            x.else_count = stmtPos(x.state) - s_branch
+            x.else_count = stmtPos(x.ast) - s_branch
         },
         return: x => x
     })
 
-    return addFn({
-        state: chained.state,
-        name: "eqlAny",
-        params: [
-            { name: "a", value: syms.anytype_prim },
-            { name: "b", value: t_expr.id }
-        ],
-        return_type: syms.bool_prim,
-        body_start: chained.else_start,
-        body_count: chained.else_count,
-        exported: false
-    })
+    return {
+        ...parts.state,
+        ast: addFn({
+            state: chained.ast,
+            name: "eqlAny",
+            params: [
+                { name: "a", value: syms.anytype_prim },
+                { name: "b", value: t_expr.id }
+            ],
+            return_type: syms.bool_prim,
+            body_start: chained.else_start,
+            body_count: chained.else_count,
+            exported: false
+        })
+    }
 }

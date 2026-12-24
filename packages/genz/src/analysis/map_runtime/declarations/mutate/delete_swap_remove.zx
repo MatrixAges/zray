@@ -1,4 +1,11 @@
 import {
+    branchStmt,
+    breakLoop,
+    callId,
+    stmtPos,
+    whileLoop
+} from "@/analysis/runtime_ast"
+import {
     assignment,
     binary,
     binding,
@@ -10,16 +17,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import {
-    branchStmt,
-    breakLoop,
-    callId,
-    probeBit,
-    probeInit,
-    probeNext,
-    stmtPos,
-    whileLoop
-} from "../ast"
+import { probeBit, probeInit, probeNext } from "../ast"
 
 import type { State } from "../model"
 import type { DeleteIds } from "./delete_prep"
@@ -33,7 +31,7 @@ export default function (in: Input): Output {
     const { env } = ids
     const { symbols } = env.state
 
-    const mh_id = identifier({ state: in.state.context, name: "mh" })
+    const mh_id = identifier({ state: in.state.ast.context, name: "mh" })
     const mtag_id = identifier({ state: mh_id.state, name: "mtag" })
     const gmask_id = identifier({ state: mtag_id.state, name: "gmask" })
     const mg_id = identifier({ state: gmask_id.state, name: "mg" })
@@ -63,14 +61,14 @@ export default function (in: Input): Output {
         right: n15.id
     })
 
-    const s_exprs: State = {
-        ...in.state,
+    const a_exprs = {
+        ...in.state.ast,
         context: gmask_expr.state,
-        valid: in.state.valid && gmask_expr.state.valid
+        valid: in.state.ast.valid && gmask_expr.state.valid
     }
 
     const moved_hash = callId({
-        state: s_exprs,
+        state: a_exprs,
         name: "hashKey",
         arguments: [moved_key.id]
     })
@@ -81,18 +79,26 @@ export default function (in: Input): Output {
         arguments: [mh_id.id]
     })
 
-    const init_mg = probeInit({ state: mtag_call.state, h: mh_id.id, mask: gmask_id.id })
+    const init_mg = probeInit({
+        state: { ...in.state, ast: mtag_call.state },
+        h: mh_id.id,
+        mask: gmask_id.id
+    })
 
     const match_mtag = callId({
-        state: init_mg.state,
+        state: init_mg.state.ast,
         name: "matchByte",
         arguments: [ids.res_ctrl, mg_id.id, mtag_id.id]
     })
 
-    const pbit = probeBit({ state: match_mtag.state, g: mg_id.id, ms: mms_id.id })
+    const pbit = probeBit({
+        state: { ...init_mg.state, ast: match_mtag.state },
+        g: mg_id.id,
+        ms: mms_id.id
+    })
 
     const mms_nz = binary({
-        state: pbit.state.context,
+        state: pbit.state.ast.context,
         operator: O.NotEqual,
         left: mms_id.id,
         right: symbols.zero
@@ -111,36 +117,38 @@ export default function (in: Input): Output {
         right: ids.last_slot_id
     })
 
+    const a_probe_in = {
+        ...pbit.state.ast,
+        context: slot_eq.state,
+        valid: pbit.state.ast.valid && slot_eq.state.valid
+    }
+
     const next_probe = probeNext({
-        state: {
-            ...pbit.state,
-            context: slot_eq.state,
-            valid: pbit.state.valid && slot_eq.state.valid
-        },
+        state: { ...pbit.state, ast: a_probe_in },
         step: mstep_id.id,
         g: mg_id.id,
         gmask: gmask_id.id
     })
 
-    const s_pre = next_probe.state
+    const a_pre = next_probe.state.ast
 
-    const hit_start = stmtPos(s_pre)
+    const hit_start = stmtPos(a_pre)
 
     const h1 = assignment({
-        state: s_pre.context,
+        state: a_pre.context,
         target: slots_mb.id,
         value: ids.del_slot_id
     })
 
     const h2_a = assignment({ state: h1, target: found_moved_id.id, value: symbols.yes })
-    const s_hit = breakLoop({ ...s_pre, context: h2_a, valid: s_pre.valid && h2_a.valid })
-    const hit_count = stmtPos(s_hit) - hit_start
+    const a_hit = breakLoop({ ...a_pre, context: h2_a, valid: a_pre.valid && h2_a.valid })
+    const hit_count = stmtPos(a_hit) - hit_start
 
-    const inner_start = stmtPos(s_hit)
-    const in1 = binding({ state: s_hit.context, name: "mb", value: pbit.b_expr })
+    const inner_start = stmtPos(a_hit)
+    const in1 = binding({ state: a_hit.context, name: "mb", value: pbit.b_expr })
 
-    const s_in2 = branchStmt({
-        state: { ...s_hit, context: in1, valid: s_hit.valid && in1.valid },
+    const a_in2 = branchStmt({
+        state: { ...a_hit, context: in1, valid: a_hit.valid && in1.valid },
         condition: slot_eq.id,
         yes_start: hit_start,
         yes_count: hit_count,
@@ -149,22 +157,22 @@ export default function (in: Input): Output {
     })
 
     const in3 = assignment({
-        state: s_in2.context,
+        state: a_in2.context,
         target: mms_id.id,
         value: pbit.ms_next
     })
 
-    const s_inner: State = { ...s_in2, context: in3, valid: s_in2.valid && in3.valid }
-    const inner_count = stmtPos(s_inner) - inner_start
+    const a_inner = { ...a_in2, context: in3, valid: a_in2.valid && in3.valid }
+    const inner_count = stmtPos(a_inner) - inner_start
 
-    const brk_start = stmtPos(s_inner)
-    const s_brk = breakLoop(s_inner)
-    const brk_count = stmtPos(s_brk) - brk_start
+    const brk_start = stmtPos(a_inner)
+    const a_brk = breakLoop(a_inner)
+    const brk_count = stmtPos(a_brk) - brk_start
 
-    const outer_start = stmtPos(s_brk)
+    const outer_start = stmtPos(a_brk)
 
     const v_mms = variable({
-        state: s_brk.context,
+        state: a_brk.context,
         name: "mms",
         type_expr: symbols.u64_prim,
         value: match_mtag.id
@@ -177,15 +185,15 @@ export default function (in: Input): Output {
         value: symbols.no
     })
 
-    const s_w1 = whileLoop({
-        state: { ...s_brk, context: v_fm, valid: s_brk.valid && v_fm.valid },
+    const a_w1 = whileLoop({
+        state: { ...a_brk, context: v_fm, valid: a_brk.valid && v_fm.valid },
         condition: mms_nz.id,
         body_start: inner_start,
         body_count: inner_count
     })
 
-    const s_w2 = branchStmt({
-        state: s_w1,
+    const a_w2 = branchStmt({
+        state: a_w1,
         condition: found_moved_id.id,
         yes_start: brk_start,
         yes_count: brk_count,
@@ -193,10 +201,10 @@ export default function (in: Input): Output {
         no_count: next_probe.count
     })
 
-    const outer_count = stmtPos(s_w2) - outer_start
+    const outer_count = stmtPos(a_w2) - outer_start
 
-    const swap_start = stmtPos(s_w2)
-    const sw1 = binding({ state: s_w2.context, name: "moved", value: moved_entry.id })
+    const swap_start = stmtPos(a_w2)
+    const sw1 = binding({ state: a_w2.context, name: "moved", value: moved_entry.id })
     const sw2 = assignment({ state: sw1, target: dst_entry.id, value: ids.moved_id })
     const sw3 = binding({ state: sw2, name: "mh", value: moved_hash.id })
     const sw4 = binding({ state: sw3, name: "mtag", value: mtag_call.id })
@@ -222,12 +230,16 @@ export default function (in: Input): Output {
         value: symbols.zero
     })
 
-    const s_done = whileLoop({
-        state: { ...s_w2, context: sw7, valid: s_w2.valid && sw7.valid },
+    const a_done = whileLoop({
+        state: { ...a_w2, context: sw7, valid: a_w2.valid && sw7.valid },
         condition: symbols.yes,
         body_start: outer_start,
         body_count: outer_count
     })
 
-    return { state: s_done, swap_start, swap_count: stmtPos(s_done) - swap_start }
+    return {
+        state: { ...next_probe.state, ast: a_done },
+        swap_start,
+        swap_count: stmtPos(a_done) - swap_start
+    }
 }

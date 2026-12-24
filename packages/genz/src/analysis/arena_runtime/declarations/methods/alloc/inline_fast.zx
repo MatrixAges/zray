@@ -1,3 +1,4 @@
+import { methodCall, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -8,7 +9,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { inlineRange, methodCall, stmtPos } from "../../ast"
+import inlineRange from "../inline_range"
 
 import type { State } from "../../model"
 
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
     const r = inlineRange({ state: in.state, with_bounds: false })
 
     const inline_aligned_id = identifier({
-        state: r.state.context,
+        state: r.state.ast.context,
         name: "inline_aligned"
     })
 
@@ -47,9 +48,9 @@ export default function (in: Input): Output {
 
     const inline_aligned_expr = methodCall({
         state: {
-            ...r.state,
+            ...r.state.ast,
             context: inline_cursor.state,
-            valid: r.state.valid && inline_cursor.state.valid
+            valid: r.state.ast.valid && inline_cursor.state.valid
         },
         target: in.align_id,
         member: "forward",
@@ -107,32 +108,32 @@ export default function (in: Input): Output {
 
     const ret_ptr = field({ state: ret_slice.state, target: ret_slice.id, name: "ptr" })
 
-    const s_prep: State = {
+    const a_prep = {
         ...inline_aligned_expr.state,
         context: ret_ptr.state,
         valid: inline_aligned_expr.state.valid && ret_ptr.state.valid
     }
 
-    const yes_start = stmtPos(s_prep)
+    const yes_start = stmtPos(a_prep)
 
     const y0 = assignment({
-        state: s_prep.context,
+        state: a_prep.context,
         target: r.self_inline_end,
         value: inline_new_end.id
     })
 
     const y1 = result({ state: y0, value: ret_ptr.id })
 
-    const s_yes: State = { ...s_prep, context: y1, valid: s_prep.valid && y1.valid }
+    const a_yes = { ...a_prep, context: y1, valid: a_prep.valid && y1.valid }
 
     return {
-        state: s_yes,
+        state: { ...r.state, ast: a_yes },
         inline_buf_addr: r.inline_buf_addr,
         inline_base_expr: r.inline_base_expr,
         inline_aligned_expr: inline_aligned_expr.id,
         inline_offset_expr: inline_offset_expr.id,
         inline_fits: inline_fits.id,
         yes_start,
-        yes_count: stmtPos(s_yes) - yes_start
+        yes_count: stmtPos(a_yes) - yes_start
     }
 }

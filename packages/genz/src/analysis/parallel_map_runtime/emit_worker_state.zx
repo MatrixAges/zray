@@ -1,10 +1,10 @@
 import { builtin, call, fixedArray, text } from "@/ast/context"
 import { ExpressionsBuiltinName as B, ExpressionsKind } from "@/printer/model"
 
-import { containerType, wrapper } from "../map_runtime/declarations/ast"
+import { containerType, wrapper } from "../runtime_ast"
 import emitRunWorker from "./emit_run_worker"
 
-import type { Node } from "../map_runtime/declarations/model"
+import type { Node } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = Prepared
@@ -13,7 +13,6 @@ export type Output = Node
 
 export default function (in: Input): Output {
     const after_rw = emitRunWorker(in)
-    const s = after_rw.symbols
 
     const init_enum = text({
         state: after_rw.context,
@@ -24,21 +23,21 @@ export default function (in: Input): Output {
     const init_zero = call({
         state: init_enum.state,
         callee: init_enum.id,
-        arguments: [s.zero],
+        arguments: [in.zero],
         fallible: false
     })
 
     const init_false = call({
         state: init_zero.state,
         callee: init_enum.id,
-        arguments: [s.no],
+        arguments: [in.no],
         fallible: false
     })
 
     const splat_null = builtin({
         state: init_false.state,
         name: B.Splat,
-        arguments: [s.null_val]
+        arguments: [in.null_val]
     })
 
     const opt_err = wrapper({
@@ -60,7 +59,7 @@ export default function (in: Input): Output {
             { name: "out", value: in.out_slice },
             { name: "ctx", value: in.ctx_type },
             { name: "shared_alloc", value: in.alloc_type },
-            { name: "chunk", value: s.usize_prim },
+            { name: "chunk", value: in.usize_prim },
             { name: "next", value: in.atomic_usize_type, default_value: init_zero.id },
             { name: "failed", value: in.atomic_bool_type, default_value: init_false.id },
             { name: "errors", value: err_arr.id, default_value: splat_null.id }

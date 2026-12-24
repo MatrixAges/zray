@@ -7,6 +7,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
+import type { State } from "../model"
 import type { Env } from "./env"
 
 export type DeleteIds = {
@@ -34,7 +35,7 @@ export type Output = DeleteIds
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const found_id = identifier({ state: in.state.context, name: "found_bucket" })
+    const found_id = identifier({ state: in.state.ast.context, name: "found_bucket" })
     const del_slot_id = identifier({ state: found_id.state, name: "del_slot" })
     const prev_id = identifier({ state: del_slot_id.state, name: "prev" })
     const last_slot_id = identifier({ state: prev_id.state, name: "last_slot" })
@@ -80,12 +81,14 @@ export default function (in: Input): Output {
 
     const undef_val = undefinedValue(excl_cap.state)
 
+    const s_next: State = {
+        ...in.state,
+        ast.context: undef_val.state,
+        ast.valid: in.state.ast.valid && undef_val.state.valid
+    }
+
     return {
-        env: {
-            ...in,
-            state.context: undef_val.state,
-            state.valid: in.state.valid && undef_val.state.valid
-        },
+        env: { ...in, state: s_next },
         found_id: found_id.id,
         del_slot_id: del_slot_id.id,
         prev_id: prev_id.id,

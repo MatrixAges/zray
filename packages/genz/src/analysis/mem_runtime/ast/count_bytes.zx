@@ -17,7 +17,12 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const items_len = field({ state: in.state.context, target: syms.items, name: "len" })
+
+    const items_len = field({
+        state: in.state.ast.context,
+        target: syms.items,
+        name: "len"
+    })
 
     const loop_cond = binary({
         state: items_len.state,
@@ -33,14 +38,14 @@ export default function (in: Input): Output {
     })
 
     const digit = orderDigit({
-        state: { ...in.state, context: item_at.state },
+        state: { ...in.state, ast.context: item_at.state },
         item: item_at.id,
         shift: in.shift,
         mask: in.mask
     })
 
     const cnt_d = subscript({
-        state: digit.state.context,
+        state: digit.state.ast.context,
         target: syms.counts,
         index: syms.d
     })
@@ -95,9 +100,9 @@ export default function (in: Input): Output {
 
     return {
         ...digit.state,
-        context: idx_plus_1.state,
+        ast.context: idx_plus_1.state,
+        ast.valid: digit.state.ast.valid && idx_plus_1.state.valid,
         statements: done_loop.state,
-        whiles: done_loop.columns,
-        valid: digit.state.valid && idx_plus_1.state.valid && done_loop.state.valid
+        whiles: done_loop.columns
     }
 }

@@ -1,6 +1,6 @@
+import { addFn, errorUnion, stdPath } from "@/analysis/runtime_ast"
 import { field } from "@/ast/context"
 
-import { addFn, errorUnion, stdPath } from "../ast"
 import makeIdents from "./make_idents"
 import promoteEpochBody from "./promote_epoch_body"
 import promoteEpochLoop from "./promote_epoch_loop"
@@ -13,7 +13,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const alloc_ty = stdPath({ state: in, parts: ["mem", "Allocator"] })
+    const alloc_ty = stdPath({ state: in.ast, parts: ["mem", "Allocator"] })
 
     const ret_ty = errorUnion({
         state: alloc_ty.state,
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     })
 
     const ids = makeIdents({
-        state: ret_ty.state,
+        state: { ...in, ast: ret_ty.state },
         names: [
             "dst",
             "src_arena",
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         "growth_left"
     ]
 
-    const self_flds = loop({ ctx: ids.state.context, items: empty_flds, pos: 0 }, {
+    const self_flds = loop({ ctx: ids.state.ast.context, items: empty_flds, pos: 0 }, {
         while: s => s.pos < field_names.length,
         next: s => {
             const node = field({
@@ -60,6 +60,7 @@ export default function (in: Input): Output {
                 target: in.symbols.self_id,
                 name: field_names[s.pos].bytes
             })
+
             s.ctx = node.state
             s.items = s.items.push(node.id).value
             s.pos += 1
@@ -67,10 +68,10 @@ export default function (in: Input): Output {
         return: s => s
     })
 
-    const s1 = {
+    const s1: State = {
         ...ids.state,
-        context: self_flds.ctx,
-        valid: ids.state.valid && self_flds.ctx.valid
+        ast.context: self_flds.ctx,
+        ast.valid: ids.state.ast.valid && self_flds.ctx.valid
     }
 
     const lp = promoteEpochLoop({
@@ -131,31 +132,34 @@ export default function (in: Input): Output {
         hashed_ret_obj: st.hashed_ret_obj
     })
 
-    return addFn({
-        state: body.state,
-        name: "promoteEpoch",
-        params: [
-            { name: "self", value: in.symbols.this_type },
-            { name: "dst", value: alloc_ty.id },
-            { name: "src_arena", value: in.symbols.anytype_prim },
-            { name: "map", value: in.symbols.anytype_prim },
-            { name: "map_alloc", value: alloc_ty.id },
-            { name: "stats", value: in.symbols.anytype_prim },
-            { name: "claim", value: in.symbols.anytype_prim },
-            {
-                name: "promoteFn",
-                value: in.symbols.anytype_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "arenaContainsFn",
-                value: in.symbols.anytype_prim,
-                comptime_parameter: true
-            }
-        ],
-        return_type: ret_ty.id,
-        body_start: body.start,
-        body_count: body.count,
-        exported: true
-    })
+    return {
+        ...body.state,
+        ast: addFn({
+            state: body.state.ast,
+            name: "promoteEpoch",
+            params: [
+                { name: "self", value: in.symbols.this_type },
+                { name: "dst", value: alloc_ty.id },
+                { name: "src_arena", value: in.symbols.anytype_prim },
+                { name: "map", value: in.symbols.anytype_prim },
+                { name: "map_alloc", value: alloc_ty.id },
+                { name: "stats", value: in.symbols.anytype_prim },
+                { name: "claim", value: in.symbols.anytype_prim },
+                {
+                    name: "promoteFn",
+                    value: in.symbols.anytype_prim,
+                    comptime_parameter: true
+                },
+                {
+                    name: "arenaContainsFn",
+                    value: in.symbols.anytype_prim,
+                    comptime_parameter: true
+                }
+            ],
+            return_type: ret_ty.id,
+            body_start: body.start,
+            body_count: body.count,
+            exported: true
+        })
+    }
 }

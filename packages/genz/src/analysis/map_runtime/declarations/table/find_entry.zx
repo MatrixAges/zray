@@ -1,16 +1,15 @@
-import { binary, binding, field, integer, result, subscript } from "@/ast/context"
-import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
-
 import {
     addFn,
     branchStmt,
     callId,
-    ctzU32,
     methodCall,
-    probeInit,
     stmtPos,
     wrapper
-} from "../ast"
+} from "@/analysis/runtime_ast"
+import { binary, binding, field, integer, result, subscript } from "@/ast/context"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+
+import { ctzU32, probeInit } from "../ast"
 import makeIdents from "./make_idents"
 
 import type { State } from "../model"
@@ -21,13 +20,13 @@ export type Output = State
 
 export default function (in: Input): Output {
     const opt_u32 = wrapper({
-        state: in,
+        state: in.ast,
         kind: K.OptionalType,
         value: in.symbols.u32_prim
     })
 
     const ids = makeIdents({
-        state: opt_u32.state,
+        state: { ...in, ast: opt_u32.state },
         names: [
             "key",
             "h",
@@ -51,7 +50,7 @@ export default function (in: Input): Output {
 
     const { symbols } = ids.state
 
-    const n15 = integer({ state: ids.state.context, value: 15 })
+    const n15 = integer({ state: ids.state.ast.context, value: 15 })
     const n128 = integer({ state: n15.state, value: 128 })
 
     const self_len = field({ state: n128.state, target: symbols.self_id, name: "len" })
@@ -110,16 +109,21 @@ export default function (in: Input): Output {
 
     const s1: State = {
         ...ids.state,
-        context: gmask_expr.state,
-        valid: ids.state.valid && gmask_expr.state.valid
+        ast.context: gmask_expr.state,
+        ast.valid: ids.state.ast.valid && gmask_expr.state.valid
     }
 
-    const hash_call = callId({ state: s1, name: "hashKey", arguments: [key_id] })
+    const hash_call = callId({ state: s1.ast, name: "hashKey", arguments: [key_id] })
     const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id] })
-    const init_g = probeInit({ state: h2_call.state, h: h_id, mask: gmask_id })
+
+    const init_g = probeInit({
+        state: { ...s1, ast: h2_call.state },
+        h: h_id,
+        mask: gmask_id
+    })
 
     const match_tag = callId({
-        state: init_g.state,
+        state: init_g.state.ast,
         name: "matchByte",
         arguments: [self_ctrl.id, g_id, tag_id]
     })
@@ -130,10 +134,13 @@ export default function (in: Input): Output {
         arguments: [self_ctrl.id, g_id, n128.id]
     })
 
-    const ctz_ms = ctzU32({ state: match_em.state, value: ms_id })
+    const ctz_ms = ctzU32({
+        state: { ...init_g.state, ast: match_em.state },
+        value: ms_id
+    })
 
     const b_expr = binary({
-        state: ctz_ms.state.context,
+        state: ctz_ms.state.ast.context,
         operator: O.Add,
         left: g_id,
         right: ctz_ms.id
@@ -165,9 +172,9 @@ export default function (in: Input): Output {
 
     const eql_call = callId({
         state: {
-            ...ctz_ms.state,
+            ...ctz_ms.state.ast,
             context: em_nz.state,
-            valid: ctz_ms.state.valid && em_nz.state.valid
+            valid: ctz_ms.state.ast.valid && em_nz.state.valid
         },
         name: "eqlKey",
         arguments: [entry_key.id, key_id]
@@ -180,24 +187,24 @@ export default function (in: Input): Output {
         arguments: [key_id, h_id, tag_id]
     })
 
-    const s_pre = slow_call.state
+    const a_pre = slow_call.state
 
-    const ret_null_start = stmtPos(s_pre)
-    const rn = result({ state: s_pre.context, value: symbols.null_val })
-    const s_rn: State = { ...s_pre, context: rn, valid: s_pre.valid && rn.valid }
-    const ret_null_count = stmtPos(s_rn) - ret_null_start
+    const ret_null_start = stmtPos(a_pre)
+    const rn = result({ state: a_pre.context, value: symbols.null_val })
+    const a_rn = { ...a_pre, context: rn, valid: a_pre.valid && rn.valid }
+    const ret_null_count = stmtPos(a_rn) - ret_null_start
 
-    const ret_slot_start = stmtPos(s_rn)
-    const rs = result({ state: s_rn.context, value: slot_id })
-    const s_rs: State = { ...s_rn, context: rs, valid: s_rn.valid && rs.valid }
-    const ret_slot_count = stmtPos(s_rs) - ret_slot_start
+    const ret_slot_start = stmtPos(a_rn)
+    const rs = result({ state: a_rn.context, value: slot_id })
+    const a_rs = { ...a_rn, context: rs, valid: a_rn.valid && rs.valid }
+    const ret_slot_count = stmtPos(a_rs) - ret_slot_start
 
-    const ms_hit_start = stmtPos(s_rs)
-    const m1 = binding({ state: s_rs.context, name: "b", value: b_expr.id })
+    const ms_hit_start = stmtPos(a_rs)
+    const m1 = binding({ state: a_rs.context, name: "b", value: b_expr.id })
     const m2 = binding({ state: m1, name: "slot", value: slot_at.id })
 
-    const s_mh = branchStmt({
-        state: { ...s_rs, context: m2, valid: s_rs.valid && m2.valid },
+    const a_mh = branchStmt({
+        state: { ...a_rs, context: m2, valid: a_rs.valid && m2.valid },
         condition: eql_call.id,
         yes_start: ret_slot_start,
         yes_count: ret_slot_count,
@@ -205,12 +212,12 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const ms_hit_count = stmtPos(s_mh) - ms_hit_start
+    const ms_hit_count = stmtPos(a_mh) - ms_hit_start
 
-    const em_hit_start = stmtPos(s_mh)
+    const em_hit_start = stmtPos(a_mh)
 
-    const s_eh = branchStmt({
-        state: s_mh,
+    const a_eh = branchStmt({
+        state: a_mh,
         condition: em_nz.id,
         yes_start: ret_null_start,
         yes_count: ret_null_count,
@@ -218,12 +225,12 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const em_hit_count = stmtPos(s_eh) - em_hit_start
+    const em_hit_count = stmtPos(a_eh) - em_hit_start
 
-    const body_start = stmtPos(s_eh)
+    const body_start = stmtPos(a_eh)
 
-    const s_b0 = branchStmt({
-        state: s_eh,
+    const a_b0 = branchStmt({
+        state: a_eh,
         condition: empty_cond.id,
         yes_start: ret_null_start,
         yes_count: ret_null_count,
@@ -231,7 +238,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const b_h = binding({ state: s_b0.context, name: "h", value: hash_call.id })
+    const b_h = binding({ state: a_b0.context, name: "h", value: hash_call.id })
     const b_tag = binding({ state: b_h, name: "tag", value: h2_call.id })
 
     const b_gm = binding({
@@ -250,8 +257,8 @@ export default function (in: Input): Output {
 
     const b_ms = binding({ state: b_g, name: "ms", value: match_tag.id })
 
-    const s_b1 = branchStmt({
-        state: { ...s_b0, context: b_ms, valid: s_b0.valid && b_ms.valid },
+    const a_b1 = branchStmt({
+        state: { ...a_b0, context: b_ms, valid: a_b0.valid && b_ms.valid },
         condition: ms_nz.id,
         yes_start: ms_hit_start,
         yes_count: ms_hit_count,
@@ -259,20 +266,23 @@ export default function (in: Input): Output {
         no_count: em_hit_count
     })
 
-    const r_slow = result({ state: s_b1.context, value: slow_call.id })
-    const s_done: State = { ...s_b1, context: r_slow, valid: s_b1.valid && r_slow.valid }
+    const r_slow = result({ state: a_b1.context, value: slow_call.id })
+    const a_done = { ...a_b1, context: r_slow, valid: a_b1.valid && r_slow.valid }
 
-    return addFn({
-        state: s_done,
-        name: "findEntry",
-        params: [
-            { name: "self", value: symbols.this_type },
-            { name: "key", value: symbols.k }
-        ],
-        return_type: opt_u32.id,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...ctz_ms.state,
+        ast: addFn({
+            state: a_done,
+            name: "findEntry",
+            params: [
+                { name: "self", value: symbols.this_type },
+                { name: "key", value: symbols.k }
+            ],
+            return_type: opt_u32.id,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }

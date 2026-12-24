@@ -1,3 +1,4 @@
+import { appendFields, asType, callId, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -19,14 +20,7 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import {
-    allocBuckets,
-    appendFields,
-    asType,
-    callId,
-    memsetEmpty,
-    stmtPos
-} from "../ast"
+import { allocBuckets, memsetEmpty } from "../ast"
 import mapObject from "./map_object"
 
 import type { State } from "../model"
@@ -40,7 +34,11 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const new_entries_id = identifier({ state: env.state.context, name: "new_entries" })
+    const new_entries_id = identifier({
+        state: env.state.ast.context,
+        name: "new_entries"
+    })
+
     const new_slots_id = identifier({ state: new_entries_id.state, name: "new_slots" })
     const new_ctrl_id = identifier({ state: new_slots_id.state, name: "new_ctrl" })
     const h_id = identifier({ state: new_ctrl_id.state, name: "h" })
@@ -68,9 +66,9 @@ export default function (in: Input): Output {
 
     const entry_fields = appendFields({
         state: {
-            ...env.state,
+            ...env.state.ast,
             context: free_e.state,
-            valid: env.state.valid && free_e.state.valid
+            valid: env.state.ast.valid && free_e.state.valid
         },
         fields: [
             { name: "key", value: env.key_id },
@@ -110,13 +108,13 @@ export default function (in: Input): Output {
         index: idx_id.id
     })
 
-    const s1: State = {
+    const a1 = {
         ...entry_fields.state,
         context: slots_sub.state,
         valid: entry_fields.state.valid && slots_sub.state.valid
     }
 
-    const hash_call = callId({ state: s1, name: "hashKey", arguments: [env.key_id] })
+    const hash_call = callId({ state: a1, name: "hashKey", arguments: [env.key_id] })
     const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id.id] })
 
     const trunc_h = builtin({
@@ -142,12 +140,14 @@ export default function (in: Input): Output {
         right: n15.id
     })
 
+    const a_ret_obj_in = {
+        ...h_u32.state,
+        context: idx_expr.state,
+        valid: h_u32.state.valid && idx_expr.state.valid
+    }
+
     const ret_obj = mapObject({
-        state: {
-            ...h_u32.state,
-            context: idx_expr.state,
-            valid: h_u32.state.valid && idx_expr.state.valid
-        },
+        state: { ...env.state, ast: a_ret_obj_in },
         entries_ptr: new_entries_ptr.id,
         len: symbols.one,
         cap: n12.id,
@@ -158,24 +158,26 @@ export default function (in: Input): Output {
     })
 
     const ret_tuple = tuple({
-        state: ret_obj.state.context,
+        state: ret_obj.state.ast.context,
         values: [ret_obj.id, symbols.null_val]
     })
 
-    const s_pre: State = {
-        ...ret_obj.state,
+    const a_pre = {
+        ...ret_obj.state.ast,
         context: ret_tuple.state,
-        valid: ret_obj.state.valid && ret_tuple.state.valid
+        valid: ret_obj.state.ast.valid && ret_tuple.state.valid
     }
 
-    const start = stmtPos(s_pre)
+    const start = stmtPos(a_pre)
 
-    const b_e = binding({ state: s_pre.context, name: "new_entries", value: try_e.id })
+    const b_e = binding({ state: a_pre.context, name: "new_entries", value: try_e.id })
     const ed_e = errdefer({ state: b_e, value: free_e.id })
     const s_e0 = assignment({ state: ed_e, target: e0_sub.id, value: entry_obj.id })
 
+    const a_buckets_in = { ...a_pre, context: s_e0, valid: a_pre.valid && s_e0.valid }
+
     const s_buckets = allocBuckets({
-        state: { ...s_pre, context: s_e0, valid: s_pre.valid && s_e0.valid },
+        state: { ...ret_obj.state, ast: a_buckets_in },
         alloc_target: symbols.allocator,
         bcount: n16.id,
         raw_name: "raw",
@@ -184,7 +186,7 @@ export default function (in: Input): Output {
     })
 
     const s_mem = memsetEmpty({ state: s_buckets, ctrl: new_ctrl_id.id, bcount: n16.id })
-    const b_h = binding({ state: s_mem.context, name: "h", value: hash_call.id })
+    const b_h = binding({ state: s_mem.ast.context, name: "h", value: hash_call.id })
 
     const b_idx = binding({
         state: b_h,
@@ -202,7 +204,7 @@ export default function (in: Input): Output {
     })
 
     const r_ctx = result({ state: s_slots, value: ret_tuple.id })
-    const s_done: State = { ...s_mem, context: r_ctx, valid: s_mem.valid && r_ctx.valid }
+    const a_done = { ...s_mem.ast, context: r_ctx, valid: s_mem.ast.valid && r_ctx.valid }
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return { state: { ...s_mem, ast: a_done }, start, count: stmtPos(a_done) - start }
 }

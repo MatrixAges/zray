@@ -1,7 +1,7 @@
+import { branchStmt, whileLoop } from "@/analysis/runtime_ast"
 import { assignment, binary, binding, result, variable } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, whileLoop } from "../../ast"
 import { scrubChunk } from "../debug/hooks"
 
 import type { State } from "../../model"
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const sym = in.state.symbols
 
     const search_cond = binary({
-        state: in.state.context,
+        state: in.state.ast.context,
         operator: O.LogicalAnd,
         left: in.state.debug.cache,
         right: in.search.condition
@@ -63,15 +63,15 @@ export default function (in: Input): Output {
         value: in.self_end
     })
 
-    const s_loop = whileLoop({
-        state: { ...in.state, context: p5, valid: in.state.valid && p5.valid },
+    const a_loop = whileLoop({
+        state: { ...in.state.ast, context: p5, valid: in.state.ast.valid && p5.valid },
         condition: search_cond.id,
         body_start: in.search.loop_start,
         body_count: in.search.loop_count
     })
 
     const g0 = binding({
-        state: s_loop.context,
+        state: a_loop.context,
         name: "prev_size",
         type_expr: sym.usize_prim,
         value: ge.prev_expr
@@ -112,10 +112,10 @@ export default function (in: Input): Output {
         value: ge.raw_alloc
     })
 
-    const s_g0: State = { ...s_loop, context: g5, valid: s_loop.valid && g5.valid }
+    const a_g0 = { ...a_loop, context: g5, valid: a_loop.valid && g5.valid }
 
-    const s_after_oom = branchStmt({
-        state: s_g0,
+    const a_after_oom = branchStmt({
+        state: a_g0,
         condition: le.maybe_eq_null,
         yes_start: sp.oom_start,
         yes_count: sp.oom_count,
@@ -124,7 +124,7 @@ export default function (in: Input): Output {
     })
 
     const l0 = binding({
-        state: s_after_oom.context,
+        state: a_after_oom.context,
         name: "chunk_mem",
         type_expr: sym.u8_many_ptr,
         value: le.unwrap_mem
@@ -139,16 +139,16 @@ export default function (in: Input): Output {
 
     const l2 = assignment({ state: l1, target: le.chunk_deref, value: le.chunk_init })
 
-    const cleaned = scrubChunk({ state: s_after_oom, context: l2 })
+    const cleaned = scrubChunk({ state: in.state, context: l2 })
 
-    const s_link_pre: State = {
-        ...s_after_oom,
+    const a_link_pre = {
+        ...a_after_oom,
         context: cleaned,
-        valid: s_after_oom.valid && cleaned.valid
+        valid: a_after_oom.valid && cleaned.valid
     }
 
-    const s_linked = branchStmt({
-        state: s_link_pre,
+    const a_linked = branchStmt({
+        state: a_link_pre,
         condition: ge.tail_ne_null,
         yes_start: sp.link_yes,
         yes_count: sp.link_yes_count,
@@ -157,7 +157,7 @@ export default function (in: Input): Output {
     })
 
     const f0 = binding({
-        state: s_linked.context,
+        state: a_linked.context,
         name: "aligned_addr",
         type_expr: sym.usize_prim,
         value: le.fwd_call
@@ -174,5 +174,8 @@ export default function (in: Input): Output {
     const f3 = assignment({ state: f2, target: le.self_end, value: le.new_end })
     const f4 = result({ state: f3, value: le.ret_ptr })
 
-    return { ...s_linked, context: f4, valid: s_linked.valid && f4.valid }
+    return {
+        ...in.state,
+        ast: { ...a_linked, context: f4, valid: a_linked.valid && f4.valid }
+    }
 }

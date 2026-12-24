@@ -1,3 +1,4 @@
+import { callId, methodCall } from "@/analysis/runtime_ast"
 import {
     binary,
     blockScope,
@@ -8,8 +9,6 @@ import {
     tuple
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { callId, methodCall } from "../ast"
 
 import type { State } from "../model"
 import type { DeleteIds } from "./delete_prep"
@@ -43,7 +42,7 @@ export default function (in: Input): Output {
     const { symbols } = env.state
 
     const len_zero = binary({
-        state: in.state.context,
+        state: in.state.ast.context,
         operator: O.Equal,
         left: env.self_len,
         right: symbols.zero
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
     })
 
     const hash_call = callId({
-        state: { ...in.state, context: empty_or_unalloc.state },
+        state: { ...in.state.ast, context: empty_or_unalloc.state },
         name: "hashKey",
         arguments: [env.key_id]
     })
@@ -139,12 +138,14 @@ export default function (in: Input): Output {
 
     const del_ret = tuple({ state: del_ne_last.state, values: [env.res_id, ids.prev_id] })
 
+    const a_done = {
+        ...find_call.state,
+        context: del_ret.state,
+        valid: find_call.state.valid && del_ret.state.valid
+    }
+
     return {
-        state: {
-            ...find_call.state,
-            context: del_ret.state,
-            valid: find_call.state.valid && del_ret.state.valid
-        },
+        state: { ...in.state, ast: a_done },
         empty_or_unalloc: empty_or_unalloc.id,
         found_cond: found_cond.id,
         del_slot_expr: del_slot_expr.id,

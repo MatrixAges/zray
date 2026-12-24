@@ -1,0 +1,131 @@
+import collectIterWrites from "./drop_iter"
+import stepExpr from "./drop_value_step"
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { IterStep } from "./drop_target"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    store_backed: bool[],
+    callee_drop_safe: bool[],
+    control: Control,
+    live: bool[],
+    expr: u32,
+    extra_checks: u32[],
+    iters: IterStep[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const {
+        table,
+        types,
+        store_backed,
+        callee_drop_safe,
+        control,
+        live
+    } = in
+
+    const init_work: u32[] = [in.expr]
+    const work = init_work.concat(in.extra_checks).value
+    const seen_expr = Array.filled(table.kinds.length, false)
+    const empty_iters: IterStep[] = []
+
+    return loop({
+        work,
+        iter_work: in.iters,
+        seen_expr,
+        seen_iters: empty_iters,
+        steps: 0,
+        ok: true,
+        done: false
+    }, {
+        while: s => !s.done,
+        next: s => {
+            const stop = !s.ok || s.steps >= 4096
+            const empty_queues = s.work.is_empty && s.iter_work.is_empty
+
+            if (stop || empty_queues) {
+                s.done = true
+            } else {
+                s.steps += 1
+
+                if (s.iter_work.is_not_empty) {
+                    const iter = s.iter_work[s.iter_work.length - 1]
+
+                    s.iter_work = s.iter_work.pop().value
+
+                    if (!hasIterSeen(s.seen_iters, iter)) {
+                        s.seen_iters = s.seen_iters.push(iter).value
+                        const writes = collectIterWrites({
+                            table,
+                            iter_row: iter.iter_row,
+                            field_id: iter.field_id
+                        })
+
+                        if (!writes.ok) {
+                            s.ok = false
+                        } else {
+                            s.work = s.work.concat(writes.extra).value
+                        }
+                    }
+                } else {
+                    const cur = s.work[s.work.length - 1]
+
+                    s.work = s.work.pop().value
+                    const idx: u64 = cur
+                    const bad =
+                        idx >= table.kinds.length ||
+                        (idx < store_backed.length && store_backed[idx])
+
+                    if (bad) {
+                        s.ok = false
+                    } else if (!s.seen_expr[idx]) {
+                        s.seen_expr[idx] = true
+
+                        if (
+                            !storageFree(
+                                StorageQuery.StorageFree({
+                                    types,
+                                    root: table.types[idx]
+                                })
+                            )
+                        ) {
+                            const step = stepExpr({
+                                table,
+                                types,
+                                callee_drop_safe,
+                                control,
+                                live,
+                                cur
+                            })
+
+                            s.ok = step.ok
+
+                            if (step.work.is_not_empty) {
+                                s.work = s.work.concat(step.work).value
+                            }
+
+                            if (step.iter_work.is_not_empty) {
+                                s.iter_work = s.iter_work.concat(step.iter_work).value
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.ok && s.work.is_empty && s.iter_work.is_empty
+    })
+}
+
+function hasIterSeen(seen: IterStep[], item: IterStep): bool {
+    return seen.some(
+        prev => prev.iter_row == item.iter_row && prev.field_id == item.field_id
+    )
+}

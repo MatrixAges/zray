@@ -1,7 +1,7 @@
+import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import { assignment, binary, binding, field, result, slice } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, stmtPos } from "../../ast"
 import { scrubBytes } from "../debug/hooks"
 import searchExprs from "./search_exprs"
 
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const sym = s0.symbols
 
     const off_plus_len = binary({
-        state: s0.context,
+        state: s0.ast.context,
         operator: O.Add,
         left: e.offset_id,
         right: in.len_id
@@ -52,17 +52,17 @@ export default function (in: Input): Output {
     const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
     const chunk_next = field({ state: self_end.state, target: e.chunk_id, name: "next" })
 
-    const s_prep: State = {
-        ...s0,
+    const a_prep = {
+        ...s0.ast,
         context: chunk_next.state,
-        valid: s0.valid && chunk_next.state.valid
+        valid: s0.ast.valid && chunk_next.state.valid
     }
 
-    const yes_start = stmtPos(s_prep)
+    const yes_start = stmtPos(a_prep)
 
     const verified = scrubBytes({
-        state: s_prep.context,
-        condition: s_prep.debug.scrub,
+        state: a_prep.context,
+        condition: s0.debug.scrub,
         bytes: ret_slice.id,
         name: "rtVerifyScrubbed"
     })
@@ -72,12 +72,12 @@ export default function (in: Input): Output {
 
     const y2 = result({ state: y1, value: ret_ptr.id })
 
-    const s_y: State = { ...s_prep, context: y2, valid: s_prep.valid && y2.valid }
+    const a_y = { ...a_prep, context: y2, valid: a_prep.valid && y2.valid }
 
-    const yes_count = stmtPos(s_y) - yes_start
-    const loop_start = stmtPos(s_y)
+    const yes_count = stmtPos(a_y) - yes_start
+    const loop_start = stmtPos(a_y)
 
-    const b0 = binding({ state: s_y.context, name: "chunk", value: e.unwrap_cur })
+    const b0 = binding({ state: a_y.context, name: "chunk", value: e.unwrap_cur })
 
     const b1 = binding({
         state: b0,
@@ -107,10 +107,10 @@ export default function (in: Input): Output {
         value: e.cap_expr
     })
 
-    const s_b: State = { ...s_y, context: b4, valid: s_y.valid && b4.valid }
+    const a_b = { ...a_y, context: b4, valid: a_y.valid && b4.valid }
 
-    const s_if = branchStmt({
-        state: s_b,
+    const a_if = branchStmt({
+        state: a_b,
         condition: e.fits,
         yes_start,
         yes_count,
@@ -118,17 +118,17 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const a0 = assignment({ state: s_if.context, target: e.tail_id, value: e.chunk_id })
+    const a0 = assignment({ state: a_if.context, target: e.tail_id, value: e.chunk_id })
 
     const a1 = assignment({ state: a0, target: e.cur_id, value: chunk_next.id })
     const a2 = assignment({ state: a1, target: e.end_id, value: sym.zero })
 
-    const s_body: State = { ...s_if, context: a2, valid: s_if.valid && a2.valid }
+    const a_body = { ...a_if, context: a2, valid: a_if.valid && a2.valid }
 
     return {
-        state: s_body,
+        state: { ...s0, ast: a_body },
         condition: e.cur_ne_null,
         loop_start,
-        loop_count: stmtPos(s_body) - loop_start
+        loop_count: stmtPos(a_body) - loop_start
     }
 }

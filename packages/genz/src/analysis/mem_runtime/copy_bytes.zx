@@ -1,3 +1,4 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, field, subscript } from "@/ast/context"
 import {
     assignment,
@@ -11,14 +12,7 @@ import {
 } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import {
-    addFn,
-    bindPtrs,
-    callId,
-    copyFourVec16,
-    copyPair,
-    ifUnreachable
-} from "./ast"
+import { bindPtrs, copyFourVec16, copyPair, ifUnreachable } from "./ast"
 
 import type { State } from "./model"
 
@@ -28,7 +22,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const src_len = field({ state: c0, target: syms.src, name: "len" })
     const dst_len = field({ state: src_len.state, target: syms.dst, name: "len" })
@@ -100,12 +94,12 @@ export default function (in: Input): Output {
     const s0 = subscript({ state: d0.state, target: syms.s, index: syms.zero })
 
     const large_call = callId({
-        state: { ...in, context: s0.state },
+        state: { ...in.ast, context: s0.state, valid: in.ast.valid && s0.state.valid },
         name: "copyBytesLarge",
         arguments: [syms.dst, syms.src]
     })
 
-    const fn_scope = open(large_call.state.statements)
+    const fn_scope = open(in.statements)
 
     const b_n = binding({
         state: fn_scope.state,
@@ -117,7 +111,7 @@ export default function (in: Input): Output {
     const g_zero = guard({ state: b_n, condition: n_zero.id })
 
     const s_unreach = ifUnreachable({
-        state: { ...large_call.state, statements: g_zero },
+        state: { ...in, ast: large_call.state, statements: g_zero },
         condition: dst_bad.id
     })
 
@@ -171,26 +165,30 @@ export default function (in: Input): Output {
 
     const fn_closed = close(final_stmt)
 
-    return addFn({
-        state: { ...s_p64, statements: fn_closed.state },
-        name: "copyBytes",
-        params: [
-            { name: "dst", value: syms.u8_slice },
-            { name: "src", value: syms.u8_const_slice }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true,
-        inlined: true
-    })
+    return {
+        ...s_p64,
+        ast: addFn({
+            state: s_p64.ast,
+            name: "copyBytes",
+            params: [
+                { name: "dst", value: syms.u8_slice },
+                { name: "src", value: syms.u8_const_slice }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true,
+            inlined: true
+        }),
+        statements: fn_closed.state
+    }
 }
 
 function shortBranch(req: { state: State, cond: u32, len: u32 }): State {
     const syms = req.state.symbols
 
     const back = binary({
-        state: req.state.context,
+        state: req.state.ast.context,
         operator: Op.Subtract,
         left: syms.n,
         right: req.len
@@ -199,7 +197,12 @@ function shortBranch(req: { state: State, cond: u32, len: u32 }): State {
     const sc = open(req.state.statements)
 
     const s_cp = copyPair({
-        state: { ...req.state, context: back.state, statements: sc.state },
+        state: {
+            ...req.state,
+            ast.context: back.state,
+            ast.valid: req.state.ast.valid && back.state.valid,
+            statements: sc.state
+        },
         d_ptr: syms.d,
         s_ptr: syms.s,
         offset_back: back.id,
@@ -210,5 +213,5 @@ function shortBranch(req: { state: State, cond: u32, len: u32 }): State {
 
     const done = branch({ scope: { ...sc, state: ret }, condition: req.cond })
 
-    return { ...s_cp, statements: done, valid: s_cp.valid && done.valid }
+    return { ...s_cp, statements: done }
 }

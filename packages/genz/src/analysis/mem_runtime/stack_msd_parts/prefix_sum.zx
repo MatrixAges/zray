@@ -16,7 +16,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const q_id = identifier({ state: in.state.context, name: "q" })
+    const q_id = identifier({ state: in.state.ast.context, name: "q" })
     const q2_id = identifier({ state: q_id.state, name: "q2" })
     const q3_id = identifier({ state: q2_id.state, name: "q3" })
     const o1_id = identifier({ state: q3_id.state, name: "o1" })
@@ -69,14 +69,19 @@ export default function (in: Input): Output {
     })
 
     const scanned = prefixScan({
-        state: { ...in.state, context: q3_val.state, statements: b_q3 },
+        state: {
+            ...in.state,
+            ast.context: q3_val.state,
+            ast.valid: in.state.ast.valid && q3_val.state.valid,
+            statements: b_q3
+        },
         q_id: q_id.id,
         q2_id: q2_id.id,
         q3_id: q3_id.id
     })
 
     const max01 = builtin({
-        state: scanned.state.context,
+        state: scanned.state.ast.context,
         name: Fn.Max,
         arguments: [
             scanned.m_ids[0],
@@ -171,7 +176,12 @@ export default function (in: Input): Output {
     })
 
     return prefixFixup({
-        state: { ...scanned.state, context: o3_val.state, statements: b_o3 },
+        state: {
+            ...scanned.state,
+            ast.context: o3_val.state,
+            ast.valid: scanned.state.ast.valid && o3_val.state.valid,
+            statements: b_o3
+        },
         starts: [q_id.id, q2_id.id, q3_id.id],
         ends: [q2_id.id, q3_id.id, in.nb_id],
         adds: [o1_id.id, o2_id.id, o3_id.id],

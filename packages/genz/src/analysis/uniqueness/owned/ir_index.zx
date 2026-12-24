@@ -1,0 +1,303 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import child from "core/expression_table/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type TreeLinks = { parents: u32[], slots: u32[] }
+
+export enum Query {
+    BuildLinks({ table: Expressions }),
+    BuildIterLinks({ table: Expressions, cond_expr: u32, body_expr: u32 }),
+    CollectReachable({ table: Expressions, root: u32 }),
+    Reaches({
+        table: Expressions,
+        root: u32,
+        target: u32,
+        skip_iteration_body?: bool
+    })
+}
+
+export type Input = Query
+
+export type Output = {
+    ok: bool,
+    links: TreeLinks,
+    nodes: u32[],
+    cond_nodes: u32[]
+}
+
+export default function (in: Input): Output {
+    const empty_links: TreeLinks = { parents: [], slots: [] }
+    const empty_nodes: u32[] = []
+
+    return match in {
+        Query.BuildLinks(q) => {
+            ok: true,
+            links: buildLinks(q.table),
+            nodes: empty_nodes,
+            cond_nodes: empty_nodes
+        },
+        Query.BuildIterLinks(q) => buildIterLinks(q.table, q.cond_expr, q.body_expr),
+        Query.CollectReachable(q) => {
+            ok: true,
+            links: empty_links,
+            nodes: collectReachable(q.table, q.root),
+            cond_nodes: empty_nodes
+        },
+        Query.Reaches(q) => {
+            ok: reaches(
+                q.table,
+                q.root,
+                q.target,
+                q.skip_iteration_body.or_false
+            ),
+            links: empty_links,
+            nodes: empty_nodes,
+            cond_nodes: empty_nodes
+        }
+    }
+}
+
+function buildLinks(table: Expressions): TreeLinks {
+    const len = table.kinds.length
+    const zero_u32: u32 = 0
+
+    return loop({
+        row: 0,
+        parents: Array.filled(len, max_u32),
+        slots: Array.filled(len, zero_u32)
+    }, {
+        while: s => s.row < len,
+        next: s => {
+            const parent_id = integers.narrow(s.row)
+
+            const built = loop({
+                idx: 0,
+                parents: s.parents,
+                slots: s.slots,
+                done: false
+            }, {
+                while: c => !c.done,
+                next: c => {
+                    const item = child({ table, id: s.row, index: c.idx })
+
+                    if (item.is_null) {
+                        c.done = true
+                    } else {
+                        const c_idx: u64 = item
+
+                        if (c_idx < len && c.parents[c_idx] == max_u32) {
+                            c.parents[c_idx] = parent_id
+                            c.slots[c_idx] = integers.narrow(c.idx)
+                        }
+
+                        c.idx += 1
+                    }
+                },
+                return: c => ({ parents: c.parents, slots: c.slots })
+            })
+
+            s.parents = built.parents
+            s.slots = built.slots
+            s.row += 1
+        },
+        return: s => ({ parents: s.parents, slots: s.slots })
+    })
+}
+
+function buildIterLinks(table: Expressions, cond_expr: u32, body_expr: u32): Output {
+    const len = table.kinds.length
+    const zero_u32: u32 = 0
+    const init_parents: u32[] = Array.filled(len, max_u32)
+    const init_slots: u32[] = Array.filled(len, zero_u32)
+
+    const cond_res = collectSubtree(
+        table,
+        cond_expr,
+        init_parents,
+        init_slots
+    )
+
+    const body_res = collectSubtree(
+        table,
+        body_expr,
+        cond_res.parents,
+        cond_res.slots
+    )
+
+    return {
+        ok: true,
+        links: { parents: body_res.parents, slots: body_res.slots },
+        nodes: body_res.nodes,
+        cond_nodes: cond_res.nodes
+    }
+}
+
+function collectSubtree(
+    table: Expressions,
+    root: u32,
+    parents: u32[],
+    slots: u32[]
+): { parents: u32[], slots: u32[], nodes: u32[] } {
+    const len = table.kinds.length
+    const empty_nodes: u32[] = []
+
+    if (root >= len) {
+        return { parents, slots, nodes: empty_nodes }
+    }
+
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(len, false)
+
+    return loop({
+        work,
+        seen,
+        parents,
+        slots,
+        nodes: empty_nodes
+    }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top < len && !s.seen[top]) {
+                s.seen[top] = true
+                s.nodes = s.nodes.push(top).value
+                const parent_id = integers.narrow(top)
+
+                const step = loop({
+                    idx: 0,
+                    work: s.work,
+                    parents: s.parents,
+                    slots: s.slots,
+                    done: false
+                }, {
+                    while: c => !c.done,
+                    next: c => {
+                        const item = child({ table, id: top, index: c.idx })
+
+                        if (item.is_null) {
+                            c.done = true
+                        } else {
+                            const c_idx: u64 = item
+
+                            if (c_idx < len && c.parents[c_idx] == max_u32) {
+                                c.parents[c_idx] = parent_id
+                                c.slots[c_idx] = integers.narrow(c.idx)
+                            }
+
+                            c.work = c.work.push(item).value
+                            c.idx += 1
+                        }
+                    },
+                    return: c => ({ work: c.work, parents: c.parents, slots: c.slots })
+                })
+
+                s.work = step.work
+                s.parents = step.parents
+                s.slots = step.slots
+            }
+        },
+        return: s => ({ parents: s.parents, slots: s.slots, nodes: s.nodes })
+    })
+}
+
+function collectReachable(table: Expressions, root: u32): u32[] {
+    const len = table.kinds.length
+
+    if (root >= len) {
+        return []
+    }
+
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(len, false)
+    const nodes: u32[] = []
+
+    return loop({ work, seen, nodes }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top < len && !s.seen[top]) {
+                s.seen[top] = true
+                s.nodes = s.nodes.push(top).value
+
+                s.work = loop({ idx: 0, work: s.work, done: false }, {
+                    while: c => !c.done,
+                    next: c => {
+                        const item = child({ table, id: top, index: c.idx })
+
+                        if (item.is_null) {
+                            c.done = true
+                        } else {
+                            c.work = c.work.push(item).value
+                            c.idx += 1
+                        }
+                    },
+                    return: c => c.work
+                })
+            }
+        },
+        return: s => s.nodes
+    })
+}
+
+function reaches(
+    table: Expressions,
+    root: u32,
+    target: u32,
+    skip_iteration_body: bool
+): bool {
+    const len = table.kinds.length
+
+    if (root >= len || target >= len) {
+        return false
+    }
+
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(len, false)
+
+    return loop({ work, seen, found: false }, {
+        while: s => !s.found && s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top == target) {
+                s.found = true
+            } else if (top < len && !s.seen[top]) {
+                s.seen[top] = true
+
+                if (
+                    skip_iteration_body &&
+                        table.kinds[top] == ExpressionKind.Iteration
+                ) {
+                    s.work = s.work.push(table.extra[table.lhs[top]]).value
+                } else {
+                    s.work = loop({ idx: 0, work: s.work, done: false }, {
+                        while: c => !c.done,
+                        next: c => {
+                            const item = child({ table, id: top, index: c.idx })
+
+                            if (item.is_null) {
+                                c.done = true
+                            } else {
+                                c.work = c.work.push(item).value
+                                c.idx += 1
+                            }
+                        },
+                        return: c => c.work
+                    })
+                }
+            }
+        },
+        return: s => s.found
+    })
+}

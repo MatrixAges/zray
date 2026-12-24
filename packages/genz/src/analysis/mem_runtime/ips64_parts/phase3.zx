@@ -13,7 +13,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const fill_id = identifier({ state: in.context, name: "fill" })
+    const fill_id = identifier({ state: in.ast.context, name: "fill" })
     const bend_id = identifier({ state: fill_id.state, name: "bend" })
     const wblk_id = identifier({ state: bend_id.state, name: "wblk" })
     const shn_id = identifier({ state: wblk_id.state, name: "shift_n" })
@@ -57,13 +57,13 @@ export default function (in: Input): Output {
     const fill_bb = subscript({ state: bb_m1.state, target: fill_id.id, index: bb_id.id })
 
     const f_val = castExpr({
-        state: { ...in, context: fill_bb.state },
+        state: { ...in, ast.context: fill_bb.state },
         target: syms.usize_prim,
         value: fill_bb.id
     })
 
     const shn_sub = binary({
-        state: f_val.state.context,
+        state: f_val.state.ast.context,
         operator: Op.Subtract,
         left: shn_id.id,
         right: f_id.id
@@ -218,7 +218,12 @@ export default function (in: Input): Output {
     })
 
     const after_sh = emitShift({
-        state: { ...f_val.state, context: end_val.state, statements: b_bl },
+        state: {
+            ...f_val.state,
+            ast.context: end_val.state,
+            ast.valid: f_val.state.ast.valid && end_val.state.valid,
+            statements: b_bl
+        },
         s_idx_id: s_idx_id.id,
         e_idx_id: e_idx_id.id,
         blen_id: blen_id.id,
@@ -266,10 +271,5 @@ export default function (in: Input): Output {
         condition: bb_gt_0.id
     })
 
-    return {
-        ...s_cp_tail,
-        statements: done_bb.state,
-        whiles: done_bb.columns,
-        valid: s_cp_tail.valid && done_bb.state.valid
-    }
+    return { ...s_cp_tail, statements: done_bb.state, whiles: done_bb.columns }
 }

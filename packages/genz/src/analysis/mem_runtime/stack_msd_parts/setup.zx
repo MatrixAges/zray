@@ -26,7 +26,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const nb_id = identifier({ state: in.context, name: "NB" })
+    const nb_id = identifier({ state: in.ast.context, name: "NB" })
     const bits_id = identifier({ state: nb_id.state, name: "BITS" })
     const high_id = identifier({ state: bits_id.state, name: "high_bit" })
     const low_id = identifier({ state: high_id.state, name: "low_bit" })
@@ -47,20 +47,28 @@ export default function (in: Input): Output {
     })
 
     const high_val = castExpr({
-        state: { ...in, context: s63_sub.state },
+        state: {
+            ...in,
+            ast.context: s63_sub.state,
+            ast.valid: in.ast.valid && s63_sub.state.valid
+        },
         target: syms.u6_prim,
         value: s63_sub.id,
         truncate: true
     })
 
     const ctz_v = builtin({
-        state: high_val.state.context,
+        state: high_val.state.ast.context,
         name: Fn.Ctz,
         arguments: [syms.varies]
     })
 
     const low_val = castExpr({
-        state: { ...high_val.state, context: ctz_v.state },
+        state: {
+            ...high_val.state,
+            ast.context: ctz_v.state,
+            ast.valid: high_val.state.ast.valid && ctz_v.state.valid
+        },
         target: syms.u6_prim,
         value: ctz_v.id,
         truncate: true
@@ -85,7 +93,7 @@ export default function (in: Input): Output {
     })
 
     const high_p1 = binary({
-        state: bits_u32.state.context,
+        state: bits_u32.state.ast.context,
         operator: Op.Add,
         left: high_u32.id,
         right: syms.one
@@ -188,7 +196,12 @@ export default function (in: Input): Output {
     })
 
     const s_zero = memsetZero({
-        state: { ...bits_u32.state, context: cnt_ty.state, statements: b_cnt },
+        state: {
+            ...bits_u32.state,
+            ast.context: cnt_ty.state,
+            ast.valid: bits_u32.state.ast.valid && cnt_ty.state.valid,
+            statements: b_cnt
+        },
         target: syms.counts,
         val: syms.zero
     })

@@ -1,0 +1,244 @@
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { aggregate, children, unary } from "@/analysis/types/reachability"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { FieldPlan } from "@/analysis/iteration/fields/model"
+
+export enum StorageQuery {
+    StorageFree({ types: TypeTable, root: u32 }),
+    HeapStorage({ types: TypeTable, root: u32 }),
+    PlainScalar({ types: TypeTable, root: u32 }),
+    EligibleSliceField({
+        types: TypeTable,
+        selected: bool[],
+        field_type: u32,
+        field_idx?: u32,
+        expected_type_id?: u32,
+        loop_fields?: FieldPlan,
+        fields_borrowed?: bool[]
+    })
+}
+
+export type Input = StorageQuery
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return match in {
+        StorageQuery.StorageFree(q) => isStorageFree(q.types, q.root),
+        StorageQuery.HeapStorage(q) => hasHeapStorage(q.types, q.root),
+        StorageQuery.PlainScalar(q) => isPlainScalar(q.types, q.root),
+        StorageQuery.EligibleSliceField(q) => isEligibleSliceField(q)
+    }
+}
+
+function isEligibleSliceField(q: {
+    types: TypeTable,
+    selected: bool[],
+    field_type: u32,
+    field_idx?: u32,
+    expected_type_id?: u32,
+    loop_fields?: FieldPlan,
+    fields_borrowed?: bool[]
+}): bool {
+    const ft_u64: u64 = q.field_type
+
+    const is_list =
+        ft_u64 < q.types.kinds.length &&
+        kind(q.types.kinds[ft_u64]) == Kind.List
+
+    const is_selected = ft_u64 < q.selected.length && q.selected[ft_u64]
+
+    if (!is_list || !is_selected) {
+        return false
+    }
+
+    if (q.field_idx.is_not_null) {
+        const field_u64: u64 = q.field_idx
+
+        if (q.fields_borrowed.is_not_null) {
+            if (
+                field_u64 >= q.fields_borrowed.length ||
+                    q.fields_borrowed[field_u64]
+            ) {
+                return false
+            }
+        }
+
+        if (q.loop_fields.is_not_null) {
+            const lf = q.loop_fields
+
+            if (q.expected_type_id.is_null || lf.type_id == q.expected_type_id) {
+                if (field_u64 >= lf.borrowed.length || lf.borrowed[field_u64]) {
+                    return false
+                }
+            }
+        }
+    }
+
+    return isPlainScalar(q.types, q.types.first[ft_u64])
+}
+
+function isPlainScalar(types: TypeTable, root: u32): bool {
+    const idx: u64 = root
+
+    if (idx >= types.kinds.length) {
+        return false
+    }
+
+    return match kind(types.kinds[idx]) {
+        Kind.Scalar => types.first[idx] != scalar_string,
+        Kind.Enumeration => true,
+        Kind.ErrorSet => true,
+        _ => false
+    }
+}
+
+function isStorageFree(types: TypeTable, root: u32): bool {
+    const root_idx: u64 = root
+
+    if (root_idx >= types.kinds.length) {
+        return false
+    }
+
+    const root_form = kind(types.kinds[root_idx])
+
+    if (root_form == Kind.Scalar) {
+        return types.first[root_idx] != scalar_string
+    }
+
+    const root_compound =
+        root_form == Kind.Optional ||
+        root_form == Kind.FixedArray ||
+        aggregate(root_form)
+
+    if (!root_compound) {
+        return match root_form {
+            Kind.Enumeration => true,
+            Kind.ErrorSet => true,
+            Kind.Vector => true,
+            Kind.Atomic => true,
+            _ => false
+        }
+    }
+
+    const work: u32[] = [root]
+    const seen: u64[] = []
+
+    return loop({ work, seen, free: true }, {
+        while: s => s.free && s.work.is_not_empty,
+        next: s => {
+            const top: u64 = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top >= types.kinds.length) {
+                s.free = false
+            } else {
+                const form = kind(types.kinds[top])
+
+                const compound =
+                    form == Kind.Optional || form == Kind.FixedArray || aggregate(form)
+
+                if (form == Kind.Scalar) {
+                    s.free = types.first[top] != scalar_string
+                } else if (compound) {
+                    if (!s.seen.includes(top)) {
+                        if (s.seen.length >= 256) {
+                            s.free = false
+                        } else {
+                            s.seen = s.seen.push(top).value
+                            const range = children({ types, row: top, form })
+
+                            s.work = s.work.concat(
+                                range.items.slice(range.first, range.end)
+                            ).value
+                        }
+                    }
+                } else {
+                    s.free = match form {
+                        Kind.Enumeration => true,
+                        Kind.ErrorSet => true,
+                        Kind.Vector => true,
+                        Kind.Atomic => true,
+                        _ => false
+                    }
+                }
+            }
+        },
+        return: s => s.free
+    })
+}
+
+function hasHeapStorage(types: TypeTable, root: u32): bool {
+    const root_idx: u64 = root
+
+    if (root_idx >= types.kinds.length) {
+        return false
+    }
+
+    const root_form = kind(types.kinds[root_idx])
+
+    const root_is_str =
+        root_form == Kind.Scalar && types.first[root_idx] == scalar_string
+
+    const root_heap = (
+        - root_form == Kind.List
+        - or root_form == Kind.Map
+        - or root_form == Kind.Set
+        - or root_is_str
+    )
+
+    if (root_heap) {
+        return true
+    }
+
+    if (!unary(root_form) && !aggregate(root_form)) {
+        return false
+    }
+
+    const work: u32[] = [root]
+    const seen: u64[] = []
+
+    return loop({ work, seen, found: false }, {
+        while: s => !s.found && s.work.is_not_empty,
+        next: s => {
+            const top: u64 = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top < types.kinds.length) {
+                const form = kind(types.kinds[top])
+                const is_str = form == Kind.Scalar && types.first[top] == scalar_string
+
+                const heap_form = (
+                    - form == Kind.List
+                    - or form == Kind.Map
+                    - or form == Kind.Set
+                    - or is_str
+                )
+
+                if (heap_form) {
+                    s.found = true
+                } else if (unary(form) || aggregate(form)) {
+                    if (!s.seen.includes(top)) {
+                        if (s.seen.length >= 256) {
+                            s.found = true
+                        } else {
+                            s.seen = s.seen.push(top).value
+                            const range = children({ types, row: top, form })
+
+                            s.work = s.work.concat(
+                                range.items.slice(range.first, range.end)
+                            ).value
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}

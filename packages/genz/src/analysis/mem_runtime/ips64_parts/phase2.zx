@@ -25,7 +25,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const cur_id = identifier({ state: in.context, name: "cur" })
+    const cur_id = identifier({ state: in.ast.context, name: "cur" })
     const bend_id = identifier({ state: cur_id.state, name: "bend" })
     const swap_id = identifier({ state: bend_id.state, name: "swap" })
     const bk_id = identifier({ state: swap_id.state, name: "bk" })
@@ -77,14 +77,14 @@ export default function (in: Input): Output {
     })
 
     const dst_b_val = orderDigit({
-        state: { ...in, context: item_soff.state },
+        state: { ...in, ast.context: item_soff.state },
         item: item_soff.id,
         shift: syms.shift,
         mask: syms.sixty_three
     })
 
     const dst_eq_bk = binary({
-        state: dst_b_val.state.context,
+        state: dst_b_val.state.ast.context,
         operator: Op.Equal,
         left: dst_b_id.id,
         right: bk_id.id
@@ -145,14 +145,14 @@ export default function (in: Input): Output {
     })
 
     const next_b_val = orderDigit({
-        state: { ...dst_b_val.state, context: item_doff.state },
+        state: { ...dst_b_val.state, ast.context: item_doff.state },
         item: item_doff.id,
         shift: syms.shift,
         mask: syms.sixty_three
     })
 
     const bk_p1 = binary({
-        state: next_b_val.state.context,
+        state: next_b_val.state.ast.context,
         operator: Op.Add,
         left: bk_id.id,
         right: syms.one
@@ -206,7 +206,12 @@ export default function (in: Input): Output {
     const cl_eq = close(adv_bk)
 
     const s_cp1 = memcpyStmt({
-        state: { ...next_b_val.state, context: bk_p1.state, statements: cl_eq.state },
+        state: {
+            ...next_b_val.state,
+            ast.context: bk_p1.state,
+            ast.valid: next_b_val.state.ast.valid && bk_p1.state.valid,
+            statements: cl_eq.state
+        },
         dst: swap_id.id,
         dst_start: syms.zero,
         dst_end: syms.sixty_four,
@@ -310,10 +315,5 @@ export default function (in: Input): Output {
         condition: bk_lt_64.id
     })
 
-    return {
-        ...after_swap,
-        statements: done_bk.state,
-        whiles: done_bk.columns,
-        valid: after_swap.valid && done_bk.state.valid
-    }
+    return { ...after_swap, statements: done_bk.state, whiles: done_bk.columns }
 }

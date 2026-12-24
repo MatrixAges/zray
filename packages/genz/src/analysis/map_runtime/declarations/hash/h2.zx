@@ -1,10 +1,9 @@
+import { addFn, asType, stmtPos } from "@/analysis/runtime_ast"
 import { binary, builtin, identifier, integer, result } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-
-import { addFn, asType, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -13,7 +12,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const h_id = identifier({ state: in.context, name: "h" })
+    const h_id = identifier({ state: in.ast.context, name: "h" })
     const shift25 = integer({ state: h_id.state, value: 25 })
     const mask127 = integer({ state: shift25.state, value: 127 })
 
@@ -39,9 +38,9 @@ export default function (in: Input): Output {
 
     const cast_val = asType({
         state: {
-            ...in,
+            ...in.ast,
             context: trunc_val.state,
-            valid: in.valid && trunc_val.state.valid
+            valid: in.ast.valid && trunc_val.state.valid
         },
         target_type: in.symbols.u8_prim,
         value: trunc_val.id
@@ -50,20 +49,23 @@ export default function (in: Input): Output {
     const body_start = stmtPos(cast_val.state)
     const body_ctx = result({ state: cast_val.state.context, value: cast_val.id })
 
-    const s_body: State = {
+    const a_body = {
         ...cast_val.state,
         context: body_ctx,
         valid: cast_val.state.valid && body_ctx.valid
     }
 
-    return addFn({
-        state: s_body,
-        name: "h2",
-        params: [{ name: "h", value: in.symbols.u64_prim }],
-        return_type: in.symbols.u8_prim,
-        body_start,
-        body_count: stmtPos(s_body) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_body,
+            name: "h2",
+            params: [{ name: "h", value: in.symbols.u64_prim }],
+            return_type: in.symbols.u8_prim,
+            body_start,
+            body_count: stmtPos(a_body) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }

@@ -1,3 +1,4 @@
+import { callId, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -16,7 +17,6 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { callId, stmtPos } from "../ast"
 import mapObject from "./map_object"
 import setSlowAllocFill from "./set_slow_alloc_fill"
 
@@ -62,20 +62,20 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const new_cap_id = identifier({ state: env.state.context, name: "new_cap" })
+    const new_cap_id = identifier({ state: env.state.ast.context, name: "new_cap" })
     const new_entries_id = identifier({ state: new_cap_id.state, name: "new_entries" })
     const new_slots_id = identifier({ state: new_entries_id.state, name: "new_slots" })
     const new_ctrl_id = identifier({ state: new_slots_id.state, name: "new_ctrl" })
     const next_gl_id = identifier({ state: new_ctrl_id.state, name: "next_growth_left" })
 
-    const s_base: State = {
-        ...env.state,
+    const a_base = {
+        ...env.state.ast,
         context: next_gl_id.state,
-        valid: env.state.valid && next_gl_id.state.valid
+        valid: env.state.ast.valid && next_gl_id.state.valid
     }
 
     const max_load_call = callId({
-        state: s_base,
+        state: a_base,
         name: "maxLoad",
         arguments: [in.target_bcount_id]
     })
@@ -168,12 +168,14 @@ export default function (in: Input): Output {
         name: "ptr"
     })
 
+    const a_ret_obj_in = {
+        ...max_load_call.state,
+        context: new_entries_ptr.state,
+        valid: max_load_call.state.valid && new_entries_ptr.state.valid
+    }
+
     const ret_obj = mapObject({
-        state: {
-            ...max_load_call.state,
-            context: new_entries_ptr.state,
-            valid: max_load_call.state.valid && new_entries_ptr.state.valid
-        },
+        state: { ...env.state, ast: a_ret_obj_in },
         entries_ptr: new_entries_ptr.id,
         len: in.new_len_id,
         cap: new_cap_id.id,
@@ -184,34 +186,34 @@ export default function (in: Input): Output {
     })
 
     const ret_tuple = tuple({
-        state: ret_obj.state.context,
+        state: ret_obj.state.ast.context,
         values: [ret_obj.id, symbols.null_val]
     })
 
-    const s_pre: State = {
-        ...ret_obj.state,
+    const a_pre = {
+        ...ret_obj.state.ast,
         context: ret_tuple.state,
-        valid: ret_obj.state.valid && ret_tuple.state.valid
+        valid: ret_obj.state.ast.valid && ret_tuple.state.valid
     }
 
-    const cap_grow_start = stmtPos(s_pre)
+    const cap_grow_start = stmtPos(a_pre)
 
     const a_cap = assignment({
-        state: s_pre.context,
+        state: a_pre.context,
         target: new_cap_id.id,
         value: grown_cap.id
     })
 
-    const s_cg: State = { ...s_pre, context: a_cap, valid: s_pre.valid && a_cap.valid }
-    const cap_grow_count = stmtPos(s_cg) - cap_grow_start
+    const a_cg = { ...a_pre, context: a_cap, valid: a_pre.valid && a_cap.valid }
+    const cap_grow_count = stmtPos(a_cg) - cap_grow_start
 
-    const cp_e_start = stmtPos(s_cg)
-    const e_cp = expressionStatement({ state: s_cg.context, value: copy_entries.id })
-    const s_cpe: State = { ...s_cg, context: e_cp, valid: s_cg.valid && e_cp.valid }
-    const cp_e_count = stmtPos(s_cpe) - cp_e_start
+    const cp_e_start = stmtPos(a_cg)
+    const e_cp = expressionStatement({ state: a_cg.context, value: copy_entries.id })
+    const a_cpe = { ...a_cg, context: e_cp, valid: a_cg.valid && e_cp.valid }
+    const cp_e_count = stmtPos(a_cpe) - cp_e_start
 
     const fill = setSlowAllocFill({
-        env: { ...env, state: s_cpe },
+        env: { ...env, state: { ...ret_obj.state, ast: a_cpe } },
         tag_id: in.tag_id,
         new_len_id: in.new_len_id,
         target_bcount_id: in.target_bcount_id,

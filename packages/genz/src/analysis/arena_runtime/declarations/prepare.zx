@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { emptyState, stdPath, wrapper } from "@/analysis/runtime_ast"
 import {
     builtin,
     fixedArray,
@@ -12,8 +13,6 @@ import {
     tuple,
     undefined as undefinedValue
 } from "@/ast/context"
-import { create as makeDeclarations } from "@/ast/declarations/table"
-import { empty as makeFields } from "@/ast/fields"
 import {
     ExpressionsBuiltinName,
     ExpressionsKind,
@@ -29,7 +28,6 @@ import {
     small_max_align,
     small_max_bytes
 } from "../const"
-import { stdPath, wrapper } from "./ast"
 import conditions from "./methods/debug/conditions"
 
 import type { Input, State } from "./model"
@@ -109,74 +107,10 @@ export default function (in: Input): Output {
     const this_ptr = pointer({ state: this_type.state, value: this_type.id })
     const debug = conditions({ state: this_ptr.state, zero: zero.id })
 
-    const base_state: State = {
-        debug: debug.conditions,
-        source: in,
-        context: debug.state,
-        fields: makeFields({}),
-        declarations: makeDeclarations({}),
-        extra: {
-            optional_type: [],
-            mutable_slice: [],
-            many_pointer: [],
-            const_pointer: [],
-            struct_type_start: [],
-            struct_type_len: [],
-            container_type_fields_start: [],
-            container_type_fields_len: [],
-            container_type_declarations_start: [],
-            container_type_declarations_len: []
-        },
-        symbols: {
-            u8_prim: u8_prim.id,
-            usize_prim: usize_prim.id,
-            bool_prim: bool_prim.id,
-            void_prim: void_prim.id,
-            anyopaque_prim: anyopaque_prim.id,
-            anyopaque_ptr: anyopaque_ptr.id,
-            u8_many_ptr: 0,
-            opt_u8_many_ptr: 0,
-            opt_u8_many_ptr_ptr: 0,
-            u8_mut_slice: 0,
-            inline_buf_type: inline_buf_type.id,
-            free_heads_type: 0,
-            free_heads_default: free_heads_default.id,
-            zero: zero.id,
-            one: one.id,
-            two: two.id,
-            five: five.id,
-            eight: eight.id,
-            thirty_two: thirty_two.id,
-            chunk_align: chunk_align.id,
-            min_chunk: min_chunk.id,
-            inline_cap: inline_cap.id,
-            small_max: small_max.id,
-            chunk_cap: chunk_cap.id,
-            rewind_limit: rewind_limit.id,
-            null_val: null_val.id,
-            undef_val: undef_val.id,
-            alloc_type: 0,
-            align_type: 0,
-            align_mod: 0,
-            align_16: 0,
-            header_expr: 0,
-            chunk_id: chunk_id.id,
-            chunk_ptr: chunk_ptr.id,
-            opt_chunk_ptr: 0,
-            large_node_id: large_node_id.id,
-            large_node_ptr: large_node_ptr.id,
-            opt_large_node_ptr: 0,
-            self_id: self_id.id,
-            this_type: this_type.id,
-            this_ptr: this_ptr.id
-        },
-        arena_decls_start: in.declaration_base,
-        arena_container: 0,
-        valid: debug.state.valid
-    }
+    const base_ast = emptyState({ source: in, context: debug.state })
 
     const u8_many = wrapper({
-        state: base_state,
+        state: base_ast,
         kind: ExpressionsKind.ManyPointer,
         value: u8_prim.id
     })
@@ -198,7 +132,7 @@ export default function (in: Input): Output {
         element: opt_u8_many.id
     })
 
-    const s_fh: State = {
+    const s_fh = {
         ...opt_u8_many.state,
         context: free_heads_type.state,
         valid: opt_u8_many.state.valid && free_heads_type.state.valid
@@ -228,18 +162,55 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...align_type.state,
+        debug: debug.conditions,
+        ast: align_type.state,
+        symbols: {
+            u8_prim: u8_prim.id,
+            usize_prim: usize_prim.id,
+            bool_prim: bool_prim.id,
+            void_prim: void_prim.id,
+            anyopaque_prim: anyopaque_prim.id,
+            anyopaque_ptr: anyopaque_ptr.id,
+            u8_many_ptr: u8_many.id,
+            opt_u8_many_ptr: opt_u8_many.id,
+            opt_u8_many_ptr_ptr: opt_u8_many_ptr_ptr.id,
+            u8_mut_slice: u8_mut_slice.id,
+            inline_buf_type: inline_buf_type.id,
+            free_heads_type: free_heads_type.id,
+            free_heads_default: free_heads_default.id,
+            zero: zero.id,
+            one: one.id,
+            two: two.id,
+            five: five.id,
+            eight: eight.id,
+            thirty_two: thirty_two.id,
+            chunk_align: chunk_align.id,
+            min_chunk: min_chunk.id,
+            inline_cap: inline_cap.id,
+            small_max: small_max.id,
+            chunk_cap: chunk_cap.id,
+            rewind_limit: rewind_limit.id,
+            null_val: null_val.id,
+            undef_val: undef_val.id,
+            alloc_type: 0,
+            align_type: align_type.id,
+            align_mod: 0,
+            align_16: 0,
+            header_expr: 0,
+            chunk_id: chunk_id.id,
+            chunk_ptr: chunk_ptr.id,
+            opt_chunk_ptr: opt_chunk_ptr.id,
+            large_node_id: large_node_id.id,
+            large_node_ptr: large_node_ptr.id,
+            opt_large_node_ptr: opt_large_node_ptr.id,
+            self_id: self_id.id,
+            this_type: this_type.id,
+            this_ptr: this_ptr.id
+        },
         arena_decls_start: (
             - in.declaration_base
             - add integers.narrow(align_type.state.declarations.tags.length)
         ),
-        symbols.u8_many_ptr: u8_many.id,
-        symbols.opt_u8_many_ptr: opt_u8_many.id,
-        symbols.opt_u8_many_ptr_ptr: opt_u8_many_ptr_ptr.id,
-        symbols.u8_mut_slice: u8_mut_slice.id,
-        symbols.free_heads_type: free_heads_type.id,
-        symbols.opt_chunk_ptr: opt_chunk_ptr.id,
-        symbols.opt_large_node_ptr: opt_large_node_ptr.id,
-        symbols.align_type: align_type.id
+        arena_container: 0
     }
 }

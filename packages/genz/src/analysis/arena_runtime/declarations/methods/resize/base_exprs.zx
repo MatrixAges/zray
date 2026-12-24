@@ -1,10 +1,10 @@
+import { methodCall, stdPath } from "@/analysis/runtime_ast"
 import { binary, builtin, call, field, identifier } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { methodCall, stdPath } from "../../ast"
 import { nodeFromPayload } from "../large_node"
 import resizeIdentifiers from "./identifiers"
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
     const sym = ids.state.symbols
 
     const align_cast_ctx = builtin({
-        state: ids.state.context,
+        state: ids.state.ast.context,
         name: B.AlignCast,
         arguments: [ids.ctx_id]
     })
@@ -65,9 +65,9 @@ export default function (in: Input): Output {
 
     const align_bytes_expr = methodCall({
         state: {
-            ...ids.state,
+            ...ids.state.ast,
             context: ptr_cast_self.state,
-            valid: ids.state.valid && ptr_cast_self.state.valid
+            valid: ids.state.ast.valid && ptr_cast_self.state.valid
         },
         target: ids.align_id,
         member: "toByteUnits",
@@ -279,9 +279,12 @@ export default function (in: Input): Output {
 
     const np = nodeFromPayload({
         state: {
-            ...max_usize_expr.state,
-            context: new_total_expr.state,
-            valid: max_usize_expr.state.valid && new_total_expr.state.valid
+            ...ids.state,
+            ast: {
+                ...max_usize_expr.state,
+                context: new_total_expr.state,
+                valid: max_usize_expr.state.valid && new_total_expr.state.valid
+            }
         },
         ptr_expr: mem_ptr.id
     })

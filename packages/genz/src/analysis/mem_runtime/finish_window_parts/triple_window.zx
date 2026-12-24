@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const syms = init.state.symbols
     const prev3_id = init.prev3_id
 
-    const key_id = identifier({ state: init.state.context, name: "key" })
+    const key_id = identifier({ state: init.state.ast.context, name: "key" })
     const hi1_id = identifier({ state: key_id.state, name: "hi1" })
     const lo1_id = identifier({ state: hi1_id.state, name: "lo1" })
     const hi2_id = identifier({ state: lo1_id.state, name: "hi2" })
@@ -314,9 +314,9 @@ export default function (in: Input): Output {
 
     return {
         ...init.state,
-        context: items_lm1.state,
+        ast.context: items_lm1.state,
+        ast.valid: init.state.ast.valid && items_lm1.state.valid,
         statements: set_lm1,
-        whiles: done_outer.columns,
-        valid: init.state.valid && items_lm1.state.valid && set_lm1.valid
+        whiles: done_outer.columns
     }
 }

@@ -1,3 +1,4 @@
+import { callId } from "@/analysis/runtime_ast"
 import { binary, builtin, identifier, integer } from "@/ast/context"
 import {
     binding,
@@ -13,7 +14,7 @@ import {
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
-import { callId, castExpr } from "../ast"
+import { castExpr } from "../ast"
 
 import type { State } from "../model"
 
@@ -23,7 +24,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const top_rb_id = identifier({ state: in.state.context, name: "top_rb" })
+    const top_rb_id = identifier({ state: in.state.ast.context, name: "top_rb" })
     const n_10 = integer({ state: top_rb_id.state, value: 10 })
     const n_12 = integer({ state: n_10.state, value: 12 })
     const n_1024 = integer({ state: n_12.state, value: 1024 })
@@ -50,7 +51,11 @@ export default function (in: Input): Output {
     })
 
     const try_256 = callId({
-        state: { ...in.state, context: le_1024.state },
+        state: {
+            ...in.state.ast,
+            context: le_1024.state,
+            valid: in.state.ast.valid && le_1024.state.valid
+        },
         name: "tryStackMsd",
         arguments: [
             syms.t,
@@ -101,15 +106,21 @@ export default function (in: Input): Output {
         right: clz_v.id
     })
 
+    const ast_top = {
+        ...try_4096.state,
+        context: top_raw.state,
+        valid: try_4096.state.valid && top_raw.state.valid
+    }
+
     const top_val = castExpr({
-        state: { ...try_4096.state, context: top_raw.state },
+        state: { ...in.state, ast: ast_top },
         target: syms.u8_prim,
         value: top_raw.id,
         truncate: true
     })
 
     const call_msd = callId({
-        state: top_val.state,
+        state: top_val.state.ast,
         name: "radixSortMsdBuf",
         arguments: [
             syms.t,
@@ -119,7 +130,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const sc_v0 = open(call_msd.state.statements)
+    const sc_v0 = open(top_val.state.statements)
     const ret_v0 = result({ state: sc_v0.state })
 
     const br_v0 = branch({
@@ -166,7 +177,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...call_msd.state,
+        ...top_val.state,
+        ast: call_msd.state,
         statements: evaluate({ state: b_top, value: call_msd.id, discard: false })
     }
 }

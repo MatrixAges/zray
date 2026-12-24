@@ -9,12 +9,7 @@ import wordFromChunk from "./word_from_chunk"
 
 import type { State } from "../model"
 
-export type Work = State.Pick(
-    "context",
-    "statements",
-    "symbols",
-    "valid"
-)
+export type Work = State.Pick("ast", "statements", "symbols")
 
 export type Input = {
     state: Work,
@@ -34,7 +29,7 @@ export default function (in: Input): Output {
     const rname = in.right_name ?? "bw"
 
     const aw_word = wordFromChunk({
-        context: in.state.context,
+        context: in.state.ast.context,
         zero: syms.zero,
         target: syms.ap,
         offset: off,
@@ -98,8 +93,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: lt.state,
-        statements: ret,
-        valid: in.state.valid && lt.state.valid && ret.valid
+        ast.context: lt.state,
+        ast.valid: in.state.ast.valid && lt.state.valid,
+        statements: ret
     }
 }

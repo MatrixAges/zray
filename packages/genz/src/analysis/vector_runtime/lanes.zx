@@ -8,9 +8,9 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { addFn, branchStmt, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+import { addFn, branchStmt, stmtPos, whileLoop } from "../runtime_ast"
 
-import type { FieldSpec } from "../map_runtime/declarations/model"
+import type { FieldSpec } from "../runtime_ast"
 import type { Symbols } from "./model"
 
 export type Input = {
@@ -29,8 +29,7 @@ export type Output = Symbols
 
 export default function (in: Input): Output {
     const { source, initial } = in
-    const { rows, out, i } = source
-    const { zero, one, usize_prim } = rows.symbols
+    const { rows, out, i, zero, one, usize_prim } = source
 
     const native_start = stmtPos(rows)
 

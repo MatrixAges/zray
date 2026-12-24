@@ -1,0 +1,269 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irIndex from "./ir_index"
+import { Query as IndexQuery } from "./ir_index"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export enum LookupQuery {
+    FindUniqueConstant({ control: Control, sym: u32 }),
+    InsideIterBody({ table: Expressions, target: u32 }),
+    ScopeBindingRhs({
+        table: Expressions,
+        control?: Control,
+        sym: u32,
+        ref_node?: u32,
+        cross_iteration?: bool
+    }),
+    BranchExclusion({
+        table: Expressions,
+        links: TreeLinks,
+        sym: u32,
+        node: u32
+    })
+}
+
+export type Input = LookupQuery
+
+export type Output = { ok: bool, expr?: u32 }
+
+export default function (in: Input): Output {
+    return match in {
+        LookupQuery.FindUniqueConstant(q) => uniqueConstantOutput(q.control, q.sym),
+        LookupQuery.InsideIterBody(q) => {
+            ok: insideIterBody(q.table, q.target),
+            expr: null
+        },
+        LookupQuery.ScopeBindingRhs(q) => scopeBindingOutput(q),
+        LookupQuery.BranchExclusion(q) => {
+            ok: branchExclusion(
+                q.table,
+                q.links,
+                q.sym,
+                q.node
+            ),
+            expr: null
+        }
+    }
+}
+
+function uniqueConstantOutput(control: Control, sym: u32): Output {
+    const expr = findUniqueConstant(control, sym)
+
+    return { ok: expr.is_not_null, expr }
+}
+
+function scopeBindingOutput(q: {
+    table: Expressions,
+    control?: Control,
+    sym: u32,
+    ref_node?: u32,
+    cross_iteration?: bool
+}): Output {
+    const expr = scopeBindingRhs(q)
+
+    return { ok: expr.is_not_null, expr }
+}
+
+function findUniqueConstant(control: Control, sym: u32): u32? {
+    const empty: u32? = null
+
+    const res = loop({ i: 0, count: 0, hit: empty }, {
+        while: s => s.count < 2 && s.i < control.constant_symbols.length,
+        next: s => {
+            if (control.constant_symbols[s.i] == sym) {
+                s.count += 1
+                s.hit = control.constant_values[s.i]
+            }
+
+            s.i += 1
+        },
+        return: s => ({ count: s.count, hit: s.hit })
+    })
+
+    return res.count == 1 ? res.hit : null
+}
+
+function insideIterBody(table: Expressions, target: u32): bool {
+    if (target >= table.kinds.length) {
+        return false
+    }
+
+    return loop({ row: 0, hit: false }, {
+        while: s => !s.hit && s.row < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.row] == ExpressionKind.Iteration) {
+                const base: u64 = table.lhs[s.row]
+                const cond_hit = irIndex(
+                    IndexQuery.Reaches({
+                        table,
+                        root: table.extra[base + 4],
+                        target,
+                        skip_iteration_body: false
+                    })
+                ).ok
+
+                const body_hit =
+                    cond_hit ||
+                    irIndex(
+                        IndexQuery.Reaches({
+                            table,
+                            root: table.extra[base + 5],
+                            target,
+                            skip_iteration_body: false
+                        })
+                    ).ok
+
+                if (body_hit) {
+                    s.hit = true
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function scopeBindingRhs(q: {
+    table: Expressions,
+    control?: Control,
+    sym: u32,
+    ref_node?: u32,
+    cross_iteration?: bool
+}): u32? {
+    const { table, control, sym, ref_node, cross_iteration } = q
+
+    const empty: u32? = null
+    const skip_iter = !(cross_iteration.or_false)
+
+    const scoped = loop({ row: 0, found: empty, any_match: false }, {
+        while: s => s.found.is_null && s.row < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.row] == ExpressionKind.Scope) {
+                const first: u64 = table.lhs[s.row]
+                const count: u64 = table.rhs[s.row]
+
+                const match_idx = loop({ k: 0, idx: count }, {
+                    while: b => b.idx == count && b.k < count,
+                    next: b => {
+                        if (table.extra[first + 1 + b.k] == sym) {
+                            b.idx = b.k
+                        }
+
+                        b.k += 1
+                    },
+                    return: b => b.idx
+                })
+
+                if (match_idx < count) {
+                    s.any_match = true
+
+                    if (ref_node.is_null) {
+                        s.found = table.extra[first + 1 + count + match_idx]
+                    } else {
+                        const hit_res = irIndex(
+                            IndexQuery.Reaches({
+                                table,
+                                root: table.extra[first],
+                                target: ref_node,
+                                skip_iteration_body: skip_iter
+                            })
+                        ).ok
+
+                        const hit_later =
+                            hit_res ||
+                            loop({ j: match_idx + 1, hit: false }, {
+                                while: l => !l.hit && l.j < count,
+                                next: l => {
+                                    const ok = irIndex(
+                                        IndexQuery.Reaches({
+                                            table,
+                                            root: table.extra[first + 1 + count + l.j],
+                                            target: ref_node,
+                                            skip_iteration_body: skip_iter
+                                        })
+                                    ).ok
+
+                                    if (ok) {
+                                        l.hit = true
+                                    }
+
+                                    l.j += 1
+                                },
+                                return: l => l.hit
+                            })
+
+                        if (hit_later) {
+                            s.found = table.extra[first + 1 + count + match_idx]
+                        }
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => ({ found: s.found, any_match: s.any_match })
+    })
+
+    if (scoped.found.is_not_null) {
+        return scoped.found
+    }
+
+    if (scoped.any_match || control.is_null) {
+        return null
+    }
+
+    const constant = findUniqueConstant(control, sym)
+
+    if (constant.is_null) {
+        return null
+    }
+
+    const blocked_iter =
+        ref_node.is_not_null &&
+        skip_iter &&
+        insideIterBody(table, ref_node)
+
+    if (blocked_iter) {
+        return null
+    }
+
+    return constant
+}
+
+function branchExclusion(
+    table: Expressions,
+    links: TreeLinks,
+    sym: u32,
+    node: u32
+): bool {
+    return loop({ row: 0, ok: true }, {
+        while: s => s.ok && s.row < table.kinds.length,
+        next: s => {
+            const is_other =
+                s.row != node &&
+                table.kinds[s.row] == ExpressionKind.Reference &&
+                table.lhs[s.row] == sym
+
+            if (is_other) {
+                s.ok = irBranches(
+                    BranchQuery.MutuallyExclusive({
+                        table,
+                        links,
+                        a: node,
+                        b: integers.narrow(s.row)
+                    })
+                ).ok
+            }
+
+            s.row += 1
+        },
+        return: s => s.ok
+    })
+}

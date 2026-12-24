@@ -1,7 +1,7 @@
 import { builtin, conditional, subscript } from "@/ast/context"
 import { ExpressionsBuiltinName as Fn } from "@/printer/model"
 
-import { callId } from "../map_runtime/declarations/ast"
+import { callId } from "../runtime_ast"
 import lanes from "./lanes"
 
 import type { Symbols as Input, Symbols as Output } from "./model"
@@ -15,14 +15,14 @@ export default function (in: Input): Output {
         arguments: [
             child.id,
             in.cond,
-            in.yes,
-            in.no
+            in.yes_arg,
+            in.no_arg
         ]
     })
 
     const mask = subscript({ state: native.state, target: in.cond, index: in.i })
-    const yes = subscript({ state: mask.state, target: in.yes, index: in.i })
-    const no = subscript({ state: yes.state, target: in.no, index: in.i })
+    const yes = subscript({ state: mask.state, target: in.yes_arg, index: in.i })
+    const no = subscript({ state: yes.state, target: in.no_arg, index: in.i })
 
     const scalar = conditional({
         state: no.state,
@@ -35,8 +35,8 @@ export default function (in: Input): Output {
         source: { ...in, rows: { ...child.state, context: scalar.state } },
         name: "select",
         params: [
-            { name: "cond", value: in.rows.symbols.anytype_prim },
-            { name: "yes", value: in.rows.symbols.anytype_prim },
+            { name: "cond", value: in.anytype_prim },
+            { name: "yes", value: in.anytype_prim },
             { name: "no", value: in.yes_type }
         ],
         return_type: in.yes_type,

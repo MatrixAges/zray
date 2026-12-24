@@ -1,3 +1,4 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { binary, builtin, comptime, integer, text } from "@/ast/context"
 import { branch, close, open, result } from "@/ast/statements/builder"
 import {
@@ -6,7 +7,7 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { addFn, castExpr } from "./ast"
+import { castExpr } from "./ast"
 
 import type { State as Context } from "@/ast/context"
 import type { State } from "./model"
@@ -19,7 +20,7 @@ export default function (in: Input): Output {
     const syms = in.symbols
 
     const signed_tag = text({
-        state: in.context,
+        state: in.ast.context,
         kind: ExpressionsKind.EnumLiteral,
         value: "signed"
     })
@@ -53,7 +54,11 @@ export default function (in: Input): Output {
     })
 
     const u_ret = castExpr({
-        state: { ...in, context: u_cond.ctx },
+        state: {
+            ...in,
+            ast.context: u_cond.ctx,
+            ast.valid: in.ast.valid && u_cond.ctx.valid
+        },
         target: syms.u64_prim,
         value: syms.v
     })
@@ -81,7 +86,7 @@ export default function (in: Input): Output {
             const spec = signed_specs[s.index]
 
             const eq = binary({
-                state: s.state.context,
+                state: s.state.ast.context,
                 operator: Op.Equal,
                 left: syms.t,
                 right: spec.ty
@@ -90,7 +95,11 @@ export default function (in: Input): Output {
             const cond = comptime({ state: eq.state, value: eq.id })
 
             const xr = buildXorU64({
-                state: { ...s.state, context: cond.state },
+                state: {
+                    ...s.state,
+                    ast.context: cond.state,
+                    ast.valid: s.state.ast.valid && cond.state.valid
+                },
                 bitcast_v: bitcast_v.id,
                 u_ty: spec.u_ty,
                 mask: spec.mask,
@@ -125,19 +134,23 @@ export default function (in: Input): Output {
     const tail_ret = result({ state: tail.state.statements, value: tail.id })
     const fn_closed = close(tail_ret)
 
-    return addFn({
-        state: { ...tail.state, statements: fn_closed.state },
-        name: "radixOrderKey",
-        params: [
-            { name: "T", value: syms.type_prim, comptime_parameter: true },
-            { name: "v", value: syms.t }
-        ],
-        return_type: syms.u64_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false,
-        inlined: true
-    })
+    return {
+        ...tail.state,
+        ast: addFn({
+            state: tail.state.ast,
+            name: "radixOrderKey",
+            params: [
+                { name: "T", value: syms.type_prim, comptime_parameter: true },
+                { name: "v", value: syms.t }
+            ],
+            return_type: syms.u64_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false,
+            inlined: true
+        }),
+        statements: fn_closed.state
+    }
 }
 
 function buildUnsignedCond(
@@ -190,13 +203,17 @@ function buildXorU64(req: {
     const as_u = castExpr({ state: req.state, target: req.u_ty, value: req.bitcast_v })
 
     const xr = binary({
-        state: as_u.state.context,
+        state: as_u.state.ast.context,
         operator: Op.BitXor,
         left: as_u.id,
         right: req.mask
     })
 
-    const next_state = { ...as_u.state, context: xr.state }
+    const next_state = {
+        ...as_u.state,
+        ast.context: xr.state,
+        ast.valid: as_u.state.ast.valid && xr.state.valid
+    }
 
     if (!req.widen) {
         return { state: next_state, id: xr.id }

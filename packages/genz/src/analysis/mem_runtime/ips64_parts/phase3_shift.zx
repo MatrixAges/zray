@@ -18,7 +18,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const m_id = identifier({ state: in.state.context, name: "m" })
+    const m_id = identifier({ state: in.state.ast.context, name: "m" })
     const mdst_id = identifier({ state: m_id.state, name: "mdst" })
 
     const blen_gt_0 = binary({
@@ -103,7 +103,12 @@ export default function (in: Input): Output {
     })
 
     const s_cp_blk = memcpyStmt({
-        state: { ...in.state, context: s_idx_end.state, statements: b_md },
+        state: {
+            ...in.state,
+            ast.context: s_idx_end.state,
+            ast.valid: in.state.ast.valid && s_idx_end.state.valid,
+            statements: b_md
+        },
         dst: syms.items,
         dst_start: mdst_id.id,
         dst_end: mdst_end.id,
@@ -117,5 +122,5 @@ export default function (in: Input): Output {
         condition: do_shift.id
     })
 
-    return { ...s_cp_blk, statements: br_sh, valid: s_cp_blk.valid && br_sh.valid }
+    return { ...s_cp_blk, statements: br_sh }
 }

@@ -13,11 +13,11 @@ export type Input = {
 export default function (in: Input): Output {
     const inner = match {
         in.truncate == true => builtin({
-            state: in.state.context,
+            state: in.state.ast.context,
             name: Fn.Truncate,
             arguments: [in.value]
         }),
-        _ => { state: in.state.context, id: in.value }
+        _ => { state: in.state.ast.context, id: in.value }
     }
 
     const res = builtin({
@@ -30,8 +30,8 @@ export default function (in: Input): Output {
         id: res.id,
         state: {
             ...in.state,
-            context: res.state,
-            valid: in.state.valid && res.state.valid
+            ast.context: res.state,
+            ast.valid: in.state.ast.valid && res.state.valid
         }
     }
 }

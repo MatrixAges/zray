@@ -1,0 +1,29 @@
+import { header as makeHeader } from "@/ast/expressions"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Node as Output, State } from "./model"
+
+export type Input = { state: State, items: u32[] }
+
+export default function (in: Input): Output {
+    const s = in.state
+
+    const node = makeHeader({
+        ...s.context.expressions.pick("tags", "offsets"),
+        base: s.context.source.expression_base,
+        kind: ExpressionsKind.TupleType,
+        offset: s.extra.tuple_type.length
+    })
+
+    return {
+        id: node.id,
+        state: {
+            ...s,
+            extra.tuple_type: s.extra.tuple_type.push(in.items).value,
+            context.expressions.tags: node.tags,
+            context.expressions.offsets: node.offsets,
+            context.valid: s.context.valid && node.valid,
+            valid: s.valid && node.valid
+        }
+    }
+}

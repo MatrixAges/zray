@@ -1,6 +1,6 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { close, open } from "@/ast/statements/builder"
 
-import { addFn } from "./ast"
 import {
     count as emitCount,
     scatter as emitScatter,
@@ -21,20 +21,24 @@ export default function (in: Input): Output {
     const after_scat = emitScatter(counted)
     const fn_closed = close(after_scat.statements)
 
-    return addFn({
-        state: { ...after_scat, statements: fn_closed.state },
-        name: "tryStackMsd",
-        params: [
-            { name: "T", value: syms.type_prim, comptime_parameter: true },
-            { name: "NB", value: syms.usize_prim, comptime_parameter: true },
-            { name: "BITS", value: syms.u6_prim, comptime_parameter: true },
-            { name: "items", value: syms.t_slice },
-            { name: "varies", value: syms.u64_prim },
-            { name: "tmp_buf", value: syms.t_4k_ptr }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...after_scat,
+        ast: addFn({
+            state: after_scat.ast,
+            name: "tryStackMsd",
+            params: [
+                { name: "T", value: syms.type_prim, comptime_parameter: true },
+                { name: "NB", value: syms.usize_prim, comptime_parameter: true },
+                { name: "BITS", value: syms.u6_prim, comptime_parameter: true },
+                { name: "items", value: syms.t_slice },
+                { name: "varies", value: syms.u64_prim },
+                { name: "tmp_buf", value: syms.t_4k_ptr }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state
+    }
 }

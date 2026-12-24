@@ -1,3 +1,4 @@
+import { methodCall, stdPath } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -11,8 +12,6 @@ import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-
-import { methodCall, stdPath } from "../../ast"
 
 import type { State } from "../../model"
 import type { Output as SearchLoop } from "./search"
@@ -48,7 +47,7 @@ export default function (in: Input): Output {
     const s0 = in.search.state
     const sym = s0.symbols
 
-    const tail_id = identifier({ state: s0.context, name: "tail" })
+    const tail_id = identifier({ state: s0.ast.context, name: "tail" })
     const prev_id = identifier({ state: tail_id.state, name: "prev_size" })
     const needed_id = identifier({ state: prev_id.state, name: "needed" })
     const grown_id = identifier({ state: needed_id.state, name: "grown" })
@@ -131,9 +130,9 @@ export default function (in: Input): Output {
 
     const align_type = stdPath({
         state: {
-            ...s0,
+            ...s0.ast,
             context: total_expr.state,
-            valid: s0.valid && total_expr.state.valid
+            valid: s0.ast.valid && total_expr.state.valid
         },
         parts: ["mem", "Alignment"]
     })
@@ -208,9 +207,12 @@ export default function (in: Input): Output {
 
     return {
         state: {
-            ...raw_alloc.state,
-            context: allocate.state,
-            valid: raw_alloc.state.valid && allocate.state.valid
+            ...s0,
+            ast: {
+                ...raw_alloc.state,
+                context: allocate.state,
+                valid: raw_alloc.state.valid && allocate.state.valid
+            }
         },
         tail_id: tail_id.id,
         maybe_id: maybe_id.id,

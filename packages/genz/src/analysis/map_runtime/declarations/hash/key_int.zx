@@ -1,3 +1,4 @@
+import { asType, branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -15,8 +16,6 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { asType, branchStmt, callId, stmtPos } from "../ast"
-
 import type { HashCase, State } from "../model"
 
 export type Input = { state: State, key_id: u32 }
@@ -26,7 +25,7 @@ export type Output = { state: State, branch: HashCase }
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const i64_prim = primitive({ state: in.state.context, value: P.I64 })
+    const i64_prim = primitive({ state: in.state.ast.context, value: P.I64 })
     const b64 = integer({ state: i64_prim.state, value: 64 })
 
     const ti_k = builtin({ state: b64.state, name: B.TypeInfo, arguments: [symbols.k] })
@@ -79,13 +78,13 @@ export default function (in: Input): Output {
 
     const is_signed = comptime({ state: eq_signed.state, value: eq_signed.id })
 
-    const s_base: State = {
-        ...in.state,
+    const a_base = {
+        ...in.state.ast,
         context: is_signed.state,
-        valid: in.state.valid && is_signed.state.valid
+        valid: in.state.ast.valid && is_signed.state.valid
     }
 
-    const key_i64 = asType({ state: s_base, target_type: i64_prim.id, value: in.key_id })
+    const key_i64 = asType({ state: a_base, target_type: i64_prim.id, value: in.key_id })
 
     const bc_i64 = builtin({
         state: key_i64.state.context,
@@ -121,34 +120,30 @@ export default function (in: Input): Output {
         arguments: [unsigned_u64.id]
     })
 
-    const s_pre = mix_unsigned.state
+    const a_pre = mix_unsigned.state
 
-    const signed_start = stmtPos(s_pre)
-    const r_signed = result({ state: s_pre.context, value: mix_signed.id })
+    const signed_start = stmtPos(a_pre)
+    const r_signed = result({ state: a_pre.context, value: mix_signed.id })
 
-    const s_signed: State = {
-        ...s_pre,
-        context: r_signed,
-        valid: s_pre.valid && r_signed.valid
-    }
+    const a_signed = { ...a_pre, context: r_signed, valid: a_pre.valid && r_signed.valid }
 
-    const signed_count = stmtPos(s_signed) - signed_start
+    const signed_count = stmtPos(a_signed) - signed_start
 
-    const unsigned_start = stmtPos(s_signed)
-    const r_unsigned = result({ state: s_signed.context, value: mix_unsigned.id })
+    const unsigned_start = stmtPos(a_signed)
+    const r_unsigned = result({ state: a_signed.context, value: mix_unsigned.id })
 
-    const s_unsigned: State = {
-        ...s_signed,
+    const a_unsigned = {
+        ...a_signed,
         context: r_unsigned,
-        valid: s_signed.valid && r_unsigned.valid
+        valid: a_signed.valid && r_unsigned.valid
     }
 
-    const unsigned_count = stmtPos(s_unsigned) - unsigned_start
+    const unsigned_count = stmtPos(a_unsigned) - unsigned_start
 
-    const yes_start = stmtPos(s_unsigned)
+    const yes_start = stmtPos(a_unsigned)
 
-    const s_branch = branchStmt({
-        state: s_unsigned,
+    const a_branch = branchStmt({
+        state: a_unsigned,
         condition: is_signed.id,
         yes_start: signed_start,
         yes_count: signed_count,
@@ -157,7 +152,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: s_branch,
-        branch: { cond: is_int.id, yes_start, yes_count: stmtPos(s_branch) - yes_start }
+        state: { ...in.state, ast: a_branch },
+        branch: { cond: is_int.id, yes_start, yes_count: stmtPos(a_branch) - yes_start }
     }
 }

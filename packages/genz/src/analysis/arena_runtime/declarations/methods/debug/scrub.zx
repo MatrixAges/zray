@@ -1,3 +1,4 @@
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     branch,
@@ -16,7 +17,6 @@ import {
     ExpressionsKind as K
 } from "@/printer/model"
 
-import { addFn, stmtPos } from "../../ast"
 import stdCall from "./std_call"
 
 import type { State } from "../../model"
@@ -27,10 +27,9 @@ export type Output = State
 
 export default function (in: Input): Output {
     const sym = in.symbols
-    const fill_start = stmtPos(in)
-    const rest = in.omit("context")
+    const fill_start = stmtPos(in.ast)
 
-    const bytes = identifier({ state: in.context, name: "bytes" })
+    const bytes = identifier({ state: in.ast.context, name: "bytes" })
     const poison = integer({ state: bytes.state, value: 221 })
 
     const fill = builtin({
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
     const filled = expressionStatement({ state: fill.state, value: fill.id })
 
     const scrub = addFn({
-        state: { ...rest, context: filled },
+        state: { ...in.ast, context: filled, valid: in.ast.valid && filled.valid },
         name: "rtScrubSlice",
         params: [{ name: "bytes", value: sym.u8_mut_slice }],
         return_type: sym.void_prim,
@@ -52,7 +51,6 @@ export default function (in: Input): Output {
     })
 
     const start = stmtPos(scrub)
-    const next = scrub.omit("context")
 
     const readonly = constSlice({ state: scrub.context, value: sym.u8_prim })
     const byte = identifier({ state: readonly.state, name: "byte" })
@@ -100,19 +98,22 @@ export default function (in: Input): Output {
         count: 1
     })
 
-    const state: State = {
-        ...next,
+    const ast = {
+        ...scrub,
         context: { ...context, statements: scan.table },
-        valid: next.valid && context.valid && scan.valid
+        valid: scrub.valid && context.valid && scan.valid
     }
 
-    return addFn({
-        state,
-        name: "rtVerifyScrubbed",
-        params: [{ name: "bytes", value: readonly.id }],
-        return_type: sym.void_prim,
-        body_start: start + 2,
-        body_count: 1,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: ast,
+            name: "rtVerifyScrubbed",
+            params: [{ name: "bytes", value: readonly.id }],
+            return_type: sym.void_prim,
+            body_start: start + 2,
+            body_count: 1,
+            exported: false
+        })
+    }
 }

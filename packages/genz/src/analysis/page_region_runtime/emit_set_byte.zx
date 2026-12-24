@@ -18,9 +18,9 @@ import {
     branchStmt,
     errorUnion,
     stmtPos
-} from "../map_runtime/declarations/ast"
+} from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = { state: State, syms: Prepared }
@@ -30,7 +30,6 @@ export type Output = State
 export default function (in: Input): Output {
     const s = in.state
     const p = in.syms
-    const syms = s.symbols
 
     const oob_err = text({
         state: s.context,
@@ -50,7 +49,7 @@ export default function (in: Input): Output {
     const len_u64 = builtin({
         state: len_fld.state,
         name: B.As,
-        arguments: [syms.u64_prim, len_fld.id]
+        arguments: [p.u64_prim, len_fld.id]
     })
 
     const off_ge = binary({
@@ -91,7 +90,7 @@ export default function (in: Input): Output {
 
     const ret_type = errorUnion({
         state: { ...if_oob, context: assign_stmt },
-        payload: syms.void_prim,
+        payload: p.void_prim,
         errors: ["IndexOutOfBounds"],
         inferred: false
     })
@@ -101,8 +100,8 @@ export default function (in: Input): Output {
         name: "setByte",
         params: [
             { name: "self", value: p.page_region_id },
-            { name: "offset", value: syms.u64_prim },
-            { name: "value", value: syms.u8_prim }
+            { name: "offset", value: p.u64_prim },
+            { name: "value", value: p.u8_prim }
         ],
         return_type: ret_type.id,
         body_start,

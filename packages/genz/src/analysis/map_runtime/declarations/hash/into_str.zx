@@ -1,3 +1,4 @@
+import { asType, stmtPos } from "@/analysis/runtime_ast"
 import {
     address,
     binary,
@@ -11,8 +12,6 @@ import {
     result
 } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
-
-import { asType, stmtPos } from "../ast"
 
 import type { HashCase, State } from "../model"
 
@@ -29,7 +28,10 @@ export type Output = { state: State, branch: HashCase }
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const const_u8_slice = constSlice({ state: in.state.context, value: syms.u8_prim })
+    const const_u8_slice = constSlice({
+        state: in.state.ast.context,
+        value: syms.u8_prim
+    })
 
     const len_u64_id = identifier({ state: const_u8_slice.state, name: "len_u64" })
 
@@ -37,9 +39,9 @@ export default function (in: Input): Output {
 
     const len_u64_val = asType({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: key_len.state,
-            valid: in.state.valid && key_len.state.valid
+            valid: in.state.ast.valid && key_len.state.valid
         },
         target_type: syms.u64_prim,
         value: key_len.id
@@ -68,26 +70,26 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const s_pre: State = {
+    const a_pre = {
         ...len_u64_val.state,
         context: upd_str.state,
         valid: len_u64_val.state.valid && upd_str.state.valid
     }
 
-    const str_yes_start = stmtPos(s_pre)
+    const str_yes_start = stmtPos(a_pre)
 
-    const c1 = binding({ state: s_pre.context, name: "len_u64", value: len_u64_val.id })
+    const c1 = binding({ state: a_pre.context, name: "len_u64", value: len_u64_val.id })
 
     const c2 = expressionStatement({ state: c1, value: upd_len.id })
     const c3 = expressionStatement({ state: c2, value: upd_str.id })
     const c4 = result({ state: c3, value: syms.unit_val })
 
-    const s_done: State = { ...s_pre, context: c4, valid: s_pre.valid && c4.valid }
+    const a_done = { ...a_pre, context: c4, valid: a_pre.valid && c4.valid }
 
-    const str_yes_count = stmtPos(s_done) - str_yes_start
+    const str_yes_count = stmtPos(a_done) - str_yes_start
 
     const str_eq = binary({
-        state: s_done.context,
+        state: a_done.context,
         operator: ExpressionsBinaryOperator.Equal,
         left: in.key_ty,
         right: const_u8_slice.id
@@ -95,12 +97,14 @@ export default function (in: Input): Output {
 
     const is_str = comptime({ state: str_eq.state, value: str_eq.id })
 
+    const a_res = {
+        ...a_done,
+        context: is_str.state,
+        valid: a_done.valid && is_str.state.valid
+    }
+
     return {
-        state: {
-            ...s_done,
-            context: is_str.state,
-            valid: s_done.valid && is_str.state.valid
-        },
+        state: { ...in.state, ast: a_res },
         branch: { cond: is_str.id, yes_start: str_yes_start, yes_count: str_yes_count }
     }
 }

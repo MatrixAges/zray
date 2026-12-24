@@ -9,7 +9,7 @@ export type Output = { state: State, ids: u32[] }
 export default function (in: Input): Output {
     const empty_ids: u32[] = []
 
-    const res = loop({ ctx: in.state.context, ids: empty_ids, pos: 0 }, {
+    const res = loop({ ctx: in.state.ast.context, ids: empty_ids, pos: 0 }, {
         while: s => s.pos < in.names.length,
         next: s => {
             const node = identifier({
@@ -26,6 +26,10 @@ export default function (in: Input): Output {
 
     return {
         ids: res.ids,
-        state: { ...in.state, context: res.ctx, valid: in.state.valid && res.ctx.valid }
+        state: {
+            ...in.state,
+            ast.context: res.ctx,
+            ast.valid: in.state.ast.valid && res.ctx.valid
+        }
     }
 }

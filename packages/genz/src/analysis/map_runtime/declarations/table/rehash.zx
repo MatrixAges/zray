@@ -1,4 +1,13 @@
 import {
+    addFn,
+    branchStmt,
+    breakLoop,
+    callId,
+    stmtPos,
+    whileLoop,
+    wrapper
+} from "@/analysis/runtime_ast"
+import {
     assignment,
     binary,
     binding,
@@ -10,20 +19,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
 
-import {
-    addFn,
-    branchStmt,
-    breakLoop,
-    callId,
-    ctzU32,
-    memsetEmpty,
-    probeInit,
-    probeNext,
-    stmtPos,
-    truncU32,
-    whileLoop,
-    wrapper
-} from "../ast"
+import { ctzU32, memsetEmpty, probeInit, probeNext, truncU32 } from "../ast"
 import makeIdents from "./make_idents"
 
 import type { State } from "../model"
@@ -33,15 +29,15 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const entries_ty = constSlice({ state: in.context, value: in.symbols.entry })
+    const entries_ty = constSlice({ state: in.ast.context, value: in.symbols.entry })
 
-    const s0: State = {
-        ...in,
+    const a0 = {
+        ...in.ast,
         context: entries_ty.state,
-        valid: in.valid && entries_ty.state.valid
+        valid: in.ast.valid && entries_ty.state.valid
     }
 
-    const ctrl_ty = wrapper({ state: s0, kind: K.ManyPointer, value: in.symbols.u8_prim })
+    const ctrl_ty = wrapper({ state: a0, kind: K.ManyPointer, value: in.symbols.u8_prim })
 
     const slots_ty = wrapper({
         state: ctrl_ty.state,
@@ -50,7 +46,7 @@ export default function (in: Input): Output {
     })
 
     const ids = makeIdents({
-        state: slots_ty.state,
+        state: { ...in, ast: slots_ty.state },
         names: [
             "entries",
             "ctrl",
@@ -82,7 +78,7 @@ export default function (in: Input): Output {
 
     const { symbols } = ids.state
 
-    const n15 = integer({ state: ids.state.context, value: 15 })
+    const n15 = integer({ state: ids.state.ast.context, value: 15 })
     const n128 = integer({ state: n15.state, value: 128 })
 
     const bcount_expr = binary({
@@ -122,31 +118,39 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const s_exprs: State = {
-        ...ids.state,
+    const a_exprs = {
+        ...ids.state.ast,
         context: i_next.state,
-        valid: ids.state.valid && i_next.state.valid
+        valid: ids.state.ast.valid && i_next.state.valid
     }
 
     const hash_call = callId({
-        state: s_exprs,
+        state: a_exprs,
         name: "hashKey",
         arguments: [entry_key.id]
     })
 
     const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id] })
-    const init_g = probeInit({ state: h2_call.state, h: h_id, mask: gmask_id })
+
+    const init_g = probeInit({
+        state: { ...ids.state, ast: h2_call.state },
+        h: h_id,
+        mask: gmask_id
+    })
 
     const match_em = callId({
-        state: init_g.state,
+        state: init_g.state.ast,
         name: "matchByte",
         arguments: [ctrl_id, g_id, n128.id]
     })
 
-    const ctz_em = ctzU32({ state: match_em.state, value: em_id })
+    const ctz_em = ctzU32({
+        state: { ...init_g.state, ast: match_em.state },
+        value: em_id
+    })
 
     const b_expr = binary({
-        state: ctz_em.state.context,
+        state: ctz_em.state.ast.context,
         operator: O.Add,
         left: g_id,
         right: ctz_em.id
@@ -162,14 +166,13 @@ export default function (in: Input): Output {
     const ctrl_b = subscript({ state: em_nz.state, target: ctrl_id, index: b_id })
     const slots_b = subscript({ state: ctrl_b.state, target: slots_id, index: b_id })
 
-    const i_trunc = truncU32({
-        state: {
-            ...ctz_em.state,
-            context: slots_b.state,
-            valid: ctz_em.state.valid && slots_b.state.valid
-        },
-        value: i_id
-    })
+    const a_trunc_in = {
+        ...ctz_em.state.ast,
+        context: slots_b.state,
+        valid: ctz_em.state.ast.valid && slots_b.state.valid
+    }
+
+    const i_trunc = truncU32({ state: { ...ctz_em.state, ast: a_trunc_in }, value: i_id })
 
     const next_probe = probeNext({
         state: i_trunc.state,
@@ -178,20 +181,20 @@ export default function (in: Input): Output {
         gmask: gmask_id
     })
 
-    const s_pre = next_probe.state
+    const a_pre = next_probe.state.ast
 
-    const hit_start = stmtPos(s_pre)
-    const h1 = binding({ state: s_pre.context, name: "b", value: b_expr.id })
+    const hit_start = stmtPos(a_pre)
+    const h1 = binding({ state: a_pre.context, name: "b", value: b_expr.id })
     const h2_a = assignment({ state: h1, target: ctrl_b.id, value: tag_id })
     const h3_a = assignment({ state: h2_a, target: slots_b.id, value: i_trunc.id })
-    const s_hit = breakLoop({ ...s_pre, context: h3_a, valid: s_pre.valid && h3_a.valid })
-    const hit_count = stmtPos(s_hit) - hit_start
+    const a_hit = breakLoop({ ...a_pre, context: h3_a, valid: a_pre.valid && h3_a.valid })
+    const hit_count = stmtPos(a_hit) - hit_start
 
-    const probe_body_start = stmtPos(s_hit)
-    const p1 = binding({ state: s_hit.context, name: "em", value: match_em.id })
+    const probe_body_start = stmtPos(a_hit)
+    const p1 = binding({ state: a_hit.context, name: "em", value: match_em.id })
 
-    const s_p2 = branchStmt({
-        state: { ...s_hit, context: p1, valid: s_hit.valid && p1.valid },
+    const a_p2 = branchStmt({
+        state: { ...a_hit, context: p1, valid: a_hit.valid && p1.valid },
         condition: em_nz.id,
         yes_start: hit_start,
         yes_count: hit_count,
@@ -199,10 +202,10 @@ export default function (in: Input): Output {
         no_count: next_probe.count
     })
 
-    const probe_body_count = stmtPos(s_p2) - probe_body_start
+    const probe_body_count = stmtPos(a_p2) - probe_body_start
 
-    const outer_body_start = stmtPos(s_p2)
-    const o1 = binding({ state: s_p2.context, name: "h", value: hash_call.id })
+    const outer_body_start = stmtPos(a_p2)
+    const o1 = binding({ state: a_p2.context, name: "h", value: hash_call.id })
     const o2 = binding({ state: o1, name: "tag", value: h2_call.id })
 
     const o3 = variable({
@@ -219,22 +222,27 @@ export default function (in: Input): Output {
         value: symbols.zero
     })
 
-    const s_inner = whileLoop({
-        state: { ...s_p2, context: o4, valid: s_p2.valid && o4.valid },
+    const a_inner = whileLoop({
+        state: { ...a_p2, context: o4, valid: a_p2.valid && o4.valid },
         condition: symbols.yes,
         body_start: probe_body_start,
         body_count: probe_body_count
     })
 
-    const o5 = assignment({ state: s_inner.context, target: i_id, value: i_next.id })
-    const s_outer: State = { ...s_inner, context: o5, valid: s_inner.valid && o5.valid }
-    const outer_body_count = stmtPos(s_outer) - outer_body_start
+    const o5 = assignment({ state: a_inner.context, target: i_id, value: i_next.id })
+    const a_outer = { ...a_inner, context: o5, valid: a_inner.valid && o5.valid }
+    const outer_body_count = stmtPos(a_outer) - outer_body_start
 
-    const body_start = stmtPos(s_outer)
-    const s_mem = memsetEmpty({ state: s_outer, ctrl: ctrl_id, bcount: bcount_expr.id })
+    const body_start = stmtPos(a_outer)
+
+    const s_mem = memsetEmpty({
+        state: { ...next_probe.state, ast: a_outer },
+        ctrl: ctrl_id,
+        bcount: bcount_expr.id
+    })
 
     const b_gmask = binding({
-        state: s_mem.context,
+        state: s_mem.ast.context,
         name: "gmask",
         type_expr: symbols.u32_prim,
         value: gmask_expr.id
@@ -247,25 +255,28 @@ export default function (in: Input): Output {
         value: symbols.zero
     })
 
-    const s_loop = whileLoop({
-        state: { ...s_mem, context: v_i, valid: s_mem.valid && v_i.valid },
+    const a_loop = whileLoop({
+        state: { ...s_mem.ast, context: v_i, valid: s_mem.ast.valid && v_i.valid },
         condition: i_cond.id,
         body_start: outer_body_start,
         body_count: outer_body_count
     })
 
-    return addFn({
-        state: s_loop,
-        name: "rehashBuckets",
-        params: [
-            { name: "entries", value: entries_ty.id },
-            { name: "ctrl", value: ctrl_ty.id },
-            { name: "slots", value: slots_ty.id },
-            { name: "bucket_mask", value: symbols.u32_prim }
-        ],
-        return_type: symbols.void_prim,
-        body_start,
-        body_count: stmtPos(s_loop) - body_start,
-        exported: false
-    })
+    return {
+        ...s_mem,
+        ast: addFn({
+            state: a_loop,
+            name: "rehashBuckets",
+            params: [
+                { name: "entries", value: entries_ty.id },
+                { name: "ctrl", value: ctrl_ty.id },
+                { name: "slots", value: slots_ty.id },
+                { name: "bucket_mask", value: symbols.u32_prim }
+            ],
+            return_type: symbols.void_prim,
+            body_start,
+            body_count: stmtPos(a_loop) - body_start,
+            exported: false
+        })
+    }
 }

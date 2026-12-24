@@ -1,3 +1,4 @@
+import { asType, branchStmt, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -8,7 +9,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { allocBuckets, asType, branchStmt, stmtPos, whileLoop } from "../ast"
+import { allocBuckets } from "../ast"
 import promoteEpochAlloc from "./promote_epoch_alloc"
 
 import type { State } from "../model"
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
     const s0 = in.state
 
     const mask_usize = asType({
-        state: s0,
+        state: s0.ast,
         target_type: s0.symbols.usize_prim,
         value: in.self_mask
     })
@@ -63,12 +64,14 @@ export default function (in: Input): Output {
         right: s0.symbols.zero
     })
 
+    const a_al_in = {
+        ...mask_usize.state,
+        context: len_zero.state,
+        valid: mask_usize.state.valid && len_zero.state.valid
+    }
+
     const al = promoteEpochAlloc({
-        state: {
-            ...mask_usize.state,
-            context: len_zero.state,
-            valid: mask_usize.state.valid && len_zero.state.valid
-        },
+        state: { ...s0, ast: a_al_in },
         dst: in.dst,
         bcount: in.bcount,
         self_len: in.self_len,
@@ -79,22 +82,22 @@ export default function (in: Input): Output {
     })
 
     const i_lt_len = binary({
-        state: al.state.context,
+        state: al.state.ast.context,
         operator: ExpressionsBinaryOperator.Less,
         left: in.i,
         right: in.self_len
     })
 
-    const s1 = {
-        ...al.state,
+    const a1 = {
+        ...al.state.ast,
         context: i_lt_len.state,
-        valid: al.state.valid && i_lt_len.state.valid
+        valid: al.state.ast.valid && i_lt_len.state.valid
     }
 
-    const body_start = stmtPos(s1)
+    const body_start = stmtPos(a1)
 
-    const s2 = branchStmt({
-        state: s1,
+    const a2 = branchStmt({
+        state: a1,
         condition: len_zero.id,
         yes_start: in.len_zero_start,
         yes_count: in.len_zero_count,
@@ -102,8 +105,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s3 = branchStmt({
-        state: s2,
+    const a3 = branchStmt({
+        state: a2,
         condition: in.not_in_arena,
         yes_start: in.not_arena_start,
         yes_count: in.not_arena_count,
@@ -112,7 +115,7 @@ export default function (in: Input): Output {
     })
 
     const b1 = binding({
-        state: s3.context,
+        state: a3.context,
         name: "new_entries",
         value: al.alloc_entries
     })
@@ -124,15 +127,15 @@ export default function (in: Input): Output {
         value: s0.symbols.zero
     })
 
-    const s4 = whileLoop({
-        state: { ...s3, context: v0, valid: s3.valid && v0.valid },
+    const a4 = whileLoop({
+        state: { ...a3, context: v0, valid: a3.valid && v0.valid },
         condition: i_lt_len.id,
         body_start: in.prom_start,
         body_count: in.prom_count
     })
 
     const b_eb = binding({
-        state: s4.context,
+        state: a4.context,
         name: "entries_bytes",
         type_expr: s0.symbols.usize_prim,
         value: in.entries_bytes_expr
@@ -145,8 +148,10 @@ export default function (in: Input): Output {
         value: bcount_val.id
     })
 
+    const a_b0 = { ...a4, context: b0, valid: a4.valid && b0.valid }
+
     const s_buckets = allocBuckets({
-        state: { ...s4, context: b0, valid: s4.valid && b0.valid },
+        state: { ...al.state, ast: a_b0 },
         alloc_target: in.dst,
         bcount: in.bcount,
         raw_name: "raw",
@@ -154,7 +159,7 @@ export default function (in: Input): Output {
         ctrl_name: "new_ctrl"
     })
 
-    const e0 = expressionStatement({ state: s_buckets.context, value: al.cp_ctrl })
+    const e0 = expressionStatement({ state: s_buckets.ast.context, value: al.cp_ctrl })
     const e1 = expressionStatement({ state: e0, value: al.cp_slots })
 
     const a0 = assignment({
@@ -164,7 +169,12 @@ export default function (in: Input): Output {
     })
 
     const r0 = result({ state: a0, value: in.hashed_ret_obj })
-    const s6 = { ...s_buckets, context: r0, valid: s_buckets.valid && r0.valid }
 
-    return { state: s6, start: body_start, count: stmtPos(s6) - body_start }
+    const a6 = { ...s_buckets.ast, context: r0, valid: s_buckets.ast.valid && r0.valid }
+
+    return {
+        state: { ...s_buckets, ast: a6 },
+        start: body_start,
+        count: stmtPos(a6) - body_start
+    }
 }

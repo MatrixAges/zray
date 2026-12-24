@@ -1,0 +1,278 @@
+import { max_u32 } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export enum ListOpKind {
+    Direct,
+    Tuple,
+    Other
+}
+
+export enum BranchQuery {
+    MutuallyExclusive({
+        table: Expressions,
+        links: TreeLinks,
+        a: u32,
+        b: u32
+    }),
+    ArmId({ table: Expressions, parent: u32, slot: u32 }),
+    PushBranches({ table: Expressions, cur: u32 }),
+    ClassifyListOp({ raw_op: u32 })
+}
+
+export type Input = BranchQuery
+
+export type Output = {
+    ok: bool,
+    arm?: u64,
+    work: u32[],
+    list_op: ListOpKind
+}
+
+export default function (in: Input): Output {
+    const empty_work: u32[] = []
+
+    return match in {
+        BranchQuery.MutuallyExclusive(q) => {
+            ok: mutuallyExclusive(
+                q.table,
+                q.links,
+                q.a,
+                q.b
+            ),
+            arm: null,
+            work: empty_work,
+            list_op: ListOpKind.Other
+        },
+        BranchQuery.ArmId(q) => {
+            ok: true,
+            arm: armId(q.table, q.parent, q.slot),
+            work: empty_work,
+            list_op: ListOpKind.Other
+        },
+        BranchQuery.PushBranches(q) => pushBranchesOutput(q.table, q.cur),
+        BranchQuery.ClassifyListOp(q) => {
+            ok: true,
+            arm: null,
+            work: empty_work,
+            list_op: classifyListOp(q.raw_op)
+        }
+    }
+}
+
+function pushBranchesOutput(table: Expressions, cur: u32): Output {
+    const res = pushBranches(table, cur)
+
+    return {
+        ok: res.matched,
+        arm: null,
+        work: res.work,
+        list_op: ListOpKind.Other
+    }
+}
+
+function mutuallyExclusive(
+    table: Expressions,
+    links: TreeLinks,
+    a: u32,
+    b: u32
+): bool {
+    const out_of_bounds = a >= links.parents.length || b >= links.parents.length
+
+    if (a == b || out_of_bounds) {
+        return false
+    }
+
+    const empty_chain: u32[] = []
+
+    const chain_a = loop({ cur: a, items: empty_chain, depth: 0 }, {
+        while: s => s.cur != max_u32 && s.depth < 512,
+        next: s => {
+            s.items = s.items.push(s.cur).value
+            s.cur = links.parents[s.cur]
+            s.depth += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({
+        cur: b,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.cur != max_u32 && s.depth < 512,
+        next: s => {
+            const parent = links.parents[s.cur]
+
+            if (parent == max_u32) {
+                s.done = true
+            } else {
+                const match_a = findChildWithParent(links.parents, chain_a, parent)
+
+                if (match_a.is_not_null) {
+                    if (match_a != s.cur) {
+                        const arm_a = armId(table, parent, links.slots[match_a])
+                        const arm_b = armId(table, parent, links.slots[s.cur])
+
+                        s.ok = (
+                            - arm_a.is_not_null
+                            - and arm_b.is_not_null
+                            - and arm_a != arm_b
+                        )
+                    }
+
+                    s.done = true
+                } else {
+                    s.cur = parent
+                    s.depth += 1
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function findChildWithParent(parents: u32[], chain: u32[], parent: u32): u32? {
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: s => s.hit.is_null && s.i < chain.length,
+        next: s => {
+            const node = chain[s.i]
+
+            if (parents[node] == parent) {
+                s.hit = node
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function armId(table: Expressions, parent: u32, slot: u32): u64? {
+    if (parent >= table.kinds.length) {
+        return null
+    }
+
+    const k = table.kinds[parent]
+    const slot_u64: u64 = slot
+
+    if (k == ExpressionKind.Conditional) {
+        return match slot_u64 {
+            1 => 0,
+            2 => 1,
+            _ => null
+        }
+    }
+
+    if (k == ExpressionKind.Match) {
+        const first: u64 = table.lhs[parent]
+        const count: u64 = table.rhs[parent]
+        const subject = decodeOptional(table.extra[first])
+
+        if (subject.is_not_null && slot_u64.is_zero) {
+            return null
+        }
+
+        const adj = slot_u64 - (subject.is_null ? 0 : 1)
+
+        if (adj < count * 2) {
+            return adj.is_odd ? (adj / 2) : null
+        }
+
+        return adj == count * 2 ? count : null
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const count: u64 = table.rhs[parent]
+
+        return (slot_u64 >= 1 && slot_u64 <= count + 1) ? (slot_u64 - 1) : null
+    }
+
+    return null
+}
+
+function pushBranches(table: Expressions, cur: u32): { matched: bool, work: u32[] } {
+    const work: u32[] = []
+
+    if (cur >= table.kinds.length) {
+        return { matched: false, work }
+    }
+
+    const k = table.kinds[cur]
+
+    if (k == ExpressionKind.Scope) {
+        return {
+            matched: true,
+            work: work.push(table.extra[table.lhs[cur]]).value
+        }
+    }
+
+    if (k == ExpressionKind.Conditional) {
+        const first: u64 = table.lhs[cur]
+
+        return {
+            matched: true,
+            work: work.push(table.extra[first]).value.push(table.extra[first + 1]).value
+        }
+    }
+
+    if (k == ExpressionKind.Match) {
+        const first: u64 = table.lhs[cur]
+        const count: u64 = table.rhs[cur]
+        const with_fb = work.push(table.extra[first + 1]).value
+
+        const next = loop({ i: 0, work: with_fb }, {
+            while: a => a.i < count,
+            next: a => {
+                a.work = a.work.push(table.extra[first + 2 + count + a.i]).value
+                a.i += 1
+            },
+            return: a => a.work
+        })
+
+        return { matched: true, work: next }
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const first: u64 = table.lhs[cur]
+        const count: u64 = table.rhs[cur]
+        const fb = decodeOptional(table.extra[first + 1])
+        const with_fb = fb.is_not_null ? work.push(fb).value : work
+
+        const next = loop({ i: 0, work: with_fb }, {
+            while: a => a.i < count,
+            next: a => {
+                a.work = a.work.push(table.extra[first + 2 + 2 * count + a.i]).value
+                a.i += 1
+            },
+            return: a => a.work
+        })
+
+        return { matched: true, work: next }
+    }
+
+    return { matched: false, work }
+}
+
+function classifyListOp(raw_op: u32): ListOpKind {
+    return match decodeCollectionKind(raw_op) {
+        CollectionKind.AppendAssumeCapacity => ListOpKind.Direct,
+        CollectionKind.AppendSliceAssumeCapacity => ListOpKind.Direct,
+        CollectionKind.AssumeCapacitySlice => ListOpKind.Direct,
+        CollectionKind.Push => ListOpKind.Tuple,
+        CollectionKind.Append => ListOpKind.Tuple,
+        CollectionKind.Concat => ListOpKind.Tuple,
+        CollectionKind.Pop => ListOpKind.Tuple,
+        CollectionKind.Sort => ListOpKind.Tuple,
+        CollectionKind.Reverse => ListOpKind.Tuple,
+        CollectionKind.Splice => ListOpKind.Tuple,
+        _ => ListOpKind.Other
+    }
+}

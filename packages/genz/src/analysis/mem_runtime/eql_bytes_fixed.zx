@@ -1,11 +1,10 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, field, subscript } from "@/ast/context"
 import { close, guard, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import {
-    addFn,
     bindPtrs,
-    callId,
     ctCmp,
     eql17To32Result,
     eqlWordPairResult,
@@ -22,7 +21,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const a_len = field({ state: c0, target: syms.a, name: "len" })
     const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
@@ -156,19 +155,19 @@ export default function (in: Input): Output {
     })
 
     const large = callId({
-        state: { ...in, context: eq3.state },
+        state: { ...in.ast, context: eq3.state, valid: in.ast.valid && eq3.state.valid },
         name: "eqlBytesLarge",
         arguments: [syms.a, syms.b]
     })
 
-    const fn_scope = open(large.state.statements)
+    const fn_scope = open(in.statements)
 
     const g_len = guard({ state: fn_scope.state, condition: len_bad.id, value: syms.no })
 
     const g_zero = guard({ state: g_len, condition: n_zero.id, value: syms.yes })
 
     const s_ptrs = bindPtrs({
-        state: { ...large.state, statements: g_zero },
+        state: { ...in, ast: large.state, statements: g_zero },
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
@@ -263,19 +262,23 @@ export default function (in: Input): Output {
 
     const fn_closed = close(folded.statements)
 
-    return addFn({
-        state: { ...folded, statements: fn_closed.state },
-        name: "eqlBytesFixed",
-        params: [
-            { name: "n", value: syms.usize_prim, comptime_parameter: true },
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...folded,
+        ast: addFn({
+            state: folded.ast,
+            name: "eqlBytesFixed",
+            params: [
+                { name: "n", value: syms.usize_prim, comptime_parameter: true },
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }
 
 function wordEqArm(req: {
@@ -287,7 +290,7 @@ function wordEqArm(req: {
     const syms = req.state.symbols
 
     const eq = wordOp({
-        context: req.state.context,
+        context: req.state.ast.context,
         operator: Op.Equal,
         zero: syms.zero,
         a: syms.ap,
@@ -302,9 +305,9 @@ function wordEqArm(req: {
     return {
         state: {
             ...req.state,
-            context: eq.state,
-            statements: cl.state,
-            valid: req.state.valid && eq.state.valid && cl.state.valid
+            ast.context: eq.state,
+            ast.valid: req.state.ast.valid && eq.state.valid,
+            statements: cl.state
         },
         arm: { cond: req.cond, first: cl.first, count: cl.count }
     }
@@ -319,7 +322,7 @@ function pairArm(req: {
     const syms = req.state.symbols
 
     const back = binary({
-        state: req.state.context,
+        state: req.state.ast.context,
         operator: Op.Subtract,
         left: syms.n,
         right: req.len
@@ -328,7 +331,12 @@ function pairArm(req: {
     const sc = open(req.state.statements)
 
     const res = eqlWordPairResult({
-        state: { ...req.state, context: back.state, statements: sc.state },
+        state: {
+            ...req.state,
+            ast.context: back.state,
+            ast.valid: req.state.ast.valid && back.state.valid,
+            statements: sc.state
+        },
         type_expr: req.type_expr,
         len: req.len,
         off_back: back.id

@@ -1,7 +1,7 @@
 import { binary } from "@/ast/context"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { callId } from "../map_runtime/declarations/ast"
+import { callId } from "../runtime_ast"
 import lanes from "./lanes"
 import operations from "./operations"
 
@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const target = callId({
         state: in.rows,
         name: "Vec",
-        arguments: [in.left_len, in.rows.symbols.bool_prim]
+        arguments: [in.left_len, in.bool_prim]
     })
 
     const cases: Operation[] = [

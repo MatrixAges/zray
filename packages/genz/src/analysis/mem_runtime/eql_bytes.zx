@@ -1,14 +1,9 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, field, subscript } from "@/ast/context"
 import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import {
-    addFn,
-    bindPtrs,
-    callId,
-    eql17To32Result,
-    eqlWordPairResult
-} from "./ast"
+import { bindPtrs, eql17To32Result, eqlWordPairResult } from "./ast"
 
 import type { State } from "./model"
 
@@ -18,7 +13,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const a_len = field({ state: c0, target: syms.a, name: "len" })
     const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
@@ -90,12 +85,12 @@ export default function (in: Input): Output {
     })
 
     const large = callId({
-        state: { ...in, context: eq1.state },
+        state: { ...in.ast, context: eq1.state, valid: in.ast.valid && eq1.state.valid },
         name: "eqlBytesLarge",
         arguments: [syms.a, syms.b]
     })
 
-    const fn_scope = open(large.state.statements)
+    const fn_scope = open(in.statements)
 
     const g_len = guard({ state: fn_scope.state, condition: len_neq.id, value: syms.no })
 
@@ -109,7 +104,7 @@ export default function (in: Input): Output {
     const g_zero = guard({ state: b_n, condition: n_zero.id, value: syms.yes })
 
     const s_ptrs = bindPtrs({
-        state: { ...large.state, statements: g_zero },
+        state: { ...in, ast: large.state, statements: g_zero },
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
@@ -160,18 +155,22 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: s_2.statements, value: eq1.id })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: { ...s_2, statements: fn_closed.state },
-        name: "eqlBytes",
-        params: [
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...s_2,
+        ast: addFn({
+            state: s_2.ast,
+            name: "eqlBytes",
+            params: [
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }
 
 function pairBranch(req: {
@@ -183,7 +182,7 @@ function pairBranch(req: {
     const syms = req.state.symbols
 
     const back = binary({
-        state: req.state.context,
+        state: req.state.ast.context,
         operator: Op.Subtract,
         left: syms.n,
         right: req.len
@@ -192,7 +191,12 @@ function pairBranch(req: {
     const sc = open(req.state.statements)
 
     const res = eqlWordPairResult({
-        state: { ...req.state, context: back.state, statements: sc.state },
+        state: {
+            ...req.state,
+            ast.context: back.state,
+            ast.valid: req.state.ast.valid && back.state.valid,
+            statements: sc.state
+        },
         type_expr: req.type_expr,
         len: req.len,
         off_back: back.id
@@ -200,5 +204,5 @@ function pairBranch(req: {
 
     const done = branch({ scope: { ...sc, state: res.statements }, condition: req.cond })
 
-    return { ...res, statements: done, valid: res.valid && done.valid }
+    return { ...res, statements: done }
 }

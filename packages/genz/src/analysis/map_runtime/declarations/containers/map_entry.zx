@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { addConst, structType } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -14,8 +15,6 @@ import {
     ExpressionsKind as K
 } from "@/printer/model"
 
-import { addConst, structType } from "../ast"
-
 import type { State } from "../model"
 
 export type Input = State
@@ -24,7 +23,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const ti_v = builtin({
-        state: in.context,
+        state: in.ast.context,
         name: F.TypeInfo,
         arguments: [in.symbols.v]
     })
@@ -72,19 +71,19 @@ export default function (in: Input): Output {
         no: in.symbols.unit_val
     })
 
-    const s_prep: State = {
-        ...in,
+    const a_prep = {
+        ...in.ast,
         context: val_cap_def.state,
-        valid: in.valid && val_cap_def.state.valid
+        valid: in.ast.valid && val_cap_def.state.valid
     }
 
     const decls_start = (
-        - s_prep.source.declaration_base
-        - add integers.narrow(s_prep.declarations.tags.length)
+        - a_prep.source.declaration_base
+        - add integers.narrow(a_prep.declarations.tags.length)
     )
 
     const with_has_slice = addConst({
-        state: s_prep,
+        state: a_prep,
         name: "has_slice_val",
         type_expr: in.symbols.bool_prim,
         value: is_slice_ptr.id,
@@ -107,5 +106,10 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    return { ...added, map_decls_start: decls_start, map_decls_count: 2 }
+    return {
+        ...in,
+        ast: added,
+        map_decls_start: decls_start,
+        map_decls_count: 2
+    }
 }

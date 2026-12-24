@@ -24,7 +24,7 @@ export type Output = {
 export default function (in: Input): Output {
     const s0 = in.state
 
-    const dst_alloc = field({ state: s0.context, target: in.dst, name: "alloc" })
+    const dst_alloc = field({ state: s0.ast.context, target: in.dst, name: "alloc" })
 
     const call_entries = call({
         state: dst_alloc.state,
@@ -42,23 +42,27 @@ export default function (in: Input): Output {
         while: s => s.pos < copy_specs.length,
         next: s => {
             const spec = copy_specs[s.pos]
+
             const dst_slc = slice({
                 state: s.ctx,
                 target: spec[0],
                 start: s0.symbols.zero,
                 end: in.bcount
             })
+
             const src_slc = slice({
                 state: dst_slc.state,
                 target: spec[1],
                 start: s0.symbols.zero,
                 end: in.bcount
             })
+
             const cp = builtin({
                 state: src_slc.state,
                 name: ExpressionsBuiltinName.Memcpy,
                 arguments: [dst_slc.id, src_slc.id]
             })
+
             s.ctx = cp.state
             s.ids = s.ids.push(cp.id).value
             s.pos += 1
@@ -67,7 +71,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: { ...s0, context: copies.ctx, valid: s0.valid && copies.ctx.valid },
+        state: {
+            ...s0,
+            ast.context: copies.ctx,
+            ast.valid: s0.ast.valid && copies.ctx.valid
+        },
         alloc_entries: alloc_entries.id,
         cp_ctrl: copies.ids[0],
         cp_slots: copies.ids[1]

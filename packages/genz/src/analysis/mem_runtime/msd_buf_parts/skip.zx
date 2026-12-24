@@ -1,3 +1,4 @@
+import { callId } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -21,7 +22,7 @@ import {
     StatementsKind
 } from "@/printer/model"
 
-import { callId, castExpr, countBytes, memsetZero, orderDigit } from "../ast"
+import { castExpr, countBytes, memsetZero, orderDigit } from "../ast"
 
 import type { State } from "../model"
 
@@ -37,7 +38,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const rem_in = identifier({ state: in.state.context, name: "rem_bits_in" })
+    const rem_in = identifier({ state: in.state.ast.context, name: "rem_bits_in" })
     const k0_id = identifier({ state: rem_in.state, name: "k0" })
     const d0_id = identifier({ state: k0_id.state, name: "d0" })
     const diff_id = identifier({ state: d0_id.state, name: "diff" })
@@ -64,14 +65,18 @@ export default function (in: Input): Output {
     })
 
     const rb_u6 = castExpr({
-        state: { ...in.state, context: rb_m8.state },
+        state: {
+            ...in.state,
+            ast.context: rb_m8.state,
+            ast.valid: in.state.ast.valid && rb_m8.state.valid
+        },
         target: syms.u6_prim,
         value: rb_m8.id,
         truncate: true
     })
 
     const s_val = conditional({
-        state: rb_u6.state.context,
+        state: rb_u6.state.ast.context,
         condition: rb_ge_8.id,
         yes: rb_u6.id,
         no: syms.zero
@@ -80,32 +85,36 @@ export default function (in: Input): Output {
     const item_0 = subscript({ state: s_val.state, target: syms.items, index: syms.zero })
 
     const k0_call = callId({
-        state: { ...rb_u6.state, context: item_0.state },
+        state: {
+            ...rb_u6.state.ast,
+            context: item_0.state,
+            valid: rb_u6.state.ast.valid && item_0.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, item_0.id]
     })
 
     const d0_digit = orderDigit({
-        state: k0_call.state,
+        state: { ...rb_u6.state, ast: k0_call.state },
         item: item_0.id,
         shift: syms.s,
         mask: syms.two_fifty_five
     })
 
     const cnt_d0 = subscript({
-        state: d0_digit.state.context,
+        state: d0_digit.state.ast.context,
         target: syms.counts,
         index: d0_id.id
     })
 
     const cnt_d0_us = castExpr({
-        state: { ...d0_digit.state, context: cnt_d0.state },
+        state: { ...d0_digit.state, ast.context: cnt_d0.state },
         target: syms.usize_prim,
         value: cnt_d0.id
     })
 
     const all_same = binary({
-        state: cnt_d0_us.state.context,
+        state: cnt_d0_us.state.ast.context,
         operator: Op.Equal,
         left: cnt_d0_us.id,
         right: in.items_len
@@ -119,7 +128,11 @@ export default function (in: Input): Output {
     })
 
     const ki_call = callId({
-        state: { ...cnt_d0_us.state, context: s_eq_0.state },
+        state: {
+            ...cnt_d0_us.state.ast,
+            context: s_eq_0.state,
+            valid: cnt_d0_us.state.ast.valid && s_eq_0.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, in.item_idx]
     })
@@ -158,8 +171,14 @@ export default function (in: Input): Output {
         right: clz_diff.id
     })
 
+    const ast_nrb = {
+        ...ki_call.state,
+        context: next_rb_raw.state,
+        valid: ki_call.state.valid && next_rb_raw.state.valid
+    }
+
     const next_rb = castExpr({
-        state: { ...ki_call.state, context: next_rb_raw.state },
+        state: { ...cnt_d0_us.state, ast: ast_nrb },
         target: syms.u8_prim,
         value: next_rb_raw.id,
         truncate: true
@@ -279,10 +298,5 @@ export default function (in: Input): Output {
         condition: syms.yes
     })
 
-    return {
-        ...s_cnt,
-        statements: done_skip.state,
-        whiles: done_skip.columns,
-        valid: s_cnt.valid && done_skip.state.valid
-    }
+    return { ...s_cnt, statements: done_skip.state, whiles: done_skip.columns }
 }

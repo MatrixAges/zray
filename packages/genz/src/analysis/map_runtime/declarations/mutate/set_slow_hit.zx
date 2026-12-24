@@ -1,3 +1,4 @@
+import { branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
 import {
     address,
     binary,
@@ -11,7 +12,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, callId, stmtPos } from "../ast"
 import cowClone from "./cow_clone"
 import mapObject from "./map_object"
 import setHitInplace from "./set_hit_inplace"
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
     const { symbols } = env.state
 
     const inplace = setHitInplace({ env, val_id: in.val_id })
-    const cow_bc_id = identifier({ state: inplace.state.context, name: "cow_bc" })
+    const cow_bc_id = identifier({ state: inplace.state.ast.context, name: "cow_bc" })
     const cow_entries_id = identifier({ state: cow_bc_id.state, name: "cow_entries" })
     const cow_ctrl_id = identifier({ state: cow_entries_id.state, name: "cow_ctrl" })
     const cow_slots_id = identifier({ state: cow_ctrl_id.state, name: "cow_slots" })
@@ -62,9 +62,9 @@ export default function (in: Input): Output {
 
     const update_call = callId({
         state: {
-            ...inplace.state,
+            ...inplace.state.ast,
             context: cow_entry_addr.state,
-            valid: inplace.state.valid && cow_entry_addr.state.valid
+            valid: inplace.state.ast.valid && cow_entry_addr.state.valid
         },
         name: "updateSlotVal",
         arguments: [
@@ -78,7 +78,7 @@ export default function (in: Input): Output {
     })
 
     const cow_ret_obj = mapObject({
-        state: update_call.state,
+        state: { ...inplace.state, ast: update_call.state },
         entries_ptr: cow_entries_ptr.id,
         len: env.self_len,
         cap: env.self_len,
@@ -89,7 +89,7 @@ export default function (in: Input): Output {
     })
 
     const cow_ret = tuple({
-        state: cow_ret_obj.state.context,
+        state: cow_ret_obj.state.ast.context,
         values: [cow_ret_obj.id, inplace.prev_id]
     })
 
@@ -119,26 +119,26 @@ export default function (in: Input): Output {
 
     const eql_call = callId({
         state: {
-            ...cow_ret_obj.state,
+            ...cow_ret_obj.state.ast,
             context: self_entry_val.state,
-            valid: cow_ret_obj.state.valid && self_entry_val.state.valid
+            valid: cow_ret_obj.state.ast.valid && self_entry_val.state.valid
         },
         name: "eqlKey",
         arguments: [self_entry_key.id, env.key_id]
     })
 
-    const s_pre = eql_call.state
-    const hit_start = stmtPos(s_pre)
+    const a_pre = eql_call.state
+    const hit_start = stmtPos(a_pre)
 
     const h1 = binding({
-        state: s_pre.context,
+        state: a_pre.context,
         name: "prev",
         type_expr: env.opt_v,
         value: self_entry_val.id
     })
 
-    const h2_s = branchStmt({
-        state: { ...s_pre, context: h1, valid: s_pre.valid && h1.valid },
+    const a_h2 = branchStmt({
+        state: { ...a_pre, context: h1, valid: a_pre.valid && h1.valid },
         condition: inplace.cond_id,
         yes_start: inplace.start,
         yes_count: inplace.count,
@@ -146,10 +146,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const h3 = binding({ state: h2_s.context, name: "cow_bc", value: cow_bc_expr.id })
+    const h3 = binding({ state: a_h2.context, name: "cow_bc", value: cow_bc_expr.id })
 
     const h4 = cowClone({
-        state: { ...h2_s, context: h3 },
+        state: { ...cow_ret_obj.state, ast: { ...a_h2, context: h3 } },
         names: {
             entries: "cow_entries",
             raw: "cow_raw",
@@ -167,16 +167,16 @@ export default function (in: Input): Output {
         }
     })
 
-    const h5 = expressionStatement({ state: h4.context, value: update_call.id })
+    const h5 = expressionStatement({ state: h4.ast.context, value: update_call.id })
 
     const h6 = result({ state: h5, value: cow_ret.id })
-    const s_done: State = { ...h4, context: h6, valid: h4.valid && h6.valid }
+    const a_done = { ...h4.ast, context: h6, valid: h4.ast.valid && h6.valid }
 
     return {
-        state: s_done,
+        state: { ...h4, ast: a_done },
         eql_call: eql_call.id,
         self_slot: self_slot.id,
         hit_start,
-        hit_count: stmtPos(s_done) - hit_start
+        hit_count: stmtPos(a_done) - hit_start
     }
 }

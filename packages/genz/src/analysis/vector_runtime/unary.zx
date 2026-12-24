@@ -13,11 +13,7 @@ import type { Symbols as Input, Symbols as Output } from "./model"
 export default function (in: Input): Output {
     const { value, item, op } = in
 
-    const mask = builtin({
-        state: in.rows.context,
-        name: Fn.Splat,
-        arguments: [in.rows.symbols.no]
-    })
+    const mask = builtin({ state: in.rows.context, name: Fn.Splat, arguments: [in.no] })
 
     const typed = builtin({
         state: mask.state,

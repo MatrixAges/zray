@@ -46,7 +46,7 @@ export default function (in: Input): Output {
     ]
 
     const d_lt_q = binary({
-        state: in.state.context,
+        state: in.state.ast.context,
         operator: Op.Less,
         left: syms.d,
         right: in.q_id
@@ -218,10 +218,10 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in.state,
-            context: q_body.state,
+            ast.context: q_body.state,
+            ast.valid: in.state.ast.valid && q_body.state.valid,
             statements: done_q.state,
-            whiles: done_q.columns,
-            valid: in.state.valid && q_body.state.valid && done_q.state.valid
+            whiles: done_q.columns
         },
         s_ids: ids_res.s_ids,
         m_ids: ids_res.m_ids,

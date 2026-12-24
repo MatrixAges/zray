@@ -1,0 +1,318 @@
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import iterationFlow from "./iteration_flow"
+import { FlowQuery } from "./iteration_flow"
+import iterationSyms from "./iteration_syms"
+import { SymsMode } from "./iteration_syms"
+
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./ir_index"
+import type { OwnedContext } from "./iteration_syms"
+
+export type LoopIr = {
+    cond_nodes: u32[],
+    body_nodes: u32[],
+    cond_param: u32,
+    body_param: u32,
+    body_expr: u32
+}
+
+export type Input = {
+    table: Expressions,
+    links: TreeLinks,
+    loop_ir: LoopIr,
+    state_type: u32,
+    field_idx?: u32,
+    mode: SymsMode,
+    owned?: OwnedContext
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const {
+        table,
+        links,
+        loop_ir,
+        state_type,
+        field_idx,
+        mode
+    } = in
+
+    const { cond_nodes, body_nodes, cond_param, body_param, body_expr } = loop_ir
+
+    if (!checkCondition(
+        table,
+        links,
+        cond_nodes,
+        cond_param,
+        field_idx
+    )) {
+        return false
+    }
+
+    const syms = iterationSyms({
+        table,
+        body_nodes,
+        body_expr,
+        body_param,
+        state_type,
+        field_idx,
+        mode,
+        owned: in.owned
+    })
+
+    if (!syms.ok) {
+        return false
+    }
+
+    return checkBody({
+        table,
+        links,
+        body_nodes,
+        body_expr,
+        state_type,
+        field_idx,
+        mode,
+        state_syms: syms.state_syms,
+        list_syms: syms.list_syms
+    })
+}
+
+function checkCondition(
+    table: Expressions,
+    links: TreeLinks,
+    cond_nodes: u32[],
+    cond_param: u32,
+    field_idx: u32?
+): bool {
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < cond_nodes.length,
+        next: s => {
+            const n = cond_nodes[s.i]
+
+            if (
+                table.kinds[n] == ExpressionKind.Reference &&
+                    table.lhs[n] == cond_param
+            ) {
+                const p = links.parents[n]
+
+                if (p == max_u32) {
+                    s.ok = false
+                } else if (field_idx.is_null) {
+                    s.ok = iterationFlow(
+                        FlowQuery.DirectRead({
+                            table,
+                            parent: p,
+                            node: n,
+                            allow_copy: false
+                        })
+                    )
+                } else if (
+                    table.kinds[p] == ExpressionKind.Field && table.lhs[p] == n
+                ) {
+                    if (table.rhs[p] == field_idx) {
+                        s.ok = iterationFlow(
+                            FlowQuery.DirectRead({
+                                table,
+                                parent: links.parents[p],
+                                node: p,
+                                allow_copy: false
+                            })
+                        )
+                    }
+                } else {
+                    s.ok = false
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function checkBody(arg: {
+    table: Expressions,
+    links: TreeLinks,
+    body_nodes: u32[],
+    body_expr: u32,
+    state_type: u32,
+    field_idx?: u32,
+    mode: SymsMode,
+    state_syms: u32[],
+    list_syms: u32[]
+}): bool {
+    const {
+        table,
+        links,
+        body_nodes,
+        body_expr,
+        state_type,
+        field_idx,
+        mode,
+        state_syms,
+        list_syms
+    } = arg
+
+    const allow_copy = mode == SymsMode.Alias
+    const allow_transform = mode == SymsMode.Owned
+    const empty_nodes: u32[] = []
+    const empty_syms: u32[] = []
+
+    const checked = loop({
+        i: 0,
+        ok: true,
+        used_nodes: empty_nodes,
+        used_syms: empty_syms
+    }, {
+        while: s => s.ok && s.i < body_nodes.length,
+        next: s => {
+            const n = body_nodes[s.i]
+
+            if (table.kinds[n] == ExpressionKind.Reference) {
+                const sym = table.lhs[n]
+
+                if (field_idx.is_not_null && state_syms.includes(sym)) {
+                    const p = links.parents[n]
+
+                    if (p != max_u32 && table.kinds[p] == ExpressionKind.Field) {
+                        if (table.lhs[p] != n) {
+                            s.ok = false
+                        } else if (table.rhs[p] == field_idx) {
+                            const gp = links.parents[p]
+
+                            if (!iterationFlow(
+                                FlowQuery.DirectRead({
+                                    table,
+                                    parent: gp,
+                                    node: p,
+                                    allow_copy
+                                })
+                            )) {
+                                if (!iterationFlow(
+                                    FlowQuery.SafeListFlow({
+                                        table,
+                                        links,
+                                        node: p,
+                                        body_expr,
+                                        state_type,
+                                        field_idx,
+                                        allow_copy,
+                                        allow_transform,
+                                        state_syms,
+                                        list_syms
+                                    })
+                                )) {
+                                    s.ok = false
+                                } else {
+                                    s.used_nodes = s.used_nodes.push(p).value
+                                    s.used_syms = s.used_syms.push(sym).value
+                                }
+                            }
+                        }
+                    } else if (
+                        !iterationFlow(
+                            FlowQuery.ReturnedState({
+                                table,
+                                links,
+                                node: n,
+                                body_expr,
+                                state_syms
+                            })
+                        )
+                    ) {
+                        s.ok = false
+                    }
+                } else {
+                    const track =
+                        (field_idx.is_null && state_syms.includes(sym)) ||
+                        list_syms.includes(sym)
+
+                    if (track) {
+                        const p = links.parents[n]
+
+                        if (!iterationFlow(
+                            FlowQuery.DirectRead({
+                                table,
+                                parent: p,
+                                node: n,
+                                allow_copy
+                            })
+                        )) {
+                            if (!iterationFlow(
+                                FlowQuery.SafeListFlow({
+                                    table,
+                                    links,
+                                    node: n,
+                                    body_expr,
+                                    state_type,
+                                    field_idx,
+                                    allow_copy,
+                                    allow_transform,
+                                    state_syms,
+                                    list_syms
+                                })
+                            )) {
+                                s.ok = false
+                            } else {
+                                s.used_nodes = s.used_nodes.push(n).value
+                                s.used_syms = s.used_syms.push(sym).value
+                            }
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ ok: s.ok, nodes: s.used_nodes, syms: s.used_syms })
+    })
+
+    if (!checked.ok) {
+        return false
+    }
+
+    return allConsumersExclusive(
+        table,
+        links,
+        checked.nodes,
+        checked.syms
+    )
+}
+
+function allConsumersExclusive(
+    table: Expressions,
+    links: TreeLinks,
+    nodes: u32[],
+    syms: u32[]
+): bool {
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < nodes.length,
+        next: s => {
+            s.ok = loop({ j: s.i + 1, ok: true }, {
+                while: inner => inner.ok && inner.j < nodes.length,
+                next: inner => {
+                    if (syms[s.i] == syms[inner.j]) {
+                        inner.ok = irBranches(
+                            BranchQuery.MutuallyExclusive({
+                                table,
+                                links,
+                                a: nodes[s.i],
+                                b: nodes[inner.j]
+                            })
+                        ).ok
+                    }
+
+                    inner.j += 1
+                },
+                return: inner => inner.ok
+            })
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}

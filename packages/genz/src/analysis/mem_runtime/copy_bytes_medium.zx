@@ -1,3 +1,4 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { binary, builtin, field, integer, slice } from "@/ast/context"
 import {
     assignment,
@@ -15,7 +16,7 @@ import {
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
-import { addFn, bindPtrs, copyVec64At } from "./ast"
+import { bindPtrs, copyVec64At } from "./ast"
 
 import type { State } from "./model"
 
@@ -25,7 +26,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const src_len = field({ state: c0, target: syms.src, name: "len" })
     const k64k = integer({ state: src_len.state, value: 65536 })
@@ -116,7 +117,12 @@ export default function (in: Input): Output {
     })
 
     const s_ptrs = bindPtrs({
-        state: { ...in, context: memcpy.state, statements: b_n },
+        state: {
+            ...in,
+            ast.context: memcpy.state,
+            ast.valid: in.ast.valid && memcpy.state.valid,
+            statements: b_n
+        },
         left_slice: syms.dst,
         right_slice: syms.src,
         left_name: "d",
@@ -138,10 +144,7 @@ export default function (in: Input): Output {
     const w_scope = open(b_i)
 
     const loop_body = copyVec64At({
-        state: {
-            ...s_ptrs.pick("context", "symbols", "valid"),
-            statements: w_scope.state
-        },
+        state: { ...s_ptrs.pick("ast", "symbols"), statements: w_scope.state },
         offset: syms.i
     })
 
@@ -160,10 +163,7 @@ export default function (in: Input): Output {
     const sc_tail = open(built_loop.state)
 
     const tail_done = copyVec64At({
-        state: {
-            ...loop_body.pick("context", "symbols", "valid"),
-            statements: sc_tail.state
-        },
+        state: { ...loop_body.pick("ast", "symbols"), statements: sc_tail.state },
         offset: tail_off.id
     })
 
@@ -182,22 +182,21 @@ export default function (in: Input): Output {
     const final_stmt = evaluate({ state: after_64k, value: memcpy.id, discard: false })
     const fn_closed = close(final_stmt)
 
-    return addFn({
-        state: {
-            ...s_ptrs,
-            context: tail_done.context,
-            statements: fn_closed.state,
-            whiles: built_loop.columns,
-            valid: s_ptrs.valid && tail_done.valid
-        },
-        name: "copyBytesLarge",
-        params: [
-            { name: "dst", value: syms.u8_slice },
-            { name: "src", value: syms.u8_const_slice }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...s_ptrs,
+        ast: addFn({
+            state: tail_done.ast,
+            name: "copyBytesLarge",
+            params: [
+                { name: "dst", value: syms.u8_slice },
+                { name: "src", value: syms.u8_const_slice }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state,
+        whiles: built_loop.columns
+    }
 }

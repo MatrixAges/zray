@@ -10,10 +10,9 @@ import {
 } from "@/ast/context"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import { addFn, methodCall, stmtPos } from "../map_runtime/declarations/ast"
-import { objectValues } from "./ast"
+import { addFn, methodCall, objectValues, stmtPos } from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type RawOpInput = {
@@ -73,7 +72,6 @@ function emitSyncPreamble(
     s: State,
     p: Prepared
 ): { state: State, child: u32, start: u32 } {
-    const syms = s.symbols
     const ctx_arg = identifier({ state: s.context, name: "context".bytes })
 
     const aligned = builtin({
@@ -99,7 +97,7 @@ function emitSyncPreamble(
 
     const acq = methodCall({
         state: { ...s, context: bound },
-        target: syms.self_id,
+        target: p.self_id,
         member: "acquire",
         arguments: []
     })
@@ -108,14 +106,14 @@ function emitSyncPreamble(
 
     const rel = methodCall({
         state: { ...acq.state, context: acq_stmt },
-        target: syms.self_id,
+        target: p.self_id,
         member: "release",
         arguments: []
     })
 
     const rel_defer = deferExpression({ state: rel.state.context, value: rel.id })
 
-    const child = field({ state: rel_defer, target: syms.self_id, name: "child".bytes })
+    const child = field({ state: rel_defer, target: p.self_id, name: "child".bytes })
 
     return { state: { ...rel.state, context: child.state }, child: child.id, start }
 }
@@ -124,9 +122,8 @@ function emitRawAlloc(input: RawOpInput): State {
     const pre = emitSyncPreamble(input.state, input.prepared)
     const p = input.prepared
     const is_free = input.flag
-    const syms = pre.state.symbols
     const arg1_name = is_free ? "memory" : "len"
-    const arg1_type = is_free ? p.u8_mut_slice : syms.usize_prim
+    const arg1_type = is_free ? p.u8_mut_slice : p.usize_prim
 
     const arg1_id = identifier({ state: pre.state.context, name: arg1_name.bytes })
     const align_id = identifier({ state: arg1_id.state, name: "alignment".bytes })
@@ -153,9 +150,9 @@ function emitRawAlloc(input: RawOpInput): State {
             { name: "context", value: p.anyopaque_ptr },
             { name: arg1_name, value: arg1_type },
             { name: "alignment", value: p.align_type },
-            { name: "ret_addr", value: syms.usize_prim }
+            { name: "ret_addr", value: p.usize_prim }
         ],
-        return_type: is_free ? syms.void_prim : p.opt_u8_many_ptr,
+        return_type: is_free ? p.void_prim : p.opt_u8_many_ptr,
         body_start: pre.start,
         body_count: stmtPos(after) - pre.start,
         exported: false
@@ -166,7 +163,6 @@ function emitRawResize(input: RawOpInput): State {
     const pre = emitSyncPreamble(input.state, input.prepared)
     const p = input.prepared
     const is_resize = input.flag
-    const syms = pre.state.symbols
 
     const mem_id = identifier({ state: pre.state.context, name: "memory".bytes })
     const align_id = identifier({ state: mem_id.state, name: "alignment".bytes })
@@ -195,10 +191,10 @@ function emitRawResize(input: RawOpInput): State {
             { name: "context", value: p.anyopaque_ptr },
             { name: "memory", value: p.u8_mut_slice },
             { name: "alignment", value: p.align_type },
-            { name: "new_len", value: syms.usize_prim },
-            { name: "ret_addr", value: syms.usize_prim }
+            { name: "new_len", value: p.usize_prim },
+            { name: "ret_addr", value: p.usize_prim }
         ],
-        return_type: is_resize ? syms.bool_prim : p.opt_u8_many_ptr,
+        return_type: is_resize ? p.bool_prim : p.opt_u8_many_ptr,
         body_start: pre.start,
         body_count: stmtPos(after) - pre.start,
         exported: false
@@ -232,7 +228,7 @@ function emitAllocatorMethod(s: State, p: Prepared): State {
     const res_obj = objectValues({
         state: { ...vt.state, context: vt_ref.state },
         names: ["ptr", "vtable"],
-        values: [s.symbols.self_id, vt_ref.id]
+        values: [p.self_id, vt_ref.id]
     })
 
     const start = stmtPos(res_obj.state)

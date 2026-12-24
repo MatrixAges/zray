@@ -1,7 +1,7 @@
+import { callId, stmtPos } from "@/analysis/runtime_ast"
 import { binary, comptime, constSlice, result } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { callId, stmtPos } from "../ast"
 import tiTag from "../hash/ti_tag"
 import anyArray from "./any_array"
 import anyOpt from "./any_opt"
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const str_branch = anyStr({ state: in.state, a_id: in.a_id, b_id: in.b_id })
 
     const const_u8_slice = constSlice({
-        state: str_branch.state.context,
+        state: str_branch.state.ast.context,
         value: syms.u8_prim
     })
 
@@ -40,9 +40,9 @@ export default function (in: Input): Output {
 
     const call_struct = callId({
         state: {
-            ...str_branch.state,
+            ...str_branch.state.ast,
             context: is_str.state,
-            valid: str_branch.state.valid && is_str.state.valid
+            valid: str_branch.state.ast.valid && is_str.state.valid
         },
         name: "eqlStructFields",
         arguments: [
@@ -57,15 +57,19 @@ export default function (in: Input): Output {
 
     const struct_c = result({ state: call_struct.state.context, value: call_struct.id })
 
-    const s_struct: State = {
+    const a_struct = {
         ...call_struct.state,
         context: struct_c,
         valid: call_struct.state.valid && struct_c.valid
     }
 
-    const struct_yes_count = stmtPos(s_struct) - struct_yes_start
+    const struct_yes_count = stmtPos(a_struct) - struct_yes_start
 
-    const is_struct = tiTag({ state: s_struct, ti: in.ti, tag: "struct" })
+    const is_struct = tiTag({
+        state: { ...str_branch.state, ast: a_struct },
+        ti: in.ti,
+        tag: "struct"
+    })
 
     const opt = anyOpt({
         state: is_struct.state,

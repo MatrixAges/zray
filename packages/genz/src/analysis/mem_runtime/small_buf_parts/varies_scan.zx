@@ -1,8 +1,7 @@
+import { callId } from "@/analysis/runtime_ast"
 import { binary, identifier, subscript } from "@/ast/context"
 import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
-
-import { callId } from "../ast"
 
 import type { State } from "../model"
 
@@ -12,12 +11,16 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const k0_id = identifier({ state: in.state.context, name: "k0" })
+    const k0_id = identifier({ state: in.state.ast.context, name: "k0" })
 
     const item_0 = subscript({ state: k0_id.state, target: syms.items, index: syms.zero })
 
     const k0_call = callId({
-        state: { ...in.state, context: item_0.state },
+        state: {
+            ...in.state.ast,
+            context: item_0.state,
+            valid: in.state.ast.valid && item_0.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, item_0.id]
     })
@@ -46,7 +49,11 @@ export default function (in: Input): Output {
     const item_i = subscript({ state: i_lt_len.state, target: syms.items, index: syms.i })
 
     const ki_call = callId({
-        state: { ...k0_call.state, context: item_i.state },
+        state: {
+            ...k0_call.state,
+            context: item_i.state,
+            valid: k0_call.state.valid && item_i.state.valid
+        },
         name: "radixOrderKey",
         arguments: [syms.t, item_i.id]
     })
@@ -113,7 +120,7 @@ export default function (in: Input): Output {
         right: v23.id
     })
 
-    const b_v_init = loop({ state: ki_call.state.statements, lane: 0 }, {
+    const b_v_init = loop({ state: in.state.statements, lane: 0 }, {
         while: s => s.lane < 4,
         next: s => {
             s.state = binding({
@@ -154,15 +161,21 @@ export default function (in: Input): Output {
     ]
 
     const unroll_res = loop({
-        state: { ...ki_call.state, context: v_all.state, statements: w_unroll.state },
+        state: {
+            ...in.state,
+            ast: ki_call.state,
+            ast.context: v_all.state,
+            ast.valid: ki_call.state.valid && v_all.state.valid,
+            statements: w_unroll.state
+        },
         lane: 0
     }, {
         while: s => s.lane < 4,
         next: s => {
             const idx_expr = match {
-                s.lane.is_zero => { state: s.state.context, id: syms.i },
+                s.lane.is_zero => { state: s.state.ast.context, id: syms.i },
                 _ => binary({
-                    state: s.state.context,
+                    state: s.state.ast.context,
                     operator: Op.Add,
                     left: syms.i,
                     right: offsets[s.lane]
@@ -176,7 +189,11 @@ export default function (in: Input): Output {
             })
 
             const kk_call = callId({
-                state: { ...s.state, context: item_k.state },
+                state: {
+                    ...s.state.ast,
+                    context: item_k.state,
+                    valid: s.state.ast.valid && item_k.state.valid
+                },
                 name: "radixOrderKey",
                 arguments: [syms.t, item_k.id]
             })
@@ -196,12 +213,18 @@ export default function (in: Input): Output {
             })
 
             const or_vk = assignment({
-                state: kk_call.state.statements,
+                state: s.state.statements,
                 target: v_ids_res.ids[s.lane],
                 value: vk_or.id
             })
 
-            s.state = { ...kk_call.state, context: vk_or.state, statements: or_vk }
+            const next_ast = {
+                ...kk_call.state,
+                context: vk_or.state,
+                valid: kk_call.state.valid && vk_or.state.valid
+            }
+
+            s.state = { ...s.state, ast: next_ast, statements: or_vk }
             s.lane += 1
         }
     })
@@ -242,10 +265,5 @@ export default function (in: Input): Output {
         condition: i_lt_len.id
     })
 
-    return {
-        ...unroll_res.state,
-        statements: done_var.state,
-        whiles: done_var.columns,
-        valid: unroll_res.state.valid && done_var.state.valid
-    }
+    return { ...unroll_res.state, statements: done_var.state, whiles: done_var.columns }
 }

@@ -1,3 +1,4 @@
+import { addFn, branchStmt, methodCall, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -12,7 +13,6 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { addFn, branchStmt, methodCall, stmtPos } from "../../ast"
 import headerConst from "../header_const"
 import slotClass from "./slot_class"
 import smallAlloc from "./small_alloc"
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const ctx_id = identifier({ state: header_expr.state.context, name: "context" })
+    const ctx_id = identifier({ state: header_expr.state.ast.context, name: "context" })
     const len_id = identifier({ state: ctx_id.state, name: "len" })
     const align_id = identifier({ state: len_id.state, name: "alignment" })
     const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
@@ -60,9 +60,9 @@ export default function (in: Input): Output {
 
     const to_bytes = methodCall({
         state: {
-            ...header_expr.state,
+            ...header_expr.state.ast,
             context: ptr_cast_self.state,
-            valid: header_expr.state.valid && ptr_cast_self.state.valid
+            valid: header_expr.state.ast.valid && ptr_cast_self.state.valid
         },
         target: align_id.id,
         member: "toByteUnits",
@@ -118,14 +118,17 @@ export default function (in: Input): Output {
     const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
 
     const sc = slotClass({
-        state: { ...to_bytes.state, context: self_end.state },
+        state: {
+            ...header_expr.state,
+            ast: { ...to_bytes.state, context: self_end.state }
+        },
         len_id: len_id.id,
         align_bytes_id: align_bytes_id.id,
         cls_id: cls_id.id
     })
 
     const slot_lt_64 = binary({
-        state: sc.state.context,
+        state: sc.state.ast.context,
         operator: O.Less,
         left: slot_size_id.id,
         right: sym.chunk_align
@@ -140,9 +143,9 @@ export default function (in: Input): Output {
 
     const slot_align_expr = methodCall({
         state: {
-            ...sc.state,
+            ...sc.state.ast,
             context: slot_align_bytes_expr.state,
-            valid: sc.state.valid && slot_align_bytes_expr.state.valid
+            valid: sc.state.ast.valid && slot_align_bytes_expr.state.valid
         },
         target: sym.align_type,
         member: "fromByteUnits",
@@ -157,7 +160,7 @@ export default function (in: Input): Output {
     })
 
     const sm = smallAlloc({
-        state: large_call.state,
+        state: { ...sc.state, ast: large_call.state },
         header_expr: header_expr.id,
         self_cur: self_cur.id,
         self_end: self_end.id,
@@ -175,14 +178,16 @@ export default function (in: Input): Output {
         slot_align_expr: slot_align_expr.id
     })
 
-    const zero_start = stmtPos(sm.state)
-    const z0 = result({ state: sm.state.context, value: zero_ret_ptr.id })
-    const s_zero: State = { ...sm.state, context: z0, valid: sm.state.valid && z0.valid }
-    const zero_count = stmtPos(s_zero) - zero_start
-    const body_start = stmtPos(s_zero)
+    const zero_start = stmtPos(sm.state.ast)
+    const z0 = result({ state: sm.state.ast.context, value: zero_ret_ptr.id })
+
+    const a_zero = { ...sm.state.ast, context: z0, valid: sm.state.ast.valid && z0.valid }
+
+    const zero_count = stmtPos(a_zero) - zero_start
+    const body_start = stmtPos(a_zero)
 
     const a0 = binding({
-        state: s_zero.context,
+        state: a_zero.context,
         name: "self",
         type_expr: sym.this_ptr,
         value: ptr_cast_self.id
@@ -195,8 +200,8 @@ export default function (in: Input): Output {
         value: to_bytes.id
     })
 
-    const s_after_zero = branchStmt({
-        state: { ...s_zero, context: a1, valid: s_zero.valid && a1.valid },
+    const a_after_zero = branchStmt({
+        state: { ...a_zero, context: a1, valid: a_zero.valid && a1.valid },
         condition: len_eq_zero.id,
         yes_start: zero_start,
         yes_count: zero_count,
@@ -204,8 +209,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_after_small = branchStmt({
-        state: s_after_zero,
+    const a_after_small = branchStmt({
+        state: a_after_zero,
         condition: is_small.id,
         yes_start: sm.start,
         yes_count: sm.count,
@@ -213,26 +218,29 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const r_large = result({ state: s_after_small.context, value: large_call.id })
+    const r_large = result({ state: a_after_small.context, value: large_call.id })
 
-    const s_done: State = {
-        ...s_after_small,
+    const a_done = {
+        ...a_after_small,
         context: r_large,
-        valid: s_after_small.valid && r_large.valid
+        valid: a_after_small.valid && r_large.valid
     }
 
-    return addFn({
-        state: s_done,
-        name: "alloc",
-        params: [
-            { name: "context", value: sym.anyopaque_ptr },
-            { name: "len", value: sym.usize_prim },
-            { name: "alignment", value: sym.align_type },
-            { name: "ret_addr", value: sym.usize_prim }
-        ],
-        return_type: sym.opt_u8_many_ptr,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        exported: false
-    })
+    return {
+        ...sm.state,
+        ast: addFn({
+            state: a_done,
+            name: "alloc",
+            params: [
+                { name: "context", value: sym.anyopaque_ptr },
+                { name: "len", value: sym.usize_prim },
+                { name: "alignment", value: sym.align_type },
+                { name: "ret_addr", value: sym.usize_prim }
+            ],
+            return_type: sym.opt_u8_many_ptr,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            exported: false
+        })
+    }
 }

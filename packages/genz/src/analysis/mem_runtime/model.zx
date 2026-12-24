@@ -1,10 +1,13 @@
-import type { Input as Bases, State as Context } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
-import type { Columns as Fields } from "@/ast/fields"
+import type {
+    Extra,
+    FieldSpec,
+    Input,
+    Output,
+    State as RuntimeState
+} from "@/analysis/runtime_ast"
 import type { State as Statements, WhileLoopColumns } from "@/ast/statements/builder"
-import type { Extra, Input, Output } from "../map_runtime/declarations/model"
 
-export type { Extra, Input, Output } from "../map_runtime/declarations/model"
+export type { Extra, FieldSpec, Input, Output } from "@/analysis/runtime_ast"
 
 export type Symbols = {
     u8_prim: u32,
@@ -81,22 +84,10 @@ export type Symbols = {
 }
 
 export type State = {
-    source: Input,
-    context: Context,
+    ast: RuntimeState,
     statements: Statements,
     whiles: WhileLoopColumns,
-    fields: Fields,
-    declarations: Declarations,
-    extra: Extra,
-    symbols: Symbols,
-    valid: bool
+    symbols: Symbols
 }
 
 export type Node = { state: State, id: u32 }
-
-export type FieldSpec = {
-    name: string,
-    value: u32,
-    default_value?: u32,
-    comptime_parameter?: bool
-}

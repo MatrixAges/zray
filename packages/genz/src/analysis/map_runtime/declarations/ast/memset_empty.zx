@@ -8,7 +8,7 @@ export type Input = { state: State, ctrl: u32, bcount: u32 }
 export type Output = State
 
 export default function (in: Input): Output {
-    const empty_val = integer({ state: in.state.context, value: 128 })
+    const empty_val = integer({ state: in.state.ast.context, value: 128 })
 
     const ctrl_slice = slice({
         state: empty_val.state,
@@ -25,5 +25,5 @@ export default function (in: Input): Output {
 
     const stmt = expressionStatement({ state: memset_call.state, value: memset_call.id })
 
-    return { ...in.state, context: stmt, valid: in.state.valid && stmt.valid }
+    return { ...in.state, ast.context: stmt, ast.valid: in.state.ast.valid && stmt.valid }
 }

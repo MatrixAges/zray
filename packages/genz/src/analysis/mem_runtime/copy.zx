@@ -1,3 +1,4 @@
+import { addFn, callId, wrapper } from "@/analysis/runtime_ast"
 import {
     address,
     builtin,
@@ -25,7 +26,7 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { addFn, callId, ctCmp, tagEq, wrapper } from "./ast"
+import { ctCmp, tagEq } from "./ast"
 
 import type { State } from "./model"
 
@@ -36,7 +37,12 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const d_ty = builtin({ state: in.context, name: Fn.TypeOf, arguments: [syms.dst] })
+    const d_ty = builtin({
+        state: in.ast.context,
+        name: Fn.TypeOf,
+        arguments: [syms.dst]
+    })
+
     const s_ty = builtin({ state: d_ty.state, name: Fn.TypeOf, arguments: [syms.src] })
     const d_id = identifier({ state: s_ty.state, name: "D" })
     const s_id = identifier({ state: d_id.state, name: "S" })
@@ -85,7 +91,11 @@ export default function (in: Input): Output {
     })
 
     const s1 = wrapper({
-        state: { ...in, context: is_u8.state },
+        state: {
+            ...in.ast,
+            context: is_u8.state,
+            valid: in.ast.valid && is_u8.state.valid
+        },
         kind: ExpressionsKind.MutableSlice,
         value: elem_id.id
     })
@@ -110,7 +120,11 @@ export default function (in: Input): Output {
     const s_len_val = optionalUnwrap({ state: s_len_nz.state, value: s_len_id.id })
 
     const fixed_call = callId({
-        state: { ...s_len_call.state, context: s_len_val.state },
+        state: {
+            ...s_len_call.state,
+            context: s_len_val.state,
+            valid: s_len_call.state.valid && s_len_val.state.valid
+        },
         name: "copyBytesFixed",
         arguments: [s_len_val.id, syms.dst, s_slice_id.id]
     })
@@ -137,7 +151,7 @@ export default function (in: Input): Output {
         arguments: [d_slice_part.id, s_slice_id.id]
     })
 
-    const fn_scope = open(dyn_call.state.statements)
+    const fn_scope = open(in.statements)
 
     const b_d = binding({
         state: fn_scope.state,
@@ -207,16 +221,24 @@ export default function (in: Input): Output {
     const ev_mc = evaluate({ state: b_ds, value: memcpy.id, discard: false })
     const fn_closed = close(ev_mc)
 
-    return addFn({
-        state: { ...dyn_call.state, context: memcpy.state, statements: fn_closed.state },
-        name: "copy",
-        params: [
-            { name: "dst", value: syms.anytype_prim },
-            { name: "src", value: syms.anytype_prim }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: {
+                ...dyn_call.state,
+                context: memcpy.state,
+                valid: dyn_call.state.valid && memcpy.state.valid
+            },
+            name: "copy",
+            params: [
+                { name: "dst", value: syms.anytype_prim },
+                { name: "src", value: syms.anytype_prim }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }

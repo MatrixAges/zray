@@ -1,6 +1,6 @@
+import { callId, stmtPos } from "@/analysis/runtime_ast"
 import { expressionStatement, result } from "@/ast/context"
 
-import { callId, stmtPos } from "../ast"
 import intoArray from "./into_array"
 import intoOpt from "./into_opt"
 import tiTag from "./ti_tag"
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
     })
 
     const call_struct = callId({
-        state: opt.state,
+        state: opt.state.ast,
         name: "hashStructFields",
         arguments: [
             in.key_ty,
@@ -49,15 +49,19 @@ export default function (in: Input): Output {
 
     const st2 = result({ state: st1, value: in.state.symbols.unit_val })
 
-    const s_struct_done: State = {
+    const a_struct_done = {
         ...call_struct.state,
         context: st2,
         valid: call_struct.state.valid && st2.valid
     }
 
-    const struct_yes_count = stmtPos(s_struct_done) - struct_yes_start
+    const struct_yes_count = stmtPos(a_struct_done) - struct_yes_start
 
-    const is_struct = tiTag({ state: s_struct_done, ti: in.ti, tag: "struct" })
+    const is_struct = tiTag({
+        state: { ...opt.state, ast: a_struct_done },
+        ti: in.ti,
+        tag: "struct"
+    })
 
     const arr = intoArray({
         state: is_struct.state,

@@ -1,3 +1,4 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import {
     address,
     binary,
@@ -17,7 +18,7 @@ import {
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
-import { addFn, callId, ctCmp, tagEq } from "./ast"
+import { ctCmp, tagEq } from "./ast"
 
 import type { Node as ContextNode, State as Context } from "@/ast/context"
 import type { State } from "./model"
@@ -29,7 +30,7 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const a_ty = builtin({ state: in.context, name: Fn.TypeOf, arguments: [syms.a] })
+    const a_ty = builtin({ state: in.ast.context, name: Fn.TypeOf, arguments: [syms.a] })
     const b_ty = builtin({ state: a_ty.state, name: Fn.TypeOf, arguments: [syms.b] })
     const a_t = identifier({ state: b_ty.state, name: "A" })
     const b_t = identifier({ state: a_t.state, name: "B" })
@@ -82,7 +83,11 @@ export default function (in: Input): Output {
     })
 
     const a_len_call = callId({
-        state: { ...in, context: is_u8.state },
+        state: {
+            ...in.ast,
+            context: is_u8.state,
+            valid: in.ast.valid && is_u8.state.valid
+        },
         name: "fixedByteLen",
         arguments: [a_t.id]
     })
@@ -90,7 +95,11 @@ export default function (in: Input): Output {
     const a_len_ct = comptime({ state: a_len_call.state.context, value: a_len_call.id })
 
     const b_len_call = callId({
-        state: { ...a_len_call.state, context: a_len_ct.state },
+        state: {
+            ...a_len_call.state,
+            context: a_len_ct.state,
+            valid: a_len_call.state.valid && a_len_ct.state.valid
+        },
         name: "fixedByteLen",
         arguments: [b_t.id]
     })
@@ -133,7 +142,11 @@ export default function (in: Input): Output {
     })
 
     const fixed_a = callId({
-        state: { ...b_len_call.state, context: ab_neq.state },
+        state: {
+            ...b_len_call.state,
+            context: ab_neq.state,
+            valid: b_len_call.state.valid && ab_neq.state.valid
+        },
         name: "eqlBytesFixed",
         arguments: [a_val.id, a_slice_id.id, b_slice_id.id]
     })
@@ -163,7 +176,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const fn_scope = open(dyn_bytes.state.statements)
+    const fn_scope = open(in.statements)
 
     const b_at = binding({
         state: fn_scope.state,
@@ -251,22 +264,26 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: br_u8, value: std_call.id })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: {
-            ...dyn_bytes.state,
-            context: std_call.state,
-            statements: fn_closed.state
-        },
-        name: "eql",
-        params: [
-            { name: "a", value: syms.anytype_prim },
-            { name: "b", value: syms.anytype_prim }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: {
+                ...dyn_bytes.state,
+                context: std_call.state,
+                valid: dyn_bytes.state.valid && std_call.state.valid
+            },
+            name: "eql",
+            params: [
+                { name: "a", value: syms.anytype_prim },
+                { name: "b", value: syms.anytype_prim }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }
 
 function sliceFromArg(req: { context: Context, arg_id: u32, type_id: u32 }): ContextNode {

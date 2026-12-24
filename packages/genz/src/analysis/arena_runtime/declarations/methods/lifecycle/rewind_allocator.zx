@@ -3,20 +3,19 @@ import {
     rewind_method_name
 } from "@/analysis/arena_runtime/const"
 import {
-    address,
-    expressionStatement as expression,
-    identifier,
-    result
-} from "@/ast/context"
-
-import {
     addConst,
     addFn,
     methodCall,
     objectValues,
     stdPath,
     stmtPos
-} from "../../ast"
+} from "@/analysis/runtime_ast"
+import {
+    address,
+    expressionStatement as expression,
+    identifier,
+    result
+} from "@/ast/context"
 
 import type { State } from "../../model"
 
@@ -26,30 +25,30 @@ export type Output = State
 
 export default function (in: Input): Output {
     const reset_call = methodCall({
-        state: in,
+        state: in.ast,
         target: in.symbols.self_id,
         member: reset_method_name,
         arguments: [in.symbols.rewind_limit]
     })
 
-    const s_pre = reset_call.state
-    const rw_start = stmtPos(s_pre)
+    const a_pre = reset_call.state
+    const rw_start = stmtPos(a_pre)
 
-    const rw_ctx = expression({ state: s_pre.context, value: reset_call.id })
+    const rw_ctx = expression({ state: a_pre.context, value: reset_call.id })
 
-    const s_rw: State = { ...s_pre, context: rw_ctx, valid: s_pre.valid && rw_ctx.valid }
+    const a_rw = { ...a_pre, context: rw_ctx, valid: a_pre.valid && rw_ctx.valid }
 
-    const s4 = addFn({
-        state: s_rw,
+    const a4 = addFn({
+        state: a_rw,
         name: rewind_method_name,
-        params: [{ name: "self", value: s_rw.symbols.this_ptr }],
-        return_type: s_rw.symbols.void_prim,
+        params: [{ name: "self", value: in.symbols.this_ptr }],
+        return_type: in.symbols.void_prim,
         body_start: rw_start,
-        body_count: stmtPos(s_rw) - rw_start,
-        exported: s_rw.source.exported
+        body_count: stmtPos(a_rw) - rw_start,
+        exported: a_rw.source.exported
     })
 
-    const alloc_type = stdPath({ state: s4, parts: ["mem", "Allocator"] })
+    const alloc_type = stdPath({ state: a4, parts: ["mem", "Allocator"] })
 
     const vtable_type = stdPath({
         state: alloc_type.state,
@@ -62,14 +61,14 @@ export default function (in: Input): Output {
     const fn_remap = identifier({ state: fn_resize.state, name: "remap" })
     const fn_free = identifier({ state: fn_remap.state, name: "free" })
 
-    const s_vt_pre: State = {
+    const a_vt_pre = {
         ...vtable_type.state,
         context: fn_free.state,
         valid: vtable_type.state.valid && fn_free.state.valid
     }
 
     const vtable_obj = objectValues({
-        state: s_vt_pre,
+        state: a_vt_pre,
         names: [
             "alloc",
             "resize",
@@ -84,7 +83,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const s_vtable = addConst({
+    const a_vtable = addConst({
         state: vtable_obj.state,
         name: "vtable",
         value: vtable_obj.id,
@@ -92,14 +91,14 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    const vtable_id = identifier({ state: s_vtable.context, name: "vtable" })
+    const vtable_id = identifier({ state: a_vtable.context, name: "vtable" })
     const vtable_ref = address({ state: vtable_id.state, value: vtable_id.id })
 
     const alloc_ret = objectValues({
         state: {
-            ...s_vtable,
+            ...a_vtable,
             context: vtable_ref.state,
-            valid: s_vtable.valid && vtable_ref.state.valid
+            valid: a_vtable.valid && vtable_ref.state.valid
         },
         names: ["ptr", "vtable"],
         values: [in.symbols.self_id, vtable_ref.id]
@@ -109,19 +108,22 @@ export default function (in: Input): Output {
 
     const a_ret_stmt = result({ state: alloc_ret.state.context, value: alloc_ret.id })
 
-    const s_alloc_fn: State = {
+    const a_alloc_fn = {
         ...alloc_ret.state,
         context: a_ret_stmt,
         valid: alloc_ret.state.valid && a_ret_stmt.valid
     }
 
-    return addFn({
-        state: s_alloc_fn,
-        name: "allocator",
-        params: [{ name: "self", value: in.symbols.this_ptr }],
-        return_type: alloc_type.id,
-        body_start: a_start,
-        body_count: stmtPos(s_alloc_fn) - a_start,
-        exported: in.source.exported
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_alloc_fn,
+            name: "allocator",
+            params: [{ name: "self", value: in.symbols.this_ptr }],
+            return_type: alloc_type.id,
+            body_start: a_start,
+            body_count: stmtPos(a_alloc_fn) - a_start,
+            exported: a_alloc_fn.source.exported
+        })
+    }
 }

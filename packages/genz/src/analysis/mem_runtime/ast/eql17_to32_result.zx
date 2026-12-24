@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const syms = in.state.symbols
 
     const off_b0 = binary({
-        state: in.state.context,
+        state: in.state.ast.context,
         operator: Op.Subtract,
         left: in.len_expr,
         right: syms.sixteen
@@ -135,8 +135,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: eq_zero.state,
-        statements: ret,
-        valid: in.state.valid && eq_zero.state.valid && ret.valid
+        ast.context: eq_zero.state,
+        ast.valid: in.state.ast.valid && eq_zero.state.valid,
+        statements: ret
     }
 }

@@ -1,0 +1,211 @@
+import child from "core/expression_table/child"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export enum OriginHelperQuery {
+    HasCopy({
+        table: Expressions,
+        root: u32,
+        sym: u32,
+        field_id?: u32
+    }),
+    HeapEmpty({ table: Expressions, control?: Control, expr: u32 })
+}
+
+export type Input = OriginHelperQuery
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return match in {
+        OriginHelperQuery.HasCopy(q) =>
+            hasCopyOnSymOrField(
+                q.table,
+                q.root,
+                q.sym,
+                q.field_id
+            ),
+        OriginHelperQuery.HeapEmpty(q) =>
+            isHeapEmptyExpr(q.table, q.control, q.expr)
+    }
+}
+
+function hasCopyOnSymOrField(
+    table: Expressions,
+    root: u32,
+    sym: u32,
+    field_id: u32?
+): bool {
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(table.kinds.length, false)
+
+    return loop({ work, seen, hit: false }, {
+        while: s => !s.hit && s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top < table.kinds.length && !s.seen[top]) {
+                s.seen[top] = true
+
+                const is_copy =
+                    table.kinds[top] == ExpressionKind.Unary &&
+                    decodeUnaryOperator(table.rhs[top]) == UnaryOperator.Copy
+
+                if (is_copy) {
+                    const arg: u64 = table.lhs[top]
+                    const in_bounds = arg < table.kinds.length
+
+                    if (field_id.is_null) {
+                        s.hit =
+                            in_bounds &&
+                            table.kinds[arg] == ExpressionKind.Reference &&
+                            table.lhs[arg] == sym
+                    } else {
+                        const is_field_hit =
+                            in_bounds &&
+                            table.kinds[arg] == ExpressionKind.Field &&
+                            table.rhs[arg] == field_id
+
+                        if (is_field_hit) {
+                            const base: u64 = table.lhs[arg]
+
+                            s.hit =
+                                base < table.kinds.length &&
+                                table.kinds[base] == ExpressionKind.Reference &&
+                                table.lhs[base] == sym
+                        }
+                    }
+                }
+
+                if (!s.hit) {
+                    s.work = loop({ idx: 0, work: s.work, done: false }, {
+                        while: c => !c.done,
+                        next: c => {
+                            const item = child({ table, id: top, index: c.idx })
+
+                            if (item.is_null) {
+                                c.done = true
+                            } else {
+                                c.work = c.work.push(item).value
+                                c.idx += 1
+                            }
+                        },
+                        return: c => c.work
+                    })
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+function isHeapEmptyExpr(table: Expressions, control: Control?, expr: u32): bool {
+    const work: u32[] = [expr]
+
+    return loop({ work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 64,
+        next: s => {
+            const top: u64 = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (top >= table.kinds.length) {
+                s.ok = false
+            } else {
+                const k = table.kinds[top]
+
+                const scalar_lit = match k {
+                    ExpressionKind.Integer => true,
+                    ExpressionKind.NegativeInteger => true,
+                    ExpressionKind.Float => true,
+                    ExpressionKind.Boolean => true,
+                    ExpressionKind.None => true,
+                    ExpressionKind.Unit => true,
+                    ExpressionKind.EnumValue => true,
+                    ExpressionKind.ErrorValue => true,
+                    _ => false
+                }
+
+                if (!scalar_lit) {
+                    if (k == ExpressionKind.String) {
+                        const str_idx: u64 = table.lhs[top]
+
+                        if (
+                            str_idx >= table.strings.length ||
+                                table.strings[str_idx].bytes.is_not_empty
+                        ) {
+                            s.ok = false
+                        }
+                    } else if (k == ExpressionKind.List || k == ExpressionKind.Map) {
+                        if (table.rhs[top].is_not_zero) {
+                            s.ok = false
+                        }
+                    } else if (k == ExpressionKind.Some) {
+                        s.work = s.work.push(table.lhs[top]).value
+                    } else if (k == ExpressionKind.Object) {
+                        const first: u64 = table.lhs[top]
+                        const count: u64 = table.rhs[top]
+
+                        s.work = pushRange(
+                            table,
+                            first + 1 + count,
+                            count,
+                            s.work
+                        )
+                    } else if (k == ExpressionKind.Tuple) {
+                        s.work = pushRange(
+                            table,
+                            table.lhs[top],
+                            table.rhs[top],
+                            s.work
+                        )
+                    } else if (k == ExpressionKind.Scope) {
+                        s.work = s.work.push(table.extra[table.lhs[top]]).value
+                    } else if (k == ExpressionKind.Reference) {
+                        const rhs = irLookup(
+                            LookupQuery.ScopeBindingRhs({
+                                table,
+                                control,
+                                sym: table.lhs[top]
+                            })
+                        ).expr
+
+                        if (rhs.is_not_null) {
+                            s.work = s.work.push(rhs).value
+                        } else {
+                            s.ok = false
+                        }
+                    } else {
+                        s.ok = false
+                    }
+                }
+            }
+        },
+        return: s => s.ok && s.work.is_empty
+    })
+}
+
+function pushRange(
+    table: Expressions,
+    start: u64,
+    count: u64,
+    work: u32[]
+): u32[] {
+    return loop({ i: 0, work }, {
+        while: q => q.i < count,
+        next: q => {
+            q.work = q.work.push(table.extra[start + q.i]).value
+            q.i += 1
+        },
+        return: q => q.work
+    })
+}

@@ -1,0 +1,40 @@
+import integers from "std:integer"
+
+import { object } from "@/ast/context"
+import { appendValues } from "@/ast/fields"
+
+import type { Node as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr?: u32,
+    names: u8[][],
+    values: u32[]
+}
+
+export default function (in: Input): Output {
+    const state = in.state
+    const offset = integers.narrow(state.fields.name.length)
+    const first = state.source.bases.field_base + offset
+
+    const res = object({
+        state: state.context,
+        type_expr: in.type_expr,
+        first,
+        count: integers.narrow(in.names.length)
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...state,
+            context: res.state,
+            fields: appendValues({
+                table: state.fields,
+                names: in.names,
+                values: in.values
+            }),
+            valid: state.valid && res.state.valid
+        }
+    }
+}

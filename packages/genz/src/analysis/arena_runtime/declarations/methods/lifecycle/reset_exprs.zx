@@ -1,4 +1,4 @@
-import { fieldsOf, idents } from "@/analysis/map_runtime/declarations/ast"
+import { fieldsOf, idents, methodCall, stdPath } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -11,7 +11,6 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { methodCall, stdPath } from "../../ast"
 import headerConst from "../header_const"
 
 import type { State } from "../../model"
@@ -49,7 +48,10 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
+    const align_type = stdPath({
+        state: header_expr.state.ast,
+        parts: ["mem", "Alignment"]
+    })
 
     const chunk_align = methodCall({
         state: align_type.state,
@@ -188,7 +190,7 @@ export default function (in: Input): Output {
         end: total_len.id
     })
 
-    const reset_base: State = {
+    const reset_base = {
         ...chunk_align.state,
         context: raw_slice.state,
         valid: chunk_align.state.valid && raw_slice.state.valid
@@ -202,7 +204,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: free_call.state,
+        state: { ...header_expr.state, ast: free_call.state },
         header_expr: header_expr.id,
         self_first,
         self_cur,

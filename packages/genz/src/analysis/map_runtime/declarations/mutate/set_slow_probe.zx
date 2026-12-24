@@ -1,4 +1,11 @@
 import {
+    branchStmt,
+    breakLoop,
+    callId,
+    stmtPos,
+    whileLoop
+} from "@/analysis/runtime_ast"
+import {
     assignment,
     binary,
     binding,
@@ -8,16 +15,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import {
-    branchStmt,
-    breakLoop,
-    callId,
-    ctzU32,
-    probeBit,
-    probeNext,
-    stmtPos,
-    whileLoop
-} from "../ast"
+import { ctzU32, probeBit, probeNext } from "../ast"
 import setSlowHit from "./set_slow_hit"
 
 import type { State } from "../model"
@@ -40,7 +38,7 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const ms_id = identifier({ state: env.state.context, name: "ms" })
+    const ms_id = identifier({ state: env.state.ast.context, name: "ms" })
     const b_id = identifier({ state: ms_id.state, name: "b" })
     const tm_id = identifier({ state: b_id.state, name: "tm" })
     const em_id = identifier({ state: tm_id.state, name: "em" })
@@ -48,18 +46,20 @@ export default function (in: Input): Output {
     const n254 = integer({ state: n128.state, value: 254 })
     const tomb_sent = integer({ state: n254.state, value: 4294967295 })
 
+    const s_hit_in: State = {
+        ...env.state,
+        ast.context: tomb_sent.state,
+        ast.valid: env.state.ast.valid && tomb_sent.state.valid
+    }
+
     const hit = setSlowHit({
-        env: {
-            ...env,
-            state.context: tomb_sent.state,
-            state.valid: env.state.valid && tomb_sent.state.valid
-        },
+        env: { ...env, state: s_hit_in },
         val_id: in.val_id,
         b_id: b_id.id
     })
 
     const match_tag = callId({
-        state: hit.state,
+        state: hit.state.ast,
         name: "matchByte",
         arguments: [env.self_ctrl, in.g_id, in.tag_id]
     })
@@ -76,12 +76,17 @@ export default function (in: Input): Output {
         arguments: [env.self_ctrl, in.g_id, n128.id]
     })
 
-    const pbit = probeBit({ state: match_em.state, g: in.g_id, ms: ms_id.id })
+    const pbit = probeBit({
+        state: { ...hit.state, ast: match_em.state },
+        g: in.g_id,
+        ms: ms_id.id
+    })
+
     const ctz_tm = ctzU32({ state: pbit.state, value: tm_id.id })
     const ctz_em = ctzU32({ state: ctz_tm.state, value: em_id.id })
 
     const tomb_unset = binary({
-        state: ctz_em.state.context,
+        state: ctz_em.state.ast.context,
         operator: O.Equal,
         left: in.first_tomb_id,
         right: tomb_sent.id
@@ -122,25 +127,27 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
+    const a_probe_in = {
+        ...ctz_em.state.ast,
+        context: ms_nz.state,
+        valid: ctz_em.state.ast.valid && ms_nz.state.valid
+    }
+
     const next_probe = probeNext({
-        state: {
-            ...ctz_em.state,
-            context: ms_nz.state,
-            valid: ctz_em.state.valid && ms_nz.state.valid
-        },
+        state: { ...ctz_em.state, ast: a_probe_in },
         step: in.step_id,
         g: in.g_id,
         gmask: in.gmask_id
     })
 
-    const s_pre = next_probe.state
+    const a_pre = next_probe.state.ast
 
-    const ms_body_start = stmtPos(s_pre)
-    const m1 = binding({ state: s_pre.context, name: "b", value: pbit.b_expr })
+    const ms_body_start = stmtPos(a_pre)
+    const m1 = binding({ state: a_pre.context, name: "b", value: pbit.b_expr })
     const m2 = binding({ state: m1, name: "slot_idx", value: hit.self_slot })
 
-    const s_m3 = branchStmt({
-        state: { ...s_pre, context: m2, valid: s_pre.valid && m2.valid },
+    const a_m3 = branchStmt({
+        state: { ...a_pre, context: m2, valid: a_pre.valid && m2.valid },
         condition: hit.eql_call,
         yes_start: hit.hit_start,
         yes_count: hit.hit_count,
@@ -148,26 +155,26 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const m4 = assignment({ state: s_m3.context, target: ms_id.id, value: pbit.ms_next })
-    const s_ms: State = { ...s_m3, context: m4, valid: s_m3.valid && m4.valid }
-    const ms_body_count = stmtPos(s_ms) - ms_body_start
+    const m4 = assignment({ state: a_m3.context, target: ms_id.id, value: pbit.ms_next })
+    const a_ms = { ...a_m3, context: m4, valid: a_m3.valid && m4.valid }
+    const ms_body_count = stmtPos(a_ms) - ms_body_start
 
-    const tm_set_start = stmtPos(s_ms)
+    const tm_set_start = stmtPos(a_ms)
 
     const t_a = assignment({
-        state: s_ms.context,
+        state: a_ms.context,
         target: in.first_tomb_id,
         value: tm_b_expr.id
     })
 
-    const s_tm_set: State = { ...s_ms, context: t_a, valid: s_ms.valid && t_a.valid }
-    const tm_set_count = stmtPos(s_tm_set) - tm_set_start
+    const a_tm_set = { ...a_ms, context: t_a, valid: a_ms.valid && t_a.valid }
+    const tm_set_count = stmtPos(a_tm_set) - tm_set_start
 
-    const tm_chk_start = stmtPos(s_tm_set)
-    const t_b = binding({ state: s_tm_set.context, name: "tm", value: match_tm.id })
+    const tm_chk_start = stmtPos(a_tm_set)
+    const t_b = binding({ state: a_tm_set.context, name: "tm", value: match_tm.id })
 
-    const s_tm_chk = branchStmt({
-        state: { ...s_tm_set, context: t_b, valid: s_tm_set.valid && t_b.valid },
+    const a_tm_chk = branchStmt({
+        state: { ...a_tm_set, context: t_b, valid: a_tm_set.valid && t_b.valid },
         condition: tm_nz.id,
         yes_start: tm_set_start,
         yes_count: tm_set_count,
@@ -175,42 +182,42 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const tm_chk_count = stmtPos(s_tm_chk) - tm_chk_start
+    const tm_chk_count = stmtPos(a_tm_chk) - tm_chk_start
 
-    const em_hit_start = stmtPos(s_tm_chk)
+    const em_hit_start = stmtPos(a_tm_chk)
 
     const e_a = assignment({
-        state: s_tm_chk.context,
+        state: a_tm_chk.context,
         target: in.empty_bucket_id,
         value: em_b_expr.id
     })
 
-    const s_em_hit = breakLoop({
-        ...s_tm_chk,
+    const a_em_hit = breakLoop({
+        ...a_tm_chk,
         context: e_a,
-        valid: s_tm_chk.valid && e_a.valid
+        valid: a_tm_chk.valid && e_a.valid
     })
 
-    const em_hit_count = stmtPos(s_em_hit) - em_hit_start
+    const em_hit_count = stmtPos(a_em_hit) - em_hit_start
 
-    const loop_start = stmtPos(s_em_hit)
+    const loop_start = stmtPos(a_em_hit)
 
     const l1 = variable({
-        state: s_em_hit.context,
+        state: a_em_hit.context,
         name: "ms",
         type_expr: symbols.u64_prim,
         value: match_tag.id
     })
 
-    const s_l2 = whileLoop({
-        state: { ...s_em_hit, context: l1, valid: s_em_hit.valid && l1.valid },
+    const a_l2 = whileLoop({
+        state: { ...a_em_hit, context: l1, valid: a_em_hit.valid && l1.valid },
         condition: ms_nz.id,
         body_start: ms_body_start,
         body_count: ms_body_count
     })
 
-    const s_l3 = branchStmt({
-        state: s_l2,
+    const a_l3 = branchStmt({
+        state: a_l2,
         condition: tomb_unset.id,
         yes_start: tm_chk_start,
         yes_count: tm_chk_count,
@@ -218,10 +225,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const l4 = binding({ state: s_l3.context, name: "em", value: match_em.id })
+    const l4 = binding({ state: a_l3.context, name: "em", value: match_em.id })
 
-    const s_l5 = branchStmt({
-        state: { ...s_l3, context: l4, valid: s_l3.valid && l4.valid },
+    const a_l5 = branchStmt({
+        state: { ...a_l3, context: l4, valid: a_l3.valid && l4.valid },
         condition: em_nz.id,
         yes_start: em_hit_start,
         yes_count: em_hit_count,
@@ -229,5 +236,9 @@ export default function (in: Input): Output {
         no_count: next_probe.count
     })
 
-    return { state: s_l5, start: loop_start, count: stmtPos(s_l5) - loop_start }
+    return {
+        state: { ...next_probe.state, ast: a_l5 },
+        start: loop_start,
+        count: stmtPos(a_l5) - loop_start
+    }
 }

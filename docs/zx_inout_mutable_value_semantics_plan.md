@@ -138,6 +138,19 @@ Blood 为了实现零引用计数单所有权，在用户语法里同时引入�
 
 - 在 `tmp/blood-as-teacher-lab/inout_proto/`（不提交）选取 5 个代表性负载：`nested_map_vec_mut`（`Map` 单次探测 `*V` 原地 `push`）、`alloc_churn_mixed`（统一 24B 嵌套切片 `ChurnSlot` + 可回收内存池确定性 `drop`）、`str_push`（独占缓冲 `len = 0` 复用）、`forest_lru_64x64`（`inout` 链表摘挂 + 淘汰 `drop`）、`build_ast`（`inout nodes, inout rng` 消除返回包装结构体）。
 - 在空闲环境单独隔离测量耗时、峰值 RSS、函数符号数与二进制体积，并与同机 Blood 对比（校验和 100% 一致）。
+
+> **实测结论（`MVS-0 = GO`）**：基于 `tmp/blood-as-teacher-lab/inout_proto/`（已删 `probe_*` 临时文件）在空闲环境下与同机 `blood_bench_bin` 单独 `/usr/bin/time -l` 隔离对比：
+>
+> | 负载                 |                 Blood |       `inout_proto_fast` | 比值（耗时 / RSS）  | 校验和                         |
+> | :------------------- | --------------------: | -----------------------: | :-----------------: | :----------------------------- |
+> | `nested_map_vec_mut` |   3.528 ms / 7.41 MiB |  **2.851 ms / 6.64 MiB** | **0.808x / 0.897x** | 一致（`11007074721065753643`） |
+> | `alloc_churn_mixed`  |  14.551 ms / 2.61 MiB |  **8.497 ms / 2.31 MiB** | **0.584x / 0.886x** | 一致（`9191024116632253036`）  |
+> | `str_push`           |   0.424 ms / 2.02 MiB |  **0.428 ms / 1.92 MiB** | **1.009x / 0.953x** | 一致（`203624`）               |
+> | `forest_lru_64x64`   | 12.021 ms / 17.72 MiB | **7.576 ms / 18.16 MiB** | **0.630x / 1.025x** | 一致（`12251306639844429737`） |
+> | `ast_enum_fold`      |   2.449 ms / 4.33 MiB |  **2.460 ms / 4.25 MiB** | **1.004x / 0.982x** | 一致（`8146892985291328775`）  |
+>
+> 二进制与符号规模：`inout_proto_fast` 为 **`434,064 B`（`423.9 KB` / `753` syms / `416` text funcs）**，较 `zray_fast` **`730,584 B`（`713.5 KB` / `1,090` syms / `616` text funcs）** 及 `blood_bench_bin`（`565,948 B` / `552.7 KB`）显著收敛，全面满足 `MVS-1` 启动条件。
+
 - **Go 门槛**：5 项全部耗时 `<= 1.06x` Blood、峰值 RSS `<= 1.50x` Blood，且改写模块生成代码体积/符号数较现有双套 `val_*`/`viw_*` 显著下降。未达标即停止并修正设计，绝不盲目动编译器。
 
 ### `MVS-1`：前端语法、AST / IR 表扩展、`zxc format` 与保留字

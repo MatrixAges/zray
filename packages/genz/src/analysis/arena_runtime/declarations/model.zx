@@ -1,10 +1,15 @@
-import type { Input as Bases, State as Context, Variables } from "@/ast/context"
+import type {
+    FieldSpec as RuntimeFieldSpec,
+    Input as RuntimeInput,
+    State as RuntimeState
+} from "@/analysis/runtime_ast"
+import type { State as Context, Variables } from "@/ast/context"
 import type { Table as Declarations } from "@/ast/declarations/table"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
 import type { Conditions } from "./methods/debug/conditions"
 
-export type Input = { bases: Bases, exported: bool, declaration_base: u32 }
+export type Input = RuntimeInput
 
 export type Extra = {
     optional_type: u32[],
@@ -65,25 +70,15 @@ export type Symbols = {
 
 export type State = {
     debug: Conditions,
-    source: Input,
-    context: Context,
-    fields: Fields,
-    declarations: Declarations,
-    extra: Extra,
+    ast: RuntimeState,
     symbols: Symbols,
     arena_decls_start: u32,
-    arena_container: u32,
-    valid: bool
+    arena_container: u32
 }
 
 export type Node = { state: State, id: u32 }
 
-export type FieldSpec = {
-    name: string,
-    value: u32,
-    default_value?: u32,
-    comptime_parameter?: bool
-}
+export type FieldSpec = RuntimeFieldSpec
 
 export type Output = {
     context: Context,

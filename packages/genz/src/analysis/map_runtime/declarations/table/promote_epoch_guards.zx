@@ -1,7 +1,6 @@
+import { appendFields, stmtPos } from "@/analysis/runtime_ast"
 import { builtin, call, emptyObject, object, result, unary } from "@/ast/context"
 import { ExpressionsBuiltinName, ExpressionsUnaryOperator } from "@/printer/model"
-
-import { appendFields, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -28,27 +27,23 @@ export type Output = {
 
 export default function (in: Input): Output {
     const s0 = in.state
-    const empty_obj = emptyObject(s0.context)
+    const empty_obj = emptyObject(s0.ast.context)
 
-    const s1: State = {
-        ...s0,
+    const a1 = {
+        ...s0.ast,
         context: empty_obj.state,
-        valid: s0.valid && empty_obj.state.valid
+        valid: s0.ast.valid && empty_obj.state.valid
     }
 
-    const len_zero_start = stmtPos(s1)
-    const len_zero_ctx = result({ state: s1.context, value: empty_obj.id })
+    const len_zero_start = stmtPos(a1)
+    const len_zero_ctx = result({ state: a1.context, value: empty_obj.id })
 
-    const s2: State = {
-        ...s1,
-        context: len_zero_ctx,
-        valid: s1.valid && len_zero_ctx.valid
-    }
+    const a2 = { ...a1, context: len_zero_ctx, valid: a1.valid && len_zero_ctx.valid }
 
-    const len_zero_count = stmtPos(s2) - len_zero_start
+    const len_zero_count = stmtPos(a2) - len_zero_start
 
     const entries_ptr = builtin({
-        state: s2.context,
+        state: a2.context,
         name: ExpressionsBuiltinName.IntFromPtr,
         arguments: [in.self_entries]
     })
@@ -68,9 +63,9 @@ export default function (in: Input): Output {
 
     const self_fields = appendFields({
         state: {
-            ...s2,
+            ...a2,
             context: not_in_arena.state,
-            valid: s2.valid && not_in_arena.state.valid
+            valid: a2.valid && not_in_arena.state.valid
         },
         fields: [
             { name: "entries", value: in.self_entries },
@@ -89,27 +84,23 @@ export default function (in: Input): Output {
         count: self_fields.count
     })
 
-    const s3: State = {
+    const a3 = {
         ...self_fields.state,
         context: self_sealed.state,
         valid: self_fields.state.valid && self_sealed.state.valid
     }
 
-    const not_arena_start = stmtPos(s3)
-    const not_arena_ctx = result({ state: s3.context, value: self_sealed.id })
+    const not_arena_start = stmtPos(a3)
+    const not_arena_ctx = result({ state: a3.context, value: self_sealed.id })
 
-    const s4: State = {
-        ...s3,
-        context: not_arena_ctx,
-        valid: s3.valid && not_arena_ctx.valid
-    }
+    const a4 = { ...a3, context: not_arena_ctx, valid: a3.valid && not_arena_ctx.valid }
 
     return {
-        state: s4,
+        state: { ...s0, ast: a4 },
         not_in_arena: not_in_arena.id,
         len_zero_start,
         len_zero_count,
         not_arena_start,
-        not_arena_count: stmtPos(s4) - not_arena_start
+        not_arena_count: stmtPos(a4) - not_arena_start
     }
 }

@@ -1,7 +1,6 @@
+import { asType } from "@/analysis/runtime_ast"
 import { builtin, dereference, slice } from "@/ast/context"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
-
-import { asType } from "../ast"
 
 import type { State } from "../model"
 
@@ -17,7 +16,7 @@ export type Output = { state: State, id: u32 }
 
 export default function (in: Input): Output {
     const slc = slice({
-        state: in.state.context,
+        state: in.state.ast.context,
         target: in.ptr,
         start: in.off,
         end: in.width
@@ -26,13 +25,15 @@ export default function (in: Input): Output {
     const dr = dereference({ state: slc.state, value: slc.id })
     const bc = builtin({ state: dr.state, name: B.BitCast, arguments: [dr.id] })
 
-    return asType({
+    const res = asType({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: bc.state,
-            valid: in.state.valid && bc.state.valid
+            valid: in.state.ast.valid && bc.state.valid
         },
         target_type: in.target_type,
         value: bc.id
     })
+
+    return { id: res.id, state: { ...in.state, ast: res.state } }
 }

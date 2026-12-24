@@ -5,14 +5,13 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { callId } from "../map_runtime/declarations/ast"
+import { callId } from "../runtime_ast"
 
-import type { State as Input } from "../map_runtime/declarations/model"
-import type { Symbols as Output } from "./model"
+import type { Base as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
     const backend = importPath({
-        state: in.context,
+        state: in.rows.context,
         module: "builtin",
         path: ["zig_backend"]
     })
@@ -39,10 +38,10 @@ export default function (in: Input): Output {
     const left = identifier({ state: value.state, name: "left" })
     const right = identifier({ state: left.state, name: "right" })
     const cond = identifier({ state: right.state, name: "cond" })
-    const yes = identifier({ state: cond.state, name: "yes" })
-    const no = identifier({ state: yes.state, name: "no" })
+    const yes_arg = identifier({ state: cond.state, name: "yes" })
+    const no_arg = identifier({ state: yes_arg.state, name: "no" })
 
-    const item = subscript({ state: no.state, target: value.id, index: i.id })
+    const item = subscript({ state: no_arg.state, target: value.id, index: i.id })
     const lhs = subscript({ state: item.state, target: left.id, index: i.id })
     const rhs = subscript({ state: lhs.state, target: right.id, index: i.id })
 
@@ -61,11 +60,11 @@ export default function (in: Input): Output {
     const yes_type = builtin({
         state: left_type.state,
         name: Fn.TypeOf,
-        arguments: [yes.id]
+        arguments: [yes_arg.id]
     })
 
     const item_type = callId({
-        state: { ...in, context: yes_type.state },
+        state: { ...in.rows, context: yes_type.state },
         name: "vecChild",
         arguments: [value_type.id]
     })
@@ -95,6 +94,7 @@ export default function (in: Input): Output {
     })
 
     return {
+        ...in,
         rows: vector_type.state,
         llvm: llvm.id,
         n: n.id,
@@ -106,8 +106,8 @@ export default function (in: Input): Output {
         left: left.id,
         right: right.id,
         cond: cond.id,
-        yes: yes.id,
-        no: no.id,
+        yes_arg: yes_arg.id,
+        no_arg: no_arg.id,
         item: item.id,
         lhs: lhs.id,
         rhs: rhs.id,
@@ -119,14 +119,10 @@ export default function (in: Input): Output {
         left_len: left_len.id,
         yes_len: yes_len.id,
         vector_type: vector_type.id,
-        op_param: {
-            name: "op",
-            value: in.symbols.anytype_prim,
-            comptime_parameter: true
-        },
-        value_param: { name: "value", value: in.symbols.anytype_prim },
+        op_param: { name: "op", value: in.anytype_prim, comptime_parameter: true },
+        value_param: { name: "value", value: in.anytype_prim },
         pair: [
-            { name: "left", value: in.symbols.anytype_prim },
+            { name: "left", value: in.anytype_prim },
             { name: "right", value: left_type.id }
         ]
     }

@@ -1,3 +1,4 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, field, slice, subscript } from "@/ast/context"
 import {
     assignment,
@@ -9,9 +10,7 @@ import {
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import {
-    addFn,
     bindPtrs,
-    callId,
     copyFourVec16,
     copyPair,
     ctCmp,
@@ -29,7 +28,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const n_zero = ctCmp({
         context: c0,
@@ -150,16 +149,20 @@ export default function (in: Input): Output {
     })
 
     const large_call = callId({
-        state: { ...in, context: s_full.state },
+        state: {
+            ...in.ast,
+            context: s_full.state,
+            valid: in.ast.valid && s_full.state.valid
+        },
         name: "copyBytesLarge",
         arguments: [d_full.id, s_full.id]
     })
 
-    const fn_scope = open(large_call.state.statements)
+    const fn_scope = open(in.statements)
     const g_zero = guard({ state: fn_scope.state, condition: n_zero.id })
 
     const s_unreach = ifUnreachable({
-        state: { ...large_call.state, statements: g_zero },
+        state: { ...in, ast: large_call.state, statements: g_zero },
         condition: len_bad.id
     })
 
@@ -240,19 +243,23 @@ export default function (in: Input): Output {
 
     const fn_closed = close(folded.statements)
 
-    return addFn({
-        state: { ...folded, statements: fn_closed.state },
-        name: "copyBytesFixed",
-        params: [
-            { name: "n", value: syms.usize_prim, comptime_parameter: true },
-            { name: "dst", value: syms.u8_slice },
-            { name: "src", value: syms.u8_const_slice }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...folded,
+        ast: addFn({
+            state: folded.ast,
+            name: "copyBytesFixed",
+            params: [
+                { name: "n", value: syms.usize_prim, comptime_parameter: true },
+                { name: "dst", value: syms.u8_slice },
+                { name: "src", value: syms.u8_const_slice }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }
 
 function exactArm(
@@ -261,7 +268,7 @@ function exactArm(
     const syms = req.state.symbols
 
     const d0 = sliceChunk({
-        context: req.state.context,
+        context: req.state.ast.context,
         zero: syms.zero,
         target: syms.d,
         len: req.len
@@ -281,9 +288,9 @@ function exactArm(
     return {
         state: {
             ...req.state,
-            context: s0.state,
-            statements: cl.state,
-            valid: req.state.valid && s0.state.valid && cl.state.valid
+            ast.context: s0.state,
+            ast.valid: req.state.ast.valid && s0.state.valid,
+            statements: cl.state
         },
         arm: { cond: req.cond, first: cl.first, count: cl.count }
     }
@@ -298,7 +305,7 @@ function pairArm(req: {
     const syms = req.state.symbols
 
     const back = binary({
-        state: req.state.context,
+        state: req.state.ast.context,
         operator: Op.Subtract,
         left: syms.n,
         right: req.len
@@ -307,7 +314,12 @@ function pairArm(req: {
     const sc = open(req.state.statements)
 
     const s_cp = copyPair({
-        state: { ...req.state, context: back.state, statements: sc.state },
+        state: {
+            ...req.state,
+            ast.context: back.state,
+            ast.valid: req.state.ast.valid && back.state.valid,
+            statements: sc.state
+        },
         d_ptr: syms.d,
         s_ptr: syms.s,
         offset_back: back.id,

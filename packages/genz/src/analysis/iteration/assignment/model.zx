@@ -18,7 +18,9 @@ export type Input = Write & {
     type_id: u32,
     mark?: Write,
     base: u32,
-    serial: u64
+    serial: u64,
+    reset_direct: bool,
+    reset_fields?: bool[]
 }
 
 export type Expressions = {
@@ -88,10 +90,8 @@ export type Step = Pair & {
     source: Facts,
     active: bool,
     root_target: u32,
-    root_value: u32,
-    expr_value?: u32,
     field_pos?: u64,
-    field_name?: u8[]
+    reset_fields?: bool[]
 }
 
 export type Snapshot = { state: State, value: u32 }

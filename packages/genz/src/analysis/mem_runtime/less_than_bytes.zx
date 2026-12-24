@@ -1,8 +1,7 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, conditional, field } from "@/ast/context"
 import { binding, close, guard, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
-
-import { addFn, callId } from "./ast"
 
 import type { State } from "./model"
 
@@ -12,7 +11,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const a_len = field({ state: c0, target: syms.a, name: "len" })
     const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
@@ -55,7 +54,11 @@ export default function (in: Input): Output {
     })
 
     const call_16 = callId({
-        state: { ...in, context: n_le16.state },
+        state: {
+            ...in.ast,
+            context: n_le16.state,
+            valid: in.ast.valid && n_le16.state.valid
+        },
         name: "lessThanBytes16",
         arguments: [
             syms.a,
@@ -77,7 +80,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const fn_scope = open(call_large.state.statements)
+    const fn_scope = open(in.statements)
 
     const b_lt = binding({
         state: fn_scope.state,
@@ -100,16 +103,20 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: g_16, value: call_large.id })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: { ...call_large.state, statements: fn_closed.state },
-        name: "lessThanBytes",
-        params: [
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: call_large.state,
+            name: "lessThanBytes",
+            params: [
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }

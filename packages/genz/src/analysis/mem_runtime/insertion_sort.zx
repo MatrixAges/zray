@@ -1,3 +1,4 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { binary, field, identifier, subscript } from "@/ast/context"
 import {
     assignment,
@@ -9,8 +10,6 @@ import {
 } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { addFn } from "./ast"
-
 import type { State } from "./model"
 
 export type Input = State
@@ -19,7 +18,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const items_len = field({ state: in.context, target: syms.items, name: "len" })
+    const items_len = field({ state: in.ast.context, target: syms.items, name: "len" })
 
     const key_ref = identifier({ state: items_len.state, name: "key" })
     const j_ref = identifier({ state: key_ref.state, name: "j" })
@@ -174,21 +173,25 @@ export default function (in: Input): Output {
 
     const fn_closed = close(done_outer.state)
 
-    return addFn({
-        state: {
-            ...in,
-            context: idx_plus_1.state,
-            statements: fn_closed.state,
-            whiles: done_outer.columns
-        },
-        name: "insertionSort",
-        params: [
-            { name: "T", value: syms.type_prim, comptime_parameter: true },
-            { name: "items", value: syms.t_slice }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: {
+                ...in.ast,
+                context: idx_plus_1.state,
+                valid: in.ast.valid && idx_plus_1.state.valid
+            },
+            name: "insertionSort",
+            params: [
+                { name: "T", value: syms.type_prim, comptime_parameter: true },
+                { name: "items", value: syms.t_slice }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state,
+        whiles: done_outer.columns
+    }
 }

@@ -12,7 +12,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const ctx0 = in.state.context
+    const ctx0 = in.state.ast.context
 
     const off2 = binary({
         state: ctx0,
@@ -134,8 +134,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: c3_id.state,
-        statements: a3,
-        valid: in.state.valid && c3_id.state.valid && a3.valid
+        ast.context: c3_id.state,
+        ast.valid: in.state.ast.valid && c3_id.state.valid,
+        statements: a3
     }
 }

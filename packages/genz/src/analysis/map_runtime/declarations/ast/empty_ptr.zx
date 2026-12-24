@@ -1,15 +1,14 @@
+import { wrapper } from "@/analysis/runtime_ast"
 import { address, builtin, emptyObject, field } from "@/ast/context"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
-import wrapper from "./wrapper"
-
-import type { State, Node as Output } from "../model"
+import type { Node as Output, State } from "../model"
 
 export type Input = { state: State, element: u32 }
 
 export default function (in: Input): Output {
     const slice_ty = wrapper({
-        state: in.state,
+        state: in.state.ast,
         kind: ExpressionsKind.MutableSlice,
         value: in.element
     })
@@ -26,12 +25,11 @@ export default function (in: Input): Output {
 
     const ptr_fld = field({ state: sliced.state, target: sliced.id, name: "ptr" })
 
-    return {
-        id: ptr_fld.id,
-        state: {
-            ...slice_ty.state,
-            context: ptr_fld.state,
-            valid: slice_ty.state.valid && ptr_fld.state.valid
-        }
+    const ast_done = {
+        ...slice_ty.state,
+        context: ptr_fld.state,
+        valid: slice_ty.state.valid && ptr_fld.state.valid
     }
+
+    return { id: ptr_fld.id, state: { ...in.state, ast: ast_done } }
 }

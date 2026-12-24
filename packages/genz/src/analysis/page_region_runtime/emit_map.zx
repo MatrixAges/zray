@@ -20,9 +20,9 @@ import {
     errorUnion,
     stdPath,
     stmtPos
-} from "../map_runtime/declarations/ast"
+} from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = { state: State, syms: Prepared }
@@ -32,7 +32,6 @@ export type Output = State
 export default function (in: Input): Output {
     const s = in.state
     const p = in.syms
-    const syms = s.symbols
 
     const page_size = stdPath({ state: s, parts: ["heap", "page_size_min"] })
 
@@ -46,7 +45,7 @@ export default function (in: Input): Output {
         state: { ...page_size.state, context: empty_ptr.state },
         fields: [
             { name: "ptr", value: empty_ptr.id },
-            { name: "length", value: syms.zero }
+            { name: "length", value: p.zero }
         ]
     })
 
@@ -100,7 +99,7 @@ export default function (in: Input): Output {
     const len_bind = binding({
         state: len_cast.state,
         name: "byte_len".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: len_cast.id
     })
 
@@ -108,7 +107,7 @@ export default function (in: Input): Output {
         state: len_bind,
         operator: Op.Equal,
         left: p.byte_len_id,
-        right: syms.zero
+        right: p.zero
     })
 
     const zero_if = branchStmt({
@@ -173,7 +172,7 @@ export default function (in: Input): Output {
     return addFn({
         state: ret_type.state,
         name: "map",
-        params: [{ name: "size", value: syms.u64_prim }],
+        params: [{ name: "size", value: p.u64_prim }],
         return_type: ret_type.id,
         body_start,
         body_count: stmtPos(ret_type.state) - body_start,

@@ -1,0 +1,340 @@
+import child from "core/expression_table/child"
+import emptyExpressions from "core/expression_table/empty"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { isExclusive } from "@/analysis/map_runtime"
+
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irIndex from "./ir_index"
+import { Query as IndexQuery } from "./ir_index"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import isOwnedIteration from "./owned_iteration"
+import ownedListValue from "./owned_list_value"
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Expressions } from "@/analysis/expressions/evaluate/state/model"
+import type { TreeLinks } from "./ir_index"
+
+export type Input = {
+    eval_id: u32,
+    target_id: u32,
+    flags: { in_place: bool, scratch?: bool, state_active: bool },
+    selected: bool[],
+    types: TypeTable,
+    expressions: Expressions,
+    control: Control,
+    update: { store_backed: bool[], slot_first: u32[], transfers: u64[] },
+    val: { ir: u32, type: u32 }
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (!in.flags.state_active || in.flags.scratch.is_not_null) {
+        return false
+    }
+
+    const exclusive = isExclusive({
+        store_backed: in.update.store_backed,
+        in_place: in.flags.in_place,
+        slot_first: in.update.slot_first,
+        transfers: in.update.transfers,
+        target: in.target_id
+    })
+
+    if (!exclusive) {
+        return false
+    }
+
+    const val_idx: u64 = in.val.type
+
+    if (
+        val_idx >= in.types.kinds.length ||
+            kind(in.types.kinds[val_idx]) != Kind.List
+    ) {
+        return false
+    }
+
+    if (val_idx >= in.selected.length || !in.selected[val_idx]) {
+        return false
+    }
+
+    const elem_type = in.types.first[val_idx]
+    const elem_idx: u64 = elem_type
+
+    if (elem_idx >= in.types.kinds.length) {
+        return false
+    }
+
+    const elem_form = kind(in.types.kinds[elem_idx])
+
+    const is_str =
+        elem_form == Kind.Scalar && in.types.first[elem_idx] == scalar_string
+
+    const non_str_scalar = elem_form == Kind.Scalar && !is_str
+
+    const leaf_free =
+        non_str_scalar || elem_form == Kind.Enumeration || elem_form == Kind.ErrorSet
+
+    const leaf_heap = (
+        - is_str
+        - or elem_form == Kind.List
+        - or elem_form == Kind.Map
+        - or elem_form == Kind.Set
+    )
+
+    if (leaf_heap) {
+        return false
+    }
+
+    if (
+        !leaf_free &&
+            !storageFree(
+                StorageQuery.StorageFree({ types: in.types, root: elem_type })
+            )
+    ) {
+        return false
+    }
+
+    const table: FullExpressions = { ...emptyExpressions(), ...in.expressions }
+
+    if (!discardedPrev(table, in.eval_id)) {
+        return false
+    }
+
+    const links = irIndex(IndexQuery.BuildLinks({ table })).links
+
+    return isUniqueOwnedListExpr({
+        table,
+        control: in.control,
+        types: in.types,
+        store_backed: in.update.store_backed,
+        links,
+        root: in.val.ir
+    })
+}
+
+function discardedPrev(table: FullExpressions, eval_id: u32): bool {
+    return loop({ row: 0, ok: true }, {
+        while: s => s.ok && s.row < table.kinds.length,
+        next: s => {
+            const row = s.row
+
+            if (table.kinds[row] == ExpressionKind.TupleField) {
+                if (table.lhs[row] == eval_id && table.rhs[row].is_not_zero) {
+                    s.ok = false
+                }
+            } else {
+                const hit = loop({ idx: 0, found: false, done: false }, {
+                    while: c => !c.done,
+                    next: c => {
+                        const item = child({ table, id: row, index: c.idx })
+
+                        if (item.is_null) {
+                            c.done = true
+                        } else if (item == eval_id) {
+                            c.found = true
+                            c.done = true
+                        } else {
+                            c.idx += 1
+                        }
+                    },
+                    return: c => c.found
+                })
+
+                if (hit) {
+                    s.ok = false
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function isUniqueOwnedListExpr(arg: {
+    table: FullExpressions,
+    control: Control,
+    types: TypeTable,
+    store_backed: bool[],
+    links: TreeLinks,
+    root: u32
+}): bool {
+    const { table, control, types, store_backed, links, root } = arg
+
+    const empty_work: u32[] = []
+    const work = empty_work.push(root).value
+
+    return loop({ work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (cur >= table.kinds.length) {
+                s.ok = false
+            } else {
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[cur]
+
+                    if (k == ExpressionKind.Reference) {
+                        const blocked = cur < store_backed.length && store_backed[cur]
+                        const sym = table.lhs[cur]
+
+                        const excl = irLookup(
+                            LookupQuery.BranchExclusion({
+                                table,
+                                links,
+                                sym,
+                                node: cur
+                            })
+                        ).ok
+
+                        if (blocked || !excl) {
+                            s.ok = false
+                        } else {
+                            const bound = irLookup(
+                                LookupQuery.ScopeBindingRhs({
+                                    table,
+                                    control,
+                                    sym,
+                                    ref_node: cur,
+                                    cross_iteration: false
+                                })
+                            ).expr
+
+                            if (bound.is_null) {
+                                s.ok = false
+                            } else {
+                                s.work = s.work.push(bound).value
+                            }
+                        }
+                    } else if (k == ExpressionKind.Iteration) {
+                        s.ok = isOwnedIteration({
+                            table,
+                            control,
+                            types,
+                            store_backed,
+                            links,
+                            iter_id: cur,
+                            field_idx: null
+                        })
+                    } else if (k == ExpressionKind.Field) {
+                        const iter_id = resolveIterationTarget({
+                            table,
+                            control,
+                            store_backed,
+                            links,
+                            start: table.lhs[cur]
+                        })
+
+                        s.ok = iter_id.is_not_null && isOwnedIteration({
+                            table,
+                            control,
+                            types,
+                            store_backed,
+                            links,
+                            iter_id,
+                            field_idx: table.rhs[cur]
+                        })
+                    } else {
+                        s.ok = ownedListValue({
+                            table,
+                            control,
+                            types,
+                            store_backed,
+                            links,
+                            root: cur,
+                            allow_empty: false
+                        })
+                    }
+                }
+            }
+        },
+        return: s => s.ok && s.work.is_empty
+    })
+}
+
+function resolveIterationTarget(arg: {
+    table: FullExpressions,
+    control: Control,
+    store_backed: bool[],
+    links: TreeLinks,
+    start: u32
+}): u32? {
+    const { table, control, store_backed, links, start } = arg
+
+    const empty: u32? = null
+
+    return loop({
+        cur: start,
+        depth: 0,
+        done: false,
+        found: empty
+    }, {
+        while: s => !s.done && s.depth < 8 && s.cur < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.Iteration) {
+                s.found = s.cur
+                s.done = true
+            } else if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const blocked = s.cur < store_backed.length && store_backed[s.cur]
+                const sym = table.lhs[s.cur]
+
+                const excl = irLookup(
+                    LookupQuery.BranchExclusion({
+                        table,
+                        links,
+                        sym,
+                        node: s.cur
+                    })
+                ).ok
+
+                if (blocked || !excl) {
+                    s.done = true
+                } else {
+                    const bound = irLookup(
+                        LookupQuery.ScopeBindingRhs({
+                            table,
+                            control,
+                            sym,
+                            ref_node: s.cur,
+                            cross_iteration: false
+                        })
+                    ).expr
+
+                    if (bound.is_null) {
+                        s.done = true
+                    } else {
+                        s.cur = bound
+                        s.depth += 1
+                    }
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
+}

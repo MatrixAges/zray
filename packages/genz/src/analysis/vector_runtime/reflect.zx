@@ -14,14 +14,10 @@ import {
 
 import member from "./reflect_member"
 
-import type { State as Input, State as Output } from "../map_runtime/declarations/model"
+import type { Base as Input, Base as Output } from "./model"
 
 export default function (in: Input): Output {
-    const info = builtin({
-        state: in.context,
-        name: Fn.TypeInfo,
-        arguments: [in.symbols.v]
-    })
+    const info = builtin({ state: in.rows.context, name: Fn.TypeInfo, arguments: [in.v] })
 
     const tag = text({
         state: info.state,
@@ -48,19 +44,22 @@ export default function (in: Input): Output {
 
     const length = member({
         ...fields,
-        rows: { ...in, context: count_type.state },
+        rows: { ...in.rows, context: count_type.state },
+        parameter: in.type_prim,
         name: "vecLen",
         field_name: "len",
         return_type: count_type.id
     })
 
-    const child_type = length.symbols.type_prim
-
-    return member({
-        ...fields,
-        rows: length,
-        name: "vecChild",
-        field_name: "child",
-        return_type: child_type
-    })
+    return {
+        ...in,
+        rows: member({
+            ...fields,
+            rows: length,
+            parameter: in.type_prim,
+            name: "vecChild",
+            field_name: "child",
+            return_type: in.type_prim
+        })
+    }
 }

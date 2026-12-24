@@ -1,3 +1,4 @@
+import { addFn, asType, branchStmt, stmtPos, wrapper } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -17,7 +18,7 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { addFn, asType, branchStmt, isAarch64, stmtPos, wrapper } from "../ast"
+import { isAarch64 } from "../ast"
 
 import type { State } from "../model"
 
@@ -28,7 +29,7 @@ export type Output = State
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const u16_prim = primitive({ state: in.context, value: P.U16 })
+    const u16_prim = primitive({ state: in.ast.context, value: P.U16 })
     const four = integer({ state: u16_prim.state, value: 4 })
     const eight = integer({ state: four.state, value: 8 })
     const sixteen = integer({ state: eight.state, value: 16 })
@@ -72,7 +73,11 @@ export default function (in: Input): Output {
     })
 
     const ctrl_ty = wrapper({
-        state: { ...in, context: vec8_u4.state, valid: in.valid && vec8_u4.state.valid },
+        state: {
+            ...in.ast,
+            context: vec8_u4.state,
+            valid: in.ast.valid && vec8_u4.state.valid
+        },
         kind: K.ManyPointer,
         value: symbols.u8_prim
     })
@@ -279,13 +284,13 @@ export default function (in: Input): Output {
         value: mask_u16.id
     })
 
-    const is_arm = isAarch64(mask_u64.state)
-    const s_pre = is_arm.state
+    const is_arm = isAarch64({ ...in, ast: mask_u64.state })
+    const a_pre = is_arm.state.ast
 
-    const arm_start = stmtPos(s_pre)
+    const arm_start = stmtPos(a_pre)
 
     const b_eq = binding({
-        state: s_pre.context,
+        state: a_pre.context,
         name: "eq",
         type_expr: vec16_u8.id,
         value: eq_select.id
@@ -299,31 +304,27 @@ export default function (in: Input): Output {
     })
 
     const r_arm = result({ state: b_narrow, value: arm_mask.id })
-    const s_arm: State = { ...s_pre, context: r_arm, valid: s_pre.valid && r_arm.valid }
-    const arm_count = stmtPos(s_arm) - arm_start
+    const a_arm = { ...a_pre, context: r_arm, valid: a_pre.valid && r_arm.valid }
+    const arm_count = stmtPos(a_arm) - arm_start
 
-    const other_start = stmtPos(s_arm)
-    const r_other = result({ state: s_arm.context, value: mask_u64.id })
+    const other_start = stmtPos(a_arm)
+    const r_other = result({ state: a_arm.context, value: mask_u64.id })
 
-    const s_other: State = {
-        ...s_arm,
-        context: r_other,
-        valid: s_arm.valid && r_other.valid
-    }
+    const a_other = { ...a_arm, context: r_other, valid: a_arm.valid && r_other.valid }
 
-    const other_count = stmtPos(s_other) - other_start
+    const other_count = stmtPos(a_other) - other_start
 
-    const body_start = stmtPos(s_other)
+    const body_start = stmtPos(a_other)
 
     const b_group = binding({
-        state: s_other.context,
+        state: a_other.context,
         name: "group",
         type_expr: vec16_u8.id,
         value: deref.id
     })
 
-    const s_done = branchStmt({
-        state: { ...s_other, context: b_group, valid: s_other.valid && b_group.valid },
+    const a_done = branchStmt({
+        state: { ...a_other, context: b_group, valid: a_other.valid && b_group.valid },
         condition: is_arm.id,
         yes_start: arm_start,
         yes_count: arm_count,
@@ -331,18 +332,21 @@ export default function (in: Input): Output {
         no_count: other_count
     })
 
-    return addFn({
-        state: s_done,
-        name: "matchByte",
-        params: [
-            { name: "ctrl", value: ctrl_ty.id },
-            { name: "g", value: symbols.u32_prim },
-            { name: "byte", value: symbols.u8_prim }
-        ],
-        return_type: symbols.u64_prim,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...is_arm.state,
+        ast: addFn({
+            state: a_done,
+            name: "matchByte",
+            params: [
+                { name: "ctrl", value: ctrl_ty.id },
+                { name: "g", value: symbols.u32_prim },
+                { name: "byte", value: symbols.u8_prim }
+            ],
+            return_type: symbols.u64_prim,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }

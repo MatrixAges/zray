@@ -1,36 +1,33 @@
 import integers from "std:integer"
 
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import { result } from "@/ast/context"
 
 import { map_type_name, set_type_name } from "../../types/abi"
-import { addFn, stmtPos } from "./ast"
 
-import type { State, Output as Result } from "./model"
+import type { Output as Result, State } from "./model"
 
 export type Input = State
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const map_body_start = stmtPos(in)
+    const map_body_start = stmtPos(in.ast)
 
-    const map_ret = result({ state: in.context, value: in.map_container })
+    const map_ret = result({ state: in.ast.context, value: in.map_container })
 
-    const after_map_body: State = {
-        ...in,
+    const after_map_body = {
+        ...in.ast,
         context: map_ret,
-        valid: in.valid && map_ret.valid
+        valid: in.ast.valid && map_ret.valid
     }
 
     const map_body_count = stmtPos(after_map_body) - map_body_start
     const set_body_start = stmtPos(after_map_body)
 
-    const set_ret = result({
-        state: after_map_body.context,
-        value: after_map_body.set_container
-    })
+    const set_ret = result({ state: after_map_body.context, value: in.set_container })
 
-    const after_set_body: State = {
+    const after_set_body = {
         ...after_map_body,
         context: set_ret,
         valid: after_map_body.valid && set_ret.valid
@@ -43,18 +40,10 @@ export default function (in: Input): Output {
         state: after_set_body,
         name: map_type_name,
         params: [
-            {
-                name: "K",
-                value: after_set_body.symbols.type_prim,
-                comptime_parameter: true
-            },
-            {
-                name: "V",
-                value: after_set_body.symbols.type_prim,
-                comptime_parameter: true
-            }
+            { name: "K", value: in.symbols.type_prim, comptime_parameter: true },
+            { name: "V", value: in.symbols.type_prim, comptime_parameter: true }
         ],
-        return_type: after_set_body.symbols.type_prim,
+        return_type: in.symbols.type_prim,
         body_start: map_body_start,
         body_count: map_body_count,
         exported: true
@@ -63,12 +52,8 @@ export default function (in: Input): Output {
     const after_set = addFn({
         state: after_map,
         name: set_type_name,
-        params: [{
-            name: "K",
-            value: after_map.symbols.type_prim,
-            comptime_parameter: true
-        }],
-        return_type: after_map.symbols.type_prim,
+        params: [{ name: "K", value: in.symbols.type_prim, comptime_parameter: true }],
+        return_type: in.symbols.type_prim,
         body_start: set_body_start,
         body_count: set_body_count,
         exported: true

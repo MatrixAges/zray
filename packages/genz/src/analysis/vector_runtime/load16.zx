@@ -9,20 +9,19 @@ import {
 } from "@/ast/context"
 import { ExpressionsBuiltinName as Fn } from "@/printer/model"
 
-import { addFn, callId, stmtPos } from "../map_runtime/declarations/ast"
+import { addFn, callId, stmtPos } from "../runtime_ast"
 
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
     const { rows } = in
-    const { symbols } = rows
 
     const width = integer({ state: rows.context, value: 16 })
 
     const vector = callId({
         state: { ...rows, context: width.state },
         name: "Vec",
-        arguments: [width.id, symbols.u8_prim]
+        arguments: [width.id, in.u8_prim]
     })
 
     const pair = identifier({ state: vector.state.context, name: "pair" })
@@ -38,7 +37,7 @@ export default function (in: Input): Output {
     const index = builtin({
         state: cast.state,
         name: Fn.As,
-        arguments: [symbols.usize_prim, cast.id]
+        arguments: [in.usize_prim, cast.id]
     })
 
     const ptr = field({ state: index.state, target: source.id, name: "ptr" })
@@ -47,7 +46,7 @@ export default function (in: Input): Output {
     const bytes = slice({
         state: start.state,
         target: start.id,
-        start: symbols.zero,
+        start: in.zero,
         end: width.id
     })
 
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
         rows: addFn({
             state: { ...vector.state, context: body },
             name: "load16",
-            params: [{ name: "pair", value: symbols.anytype_prim }],
+            params: [{ name: "pair", value: in.anytype_prim }],
             return_type: vector.id,
             body_start: stmtPos(rows),
             body_count: 1,

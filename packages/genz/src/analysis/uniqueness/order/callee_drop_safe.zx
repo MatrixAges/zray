@@ -50,7 +50,14 @@ export default function (in: Input): Output {
             const is_local = f < ext_len && in.functions.externals[f].is_null
             const is_pure = f < in.pure.length && in.pure[f]
             const is_local_fn = f < in.local.length && in.local[f]
-            const eligible = is_local && (is_pure || is_local_fn)
+            const local_or_pure = is_pure || is_local_fn
+
+            const needs_drop = !isStorageFree(
+                storage_free,
+                in.functions.output_types[f]
+            )
+
+            const eligible = is_local && local_or_pure && needs_drop
 
             if (eligible) {
                 const scanned = scanFunction(

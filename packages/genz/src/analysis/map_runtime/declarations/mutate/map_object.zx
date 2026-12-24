@@ -1,8 +1,7 @@
+import { appendFields } from "@/analysis/runtime_ast"
 import { object } from "@/ast/context"
 
-import { appendFields } from "../ast"
-
-import type { State, Node as Output } from "../model"
+import type { Node as Output, State } from "../model"
 
 export type Input = {
     state: State,
@@ -17,7 +16,7 @@ export type Input = {
 
 export default function (in: Input): Output {
     const appended = appendFields({
-        state: in.state,
+        state: in.state.ast,
         fields: [
             { name: "entries", value: in.entries_ptr },
             { name: "len", value: in.len },
@@ -36,12 +35,11 @@ export default function (in: Input): Output {
         count: appended.count
     })
 
-    return {
-        id: obj.id,
-        state: {
-            ...appended.state,
-            context: obj.state,
-            valid: appended.state.valid && obj.state.valid
-        }
+    const a_done = {
+        ...appended.state,
+        context: obj.state,
+        valid: appended.state.valid && obj.state.valid
     }
+
+    return { id: obj.id, state: { ...in.state, ast: a_done } }
 }

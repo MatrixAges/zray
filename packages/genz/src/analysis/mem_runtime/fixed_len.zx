@@ -1,3 +1,4 @@
+import { addFn, callId, wrapper } from "@/analysis/runtime_ast"
 import { binary, builtin, field, identifier } from "@/ast/context"
 import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
 import {
@@ -6,7 +7,7 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { addFn, callId, tagEq, wrapper } from "./ast"
+import { tagEq } from "./ast"
 
 import type { State } from "./model"
 
@@ -16,12 +17,12 @@ export type Output = State
 
 export default function (in: Input): Output {
     const opt_usize = wrapper({
-        state: in,
+        state: in.ast,
         kind: ExpressionsKind.OptionalType,
         value: in.symbols.usize_prim
     })
 
-    const syms = opt_usize.state.symbols
+    const syms = in.symbols
     const c0 = opt_usize.state.context
 
     const ti = builtin({ state: c0, name: Fn.TypeInfo, arguments: [syms.t] })
@@ -80,7 +81,7 @@ export default function (in: Input): Output {
         right: syms.elem
     })
 
-    const fn1_scope = open(opt_usize.state.statements)
+    const fn1_scope = open(in.statements)
 
     const b_info = binding({
         state: fn1_scope.state,
@@ -144,7 +145,7 @@ export default function (in: Input): Output {
         state: {
             ...opt_usize.state,
             context: c_elem_eq.state,
-            statements: fn1_closed.state
+            valid: opt_usize.state.valid && c_elem_eq.state.valid
         },
         name: "fixedElemLen",
         params: [
@@ -163,17 +164,21 @@ export default function (in: Input): Output {
         arguments: [syms.t, syms.u8_prim]
     })
 
-    const fn2_scope = open(call_byte.state.statements)
+    const fn2_scope = open(fn1_closed.state)
     const fn2_ret = result({ state: fn2_scope.state, value: call_byte.id })
     const fn2_closed = close(fn2_ret)
 
-    return addFn({
-        state: { ...call_byte.state, statements: fn2_closed.state },
-        name: "fixedByteLen",
-        params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
-        return_type: opt_usize.id,
-        body_start: fn2_closed.first,
-        body_count: fn2_closed.count,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: call_byte.state,
+            name: "fixedByteLen",
+            params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
+            return_type: opt_usize.id,
+            body_start: fn2_closed.first,
+            body_count: fn2_closed.count,
+            exported: false
+        }),
+        statements: fn2_closed.state
+    }
 }

@@ -1,0 +1,263 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
+import findTargetOrigin from "./drop_target_origin"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type IterStep = { iter_row: u32, loop_sym: u32, field_id?: u32 }
+
+export enum TargetStepQuery {
+    CollectionStep({ table: Expressions, idx: u64, k: ExpressionKind }),
+    FieldStep({
+        table: Expressions,
+        control: Control,
+        live: bool[],
+        node: u32
+    }),
+    IterStep({
+        table: Expressions,
+        control: Control,
+        iter_row: u32,
+        field_id?: u32
+    })
+}
+
+export type Input = TargetStepQuery
+
+export type Output = {
+    next?: u32,
+    check?: u32,
+    loop_sym?: u32,
+    iter?: IterStep
+}
+
+export default function (in: Input): Output {
+    return match in {
+        TargetStepQuery.CollectionStep(q) =>
+            stepCollectionTarget(q.table, q.idx, q.k),
+        TargetStepQuery.FieldStep(q) =>
+            stepFieldTarget(
+                q.table,
+                q.control,
+                q.live,
+                q.node
+            ),
+        TargetStepQuery.IterStep(q) =>
+            stepIter(
+                q.table,
+                q.control,
+                q.iter_row,
+                q.field_id
+            )
+    }
+}
+
+function stepCollectionTarget(table: Expressions, idx: u64, k: ExpressionKind): Output {
+    if (k == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[idx]
+        const op = decodeCollectionKind(table.extra[base])
+
+        if (op == CollectionKind.AssumeCapacitySlice) {
+            return {
+                next: table.extra[base + 1]
+            }
+        }
+
+        if (
+            op == CollectionKind.AppendAssumeCapacity ||
+                op == CollectionKind.AppendSliceAssumeCapacity
+        ) {
+            return {
+                next: table.extra[base + 1],
+                check: table.extra[base + 2]
+            }
+        }
+
+        return {}
+    }
+
+    if (table.rhs[idx].is_not_zero) {
+        return {}
+    }
+
+    const src: u64 = table.lhs[idx]
+
+    if (
+        src >= table.kinds.length ||
+            table.kinds[src] != ExpressionKind.ListOperation
+    ) {
+        return {}
+    }
+
+    const base: u64 = table.lhs[src]
+    const op = decodeCollectionKind(table.extra[base])
+    const recv = table.extra[base + 1]
+
+    return match op {
+        CollectionKind.Push => {
+            next: recv,
+            check: table.extra[base + 2]
+        },
+        CollectionKind.Append => {
+            next: recv,
+            check: table.extra[base + 2]
+        },
+        CollectionKind.Concat => {
+            next: recv,
+            check: table.extra[base + 2]
+        },
+        CollectionKind.Splice => {
+            next: recv,
+            check: table.extra[base + 4]
+        },
+        CollectionKind.Pop => { next: recv },
+        CollectionKind.Sort => { next: recv },
+        CollectionKind.Reverse => { next: recv },
+        _ => {}
+    }
+}
+
+function stepFieldTarget(
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    node: u32
+): Output {
+    const field_id = table.rhs[node]
+
+    const base_id = irObject(
+        ObjectQuery.UnwrapScopes({
+            table,
+            start: table.lhs[node],
+            limit: 16
+        })
+    ).expr.or_zero
+
+    const base: u64 = base_id
+
+    if (base >= table.kinds.length) {
+        return {}
+    }
+
+    if (table.kinds[base] == ExpressionKind.Reference) {
+        const sym = table.lhs[base]
+
+        const bound = findTargetOrigin({
+            table,
+            control,
+            live,
+            sym,
+            ref_node: node,
+            field_id
+        })
+
+        if (bound.is_null) {
+            return {}
+        }
+
+        const iter: IterStep? = match {
+            bound.iter_row.is_not_null => {
+                iter_row: bound.iter_row,
+                loop_sym: bound.loop_sym ?? sym,
+                field_id
+            },
+            _ => null
+        }
+
+        return { next: bound.expr, loop_sym: bound.loop_sym, iter }
+    }
+
+    if (table.kinds[base] == ExpressionKind.Iteration) {
+        const step = stepIterNode(
+            table,
+            control,
+            base_id,
+            field_id
+        )
+
+        if (step.is_null) {
+            return {}
+        }
+
+        return {
+            next: step.expr,
+            loop_sym: step.loop_sym,
+            iter: { iter_row: base_id, loop_sym: step.loop_sym, field_id }
+        }
+    }
+
+    return {}
+}
+
+function stepIter(
+    table: Expressions,
+    control: Control,
+    iter_row: u32,
+    field_id: u32?
+): Output {
+    const step = stepIterNode(
+        table,
+        control,
+        iter_row,
+        field_id
+    )
+
+    if (step.is_null) {
+        return {}
+    }
+
+    return {
+        next: step.expr,
+        loop_sym: step.loop_sym,
+        iter: { iter_row, loop_sym: step.loop_sym, field_id }
+    }
+}
+
+function stepIterNode(
+    table: Expressions,
+    control: Control,
+    iter_row: u32,
+    field_id: u32?
+): { expr: u32, loop_sym: u32 }? {
+    const base: u64 = table.lhs[iter_row]
+    const init = table.extra[base]
+    const loop_sym = table.extra[base + 2]
+    const next_body = table.extra[base + 5]
+
+    if (
+        dropOriginHelper(
+            OriginHelperQuery.HasCopy({
+                table,
+                root: next_body,
+                sym: loop_sym,
+                field_id
+            })
+        )
+    ) {
+        return null
+    }
+
+    if (field_id.is_null) {
+        return { expr: init, loop_sym }
+    }
+
+    const obj = irObject(ObjectQuery.ResolveObject({ table, control, start: init })).expr
+
+    if (obj.is_null) {
+        return null
+    }
+
+    const val = irObject(ObjectQuery.ObjectField({ table, obj, field_id })).expr
+
+    if (val.is_not_null) {
+        return { expr: val, loop_sym }
+    }
+
+    return null
+}

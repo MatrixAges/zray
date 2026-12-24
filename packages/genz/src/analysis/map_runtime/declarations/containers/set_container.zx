@@ -1,8 +1,5 @@
 import integers from "std:integer"
 
-import { map_type_name } from "@/analysis/types/abi"
-import { emptyObject, field, identifier, result } from "@/ast/context"
-
 import {
     addFn,
     callId,
@@ -12,7 +9,10 @@ import {
     stdPath,
     stmtPos,
     tupleType
-} from "../ast"
+} from "@/analysis/runtime_ast"
+import { map_type_name } from "@/analysis/types/abi"
+import { emptyObject, field, identifier, result } from "@/ast/context"
+
 import setMutate from "./set_mutate"
 
 import type { State } from "../model"
@@ -24,7 +24,7 @@ export type Output = State
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const alloc_type = stdPath({ state: in, parts: ["mem", "Allocator"] })
+    const alloc_type = stdPath({ state: in.ast, parts: ["mem", "Allocator"] })
 
     const inner_type = callId({
         state: alloc_type.state,
@@ -56,21 +56,21 @@ export default function (in: Input): Output {
         name: "inner"
     })
 
-    const base_state: State = {
+    const base_ast = {
         ...ret_fallible.state,
         context: self_inner.state,
         valid: ret_fallible.state.valid && self_inner.state.valid
     }
 
     const set_decls_start = (
-        - base_state.source.declaration_base
-        - add integers.narrow(base_state.declarations.tags.length)
+        - base_ast.source.declaration_base
+        - add integers.narrow(base_ast.declarations.tags.length)
     )
 
-    const sz_start = stmtPos(base_state)
+    const sz_start = stmtPos(base_ast)
 
     const sz_call = methodCall({
-        state: base_state,
+        state: base_ast,
         target: self_inner.id,
         member: "size",
         arguments: []
@@ -78,19 +78,19 @@ export default function (in: Input): Output {
 
     const sz_stmt = result({ state: sz_call.state.context, value: sz_call.id })
 
-    const sz_state: State = {
+    const sz_ast = {
         ...sz_call.state,
         context: sz_stmt,
         valid: sz_call.state.valid && sz_stmt.valid
     }
 
     const after_sz = addFn({
-        state: sz_state,
+        state: sz_ast,
         name: "size",
         params: [{ name: "self", value: symbols.this_type }],
         return_type: symbols.u64_prim,
         body_start: sz_start,
-        body_count: stmtPos(sz_state) - sz_start,
+        body_count: stmtPos(sz_ast) - sz_start,
         exported: true
     })
 
@@ -105,14 +105,14 @@ export default function (in: Input): Output {
 
     const has_stmt = result({ state: has_call.state.context, value: has_call.id })
 
-    const has_state: State = {
+    const has_ast = {
         ...has_call.state,
         context: has_stmt,
         valid: has_call.state.valid && has_stmt.valid
     }
 
     const after_has = addFn({
-        state: has_state,
+        state: has_ast,
         name: "has",
         params: [
             { name: "self", value: symbols.this_type },
@@ -120,12 +120,12 @@ export default function (in: Input): Output {
         ],
         return_type: symbols.bool_prim,
         body_start: has_start,
-        body_count: stmtPos(has_state) - has_start,
+        body_count: stmtPos(has_ast) - has_start,
         exported: true
     })
 
     const after_add = setMutate({
-        state: after_has,
+        state: { ...in, ast: after_has },
         name: "add",
         inner_method: "set",
         include_unit: true,
@@ -151,11 +151,11 @@ export default function (in: Input): Output {
     })
 
     const container = containerType({
-        state: after_del,
+        state: after_del.ast,
         fields: [{ name: "inner", value: inner_type.id, default_value: empty_obj.id }],
         decls_start: set_decls_start,
         decls_count: 4
     })
 
-    return { ...container.state, set_container: container.id }
+    return { ...after_del, ast: container.state, set_container: container.id }
 }

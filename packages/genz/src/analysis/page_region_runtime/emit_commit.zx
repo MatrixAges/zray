@@ -19,9 +19,9 @@ import {
     branchStmt,
     errorUnion,
     stmtPos
-} from "../map_runtime/declarations/ast"
+} from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = { state: State, syms: Prepared }
@@ -31,7 +31,6 @@ export type Output = State
 export default function (in: Input): Output {
     const s = in.state
     const p = in.syms
-    const syms = s.symbols
 
     const oob_err = text({
         state: s.context,
@@ -55,7 +54,7 @@ export default function (in: Input): Output {
     const off_bind = binding({
         state: off_cast.state,
         name: "off".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: off_cast.id
     })
 
@@ -64,7 +63,7 @@ export default function (in: Input): Output {
     const cnt_bind = binding({
         state: cnt_cast.state,
         name: "count".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: cnt_cast.id
     })
 
@@ -128,7 +127,7 @@ export default function (in: Input): Output {
     const memset_call = builtin({
         state: sub_slice.state,
         name: B.Memset,
-        arguments: [sub_slice.id, syms.zero]
+        arguments: [sub_slice.id, p.zero]
     })
 
     const memset_stmt = expressionStatement({
@@ -138,7 +137,7 @@ export default function (in: Input): Output {
 
     const ret_type = errorUnion({
         state: { ...if2, context: memset_stmt },
-        payload: syms.void_prim,
+        payload: p.void_prim,
         errors: ["IndexOutOfBounds"],
         inferred: false
     })
@@ -148,8 +147,8 @@ export default function (in: Input): Output {
         name: "commit",
         params: [
             { name: "self", value: p.page_region_id },
-            { name: "offset", value: syms.u64_prim },
-            { name: "size", value: syms.u64_prim }
+            { name: "offset", value: p.u64_prim },
+            { name: "size", value: p.u64_prim }
         ],
         return_type: ret_type.id,
         body_start,

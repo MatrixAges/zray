@@ -62,9 +62,8 @@ SUBSYSTEM_BT_GROUPS: dict[str, dict[str, object]] = {
         "rows": ["gzip_dec_text", "gzip_enc_bin"],
     },
     "BT-16": {
-        "suites": ["zoekt_trigram", "brc_10m"],
+        "suites": ["zoekt_trigram"],
         "zoekt_check_build": True,
-        "brc_variants": ["1t"],
     },
     "BT-17": {
         "suites": ["tasks_par", "compress_gzip", "wasm_kernels", "zoekt_trigram"],

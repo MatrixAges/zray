@@ -1,0 +1,251 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery, ListOpKind } from "./ir_branches"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Expressions } from "core/expression_table/model"
+
+export enum DerivedQuery {
+    CollectNonDerived({
+        table: Expressions,
+        expr: u32,
+        loop_sym: u32,
+        field_id?: u32
+    }),
+    ResolveFieldValues({
+        table: Expressions,
+        base: u32,
+        field_id: u32,
+        loop_sym: u32
+    })
+}
+
+export type Input = DerivedQuery
+
+export type Output = {
+    ok: bool,
+    items: u32[],
+    direct_hit: bool,
+    non_derived: bool
+}
+
+export default function (in: Input): Output {
+    return match in {
+        DerivedQuery.CollectNonDerived(q) => collectNonDerived(
+            q.table,
+            q.expr,
+            q.loop_sym,
+            q.field_id
+        ),
+        DerivedQuery.ResolveFieldValues(q) => resolveFieldValues(
+            q.table,
+            q.base,
+            q.field_id,
+            q.loop_sym
+        )
+    }
+}
+
+function collectNonDerived(
+    table: Expressions,
+    expr: u32,
+    loop_sym: u32,
+    field_id: u32?
+): Output {
+    const empty: u32[] = []
+    const empty_work: u32[] = []
+    const work = empty_work.push(expr).value
+
+    return loop({
+        work,
+        steps: 0,
+        out: empty,
+        ok: true
+    }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 128,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (top >= table.kinds.length) {
+                s.out = s.out.push(top).value
+            } else {
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur: top }))
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[top]
+
+                    if (k == ExpressionKind.Reference) {
+                        const sym = table.lhs[top]
+
+                        if (field_id.is_not_null || sym != loop_sym) {
+                            const rhs = irLookup(
+                                LookupQuery.ScopeBindingRhs({ table, sym })
+                            ).expr
+
+                            if (rhs.is_not_null) {
+                                s.work = s.work.push(rhs).value
+                            } else {
+                                s.out = s.out.push(top).value
+                            }
+                        }
+                    } else if (k == ExpressionKind.Field) {
+                        if (field_id.is_not_null && table.rhs[top] == field_id) {
+                            const res = resolveFieldValues(
+                                table,
+                                table.lhs[top],
+                                field_id,
+                                loop_sym
+                            )
+
+                            if (!res.ok) {
+                                s.ok = false
+                            } else if (res.non_derived) {
+                                s.out = s.out.push(top).value
+                            } else {
+                                s.work = s.work.concat(res.items).value
+                            }
+                        } else {
+                            s.out = s.out.push(top).value
+                        }
+                    } else if (k == ExpressionKind.ListUpdate) {
+                        s.work = s.work.push(table.rhs[top]).value
+                    } else if (k == ExpressionKind.ListOperation) {
+                        const base: u64 = table.lhs[top]
+
+                        const op = irBranches(
+                            BranchQuery.ClassifyListOp({
+                                raw_op: table.extra[base]
+                            })
+                        ).list_op
+
+                        if (op == ListOpKind.Direct) {
+                            s.work = s.work.push(table.extra[base + 1]).value
+                        } else {
+                            s.out = s.out.push(top).value
+                        }
+                    } else if (k == ExpressionKind.TupleField) {
+                        const src = table.lhs[top]
+                        const is_op =
+                            src < table.kinds.length &&
+                            table.kinds[src] == ExpressionKind.ListOperation
+
+                        if (table.rhs[top].is_zero && is_op) {
+                            s.work = s.work.push(table.extra[table.lhs[src] + 1]).value
+                        } else {
+                            s.out = s.out.push(top).value
+                        }
+                    } else {
+                        s.out = s.out.push(top).value
+                    }
+                }
+            }
+        },
+        return: s => ({
+            ok: s.ok && s.work.is_empty,
+            items: s.out,
+            direct_hit: false,
+            non_derived: false
+        })
+    })
+}
+
+function resolveFieldValues(
+    table: Expressions,
+    base: u32,
+    field_id: u32,
+    loop_sym: u32
+): Output {
+    const empty: u32[] = []
+    const work: u32[] = [base]
+
+    return loop({
+        work,
+        steps: 0,
+        direct_hit: false,
+        values: empty,
+        non_derived: false
+    }, {
+        while: s => s.work.is_not_empty && s.steps < 64,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (top >= table.kinds.length) {
+                s.non_derived = true
+            } else {
+                const k = table.kinds[top]
+
+                if (k == ExpressionKind.Scope) {
+                    s.work = s.work.push(table.extra[table.lhs[top]]).value
+                } else if (k == ExpressionKind.Reference) {
+                    const sym = table.lhs[top]
+
+                    if (sym == loop_sym) {
+                        s.direct_hit = true
+                    } else {
+                        const rhs = irLookup(
+                            LookupQuery.ScopeBindingRhs({ table, sym })
+                        ).expr
+
+                        if (rhs.is_not_null) {
+                            s.work = s.work.push(rhs).value
+                        } else {
+                            s.non_derived = true
+                        }
+                    }
+                } else if (k == ExpressionKind.Object) {
+                    const fval = irObject(
+                        ObjectQuery.ObjectField({ table, obj: top, field_id })
+                    ).expr
+
+                    if (fval.is_not_null) {
+                        s.values = s.values.push(fval).value
+                    } else {
+                        s.non_derived = true
+                    }
+                } else if (k == ExpressionKind.Conditional) {
+                    const lhs: u64 = table.lhs[top]
+
+                    s.work = s.work.push(table.extra[lhs]).value.push(
+                        table.extra[lhs + 1]
+                    ).value
+                } else if (k == ExpressionKind.ListUpdate) {
+                    s.work = s.work.push(table.rhs[top]).value
+                } else if (k == ExpressionKind.ListOperation) {
+                    const op_base: u64 = table.lhs[top]
+
+                    const op = irBranches(
+                        BranchQuery.ClassifyListOp({
+                            raw_op: table.extra[op_base]
+                        })
+                    ).list_op
+
+                    if (op == ListOpKind.Direct) {
+                        s.work = s.work.push(table.extra[op_base + 1]).value
+                    } else {
+                        s.non_derived = true
+                    }
+                } else {
+                    s.non_derived = true
+                }
+            }
+        },
+        return: s => ({
+            ok: s.work.is_empty,
+            items: s.values,
+            direct_hit: s.direct_hit || s.work.is_not_empty,
+            non_derived: s.non_derived || s.work.is_not_empty
+        })
+    })
+}

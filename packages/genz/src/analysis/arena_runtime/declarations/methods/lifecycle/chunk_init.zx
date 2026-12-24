@@ -1,6 +1,12 @@
+import {
+    addConst,
+    addFn,
+    objectValues,
+    stdPath,
+    stmtPos,
+    structType
+} from "@/analysis/runtime_ast"
 import { identifier, result } from "@/ast/context"
-
-import { addConst, addFn, objectValues, stdPath, stmtPos, structType } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -10,14 +16,14 @@ export type Output = State
 
 export default function (in: Input): Output {
     const chunk_struct = structType({
-        state: in,
+        state: in.ast,
         fields: [
             { name: "next", value: in.symbols.opt_chunk_ptr },
             { name: "size", value: in.symbols.usize_prim }
         ]
     })
 
-    const s1 = addConst({
+    const a1 = addConst({
         state: chunk_struct.state,
         name: "Chunk",
         value: chunk_struct.id,
@@ -25,56 +31,59 @@ export default function (in: Input): Output {
     })
 
     const large_struct = structType({
-        state: s1,
+        state: a1,
         fields: [
-            { name: "prev", value: s1.symbols.opt_large_node_ptr },
-            { name: "next", value: s1.symbols.opt_large_node_ptr },
-            { name: "alloc_ptr", value: s1.symbols.u8_many_ptr },
-            { name: "alloc_len", value: s1.symbols.usize_prim },
-            { name: "alloc_align", value: s1.symbols.align_type }
+            { name: "prev", value: in.symbols.opt_large_node_ptr },
+            { name: "next", value: in.symbols.opt_large_node_ptr },
+            { name: "alloc_ptr", value: in.symbols.u8_many_ptr },
+            { name: "alloc_len", value: in.symbols.usize_prim },
+            { name: "alloc_align", value: in.symbols.align_type }
         ]
     })
 
-    const s2 = addConst({
+    const a2 = addConst({
         state: large_struct.state,
         name: "LargeNode",
         value: large_struct.id,
         exported: false
     })
 
-    const alloc_type = stdPath({ state: s2, parts: ["mem", "Allocator"] })
+    const alloc_type = stdPath({ state: a2, parts: ["mem", "Allocator"] })
 
     const child_id = identifier({ state: alloc_type.state.context, name: "child" })
 
-    const s_init_pre: State = {
+    const a_init_pre = {
         ...alloc_type.state,
         context: child_id.state,
         valid: alloc_type.state.valid && child_id.state.valid
     }
 
-    const init_start = stmtPos(s_init_pre)
+    const init_start = stmtPos(a_init_pre)
 
     const init_obj = objectValues({
-        state: s_init_pre,
+        state: a_init_pre,
         names: ["child"],
         values: [child_id.id]
     })
 
     const init_ret = result({ state: init_obj.state.context, value: init_obj.id })
 
-    const s_init_post: State = {
+    const a_init_post = {
         ...init_obj.state,
         context: init_ret,
         valid: init_obj.state.valid && init_ret.valid
     }
 
-    return addFn({
-        state: s_init_post,
-        name: "init",
-        params: [{ name: "child", value: alloc_type.id }],
-        return_type: in.symbols.this_type,
-        body_start: init_start,
-        body_count: stmtPos(s_init_post) - init_start,
-        exported: in.source.exported
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_init_post,
+            name: "init",
+            params: [{ name: "child", value: alloc_type.id }],
+            return_type: in.symbols.this_type,
+            body_start: init_start,
+            body_count: stmtPos(a_init_post) - init_start,
+            exported: in.ast.source.exported
+        })
+    }
 }

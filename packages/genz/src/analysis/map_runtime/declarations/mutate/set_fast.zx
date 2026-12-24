@@ -1,3 +1,4 @@
+import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
@@ -6,7 +7,6 @@ import {
     variable
 } from "@/ast/context"
 
-import { branchStmt, stmtPos } from "../ast"
 import setFastExprs from "./set_fast_exprs"
 
 import type { State } from "../model"
@@ -58,11 +58,11 @@ export default function (in: Input): Output {
         prev_id: in.prev_id
     })
 
-    const s_pre = e.state
-    const eql_hit_start = stmtPos(s_pre)
+    const a_pre = e.state.ast
+    const eql_hit_start = stmtPos(a_pre)
 
     const eh1 = binding({
-        state: s_pre.context,
+        state: a_pre.context,
         name: "prev",
         type_expr: env.opt_v,
         value: e.entry_val
@@ -71,15 +71,15 @@ export default function (in: Input): Output {
     const eh2 = variable({ state: eh1, name: "res", value: symbols.self_id })
     const eh3 = expressionStatement({ state: eh2, value: e.update_call })
     const eh4 = result({ state: eh3, value: e.hit_ret })
-    const s_eh: State = { ...s_pre, context: eh4, valid: s_pre.valid && eh4.valid }
-    const eql_hit_count = stmtPos(s_eh) - eql_hit_start
+    const a_eh = { ...a_pre, context: eh4, valid: a_pre.valid && eh4.valid }
+    const eql_hit_count = stmtPos(a_eh) - eql_hit_start
 
-    const ms_yes_start = stmtPos(s_eh)
-    const my1 = binding({ state: s_eh.context, name: "b", value: e.b_ms })
+    const ms_yes_start = stmtPos(a_eh)
+    const my1 = binding({ state: a_eh.context, name: "b", value: e.b_ms })
     const my2 = binding({ state: my1, name: "slot", value: e.slot_at })
 
-    const s_ms = branchStmt({
-        state: { ...s_eh, context: my2, valid: s_eh.valid && my2.valid },
+    const a_ms = branchStmt({
+        state: { ...a_eh, context: my2, valid: a_eh.valid && my2.valid },
         condition: e.eql_call,
         yes_start: eql_hit_start,
         yes_count: eql_hit_count,
@@ -87,10 +87,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const ms_yes_count = stmtPos(s_ms) - ms_yes_start
+    const ms_yes_count = stmtPos(a_ms) - ms_yes_start
 
-    const em_yes_start = stmtPos(s_ms)
-    const ey1 = binding({ state: s_ms.context, name: "b", value: e.b_em })
+    const em_yes_start = stmtPos(a_ms)
+    const ey1 = binding({ state: a_ms.context, name: "b", value: e.b_em })
     const ey2 = assignment({ state: ey1, target: e.self_e_dst, value: e.new_entry })
     const ey3 = assignment({ state: ey2, target: e.self_c_dst, value: in.tag_id })
     const ey4 = assignment({ state: ey3, target: e.self_s_dst, value: env.self_len })
@@ -98,14 +98,14 @@ export default function (in: Input): Output {
     const ey6 = assignment({ state: ey5, target: e.res_len, value: e.len_inc })
     const ey7 = assignment({ state: ey6, target: e.res_gl, value: e.gl_dec })
     const ey8 = result({ state: ey7, value: e.ins_ret })
-    const s_ey: State = { ...s_ms, context: ey8, valid: s_ms.valid && ey8.valid }
-    const em_yes_count = stmtPos(s_ey) - em_yes_start
+    const a_ey = { ...a_ms, context: ey8, valid: a_ms.valid && ey8.valid }
+    const em_yes_count = stmtPos(a_ey) - em_yes_start
 
-    const em_blk_start = stmtPos(s_ey)
-    const eb1 = binding({ state: s_ey.context, name: "em", value: in.match_em })
+    const em_blk_start = stmtPos(a_ey)
+    const eb1 = binding({ state: a_ey.context, name: "em", value: in.match_em })
 
-    const s_eb = branchStmt({
-        state: { ...s_ey, context: eb1, valid: s_ey.valid && eb1.valid },
+    const a_eb = branchStmt({
+        state: { ...a_ey, context: eb1, valid: a_ey.valid && eb1.valid },
         condition: e.can_ins,
         yes_start: em_yes_start,
         yes_count: em_yes_count,
@@ -113,10 +113,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const em_blk_count = stmtPos(s_eb) - em_blk_start
+    const em_blk_count = stmtPos(a_eb) - em_blk_start
 
-    const start = stmtPos(s_eb)
-    const f1 = binding({ state: s_eb.context, name: "h", value: in.hash_call })
+    const start = stmtPos(a_eb)
+    const f1 = binding({ state: a_eb.context, name: "h", value: in.hash_call })
     const f2 = binding({ state: f1, name: "tag", value: in.h2_call })
 
     const f3 = binding({
@@ -135,8 +135,8 @@ export default function (in: Input): Output {
 
     const f5 = binding({ state: f4, name: "ms", value: in.match_tag })
 
-    const s_fast = branchStmt({
-        state: { ...s_eb, context: f5, valid: s_eb.valid && f5.valid },
+    const a_fast = branchStmt({
+        state: { ...a_eb, context: f5, valid: a_eb.valid && f5.valid },
         condition: e.ms_nz,
         yes_start: ms_yes_start,
         yes_count: ms_yes_count,
@@ -145,9 +145,9 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: s_fast,
+        state: { ...e.state, ast: a_fast },
         fast_cond: e.fast_cond,
         start,
-        count: stmtPos(s_fast) - start
+        count: stmtPos(a_fast) - start
     }
 }

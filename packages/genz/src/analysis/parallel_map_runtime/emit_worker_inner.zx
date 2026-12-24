@@ -14,10 +14,16 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { fieldsOf, idents, methodCall, stmtPos } from "../map_runtime/declarations/ast"
-import { branchStmt, breakStmt } from "./ast"
+import {
+    branchStmt,
+    fieldsOf,
+    idents,
+    methodCall,
+    stmtPos
+} from "../runtime_ast"
+import { breakStmt } from "./ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = Prepared
@@ -41,7 +47,6 @@ export type Output = {
 export default function (in: Input): Output {
     const p = in
     const s = p.state
-    const syms = s.symbols
 
     const this_t = builtin({ state: s.context, name: B.This, arguments: [] })
 
@@ -173,7 +178,7 @@ export default function (in: Input): Output {
         state: { ...ok_end, context: err_assign },
         target: s_fld_id,
         member: "store",
-        arguments: [syms.yes, rel_lit.id]
+        arguments: [p.yes, rel_lit.id]
     })
 
     const fail_stmt = expressionStatement({
@@ -242,7 +247,7 @@ export default function (in: Input): Output {
         state: after_work_if.context,
         operator: Op.Add,
         left: p.i_id,
-        right: syms.one
+        right: p.one
     })
 
     const inc_i = assignment({ state: next_i.state, target: p.i_id, value: next_i.id })

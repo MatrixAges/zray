@@ -4,10 +4,10 @@ import { requireAllocation } from "memory"
 import { sourceFlags } from "@/analysis/collections/workflow"
 import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { emitLiteral, emitOperation } from "@/analysis/map_runtime"
+import { isSetOwned } from "@/analysis/uniqueness/owned"
 import { effects } from "@/ast/rows"
 
 import { MapOp } from "./model"
-import isSetOwned from "./set_owned_check"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { EntryInput } from "@/analysis/map_runtime"
@@ -100,18 +100,17 @@ export default function (in: Input): Output {
     const set_owned = op == MapOp.MapSet && count > 1 && isSetOwned({
         eval_id: eval.id,
         target_id: cursor.target_id,
-        in_place,
-        scratch,
-        state_active: eval.store.active,
+        flags: { in_place, scratch, state_active: eval.store.active },
         selected: eval.projection.selected,
         types: eval.types,
         expressions: eval.expressions,
         control: eval.scope.control,
-        store_backed: eval.update.store_backed,
-        slot_first: eval.update.first,
-        transfers: eval.update.transfers,
-        val_ir,
-        val_type
+        update: {
+            store_backed: eval.update.store_backed,
+            slot_first: eval.update.first,
+            transfers: eval.update.transfers
+        },
+        val: { ir: val_ir, type: val_type }
     })
 
     const out = emitOperation({

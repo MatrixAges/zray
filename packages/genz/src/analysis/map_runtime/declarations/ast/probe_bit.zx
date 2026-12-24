@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const ctz_val = ctzU32({ state: in.state, value: in.ms })
 
     const b_expr = binary({
-        state: ctz_val.state.context,
+        state: ctz_val.state.ast.context,
         operator: O.Add,
         left: in.g,
         right: ctz_val.id
@@ -36,8 +36,8 @@ export default function (in: Input): Output {
     return {
         state: {
             ...ctz_val.state,
-            context: ms_next.state,
-            valid: ctz_val.state.valid && ms_next.state.valid
+            ast.context: ms_next.state,
+            ast.valid: ctz_val.state.ast.valid && ms_next.state.valid
         },
         b_expr: b_expr.id,
         ms_next: ms_next.id

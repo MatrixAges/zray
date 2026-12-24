@@ -1,10 +1,9 @@
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import { binary, binding, builtin, identifier, result } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-
-import { addFn, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -15,7 +14,7 @@ export type Output = State
 export default function (in: Input): Output {
     const sym = in.symbols
 
-    const len_id = identifier({ state: in.context, name: "len" })
+    const len_id = identifier({ state: in.ast.context, name: "len" })
     const align_id = identifier({ state: len_id.state, name: "align_bytes" })
     const need_id = identifier({ state: align_id.state, name: "need" })
 
@@ -95,16 +94,16 @@ export default function (in: Input): Output {
         right: five_usize.id
     })
 
-    const s_prep: State = {
-        ...in,
+    const a_prep = {
+        ...in.ast,
         context: cls_expr.state,
-        valid: in.valid && cls_expr.state.valid
+        valid: in.ast.valid && cls_expr.state.valid
     }
 
-    const body_start = stmtPos(s_prep)
+    const body_start = stmtPos(a_prep)
 
     const b0 = binding({
-        state: s_prep.context,
+        state: a_prep.context,
         name: "need",
         type_expr: sym.usize_prim,
         value: need_expr.id
@@ -112,18 +111,21 @@ export default function (in: Input): Output {
 
     const b1 = result({ state: b0, value: cls_expr.id })
 
-    const s_done: State = { ...s_prep, context: b1, valid: s_prep.valid && b1.valid }
+    const a_done = { ...a_prep, context: b1, valid: a_prep.valid && b1.valid }
 
-    return addFn({
-        state: s_done,
-        name: "sizeClass",
-        params: [
-            { name: "len", value: sym.usize_prim },
-            { name: "align_bytes", value: sym.usize_prim }
-        ],
-        return_type: sym.usize_prim,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_done,
+            name: "sizeClass",
+            params: [
+                { name: "len", value: sym.usize_prim },
+                { name: "align_bytes", value: sym.usize_prim }
+            ],
+            return_type: sym.usize_prim,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            exported: false
+        })
+    }
 }

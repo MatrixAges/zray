@@ -9,10 +9,10 @@ import {
     stdPath,
     stmtPos,
     whileLoop
-} from "../map_runtime/declarations/ast"
+} from "../runtime_ast"
 import emitSyncedVtable from "./emit_synced_vtable"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = Prepared
@@ -36,9 +36,8 @@ export default function (in: Input): Output {
 
 function emitAcquire(p: Prepared): State {
     const s = p.state
-    const syms = s.symbols
 
-    const lock_f = field({ state: s.context, target: syms.self_id, name: "lock".bytes })
+    const lock_f = field({ state: s.context, target: p.self_id, name: "lock".bytes })
 
     const acq_lit = text({
         state: lock_f.state,
@@ -57,8 +56,8 @@ function emitAcquire(p: Prepared): State {
         target: lock_f.id,
         member: "cmpxchgWeak",
         arguments: [
-            syms.no,
-            syms.yes,
+            p.no,
+            p.yes,
             acq_lit.id,
             mono_lit.id
         ]
@@ -68,7 +67,7 @@ function emitAcquire(p: Prepared): State {
         state: cmpx_m.state.context,
         operator: Op.NotEqual,
         left: cmpx_m.id,
-        right: syms.null_val
+        right: p.null_val
     })
 
     const pre = { ...cmpx_m.state, context: cond.state }
@@ -99,7 +98,7 @@ function emitAcquire(p: Prepared): State {
         state: after_loop,
         name: "acquire",
         params: [{ name: "self", value: p.synced_ptr }],
-        return_type: syms.void_prim,
+        return_type: p.void_prim,
         body_start: fn_start,
         body_count: stmtPos(after_loop) - fn_start,
         exported: false
@@ -107,9 +106,7 @@ function emitAcquire(p: Prepared): State {
 }
 
 function emitRelease(s: State, p: Prepared): State {
-    const syms = s.symbols
-
-    const lock_f = field({ state: s.context, target: syms.self_id, name: "lock".bytes })
+    const lock_f = field({ state: s.context, target: p.self_id, name: "lock".bytes })
 
     const rel_lit = text({
         state: lock_f.state,
@@ -121,7 +118,7 @@ function emitRelease(s: State, p: Prepared): State {
         state: { ...s, context: rel_lit.state },
         target: lock_f.id,
         member: "store",
-        arguments: [syms.no, rel_lit.id]
+        arguments: [p.no, rel_lit.id]
     })
 
     const start = stmtPos(store_m.state)
@@ -134,7 +131,7 @@ function emitRelease(s: State, p: Prepared): State {
         state: after,
         name: "release",
         params: [{ name: "self", value: p.synced_ptr }],
-        return_type: syms.void_prim,
+        return_type: p.void_prim,
         body_start: start,
         body_count: 1,
         exported: false

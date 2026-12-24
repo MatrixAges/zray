@@ -3,20 +3,18 @@ import integers from "std:integer"
 import { builtin, conditional, fixedArray, result } from "@/ast/context"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
-import { addConst, addFn, containerType, stmtPos } from "../map_runtime/declarations/ast"
+import { addConst, addFn, containerType, stmtPos } from "../runtime_ast"
 import { vector_name } from "../types/abi"
 
-import type { Output } from "../map_runtime/declarations/model"
+import type { Output } from "../runtime_ast"
 import type { Symbols as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { rows, n, t } = in
+    const { rows, n, t, usize_prim, type_prim } = in
 
     const declaration_start = integers.narrow(rows.declarations.tags.length)
 
     const body_start = stmtPos(rows)
-
-    const { usize_prim, type_prim } = rows.symbols
 
     const decls_start = rows.source.declaration_base
 

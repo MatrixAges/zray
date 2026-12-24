@@ -1,26 +1,6 @@
-import type { Input as Bases, State as Context, Variables } from "@/ast/context"
-import type { Table as Declarations } from "@/ast/declarations/table"
-import type { Columns as Fields } from "@/ast/fields"
-import type { Columns as StatementColumns } from "@/ast/statements"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
 
-export type Input = { bases: Bases, exported: bool, declaration_base: u32 }
-
-export type Extra = {
-    optional_type: u32[],
-    mutable_slice: u32[],
-    many_pointer: u32[],
-    const_pointer: u32[],
-    tuple_type: u32[][],
-    struct_type_start: u32[],
-    struct_type_len: u32[],
-    container_type_fields_start: u32[],
-    container_type_fields_len: u32[],
-    container_type_declarations_start: u32[],
-    container_type_declarations_len: u32[],
-    error_union_payload: u32[],
-    error_union_errors: u8[][]?[],
-    error_union_inferred: bool[]
-}
+export type { Extra, FieldSpec, Input, Output } from "@/analysis/runtime_ast"
 
 export type Symbols = {
     k: u32,
@@ -48,38 +28,14 @@ export type Symbols = {
 }
 
 export type State = {
-    source: Input,
-    context: Context,
-    fields: Fields,
-    declarations: Declarations,
-    extra: Extra,
+    ast: RuntimeState,
     symbols: Symbols,
     map_decls_start: u32,
     map_decls_count: u32,
     map_container: u32,
-    set_container: u32,
-    valid: bool
+    set_container: u32
 }
 
 export type Node = { state: State, id: u32 }
 
-export type FieldSpec = {
-    name: string,
-    value: u32,
-    default_value?: u32,
-    comptime_parameter?: bool
-}
-
 export type HashCase = { cond: u32, yes_start: u32, yes_count: u32 }
-
-export type Output = {
-    context: Context,
-    statements: StatementColumns,
-    variables: Variables,
-    fields: Fields,
-    declarations: Declarations,
-    extra: Extra,
-    valid: bool,
-    uses_allocator: bool,
-    declaration_start: u32
-}

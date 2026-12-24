@@ -1,0 +1,306 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import staticList from "@/analysis/static_list/candidate"
+
+import irBranches from "./ir_branches"
+import { BranchQuery, ListOpKind } from "./ir_branches"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export type Input = {
+    table: Expressions,
+    control: Control,
+    types: TypeTable,
+    store_backed: bool[],
+    links: TreeLinks,
+    root: u32,
+    allow_empty: bool,
+    iter_state_syms?: u32[],
+    iter_list_syms?: u32[],
+    iter_field?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const {
+        table,
+        control,
+        types,
+        store_backed,
+        links,
+        root,
+        allow_empty,
+        iter_state_syms,
+        iter_list_syms,
+        iter_field
+    } = in
+
+    const empty_work: u32[] = []
+    const work = empty_work.push(root).value
+
+    return loop({ work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
+        next: s => {
+            const idx: u64 = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (idx >= table.kinds.length) {
+                s.ok = false
+            } else {
+                const branched = irBranches(
+                    BranchQuery.PushBranches({ table, cur: integers.narrow(idx) })
+                )
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[idx]
+
+                    if (k == ExpressionKind.List) {
+                        const count: u64 = table.rhs[idx]
+
+                        s.ok = match {
+                            count.is_zero => allow_empty,
+                            _ => !staticList({
+                                types,
+                                kinds: table.kinds,
+                                lhs: table.lhs,
+                                rhs: table.rhs,
+                                type_id: table.types[idx],
+                                items: table.extra,
+                                first_item: table.lhs[idx],
+                                item_count: count
+                            })
+                        }
+                    } else if (k == ExpressionKind.Unary) {
+                        const op = decodeUnaryOperator(table.rhs[idx])
+
+                        s.ok = op == UnaryOperator.Copy ||
+                            op == UnaryOperator.ArrayWithCapacity
+                    } else if (k == ExpressionKind.Binary) {
+                        s.ok = decodeBinaryOperator(table.rhs[idx]) ==
+                            BinaryOperator.ArrayFilled
+                    } else if (k == ExpressionKind.ListUpdate) {
+                        if (iter_state_syms.is_not_null) {
+                            s.work = s.work.push(table.rhs[idx]).value
+                        }
+                    } else if (k == ExpressionKind.ListOperation) {
+                        const base: u64 = table.lhs[idx]
+
+                        s.ok = irBranches(
+                            BranchQuery.ClassifyListOp({
+                                raw_op: table.extra[base]
+                            })
+                        ).list_op == ListOpKind.Direct
+
+                        if (s.ok && iter_state_syms.is_not_null) {
+                            s.work = s.work.push(table.extra[base + 1]).value
+                        }
+                    } else if (k == ExpressionKind.Transform) {
+                        const base: u64 = table.lhs[idx]
+
+                        s.ok = decodeTransformKind(table.extra[base]) ==
+                            TransformKind.ParallelMap
+                    } else if (k == ExpressionKind.TupleField) {
+                        const tf = stepTupleField(table, idx)
+
+                        s.ok = tf.ok
+
+                        if (tf.recv.is_not_null && iter_state_syms.is_not_null) {
+                            s.work = s.work.push(tf.recv).value
+                        }
+                    } else if (k == ExpressionKind.Field) {
+                        s.ok = isIterFieldSource(
+                            table,
+                            idx,
+                            iter_state_syms,
+                            iter_field
+                        )
+                    } else if (k == ExpressionKind.Reference) {
+                        if (idx < store_backed.length && store_backed[idx]) {
+                            s.ok = false
+                        } else {
+                            const sym = table.lhs[idx]
+
+                            const is_iter_direct =
+                                iter_state_syms.is_not_null &&
+                                iter_field.is_null &&
+                                iter_state_syms.includes(sym)
+                            const is_iter_list =
+                                iter_list_syms.is_not_null &&
+                                iter_list_syms.includes(sym)
+
+                            if (!is_iter_direct && !is_iter_list) {
+                                const bound = checkRefBinding({
+                                    table,
+                                    control,
+                                    links,
+                                    sym,
+                                    idx: integers.narrow(idx),
+                                    allow_empty
+                                })
+
+                                if (bound.is_null) {
+                                    s.ok = false
+                                } else {
+                                    s.work = s.work.push(bound).value
+                                }
+                            }
+                        }
+                    } else {
+                        s.ok = false
+                    }
+                }
+            }
+        },
+        return: s => s.ok && s.work.is_empty
+    })
+}
+
+function stepTupleField(table: Expressions, idx: u64): { ok: bool, recv?: u32 } {
+    if (table.rhs[idx].is_not_zero) {
+        return { ok: false, recv: null }
+    }
+
+    const src: u64 = table.lhs[idx]
+
+    if (src >= table.kinds.length) {
+        return { ok: false, recv: null }
+    }
+
+    const src_kind = table.kinds[src]
+
+    if (src_kind == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[src]
+
+        const is_tuple = irBranches(
+            BranchQuery.ClassifyListOp({
+                raw_op: table.extra[base]
+            })
+        ).list_op == ListOpKind.Tuple
+
+        return {
+            ok: is_tuple,
+            recv: is_tuple ? table.extra[base + 1] : null
+        }
+    }
+
+    if (src_kind == ExpressionKind.Transform) {
+        const op = decodeTransformKind(table.extra[table.lhs[src]])
+
+        const ok = match op {
+            TransformKind.Map => true,
+            TransformKind.Filter => true,
+            TransformKind.Sort => true,
+            _ => false
+        }
+
+        return { ok, recv: null }
+    }
+
+    return { ok: false, recv: null }
+}
+
+function isIterFieldSource(
+    table: Expressions,
+    idx: u64,
+    iter_state_syms: u32[]?,
+    iter_field: u32?
+): bool {
+    if (iter_state_syms.is_null || iter_field.is_null) {
+        return false
+    }
+
+    const target: u64 = table.lhs[idx]
+
+    const same_field = table.rhs[idx] == iter_field
+
+    const is_ref =
+        target < table.kinds.length &&
+        table.kinds[target] == ExpressionKind.Reference
+
+    return same_field && is_ref && iter_state_syms.includes(table.lhs[target])
+}
+
+function checkRefBinding(arg: {
+    table: Expressions,
+    control: Control,
+    links: TreeLinks,
+    sym: u32,
+    idx: u32,
+    allow_empty: bool
+}): u32? {
+    const { table, control, links, sym, idx, allow_empty } = arg
+
+    if (
+        irLookup(
+            LookupQuery.BranchExclusion({
+                table,
+                links,
+                sym,
+                node: idx
+            })
+        ).ok
+    ) {
+        const local = irLookup(
+            LookupQuery.ScopeBindingRhs({
+                table,
+                control,
+                sym,
+                ref_node: idx,
+                cross_iteration: false
+            })
+        ).expr
+
+        if (local.is_not_null) {
+            return local
+        }
+    }
+
+    if (allow_empty) {
+        const outer = irLookup(
+            LookupQuery.ScopeBindingRhs({
+                table,
+                control,
+                sym,
+                ref_node: idx,
+                cross_iteration: true
+            })
+        ).expr
+
+        if (
+            outer.is_not_null &&
+                irObject(
+                    ObjectQuery.IsEmptyList({
+                        table,
+                        control,
+                        start: outer,
+                        cross_iteration: true
+                    })
+                ).ok
+        ) {
+            return outer
+        }
+    }
+
+    return null
+}

@@ -1,3 +1,4 @@
+import { asType, branchStmt, methodCall, stdPath, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -10,7 +11,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { asType, branchStmt, methodCall, stdPath, stmtPos } from "../ast"
 import keyStrWords from "./key_str_words"
 
 import type { HashCase, State } from "../model"
@@ -22,7 +22,7 @@ export type Output = { state: State, branch: HashCase }
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const str_ty = constSlice({ state: in.state.context, value: symbols.u8_prim })
+    const str_ty = constSlice({ state: in.state.ast.context, value: symbols.u8_prim })
 
     const str_eq = binary({
         state: str_ty.state,
@@ -76,23 +76,23 @@ export default function (in: Input): Output {
 
     const ulen = asType({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: len_le16.state,
-            valid: in.state.valid && len_le16.state.valid
+            valid: in.state.ast.valid && len_le16.state.valid
         },
         target_type: symbols.u64_prim,
         value: len_id.id
     })
 
     const branches = keyStrWords({
-        state: ulen.state,
+        state: { ...in.state, ast: ulen.state },
         key_id: in.key_id,
         key_len: len_id.id,
         key_ptr: key_ptr_fld.id,
         ulen: ulen.id
     })
 
-    const wyhash_ty = stdPath({ state: branches.state, parts: ["hash", "Wyhash"] })
+    const wyhash_ty = stdPath({ state: branches.state.ast, parts: ["hash", "Wyhash"] })
 
     const wyhash_call = methodCall({
         state: wyhash_ty.state,
@@ -101,23 +101,23 @@ export default function (in: Input): Output {
         arguments: [symbols.zero, in.key_id]
     })
 
-    const s_pre = wyhash_call.state
-    const empty_start = stmtPos(s_pre)
-    const empty_ctx = result({ state: s_pre.context, value: symbols.zero })
+    const a_pre = wyhash_call.state
+    const empty_start = stmtPos(a_pre)
+    const empty_ctx = result({ state: a_pre.context, value: symbols.zero })
 
-    const s_empty: State = {
-        ...s_pre,
+    const a_empty = {
+        ...a_pre,
         context: empty_ctx,
-        valid: s_pre.valid && empty_ctx.valid
+        valid: a_pre.valid && empty_ctx.valid
     }
 
-    const empty_count = stmtPos(s_empty) - empty_start
+    const empty_count = stmtPos(a_empty) - empty_start
 
-    const yes_start = stmtPos(s_empty)
-    const b_len = binding({ state: s_empty.context, name: "len", value: key_len_fld.id })
+    const yes_start = stmtPos(a_empty)
+    const b_len = binding({ state: a_empty.context, name: "len", value: key_len_fld.id })
 
-    const s_b0 = branchStmt({
-        state: { ...s_empty, context: b_len, valid: s_empty.valid && b_len.valid },
+    const a_b0 = branchStmt({
+        state: { ...a_empty, context: b_len, valid: a_empty.valid && b_len.valid },
         condition: len_zero.id,
         yes_start: empty_start,
         yes_count: empty_count,
@@ -125,8 +125,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_b1 = branchStmt({
-        state: s_b0,
+    const a_b1 = branchStmt({
+        state: a_b0,
         condition: len_le3.id,
         yes_start: branches.le3_start,
         yes_count: branches.le3_count,
@@ -134,8 +134,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_b2 = branchStmt({
-        state: s_b1,
+    const a_b2 = branchStmt({
+        state: a_b1,
         condition: len_le7.id,
         yes_start: branches.le7_start,
         yes_count: branches.le7_count,
@@ -143,8 +143,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_b3 = branchStmt({
-        state: s_b2,
+    const a_b3 = branchStmt({
+        state: a_b2,
         condition: len_le16.id,
         yes_start: branches.le16_start,
         yes_count: branches.le16_count,
@@ -152,11 +152,11 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const r_fb = result({ state: s_b3.context, value: wyhash_call.id })
-    const s_done: State = { ...s_b3, context: r_fb, valid: s_b3.valid && r_fb.valid }
+    const r_fb = result({ state: a_b3.context, value: wyhash_call.id })
+    const a_done = { ...a_b3, context: r_fb, valid: a_b3.valid && r_fb.valid }
 
     return {
-        state: s_done,
-        branch: { cond: is_str.id, yes_start, yes_count: stmtPos(s_done) - yes_start }
+        state: { ...branches.state, ast: a_done },
+        branch: { cond: is_str.id, yes_start, yes_count: stmtPos(a_done) - yes_start }
     }
 }

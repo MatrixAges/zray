@@ -1,10 +1,9 @@
 import { assignment, binary, field, subscript } from "@/ast/context"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { stmtPos } from "../map_runtime/declarations/ast"
-import { branchStmt } from "./ast"
+import { branchStmt, stmtPos } from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = {
@@ -27,7 +26,6 @@ export type Output = {
 export default function (in: Input): Output {
     const s = in.state
     const p = in.prepared
-    const syms = s.symbols
 
     const th_at_j = subscript({ state: s.context, target: p.threads_id, index: p.j_id })
 
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
         state: th_at_j.state,
         operator: Op.Add,
         left: p.j_id,
-        right: syms.one
+        right: p.one
     })
 
     const j_lt = binary({
@@ -82,7 +80,7 @@ export default function (in: Input): Output {
         state: err_at_k.state,
         operator: Op.Add,
         left: p.k_id,
-        right: syms.one
+        right: p.one
     })
 
     const k_lt = binary({

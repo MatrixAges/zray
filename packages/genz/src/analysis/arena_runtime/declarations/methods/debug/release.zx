@@ -1,3 +1,4 @@
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -15,7 +16,6 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { addFn, stmtPos } from "../../ast"
 import mapping from "./mapping"
 import stdCall from "./std_call"
 
@@ -26,13 +26,11 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const start = stmtPos(in)
+    const start = stmtPos(in.ast)
     const sym = in.symbols
     const debug = in.debug
-    const rest = in.omit("context")
 
-
-    const chunk = identifier({ state: in.context, name: "chunk" })
+    const chunk = identifier({ state: in.ast.context, name: "chunk" })
     const size = field({ state: chunk.state, target: chunk.id, name: "size" })
 
     const m = mapping({
@@ -171,20 +169,23 @@ export default function (in: Input): Output {
         no_count: 1
     })
 
-    const state: State = { ...rest, context: done, valid: rest.valid && done.valid }
+    const ast = { ...in.ast, context: done, valid: in.ast.valid && done.valid }
 
-    return addFn({
-        state,
-        name: "rtReleaseChunk",
-        params: [
-            { name: "self", value: sym.this_ptr },
-            { name: "chunk", value: sym.chunk_ptr },
-            { name: "header", value: sym.usize_prim },
-            { name: "flags", value: sym.u8_prim }
-        ],
-        return_type: sym.void_prim,
-        body_start: start + 7,
-        body_count: 3,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: ast,
+            name: "rtReleaseChunk",
+            params: [
+                { name: "self", value: sym.this_ptr },
+                { name: "chunk", value: sym.chunk_ptr },
+                { name: "header", value: sym.usize_prim },
+                { name: "flags", value: sym.u8_prim }
+            ],
+            return_type: sym.void_prim,
+            body_start: start + 7,
+            body_count: 3,
+            exported: false
+        })
+    }
 }

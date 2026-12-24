@@ -18,7 +18,7 @@ export default function (in: Input): Output {
     const syms = in.state.symbols
 
     const cnt_d = subscript({
-        state: in.state.context,
+        state: in.state.ast.context,
         target: syms.counts,
         index: syms.d
     })
@@ -76,9 +76,9 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: fixup.state,
+        ast.context: fixup.state,
+        ast.valid: in.state.ast.valid && fixup.state.valid,
         statements: fixup.stmts,
-        whiles: fixup.whiles,
-        valid: in.state.valid && fixup.state.valid && fixup.stmts.valid
+        whiles: fixup.whiles
     }
 }

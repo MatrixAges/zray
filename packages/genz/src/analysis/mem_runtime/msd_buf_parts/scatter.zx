@@ -1,3 +1,4 @@
+import { callId } from "@/analysis/runtime_ast"
 import { binary, identifier, slice, subscript } from "@/ast/context"
 import {
     assignment,
@@ -11,7 +12,7 @@ import {
 } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { callId, castExpr, memcpyStmt, orderDigit } from "../ast"
+import { castExpr, memcpyStmt, orderDigit } from "../ast"
 
 import type { State } from "../model"
 
@@ -27,7 +28,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const off_arr = identifier({ state: in.state.context, name: "offsets" })
+    const off_arr = identifier({ state: in.state.ast.context, name: "offsets" })
     const total_id = identifier({ state: off_arr.state, name: "total" })
     const b_idx_id = identifier({ state: total_id.state, name: "b_idx" })
     const dst_id = identifier({ state: b_idx_id.state, name: "dst" })
@@ -60,14 +61,18 @@ export default function (in: Input): Output {
     })
 
     const scat_digit = orderDigit({
-        state: { ...in.state, context: b_p1.state },
+        state: {
+            ...in.state,
+            ast.context: b_p1.state,
+            ast.valid: in.state.ast.valid && b_p1.state.valid
+        },
         item: syms.v,
         shift: syms.s,
         mask: syms.two_fifty_five
     })
 
     const off_bi = subscript({
-        state: scat_digit.state.context,
+        state: scat_digit.state.ast.context,
         target: off_arr.id,
         index: b_idx_id.id
     })
@@ -80,13 +85,13 @@ export default function (in: Input): Output {
     })
 
     const dst_us = castExpr({
-        state: { ...scat_digit.state, context: dst_p1.state },
+        state: { ...scat_digit.state, ast.context: dst_p1.state },
         target: syms.usize_prim,
         value: dst_id.id
     })
 
     const tmp_dst = subscript({
-        state: dst_us.state.context,
+        state: dst_us.state.ast.context,
         target: syms.tmp_buf,
         index: dst_us.id
     })
@@ -99,13 +104,13 @@ export default function (in: Input): Output {
     })
 
     const cnt_b_us = castExpr({
-        state: { ...dst_us.state, context: s_gt_0.state },
+        state: { ...dst_us.state, ast.context: s_gt_0.state },
         target: syms.usize_prim,
         value: cnt_b.id
     })
 
     const c_gt_1 = binary({
-        state: cnt_b_us.state.context,
+        state: cnt_b_us.state.ast.context,
         operator: Op.Greater,
         left: c_id.id,
         right: syms.one
@@ -133,15 +138,23 @@ export default function (in: Input): Output {
     })
 
     const call_ins = callId({
-        state: { ...cnt_b_us.state, context: c_le_32.state },
+        state: {
+            ...cnt_b_us.state.ast,
+            context: c_le_32.state,
+            valid: cnt_b_us.state.ast.valid && c_le_32.state.valid
+        },
         name: "insertionSort",
         arguments: [syms.t, sub_id.id]
     })
 
-    const s_u8 = castExpr({ state: call_ins.state, target: syms.u8_prim, value: syms.s })
+    const s_u8 = castExpr({
+        state: { ...cnt_b_us.state, ast: call_ins.state },
+        target: syms.u8_prim,
+        value: syms.s
+    })
 
     const call_rec = callId({
-        state: s_u8.state,
+        state: s_u8.state.ast,
         name: "radixSortMsdBuf",
         arguments: [
             syms.t,
@@ -152,7 +165,7 @@ export default function (in: Input): Output {
     })
 
     const b_off_arr = binding({
-        state: call_rec.state.statements,
+        state: s_u8.state.statements,
         name: "offsets",
         type_expr: syms.u16_256,
         value: syms.undef_val,
@@ -193,7 +206,7 @@ export default function (in: Input): Output {
 
     const done_pref = whileLoop({
         scope: { ...w_pref, state: inc_b1 },
-        columns: call_rec.state.whiles,
+        columns: s_u8.state.whiles,
         condition: b_lt_256.id
     })
 
@@ -240,7 +253,8 @@ export default function (in: Input): Output {
 
     const s_cp = memcpyStmt({
         state: {
-            ...call_rec.state,
+            ...s_u8.state,
+            ast: call_rec.state,
             statements: done_scat.state,
             whiles: done_scat.columns
         },
@@ -307,10 +321,5 @@ export default function (in: Input): Output {
         condition: s_gt_0.id
     })
 
-    return {
-        ...s_cp,
-        statements: br_rec,
-        whiles: done_rec.columns,
-        valid: s_cp.valid && br_rec.valid
-    }
+    return { ...s_cp, statements: br_rec, whiles: done_rec.columns }
 }

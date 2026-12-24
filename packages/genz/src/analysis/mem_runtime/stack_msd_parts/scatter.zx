@@ -1,3 +1,4 @@
+import { callId } from "@/analysis/runtime_ast"
 import {
     binary,
     conditional,
@@ -15,7 +16,7 @@ import {
 } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { callId, castExpr, orderDigit } from "../ast"
+import { castExpr, orderDigit } from "../ast"
 
 import type { State } from "../model"
 
@@ -33,7 +34,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const b_idx_id = identifier({ state: in.state.context, name: "b_idx" })
+    const b_idx_id = identifier({ state: in.state.ast.context, name: "b_idx" })
     const dst_id = identifier({ state: b_idx_id.state, name: "dst" })
 
     const idx_p4 = binary({
@@ -51,14 +52,14 @@ export default function (in: Input): Output {
     })
 
     const scat_digit = orderDigit({
-        state: { ...in.state, context: idx_p4_le_len.state },
+        state: { ...in.state, ast.context: idx_p4_le_len.state },
         item: syms.v,
         shift: syms.shift,
         mask: in.mask_id
     })
 
     const cnt_bidx = subscript({
-        state: scat_digit.state.context,
+        state: scat_digit.state.ast.context,
         target: syms.counts,
         index: b_idx_id.id
     })
@@ -71,13 +72,13 @@ export default function (in: Input): Output {
     })
 
     const dst_usize = castExpr({
-        state: { ...scat_digit.state, context: dst_p1.state },
+        state: { ...scat_digit.state, ast.context: dst_p1.state },
         target: syms.usize_prim,
         value: dst_id.id
     })
 
     const tmp_dst = subscript({
-        state: dst_usize.state.context,
+        state: dst_usize.state.ast.context,
         target: syms.tmp_buf,
         index: dst_usize.id
     })
@@ -90,20 +91,24 @@ export default function (in: Input): Output {
     })
 
     const one_u16 = castExpr({
-        state: { ...dst_usize.state, context: tmp_sl.state },
+        state: { ...dst_usize.state, ast.context: tmp_sl.state },
         target: syms.u16_prim,
         value: syms.one
     })
 
     const fin_max = conditional({
-        state: one_u16.state.context,
+        state: one_u16.state.ast.context,
         condition: in.exact_id,
         yes: one_u16.id,
         no: syms.max_b
     })
 
     const call_fin = callId({
-        state: { ...one_u16.state, context: fin_max.state },
+        state: {
+            ...one_u16.state.ast,
+            context: fin_max.state,
+            valid: one_u16.state.ast.valid && fin_max.state.valid
+        },
         name: "finishWindow",
         arguments: [
             syms.t,
@@ -114,7 +119,7 @@ export default function (in: Input): Output {
     })
 
     const rst_idx = assignment({
-        state: call_fin.state.statements,
+        state: one_u16.state.statements,
         target: syms.idx,
         value: syms.zero
     })
@@ -150,15 +155,15 @@ export default function (in: Input): Output {
     ]
 
     const unroll_res = loop({
-        state: { ...call_fin.state, statements: w_unroll.state },
+        state: { ...one_u16.state, ast: call_fin.state, statements: w_unroll.state },
         lane: 0
     }, {
         while: s => s.lane < 4,
         next: s => {
             const idx_expr = match {
-                s.lane.is_zero => { state: s.state.context, id: syms.idx },
+                s.lane.is_zero => { state: s.state.ast.context, id: syms.idx },
                 _ => binary({
-                    state: s.state.context,
+                    state: s.state.ast.context,
                     operator: Op.Add,
                     left: syms.idx,
                     right: offsets[s.lane]
@@ -187,14 +192,14 @@ export default function (in: Input): Output {
             })
 
             const digit = orderDigit({
-                state: { ...s.state, context: dk_ref.state },
+                state: { ...s.state, ast.context: dk_ref.state },
                 item: vk_ref.id,
                 shift: syms.shift,
                 mask: in.mask_id
             })
 
             const cnt_bk = subscript({
-                state: digit.state.context,
+                state: digit.state.ast.context,
                 target: syms.counts,
                 index: bk_ref.id
             })
@@ -207,13 +212,13 @@ export default function (in: Input): Output {
             })
 
             const dk_us = castExpr({
-                state: { ...digit.state, context: dk_p1.state },
+                state: { ...digit.state, ast.context: dk_p1.state },
                 target: syms.usize_prim,
                 value: dk_ref.id
             })
 
             const tmp_dk = subscript({
-                state: dk_us.state.context,
+                state: dk_us.state.ast.context,
                 target: syms.tmp_buf,
                 index: dk_us.id
             })
@@ -248,7 +253,12 @@ export default function (in: Input): Output {
                 value: vk_ref.id
             })
 
-            s.state = { ...dk_us.state, context: tmp_dk.state, statements: wr_k }
+            s.state = {
+                ...dk_us.state,
+                ast.context: tmp_dk.state,
+                ast.valid: dk_us.state.ast.valid && tmp_dk.state.valid,
+                statements: wr_k
+            }
             s.lane += 1
         }
     })
@@ -308,10 +318,5 @@ export default function (in: Input): Output {
 
     const ret_t = result({ state: ev_fin, value: syms.yes })
 
-    return {
-        ...unroll_res.state,
-        statements: ret_t,
-        whiles: done_scat.columns,
-        valid: unroll_res.state.valid && ret_t.valid
-    }
+    return { ...unroll_res.state, statements: ret_t, whiles: done_scat.columns }
 }

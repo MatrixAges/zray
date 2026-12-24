@@ -1,0 +1,317 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import dropLive from "./drop_live"
+import { LiveQuery } from "./drop_live"
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32,
+    ref_node: u32,
+    field_id?: u32
+}
+
+export type Output = { expr: u32, loop_sym?: u32, iter_row?: u32 }?
+
+export default function (in: Input): Output {
+    if (in.field_id.is_not_null) {
+        return findIterFieldOrigin({
+            table: in.table,
+            control: in.control,
+            live: in.live,
+            sym: in.sym,
+            ref_node: in.ref_node,
+            field_id: in.field_id
+        })
+    }
+
+    return findSymbolOrigin(
+        in.table,
+        in.control,
+        in.live,
+        in.sym,
+        in.ref_node
+    )
+}
+
+function findSymbolOrigin(
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32,
+    ref_node: u32
+): Output {
+    const empty: Output = null
+
+    const scanned = loop({ row: 0, found: empty }, {
+        while: s => s.found.is_null && s.row < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.row]
+
+            if (k == ExpressionKind.Scope) {
+                const rhs = scopeLocalBinding(table, s.row, sym)
+
+                if (
+                    rhs.is_not_null &&
+                        dropLive(LiveQuery.SymUseSafe({
+                            table,
+                            control,
+                            live,
+                            sym
+                        })).ok
+                ) {
+                    s.found = { expr: rhs }
+                }
+            } else if (k == ExpressionKind.Iteration) {
+                const base: u64 = table.lhs[s.row]
+
+                const valid =
+                    table.extra[base + 2] == sym &&
+                    ref_node < table.kinds.length &&
+                    !dropOriginHelper(
+                        OriginHelperQuery.HasCopy({
+                            table,
+                            root: table.extra[base + 5],
+                            sym,
+                            field_id: null
+                        })
+                    )
+
+                if (valid) {
+                    s.found = {
+                        expr: table.extra[base],
+                        loop_sym: sym,
+                        iter_row: integers.narrow(s.row)
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+
+    if (scanned.is_not_null) {
+        return scanned
+    }
+
+    const c_rhs = irLookup(LookupQuery.FindUniqueConstant({ control, sym })).expr
+
+    if (c_rhs.is_null) {
+        return null
+    }
+
+    const safe = dropLive(LiveQuery.SymUseSafe({
+        table,
+        control,
+        live,
+        sym
+    })).ok
+
+    const in_iter = irLookup(LookupQuery.InsideIterBody({ table, target: ref_node })).ok
+
+    if (safe && !in_iter) {
+        return { expr: c_rhs }
+    }
+
+    return null
+}
+
+function findIterFieldOrigin(q: {
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32,
+    ref_node: u32,
+    field_id: u32
+}): Output {
+    const { table, control, live, sym, ref_node, field_id } = q
+
+    const empty: Output = null
+
+    const scanned = loop({ row: 0, found: empty }, {
+        while: s => s.found.is_null && s.row < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.row]
+
+            if (k == ExpressionKind.Iteration) {
+                const base: u64 = table.lhs[s.row]
+
+                if (table.extra[base + 2] == sym) {
+                    s.found = matchIterField(
+                        table,
+                        control,
+                        integers.narrow(s.row),
+                        field_id
+                    )
+                }
+            } else if (k == ExpressionKind.Scope) {
+                const rhs = scopeLocalBinding(table, s.row, sym)
+
+                if (rhs.is_not_null) {
+                    s.found = resolveFieldRhs({
+                        table,
+                        control,
+                        live,
+                        sym,
+                        rhs,
+                        field_id
+                    })
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
+
+    if (scanned.is_not_null) {
+        return scanned
+    }
+
+    const c_rhs = irLookup(LookupQuery.FindUniqueConstant({ control, sym })).expr
+
+    if (c_rhs.is_null) {
+        return null
+    }
+
+    if (irLookup(LookupQuery.InsideIterBody({ table, target: ref_node })).ok) {
+        return null
+    }
+
+    return resolveFieldRhs({
+        table,
+        control,
+        live,
+        sym,
+        rhs: c_rhs,
+        field_id
+    })
+}
+
+function resolveFieldRhs(q: {
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32,
+    rhs: u32,
+    field_id: u32
+}): Output {
+    const { table, control, live, sym, rhs, field_id } = q
+
+    if (rhs >= table.kinds.length) {
+        return null
+    }
+
+    const rk = table.kinds[rhs]
+
+    if (rk == ExpressionKind.Iteration) {
+        if (dropLive(LiveQuery.SymUseSafe({
+            table,
+            control,
+            live,
+            sym
+        })).ok) {
+            return matchIterField(
+                table,
+                control,
+                rhs,
+                field_id
+            )
+        }
+    } else if (rk == ExpressionKind.Object) {
+        const safe = dropLive(
+            LiveQuery.FieldSymUseSafe({
+                table,
+                control,
+                live,
+                sym,
+                field_id
+            })
+        ).ok
+
+        if (safe) {
+            const val = irObject(
+                ObjectQuery.ObjectField({ table, obj: rhs, field_id })
+            ).expr
+
+            if (val.is_not_null) {
+                return { expr: val }
+            }
+        }
+    }
+
+    return null
+}
+
+function scopeLocalBinding(table: Expressions, row: u64, sym: u32): u32? {
+    const first: u64 = table.lhs[row]
+    const count: u64 = table.rhs[row]
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: b => b.hit.is_null && b.i < count,
+        next: b => {
+            if (table.extra[first + 1 + b.i] == sym) {
+                b.hit = table.extra[first + 1 + count + b.i]
+            }
+
+            b.i += 1
+        },
+        return: b => b.hit
+    })
+}
+
+function matchIterField(
+    table: Expressions,
+    control: Control,
+    iter_row: u32,
+    field_id: u32
+): Output {
+    const base: u64 = table.lhs[iter_row]
+    const iter_sym = table.extra[base + 2]
+
+    const obj = irObject(
+        ObjectQuery.ResolveObject({
+            table,
+            control,
+            start: table.extra[base]
+        })
+    ).expr
+
+    if (obj.is_null) {
+        return null
+    }
+
+    if (
+        dropOriginHelper(
+            OriginHelperQuery.HasCopy({
+                table,
+                root: table.extra[base + 5],
+                sym: iter_sym,
+                field_id
+            })
+        )
+    ) {
+        return null
+    }
+
+    const val = irObject(ObjectQuery.ObjectField({ table, obj, field_id })).expr
+
+    if (val.is_null) {
+        return null
+    }
+
+    return { expr: val, loop_sym: iter_sym, iter_row }
+}

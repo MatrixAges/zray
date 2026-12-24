@@ -1,6 +1,5 @@
+import { addFn, callId, stmtPos } from "@/analysis/runtime_ast"
 import { identifier, result } from "@/ast/context"
-
-import { addFn, callId, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -11,11 +10,15 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const a_id = identifier({ state: in.context, name: "a" })
+    const a_id = identifier({ state: in.ast.context, name: "a" })
     const b_id = identifier({ state: a_id.state, name: "b" })
 
     const call_eql = callId({
-        state: { ...in, context: b_id.state, valid: in.valid && b_id.state.valid },
+        state: {
+            ...in.ast,
+            context: b_id.state,
+            valid: in.ast.valid && b_id.state.valid
+        },
         name: "eqlAny",
         arguments: [a_id.id, b_id.id]
     })
@@ -24,20 +27,23 @@ export default function (in: Input): Output {
 
     const body_ctx = result({ state: call_eql.state.context, value: call_eql.id })
 
-    const s_body: State = {
+    const a_body = {
         ...call_eql.state,
         context: body_ctx,
         valid: call_eql.state.valid && body_ctx.valid
     }
 
-    return addFn({
-        state: s_body,
-        name: "eqlKey",
-        params: [{ name: "a", value: syms.k }, { name: "b", value: syms.k }],
-        return_type: syms.bool_prim,
-        body_start,
-        body_count: stmtPos(s_body) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_body,
+            name: "eqlKey",
+            params: [{ name: "a", value: syms.k }, { name: "b", value: syms.k }],
+            return_type: syms.bool_prim,
+            body_start,
+            body_count: stmtPos(a_body) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }

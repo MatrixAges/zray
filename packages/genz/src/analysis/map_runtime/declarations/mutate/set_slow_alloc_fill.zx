@@ -1,3 +1,4 @@
+import { branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -11,8 +12,6 @@ import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-
-import { branchStmt, callId, stmtPos } from "../ast"
 
 import type { State } from "../model"
 import type { Env } from "./env"
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const tomb_sent = integer({ state: env.state.context, value: 4294967295 })
+    const tomb_sent = integer({ state: env.state.ast.context, value: 4294967295 })
 
     const gl_zero = binary({
         state: tomb_sent.state,
@@ -70,9 +69,9 @@ export default function (in: Input): Output {
 
     const rehash_call = callId({
         state: {
-            ...env.state,
+            ...env.state.ast,
             context: rehash_slc.state,
-            valid: env.state.valid && rehash_slc.state.valid
+            valid: env.state.ast.valid && rehash_slc.state.valid
         },
         name: "rehashBuckets",
         arguments: [
@@ -161,19 +160,19 @@ export default function (in: Input): Output {
         right: symbols.one
     })
 
-    const s_pre: State = {
+    const a_pre = {
         ...rehash_call.state,
         context: gl_dec.state,
         valid: rehash_call.state.valid && gl_dec.state.valid
     }
 
-    const rehash_yes_start = stmtPos(s_pre)
-    const e_rh = expressionStatement({ state: s_pre.context, value: rehash_call.id })
-    const s_ry: State = { ...s_pre, context: e_rh, valid: s_pre.valid && e_rh.valid }
-    const rehash_yes_count = stmtPos(s_ry) - rehash_yes_start
+    const rehash_yes_start = stmtPos(a_pre)
+    const e_rh = expressionStatement({ state: a_pre.context, value: rehash_call.id })
+    const a_ry = { ...a_pre, context: e_rh, valid: a_pre.valid && e_rh.valid }
+    const rehash_yes_count = stmtPos(a_ry) - rehash_yes_start
 
-    const tomb_yes_start = stmtPos(s_ry)
-    const ty1 = assignment({ state: s_ry.context, target: c_tomb.id, value: in.tag_id })
+    const tomb_yes_start = stmtPos(a_ry)
+    const ty1 = assignment({ state: a_ry.context, target: c_tomb.id, value: in.tag_id })
     const ty2 = assignment({ state: ty1, target: s_tomb.id, value: env.self_len })
 
     const ty3 = assignment({
@@ -182,22 +181,22 @@ export default function (in: Input): Output {
         value: env.self_growth_left
     })
 
-    const s_ty: State = { ...s_ry, context: ty3, valid: s_ry.valid && ty3.valid }
-    const tomb_yes_count = stmtPos(s_ty) - tomb_yes_start
+    const a_ty = { ...a_ry, context: ty3, valid: a_ry.valid && ty3.valid }
+    const tomb_yes_count = stmtPos(a_ty) - tomb_yes_start
 
-    const emp_yes_start = stmtPos(s_ty)
-    const ey1 = assignment({ state: s_ty.context, target: c_emp.id, value: in.tag_id })
+    const emp_yes_start = stmtPos(a_ty)
+    const ey1 = assignment({ state: a_ty.context, target: c_emp.id, value: in.tag_id })
     const ey2 = assignment({ state: ey1, target: s_emp.id, value: env.self_len })
     const ey3 = assignment({ state: ey2, target: in.next_gl_id, value: gl_dec.id })
-    const s_ey: State = { ...s_ty, context: ey3, valid: s_ty.valid && ey3.valid }
-    const emp_yes_count = stmtPos(s_ey) - emp_yes_start
+    const a_ey = { ...a_ty, context: ey3, valid: a_ty.valid && ey3.valid }
+    const emp_yes_count = stmtPos(a_ey) - emp_yes_start
 
-    const rehash_no_start = stmtPos(s_ey)
-    const rn1 = expressionStatement({ state: s_ey.context, value: cp_c.id })
+    const rehash_no_start = stmtPos(a_ey)
+    const rn1 = expressionStatement({ state: a_ey.context, value: cp_c.id })
     const rn2 = expressionStatement({ state: rn1, value: cp_s.id })
 
-    const s_rn = branchStmt({
-        state: { ...s_ey, context: rn2, valid: s_ey.valid && rn2.valid },
+    const a_rn = branchStmt({
+        state: { ...a_ey, context: rn2, valid: a_ey.valid && rn2.valid },
         condition: has_tomb.id,
         yes_start: tomb_yes_start,
         yes_count: tomb_yes_count,
@@ -206,11 +205,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: s_rn,
+        state: { ...env.state, ast: a_rn },
         do_rehash: do_rehash.id,
         rehash_yes_start,
         rehash_yes_count,
         rehash_no_start,
-        rehash_no_count: stmtPos(s_rn) - rehash_no_start
+        rehash_no_count: stmtPos(a_rn) - rehash_no_start
     }
 }

@@ -19,7 +19,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const fill_id = identifier({ state: in.context, name: "fill" })
+    const fill_id = identifier({ state: in.ast.context, name: "fill" })
     const cur_id = identifier({ state: fill_id.state, name: "cur" })
     const wblk_id = identifier({ state: cur_id.state, name: "wblk" })
     const f_id = identifier({ state: wblk_id.state, name: "f" })
@@ -41,26 +41,26 @@ export default function (in: Input): Output {
     const item_i = subscript({ state: i_lt_len.state, target: syms.items, index: syms.i })
 
     const b_digit = orderDigit({
-        state: { ...in, context: item_i.state },
+        state: { ...in, ast.context: item_i.state },
         item: syms.v,
         shift: syms.shift,
         mask: syms.sixty_three
     })
 
     const fill_b = subscript({
-        state: b_digit.state.context,
+        state: b_digit.state.ast.context,
         target: fill_id.id,
         index: syms.b
     })
 
     const f_us = castExpr({
-        state: { ...b_digit.state, context: fill_b.state },
+        state: { ...b_digit.state, ast.context: fill_b.state },
         target: syms.usize_prim,
         value: fill_b.id
     })
 
     const b_mul_64 = binary({
-        state: f_us.state.context,
+        state: f_us.state.ast.context,
         operator: Op.Multiply,
         left: syms.b,
         right: syms.sixty_four
@@ -131,14 +131,14 @@ export default function (in: Input): Output {
     })
 
     const nf_u8 = castExpr({
-        state: { ...f_us.state, context: curb_p1.state },
+        state: { ...f_us.state, ast.context: curb_p1.state },
         target: syms.u8_prim,
         value: nf_id.id,
         truncate: true
     })
 
     const i_p1 = binary({
-        state: nf_u8.state.context,
+        state: nf_u8.state.ast.context,
         operator: Op.Add,
         left: syms.i,
         right: syms.one
@@ -176,7 +176,7 @@ export default function (in: Input): Output {
     })
 
     const s_z1 = memsetZero({
-        state: { ...nf_u8.state, context: b_p1.state, statements: b_fill },
+        state: { ...nf_u8.state, ast.context: b_p1.state, statements: b_fill },
         target: fill_id.id,
         val: syms.zero
     })
@@ -347,8 +347,8 @@ export default function (in: Input): Output {
 
     return {
         ...s_cp,
+        ast.valid: s_cp.ast.valid && b_p1.state.valid,
         statements: done_pref.state,
-        whiles: done_pref.columns,
-        valid: s_cp.valid && done_pref.state.valid
+        whiles: done_pref.columns
     }
 }

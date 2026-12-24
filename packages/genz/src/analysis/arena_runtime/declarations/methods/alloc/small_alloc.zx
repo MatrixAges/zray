@@ -1,3 +1,4 @@
+import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
@@ -11,7 +12,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import { branchStmt, stmtPos } from "../../ast"
 import { scrubBytes } from "../debug/hooks"
 import allocGrow from "./grow"
 import growExprs from "./grow_exprs"
@@ -48,10 +48,10 @@ export default function (in: Input): Output {
 
     const inl = inlineFast({ state: in.state, align_id: in.align_id, len_id: in.len_id })
 
-    const inline_start = stmtPos(inl.state)
+    const inline_start = stmtPos(inl.state.ast)
 
     const i0 = binding({
-        state: inl.state.context,
+        state: inl.state.ast.context,
         name: "inline_slice",
         type_expr: sym.u8_mut_slice,
         value: inl.inline_buf_addr
@@ -78,8 +78,8 @@ export default function (in: Input): Output {
         value: inl.inline_offset_expr
     })
 
-    const s_after_inl = branchStmt({
-        state: { ...inl.state, context: i3, valid: inl.state.valid && i3.valid },
+    const a_after_inl = branchStmt({
+        state: { ...inl.state.ast, context: i3, valid: inl.state.ast.valid && i3.valid },
         condition: inl.inline_fits,
         yes_start: inl.yes_start,
         yes_count: inl.yes_count,
@@ -87,10 +87,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const inline_count = stmtPos(s_after_inl) - inline_start
+    const inline_count = stmtPos(a_after_inl) - inline_start
 
     const fp = freelistPop({
-        state: s_after_inl,
+        state: { ...inl.state, ast: a_after_inl },
         cls_id: in.cls_id,
         slot_size_id: in.slot_size_id
     })
@@ -118,17 +118,21 @@ export default function (in: Input): Output {
     })
 
     const sp = growSpans({ grow: ge, link: le })
-    const start = stmtPos(sp.state)
+    const start = stmtPos(sp.state.ast)
 
     const flags = binding({
-        state: sp.state.context,
+        state: sp.state.ast.context,
         name: "flags",
         type_expr: sym.u8_prim,
         value: sp.state.debug.flags
     })
 
-    const s_cached = branchStmt({
-        state: { ...sp.state, context: flags, valid: sp.state.valid && flags.valid },
+    const a_cached = branchStmt({
+        state: {
+            ...sp.state.ast,
+            context: flags,
+            valid: sp.state.ast.valid && flags.valid
+        },
         condition: sp.state.debug.cache,
         yes_start: inline_start,
         yes_count: inline_count,
@@ -137,7 +141,7 @@ export default function (in: Input): Output {
     })
 
     const b_cls = binding({
-        state: s_cached.context,
+        state: a_cached.context,
         name: "cls",
         type_expr: sym.usize_prim,
         value: in.cls_expr
@@ -150,13 +154,13 @@ export default function (in: Input): Output {
         value: in.slot_size_expr
     })
 
-    const s_pop = branchStmt({
+    const a_pop = branchStmt({
         state: {
-            ...s_cached,
+            ...a_cached,
             context: b_slot_size,
-            valid: s_cached.valid && b_slot_size.valid
+            valid: a_cached.valid && b_slot_size.valid
         },
-        condition: s_cached.debug.cache,
+        condition: sp.state.debug.cache,
         yes_start: fp.start,
         yes_count: fp.count,
         no_start: 0,
@@ -164,7 +168,7 @@ export default function (in: Input): Output {
     })
 
     const b_sab = binding({
-        state: s_pop.context,
+        state: a_pop.context,
         name: "slot_align_bytes",
         type_expr: sym.usize_prim,
         value: in.slot_align_bytes_expr
@@ -173,7 +177,10 @@ export default function (in: Input): Output {
     const b_sa = binding({ state: b_sab, name: "slot_align", value: in.slot_align_expr })
 
     const s_small_done = allocGrow({
-        state: { ...s_pop, context: b_sa, valid: s_pop.valid && b_sa.valid },
+        state: {
+            ...sp.state,
+            ast: { ...a_pop, context: b_sa, valid: a_pop.valid && b_sa.valid }
+        },
         search: s_loop,
         ge,
         le,
@@ -183,13 +190,13 @@ export default function (in: Input): Output {
         self_end: in.self_end
     })
 
-    return { state: s_small_done, start, count: stmtPos(s_small_done) - start }
+    return { state: s_small_done, start, count: stmtPos(s_small_done.ast) - start }
 }
 
 function freelistPop(arg: { state: State, cls_id: u32, slot_size_id: u32 }): Output {
     const sym = arg.state.symbols
 
-    const p_id = identifier({ state: arg.state.context, name: "p" })
+    const p_id = identifier({ state: arg.state.ast.context, name: "p" })
 
     const self_free_heads = field({
         state: p_id.state,
@@ -236,36 +243,36 @@ function freelistPop(arg: { state: State, cls_id: u32, slot_size_id: u32 }): Out
         end: arg.slot_size_id
     })
 
-    const s_prep: State = {
-        ...arg.state,
+    const a_prep = {
+        ...arg.state.ast,
         context: verify_slice.state,
-        valid: arg.state.valid && verify_slice.state.valid
+        valid: arg.state.ast.valid && verify_slice.state.valid
     }
 
-    const pop_start = stmtPos(s_prep)
+    const pop_start = stmtPos(a_prep)
 
     const p0 = assignment({
-        state: s_prep.context,
+        state: a_prep.context,
         target: head_slot.id,
         value: next_ptr.id
     })
 
     const verified = scrubBytes({
         state: p0,
-        condition: s_prep.debug.scrub,
+        condition: arg.state.debug.scrub,
         bytes: verify_slice.id,
         name: "rtVerifyScrubbed"
     })
 
     const p1 = result({ state: verified, value: p_id.id })
 
-    const s_pop: State = { ...s_prep, context: p1, valid: s_prep.valid && p1.valid }
-    const pop_count = stmtPos(s_pop) - pop_start
+    const a_pop = { ...a_prep, context: p1, valid: a_prep.valid && p1.valid }
+    const pop_count = stmtPos(a_pop) - pop_start
 
-    const cache_start = stmtPos(s_pop)
+    const cache_start = stmtPos(a_pop)
 
-    const s_pop_if = branchStmt({
-        state: s_pop,
+    const a_pop_if = branchStmt({
+        state: a_pop,
         condition: head_slot.id,
         yes_start: pop_start,
         yes_count: pop_count,
@@ -274,5 +281,9 @@ function freelistPop(arg: { state: State, cls_id: u32, slot_size_id: u32 }): Out
         capture: "p".bytes
     })
 
-    return { state: s_pop_if, start: cache_start, count: stmtPos(s_pop_if) - cache_start }
+    return {
+        state: { ...arg.state, ast: a_pop_if },
+        start: cache_start,
+        count: stmtPos(a_pop_if) - cache_start
+    }
 }

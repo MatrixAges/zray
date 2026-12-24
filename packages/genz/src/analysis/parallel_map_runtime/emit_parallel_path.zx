@@ -22,14 +22,15 @@ import {
 import {
     asType,
     methodCall,
+    objectValues,
     stdPath,
     stmtPos,
     whileLoop
-} from "../map_runtime/declarations/ast"
-import { errCatch, minExpr, objectValues } from "./ast"
+} from "../runtime_ast"
+import { errCatch, minExpr } from "./ast"
 import emitParallelFinish from "./emit_parallel_finish"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = {
@@ -45,7 +46,6 @@ export type Output = { state: State, start: u32, count: u32 }
 export default function (in: Input): Output {
     const s = in.state
     const p = in.prepared
-    const syms = s.symbols
 
     const items_len = field({ state: s.context, target: p.items_id, name: "len".bytes })
 
@@ -77,13 +77,13 @@ export default function (in: Input): Output {
 
     const as_one = asType({
         state: { ...min_items.state, context: chunk_raw.state },
-        target_type: syms.usize_prim,
-        value: syms.one
+        target_type: p.usize_prim,
+        value: p.one
     })
 
     const as_64 = asType({
         state: as_one.state,
-        target_type: syms.usize_prim,
+        target_type: p.usize_prim,
         value: p.chunk_max_val
     })
 
@@ -127,7 +127,7 @@ export default function (in: Input): Output {
     const spawn_catch = errCatch({
         state: { ...spawn_fn.state, context: spawn_call.state },
         value: spawn_call.id,
-        fallback: syms.null_val
+        fallback: p.null_val
     })
 
     const th_at_w = subscript({
@@ -140,7 +140,7 @@ export default function (in: Input): Output {
         state: th_at_w.state,
         operator: Op.Add,
         left: p.wid_id,
-        right: syms.one
+        right: p.one
     })
 
     const w_lt = binary({
@@ -176,21 +176,21 @@ export default function (in: Input): Output {
     const b_mw = binding({
         state: fin_loops.state.context,
         name: "max_workers".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: p.max_workers_val
     })
 
     const b_wc = binding({
         state: b_mw,
         name: "worker_count".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: min_items.id
     })
 
     const b_ch = binding({
         state: b_wc,
         name: "chunk".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: chunk_val.id
     })
 
@@ -251,7 +251,7 @@ export default function (in: Input): Output {
     const splat_null = builtin({
         state: th_arr.state,
         name: B.Splat,
-        arguments: [syms.null_val]
+        arguments: [p.null_val]
     })
 
     const v_th = variable({
@@ -264,8 +264,8 @@ export default function (in: Input): Output {
     const v_wid = variable({
         state: v_th,
         name: "wid".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.one
+        type_expr: p.usize_prim,
+        value: p.one
     })
 
     const after_spawn_loop = whileLoop({
@@ -278,7 +278,7 @@ export default function (in: Input): Output {
     const main_call = call({
         state: after_spawn_loop.context,
         callee: run_fn.id,
-        arguments: [state_addr.id, syms.zero],
+        arguments: [state_addr.id, p.zero],
         fallible: false
     })
 
@@ -287,8 +287,8 @@ export default function (in: Input): Output {
     const v_j = variable({
         state: main_stmt,
         name: "j".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.one
+        type_expr: p.usize_prim,
+        value: p.one
     })
 
     const after_join_loop = whileLoop({
@@ -301,8 +301,8 @@ export default function (in: Input): Output {
     const v_k = variable({
         state: after_join_loop.context,
         name: "k".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero
+        type_expr: p.usize_prim,
+        value: p.zero
     })
 
     const after_err_loop = whileLoop({

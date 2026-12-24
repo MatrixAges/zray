@@ -1,7 +1,8 @@
+import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import { assignment, binary, binding } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, inlineRange, stmtPos } from "../../ast"
+import inlineRange from "../inline_range"
 
 import type { State } from "../../model"
 
@@ -22,7 +23,7 @@ export default function (in: Input): Output {
     const sym = r.state.symbols
 
     const len_nz = binary({
-        state: r.state.context,
+        state: r.state.ast.context,
         operator: O.NotEqual,
         left: in.mem_len,
         right: sym.zero
@@ -49,36 +50,36 @@ export default function (in: Input): Output {
         right: eq_inline_end.id
     })
 
-    const s_prep: State = {
-        ...r.state,
+    const a_prep = {
+        ...r.state.ast,
         context: rewind_cond.state,
-        valid: r.state.valid && rewind_cond.state.valid
+        valid: r.state.ast.valid && rewind_cond.state.valid
     }
 
-    const rw_start = stmtPos(s_prep)
+    const rw_start = stmtPos(a_prep)
 
     const rw0 = assignment({
-        state: s_prep.context,
+        state: a_prep.context,
         target: r.self_inline_end,
         value: r.inline_start_id
     })
 
-    const s_rw: State = { ...s_prep, context: rw0, valid: s_prep.valid && rw0.valid }
+    const a_rw = { ...a_prep, context: rw0, valid: a_prep.valid && rw0.valid }
 
-    const rw_count = stmtPos(s_rw) - rw_start
-    const yes_start = stmtPos(s_rw)
+    const rw_count = stmtPos(a_rw) - rw_start
+    const yes_start = stmtPos(a_rw)
 
     const y0 = binding({
-        state: s_rw.context,
+        state: a_rw.context,
         name: "inline_start",
         type_expr: sym.usize_prim,
         value: r.inline_start_expr
     })
 
-    const s_y0: State = { ...s_rw, context: y0, valid: s_rw.valid && y0.valid }
+    const a_y0 = { ...a_rw, context: y0, valid: a_rw.valid && y0.valid }
 
-    const s_yes = branchStmt({
-        state: s_y0,
+    const a_yes = branchStmt({
+        state: a_y0,
         condition: rewind_cond.id,
         yes_start: rw_start,
         yes_count: rw_count,
@@ -87,11 +88,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: s_yes,
+        state: { ...r.state, ast: a_yes },
         inline_buf_addr: r.inline_buf_addr,
         inline_base_expr: r.inline_base_expr,
         in_inline: r.in_inline,
         yes_start,
-        yes_count: stmtPos(s_yes) - yes_start
+        yes_count: stmtPos(a_yes) - yes_start
     }
 }

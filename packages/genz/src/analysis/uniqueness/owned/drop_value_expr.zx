@@ -1,0 +1,247 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import dropLive from "./drop_live"
+import { LiveQuery } from "./drop_live"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { IterStep } from "./drop_target"
+
+export type Input = {
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    idx: u64
+}
+
+export type Output = { ok: bool, work: u32[], iter_work: IterStep[] }
+
+export default function (in: Input): Output {
+    const { table, control, live, idx } = in
+
+    const work: u32[] = []
+    const iter_work: IterStep[] = []
+
+    if (table.kinds[idx] == ExpressionKind.Field) {
+        return stepFieldExpr(in)
+    }
+
+    if (table.kinds[idx] == ExpressionKind.ListOperation) {
+        const base: u64 = table.lhs[idx]
+        const op = decodeCollectionKind(table.extra[base])
+
+        if (op == CollectionKind.AssumeCapacitySlice) {
+            return {
+                ok: true,
+                work: work.push(table.extra[base + 1]).value,
+                iter_work
+            }
+        }
+
+        if (
+            op == CollectionKind.AppendAssumeCapacity ||
+                op == CollectionKind.AppendSliceAssumeCapacity
+        ) {
+            const next = work
+                .push(table.extra[base + 1]).value
+                .push(table.extra[base + 2]).value
+
+            return { ok: true, work: next, iter_work }
+        }
+
+        return { ok: false, work, iter_work }
+    }
+
+    const src: u64 = table.lhs[idx]
+    const slot_idx = table.rhs[idx]
+
+    if (src >= table.kinds.length) {
+        return { ok: false, work, iter_work }
+    }
+
+    if (table.kinds[src] == ExpressionKind.Tuple) {
+        return {
+            ok: true,
+            work: work.push(table.extra[table.lhs[src] + slot_idx]).value,
+            iter_work
+        }
+    }
+
+    if (table.kinds[src] != ExpressionKind.ListOperation) {
+        return { ok: false, work, iter_work }
+    }
+
+    const base: u64 = table.lhs[src]
+    const op = decodeCollectionKind(table.extra[base])
+    const recv = table.extra[base + 1]
+
+    if (op == CollectionKind.Slice) {
+        return { ok: false, work, iter_work }
+    }
+
+    const unary_op =
+        op == CollectionKind.Pop ||
+        op == CollectionKind.Sort ||
+        op == CollectionKind.Reverse
+
+    if (unary_op) {
+        return { ok: true, work: work.push(recv).value, iter_work }
+    }
+
+    if (op == CollectionKind.Splice && slot_idx <= 1) {
+        const next = match {
+            slot_idx.is_zero =>
+                work.push(recv).value.push(table.extra[base + 4]).value,
+            _ => work.push(recv).value
+        }
+
+        return { ok: true, work: next, iter_work }
+    }
+
+    if (slot_idx.is_not_zero) {
+        return { ok: false, work, iter_work }
+    }
+
+    const one_arg = match op {
+        CollectionKind.Push => true,
+        CollectionKind.Append => true,
+        CollectionKind.Concat => true,
+        CollectionKind.SetAdd => true,
+        _ => false
+    }
+
+    if (one_arg) {
+        return {
+            ok: true,
+            work: work.push(recv).value.push(table.extra[base + 2]).value,
+            iter_work
+        }
+    }
+
+    if (op == CollectionKind.MapSet) {
+        const next = work
+            .push(recv).value
+            .push(table.extra[base + 2]).value
+            .push(table.extra[base + 3]).value
+
+        return { ok: true, work: next, iter_work }
+    }
+
+    if (op == CollectionKind.MapDelete || op == CollectionKind.SetDelete) {
+        return { ok: true, work: work.push(recv).value, iter_work }
+    }
+
+    return { ok: false, work, iter_work }
+}
+
+function stepFieldExpr(q: Input): Output {
+    const { table, control, live, idx } = q
+
+    const work: u32[] = []
+    const iter_work: IterStep[] = []
+    const field_id = table.rhs[idx]
+
+    const base = loop({
+        cur: table.lhs[idx],
+        depth: 0
+    }, {
+        while: s => s.depth < 16 && s.cur < table.kinds.length,
+        next: s => {
+            const bk = table.kinds[s.cur]
+
+            if (bk == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (bk == ExpressionKind.Reference) {
+                const sym = table.lhs[s.cur]
+                const rhs = irLookup(LookupQuery.ScopeBindingRhs({ table, sym })).expr
+
+                if (rhs.is_not_null) {
+                    s.cur = rhs
+                    s.depth += 1
+                } else {
+                    const c_rhs = irLookup(
+                        LookupQuery.FindUniqueConstant({ control, sym })
+                    ).expr
+
+                    if (c_rhs.is_not_null) {
+                        const safe = dropLive(
+                            LiveQuery.SymUseSafe({
+                                table,
+                                control,
+                                live,
+                                sym
+                            })
+                        ).ok
+
+                        const in_iter = irLookup(
+                            LookupQuery.InsideIterBody({ table, target: s.cur })
+                        ).ok
+
+                        if (safe && !in_iter) {
+                            s.cur = c_rhs
+                            s.depth += 1
+                        } else {
+                            s.depth = 16
+                        }
+                    } else {
+                        s.depth = 16
+                    }
+                }
+            } else {
+                s.depth = 16
+            }
+        },
+        return: s => s.cur
+    })
+
+    if (base >= table.kinds.length) {
+        return { ok: false, work, iter_work }
+    }
+
+    const bk = table.kinds[base]
+
+    if (bk == ExpressionKind.Object) {
+        const fval = irObject(
+            ObjectQuery.ObjectField({ table, obj: base, field_id })
+        ).expr
+
+        return match {
+            fval.is_not_null => { ok: true, work: work.push(fval).value, iter_work },
+            _ => { ok: false, work, iter_work }
+        }
+    }
+
+    if (bk == ExpressionKind.Iteration) {
+        const obj = irObject(
+            ObjectQuery.ResolveObject({
+                table,
+                control,
+                start: table.extra[table.lhs[base]]
+            })
+        ).expr
+
+        if (obj.is_not_null) {
+            const fval = irObject(ObjectQuery.ObjectField({ table, obj, field_id })).expr
+
+            if (fval.is_not_null) {
+                return {
+                    ok: true,
+                    work: work.push(fval).value,
+                    iter_work: iter_work.push({
+                        iter_row: base,
+                        loop_sym: table.extra[table.lhs[base] + 2],
+                        field_id
+                    }).value
+                }
+            }
+        }
+    }
+
+    return { ok: false, work, iter_work }
+}

@@ -1,3 +1,4 @@
+import { asType, callId, stmtPos } from "@/analysis/runtime_ast"
 import { binary, binding, builtin, identifier, result, text } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
@@ -5,7 +6,6 @@ import {
     ExpressionsKind as K
 } from "@/printer/model"
 
-import { asType, callId, stmtPos } from "../ast"
 import loadWord from "./load_word"
 
 import type { State } from "../model"
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     })
 
     const off = binary({
-        state: k0.state.context,
+        state: k0.state.ast.context,
         operator: O.Subtract,
         left: in.key_len,
         right: in.eight
@@ -49,14 +49,14 @@ export default function (in: Input): Output {
     })
 
     const k1 = loadWord({
-        state: { ...k0.state, context: hi_ptr.state },
+        state: { ...k0.state, ast.context: hi_ptr.state },
         ptr: hi_ptr.id,
         off: symbols.zero,
         width: in.eight,
         target_type: symbols.u64_prim
     })
 
-    const prod_id = identifier({ state: k1.state.context, name: "prod" })
+    const prod_id = identifier({ state: k1.state.ast.context, name: "prod" })
 
     const unsigned_tag = text({
         state: prod_id.state,
@@ -93,9 +93,9 @@ export default function (in: Input): Output {
 
     const k0_128 = asType({
         state: {
-            ...k1.state,
+            ...k1.state.ast,
             context: k1_x.state,
-            valid: k1.state.valid && k1_x.state.valid
+            valid: k1.state.ast.valid && k1_x.state.valid
         },
         target_type: u128_ty.id,
         value: k0_x.id
@@ -181,11 +181,7 @@ export default function (in: Input): Output {
 
     const r = result({ state: b_prod, value: mixed.id })
 
-    const s_done: State = {
-        ...mixed.state,
-        context: r,
-        valid: mixed.state.valid && r.valid
-    }
+    const a_done = { ...mixed.state, context: r, valid: mixed.state.valid && r.valid }
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return { state: { ...k1.state, ast: a_done }, start, count: stmtPos(a_done) - start }
 }

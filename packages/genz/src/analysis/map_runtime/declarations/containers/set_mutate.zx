@@ -1,3 +1,4 @@
+import { addFn, appendFields, methodCall, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -9,8 +10,6 @@ import {
     tuple
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
-
-import { addFn, appendFields, methodCall, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -31,10 +30,11 @@ export type Output = State
 
 export default function (in: Input): Output {
     const s = in.state
+    const a = s.ast
 
     const { symbols } = s
 
-    const res_id = identifier({ state: s.context, name: "res" })
+    const res_id = identifier({ state: a.context, name: "res" })
 
     const call_args: u32[] = match {
         in.include_unit => [
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
     }
 
     const inner_call = methodCall({
-        state: { ...s, context: res_id.state },
+        state: { ...a, context: res_id.state },
         target: in.self_inner,
         member: in.inner_method,
         arguments: call_args
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     const ret_stmt = result({ state: bind_res, value: ret_tuple.id })
 
-    const after_body: State = {
+    const after_body = {
         ...wrap_fields.state,
         context: ret_stmt,
         valid: wrap_fields.state.valid && ret_stmt.valid
@@ -107,18 +107,25 @@ export default function (in: Input): Output {
 
     const body_count = stmtPos(after_body) - body_start
 
-    return addFn({
-        state: after_body,
-        name: in.name,
-        params: [
-            { name: "self", value: symbols.this_type },
-            { name: "allocator", value: in.alloc_type },
-            { name: "key", value: symbols.k },
-            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
-        ],
-        return_type: in.ret_type,
-        body_start,
-        body_count,
-        exported: true
-    })
+    return {
+        ...s,
+        ast: addFn({
+            state: after_body,
+            name: in.name,
+            params: [
+                { name: "self", value: symbols.this_type },
+                { name: "allocator", value: in.alloc_type },
+                { name: "key", value: symbols.k },
+                {
+                    name: "exclusive",
+                    value: symbols.bool_prim,
+                    comptime_parameter: true
+                }
+            ],
+            return_type: in.ret_type,
+            body_start,
+            body_count,
+            exported: true
+        })
+    }
 }

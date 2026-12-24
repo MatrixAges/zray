@@ -1,4 +1,11 @@
 import {
+    addFn,
+    branchStmt,
+    callId,
+    stmtPos,
+    whileLoop
+} from "@/analysis/runtime_ast"
+import {
     assignment,
     binary,
     conditional,
@@ -8,8 +15,6 @@ import {
     variable
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { addFn, branchStmt, callId, stmtPos, whileLoop } from "../ast"
 
 import type { State } from "../model"
 
@@ -26,7 +31,7 @@ export default function (in: Input): Output {
 function addMaxLoad(src: State): State {
     const { symbols } = src
 
-    const bc_id = identifier({ state: src.context, name: "bcount" })
+    const bc_id = identifier({ state: src.ast.context, name: "bcount" })
     const c_thresh = integer({ state: bc_id.state, value: 262144 })
 
     const ge_thresh = binary({
@@ -71,32 +76,35 @@ function addMaxLoad(src: State): State {
         no: sub2.id
     })
 
-    const s_pre: State = {
-        ...src,
+    const a_pre = {
+        ...src.ast,
         context: cond_val.state,
-        valid: src.valid && cond_val.state.valid
+        valid: src.ast.valid && cond_val.state.valid
     }
 
-    const start = stmtPos(s_pre)
-    const r = result({ state: s_pre.context, value: cond_val.id })
-    const s_done: State = { ...s_pre, context: r, valid: s_pre.valid && r.valid }
+    const start = stmtPos(a_pre)
+    const r = result({ state: a_pre.context, value: cond_val.id })
+    const a_done = { ...a_pre, context: r, valid: a_pre.valid && r.valid }
 
-    return addFn({
-        state: s_done,
-        name: "maxLoad",
-        params: [{ name: "bcount", value: symbols.u32_prim }],
-        return_type: symbols.u32_prim,
-        body_start: start,
-        body_count: stmtPos(s_done) - start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...src,
+        ast: addFn({
+            state: a_done,
+            name: "maxLoad",
+            params: [{ name: "bcount", value: symbols.u32_prim }],
+            return_type: symbols.u32_prim,
+            body_start: start,
+            body_count: stmtPos(a_done) - start,
+            inlined: true,
+            exported: false
+        })
+    }
 }
 
 function addCapacityFor(src: State): State {
     const { symbols } = src
 
-    const needed_id = identifier({ state: src.context, name: "needed" })
+    const needed_id = identifier({ state: src.ast.context, name: "needed" })
     const c_id = identifier({ state: needed_id.state, name: "c" })
     const n16 = integer({ state: c_id.state, value: 16 })
     const n32 = integer({ state: n16.state, value: 32 })
@@ -104,7 +112,11 @@ function addCapacityFor(src: State): State {
     const n65536 = integer({ state: n4.state, value: 65536 })
 
     const max_load = callId({
-        state: { ...src, context: n65536.state, valid: src.valid && n65536.state.valid },
+        state: {
+            ...src.ast,
+            context: n65536.state,
+            valid: src.ast.valid && n65536.state.valid
+        },
         name: "maxLoad",
         arguments: [c_id.id]
     })
@@ -144,46 +156,42 @@ function addCapacityFor(src: State): State {
         no: c_x2.id
     })
 
-    const s_pre: State = {
+    const a_pre = {
         ...max_load.state,
         context: next_c.state,
         valid: max_load.state.valid && next_c.state.valid
     }
 
-    const inner_start = stmtPos(s_pre)
-    const a_grow = assignment({ state: s_pre.context, target: c_id.id, value: next_c.id })
+    const inner_start = stmtPos(a_pre)
+    const a_grow = assignment({ state: a_pre.context, target: c_id.id, value: next_c.id })
 
-    const s_inner: State = {
-        ...s_pre,
-        context: a_grow,
-        valid: s_pre.valid && a_grow.valid
-    }
+    const a_inner = { ...a_pre, context: a_grow, valid: a_pre.valid && a_grow.valid }
 
-    const inner_count = stmtPos(s_inner) - inner_start
+    const inner_count = stmtPos(a_inner) - inner_start
 
-    const branch_start = stmtPos(s_inner)
-    const a_32 = assignment({ state: s_inner.context, target: c_id.id, value: n32.id })
+    const branch_start = stmtPos(a_inner)
+    const a_32 = assignment({ state: a_inner.context, target: c_id.id, value: n32.id })
 
-    const s_wl = whileLoop({
-        state: { ...s_inner, context: a_32, valid: s_inner.valid && a_32.valid },
+    const a_wl = whileLoop({
+        state: { ...a_inner, context: a_32, valid: a_inner.valid && a_32.valid },
         condition: need_grow.id,
         body_start: inner_start,
         body_count: inner_count
     })
 
-    const branch_count = stmtPos(s_wl) - branch_start
+    const branch_count = stmtPos(a_wl) - branch_start
 
-    const body_start = stmtPos(s_wl)
+    const body_start = stmtPos(a_wl)
 
     const v_c = variable({
-        state: s_wl.context,
+        state: a_wl.context,
         name: "c",
         type_expr: symbols.u32_prim,
         value: n16.id
     })
 
-    const s_br = branchStmt({
-        state: { ...s_wl, context: v_c, valid: s_wl.valid && v_c.valid },
+    const a_br = branchStmt({
+        state: { ...a_wl, context: v_c, valid: a_wl.valid && v_c.valid },
         condition: need_grow.id,
         yes_start: branch_start,
         yes_count: branch_count,
@@ -191,17 +199,20 @@ function addCapacityFor(src: State): State {
         no_count: 0
     })
 
-    const r_c = result({ state: s_br.context, value: c_id.id })
-    const s_done: State = { ...s_br, context: r_c, valid: s_br.valid && r_c.valid }
+    const r_c = result({ state: a_br.context, value: c_id.id })
+    const a_done = { ...a_br, context: r_c, valid: a_br.valid && r_c.valid }
 
-    return addFn({
-        state: s_done,
-        name: "capacityFor",
-        params: [{ name: "needed", value: symbols.u32_prim }],
-        return_type: symbols.u32_prim,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...src,
+        ast: addFn({
+            state: a_done,
+            name: "capacityFor",
+            params: [{ name: "needed", value: symbols.u32_prim }],
+            return_type: symbols.u32_prim,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }

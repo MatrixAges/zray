@@ -14,7 +14,7 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const lp = field({ state: in.state.context, target: in.left_slice, name: "ptr" })
+    const lp = field({ state: in.state.ast.context, target: in.left_slice, name: "ptr" })
 
     const rp = field({ state: lp.state, target: in.right_slice, name: "ptr" })
 
@@ -34,8 +34,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: rp.state,
-        statements: s2,
-        valid: in.state.valid && rp.state.valid && s2.valid
+        ast.context: rp.state,
+        ast.valid: in.state.ast.valid && rp.state.valid,
+        statements: s2
     }
 }

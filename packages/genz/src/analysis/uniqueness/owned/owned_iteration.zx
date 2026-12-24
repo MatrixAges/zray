@@ -1,0 +1,106 @@
+import irIndex from "./ir_index"
+import { Query as IndexQuery } from "./ir_index"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+import iterationAlias from "./iteration_alias"
+import { SymsMode } from "./iteration_syms"
+import ownedListValue from "./owned_list_value"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export type Input = {
+    table: Expressions,
+    control: Control,
+    types: TypeTable,
+    store_backed: bool[],
+    links: TreeLinks,
+    iter_id: u32,
+    field_idx?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, control, types, store_backed, links, iter_id, field_idx } = in
+
+    const first: u64 = table.lhs[iter_id]
+    const init_expr = table.extra[first]
+    const cond_param = table.extra[first + 1]
+    const body_param = table.extra[first + 2]
+    const cond_expr = table.extra[first + 4]
+    const body_expr = table.extra[first + 5]
+    const state_type = table.types[iter_id]
+
+    const field_init: u32? = match {
+        field_idx.is_null => init_expr,
+        _ => resolveInitField(in, init_expr, field_idx)
+    }
+
+    if (field_init.is_null) {
+        return false
+    }
+
+    const init_ok = ownedListValue({
+        table,
+        control,
+        types,
+        store_backed,
+        links,
+        root: field_init,
+        allow_empty: true
+    })
+
+    if (!init_ok) {
+        return false
+    }
+
+    const cond_nodes = irIndex(
+        IndexQuery.CollectReachable({ table, root: cond_expr })
+    ).nodes
+
+    const body_nodes = irIndex(
+        IndexQuery.CollectReachable({ table, root: body_expr })
+    ).nodes
+
+    return iterationAlias({
+        table,
+        links,
+        loop_ir: {
+            cond_nodes,
+            body_nodes,
+            cond_param,
+            body_param,
+            body_expr
+        },
+        state_type,
+        field_idx,
+        mode: SymsMode.Owned,
+        owned: {
+            control,
+            types,
+            store_backed,
+            links
+        }
+    })
+}
+
+function resolveInitField(arg: Input, init_expr: u32, field_id: u32): u32? {
+    const obj = irObject(
+        ObjectQuery.ResolveObject({
+            table: arg.table,
+            control: arg.control,
+            store_backed: arg.store_backed,
+            links: arg.links,
+            start: init_expr
+        })
+    ).expr
+
+    if (obj.is_null) {
+        return null
+    }
+
+    return irObject(ObjectQuery.ObjectField({ table: arg.table, obj, field_id })).expr
+}

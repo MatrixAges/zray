@@ -18,7 +18,12 @@ export type Output = {
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const items_len = field({ state: in.state.context, target: syms.items, name: "len" })
+
+    const items_len = field({
+        state: in.state.ast.context,
+        target: syms.items,
+        name: "len"
+    })
 
     const idx_p4 = binary({
         state: items_len.state,
@@ -48,14 +53,18 @@ export default function (in: Input): Output {
     })
 
     const cnt_digit = orderDigit({
-        state: { ...in.state, context: item_idx.state },
+        state: {
+            ...in.state,
+            ast.context: item_idx.state,
+            ast.valid: in.state.ast.valid && item_idx.state.valid
+        },
         item: item_idx.id,
         shift: syms.shift,
         mask: in.mask_id
     })
 
     const cnt_d = subscript({
-        state: cnt_digit.state.context,
+        state: cnt_digit.state.ast.context,
         target: syms.counts,
         index: syms.d
     })
@@ -99,15 +108,20 @@ export default function (in: Input): Output {
     ]
 
     const unroll_res = loop({
-        state: { ...cnt_digit.state, context: idx_p1.state, statements: w_unroll.state },
+        state: {
+            ...cnt_digit.state,
+            ast.context: idx_p1.state,
+            ast.valid: cnt_digit.state.ast.valid && idx_p1.state.valid,
+            statements: w_unroll.state
+        },
         lane: 0
     }, {
         while: s => s.lane < 4,
         next: s => {
             const idx_expr = match {
-                s.lane.is_zero => { state: s.state.context, id: syms.idx },
+                s.lane.is_zero => { state: s.state.ast.context, id: syms.idx },
                 _ => binary({
-                    state: s.state.context,
+                    state: s.state.ast.context,
                     operator: Op.Add,
                     left: syms.idx,
                     right: offsets[s.lane]
@@ -121,14 +135,14 @@ export default function (in: Input): Output {
             })
 
             const digit = orderDigit({
-                state: { ...s.state, context: item_k.state },
+                state: { ...s.state, ast.context: item_k.state },
                 item: item_k.id,
                 shift: syms.shift,
                 mask: in.mask_id
             })
 
             const d_ref = identifier({
-                state: digit.state.context,
+                state: digit.state.ast.context,
                 name: d_names[s.lane].bytes
             })
 
@@ -159,7 +173,12 @@ export default function (in: Input): Output {
                 value: cnt_kp1.id
             })
 
-            s.state = { ...digit.state, context: cnt_kp1.state, statements: inc_cdk }
+            s.state = {
+                ...digit.state,
+                ast.context: cnt_kp1.state,
+                ast.valid: digit.state.ast.valid && cnt_kp1.state.valid,
+                statements: inc_cdk
+            }
 
             s.lane += 1
         }

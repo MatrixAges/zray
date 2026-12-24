@@ -9,7 +9,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const cold = text({
-        state: in.context,
+        state: in.ast.context,
         kind: ExpressionsKind.EnumLiteral,
         value: "cold"
     })
@@ -22,5 +22,5 @@ export default function (in: Input): Output {
 
     const stmt = expressionStatement({ state: hint.state, value: hint.id })
 
-    return { ...in, context: stmt, valid: in.valid && stmt.valid }
+    return { ...in, ast.context: stmt, ast.valid: in.ast.valid && stmt.valid }
 }

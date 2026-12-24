@@ -1,0 +1,49 @@
+import { header } from "@/ast/statements"
+import { StatementsKind } from "@/printer/model"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    condition: u32,
+    yes_start: u32,
+    yes_count: u32,
+    no_start: u32,
+    no_count: u32,
+    capture?: u8[],
+    error_capture?: u8[]
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const st = in.state.context.statements
+
+    const result = header({
+        ...st.pick("tags", "offsets"),
+        base: in.state.context.source.statement_base,
+        kind: StatementsKind.Branch,
+        offset: st.branch_condition.length
+    })
+
+    return {
+        ...in.state,
+        context.statements: {
+            ...st,
+            tags: result.tags,
+            offsets: result.offsets,
+            branch_condition: st.branch_condition.push(in.condition).value,
+            branch_yes_start: st.branch_yes_start.push(in.yes_start).value,
+            branch_yes_len: st.branch_yes_len.push(in.yes_count).value,
+            branch_no_start: st.branch_no_start.push(in.no_start).value,
+            branch_no_len: st.branch_no_len.push(in.no_count).value,
+            branch_capture: st.branch_capture.push(in.capture).value,
+            branch_capture_reference:
+                st.branch_capture_reference.push(false).value,
+            branch_error_capture:
+                st.branch_error_capture.push(in.error_capture).value
+        },
+        context.valid: in.state.context.valid && result.valid,
+        valid: in.state.valid && result.valid
+    }
+}

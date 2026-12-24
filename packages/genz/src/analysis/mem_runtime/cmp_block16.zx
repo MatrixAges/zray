@@ -1,8 +1,9 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { binary } from "@/ast/context"
 import { close, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { addFn, bindPtrs, byteSwapCmp } from "./ast"
+import { bindPtrs, byteSwapCmp } from "./ast"
 
 import type { State } from "./model"
 
@@ -14,7 +15,7 @@ export default function (in: Input): Output {
     const syms = in.symbols
 
     const start_plus_8 = binary({
-        state: in.context,
+        state: in.ast.context,
         operator: Op.Add,
         left: syms.start,
         right: syms.eight
@@ -23,19 +24,19 @@ export default function (in: Input): Output {
     const fn_scope = open(in.statements)
 
     const s_ptrs = bindPtrs({
-        state: { ...in, context: start_plus_8.state, statements: fn_scope.state },
+        state: {
+            ...in,
+            ast.context: start_plus_8.state,
+            ast.valid: in.ast.valid && start_plus_8.state.valid,
+            statements: fn_scope.state
+        },
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
         right_name: "bp"
     })
 
-    const work0 = s_ptrs.pick(
-        "context",
-        "statements",
-        "symbols",
-        "valid"
-    )
+    const work0 = s_ptrs.pick("ast", "statements", "symbols")
 
     const cmp0 = byteSwapCmp({
         state: work0,
@@ -58,23 +59,22 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: cmp1.statements, value: syms.len_lt })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: {
-            ...s_ptrs,
-            context: cmp1.context,
-            statements: fn_closed.state,
-            valid: cmp1.valid && fn_closed.state.valid
-        },
-        name: "cmpBlock16",
-        params: [
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice },
-            { name: "start", value: syms.usize_prim },
-            { name: "len_lt", value: syms.bool_prim }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...s_ptrs,
+        ast: addFn({
+            state: cmp1.ast,
+            name: "cmpBlock16",
+            params: [
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice },
+                { name: "start", value: syms.usize_prim },
+                { name: "len_lt", value: syms.bool_prim }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state
+    }
 }

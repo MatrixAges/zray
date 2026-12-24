@@ -1,7 +1,8 @@
+import { appendFields, callId } from "@/analysis/runtime_ast"
 import { binary, identifier, integer, object } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { appendFields, callId, probeInit } from "../ast"
+import { probeInit } from "../ast"
 
 import type { State } from "../model"
 import type { Env } from "./env"
@@ -37,7 +38,7 @@ export type Output = SlowPrep
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const val_id = identifier({ state: in.state.context, name: "val" })
+    const val_id = identifier({ state: in.state.ast.context, name: "val" })
     const h_id = identifier({ state: val_id.state, name: "h" })
     const tag_id = identifier({ state: h_id.state, name: "tag" })
     const gmask_id = identifier({ state: tag_id.state, name: "gmask" })
@@ -67,9 +68,9 @@ export default function (in: Input): Output {
 
     const entry_fields = appendFields({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: tomb_sent.state,
-            valid: in.state.valid && tomb_sent.state.valid
+            valid: in.state.ast.valid && tomb_sent.state.valid
         },
         fields: [
             { name: "key", value: in.key_id },
@@ -148,24 +149,29 @@ export default function (in: Input): Output {
         right: gl_tomb.id
     })
 
-    const s_exprs: State = {
+    const a_exprs = {
         ...entry_fields.state,
         context: need_rehash_expr.state,
         valid: entry_fields.state.valid && need_rehash_expr.state.valid
     }
 
-    const hash_call = callId({ state: s_exprs, name: "hashKey", arguments: [in.key_id] })
+    const hash_call = callId({ state: a_exprs, name: "hashKey", arguments: [in.key_id] })
     const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id.id] })
-    const init_g = probeInit({ state: h2_call.state, h: h_id.id, mask: gmask_id.id })
+
+    const init_g = probeInit({
+        state: { ...in.state, ast: h2_call.state },
+        h: h_id.id,
+        mask: gmask_id.id
+    })
 
     const cap_call = callId({
-        state: init_g.state,
+        state: init_g.state.ast,
         name: "capacityFor",
         arguments: [new_len_id.id]
     })
 
     return {
-        env: { ...in, state: cap_call.state },
+        env: { ...in, state: { ...init_g.state, ast: cap_call.state } },
         val_id: val_id.id,
         tag_id: tag_id.id,
         gmask_id: gmask_id.id,

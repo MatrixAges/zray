@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     const zero = in.state.symbols.zero
 
     const s0 = sliceChunk({
-        context: in.state.context,
+        context: in.state.ast.context,
         zero,
         target: in.s_ptr,
         len: in.len
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: c1_id.state,
-        statements: a1,
-        valid: in.state.valid && c1_id.state.valid && a1.valid
+        ast.context: c1_id.state,
+        ast.valid: in.state.ast.valid && c1_id.state.valid,
+        statements: a1
     }
 }

@@ -18,7 +18,7 @@ export type Output = { state: State, cls_expr: u32, slot_size_expr: u32 }
 export default function (in: Input): Output {
     const sym = in.state.symbols
 
-    const size_class_fn = identifier({ state: in.state.context, name: "sizeClass" })
+    const size_class_fn = identifier({ state: in.state.ast.context, name: "sizeClass" })
 
     const cls_call = call({
         state: size_class_fn.state,
@@ -49,8 +49,8 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in.state,
-            context: slot_size_expr.state,
-            valid: in.state.valid && slot_size_expr.state.valid
+            ast.context: slot_size_expr.state,
+            ast.valid: in.state.ast.valid && slot_size_expr.state.valid
         },
         cls_expr: cls_call.id,
         slot_size_expr: slot_size_expr.id

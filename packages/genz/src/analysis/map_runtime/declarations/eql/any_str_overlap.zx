@@ -36,7 +36,7 @@ export default function (in: Input): Output {
     })
 
     const off = binary({
-        state: b_lo.state.context,
+        state: b_lo.state.ast.context,
         operator: O.Subtract,
         left: in.n_id,
         right: in.width
@@ -57,7 +57,7 @@ export default function (in: Input): Output {
     })
 
     const a_hi = loadWord({
-        state: { ...b_lo.state, context: b_hi_ptr.state },
+        state: { ...b_lo.state, ast.context: b_hi_ptr.state },
         ptr: a_hi_ptr.id,
         off: symbols.zero,
         width: in.width,
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
     })
 
     const x_lo = binary({
-        state: b_hi.state.context,
+        state: b_hi.state.ast.context,
         operator: O.BitXor,
         left: a_lo.id,
         right: b_lo.id
@@ -104,8 +104,8 @@ export default function (in: Input): Output {
         id: is_zero.id,
         state: {
             ...b_hi.state,
-            context: is_zero.state,
-            valid: b_hi.state.valid && is_zero.state.valid
+            ast.context: is_zero.state,
+            ast.valid: b_hi.state.ast.valid && is_zero.state.valid
         }
     }
 }

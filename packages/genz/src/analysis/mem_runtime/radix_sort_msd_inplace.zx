@@ -1,3 +1,4 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import {
     address,
     binary,
@@ -20,7 +21,7 @@ import {
 } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { addFn, callId, castExpr } from "./ast"
+import { castExpr } from "./ast"
 
 import type { State } from "./model"
 
@@ -30,7 +31,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const rem_in = identifier({ state: in.context, name: "rem_bits_in" })
+    const rem_in = identifier({ state: in.ast.context, name: "rem_bits_in" })
     const rc_id = identifier({ state: rem_in.state, name: "rc" })
     const b_lo_id = identifier({ state: rc_id.state, name: "b_lo" })
     const b_hi_id = identifier({ state: b_lo_id.state, name: "b_hi" })
@@ -44,7 +45,11 @@ export default function (in: Input): Output {
     })
 
     const call_small = callId({
-        state: { ...in, context: le_4k.state },
+        state: {
+            ...in.ast,
+            context: le_4k.state,
+            valid: in.ast.valid && le_4k.state.valid
+        },
         name: "radixSortSmallBuf",
         arguments: [syms.t, syms.items, syms.tmp_buf]
     })
@@ -70,15 +75,21 @@ export default function (in: Input): Output {
         right: syms.six
     })
 
+    const ast_rb = {
+        ...call_small.state,
+        context: rb_m6.state,
+        valid: call_small.state.valid && rb_m6.state.valid
+    }
+
     const rb_u6 = castExpr({
-        state: { ...call_small.state, context: rb_m6.state },
+        state: { ...in, ast: ast_rb },
         target: syms.u6_prim,
         value: rb_m6.id,
         truncate: true
     })
 
     const s_val = conditional({
-        state: rb_u6.state.context,
+        state: rb_u6.state.ast.context,
         condition: rb_ge_6.id,
         yes: rb_u6.id,
         no: syms.zero
@@ -87,7 +98,11 @@ export default function (in: Input): Output {
     const out_addr = address({ state: s_val.state, value: syms.out_end })
 
     const call_step = callId({
-        state: { ...rb_u6.state, context: out_addr.state },
+        state: {
+            ...rb_u6.state.ast,
+            context: out_addr.state,
+            valid: rb_u6.state.ast.valid && out_addr.state.valid
+        },
         name: "ips64Step",
         arguments: [
             syms.t,
@@ -163,14 +178,20 @@ export default function (in: Input): Output {
         end: b_hi_id.id
     })
 
+    const ast_su8 = {
+        ...call_step.state,
+        context: sub_sl.state,
+        valid: call_step.state.valid && sub_sl.state.valid
+    }
+
     const s_u8 = castExpr({
-        state: { ...call_step.state, context: sub_sl.state },
+        state: { ...rb_u6.state, ast: ast_su8 },
         target: syms.u8_prim,
         value: syms.s
     })
 
     const call_rec = callId({
-        state: s_u8.state,
+        state: s_u8.state.ast,
         name: "radixSortMsdInplace",
         arguments: [
             syms.t,
@@ -187,7 +208,7 @@ export default function (in: Input): Output {
         right: syms.one
     })
 
-    const fn_scope = open(call_rec.state.statements)
+    const fn_scope = open(s_u8.state.statements)
     const sc_4k = open(fn_scope.state)
     const ev_sm = evaluate({ state: sc_4k.state, value: call_small.id, discard: false })
     const ret_4k = result({ state: ev_sm })
@@ -283,7 +304,7 @@ export default function (in: Input): Output {
 
     const done_rec = whileLoop({
         scope: { ...w_rec, state: inc_b },
-        columns: call_rec.state.whiles,
+        columns: s_u8.state.whiles,
         condition: b_lt_64.id
     })
 
@@ -297,23 +318,27 @@ export default function (in: Input): Output {
 
     const fn_closed = close(done_main.state)
 
-    return addFn({
-        state: {
-            ...call_rec.state,
-            context: b_p1.state,
-            statements: fn_closed.state,
-            whiles: done_main.columns
-        },
-        name: "radixSortMsdInplace",
-        params: [
-            { name: "T", value: syms.type_prim, comptime_parameter: true },
-            { name: "items", value: syms.t_slice },
-            { name: "rem_bits_in", value: syms.u8_prim },
-            { name: "tmp_buf", value: syms.t_4k_ptr }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...s_u8.state,
+        ast: addFn({
+            state: {
+                ...call_rec.state,
+                context: b_p1.state,
+                valid: call_rec.state.valid && b_p1.state.valid
+            },
+            name: "radixSortMsdInplace",
+            params: [
+                { name: "T", value: syms.type_prim, comptime_parameter: true },
+                { name: "items", value: syms.t_slice },
+                { name: "rem_bits_in", value: syms.u8_prim },
+                { name: "tmp_buf", value: syms.t_4k_ptr }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state,
+        whiles: done_main.columns
+    }
 }

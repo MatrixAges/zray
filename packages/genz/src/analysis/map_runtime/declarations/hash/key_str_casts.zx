@@ -1,7 +1,6 @@
+import { asType, callId, stmtPos } from "@/analysis/runtime_ast"
 import { binary, result, subscript } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { asType, callId, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -21,7 +20,7 @@ export default function (in: Input): Output {
     const { symbols } = in.state
 
     const k0 = subscript({
-        state: in.state.context,
+        state: in.state.ast.context,
         target: in.key_id,
         index: symbols.zero
     })
@@ -44,13 +43,13 @@ export default function (in: Input): Output {
 
     const kl = subscript({ state: last_i.state, target: in.key_id, index: last_i.id })
 
-    const s_base: State = {
-        ...in.state,
+    const a_base = {
+        ...in.state.ast,
         context: kl.state,
-        valid: in.state.valid && kl.state.valid
+        valid: in.state.ast.valid && kl.state.valid
     }
 
-    const u0 = asType({ state: s_base, target_type: symbols.u64_prim, value: k0.id })
+    const u0 = asType({ state: a_base, target_type: symbols.u64_prim, value: k0.id })
     const um = asType({ state: u0.state, target_type: symbols.u64_prim, value: km.id })
     const ul = asType({ state: um.state, target_type: symbols.u64_prim, value: kl.id })
 
@@ -109,11 +108,7 @@ export default function (in: Input): Output {
     const start = stmtPos(mixed.state)
     const r = result({ state: mixed.state.context, value: mixed.id })
 
-    const s_done: State = {
-        ...mixed.state,
-        context: r,
-        valid: mixed.state.valid && r.valid
-    }
+    const a_done = { ...mixed.state, context: r, valid: mixed.state.valid && r.valid }
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return { state: { ...in.state, ast: a_done }, start, count: stmtPos(a_done) - start }
 }

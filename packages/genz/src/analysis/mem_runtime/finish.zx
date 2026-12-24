@@ -1,17 +1,16 @@
 import integers from "std:integer"
 
+import { addConst, containerType } from "@/analysis/runtime_ast"
 import { publish as makePublish } from "@/ast/statements/builder"
-
-import { addConst, containerType } from "./ast"
 
 import type { Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const declaration_start = integers.narrow(in.declarations.tags.length)
-    const decls_start = in.source.declaration_base
+    const declaration_start = integers.narrow(in.ast.declarations.tags.length)
+    const decls_start = in.ast.source.declaration_base
 
     const container = containerType({
-        state: in,
+        state: in.ast,
         fields: [],
         decls_start,
         decls_count: declaration_start
@@ -24,7 +23,7 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    const body = makePublish(done.statements)
+    const body = makePublish(in.statements)
 
     return {
         ...done.pick(
@@ -33,7 +32,7 @@ export default function (in: Input): Output {
             "declarations",
             "extra"
         ),
-        statements: { ...body.statements, ...done.whiles },
+        statements: { ...body.statements, ...in.whiles },
         variables: body.variables,
         declaration_start,
         uses_allocator: false,

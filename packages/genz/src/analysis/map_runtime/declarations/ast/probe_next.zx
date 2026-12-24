@@ -1,7 +1,6 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { assignment, binary, integer } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import stmtPos from "./stmt_pos"
 
 import type { State } from "../model"
 
@@ -15,7 +14,7 @@ export type Input = {
 export type Output = { state: State, start: u32, count: u32 }
 
 export default function (in: Input): Output {
-    const sixteen = integer({ state: in.state.context, value: 16 })
+    const sixteen = integer({ state: in.state.ast.context, value: 16 })
 
     const step_next = binary({
         state: sixteen.state,
@@ -38,16 +37,16 @@ export default function (in: Input): Output {
         right: in.gmask
     })
 
-    const s_pre: State = {
-        ...in.state,
+    const a_pre = {
+        ...in.state.ast,
         context: g_next.state,
-        valid: in.state.valid && g_next.state.valid
+        valid: in.state.ast.valid && g_next.state.valid
     }
 
-    const start = stmtPos(s_pre)
-    const a1 = assignment({ state: s_pre.context, target: in.step, value: step_next.id })
+    const start = stmtPos(a_pre)
+    const a1 = assignment({ state: a_pre.context, target: in.step, value: step_next.id })
     const a2 = assignment({ state: a1, target: in.g, value: g_next.id })
-    const s_done: State = { ...s_pre, context: a2, valid: s_pre.valid && a2.valid }
+    const a_done = { ...a_pre, context: a2, valid: a_pre.valid && a2.valid }
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return { state: { ...in.state, ast: a_done }, start, count: stmtPos(a_done) - start }
 }

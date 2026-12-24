@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import buildDebugFlags from "@/analysis/rt_debug_flags"
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
@@ -10,8 +11,6 @@ import {
     variable as local
 } from "@/ast/context"
 
-import { addFn, stmtPos } from "../../ast"
-
 import type { State } from "../../model"
 
 export type Input = State
@@ -20,13 +19,12 @@ export type Output = State
 
 export default function (in: Input): Output {
     const sym = in.symbols
-    const exits = stmtPos(in)
-    const base = in.context.source.statement_base
-    const rest = in.omit("context", "declarations")
+    const exits = stmtPos(in.ast)
+    const base = in.ast.context.source.statement_base
 
     const prepared = buildDebugFlags({
-        context: in.context,
-        declarations: in.declarations,
+        context: in.ast.context,
+        declarations: in.ast.declarations,
         declaration_base: in.arena_decls_start,
         cache_name: "rt_debug_cache",
         include_guard: true
@@ -85,7 +83,7 @@ export default function (in: Input): Output {
 
     const disabled = branch({
         state: outer,
-        condition: rest.debug.disabled,
+        condition: in.debug.disabled,
         yes_start: exits,
         yes_count: 1,
         no_start: 0,
@@ -122,20 +120,23 @@ export default function (in: Input): Output {
     const saved = expressionStatement({ state: checked, value: prepared.store })
     const done = result({ state: saved, value: prepared.mask })
 
-    const state: State = {
-        ...rest,
+    const ast = {
+        ...in.ast,
         declarations: prepared.declarations,
         context: done,
-        valid: rest.valid && prepared.valid && done.valid
+        valid: in.ast.valid && prepared.valid && done.valid
     }
 
-    return addFn({
-        state,
-        name: "rtDebugFlags",
-        params: [],
-        return_type: sym.u8_prim,
-        body_start: start,
-        body_count: stmtPos(state) - start,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: ast,
+            name: "rtDebugFlags",
+            params: [],
+            return_type: sym.u8_prim,
+            body_start: start,
+            body_count: stmtPos(ast) - start,
+            exported: false
+        })
+    }
 }

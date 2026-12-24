@@ -10,7 +10,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const k_id = identifier({ state: in.state.context, name: "k" })
+    const k_id = identifier({ state: in.state.ast.context, name: "k" })
     const old_v_id = identifier({ state: k_id.state, name: "old_v" })
 
     const k_lt_64 = binary({
@@ -85,9 +85,9 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: k_p1.state,
+        ast.context: k_p1.state,
+        ast.valid: in.state.ast.valid && k_p1.state.valid,
         statements: done_swap.state,
-        whiles: done_swap.columns,
-        valid: in.state.valid && k_p1.state.valid && done_swap.state.valid
+        whiles: done_swap.columns
     }
 }

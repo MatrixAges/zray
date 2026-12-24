@@ -1,3 +1,4 @@
+import { callId } from "@/analysis/runtime_ast"
 import {
     binding,
     builtin,
@@ -10,7 +11,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import { allocBuckets, callId } from "../ast"
+import { allocBuckets } from "../ast"
 
 import type { State } from "../model"
 
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
     const { symbols } = in.state
 
     const alloc_entries = call({
-        state: in.state.context,
+        state: in.state.ast.context,
         callee: in.alloc_fn,
         arguments: [symbols.entry, in.self_fields.len],
         fallible: false
@@ -69,7 +70,11 @@ export default function (in: Input): Output {
     const s1_ed = errdefer({ state: s1, value: free_entries.id })
 
     const s_buckets = allocBuckets({
-        state: { ...in.state, context: s1_ed, valid: in.state.valid && s1_ed.valid },
+        state: {
+            ...in.state,
+            ast.context: s1_ed,
+            ast.valid: in.state.ast.valid && s1_ed.valid
+        },
         alloc_target: symbols.allocator,
         bcount: in.bucket_count,
         raw_name: in.names.raw,
@@ -78,7 +83,7 @@ export default function (in: Input): Output {
     })
 
     const clear_call = callId({
-        state: s_buckets,
+        state: s_buckets.ast,
         name: "clearSliceCaps",
         arguments: [in.ids.entries]
     })
@@ -141,5 +146,11 @@ export default function (in: Input): Output {
     const e3 = expressionStatement({ state: e2, value: copy_slots.id })
     const e4 = expressionStatement({ state: e3, value: clear_call.id })
 
-    return { ...clear_call.state, context: e4, valid: clear_call.state.valid && e4.valid }
+    const a_done = {
+        ...clear_call.state,
+        context: e4,
+        valid: clear_call.state.valid && e4.valid
+    }
+
+    return { ...s_buckets, ast: a_done }
 }

@@ -1,0 +1,45 @@
+import {
+    boolean,
+    identifier,
+    initialize,
+    integer,
+    primitive
+} from "@/ast/context"
+import { ExpressionsPrimitive as P } from "@/printer/model"
+
+import { emptyState } from "../runtime_ast"
+
+import type { Input } from "../runtime_ast"
+import type { Base as Output } from "./model"
+
+export default function (in: Input): Output {
+    const start = initialize(in.bases)
+    const v = identifier({ state: start, name: "V" })
+
+    const u8_prim = primitive({ state: v.state, value: P.U8 })
+    const u64_prim = primitive({ state: u8_prim.state, value: P.U64 })
+    const usize_prim = primitive({ state: u64_prim.state, value: P.Usize })
+    const bool_prim = primitive({ state: usize_prim.state, value: P.Bool })
+    const type_prim = primitive({ state: bool_prim.state, value: P.Type })
+    const anytype_prim = primitive({ state: type_prim.state, value: P.Anytype })
+
+    const zero = integer({ state: anytype_prim.state, value: 0 })
+    const one = integer({ state: zero.state, value: 1 })
+    const yes = boolean({ state: one.state, value: true })
+    const no = boolean({ state: yes.state, value: false })
+
+    return {
+        rows: emptyState({ source: in, context: no.state }),
+        v: v.id,
+        u8_prim: u8_prim.id,
+        u64_prim: u64_prim.id,
+        usize_prim: usize_prim.id,
+        bool_prim: bool_prim.id,
+        type_prim: type_prim.id,
+        anytype_prim: anytype_prim.id,
+        zero: zero.id,
+        one: one.id,
+        yes: yes.id,
+        no: no.id
+    }
+}

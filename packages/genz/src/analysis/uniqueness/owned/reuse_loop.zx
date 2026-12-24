@@ -1,0 +1,311 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import needsSplit from "@/analysis/iteration/assignment/needs_split"
+
+import irIndex from "./ir_index"
+import { Query as IndexQuery } from "./ir_index"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+import iterationAlias from "./iteration_alias"
+import { SymsMode } from "./iteration_syms"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { FieldPlan } from "@/analysis/iteration/fields/model"
+
+export type Input = {
+    active: bool,
+    borrow_input: bool,
+    type_id: u32,
+    facts: { types: TypeTable, selected: bool[], element_storage: bool[] },
+    expressions: Expressions,
+    loop_ir: {
+        cond_expr: u32,
+        cond_param: u32,
+        body_expr: u32,
+        body_param: u32
+    },
+    fields_borrowed?: bool[],
+    loop_fields?: FieldPlan
+}
+
+export type Output = { reset_direct: bool, reset_fields?: bool[] }
+
+export default function (in: Input): Output {
+    if (!in.active || in.borrow_input) {
+        return { reset_direct: false, reset_fields: null }
+    }
+
+    const type_idx: u64 = in.type_id
+
+    if (type_idx >= in.facts.types.kinds.length) {
+        return { reset_direct: false, reset_fields: null }
+    }
+
+    const split = needsSplit({ facts: in.facts, type_id: in.type_id })
+
+    if (!split) {
+        return { reset_direct: checkDirectListReset(in), reset_fields: null }
+    }
+
+    return { reset_direct: false, reset_fields: checkSplitObjectReset(in, type_idx) }
+}
+
+function isPlainScalarType(types: TypeTable, root: u32): bool {
+    const idx: u64 = root
+
+    if (idx >= types.kinds.length) {
+        return false
+    }
+
+    return match kind(types.kinds[idx]) {
+        Kind.Scalar => types.first[idx] != scalar_string,
+        Kind.Enumeration => true,
+        Kind.ErrorSet => true,
+        _ => false
+    }
+}
+
+function isQuickEmptyCandidate(table: Expressions, expr_id: u32): bool {
+    const idx: u64 = expr_id
+
+    if (idx >= table.kinds.length) {
+        return false
+    }
+
+    const k = table.kinds[idx]
+
+    const empty_list = k == ExpressionKind.List && table.rhs[idx].is_zero
+
+    return empty_list || k == ExpressionKind.Scope || k == ExpressionKind.Reference
+}
+
+function isFieldEligible(arg: Input, field_type: u32, field_idx: u32?): bool {
+    const types = arg.facts.types
+    const selected = arg.facts.selected
+    const ft_u64: u64 = field_type
+
+    if (
+        ft_u64 >= types.kinds.length ||
+            kind(types.kinds[ft_u64]) != Kind.List
+    ) {
+        return false
+    }
+
+    if (ft_u64 >= selected.length || !selected[ft_u64]) {
+        return false
+    }
+
+    if (field_idx.is_not_null) {
+        const field_u64: u64 = field_idx
+
+        if (arg.fields_borrowed.is_not_null) {
+            if (
+                field_u64 >= arg.fields_borrowed.length ||
+                    arg.fields_borrowed[field_u64]
+            ) {
+                return false
+            }
+        }
+
+        if (arg.loop_fields.is_not_null) {
+            const lf = arg.loop_fields
+
+            if (lf.type_id == arg.type_id) {
+                if (field_u64 >= lf.borrowed.length || lf.borrowed[field_u64]) {
+                    return false
+                }
+            }
+        }
+    }
+
+    return isPlainScalarType(types, types.first[ft_u64])
+}
+
+function checkDirectListReset(arg: Input): bool {
+    if (!isFieldEligible(arg, arg.type_id, null)) {
+        return false
+    }
+
+    if (!isQuickEmptyCandidate(arg.expressions, arg.loop_ir.body_expr)) {
+        return false
+    }
+
+    if (
+        !irObject(
+            ObjectQuery.IsEmptyList({
+                table: arg.expressions,
+                start: arg.loop_ir.body_expr,
+                cross_iteration: true
+            })
+        ).ok
+    ) {
+        return false
+    }
+
+    const built = irIndex(
+        IndexQuery.BuildIterLinks({
+            table: arg.expressions,
+            cond_expr: arg.loop_ir.cond_expr,
+            body_expr: arg.loop_ir.body_expr
+        })
+    )
+
+    return iterationAlias({
+        table: arg.expressions,
+        links: built.links,
+        loop_ir: {
+            cond_nodes: built.cond_nodes,
+            body_nodes: built.nodes,
+            cond_param: arg.loop_ir.cond_param,
+            body_param: arg.loop_ir.body_param,
+            body_expr: arg.loop_ir.body_expr
+        },
+        state_type: arg.type_id,
+        field_idx: null,
+        mode: SymsMode.Alias
+    })
+}
+
+function unwrapBodyObject(table: Expressions, start: u32): u32? {
+    const unwrapped = loop({ cur: start, depth: 0 }, {
+        while: s =>
+            s.depth < 16 &&
+            s.cur < table.kinds.length &&
+            table.kinds[s.cur] == ExpressionKind.Scope,
+        next: s => {
+            s.cur = table.extra[table.lhs[s.cur]]
+            s.depth += 1
+        },
+        return: s => s.cur
+    })
+
+    if (unwrapped >= table.kinds.length) {
+        return null
+    }
+
+    const k = table.kinds[unwrapped]
+
+    if (k == ExpressionKind.Object) {
+        return unwrapped
+    }
+
+    if (k != ExpressionKind.Reference) {
+        return null
+    }
+
+    return irObject(ObjectQuery.ResolveObject({ table, start: unwrapped })).expr
+}
+
+function checkSplitObjectReset(arg: Input, type_idx: u64): bool[]? {
+    if (kind(arg.facts.types.kinds[type_idx]) != Kind.Object) {
+        return null
+    }
+
+    const obj = unwrapBodyObject(arg.expressions, arg.loop_ir.body_expr)
+
+    if (obj.is_null) {
+        return null
+    }
+
+    const table = arg.expressions
+    const obj_idx: u64 = obj
+
+    if (obj_idx >= table.kinds.length || table.kinds[obj_idx] != ExpressionKind.Object) {
+        return null
+    }
+
+    const first: u64 = arg.facts.types.first[type_idx]
+    const count: u64 = arg.facts.types.second[type_idx]
+    const obj_first: u64 = table.lhs[obj_idx]
+    const obj_count: u64 = table.rhs[obj_idx]
+    const no_items: bool[] = []
+
+    const candidates = loop({ j: 0, items: no_items, any: false }, {
+        while: s => s.j < obj_count,
+        next: s => {
+            const fid = table.extra[obj_first + 1 + s.j]
+            const fval = table.extra[obj_first + 1 + obj_count + s.j]
+            const fid_u64: u64 = fid
+
+            const field_ok =
+                fid_u64 < count &&
+                isQuickEmptyCandidate(table, fval) &&
+                isFieldEligible(
+                    arg,
+                    arg.facts.types.field_types[first + fid_u64],
+                    fid
+                )
+
+            const field_empty =
+                field_ok &&
+                irObject(
+                    ObjectQuery.IsEmptyList({
+                        table,
+                        start: fval,
+                        cross_iteration: true
+                    })
+                ).ok
+
+            if (field_empty) {
+                if (!s.any) {
+                    s.items = Array.filled(count, false)
+                    s.any = true
+                }
+
+                s.items[fid_u64] = true
+            }
+
+            s.j += 1
+        },
+        return: s => ({ any: s.any, items: s.items })
+    })
+
+    if (!candidates.any) {
+        return null
+    }
+
+    const built = irIndex(
+        IndexQuery.BuildIterLinks({
+            table,
+            cond_expr: arg.loop_ir.cond_expr,
+            body_expr: arg.loop_ir.body_expr
+        })
+    )
+
+    const resets = loop({ i: 0, any: false, items: Array.filled(count, false) }, {
+        while: s => s.i < count,
+        next: s => {
+            if (candidates.items[s.i]) {
+                const ok = iterationAlias({
+                    table,
+                    links: built.links,
+                    loop_ir: {
+                        cond_nodes: built.cond_nodes,
+                        body_nodes: built.nodes,
+                        cond_param: arg.loop_ir.cond_param,
+                        body_param: arg.loop_ir.body_param,
+                        body_expr: arg.loop_ir.body_expr
+                    },
+                    state_type: arg.type_id,
+                    field_idx: integers.narrow(s.i),
+                    mode: SymsMode.Alias
+                })
+
+                if (ok) {
+                    s.items[s.i] = true
+                    s.any = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => ({ any: s.any, items: s.items })
+    })
+
+    return resets.any ? resets.items : null
+}

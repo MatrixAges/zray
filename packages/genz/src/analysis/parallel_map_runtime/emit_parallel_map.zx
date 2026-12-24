@@ -17,16 +17,17 @@ import {
 
 import {
     addFn,
+    branchStmt,
     errorUnion,
     methodCall,
     stdPath,
     stmtPos
-} from "../map_runtime/declarations/ast"
-import { branchStmt, errCatch } from "./ast"
+} from "../runtime_ast"
+import { errCatch } from "./ast"
 import emitFastPath from "./emit_fast_path"
 import emitParallelPath from "./emit_parallel_path"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = { prepared: Prepared, state: State, state_struct_expr: u32 }
@@ -36,13 +37,12 @@ export type Output = State
 export default function (in: Input): Output {
     const p = in.prepared
     const s = in.state
-    const syms = s.symbols
 
     const empty_alloc = methodCall({
         state: s,
         target: p.allocator_id,
         member: "alloc",
-        arguments: [p.out_type, syms.zero]
+        arguments: [p.out_type, p.zero]
     })
 
     const ret_empty_try = tryValue({
@@ -98,7 +98,7 @@ export default function (in: Input): Output {
         state: items_len.state,
         operator: Op.Equal,
         left: items_len.id,
-        right: syms.zero
+        right: p.zero
     })
 
     const alloc_m = methodCall({
@@ -125,21 +125,21 @@ export default function (in: Input): Output {
     const cpu_catch = errCatch({
         state: { ...get_cpu.state, context: get_cpu_call.state },
         value: get_cpu_call.id,
-        fallback: syms.one
+        fallback: p.one
     })
 
     const le_1 = binary({
         state: cpu_catch.state.context,
         operator: Op.LessEqual,
         left: items_len.id,
-        right: syms.one
+        right: p.one
     })
 
     const cpu_le_1 = binary({
         state: le_1.state,
         operator: Op.LessEqual,
         left: p.cpu_count_id,
-        right: syms.one
+        right: p.one
     })
 
     const fast_cond = binary({
@@ -178,7 +178,7 @@ export default function (in: Input): Output {
     const bind_cpu = binding({
         state: bind_out,
         name: "cpu_count".bytes,
-        type_expr: syms.usize_prim,
+        type_expr: p.usize_prim,
         value: cpu_catch.id
     })
 
@@ -203,13 +203,13 @@ export default function (in: Input): Output {
         state: ret_type.state,
         name: "parallelMap",
         params: [
-            { name: "In", value: syms.type_prim, comptime_parameter: true },
-            { name: "Out", value: syms.type_prim, comptime_parameter: true },
-            { name: "Ctx", value: syms.type_prim, comptime_parameter: true },
+            { name: "In", value: p.type_prim, comptime_parameter: true },
+            { name: "Out", value: p.type_prim, comptime_parameter: true },
+            { name: "Ctx", value: p.type_prim, comptime_parameter: true },
             { name: "allocator", value: p.alloc_type },
             { name: "items", value: p.in_const_slice },
             { name: "ctx", value: p.ctx_type },
-            { name: "work", value: syms.anytype_prim, comptime_parameter: true }
+            { name: "work", value: p.anytype_prim, comptime_parameter: true }
         ],
         return_type: ret_type.id,
         body_start: fn_start,

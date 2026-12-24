@@ -1,3 +1,4 @@
+import { appendFields, callId } from "@/analysis/runtime_ast"
 import {
     address,
     binary,
@@ -8,7 +9,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { appendFields, callId, ctzU32 } from "../ast"
+import { ctzU32 } from "../ast"
 
 import type { Node, State as Context } from "@/ast/context"
 import type { State } from "../model"
@@ -55,7 +56,7 @@ export default function (in: Input): Output {
     const { symbols } = env.state
 
     const cap_nz = binary({
-        state: env.state.context,
+        state: env.state.ast.context,
         operator: O.NotEqual,
         left: env.self_cap,
         right: symbols.zero
@@ -82,17 +83,17 @@ export default function (in: Input): Output {
         right: mask_nz.id
     })
 
-    const s_ctz = {
+    const s_ctz: State = {
         ...env.state,
-        context: fast_cond.state,
-        valid: env.state.valid && fast_cond.state.valid
+        ast.context: fast_cond.state,
+        ast.valid: env.state.ast.valid && fast_cond.state.valid
     }
 
     const ctz_ms = ctzU32({ state: s_ctz, value: in.ms_id })
     const ctz_em = ctzU32({ state: ctz_ms.state, value: in.em_id })
 
     const ms_nz = binary({
-        state: ctz_em.state.context,
+        state: ctz_em.state.ast.context,
         operator: O.NotEqual,
         left: in.ms_id,
         right: symbols.zero
@@ -122,9 +123,9 @@ export default function (in: Input): Output {
 
     const eql_call = callId({
         state: {
-            ...ctz_em.state,
+            ...ctz_em.state.ast,
             context: entry_val.state,
-            valid: ctz_em.state.valid && entry_val.state.valid
+            valid: ctz_em.state.ast.valid && entry_val.state.valid
         },
         name: "eqlKey",
         arguments: [entry_key.id, env.key_id]
@@ -267,12 +268,14 @@ export default function (in: Input): Output {
 
     const ins_ret = tupleExpr(gl_dec.state, env.res_id, symbols.null_val)
 
+    const a_done = {
+        ...entry_fields.state,
+        context: ins_ret.state,
+        valid: entry_fields.state.valid && ins_ret.state.valid
+    }
+
     return {
-        state: {
-            ...entry_fields.state,
-            context: ins_ret.state,
-            valid: entry_fields.state.valid && ins_ret.state.valid
-        },
+        state: { ...ctz_em.state, ast: a_done },
         fast_cond: fast_cond.id,
         ms_nz: ms_nz.id,
         b_ms: b_ms.id,

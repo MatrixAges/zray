@@ -1,6 +1,5 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { assignment, result } from "@/ast/context"
-
-import { stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 import type { Output as GrowExprs } from "./grow_exprs"
@@ -21,45 +20,45 @@ export type Output = {
 export default function (in: Input): Output {
     const s_prep = in.link.state
     const sym = s_prep.symbols
-    const oom_start = stmtPos(s_prep)
+    const oom_start = stmtPos(s_prep.ast)
 
-    const oom_ret = result({ state: s_prep.context, value: sym.null_val })
+    const oom_ret = result({ state: s_prep.ast.context, value: sym.null_val })
 
-    const s_oom: State = {
-        ...s_prep,
+    const a_oom = {
+        ...s_prep.ast,
         context: oom_ret,
-        valid: s_prep.valid && oom_ret.valid
+        valid: s_prep.ast.valid && oom_ret.valid
     }
 
-    const oom_count = stmtPos(s_oom) - oom_start
-    const link_yes = stmtPos(s_oom)
+    const oom_count = stmtPos(a_oom) - oom_start
+    const link_yes = stmtPos(a_oom)
 
     const ly_ctx = assignment({
-        state: s_oom.context,
+        state: a_oom.context,
         target: in.link.tail_next,
         value: in.grow.chunk_id
     })
 
-    const s_ly: State = { ...s_oom, context: ly_ctx, valid: s_oom.valid && ly_ctx.valid }
+    const a_ly = { ...a_oom, context: ly_ctx, valid: a_oom.valid && ly_ctx.valid }
 
-    const link_yes_count = stmtPos(s_ly) - link_yes
-    const link_no = stmtPos(s_ly)
+    const link_yes_count = stmtPos(a_ly) - link_yes
+    const link_no = stmtPos(a_ly)
 
     const ln_ctx = assignment({
-        state: s_ly.context,
+        state: a_ly.context,
         target: in.link.self_first,
         value: in.grow.chunk_id
     })
 
-    const s_ln: State = { ...s_ly, context: ln_ctx, valid: s_ly.valid && ln_ctx.valid }
+    const a_ln = { ...a_ly, context: ln_ctx, valid: a_ly.valid && ln_ctx.valid }
 
     return {
-        state: s_ln,
+        state: { ...s_prep, ast: a_ln },
         oom_start,
         oom_count,
         link_yes,
         link_yes_count,
         link_no,
-        link_no_count: stmtPos(s_ln) - link_no
+        link_no_count: stmtPos(a_ln) - link_no
     }
 }

@@ -1,0 +1,223 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export enum ObjectQuery {
+    ObjectField({ table: Expressions, obj: u32, field_id: u32 }),
+    ResolveObject({
+        table: Expressions,
+        control?: Control,
+        store_backed?: bool[],
+        links?: TreeLinks,
+        start: u32
+    }),
+    IsEmptyList({
+        table: Expressions,
+        control?: Control,
+        start: u32,
+        cross_iteration?: bool
+    }),
+    UnwrapScopes({ table: Expressions, start: u32, limit?: u64 })
+}
+
+export type Input = ObjectQuery
+
+export type Output = { ok: bool, expr?: u32 }
+
+export default function (in: Input): Output {
+    return match in {
+        ObjectQuery.ObjectField(q) => objectFieldOutput(q.table, q.obj, q.field_id),
+        ObjectQuery.ResolveObject(q) => resolveObjectOutput(q),
+        ObjectQuery.IsEmptyList(q) => {
+            ok: isEmptyList(
+                q.table,
+                q.control,
+                q.start,
+                q.cross_iteration.or_true
+            ),
+            expr: null
+        },
+        ObjectQuery.UnwrapScopes(q) => {
+            ok: true,
+            expr: unwrapScopes(q.table, q.start, q.limit ?? 16)
+        }
+    }
+}
+
+function objectFieldOutput(table: Expressions, obj: u32, field_id: u32): Output {
+    const expr = objectField(table, obj, field_id)
+
+    return { ok: expr.is_not_null, expr }
+}
+
+function resolveObjectOutput(q: {
+    table: Expressions,
+    control?: Control,
+    store_backed?: bool[],
+    links?: TreeLinks,
+    start: u32
+}): Output {
+    const expr = resolveObject(q)
+
+    return { ok: expr.is_not_null, expr }
+}
+
+function unwrapScopes(table: Expressions, start: u32, limit: u64): u32 {
+    return loop({ cur: start, depth: 0 }, {
+        while: s =>
+            s.depth < limit &&
+            s.cur < table.kinds.length &&
+            table.kinds[s.cur] == ExpressionKind.Scope,
+        next: s => {
+            s.cur = table.extra[table.lhs[s.cur]]
+            s.depth += 1
+        },
+        return: s => s.cur
+    })
+}
+
+function objectField(table: Expressions, obj: u32, field_id: u32): u32? {
+    if (obj >= table.kinds.length || table.kinds[obj] != ExpressionKind.Object) {
+        return null
+    }
+
+    const first: u64 = table.lhs[obj]
+    const count: u64 = table.rhs[obj]
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: s => s.hit.is_null && s.i < count,
+        next: s => {
+            if (table.extra[first + 1 + s.i] == field_id) {
+                s.hit = table.extra[first + 1 + count + s.i]
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function resolveObject(q: {
+    table: Expressions,
+    control?: Control,
+    store_backed?: bool[],
+    links?: TreeLinks,
+    start: u32
+}): u32? {
+    const { table, control, store_backed, links, start } = q
+
+    const empty: u32? = null
+
+    return loop({
+        cur: start,
+        depth: 0,
+        done: false,
+        found: empty
+    }, {
+        while: s => !s.done && s.depth < 8 && s.cur < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.Object) {
+                s.found = s.cur
+                s.done = true
+            } else if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const blocked =
+                    store_backed.is_not_null &&
+                    s.cur < store_backed.length &&
+                    store_backed[s.cur]
+                const sym = table.lhs[s.cur]
+                const excl =
+                    links.is_null ||
+                    irLookup(
+                        LookupQuery.BranchExclusion({
+                            table,
+                            links,
+                            sym,
+                            node: s.cur
+                        })
+                    ).ok
+
+                if (blocked || !excl) {
+                    s.done = true
+                } else {
+                    const bound = irLookup(
+                        LookupQuery.ScopeBindingRhs({
+                            table,
+                            control,
+                            sym,
+                            ref_node: links.is_not_null ? s.cur : null,
+                            cross_iteration: false
+                        })
+                    ).expr
+
+                    if (bound.is_null) {
+                        s.done = true
+                    } else {
+                        s.cur = bound
+                        s.depth += 1
+                    }
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function isEmptyList(
+    table: Expressions,
+    control: Control?,
+    start: u32,
+    cross_iteration: bool
+): bool {
+    return loop({
+        cur: start,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 8 && s.cur < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.cur]
+
+            if (k == ExpressionKind.List) {
+                s.ok = table.rhs[s.cur].is_zero
+                s.done = true
+            } else if (k == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (k == ExpressionKind.Reference) {
+                const bound = irLookup(
+                    LookupQuery.ScopeBindingRhs({
+                        table,
+                        control,
+                        sym: table.lhs[s.cur],
+                        ref_node: s.cur,
+                        cross_iteration
+                    })
+                ).expr
+
+                if (bound.is_null) {
+                    s.done = true
+                } else {
+                    s.cur = bound
+                    s.depth += 1
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.ok
+    })
+}

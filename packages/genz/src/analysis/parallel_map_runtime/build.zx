@@ -3,13 +3,13 @@ import integers from "std:integer"
 import { call, text } from "@/ast/context"
 import { ExpressionsKind } from "@/printer/model"
 
-import { addConst, containerType } from "../map_runtime/declarations/ast"
+import { addConst, containerType } from "../runtime_ast"
 import emitParallelMap from "./emit_parallel_map"
 import emitSyncedAllocator from "./emit_synced_allocator"
 import emitWorkerState from "./emit_worker_state"
 import prepare from "./prepare"
 
-import type { Input, Output } from "../map_runtime/declarations/model"
+import type { Input, Output } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export default function (in: Input): Output {
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     const init_false = call({
         state: init_enum.state,
         callee: init_enum.id,
-        arguments: [after_sa.state.symbols.no],
+        arguments: [after_sa.no],
         fallible: false
     })
 

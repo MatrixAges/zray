@@ -17,9 +17,9 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { methodCall, stdPath, stmtPos, whileLoop } from "../map_runtime/declarations/ast"
+import { methodCall, stdPath, stmtPos, whileLoop } from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = { state: State, prepared: Prepared }
@@ -29,7 +29,6 @@ export type Output = { state: State, start: u32, count: u32 }
 export default function (in: Input): Output {
     const s = in.state
     const p = in.prepared
-    const syms = s.symbols
 
     const items_len = field({ state: s.context, target: p.items_id, name: "len".bytes })
 
@@ -53,7 +52,7 @@ export default function (in: Input): Output {
         state: idx_cast.state,
         operator: Op.Add,
         left: p.i_id,
-        right: syms.one
+        right: p.one
     })
 
     const scr_alloc = methodCall({
@@ -135,8 +134,8 @@ export default function (in: Input): Output {
     const var_i = variable({
         state: defer_scr,
         name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero
+        type_expr: p.usize_prim,
+        value: p.zero
     })
 
     const after_loop = whileLoop({

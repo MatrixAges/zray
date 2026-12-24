@@ -1,3 +1,4 @@
+import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -11,7 +12,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, stmtPos } from "../ast"
 import anyStrOverlap from "./any_str_overlap"
 
 import type { State } from "../model"
@@ -23,7 +23,7 @@ export type Output = { state: State, yes_start: u32, yes_count: u32 }
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const n_id = identifier({ state: in.state.context, name: "n" })
+    const n_id = identifier({ state: in.state.ast.context, name: "n" })
     const four = integer({ state: n_id.state, value: 4 })
     const eight = integer({ state: four.state, value: 8 })
     const sixteen = integer({ state: eight.state, value: 16 })
@@ -142,8 +142,8 @@ export default function (in: Input): Output {
 
     const s_base: State = {
         ...in.state,
-        context: eq_123.state,
-        valid: in.state.valid && eq_123.state.valid
+        ast.context: eq_123.state,
+        ast.valid: in.state.ast.valid && eq_123.state.valid
     }
 
     const eq8 = anyStrOverlap({
@@ -164,27 +164,27 @@ export default function (in: Input): Output {
         target_type: symbols.u32_prim
     })
 
-    const s_pre = eq4.state
+    const a_pre = eq4.state.ast
 
-    const rf_start = stmtPos(s_pre)
-    const rf_ctx = result({ state: s_pre.context, value: symbols.no })
-    const s_rf: State = { ...s_pre, context: rf_ctx, valid: s_pre.valid && rf_ctx.valid }
-    const rf_count = stmtPos(s_rf) - rf_start
+    const rf_start = stmtPos(a_pre)
+    const rf_ctx = result({ state: a_pre.context, value: symbols.no })
+    const a_rf = { ...a_pre, context: rf_ctx, valid: a_pre.valid && rf_ctx.valid }
+    const rf_count = stmtPos(a_rf) - rf_start
 
-    const rt_start = stmtPos(s_rf)
-    const rt_ctx = result({ state: s_rf.context, value: symbols.yes })
-    const s_rt: State = { ...s_rf, context: rt_ctx, valid: s_rf.valid && rt_ctx.valid }
-    const rt_count = stmtPos(s_rt) - rt_start
+    const rt_start = stmtPos(a_rf)
+    const rt_ctx = result({ state: a_rf.context, value: symbols.yes })
+    const a_rt = { ...a_rf, context: rt_ctx, valid: a_rf.valid && rt_ctx.valid }
+    const rt_count = stmtPos(a_rt) - rt_start
 
-    const r8_start = stmtPos(s_rt)
-    const r8_ctx = result({ state: s_rt.context, value: eq8.id })
-    const s_r8: State = { ...s_rt, context: r8_ctx, valid: s_rt.valid && r8_ctx.valid }
-    const r8_count = stmtPos(s_r8) - r8_start
+    const r8_start = stmtPos(a_rt)
+    const r8_ctx = result({ state: a_rt.context, value: eq8.id })
+    const a_r8 = { ...a_rt, context: r8_ctx, valid: a_rt.valid && r8_ctx.valid }
+    const r8_count = stmtPos(a_r8) - r8_start
 
-    const ge8_start = stmtPos(s_r8)
+    const ge8_start = stmtPos(a_r8)
 
-    const s_le16 = branchStmt({
-        state: s_r8,
+    const a_le16 = branchStmt({
+        state: a_r8,
         condition: le16.id,
         yes_start: r8_start,
         yes_count: r8_count,
@@ -192,25 +192,21 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const fb_ctx = result({ state: s_le16.context, value: call_mem_eql.id })
+    const fb_ctx = result({ state: a_le16.context, value: call_mem_eql.id })
 
-    const s_ge8: State = {
-        ...s_le16,
-        context: fb_ctx,
-        valid: s_le16.valid && fb_ctx.valid
-    }
+    const a_ge8 = { ...a_le16, context: fb_ctx, valid: a_le16.valid && fb_ctx.valid }
 
-    const ge8_count = stmtPos(s_ge8) - ge8_start
+    const ge8_count = stmtPos(a_ge8) - ge8_start
 
-    const r4_start = stmtPos(s_ge8)
-    const r4_ctx = result({ state: s_ge8.context, value: eq4.id })
-    const s_r4: State = { ...s_ge8, context: r4_ctx, valid: s_ge8.valid && r4_ctx.valid }
-    const r4_count = stmtPos(s_r4) - r4_start
+    const r4_start = stmtPos(a_ge8)
+    const r4_ctx = result({ state: a_ge8.context, value: eq4.id })
+    const a_r4 = { ...a_ge8, context: r4_ctx, valid: a_ge8.valid && r4_ctx.valid }
+    const r4_count = stmtPos(a_r4) - r4_start
 
-    const yes_start = stmtPos(s_r4)
+    const yes_start = stmtPos(a_r4)
 
-    const s_len = branchStmt({
-        state: s_r4,
+    const a_len_br = branchStmt({
+        state: a_r4,
         condition: len_ne.id,
         yes_start: rf_start,
         yes_count: rf_count,
@@ -219,14 +215,14 @@ export default function (in: Input): Output {
     })
 
     const b_n = binding({
-        state: s_len.context,
+        state: a_len_br.context,
         name: "n",
         type_expr: symbols.usize_prim,
         value: a_len.id
     })
 
-    const s_ge8_br = branchStmt({
-        state: { ...s_len, context: b_n, valid: s_len.valid && b_n.valid },
+    const a_ge8_br = branchStmt({
+        state: { ...a_len_br, context: b_n, valid: a_len_br.valid && b_n.valid },
         condition: ge8.id,
         yes_start: ge8_start,
         yes_count: ge8_count,
@@ -234,8 +230,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_ge4_br = branchStmt({
-        state: s_ge8_br,
+    const a_ge4_br = branchStmt({
+        state: a_ge8_br,
         condition: ge4.id,
         yes_start: r4_start,
         yes_count: r4_count,
@@ -243,8 +239,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_eq0_br = branchStmt({
-        state: s_ge4_br,
+    const a_eq0_br = branchStmt({
+        state: a_ge4_br,
         condition: n_eq0.id,
         yes_start: rt_start,
         yes_count: rt_count,
@@ -252,13 +248,17 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const r_short = result({ state: s_eq0_br.context, value: eq_123.id })
+    const r_short = result({ state: a_eq0_br.context, value: eq_123.id })
 
-    const s_done: State = {
-        ...s_eq0_br,
+    const a_done = {
+        ...a_eq0_br,
         context: r_short,
-        valid: s_eq0_br.valid && r_short.valid
+        valid: a_eq0_br.valid && r_short.valid
     }
 
-    return { state: s_done, yes_start, yes_count: stmtPos(s_done) - yes_start }
+    return {
+        state: { ...eq4.state, ast: a_done },
+        yes_start,
+        yes_count: stmtPos(a_done) - yes_start
+    }
 }

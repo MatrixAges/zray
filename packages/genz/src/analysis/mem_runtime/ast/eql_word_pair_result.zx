@@ -19,7 +19,7 @@ export default function (in: Input): Output {
     const syms = in.state.symbols
 
     const front = wordOp({
-        context: in.state.context,
+        context: in.state.ast.context,
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -57,8 +57,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: eq.state,
-        statements: ret,
-        valid: in.state.valid && eq.state.valid && ret.valid
+        ast.context: eq.state,
+        ast.valid: in.state.ast.valid && eq.state.valid,
+        statements: ret
     }
 }

@@ -8,7 +8,7 @@ import {
     addFn,
     containerType,
     stmtPos
-} from "../map_runtime/declarations/ast"
+} from "../runtime_ast"
 import emitCommit from "./emit_commit"
 import emitMap from "./emit_map"
 import emitRelease from "./emit_release"
@@ -16,7 +16,7 @@ import emitSetByte from "./emit_set_byte"
 import emitWrite from "./emit_write"
 import prepare from "./prepare"
 
-import type { Input, Output, State } from "../map_runtime/declarations/model"
+import type { Input, Output, State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export default function (in: Input): Output {
@@ -27,7 +27,6 @@ export default function (in: Input): Output {
     const after_write = emitWrite({ state: after_release, syms: p })
     const after_set_byte = emitSetByte({ state: after_write, syms: p })
 
-    const syms = after_set_byte.symbols
     const len_start = stmtPos(after_set_byte)
 
     const len_fld = field({
@@ -48,7 +47,7 @@ export default function (in: Input): Output {
         state: { ...after_set_byte, context: len_ret },
         name: "len",
         params: [{ name: "self", value: p.page_region_id }],
-        return_type: syms.u64_prim,
+        return_type: p.u64_prim,
         body_start: len_start,
         body_count: 1,
         exported: true
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
         state: after_into,
         fields: [
             { name: "ptr", value: p.u8_many },
-            { name: "length", value: syms.usize_prim }
+            { name: "length", value: p.usize_prim }
         ],
         decls_start: after_into.source.declaration_base,
         decls_count: declaration_start
@@ -105,7 +104,7 @@ function emitAlignedSlice(state: State, p: Prepared, name: string): State {
     const full_slice = slice({
         state: len_fld.state,
         target: ptr_fld.id,
-        start: state.symbols.zero,
+        start: p.zero,
         end: len_fld.id
     })
 

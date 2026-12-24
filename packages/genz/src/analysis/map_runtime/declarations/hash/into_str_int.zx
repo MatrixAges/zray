@@ -31,7 +31,7 @@ export default function (in: Input): Output {
     })
 
     const signed_tag = text({
-        state: str.state.context,
+        state: str.state.ast.context,
         kind: ExpressionsKind.EnumLiteral,
         value: "signed"
     })
@@ -47,8 +47,8 @@ export default function (in: Input): Output {
     const int_branch = updateBytes({
         state: {
             ...str.state,
-            context: i128_ty.state,
-            valid: str.state.valid && i128_ty.state.valid
+            ast.context: i128_ty.state,
+            ast.valid: str.state.ast.valid && i128_ty.state.valid
         },
         var_name: "int_v",
         var_type: i128_ty.id,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
     })
 
     const int_tag = text({
-        state: int_branch.state.context,
+        state: int_branch.state.ast.context,
         kind: ExpressionsKind.EnumLiteral,
         value: "int"
     })
@@ -95,8 +95,8 @@ export default function (in: Input): Output {
     return {
         state: {
             ...int_branch.state,
-            context: is_int.state,
-            valid: int_branch.state.valid && is_int.state.valid
+            ast.context: is_int.state,
+            ast.valid: int_branch.state.ast.valid && is_int.state.valid
         },
         cases: [
             str.branch,

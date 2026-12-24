@@ -1,7 +1,6 @@
+import { appendFields, asType } from "@/analysis/runtime_ast"
 import { binary, builtin, field, object } from "@/ast/context"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
-
-import { appendFields, asType } from "../ast"
 
 import type { State } from "../model"
 
@@ -30,16 +29,16 @@ export default function (in: Input): Output {
     const s0 = in.state
 
     const sz_entry = builtin({
-        state: s0.context,
+        state: s0.ast.context,
         name: ExpressionsBuiltinName.SizeOf,
         arguments: [s0.symbols.entry]
     })
 
     const len_usize = asType({
         state: {
-            ...s0,
+            ...s0.ast,
             context: sz_entry.state,
-            valid: s0.valid && sz_entry.state.valid
+            valid: s0.ast.valid && sz_entry.state.valid
         },
         target_type: s0.symbols.usize_prim,
         value: in.self_len
@@ -98,14 +97,14 @@ export default function (in: Input): Output {
         name: "ptr"
     })
 
-    const s1 = {
+    const a1 = {
         ...len_usize.state,
         context: new_entries_ptr.state,
         valid: len_usize.state.valid && new_entries_ptr.state.valid
     }
 
     const hash_fields = appendFields({
-        state: s1,
+        state: a1,
         fields: [
             { name: "entries", value: new_entries_ptr.id },
             { name: "len", value: in.self_len },
@@ -123,12 +122,14 @@ export default function (in: Input): Output {
         count: hash_fields.count
     })
 
+    const a_done = {
+        ...hash_fields.state,
+        context: hashed_ret_obj.state,
+        valid: hash_fields.state.valid && hashed_ret_obj.state.valid
+    }
+
     return {
-        state: {
-            ...hash_fields.state,
-            context: hashed_ret_obj.state,
-            valid: hash_fields.state.valid && hashed_ret_obj.state.valid
-        },
+        state: { ...s0, ast: a_done },
         entries_bytes_expr: entries_bytes_expr.id,
         stats_bytes: stats_bytes.id,
         hashed_next_bytes: hashed_next_bytes.id,

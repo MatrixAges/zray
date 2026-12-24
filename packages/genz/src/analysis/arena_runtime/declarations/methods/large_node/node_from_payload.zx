@@ -14,7 +14,7 @@ export default function (in: Input): Output {
     const sym = in.state.symbols
 
     const ptr_int = builtin({
-        state: in.state.context,
+        state: in.state.ast.context,
         name: B.IntFromPtr,
         arguments: [in.ptr_expr]
     })
@@ -41,8 +41,8 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in.state,
-            context: node_ptr.state,
-            valid: in.state.valid && node_ptr.state.valid
+            ast.context: node_ptr.state,
+            ast.valid: in.state.ast.valid && node_ptr.state.valid
         },
         node_expr: node_ptr.id
     }

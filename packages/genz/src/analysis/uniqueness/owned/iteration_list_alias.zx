@@ -1,0 +1,234 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery, ListOpKind } from "./ir_branches"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Expressions } from "core/expression_table/model"
+
+export enum AliasValueQuery {
+    StateValue({
+        table: Expressions,
+        root: u32,
+        state_type: u32,
+        field_idx: u32,
+        state_syms: u32[],
+        list_syms: u32[]
+    }),
+    ListValue({
+        table: Expressions,
+        root: u32,
+        field_idx?: u32,
+        state_syms: u32[],
+        list_syms: u32[]
+    })
+}
+
+export type Input = AliasValueQuery
+
+export type Output = { ok: bool, has_source: bool }
+
+export default function (in: Input): Output {
+    return match in {
+        AliasValueQuery.StateValue(q) => { ok: isAliasStateValue(q), has_source: false },
+        AliasValueQuery.ListValue(q) => analyzeAliasList(
+            q.table,
+            q.root,
+            q.field_idx,
+            q.state_syms,
+            q.list_syms
+        )
+    }
+}
+
+function isAliasStateValue(q: {
+    table: Expressions,
+    root: u32,
+    state_type: u32,
+    field_idx: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+}): bool {
+    const { table, root, state_type, field_idx, state_syms, list_syms } = q
+
+    const empty_work: u32[] = []
+    const work = empty_work.push(root).value
+
+    return loop({ work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (cur >= table.kinds.length) {
+                s.ok = false
+            } else {
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[cur]
+
+                    if (k == ExpressionKind.Reference) {
+                        s.ok = state_syms.includes(table.lhs[cur])
+                    } else if (k == ExpressionKind.Object) {
+                        const fval = irObject(
+                            ObjectQuery.ObjectField({
+                                table,
+                                obj: cur,
+                                field_id: field_idx
+                            })
+                        ).expr
+
+                        if (table.types[cur] != state_type || fval.is_null) {
+                            s.ok = false
+                        } else {
+                            s.ok = analyzeAliasList(
+                                table,
+                                fval,
+                                field_idx,
+                                state_syms,
+                                list_syms
+                            ).ok
+                        }
+                    } else {
+                        s.ok = false
+                    }
+                }
+            }
+        },
+        return: s => s.ok && s.work.is_empty
+    })
+}
+
+function analyzeAliasList(
+    table: Expressions,
+    root: u32,
+    field_idx: u32?,
+    state_syms: u32[],
+    list_syms: u32[]
+): Output {
+    const empty_work: u32[] = []
+    const work = empty_work.push(root).value
+
+    return loop({
+        work,
+        steps: 0,
+        ok: true,
+        has_source: false
+    }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (cur >= table.kinds.length) {
+                s.ok = false
+            } else {
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[cur]
+
+                    if (k == ExpressionKind.List) {
+                        s.ok = table.rhs[cur].is_zero
+                    } else if (k == ExpressionKind.ListUpdate) {
+                        s.work = s.work.push(table.rhs[cur]).value
+                    } else if (k == ExpressionKind.ListOperation) {
+                        const base: u64 = table.lhs[cur]
+                        const op = irBranches(
+                            BranchQuery.ClassifyListOp({
+                                raw_op: table.extra[base]
+                            })
+                        ).list_op
+
+                        if (op == ListOpKind.Direct) {
+                            s.work = s.work.push(table.extra[base + 1]).value
+                        } else {
+                            s.ok = false
+                        }
+                    } else if (k == ExpressionKind.TupleField) {
+                        const next_recv = unwrapTupleListOp(table, cur)
+
+                        if (next_recv.is_null) {
+                            s.ok = false
+                        } else {
+                            s.work = s.work.push(next_recv).value
+                        }
+                    } else if (k == ExpressionKind.Field) {
+                        const target = table.lhs[cur]
+
+                        const same_field =
+                            field_idx.is_not_null && table.rhs[cur] == field_idx
+                        const is_ref =
+                            target < table.kinds.length &&
+                            table.kinds[target] == ExpressionKind.Reference
+                        const in_state =
+                            is_ref && state_syms.includes(table.lhs[target])
+                        const is_state_field = same_field && in_state
+
+                        if (is_state_field) {
+                            s.has_source = true
+                        } else {
+                            s.ok = false
+                        }
+                    } else if (k == ExpressionKind.Reference) {
+                        const sym = table.lhs[cur]
+
+                        const is_source =
+                            (field_idx.is_null && state_syms.includes(sym)) ||
+                            list_syms.includes(sym)
+
+                        if (is_source) {
+                            s.has_source = true
+                        } else {
+                            s.ok = irObject(
+                                ObjectQuery.IsEmptyList({
+                                    table,
+                                    start: cur,
+                                    cross_iteration: true
+                                })
+                            ).ok
+                        }
+                    } else {
+                        s.ok = false
+                    }
+                }
+            }
+        },
+        return: s => ({ ok: s.ok && s.work.is_empty, has_source: s.has_source })
+    })
+}
+
+function unwrapTupleListOp(table: Expressions, cur: u32): u32? {
+    if (table.rhs[cur].is_not_zero) {
+        return null
+    }
+
+    const src = table.lhs[cur]
+
+    if (
+        src >= table.kinds.length ||
+            table.kinds[src] != ExpressionKind.ListOperation
+    ) {
+        return null
+    }
+
+    const base: u64 = table.lhs[src]
+
+    const op = irBranches(
+        BranchQuery.ClassifyListOp({
+            raw_op: table.extra[base]
+        })
+    ).list_op
+
+    return op == ListOpKind.Tuple ? table.extra[base + 1] : null
+}

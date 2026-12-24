@@ -1,3 +1,4 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { binary, comptime, field, identifier, subscript, unary } from "@/ast/context"
 import {
     assignment,
@@ -14,7 +15,7 @@ import {
     ExpressionsUnaryOperator as UOp
 } from "@/printer/model"
 
-import { addFn, bindPtrs, sliceChunk, vecDiff, vecXor4 } from "./ast"
+import { bindPtrs, sliceChunk, vecDiff, vecXor4 } from "./ast"
 
 import type { State } from "./model"
 
@@ -24,7 +25,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const a_len = field({ state: c0, target: syms.a, name: "len" })
     const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
@@ -190,7 +191,12 @@ export default function (in: Input): Output {
     })
 
     const s_ptrs = bindPtrs({
-        state: { ...in, context: i_plus_1.state, statements: b_n },
+        state: {
+            ...in,
+            ast.context: i_plus_1.state,
+            ast.valid: in.ast.valid && i_plus_1.state.valid,
+            statements: b_n
+        },
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
@@ -315,16 +321,21 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: loop_byte.state, value: syms.yes })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: { ...s_ptrs, statements: fn_closed.state, whiles: loop_byte.columns },
-        name: "eqlBytesLarge",
-        params: [
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...s_ptrs,
+        ast: addFn({
+            state: s_ptrs.ast,
+            name: "eqlBytesLarge",
+            params: [
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state,
+        whiles: loop_byte.columns
+    }
 }

@@ -1,3 +1,4 @@
+import { addFn, methodCall, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
@@ -5,8 +6,7 @@ import {
     variable
 } from "@/ast/context"
 
-import { addFn, methodCall, stmtPos, whileLoop } from "../../ast"
-import { scrubInline, releaseChunk } from "../debug/hooks"
+import { releaseChunk, scrubInline } from "../debug/hooks"
 import deinitExprs from "./deinit_exprs"
 
 import type { State } from "../../model"
@@ -17,10 +17,11 @@ export type Output = State
 
 export default function (in: Input): Output {
     const e = deinitExprs(in)
-    const loop_start = stmtPos(e.state)
+    const sym = e.state.symbols
+    const loop_start = stmtPos(e.state.ast)
 
     const w_ctx0 = binding({
-        state: e.state.context,
+        state: e.state.ast.context,
         name: "chunk",
         value: e.unwrap_next
     })
@@ -30,7 +31,7 @@ export default function (in: Input): Output {
     const w_ctx2 = binding({
         state: w_ctx1,
         name: "raw",
-        type_expr: e.state.symbols.u8_many_ptr,
+        type_expr: sym.u8_many_ptr,
         value: e.cast_raw
     })
 
@@ -41,38 +42,38 @@ export default function (in: Input): Output {
         normal: e.free_call
     })
 
-    const s_d1: State = {
-        ...e.state,
+    const a_d1 = {
+        ...e.state.ast,
         context: w_ctx3,
-        valid: e.state.valid && w_ctx3.valid
+        valid: e.state.ast.valid && w_ctx3.valid
     }
 
-    const loop_count = stmtPos(s_d1) - loop_start
-    const deinit_start = stmtPos(s_d1)
+    const loop_count = stmtPos(a_d1) - loop_start
+    const deinit_start = stmtPos(a_d1)
 
     const d_ctx0 = binding({
-        state: s_d1.context,
+        state: a_d1.context,
         name: "header",
-        type_expr: s_d1.symbols.usize_prim,
+        type_expr: sym.usize_prim,
         value: e.header_expr
     })
 
-    const cleaned = scrubInline({ state: s_d1, context: d_ctx0 })
+    const cleaned = scrubInline({ state: e.state, context: d_ctx0 })
 
     const d_ctx1 = variable({ state: cleaned, name: "next", value: e.self_first })
 
-    const s_d0: State = { ...s_d1, context: d_ctx1, valid: s_d1.valid && d_ctx1.valid }
+    const a_d0 = { ...a_d1, context: d_ctx1, valid: a_d1.valid && d_ctx1.valid }
 
-    const s_d2 = whileLoop({
-        state: s_d0,
+    const a_d2 = whileLoop({
+        state: a_d0,
         condition: e.next_ne_null,
         body_start: loop_start,
         body_count: loop_count
     })
 
     const clear_call = methodCall({
-        state: s_d2,
-        target: s_d2.symbols.self_id,
+        state: a_d2,
+        target: sym.self_id,
         member: "clearDirect",
         arguments: []
     })
@@ -82,49 +83,39 @@ export default function (in: Input): Output {
         value: clear_call.id
     })
 
-    const s_d3: State = {
+    const a_d3 = {
         ...clear_call.state,
         context: clear_stmt,
         valid: clear_call.state.valid && clear_stmt.valid
     }
 
     const r_ctx0 = assignment({
-        state: s_d3.context,
+        state: a_d3.context,
         target: e.self_first,
-        value: s_d3.symbols.null_val
+        value: sym.null_val
     })
 
-    const r_ctx1 = assignment({
-        state: r_ctx0,
-        target: e.self_cur,
-        value: s_d3.symbols.null_val
-    })
-
-    const r_ctx2 = assignment({
-        state: r_ctx1,
-        target: e.self_end,
-        value: s_d3.symbols.zero
-    })
+    const r_ctx1 = assignment({ state: r_ctx0, target: e.self_cur, value: sym.null_val })
+    const r_ctx2 = assignment({ state: r_ctx1, target: e.self_end, value: sym.zero })
 
     const r_ctx3 = assignment({
         state: r_ctx2,
         target: e.self_inline_end,
-        value: s_d3.symbols.zero
+        value: sym.zero
     })
 
-    const s_deinit: State = {
-        ...s_d3,
-        context: r_ctx3,
-        valid: s_d3.valid && r_ctx3.valid
+    const a_deinit = { ...a_d3, context: r_ctx3, valid: a_d3.valid && r_ctx3.valid }
+
+    return {
+        ...e.state,
+        ast: addFn({
+            state: a_deinit,
+            name: "deinit",
+            params: [{ name: "self", value: sym.this_ptr }],
+            return_type: sym.void_prim,
+            body_start: deinit_start,
+            body_count: stmtPos(a_deinit) - deinit_start,
+            exported: a_deinit.source.exported
+        })
     }
-
-    return addFn({
-        state: s_deinit,
-        name: "deinit",
-        params: [{ name: "self", value: s_deinit.symbols.this_ptr }],
-        return_type: s_deinit.symbols.void_prim,
-        body_start: deinit_start,
-        body_count: stmtPos(s_deinit) - deinit_start,
-        exported: s_deinit.source.exported
-    })
 }

@@ -1,4 +1,11 @@
 import {
+    addFn,
+    branchStmt,
+    methodCall,
+    stdPath,
+    stmtPos
+} from "@/analysis/runtime_ast"
+import {
     binary,
     binding,
     expressionStatement,
@@ -9,7 +16,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { addFn, branchStmt, methodCall, stdPath, stmtPos } from "../../ast"
 import { nodeFromPayload } from "../large_node"
 
 import type { State } from "../../model"
@@ -21,15 +27,15 @@ export type Output = State
 export default function (in: Input): Output {
     const sym = in.symbols
 
-    const len_id = identifier({ state: in.context, name: "len" })
+    const len_id = identifier({ state: in.ast.context, name: "len" })
     const align_id = identifier({ state: len_id.state, name: "alignment" })
     const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
 
     const align_64 = methodCall({
         state: {
-            ...in,
+            ...in.ast,
             context: ret_addr_id.state,
-            valid: in.valid && ret_addr_id.state.valid
+            valid: in.ast.valid && ret_addr_id.state.valid
         },
         target: sym.align_type,
         member: "fromByteUnits",
@@ -135,15 +141,18 @@ export default function (in: Input): Output {
 
     const np = nodeFromPayload({
         state: {
-            ...raw_alloc.state,
-            context: payload_expr.state,
-            valid: raw_alloc.state.valid && payload_expr.state.valid
+            ...in,
+            ast: {
+                ...raw_alloc.state,
+                context: payload_expr.state,
+                valid: raw_alloc.state.valid && payload_expr.state.valid
+            }
         },
         ptr_expr: payload_id.id
     })
 
     const prepend_call = methodCall({
-        state: np.state,
+        state: np.state.ast,
         target: sym.self_id,
         member: "prependNode",
         arguments: [
@@ -154,21 +163,17 @@ export default function (in: Input): Output {
         ]
     })
 
-    const s_prep = prepend_call.state
-    const oom_start = stmtPos(s_prep)
-    const oom_ret = result({ state: s_prep.context, value: sym.null_val })
+    const a_prep = prepend_call.state
+    const oom_start = stmtPos(a_prep)
+    const oom_ret = result({ state: a_prep.context, value: sym.null_val })
 
-    const s_oom: State = {
-        ...s_prep,
-        context: oom_ret,
-        valid: s_prep.valid && oom_ret.valid
-    }
+    const a_oom = { ...a_prep, context: oom_ret, valid: a_prep.valid && oom_ret.valid }
 
-    const oom_count = stmtPos(s_oom) - oom_start
-    const fn_start = stmtPos(s_oom)
+    const oom_count = stmtPos(a_oom) - oom_start
+    const fn_start = stmtPos(a_oom)
 
     const l0 = binding({
-        state: s_oom.context,
+        state: a_oom.context,
         name: "eff_align",
         value: eff_align_expr.id
     })
@@ -187,10 +192,10 @@ export default function (in: Input): Output {
         value: max_usize_expr.id
     })
 
-    const s_l2: State = { ...s_oom, context: l2, valid: s_oom.valid && l2.valid }
+    const a_l2 = { ...a_oom, context: l2, valid: a_oom.valid && l2.valid }
 
-    const s_after_ov = branchStmt({
-        state: s_l2,
+    const a_after_ov = branchStmt({
+        state: a_l2,
         condition: overflow_cond.id,
         yes_start: oom_start,
         yes_count: oom_count,
@@ -199,7 +204,7 @@ export default function (in: Input): Output {
     })
 
     const l3 = binding({
-        state: s_after_ov.context,
+        state: a_after_ov.context,
         name: "large_total",
         type_expr: sym.usize_prim,
         value: total_expr.id
@@ -212,14 +217,10 @@ export default function (in: Input): Output {
         value: raw_alloc.id
     })
 
-    const s_l4: State = {
-        ...s_after_ov,
-        context: l4,
-        valid: s_after_ov.valid && l4.valid
-    }
+    const a_l4 = { ...a_after_ov, context: l4, valid: a_after_ov.valid && l4.valid }
 
-    const s_after_oom = branchStmt({
-        state: s_l4,
+    const a_after_oom = branchStmt({
+        state: a_l4,
         condition: maybe_eq_null.id,
         yes_start: oom_start,
         yes_count: oom_count,
@@ -228,7 +229,7 @@ export default function (in: Input): Output {
     })
 
     const l5 = binding({
-        state: s_after_oom.context,
+        state: a_after_oom.context,
         name: "raw",
         type_expr: sym.u8_many_ptr,
         value: unwrap_raw.id
@@ -251,24 +252,27 @@ export default function (in: Input): Output {
     const l8 = expressionStatement({ state: l7, value: prepend_call.id })
     const ret_payload = result({ state: l8, value: payload_id.id })
 
-    const s_done: State = {
-        ...s_after_oom,
+    const a_done = {
+        ...a_after_oom,
         context: ret_payload,
-        valid: s_after_oom.valid && ret_payload.valid
+        valid: a_after_oom.valid && ret_payload.valid
     }
 
-    return addFn({
-        state: s_done,
-        name: "allocLarge",
-        params: [
-            { name: "self", value: sym.this_ptr },
-            { name: "len", value: sym.usize_prim },
-            { name: "alignment", value: sym.align_type },
-            { name: "ret_addr", value: sym.usize_prim }
-        ],
-        return_type: sym.opt_u8_many_ptr,
-        body_start: fn_start,
-        body_count: stmtPos(s_done) - fn_start,
-        exported: false
-    })
+    return {
+        ...np.state,
+        ast: addFn({
+            state: a_done,
+            name: "allocLarge",
+            params: [
+                { name: "self", value: sym.this_ptr },
+                { name: "len", value: sym.usize_prim },
+                { name: "alignment", value: sym.align_type },
+                { name: "ret_addr", value: sym.usize_prim }
+            ],
+            return_type: sym.opt_u8_many_ptr,
+            body_start: fn_start,
+            body_count: stmtPos(a_done) - fn_start,
+            exported: false
+        })
+    }
 }

@@ -9,7 +9,7 @@ export type Input = { state: State, target: u32, val: u32 }
 export type Output = State
 
 export default function (in: Input): Output {
-    const ptr = address({ state: in.state.context, value: in.target })
+    const ptr = address({ state: in.state.ast.context, value: in.target })
 
     const call = builtin({
         state: ptr.state,
@@ -21,8 +21,8 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: call.state,
-        statements: stmts,
-        valid: in.state.valid && call.state.valid && stmts.valid
+        ast.context: call.state,
+        ast.valid: in.state.ast.valid && call.state.valid,
+        statements: stmts
     }
 }

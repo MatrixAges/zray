@@ -1,3 +1,4 @@
+import { addFn, branchStmt, methodCall, stmtPos } from "@/analysis/runtime_ast"
 import {
     binding,
     expressionStatement,
@@ -6,7 +7,6 @@ import {
     slice
 } from "@/ast/context"
 
-import { addFn, branchStmt, methodCall, stmtPos } from "../../ast"
 import { scrubBytes } from "../debug/hooks"
 import { nodeFromPayload } from "../large_node"
 import directGuard from "./direct_guard"
@@ -38,10 +38,10 @@ export default function (in: Input): Output {
         sm_count: sm.count
     })
 
-    const no_start = stmtPos(dg.state)
+    const no_start = stmtPos(dg.state.ast)
 
     const b_align = binding({
-        state: dg.state.context,
+        state: dg.state.ast.context,
         name: "align_bytes",
         type_expr: sym.usize_prim,
         value: e.align_bytes_expr
@@ -54,8 +54,12 @@ export default function (in: Input): Output {
         value: dg.state.debug.flags
     })
 
-    const s_no = branchStmt({
-        state: { ...dg.state, context: b_flags, valid: dg.state.valid && b_flags.valid },
+    const a_no = branchStmt({
+        state: {
+            ...dg.state.ast,
+            context: b_flags,
+            valid: dg.state.ast.valid && b_flags.valid
+        },
         condition: e.is_large,
         yes_start: lg.start,
         yes_count: lg.count,
@@ -63,11 +67,11 @@ export default function (in: Input): Output {
         no_count: dg.count
     })
 
-    const no_count = stmtPos(s_no) - no_start
-    const nz_start = stmtPos(s_no)
+    const no_count = stmtPos(a_no) - no_start
+    const nz_start = stmtPos(a_no)
 
     const b_self = binding({
-        state: s_no.context,
+        state: a_no.context,
         name: "self",
         type_expr: sym.this_ptr,
         value: e.ptr_cast_self
@@ -94,8 +98,8 @@ export default function (in: Input): Output {
         value: e.mem_int
     })
 
-    const s_nz = branchStmt({
-        state: { ...s_no, context: b_inl2, valid: s_no.valid && b_inl2.valid },
+    const a_nz = branchStmt({
+        state: { ...a_no, context: b_inl2, valid: a_no.valid && b_inl2.valid },
         condition: inl.in_inline,
         yes_start: inl.yes_start,
         yes_count: inl.yes_count,
@@ -103,11 +107,11 @@ export default function (in: Input): Output {
         no_count
     })
 
-    const nz_count = stmtPos(s_nz) - nz_start
-    const fn_start = stmtPos(s_nz)
+    const nz_count = stmtPos(a_nz) - nz_start
+    const fn_start = stmtPos(a_nz)
 
-    const s_fn = branchStmt({
-        state: s_nz,
+    const a_fn = branchStmt({
+        state: a_nz,
         condition: e.len_nz,
         yes_start: nz_start,
         yes_count: nz_count,
@@ -115,20 +119,23 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    return addFn({
-        state: s_fn,
-        name: "free",
-        params: [
-            { name: "context", value: sym.anyopaque_ptr },
-            { name: "memory", value: sym.u8_mut_slice },
-            { name: "alignment", value: sym.align_type },
-            { name: "ret_addr", value: sym.usize_prim }
-        ],
-        return_type: sym.void_prim,
-        body_start: fn_start,
-        body_count: stmtPos(s_fn) - fn_start,
-        exported: false
-    })
+    return {
+        ...dg.state,
+        ast: addFn({
+            state: a_fn,
+            name: "free",
+            params: [
+                { name: "context", value: sym.anyopaque_ptr },
+                { name: "memory", value: sym.u8_mut_slice },
+                { name: "alignment", value: sym.align_type },
+                { name: "ret_addr", value: sym.usize_prim }
+            ],
+            return_type: sym.void_prim,
+            body_start: fn_start,
+            body_count: stmtPos(a_fn) - fn_start,
+            exported: false
+        })
+    }
 }
 
 function largeFree(
@@ -137,7 +144,7 @@ function largeFree(
     const e = arg.free
     const sym = arg.state.symbols
 
-    const node_id = identifier({ state: arg.state.context, name: "node" })
+    const node_id = identifier({ state: arg.state.ast.context, name: "node" })
     const alloc_ptr_id = identifier({ state: node_id.state, name: "alloc_ptr" })
     const alloc_len_id = identifier({ state: alloc_ptr_id.state, name: "alloc_len" })
     const alloc_align_id = identifier({ state: alloc_len_id.state, name: "alloc_align" })
@@ -169,9 +176,9 @@ function largeFree(
 
     const raw_free_call = methodCall({
         state: {
-            ...arg.state,
+            ...arg.state.ast,
             context: raw_slice.state,
-            valid: arg.state.valid && raw_slice.state.valid
+            valid: arg.state.ast.valid && raw_slice.state.valid
         },
         target: e.self_child,
         member: "rawFree",
@@ -185,13 +192,17 @@ function largeFree(
         arguments: [node_id.id]
     })
 
-    const np = nodeFromPayload({ state: unlink_call.state, ptr_expr: e.mem_ptr })
-    const s_prep = np.state
+    const np = nodeFromPayload({
+        state: { ...arg.state, ast: unlink_call.state },
+        ptr_expr: e.mem_ptr
+    })
 
-    const start = stmtPos(s_prep)
+    const a_prep = np.state.ast
+
+    const start = stmtPos(a_prep)
 
     const l0 = binding({
-        state: s_prep.context,
+        state: a_prep.context,
         name: "node",
         type_expr: sym.large_node_ptr,
         value: np.node_expr
@@ -205,14 +216,14 @@ function largeFree(
 
     const l4 = scrubBytes({
         state: l3,
-        condition: s_prep.debug.scrub,
+        condition: np.state.debug.scrub,
         bytes: e.mem_id,
         name: "rtScrubSlice"
     })
 
     const l5 = expressionStatement({ state: l4, value: raw_free_call.id })
 
-    const s_done: State = { ...s_prep, context: l5, valid: s_prep.valid && l5.valid }
+    const a_done = { ...a_prep, context: l5, valid: a_prep.valid && l5.valid }
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return { state: { ...np.state, ast: a_done }, start, count: stmtPos(a_done) - start }
 }

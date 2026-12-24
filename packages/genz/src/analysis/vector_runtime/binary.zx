@@ -1,7 +1,7 @@
 import { builtin, call, importPath } from "@/ast/context"
 import { ExpressionsBuiltinName as Fn } from "@/printer/model"
 
-import { callId } from "../map_runtime/declarations/ast"
+import { callId } from "../runtime_ast"
 import arithmetic from "./arithmetic"
 import lanes from "./lanes"
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         right: in.right,
         width: vector.id,
         info: info.id,
-        zero: in.rows.symbols.zero,
+        zero: in.zero,
         native: true
     })
 
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
         right: in.rhs,
         width: width.id,
         info: info.id,
-        zero: in.rows.symbols.zero,
+        zero: in.zero,
         native: false
     })
 

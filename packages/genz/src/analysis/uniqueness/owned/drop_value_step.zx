@@ -1,0 +1,287 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import staticList from "@/analysis/static_list/candidate"
+
+import dropLive from "./drop_live"
+import { LiveQuery } from "./drop_live"
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
+import stepValueExpr from "./drop_value_expr"
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { IterStep } from "./drop_target"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    callee_drop_safe: bool[],
+    control: Control,
+    live: bool[],
+    cur: u32
+}
+
+export type Output = { ok: bool, work: u32[], iter_work: IterStep[] }
+
+export default function (in: Input): Output {
+    const { table, types, callee_drop_safe, control, live, cur } = in
+
+    const work: u32[] = []
+    const iter_work: IterStep[] = []
+    const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
+
+    if (branched.ok) {
+        return { ok: true, work: branched.work, iter_work }
+    }
+
+    const idx: u64 = cur
+    const k = table.kinds[idx]
+
+    if (k == ExpressionKind.String) {
+        const str_idx: u64 = table.lhs[idx]
+
+        const empty =
+            str_idx < table.strings.length &&
+            table.strings[str_idx].bytes.is_empty
+
+        return { ok: empty, work, iter_work }
+    }
+
+    if (k == ExpressionKind.List) {
+        const count: u64 = table.rhs[idx]
+
+        if (count.is_zero) {
+            return { ok: true, work, iter_work }
+        }
+
+        const is_static = staticList({
+            types,
+            kinds: table.kinds,
+            lhs: table.lhs,
+            rhs: table.rhs,
+            type_id: table.types[idx],
+            items: table.extra,
+            first_item: table.lhs[idx],
+            item_count: count
+        })
+
+        if (is_static) {
+            return { ok: false, work, iter_work }
+        }
+
+        return {
+            ok: true,
+            work: pushSlice(table, table.lhs[idx], count),
+            iter_work
+        }
+    }
+
+    if (k == ExpressionKind.Map || k == ExpressionKind.Tuple) {
+        const mul: u64 = k == ExpressionKind.Map ? 2 : 1
+
+        return {
+            ok: true,
+            work: pushSlice(table, table.lhs[idx], mul * table.rhs[idx]),
+            iter_work
+        }
+    }
+
+    if (k == ExpressionKind.Object) {
+        const first: u64 = table.lhs[idx]
+        const count: u64 = table.rhs[idx]
+
+        return { ok: true, work: pushSlice(table, first + 1 + count, count), iter_work }
+    }
+
+    if (k == ExpressionKind.Some) {
+        return {
+            ok: true,
+            work: work.push(table.lhs[idx]).value,
+            iter_work
+        }
+    }
+
+    if (k == ExpressionKind.UnionValue) {
+        const payload = decodeOptional(table.rhs[idx])
+
+        return {
+            ok: true,
+            work: payload.is_not_null ? work.push(payload).value : work,
+            iter_work
+        }
+    }
+
+    if (k == ExpressionKind.Template) {
+        if (table.rhs[idx] == 1) {
+            const part = table.extra[table.lhs[idx]]
+
+            if (
+                part < table.kinds.length &&
+                    table.kinds[part] == ExpressionKind.String
+            ) {
+                return { ok: true, work: work.push(part).value, iter_work }
+            }
+        }
+
+        return { ok: true, work, iter_work }
+    }
+
+    if (k == ExpressionKind.Unary) {
+        const op = decodeUnaryOperator(table.rhs[idx])
+
+        if (op == UnaryOperator.Copy) {
+            return {
+                ok: true,
+                work: work.push(table.lhs[idx]).value,
+                iter_work
+            }
+        }
+
+        return { ok: op == UnaryOperator.ArrayWithCapacity, work, iter_work }
+    }
+
+    if (k == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(table.rhs[idx])
+        const base: u64 = table.lhs[idx]
+
+        if (op == BinaryOperator.ArrayFilled) {
+            const fill = table.extra[base + 1]
+
+            const fill_ok =
+                dropOriginHelper(
+                    OriginHelperQuery.HeapEmpty({ table, control, expr: fill })
+                ) ||
+                storageFree(
+                    StorageQuery.StorageFree({
+                        types,
+                        root: table.types[fill]
+                    })
+                )
+
+            return { ok: fill_ok, work, iter_work }
+        }
+
+        if (op == BinaryOperator.Coalesce) {
+            const next_work = work
+                .push(table.extra[base]).value
+                .push(table.extra[base + 1]).value
+
+            return { ok: true, work: next_work, iter_work }
+        }
+
+        return { ok: false, work, iter_work }
+    }
+
+    if (k == ExpressionKind.ListUpdate) {
+        const next_work = work
+            .push(table.rhs[idx]).value
+            .push(table.extra[table.lhs[idx] + 1]).value
+
+        return { ok: true, work: next_work, iter_work }
+    }
+
+    const step_expr =
+        k == ExpressionKind.ListOperation ||
+        k == ExpressionKind.TupleField ||
+        k == ExpressionKind.Field
+
+    if (step_expr) {
+        return stepValueExpr({
+            table,
+            control,
+            live,
+            idx
+        })
+    }
+
+    if (k == ExpressionKind.Reference) {
+        const sym = table.lhs[idx]
+        const rhs = irLookup(LookupQuery.ScopeBindingRhs({ table, sym })).expr
+
+        if (rhs.is_not_null) {
+            return { ok: true, work: work.push(rhs).value, iter_work }
+        }
+
+        const c_rhs = irLookup(LookupQuery.FindUniqueConstant({ control, sym })).expr
+
+        if (c_rhs.is_not_null) {
+            const heap_empty = dropOriginHelper(
+                OriginHelperQuery.HeapEmpty({ table, control, expr: c_rhs })
+            )
+
+            const safe_single =
+                !heap_empty &&
+                dropLive(LiveQuery.SymUseSafe({
+                    table,
+                    control,
+                    live,
+                    sym
+                })).ok &&
+                !irLookup(LookupQuery.InsideIterBody({ table, target: cur })).ok
+
+            if (heap_empty || safe_single) {
+                return { ok: true, work: work.push(c_rhs).value, iter_work }
+            }
+        }
+
+        return { ok: false, work, iter_work }
+    }
+
+    if (k == ExpressionKind.Iteration) {
+        const iter_base: u64 = table.lhs[idx]
+
+        return {
+            ok: true,
+            work: work.push(table.extra[iter_base]).value,
+            iter_work: iter_work.push({
+                iter_row: cur,
+                loop_sym: table.extra[iter_base + 2],
+                field_id: null
+            }).value
+        }
+    }
+
+    if (k == ExpressionKind.Call) {
+        const call_base: u64 = table.lhs[idx]
+        const callee: u64 = table.extra[call_base]
+        const safe = callee < callee_drop_safe.length && callee_drop_safe[callee]
+
+        return match {
+            safe => {
+                ok: true,
+                work: work.push(table.extra[call_base + 1]).value,
+                iter_work
+            },
+            _ => { ok: false, work, iter_work }
+        }
+    }
+
+    return { ok: false, work, iter_work }
+}
+
+function pushSlice(table: Expressions, start: u64, count: u64): u32[] {
+    const empty: u32[] = []
+
+    return loop({ i: 0, work: empty }, {
+        while: q => q.i < count,
+        next: q => {
+            q.work = q.work.push(table.extra[start + q.i]).value
+            q.i += 1
+        },
+        return: q => q.work
+    })
+}

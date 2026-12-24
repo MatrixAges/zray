@@ -10,15 +10,16 @@ import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import {
     addFn,
+    branchStmt,
     methodCall,
     stdPath,
     stmtPos,
     whileLoop
-} from "../map_runtime/declarations/ast"
-import { branchStmt, minExpr } from "./ast"
+} from "../runtime_ast"
+import { minExpr } from "./ast"
 import emitWorkerInner from "./emit_worker_inner"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = Prepared
@@ -28,7 +29,6 @@ export type Output = State
 export default function (in: Input): Output {
     const p = in
     const inner = emitWorkerInner(p)
-    const syms = inner.state.symbols
 
     const outer_start = stmtPos(inner.state)
 
@@ -136,7 +136,7 @@ export default function (in: Input): Output {
 
     const after_outer_loop = whileLoop({
         state: { ...scr_deinit.state, context: defer_scr },
-        condition: syms.yes,
+        condition: p.yes,
         body_start: outer_start,
         body_count: outer_count
     })
@@ -150,9 +150,9 @@ export default function (in: Input): Output {
         name: "runWorker",
         params: [
             { name: "state", value: self_ptr.id },
-            { name: "wid", value: syms.usize_prim }
+            { name: "wid", value: p.usize_prim }
         ],
-        return_type: syms.void_prim,
+        return_type: p.void_prim,
         body_start: fn_start,
         body_count: stmtPos(ready) - fn_start,
         exported: false

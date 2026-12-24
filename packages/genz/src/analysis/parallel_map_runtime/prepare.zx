@@ -8,19 +8,27 @@ import {
     integer,
     nullValue,
     pointer,
-    primitive,
-    unit
+    primitive
 } from "@/ast/context"
-import { create as makeDeclarations } from "@/ast/declarations/table"
-import { empty as makeFields } from "@/ast/fields"
 import { ExpressionsKind, ExpressionsPrimitive as P } from "@/printer/model"
 
-import { idents, stdPath, wrapper } from "../map_runtime/declarations/ast"
+import { emptyState, idents, stdPath, wrapper } from "../runtime_ast"
 
-import type { Input, State } from "../map_runtime/declarations/model"
+import type { Input, State } from "../runtime_ast"
 
 export type Prepared = {
     state: State,
+    usize_prim: u32,
+    bool_prim: u32,
+    type_prim: u32,
+    void_prim: u32,
+    anytype_prim: u32,
+    zero: u32,
+    one: u32,
+    yes: u32,
+    no: u32,
+    null_val: u32,
+    self_id: u32,
     alloc_type: u32,
     align_type: u32,
     atomic_bool_type: u32,
@@ -71,8 +79,7 @@ export type Output = Prepared
 export default function (in: Input): Output {
     const start = initialize(in.bases)
     const u8_p = primitive({ state: start, value: P.U8 })
-    const u64_p = primitive({ state: u8_p.state, value: P.U64 })
-    const usize_p = primitive({ state: u64_p.state, value: P.Usize })
+    const usize_p = primitive({ state: u8_p.state, value: P.Usize })
     const bool_p = primitive({ state: usize_p.state, value: P.Bool })
     const type_p = primitive({ state: bool_p.state, value: P.Type })
     const void_p = primitive({ state: type_p.state, value: P.Void })
@@ -88,8 +95,7 @@ export default function (in: Input): Output {
     const yes = boolean({ state: reset_lim.state, value: true })
     const no = boolean({ state: yes.state, value: false })
     const null_v = nullValue(no.state)
-    const unit_v = unit(null_v.state)
-    const empty_obj = emptyObject(unit_v.state)
+    const empty_obj = emptyObject(null_v.state)
 
     const type_ids = idents({
         state: empty_obj.state,
@@ -136,57 +142,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const base_state: State = {
-        source: in,
-        context: var_ids.state,
-        fields: makeFields({}),
-        declarations: makeDeclarations({}),
-        extra: {
-            optional_type: [],
-            mutable_slice: [],
-            many_pointer: [],
-            const_pointer: [],
-            tuple_type: [],
-            struct_type_start: [],
-            struct_type_len: [],
-            container_type_fields_start: [],
-            container_type_fields_len: [],
-            container_type_declarations_start: [],
-            container_type_declarations_len: [],
-            error_union_payload: [],
-            error_union_errors: [],
-            error_union_inferred: []
-        },
-        symbols: {
-            k: 0,
-            v: 0,
-            entry: 0,
-            u8_prim: u8_p.id,
-            u32_prim: 0,
-            u64_prim: u64_p.id,
-            usize_prim: usize_p.id,
-            bool_prim: bool_p.id,
-            type_prim: type_p.id,
-            void_prim: void_p.id,
-            anytype_prim: anytype_p.id,
-            zero: zero.id,
-            one: one.id,
-            two: 0,
-            three: 0,
-            yes: yes.id,
-            no: no.id,
-            null_val: null_v.id,
-            unit_val: unit_v.id,
-            allocator: var_ids.ids[1],
-            self_id: var_ids.ids[0],
-            this_type: anyopaque_p.id
-        },
-        map_decls_start: 0,
-        map_decls_count: 0,
-        map_container: 0,
-        set_container: 0,
-        valid: var_ids.state.valid
-    }
+    const base_state = emptyState({ source: in, context: var_ids.state })
 
     const u8_mut = wrapper({
         state: base_state,
@@ -239,6 +195,17 @@ export default function (in: Input): Output {
 
     return {
         state: opt_thread.state,
+        usize_prim: usize_p.id,
+        bool_prim: bool_p.id,
+        type_prim: type_p.id,
+        void_prim: void_p.id,
+        anytype_prim: anytype_p.id,
+        zero: zero.id,
+        one: one.id,
+        yes: yes.id,
+        no: no.id,
+        null_val: null_v.id,
+        self_id: var_ids.ids[0],
         alloc_type: alloc_t.id,
         align_type: align_t.id,
         atomic_bool_type: ab_call.id,

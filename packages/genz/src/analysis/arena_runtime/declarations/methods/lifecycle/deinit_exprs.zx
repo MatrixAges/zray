@@ -1,10 +1,10 @@
+import { methodCall, stdPath } from "@/analysis/runtime_ast"
 import { binary, builtin, field, identifier, optionalUnwrap, slice } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { methodCall, stdPath } from "../../ast"
 import headerConst from "../header_const"
 
 import type { State } from "../../model"
@@ -29,7 +29,10 @@ export type Output = {
 export default function (in: Input): Output {
     const header_expr = headerConst(in)
 
-    const align_type = stdPath({ state: header_expr.state, parts: ["mem", "Alignment"] })
+    const align_type = stdPath({
+        state: header_expr.state.ast,
+        parts: ["mem", "Alignment"]
+    })
 
     const chunk_align = methodCall({
         state: align_type.state,
@@ -110,7 +113,7 @@ export default function (in: Input): Output {
         end: total_len.id
     })
 
-    const deinit_base: State = {
+    const deinit_base = {
         ...chunk_align.state,
         context: raw_slice.state,
         valid: chunk_align.state.valid && raw_slice.state.valid
@@ -124,7 +127,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        state: free_call.state,
+        state: { ...header_expr.state, ast: free_call.state },
         header_expr: header_expr.id,
         self_first: self_first.id,
         self_cur: self_cur.id,

@@ -1,0 +1,332 @@
+import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    ExpressionKind,
+    TransformKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery, ListOpKind } from "./ir_branches"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export enum FlowQuery {
+    DirectRead({
+        table: Expressions,
+        parent: u32,
+        node: u32,
+        allow_copy: bool
+    }),
+    ReturnedState({
+        table: Expressions,
+        links: TreeLinks,
+        node: u32,
+        body_expr: u32,
+        state_syms: u32[]
+    }),
+    SafeListFlow({
+        table: Expressions,
+        links: TreeLinks,
+        node: u32,
+        body_expr: u32,
+        state_type: u32,
+        field_idx?: u32,
+        allow_copy: bool,
+        allow_transform: bool,
+        state_syms: u32[],
+        list_syms: u32[]
+    })
+}
+
+export type Input = FlowQuery
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return match in {
+        FlowQuery.DirectRead(q) => isDirectRead(
+            q.table,
+            q.parent,
+            q.node,
+            q.allow_copy
+        ),
+        FlowQuery.ReturnedState(q) => isReturnedState(
+            q.table,
+            q.links,
+            q.node,
+            q.body_expr,
+            q.state_syms
+        ),
+        FlowQuery.SafeListFlow(q) => isSafeListFlow(q)
+    }
+}
+
+function isDirectRead(
+    table: Expressions,
+    parent: u32,
+    node: u32,
+    allow_copy: bool
+): bool {
+    if (parent == max_u32 || parent >= table.kinds.length) {
+        return false
+    }
+
+    const k = table.kinds[parent]
+
+    if (k == ExpressionKind.Length) {
+        return true
+    }
+
+    if (k == ExpressionKind.Index) {
+        return table.lhs[parent] == node
+    }
+
+    if (allow_copy && k == ExpressionKind.Unary) {
+        return decodeUnaryOperator(table.rhs[parent]) == UnaryOperator.Copy
+    }
+
+    return false
+}
+
+function isReturnedState(
+    table: Expressions,
+    links: TreeLinks,
+    node: u32,
+    body_expr: u32,
+    state_syms: u32[]
+): bool {
+    return loop({
+        cur: node,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 64,
+        next: s => {
+            if (s.cur == body_expr) {
+                s.ok = true
+                s.done = true
+            } else {
+                const p = links.parents[s.cur]
+
+                if (p == max_u32 || p >= table.kinds.length) {
+                    s.done = true
+                } else if (table.kinds[p] == ExpressionKind.Scope) {
+                    const first: u64 = table.lhs[p]
+                    const count: u64 = table.rhs[p]
+                    const slot: u64 = links.slots[s.cur]
+
+                    if (table.extra[first] == s.cur) {
+                        s.cur = p
+                        s.depth += 1
+                    } else if (slot < count) {
+                        const sym = decodeOptional(table.extra[first + 1 + slot])
+
+                        s.ok = sym.is_not_null && state_syms.includes(sym)
+                        s.done = true
+                    } else {
+                        s.done = true
+                    }
+                } else if (
+                    irBranches(
+                        BranchQuery.ArmId({
+                            table,
+                            parent: p,
+                            slot: links.slots[s.cur]
+                        })
+                    ).arm.is_not_null
+                ) {
+                    s.cur = p
+                    s.depth += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function isSafeListFlow(arg: {
+    table: Expressions,
+    links: TreeLinks,
+    node: u32,
+    body_expr: u32,
+    state_type: u32,
+    field_idx?: u32,
+    allow_copy: bool,
+    allow_transform: bool,
+    state_syms: u32[],
+    list_syms: u32[]
+}): bool {
+    const {
+        table,
+        links,
+        node,
+        body_expr,
+        state_type,
+        field_idx,
+        allow_copy,
+        allow_transform,
+        state_syms,
+        list_syms
+    } = arg
+
+    return loop({
+        cur: node,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 64,
+        next: s => {
+            if (field_idx.is_null && s.cur == body_expr) {
+                s.ok = true
+                s.done = true
+            } else {
+                const p = links.parents[s.cur]
+
+                if (p == max_u32 || p >= table.kinds.length) {
+                    s.done = true
+                } else if (isDirectRead(
+                    table,
+                    p,
+                    s.cur,
+                    allow_copy
+                )) {
+                    s.ok = true
+                    s.done = true
+                } else {
+                    const k = table.kinds[p]
+
+                    if (k == ExpressionKind.Scope) {
+                        const first: u64 = table.lhs[p]
+                        const count: u64 = table.rhs[p]
+                        const slot: u64 = links.slots[s.cur]
+
+                        if (table.extra[first] == s.cur) {
+                            s.cur = p
+                            s.depth += 1
+                        } else if (slot < count) {
+                            const sym = decodeOptional(table.extra[first + 1 + slot])
+
+                            s.ok = sym.is_not_null && list_syms.includes(sym)
+                            s.done = true
+                        } else {
+                            s.done = true
+                        }
+                    } else if (
+                        irBranches(
+                            BranchQuery.ArmId({
+                                table,
+                                parent: p,
+                                slot: links.slots[s.cur]
+                            })
+                        ).arm.is_not_null
+                    ) {
+                        s.cur = p
+                        s.depth += 1
+                    } else if (k == ExpressionKind.ListUpdate) {
+                        if (table.rhs[p] == s.cur) {
+                            s.cur = p
+                            s.depth += 1
+                        } else {
+                            s.done = true
+                        }
+                    } else if (k == ExpressionKind.ListOperation) {
+                        const next_node = stepListOp(
+                            table,
+                            links,
+                            p,
+                            s.cur
+                        )
+
+                        if (next_node.is_null) {
+                            s.done = true
+                        } else {
+                            s.cur = next_node
+                            s.depth += 1
+                        }
+                    } else if (allow_transform && k == ExpressionKind.Transform) {
+                        const base: u64 = table.lhs[p]
+                        const op = decodeTransformKind(table.extra[base])
+                        const valid_op =
+                            op == TransformKind.Map ||
+                            op == TransformKind.Filter ||
+                            op == TransformKind.Sort
+
+                        s.ok = table.extra[base + 1] == s.cur && valid_op
+                        s.done = true
+                    } else if (field_idx.is_not_null && k == ExpressionKind.Object) {
+                        const fval = irObject(
+                            ObjectQuery.ObjectField({
+                                table,
+                                obj: p,
+                                field_id: field_idx
+                            })
+                        ).expr
+
+                        const valid_obj = table.types[p] == state_type && fval == s.cur
+
+                        s.ok = valid_obj &&
+                            isReturnedState(
+                                table,
+                                links,
+                                p,
+                                body_expr,
+                                state_syms
+                            )
+                        s.done = true
+                    } else {
+                        s.done = true
+                    }
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function stepListOp(
+    table: Expressions,
+    links: TreeLinks,
+    op_node: u32,
+    cur: u32
+): u32? {
+    const base: u64 = table.lhs[op_node]
+
+    if (table.extra[base + 1] != cur) {
+        return null
+    }
+
+    const op = irBranches(
+        BranchQuery.ClassifyListOp({
+            raw_op: table.extra[base]
+        })
+    ).list_op
+
+    if (op == ListOpKind.Direct) {
+        return op_node
+    }
+
+    if (op != ListOpKind.Tuple) {
+        return null
+    }
+
+    const gp = links.parents[op_node]
+
+    const is_tuple_field =
+        gp != max_u32 &&
+        gp < table.kinds.length &&
+        table.kinds[gp] == ExpressionKind.TupleField
+
+    const in_tuple0 = is_tuple_field && table.rhs[gp].is_zero
+
+    return in_tuple0 ? gp : null
+}

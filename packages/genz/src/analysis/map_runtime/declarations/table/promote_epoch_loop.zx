@@ -1,7 +1,7 @@
+import { appendFields, stmtPos } from "@/analysis/runtime_ast"
 import { assignment, binary, object, subscript } from "@/ast/context"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import { appendFields, stmtPos } from "../ast"
 import promoteEntryField from "./promote_entry_field"
 import promoteEpochGuards from "./promote_epoch_guards"
 
@@ -84,7 +84,7 @@ export default function (in: Input): Output {
     })
 
     const entry_fields = appendFields({
-        state: prom_val.state,
+        state: prom_val.state.ast,
         fields: [
             { name: "key", value: prom_key.id },
             { name: "val", value: prom_val.id }
@@ -110,31 +110,31 @@ export default function (in: Input): Output {
         right: s0.symbols.one
     })
 
-    const s5 = {
+    const a5 = {
         ...entry_fields.state,
         context: i_next.state,
         valid: entry_fields.state.valid && i_next.state.valid
     }
 
-    const prom_start = stmtPos(s5)
+    const prom_start = stmtPos(a5)
 
     const prom_a1 = assignment({
-        state: s5.context,
+        state: a5.context,
         target: new_at.id,
         value: prom_entry.id
     })
 
     const prom_a2 = assignment({ state: prom_a1, target: in.i, value: i_next.id })
-    const s6 = { ...s5, context: prom_a2, valid: s5.valid && prom_a2.valid }
+    const a6 = { ...a5, context: prom_a2, valid: a5.valid && prom_a2.valid }
 
     return {
-        state: s6,
+        state: { ...prom_val.state, ast: a6 },
         not_in_arena: guards.not_in_arena,
         len_zero_start: guards.len_zero_start,
         len_zero_count: guards.len_zero_count,
         not_arena_start: guards.not_arena_start,
         not_arena_count: guards.not_arena_count,
         prom_start,
-        prom_count: stmtPos(s6) - prom_start
+        prom_count: stmtPos(a6) - prom_start
     }
 }

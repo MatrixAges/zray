@@ -1,7 +1,7 @@
+import { callId } from "@/analysis/runtime_ast"
 import { binary } from "@/ast/context"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import callId from "./call_id"
 import castExpr from "./cast_expr"
 
 import type { Node as Output, State } from "../model"
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
     const syms = in.state.symbols
 
     const key = callId({
-        state: in.state,
+        state: in.state.ast,
         name: "radixOrderKey",
         arguments: [syms.t, in.item]
     })
@@ -42,8 +42,14 @@ export default function (in: Input): Output {
         _ => shifted
     }
 
+    const next_ast = {
+        ...key.state,
+        context: masked.state,
+        valid: key.state.valid && masked.state.valid
+    }
+
     return castExpr({
-        state: { ...key.state, context: masked.state },
+        state: { ...in.state, ast: next_ast },
         target: syms.usize_prim,
         value: masked.id,
         truncate: true

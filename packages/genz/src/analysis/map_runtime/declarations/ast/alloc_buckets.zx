@@ -1,3 +1,4 @@
+import { asType, methodCall, wrapper } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -14,10 +15,6 @@ import {
     ExpressionsBuiltinName as B,
     ExpressionsKind as K
 } from "@/printer/model"
-
-import asType from "./as_type"
-import methodCall from "./method_call"
-import wrapper from "./wrapper"
 
 import type { State } from "../model"
 
@@ -36,7 +33,7 @@ export default function (in: Input): Output {
     const { symbols } = in.state
 
     const bcount_usize = asType({
-        state: in.state,
+        state: in.state.ast,
         target_type: symbols.usize_prim,
         value: in.bcount
     })
@@ -143,5 +140,11 @@ export default function (in: Input): Output {
         value: ctrl_expr.id
     })
 
-    return { ...s_ctrl_ty.state, context: b3, valid: s_ctrl_ty.state.valid && b3.valid }
+    const ast_done = {
+        ...s_ctrl_ty.state,
+        context: b3,
+        valid: s_ctrl_ty.state.valid && b3.valid
+    }
+
+    return { ...in.state, ast: ast_done }
 }

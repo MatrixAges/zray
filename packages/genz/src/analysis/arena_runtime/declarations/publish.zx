@@ -1,19 +1,20 @@
 import integers from "std:integer"
 
-import { arena_type_name } from "../const"
-import { addConst } from "./ast"
+import { addConst } from "@/analysis/runtime_ast"
 
-import type { State, Output as Result } from "./model"
+import { arena_type_name } from "../const"
+
+import type { Output as Result, State } from "./model"
 
 export type Input = State
 
 export type Output = Result
 
 export default function (in: Input): Output {
-    const declaration_start = integers.narrow(in.declarations.tags.length)
+    const declaration_start = integers.narrow(in.ast.declarations.tags.length)
 
     const after_const = addConst({
-        state: in,
+        state: in.ast,
         name: arena_type_name,
         value: in.arena_container,
         exported: true
@@ -25,7 +26,18 @@ export default function (in: Input): Output {
         variables: after_const.context.variables,
         fields: after_const.fields,
         declarations: after_const.declarations,
-        extra: after_const.extra,
+        extra: after_const.extra.pick(
+            "optional_type",
+            "mutable_slice",
+            "many_pointer",
+            "const_pointer",
+            "struct_type_start",
+            "struct_type_len",
+            "container_type_fields_start",
+            "container_type_fields_len",
+            "container_type_declarations_start",
+            "container_type_declarations_len"
+        ),
         valid: after_const.valid && after_const.context.valid,
         uses_allocator: false,
         declaration_start

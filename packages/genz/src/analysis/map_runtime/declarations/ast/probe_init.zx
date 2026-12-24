@@ -1,27 +1,26 @@
+import { asType } from "@/analysis/runtime_ast"
 import { binary, builtin, integer } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import asType from "./as_type"
-
-import type { State, Node as Output } from "../model"
+import type { Node as Output, State } from "../model"
 
 export type Input = { state: State, h: u32, mask: u32 }
 
 export default function (in: Input): Output {
     const trunc_h = builtin({
-        state: in.state.context,
+        state: in.state.ast.context,
         name: B.Truncate,
         arguments: [in.h]
     })
 
     const h_u32 = asType({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: trunc_h.state,
-            valid: in.state.valid && trunc_h.state.valid
+            valid: in.state.ast.valid && trunc_h.state.valid
         },
         target_type: in.state.symbols.u32_prim,
         value: trunc_h.id
@@ -43,12 +42,11 @@ export default function (in: Input): Output {
         right: in.mask
     })
 
-    return {
-        id: masked.id,
-        state: {
-            ...h_u32.state,
-            context: masked.state,
-            valid: h_u32.state.valid && masked.state.valid
-        }
+    const ast_done = {
+        ...h_u32.state,
+        context: masked.state,
+        valid: h_u32.state.valid && masked.state.valid
     }
+
+    return { id: masked.id, state: { ...in.state, ast: ast_done } }
 }

@@ -1,3 +1,4 @@
+import { addFn } from "@/analysis/runtime_ast"
 import { binary, comptime, identifier, subscript } from "@/ast/context"
 import {
     assignment,
@@ -11,7 +12,7 @@ import {
 } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { addFn, bindPtrs, byteSwapCmp } from "./ast"
+import { bindPtrs, byteSwapCmp } from "./ast"
 
 import type { Work } from "./ast"
 import type { State } from "./model"
@@ -22,7 +23,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const c0 = in.context
+    const c0 = in.ast.context
 
     const simd_ct = comptime({ state: c0, value: syms.use_simd_id })
 
@@ -83,7 +84,12 @@ export default function (in: Input): Output {
     const fn_scope = open(in.statements)
 
     const s_ptrs = bindPtrs({
-        state: { ...in, context: byte_lt.state, statements: fn_scope.state },
+        state: {
+            ...in,
+            ast.context: byte_lt.state,
+            ast.valid: in.ast.valid && byte_lt.state.valid,
+            statements: fn_scope.state
+        },
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
@@ -103,12 +109,7 @@ export default function (in: Input): Output {
 
     const w_cols0 = s_ptrs.whiles
 
-    const work0: Work = s_ptrs.pick(
-        "context",
-        "statements",
-        "symbols",
-        "valid"
-    )
+    const work0: Work = s_ptrs.pick("ast", "statements", "symbols")
 
     const cmp8 = byteSwapCmp({
         state: { ...work0, statements: w8.state },
@@ -191,34 +192,33 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: loop_byte.state, value: syms.len_lt })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: {
-            ...s_ptrs,
-            context: step1.context,
-            statements: fn_closed.state,
-            whiles: loop_byte.columns,
-            valid: step1.valid && fn_closed.state.valid
-        },
-        name: "lessThanBytes16",
-        params: [
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice },
-            { name: "start", value: syms.usize_prim },
-            { name: "n", value: syms.usize_prim },
-            { name: "len_lt", value: syms.bool_prim }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...s_ptrs,
+        ast: addFn({
+            state: step1.ast,
+            name: "lessThanBytes16",
+            params: [
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice },
+                { name: "start", value: syms.usize_prim },
+                { name: "n", value: syms.usize_prim },
+                { name: "len_lt", value: syms.bool_prim }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state,
+        whiles: loop_byte.columns
+    }
 }
 
 function stepAdd(req: { state: Work, step: u32 }): Work {
     const syms = req.state.symbols
 
     const added = binary({
-        state: req.state.context,
+        state: req.state.ast.context,
         operator: Op.Add,
         left: syms.i,
         right: req.step
@@ -232,9 +232,9 @@ function stepAdd(req: { state: Work, step: u32 }): Work {
 
     return {
         ...req.state,
-        context: added.state,
-        statements: next_s,
-        valid: req.state.valid && added.state.valid && next_s.valid
+        ast.context: added.state,
+        ast.valid: req.state.ast.valid && added.state.valid,
+        statements: next_s
     }
 }
 
@@ -261,5 +261,5 @@ function cmpByteTail(req: {
 
     const g = guard({ state: b_bc, condition: req.byte_neq, value: req.byte_lt })
 
-    return { ...req.state, statements: g, valid: req.state.valid && g.valid }
+    return { ...req.state, statements: g }
 }

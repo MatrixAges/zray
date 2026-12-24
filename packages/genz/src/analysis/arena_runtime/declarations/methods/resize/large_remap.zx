@@ -1,3 +1,4 @@
+import { branchStmt, methodCall, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -9,7 +10,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { branchStmt, methodCall, stmtPos } from "../../ast"
 import { nodeFromPayload } from "../large_node"
 
 import type { State } from "../../model"
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
     const sym = in.state.symbols
 
     const maybe_new_raw_id = identifier({
-        state: in.state.context,
+        state: in.state.ast.context,
         name: "maybe_new_raw"
     })
 
@@ -52,9 +52,9 @@ export default function (in: Input): Output {
 
     const raw_remap = methodCall({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: alloc_slice.state,
-            valid: in.state.valid && alloc_slice.state.valid
+            valid: in.state.ast.valid && alloc_slice.state.valid
         },
         target: self_child.id,
         member: "rawRemap",
@@ -75,15 +75,18 @@ export default function (in: Input): Output {
 
     const new_np = nodeFromPayload({
         state: {
-            ...raw_remap.state,
-            context: new_payload_expr.state,
-            valid: raw_remap.state.valid && new_payload_expr.state.valid
+            ...in.state,
+            ast: {
+                ...raw_remap.state,
+                context: new_payload_expr.state,
+                valid: raw_remap.state.valid && new_payload_expr.state.valid
+            }
         },
         ptr_expr: new_payload_id.id
     })
 
     const prepend_hit = methodCall({
-        state: new_np.state,
+        state: new_np.state.ast,
         target: sym.self_id,
         member: "prependNode",
         arguments: [
@@ -113,11 +116,11 @@ export default function (in: Input): Output {
         arguments: [b.node_id]
     })
 
-    const s_prep = unlink_call.state
-    const remap_hit_start = stmtPos(s_prep)
+    const a_prep = unlink_call.state
+    const remap_hit_start = stmtPos(a_prep)
 
     const h0 = binding({
-        state: s_prep.context,
+        state: a_prep.context,
         name: "new_payload",
         type_expr: sym.u8_many_ptr,
         value: new_payload_expr.id
@@ -132,21 +135,21 @@ export default function (in: Input): Output {
 
     const h_p = expressionStatement({ state: h1, value: prepend_hit.id })
     const h2 = result({ state: h_p, value: new_payload_id.id })
-    const s_hit: State = { ...s_prep, context: h2, valid: s_prep.valid && h2.valid }
-    const remap_hit_count = stmtPos(s_hit) - remap_hit_start
+    const a_hit = { ...a_prep, context: h2, valid: a_prep.valid && h2.valid }
+    const remap_hit_count = stmtPos(a_hit) - remap_hit_start
 
-    const remap_miss_start = stmtPos(s_hit)
-    const m_p = expressionStatement({ state: s_hit.context, value: prepend_miss.id })
+    const remap_miss_start = stmtPos(a_hit)
+    const m_p = expressionStatement({ state: a_hit.context, value: prepend_miss.id })
     const m_ret = result({ state: m_p, value: sym.null_val })
 
-    const s_miss: State = { ...s_hit, context: m_ret, valid: s_hit.valid && m_ret.valid }
+    const a_miss = { ...a_hit, context: m_ret, valid: a_hit.valid && m_ret.valid }
 
-    const remap_miss_count = stmtPos(s_miss) - remap_miss_start
+    const remap_miss_count = stmtPos(a_miss) - remap_miss_start
 
-    const start = stmtPos(s_miss)
+    const start = stmtPos(a_miss)
 
     const l0 = binding({
-        state: s_miss.context,
+        state: a_miss.context,
         name: "node",
         type_expr: sym.large_node_ptr,
         value: b.node_expr
@@ -170,8 +173,8 @@ export default function (in: Input): Output {
         value: b.max_usize_expr
     })
 
-    const s_ov = branchStmt({
-        state: { ...s_miss, context: l5, valid: s_miss.valid && l5.valid },
+    const a_ov = branchStmt({
+        state: { ...a_miss, context: l5, valid: a_miss.valid && l5.valid },
         condition: b.overflow_cond,
         yes_start: in.null_start,
         yes_count: in.null_count,
@@ -180,7 +183,7 @@ export default function (in: Input): Output {
     })
 
     const l6 = binding({
-        state: s_ov.context,
+        state: a_ov.context,
         name: "new_total",
         type_expr: sym.usize_prim,
         value: b.new_total_expr
@@ -195,8 +198,8 @@ export default function (in: Input): Output {
         value: raw_remap.id
     })
 
-    const s_done = branchStmt({
-        state: { ...s_ov, context: l7, valid: s_ov.valid && l7.valid },
+    const a_done = branchStmt({
+        state: { ...a_ov, context: l7, valid: a_ov.valid && l7.valid },
         condition: maybe_new_raw_id.id,
         yes_start: remap_hit_start,
         yes_count: remap_hit_count,
@@ -205,5 +208,9 @@ export default function (in: Input): Output {
         capture: "new_raw".bytes
     })
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return {
+        state: { ...new_np.state, ast: a_done },
+        start,
+        count: stmtPos(a_done) - start
+    }
 }

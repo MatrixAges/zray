@@ -1,10 +1,16 @@
-import { binary, builtin, dereference, field, optionalUnwrap, slice } from "@/ast/context"
+import { methodCall, objectValues } from "@/analysis/runtime_ast"
+import {
+    binary,
+    builtin,
+    dereference,
+    field,
+    optionalUnwrap,
+    slice
+} from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-
-import { methodCall, objectValues } from "../../ast"
 
 import type { State } from "../../model"
 import type { Output as GrowExprs } from "./grow_exprs"
@@ -39,7 +45,7 @@ export default function (in: Input): Output {
     const sym = s0.symbols
 
     const maybe_eq_null = binary({
-        state: s0.context,
+        state: s0.ast.context,
         operator: O.Equal,
         left: e.maybe_id,
         right: sym.null_val
@@ -63,9 +69,9 @@ export default function (in: Input): Output {
 
     const chunk_init = objectValues({
         state: {
-            ...s0,
+            ...s0.ast,
             context: chunk_deref.state,
-            valid: s0.valid && chunk_deref.state.valid
+            valid: s0.ast.valid && chunk_deref.state.valid
         },
         names: ["next", "size"],
         values: [sym.null_val, e.size_id]
@@ -142,9 +148,12 @@ export default function (in: Input): Output {
 
     return {
         state: {
-            ...fwd_call.state,
-            context: ret_ptr.state,
-            valid: fwd_call.state.valid && ret_ptr.state.valid
+            ...s0,
+            ast: {
+                ...fwd_call.state,
+                context: ret_ptr.state,
+                valid: fwd_call.state.valid && ret_ptr.state.valid
+            }
         },
         maybe_eq_null: maybe_eq_null.id,
         unwrap_mem: unwrap_mem.id,

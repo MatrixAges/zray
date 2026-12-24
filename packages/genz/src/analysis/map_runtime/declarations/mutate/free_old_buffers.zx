@@ -1,3 +1,4 @@
+import { addFn, asType, branchStmt, stmtPos, wrapper } from "@/analysis/runtime_ast"
 import {
     alignedConstSlice,
     binary,
@@ -12,11 +13,9 @@ import {
 } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
 } from "@/printer/model"
-import { ExpressionsKind as K } from "@/printer/model"
-
-import { addFn, asType, branchStmt, stmtPos, wrapper } from "../ast"
 
 import type { State } from "../model"
 import type { Env } from "./env"
@@ -28,7 +27,7 @@ export type Output = State
 export default function (in: Input): Output {
     const { symbols } = in.state
 
-    const old_bcount_id = identifier({ state: in.state.context, name: "old_bcount" })
+    const old_bcount_id = identifier({ state: in.state.ast.context, name: "old_bcount" })
     const old_raw_id = identifier({ state: old_bcount_id.state, name: "old_raw" })
     const five = integer({ state: old_raw_id.state, value: 5 })
 
@@ -62,9 +61,9 @@ export default function (in: Input): Output {
 
     const mask_usize = asType({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: free_entries.state,
-            valid: in.state.valid && free_entries.state.valid
+            valid: in.state.ast.valid && free_entries.state.valid
         },
         target_type: symbols.usize_prim,
         value: in.self_mask
@@ -140,16 +139,16 @@ export default function (in: Input): Output {
 
     const c_excl = comptimeExpr({ state: raw_ptr_ty.state.context, value: in.excl_id })
 
-    const s_pre: State = {
+    const a_pre = {
         ...raw_ptr_ty.state,
         context: c_excl.state,
         valid: raw_ptr_ty.state.valid && c_excl.state.valid
     }
 
-    const mask_yes_start = stmtPos(s_pre)
+    const mask_yes_start = stmtPos(a_pre)
 
     const my1 = binding({
-        state: s_pre.context,
+        state: a_pre.context,
         name: "old_bcount",
         value: old_bcount_expr.id
     })
@@ -162,14 +161,14 @@ export default function (in: Input): Output {
     })
 
     const my3 = expressionStatement({ state: my2, value: free_buckets_call.id })
-    const s_my: State = { ...s_pre, context: my3, valid: s_pre.valid && my3.valid }
-    const mask_yes_count = stmtPos(s_my) - mask_yes_start
+    const a_my = { ...a_pre, context: my3, valid: a_pre.valid && my3.valid }
+    const mask_yes_count = stmtPos(a_my) - mask_yes_start
 
-    const cap_yes_start = stmtPos(s_my)
-    const cy1 = expressionStatement({ state: s_my.context, value: free_entries.id })
+    const cap_yes_start = stmtPos(a_my)
+    const cy1 = expressionStatement({ state: a_my.context, value: free_entries.id })
 
-    const s_cy = branchStmt({
-        state: { ...s_my, context: cy1, valid: s_my.valid && cy1.valid },
+    const a_cy = branchStmt({
+        state: { ...a_my, context: cy1, valid: a_my.valid && cy1.valid },
         condition: mask_nz.id,
         yes_start: mask_yes_start,
         yes_count: mask_yes_count,
@@ -177,12 +176,12 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const cap_yes_count = stmtPos(s_cy) - cap_yes_start
+    const cap_yes_count = stmtPos(a_cy) - cap_yes_start
 
-    const excl_yes_start = stmtPos(s_cy)
+    const excl_yes_start = stmtPos(a_cy)
 
-    const s_ey = branchStmt({
-        state: s_cy,
+    const a_ey = branchStmt({
+        state: a_cy,
         condition: cap_nz.id,
         yes_start: cap_yes_start,
         yes_count: cap_yes_count,
@@ -190,12 +189,12 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const excl_yes_count = stmtPos(s_ey) - excl_yes_start
+    const excl_yes_count = stmtPos(a_ey) - excl_yes_start
 
-    const body_start = stmtPos(s_ey)
+    const body_start = stmtPos(a_ey)
 
-    const s_done = branchStmt({
-        state: s_ey,
+    const a_done = branchStmt({
+        state: a_ey,
         condition: c_excl.id,
         yes_start: excl_yes_start,
         yes_count: excl_yes_count,
@@ -203,18 +202,25 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    return addFn({
-        state: s_done,
-        name: "freeOldBuffers",
-        params: [
-            { name: "self", value: symbols.this_type },
-            { name: "allocator", value: in.alloc_type },
-            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
-        ],
-        return_type: symbols.void_prim,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...in.state,
+        ast: addFn({
+            state: a_done,
+            name: "freeOldBuffers",
+            params: [
+                { name: "self", value: symbols.this_type },
+                { name: "allocator", value: in.alloc_type },
+                {
+                    name: "exclusive",
+                    value: symbols.bool_prim,
+                    comptime_parameter: true
+                }
+            ],
+            return_type: symbols.void_prim,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }

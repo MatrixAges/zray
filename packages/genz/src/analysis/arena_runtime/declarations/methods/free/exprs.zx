@@ -1,3 +1,4 @@
+import { methodCall } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -10,7 +11,6 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { methodCall } from "../../ast"
 import headerConst from "../header_const"
 
 import type { State } from "../../model"
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
     const sym = in.symbols
     const header_expr = headerConst(in)
 
-    const ctx_id = identifier({ state: header_expr.state.context, name: "context" })
+    const ctx_id = identifier({ state: header_expr.state.ast.context, name: "context" })
     const mem_id = identifier({ state: ctx_id.state, name: "memory" })
     const align_id = identifier({ state: mem_id.state, name: "alignment" })
     const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
@@ -69,9 +69,9 @@ export default function (in: Input): Output {
 
     const align_bytes_expr = methodCall({
         state: {
-            ...header_expr.state,
+            ...header_expr.state.ast,
             context: ptr_cast_self.state,
-            valid: header_expr.state.valid && ptr_cast_self.state.valid
+            valid: header_expr.state.ast.valid && ptr_cast_self.state.valid
         },
         target: align_id.id,
         member: "toByteUnits",
@@ -159,9 +159,12 @@ export default function (in: Input): Output {
 
     return {
         state: {
-            ...align_bytes_expr.state,
-            context: is_large.state,
-            valid: align_bytes_expr.state.valid && is_large.state.valid
+            ...header_expr.state,
+            ast: {
+                ...align_bytes_expr.state,
+                context: is_large.state,
+                valid: align_bytes_expr.state.valid && is_large.state.valid
+            }
         },
         header_expr: header_expr.id,
         mem_id: mem_id.id,

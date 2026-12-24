@@ -1,0 +1,332 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+import iterationListAlias from "./iteration_list_alias"
+import { AliasValueQuery } from "./iteration_list_alias"
+import ownedListValue from "./owned_list_value"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export enum SymsMode {
+    Alias,
+    Owned
+}
+
+export type OwnedContext = {
+    control: Control,
+    types: TypeTable,
+    store_backed: bool[],
+    links: TreeLinks
+}
+
+export type Input = {
+    table: Expressions,
+    body_nodes: u32[],
+    body_expr: u32,
+    body_param: u32,
+    state_type: u32,
+    field_idx?: u32,
+    mode: SymsMode,
+    owned?: OwnedContext
+}
+
+export type Output = { ok: bool, state_syms: u32[], list_syms: u32[] }
+
+export default function (in: Input): Output {
+    const syms = collectLocalSyms(in)
+
+    if (!syms.ok) {
+        return { ok: false, state_syms: syms.state_syms, list_syms: syms.list_syms }
+    }
+
+    if (in.mode == SymsMode.Owned) {
+        const ret_ok = checkBodyReturns(
+            in,
+            in.body_expr,
+            syms.state_syms,
+            syms.list_syms
+        )
+
+        return { ok: ret_ok, state_syms: syms.state_syms, list_syms: syms.list_syms }
+    }
+
+    return syms
+}
+
+function collectLocalSyms(arg: Input): Output {
+    const { table, body_nodes, body_param, state_type, field_idx, mode } = arg
+
+    const empty_syms: u32[] = []
+    const empty_lists: u32[] = []
+    const init_states = empty_syms.push(body_param).value
+    const init_lists = copy(empty_lists)
+
+    return loop({
+        pass: 0,
+        changed: true,
+        state_syms: init_states,
+        list_syms: init_lists
+    }, {
+        while: p => p.changed && p.pass < 8,
+        next: p => {
+            p.changed = false
+            p.pass += 1
+
+            const step = loop({
+                i: 0,
+                state_syms: p.state_syms,
+                list_syms: p.list_syms,
+                changed: false
+            }, {
+                while: s => s.i < body_nodes.length,
+                next: s => {
+                    const n = body_nodes[s.i]
+
+                    if (table.kinds[n] == ExpressionKind.Scope) {
+                        const first: u64 = table.lhs[n]
+                        const count: u64 = table.rhs[n]
+
+                        const inner = loop({
+                            k: 0,
+                            state_syms: s.state_syms,
+                            list_syms: s.list_syms,
+                            changed: s.changed
+                        }, {
+                            while: b => b.k < count,
+                            next: b => {
+                                const sym = decodeOptional(table.extra[first + 1 + b.k])
+                                const rhs = table.extra[first + 1 + count + b.k]
+
+                                if (sym.is_not_null && rhs < table.types.length) {
+                                    const is_state_bind =
+                                        field_idx.is_not_null &&
+                                        table.types[rhs] == state_type &&
+                                        !b.state_syms.includes(sym)
+
+                                    if (is_state_bind) {
+                                        const ok_state = checkStateBinding(
+                                            arg,
+                                            rhs,
+                                            b.state_syms,
+                                            b.list_syms
+                                        )
+
+                                        if (ok_state) {
+                                            b.state_syms = b.state_syms.push(sym).value
+                                            b.changed = true
+                                        }
+                                    } else if (!b.list_syms.includes(sym)) {
+                                        const ok_list = checkListBinding(
+                                            arg,
+                                            rhs,
+                                            b.state_syms,
+                                            b.list_syms
+                                        )
+
+                                        if (ok_list) {
+                                            b.list_syms = b.list_syms.push(sym).value
+                                            b.changed = true
+                                        }
+                                    }
+                                }
+
+                                b.k += 1
+                            },
+                            return: b => ({
+                                state_syms: b.state_syms,
+                                list_syms: b.list_syms,
+                                changed: b.changed
+                            })
+                        })
+
+                        s.state_syms = inner.state_syms
+                        s.list_syms = inner.list_syms
+                        s.changed = inner.changed
+                    }
+
+                    s.i += 1
+                },
+                return: s => ({
+                    state_syms: s.state_syms,
+                    list_syms: s.list_syms,
+                    changed: s.changed
+                })
+            })
+
+            p.state_syms = step.state_syms
+            p.list_syms = step.list_syms
+            p.changed = step.changed
+        },
+        return: p => ({
+            ok: !p.changed,
+            state_syms: p.state_syms,
+            list_syms: p.list_syms
+        })
+    })
+}
+
+function checkStateBinding(
+    arg: Input,
+    rhs: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+): bool {
+    if (arg.mode == SymsMode.Owned) {
+        return checkBodyReturns(
+            arg,
+            rhs,
+            state_syms,
+            list_syms
+        )
+    }
+
+    if (arg.field_idx.is_null) {
+        return false
+    }
+
+    return iterationListAlias(
+        AliasValueQuery.StateValue({
+            table: arg.table,
+            root: rhs,
+            state_type: arg.state_type,
+            field_idx: arg.field_idx,
+            state_syms,
+            list_syms
+        })
+    ).ok
+}
+
+function checkListBinding(
+    arg: Input,
+    rhs: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+): bool {
+    if (arg.mode == SymsMode.Owned) {
+        return checkOwnedList(
+            arg,
+            rhs,
+            state_syms,
+            list_syms
+        )
+    }
+
+    return hasAliasListSource(
+        arg.table,
+        rhs,
+        arg.field_idx,
+        state_syms,
+        list_syms
+    )
+}
+
+function hasAliasListSource(
+    table: Expressions,
+    root: u32,
+    field_idx: u32?,
+    state_syms: u32[],
+    list_syms: u32[]
+): bool {
+    const res = iterationListAlias(
+        AliasValueQuery.ListValue({
+            table,
+            root,
+            field_idx,
+            state_syms,
+            list_syms
+        })
+    )
+
+    return res.ok && res.has_source
+}
+
+function checkOwnedList(
+    arg: Input,
+    root: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+): bool {
+    if (arg.owned.is_null) {
+        return false
+    }
+
+    return ownedListValue({
+        table: arg.table,
+        control: arg.owned.control,
+        types: arg.owned.types,
+        store_backed: arg.owned.store_backed,
+        links: arg.owned.links,
+        root,
+        allow_empty: true,
+        iter_state_syms: state_syms,
+        iter_list_syms: list_syms,
+        iter_field: arg.field_idx
+    })
+}
+
+function checkBodyReturns(
+    arg: Input,
+    body_expr: u32,
+    state_syms: u32[],
+    list_syms: u32[]
+): bool {
+    const { table, field_idx } = arg
+
+    const empty_work: u32[] = []
+    const work = empty_work.push(body_expr).value
+
+    return loop({ work, steps: 0, ok: true }, {
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
+        next: s => {
+            const cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            if (cur >= table.kinds.length) {
+                s.ok = false
+            } else {
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
+
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else if (field_idx.is_null) {
+                    s.ok = checkOwnedList(
+                        arg,
+                        cur,
+                        state_syms,
+                        list_syms
+                    )
+                } else if (table.kinds[cur] == ExpressionKind.Reference) {
+                    s.ok = state_syms.includes(table.lhs[cur])
+                } else if (table.kinds[cur] == ExpressionKind.Object) {
+                    const fval = irObject(
+                        ObjectQuery.ObjectField({
+                            table,
+                            obj: cur,
+                            field_id: field_idx
+                        })
+                    ).expr
+
+                    s.ok = fval.is_not_null &&
+                        checkOwnedList(
+                            arg,
+                            fval,
+                            state_syms,
+                            list_syms
+                        )
+                } else {
+                    s.ok = false
+                }
+            }
+        },
+        return: s => s.ok && s.work.is_empty
+    })
+}

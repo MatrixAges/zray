@@ -1,0 +1,8 @@
+# Wave 599: `MVS-0` 原型 `GO`、`AR-32` 遍历器统一收敛与 `AR-22` 运行时 AST 去重
+
+**结论**：完成 `MVS-0`/`TK-0` 手写目标 Zig 原型三维验证（5 项全过线、`GO`），落地 `AR-32`（统一 4 套重复所有权/别名遍历器至纯 IR 共享 `uniqueness/owned/`、消除 `AstLog` 字符串污点遍历、保持全路径 `fail-closed`），完成 `AR-22` 阶段 1（提取共享 `runtime_ast/` 并跨 6 个运行时消除全部 15 组 / 41 个重复 `ast/*.zx`）与 `DX-43` `BT-16` 基准分组拆清。
+
+- **验证指标**：`compiler`（`ReleaseSmall` `bootstrap-stage test`）+ `cli`（`ReleaseSafe` `install test`）+ 9 核心测试套件（含 `test-bt17` 5/5、`test-ownership-contracts`、`test-state-runtime` 33/33）全绿；3× 隔离 `smoke_stage1.py` `wall=11.97s/11.94s/11.92s`、`max_rss=560/537/588MB`、`bin=15.42MB`（较 `15.47MB` 降 `-0.05MB`，`PASS`）。
+- **`MVS-0` & 隔离基准实测**：手写 `inout_proto_fast` 对比 `blood_bench_bin`：`nested_map_vec_mut` `2.851ms` (`0.808x`) / `6.64 MiB` (`0.897x`)、`alloc_churn_mixed` `8.497ms` (`0.584x`) / `2.31 MiB` (`0.886x`)、`str_push` `0.428ms` (`1.009x`) / `1.92 MiB` (`0.953x`)、`forest_lru_64x64` `7.576ms` (`0.630x`) / `18.16 MiB` (`1.025x`)、`ast_enum_fold` `2.460ms` (`1.004x`) / `4.25 MiB` (`0.982x`)，体积 `423.9 KB` (`753` syms) vs `zray_fast` `713.5 KB` (`1,090` syms)；现网复测 `alloc_churn_mixed` `0.73x / 2.98 MiB`、`str_push` `1.00x / 2.09 MiB`、`nested_map_vec_mut` `18.84 MiB`（`0` 校验偏差）。
+- **核心改动**：新建 `uniqueness/owned/`（`27f / 6,599L`）与 `runtime_ast/`（`23f / 822L`）；重连 `collections/update`、`tasks/parallel/execute/map`、`scope/bindings`、`iteration/assignment` 与 `arena`/`parallel_map`/`page_region`/`vector`/`map`/`mem_runtime` 物理删除 **84 个**重复文件；清理 `run_bench.py`/`run_subsystems.py` `BT-16` 跨组误绑。
+- **diff 摘要**：详见 [plan-599.md](../plans/plan-599.md) 与 [HANDOFF.md](../HANDOFF.md)（纯 `.zx`/`.rx`/`.py`/`.md` 清理波，`PROD_ZIG=+0/-0`）。

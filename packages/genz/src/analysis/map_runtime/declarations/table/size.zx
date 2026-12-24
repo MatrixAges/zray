@@ -1,6 +1,5 @@
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import { field, result } from "@/ast/context"
-
-import { addFn, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -9,21 +8,28 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const body_start = stmtPos(in)
+    const body_start = stmtPos(in.ast)
 
-    const self_len = field({ state: in.context, target: in.symbols.self_id, name: "len" })
+    const self_len = field({
+        state: in.ast.context,
+        target: in.symbols.self_id,
+        name: "len"
+    })
 
     const ret_ctx = result({ state: self_len.state, value: self_len.id })
 
-    const s = { ...in, context: ret_ctx, valid: in.valid && ret_ctx.valid }
+    const a = { ...in.ast, context: ret_ctx, valid: in.ast.valid && ret_ctx.valid }
 
-    return addFn({
-        state: s,
-        name: "size",
-        params: [{ name: "self", value: in.symbols.this_type }],
-        return_type: in.symbols.u64_prim,
-        body_start,
-        body_count: stmtPos(s) - body_start,
-        exported: true
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a,
+            name: "size",
+            params: [{ name: "self", value: in.symbols.this_type }],
+            return_type: in.symbols.u64_prim,
+            body_start,
+            body_count: stmtPos(a) - body_start,
+            exported: true
+        })
+    }
 }

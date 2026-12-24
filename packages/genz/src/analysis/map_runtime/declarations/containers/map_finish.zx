@@ -1,8 +1,9 @@
 import integers from "std:integer"
 
+import { containerType, wrapper } from "@/analysis/runtime_ast"
 import { ExpressionsKind } from "@/printer/model"
 
-import { containerType, emptyPtr, wrapper } from "../ast"
+import { emptyPtr } from "../ast"
 
 import type { State } from "../model"
 
@@ -12,7 +13,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const entries_ptr_type = wrapper({
-        state: in,
+        state: in.ast,
         kind: ExpressionsKind.ManyPointer,
         value: in.symbols.entry
     })
@@ -30,7 +31,7 @@ export default function (in: Input): Output {
     })
 
     const entries_default = emptyPtr({
-        state: slots_ptr_type.state,
+        state: { ...in, ast: slots_ptr_type.state },
         element: in.symbols.entry
     })
 
@@ -45,15 +46,16 @@ export default function (in: Input): Output {
     })
 
     const s = slots_default.state
+    const a = s.ast
 
     const decls_count = (
-        - s.source.declaration_base
-        - add integers.narrow(s.declarations.tags.length)
+        - a.source.declaration_base
+        - add integers.narrow(a.declarations.tags.length)
         - sub s.map_decls_start
     )
 
     const container = containerType({
-        state: s,
+        state: a,
         fields: [
             {
                 name: "entries",
@@ -80,7 +82,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...container.state,
+        ...s,
+        ast: container.state,
         map_decls_count: decls_count,
         map_container: container.id
     }

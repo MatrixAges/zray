@@ -10,7 +10,7 @@ export type Output = { state: State, prev3_id: u32 }
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const t0_id = identifier({ state: in.context, name: "t0" })
+    const t0_id = identifier({ state: in.ast.context, name: "t0" })
     const t1_id = identifier({ state: t0_id.state, name: "t1" })
     const t2_id = identifier({ state: t1_id.state, name: "t2" })
     const b0_id = identifier({ state: t2_id.state, name: "b0" })
@@ -178,9 +178,9 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in,
-            context: items_0.state,
-            statements: b_i,
-            valid: in.valid && items_0.state.valid && b_i.valid
+            ast.context: items_0.state,
+            ast.valid: in.ast.valid && items_0.state.valid,
+            statements: b_i
         },
         prev3_id: prev3_id.id
     }

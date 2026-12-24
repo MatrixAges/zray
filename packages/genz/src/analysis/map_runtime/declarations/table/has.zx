@@ -1,7 +1,6 @@
+import { addFn, methodCall, stmtPos } from "@/analysis/runtime_ast"
 import { binary, identifier, result } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { addFn, methodCall, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -12,10 +11,14 @@ export type Output = State
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const key_id = identifier({ state: in.context, name: "key" })
+    const key_id = identifier({ state: in.ast.context, name: "key" })
 
     const find_call = methodCall({
-        state: { ...in, context: key_id.state, valid: in.valid && key_id.state.valid },
+        state: {
+            ...in.ast,
+            context: key_id.state,
+            valid: in.ast.valid && key_id.state.valid
+        },
         target: symbols.self_id,
         member: "findEntry",
         arguments: [key_id.id]
@@ -28,27 +31,30 @@ export default function (in: Input): Output {
         right: symbols.null_val
     })
 
-    const s_pre: State = {
+    const a_pre = {
         ...find_call.state,
         context: not_null.state,
         valid: find_call.state.valid && not_null.state.valid
     }
 
-    const body_start = stmtPos(s_pre)
-    const r = result({ state: s_pre.context, value: not_null.id })
-    const s_done: State = { ...s_pre, context: r, valid: s_pre.valid && r.valid }
+    const body_start = stmtPos(a_pre)
+    const r = result({ state: a_pre.context, value: not_null.id })
+    const a_done = { ...a_pre, context: r, valid: a_pre.valid && r.valid }
 
-    return addFn({
-        state: s_done,
-        name: "has",
-        params: [
-            { name: "self", value: symbols.this_type },
-            { name: "key", value: symbols.k }
-        ],
-        return_type: symbols.bool_prim,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        inlined: true,
-        exported: true
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_done,
+            name: "has",
+            params: [
+                { name: "self", value: symbols.this_type },
+                { name: "key", value: symbols.k }
+            ],
+            return_type: symbols.bool_prim,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            inlined: true,
+            exported: true
+        })
+    }
 }

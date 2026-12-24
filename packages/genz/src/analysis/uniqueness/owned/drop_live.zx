@@ -1,0 +1,289 @@
+import child from "core/expression_table/child"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type SymQuery = {
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32
+}
+
+export enum LiveQuery {
+    CollectLive({ table: Expressions, control: Control }),
+    SymUseSafe(SymQuery),
+    FieldSymUseSafe(SymQuery & { field_id: u32 })
+}
+
+export type Input = LiveQuery
+
+export type Output = { live: bool[], ok: bool }
+
+export default function (in: Input): Output {
+    const empty_live: bool[] = []
+
+    return match in {
+        LiveQuery.CollectLive(q) => { live: collectLive(q.table, q.control), ok: true },
+        LiveQuery.SymUseSafe(q) => {
+            live: empty_live,
+            ok: symUseSafe(
+                q.table,
+                q.control,
+                q.live,
+                q.sym
+            )
+        },
+        LiveQuery.FieldSymUseSafe(q) => {
+            live: empty_live,
+            ok: fieldSymUseSafe(
+                q.table,
+                q.control,
+                q.live,
+                q.sym,
+                q.field_id
+            )
+        }
+    }
+}
+
+function collectLive(table: Expressions, control: Control): bool[] {
+    const work = controlRoots(control)
+    const live: bool[] = Array.filled(table.kinds.length, false)
+
+    return loop({ work, live }, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const id = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (id < table.kinds.length && !s.live[id]) {
+                s.live[id] = true
+                s.work = s.work.concat(collectChildren(table, id)).value
+            }
+        },
+        return: s => s.live
+    })
+}
+
+function symUseSafe(
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32
+): bool {
+    const roots = controlRoots(control)
+
+    const root_uses = loop({ i: 0, uses: 0 }, {
+        while: s => s.uses <= 1 && s.i < roots.length,
+        next: s => {
+            const r = roots[s.i]
+
+            const is_ref =
+                r < table.kinds.length &&
+                table.kinds[r] == ExpressionKind.Reference &&
+                table.lhs[r] == sym
+
+            if (is_ref) {
+                s.uses += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.uses
+    })
+
+    return loop({ p: 0, uses: root_uses }, {
+        while: s => s.uses <= 1 && s.p < table.kinds.length,
+        next: s => {
+            if (s.p < live.length && live[s.p]) {
+                const kids = collectChildren(table, s.p)
+
+                s.uses = loop({ i: 0, uses: s.uses }, {
+                    while: c => c.uses <= 1 && c.i < kids.length,
+                    next: c => {
+                        const k = kids[c.i]
+
+                        const is_ref =
+                            k < table.kinds.length &&
+                            table.kinds[k] == ExpressionKind.Reference &&
+                            table.lhs[k] == sym
+
+                        if (is_ref) {
+                            c.uses += 1
+                        }
+
+                        c.i += 1
+                    },
+                    return: c => c.uses
+                })
+            }
+
+            s.p += 1
+        },
+        return: s => s.uses == 1
+    })
+}
+
+function fieldSymUseSafe(
+    table: Expressions,
+    control: Control,
+    live: bool[],
+    sym: u32,
+    field_id: u32
+): bool {
+    const roots = controlRoots(control)
+
+    const root_scan = loop({ i: 0, bad: false, same: 0 }, {
+        while: s => !s.bad && s.i < roots.length,
+        next: s => {
+            const r = roots[s.i]
+
+            const is_ref =
+                r < table.kinds.length &&
+                table.kinds[r] == ExpressionKind.Reference &&
+                table.lhs[r] == sym
+
+            if (is_ref) {
+                s.bad = true
+            } else if (sameField(table, r, [sym, field_id])) {
+                s.same += 1
+            }
+
+            s.i += 1
+        },
+        return: s => ({ bad: s.bad, same: s.same })
+    })
+
+    return loop({ p: 0, bad: root_scan.bad, same: root_scan.same }, {
+        while: s => !s.bad && s.p < table.kinds.length,
+        next: s => {
+            if (s.p < live.length && live[s.p]) {
+                const kids = collectChildren(table, s.p)
+
+                const step = loop({ i: 0, bad: s.bad, same: s.same }, {
+                    while: c => !c.bad && c.i < kids.length,
+                    next: c => {
+                        const k = kids[c.i]
+
+                        const is_ref =
+                            k < table.kinds.length &&
+                            table.kinds[k] == ExpressionKind.Reference &&
+                            table.lhs[k] == sym
+
+                        if (is_ref && table.kinds[s.p] != ExpressionKind.Field) {
+                            c.bad = true
+                        }
+
+                        if (sameField(table, k, [sym, field_id])) {
+                            c.same += 1
+                        }
+
+                        c.i += 1
+                    },
+                    return: c => ({ bad: c.bad, same: c.same })
+                })
+
+                s.bad = step.bad
+                s.same = step.same
+            }
+
+            s.p += 1
+        },
+        return: s => !s.bad && s.same == 1
+    })
+}
+
+function sameField(table: Expressions, id: u32, target: [u32, u32]): bool {
+    const [sym, field_id] = target
+
+    const is_field =
+        id < table.kinds.length &&
+        table.kinds[id] == ExpressionKind.Field &&
+        table.rhs[id] == field_id
+
+    if (!is_field) {
+        return false
+    }
+
+    const base = table.lhs[id]
+
+    return base < table.kinds.length &&
+        table.kinds[base] == ExpressionKind.Reference &&
+        table.lhs[base] == sym
+}
+
+function collectChildren(table: Expressions, id: u64): u32[] {
+    const empty: u32[] = []
+    const is_obj = table.kinds[id] == ExpressionKind.Object
+    const obj_limit: u64 = table.rhs[id]
+
+    return loop({ idx: 0, items: empty, done: false }, {
+        while: c => !c.done && (!is_obj || c.idx < obj_limit),
+        next: c => {
+            const item = child({ table, id, index: c.idx })
+
+            if (item.is_null) {
+                c.done = true
+            } else {
+                c.items = c.items.push(item).value
+                c.idx += 1
+            }
+        },
+        return: c => c.items
+    })
+}
+
+function controlRoots(control: Control): u32[] {
+    const fixed = [
+        control.evaluations,
+        control.constant_values,
+        control.parallel_values,
+        control.destructure_values,
+        control.branch_conditions,
+        control.selection_subjects,
+        control.setter_values
+    ]
+
+    const optional = [control.case_values, control.results]
+    const empty: u32[] = []
+
+    const from_fixed = loop({ list: empty, row: 0, pos: 0 }, {
+        while: s => s.row < fixed.length,
+        next: s => {
+            const vals = fixed[s.row]
+
+            if (s.pos < vals.length) {
+                s.list = s.list.push(vals[s.pos]).value
+                s.pos += 1
+            } else {
+                s.row += 1
+                s.pos = 0
+            }
+        },
+        return: s => s.list
+    })
+
+    return loop({ list: from_fixed, row: 0, pos: 0 }, {
+        while: s => s.row < optional.length,
+        next: s => {
+            const vals = optional[s.row]
+
+            if (s.pos < vals.length) {
+                const v = vals[s.pos]
+
+                if (v.is_not_null) {
+                    s.list = s.list.push(v).value
+                }
+
+                s.pos += 1
+            } else {
+                s.row += 1
+                s.pos = 0
+            }
+        },
+        return: s => s.list
+    })
+}

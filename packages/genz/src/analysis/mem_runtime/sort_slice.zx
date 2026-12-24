@@ -1,7 +1,6 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { call, comptime, importPath, unit } from "@/ast/context"
 import { close, elseBranch, evaluate, open } from "@/ast/statements/builder"
-
-import { addFn, callId } from "./ast"
 
 import type { State } from "./model"
 
@@ -12,7 +11,11 @@ export type Output = State
 export default function (in: Input): Output {
     const syms = in.symbols
 
-    const is_radix_call = callId({ state: in, name: "isRadixInt", arguments: [syms.t] })
+    const is_radix_call = callId({
+        state: in.ast,
+        name: "isRadixInt",
+        arguments: [syms.t]
+    })
 
     const is_radix_ct = comptime({
         state: is_radix_call.state.context,
@@ -20,7 +23,11 @@ export default function (in: Input): Output {
     })
 
     const radix_call = callId({
-        state: { ...is_radix_call.state, context: is_radix_ct.state },
+        state: {
+            ...is_radix_call.state,
+            context: is_radix_ct.state,
+            valid: is_radix_call.state.valid && is_radix_ct.state.valid
+        },
         name: "radixSortInt",
         arguments: [syms.t, syms.items]
     })
@@ -45,7 +52,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const fn_scope = open(radix_call.state.statements)
+    const fn_scope = open(in.statements)
     const sc_radix = open(fn_scope.state)
 
     const ev_radix = evaluate({
@@ -67,21 +74,25 @@ export default function (in: Input): Output {
 
     const fn_closed = close(br_radix)
 
-    return addFn({
-        state: {
-            ...radix_call.state,
-            context: fallback.state,
-            statements: fn_closed.state
-        },
-        name: "sortSlice",
-        params: [
-            { name: "T", value: syms.type_prim, comptime_parameter: true },
-            { name: "items", value: syms.t_slice },
-            { name: "lessThan", value: syms.anytype_prim, comptime_parameter: true }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: {
+                ...radix_call.state,
+                context: fallback.state,
+                valid: radix_call.state.valid && fallback.state.valid
+            },
+            name: "sortSlice",
+            params: [
+                { name: "T", value: syms.type_prim, comptime_parameter: true },
+                { name: "items", value: syms.t_slice },
+                { name: "lessThan", value: syms.anytype_prim, comptime_parameter: true }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: true
+        }),
+        statements: fn_closed.state
+    }
 }

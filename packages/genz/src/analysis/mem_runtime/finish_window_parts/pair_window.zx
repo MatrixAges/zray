@@ -10,7 +10,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.state.symbols
-    const key_id = identifier({ state: in.state.context, name: "key" })
+    const key_id = identifier({ state: in.state.ast.context, name: "key" })
     const lo_id = identifier({ state: key_id.state, name: "lo" })
     const hi_id = identifier({ state: lo_id.state, name: "hi" })
 
@@ -134,9 +134,9 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
-        context: items_lm1.state,
+        ast.context: items_lm1.state,
+        ast.valid: in.state.ast.valid && items_lm1.state.valid,
         statements: ret_pair,
-        whiles: done_pair.columns,
-        valid: in.state.valid && items_lm1.state.valid && ret_pair.valid
+        whiles: done_pair.columns
     }
 }

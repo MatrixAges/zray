@@ -1,3 +1,4 @@
+import { addFn, methodCall, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -11,7 +12,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { addFn, methodCall, stmtPos, whileLoop } from "../../ast"
 import { scrubBytes } from "../debug/hooks"
 
 import type { State } from "../../model"
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     const sym = in.symbols
 
     const self_direct = field({
-        state: in.context,
+        state: in.ast.context,
         target: sym.self_id,
         name: "direct_head"
     })
@@ -85,9 +85,9 @@ export default function (in: Input): Output {
 
     const hdr_off = methodCall({
         state: {
-            ...in,
+            ...in.ast,
             context: dnode_align.state,
-            valid: in.valid && dnode_align.state.valid
+            valid: in.ast.valid && dnode_align.state.valid
         },
         target: dalign_id.id,
         member: "toByteUnits",
@@ -119,10 +119,10 @@ export default function (in: Input): Output {
         arguments: [raw_slice.id, dalign_id.id, sym.zero]
     })
 
-    const s_prep = free_call.state
-    const loop_start = stmtPos(s_prep)
+    const a_prep = free_call.state
+    const loop_start = stmtPos(a_prep)
 
-    const b0 = binding({ state: s_prep.context, name: "dnode", value: unwrap_direct.id })
+    const b0 = binding({ state: a_prep.context, name: "dnode", value: unwrap_direct.id })
 
     const b1 = assignment({ state: b0, target: direct_id.id, value: dnode_next.id })
     const b2 = binding({ state: b1, name: "dptr", value: dnode_ptr.id })
@@ -131,35 +131,35 @@ export default function (in: Input): Output {
 
     const scrubbed = scrubBytes({
         state: b4,
-        condition: s_prep.debug.scrub,
+        condition: in.debug.scrub,
         bytes: payload_slice.id,
         name: "rtScrubSlice"
     })
 
     const b5 = expressionStatement({ state: scrubbed, value: free_call.id })
 
-    const s_body: State = { ...s_prep, context: b5, valid: s_prep.valid && b5.valid }
-    const loop_count = stmtPos(s_body) - loop_start
-    const fn_start = stmtPos(s_body)
+    const a_body = { ...a_prep, context: b5, valid: a_prep.valid && b5.valid }
+    const loop_count = stmtPos(a_body) - loop_start
+    const fn_start = stmtPos(a_body)
 
     const f0 = binding({
-        state: s_body.context,
+        state: a_body.context,
         name: "flags",
         type_expr: sym.u8_prim,
-        value: s_body.debug.flags
+        value: in.debug.flags
     })
 
     const v0 = variable({ state: f0, name: "direct", value: self_direct.id })
 
-    const s_loop = whileLoop({
-        state: { ...s_body, context: v0, valid: s_body.valid && v0.valid },
+    const a_loop = whileLoop({
+        state: { ...a_body, context: v0, valid: a_body.valid && v0.valid },
         condition: direct_ne_null.id,
         body_start: loop_start,
         body_count: loop_count
     })
 
     const c0 = assignment({
-        state: s_loop.context,
+        state: a_loop.context,
         target: self_direct.id,
         value: sym.null_val
     })
@@ -170,15 +170,18 @@ export default function (in: Input): Output {
         value: sym.free_heads_default
     })
 
-    const s_done: State = { ...s_loop, context: c1, valid: s_loop.valid && c1.valid }
+    const a_done = { ...a_loop, context: c1, valid: a_loop.valid && c1.valid }
 
-    return addFn({
-        state: s_done,
-        name: "clearDirect",
-        params: [{ name: "self", value: sym.this_ptr }],
-        return_type: sym.void_prim,
-        body_start: fn_start,
-        body_count: stmtPos(s_done) - fn_start,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_done,
+            name: "clearDirect",
+            params: [{ name: "self", value: sym.this_ptr }],
+            return_type: sym.void_prim,
+            body_start: fn_start,
+            body_count: stmtPos(a_done) - fn_start,
+            exported: false
+        })
+    }
 }

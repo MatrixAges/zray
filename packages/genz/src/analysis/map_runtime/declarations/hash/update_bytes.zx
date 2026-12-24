@@ -1,3 +1,4 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     address,
     binding,
@@ -6,8 +7,6 @@ import {
     identifier,
     result
 } from "@/ast/context"
-
-import { stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -23,7 +22,7 @@ export type Input = {
 export type Output = { state: State, yes_start: u32, yes_count: u32 }
 
 export default function (in: Input): Output {
-    const var_id = identifier({ state: in.state.context, name: in.var_name.bytes })
+    const var_id = identifier({ state: in.state.ast.context, name: in.var_name.bytes })
 
     const var_addr = address({ state: var_id.state, value: var_id.id })
 
@@ -41,16 +40,16 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const s_pre: State = {
-        ...in.state,
+    const a_pre = {
+        ...in.state.ast,
         context: upd_call.state,
-        valid: in.state.valid && upd_call.state.valid
+        valid: in.state.ast.valid && upd_call.state.valid
     }
 
-    const yes_start = stmtPos(s_pre)
+    const yes_start = stmtPos(a_pre)
 
     const c1 = binding({
-        state: s_pre.context,
+        state: a_pre.context,
         name: in.var_name.bytes,
         type_expr: in.var_type,
         value: in.var_value
@@ -60,7 +59,11 @@ export default function (in: Input): Output {
 
     const c3 = result({ state: c2, value: in.state.symbols.unit_val })
 
-    const s_done: State = { ...s_pre, context: c3, valid: s_pre.valid && c3.valid }
+    const a_done = { ...a_pre, context: c3, valid: a_pre.valid && c3.valid }
 
-    return { state: s_done, yes_start, yes_count: stmtPos(s_done) - yes_start }
+    return {
+        state: { ...in.state, ast: a_done },
+        yes_start,
+        yes_count: stmtPos(a_done) - yes_start
+    }
 }

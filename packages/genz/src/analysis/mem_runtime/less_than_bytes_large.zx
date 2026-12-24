@@ -1,3 +1,4 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, builtin, comptime, identifier, integer, text } from "@/ast/context"
 import {
     assignment,
@@ -15,11 +16,15 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { addFn, bindPtrs, callId, sliceChunk, vecDiff } from "./ast"
+import { bindPtrs, sliceChunk, vecDiff } from "./ast"
 
+import type {
+    Node as RuntimeNode,
+    State as RuntimeState
+} from "@/analysis/runtime_ast"
 import type { Node as CtxNode, State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
-import type { Node, State, Symbols } from "./model"
+import type { State, Symbols } from "./model"
 
 export type Input = State
 
@@ -27,7 +32,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const simd_ct = comptime({ state: in.context, value: syms.use_simd_id })
+    const simd_ct = comptime({ state: in.ast.context, value: syms.use_simd_id })
     const k48 = integer({ state: simd_ct.state, value: 48 })
 
     const i_plus_16 = binOp(k48.state, Op.Add, { left: syms.i, right: syms.sixteen })
@@ -112,11 +117,16 @@ export default function (in: Input): Output {
     const vb_id = identifier({ state: va_id.state, name: "vb" })
     const diff = vecDiff({ context: vb_id.state, left: va_id.id, right: vb_id.id })
 
-    const call_cmp0 = cmpBlockCall({ ...in, context: diff.state }, syms.i)
-    const call_cmp16 = cmpBlockCall(call_cmp0.state, i_plus_16.id)
-    const call_cmp32 = cmpBlockCall(call_cmp16.state, i_plus_32.id)
-    const call_cmp48 = cmpBlockCall(call_cmp32.state, i_plus_48.id)
-    const call_cmp_tail = cmpBlockCall(call_cmp48.state, n_minus_16.id)
+    const call_cmp0 = cmpBlockCall(
+        { ...in.ast, context: diff.state, valid: in.ast.valid && diff.state.valid },
+        syms,
+        syms.i
+    )
+
+    const call_cmp16 = cmpBlockCall(call_cmp0.state, syms, i_plus_16.id)
+    const call_cmp32 = cmpBlockCall(call_cmp16.state, syms, i_plus_32.id)
+    const call_cmp48 = cmpBlockCall(call_cmp32.state, syms, i_plus_48.id)
+    const call_cmp_tail = cmpBlockCall(call_cmp48.state, syms, n_minus_16.id)
 
     const call_fb = callId({
         state: call_cmp_tail.state,
@@ -130,11 +140,11 @@ export default function (in: Input): Output {
         ]
     })
 
-    const fn_scope = open(call_fb.state.statements)
+    const fn_scope = open(in.statements)
     const sc_simd = open(fn_scope.state)
 
     const s_ptrs = bindPtrs({
-        state: { ...call_fb.state, statements: sc_simd.state },
+        state: { ...in, ast: call_fb.state, statements: sc_simd.state },
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
@@ -209,25 +219,25 @@ export default function (in: Input): Output {
     const fn_ret = result({ state: br_simd, value: call_fb.id })
     const fn_closed = close(fn_ret)
 
-    return addFn({
-        state: {
-            ...s_ptrs,
-            statements: fn_closed.state,
-            whiles: loop_simd.columns,
-            valid: s_ptrs.valid && fn_closed.state.valid
-        },
-        name: "lessThanBytesLarge",
-        params: [
-            { name: "a", value: syms.u8_const_slice },
-            { name: "b", value: syms.u8_const_slice },
-            { name: "n", value: syms.usize_prim },
-            { name: "len_lt", value: syms.bool_prim }
-        ],
-        return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...s_ptrs,
+        ast: addFn({
+            state: s_ptrs.ast,
+            name: "lessThanBytesLarge",
+            params: [
+                { name: "a", value: syms.u8_const_slice },
+                { name: "b", value: syms.u8_const_slice },
+                { name: "n", value: syms.usize_prim },
+                { name: "len_lt", value: syms.bool_prim }
+            ],
+            return_type: syms.bool_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state,
+        whiles: loop_simd.columns
+    }
 }
 
 function binOp(context: Context, operator: Op, pair: { left: u32, right: u32 }): CtxNode {
@@ -306,9 +316,7 @@ function reduceOr(context: Context, zero: u32, vec_id: u32): CtxNode {
     })
 }
 
-function cmpBlockCall(state: State, offset: u32): Node {
-    const syms = state.symbols
-
+function cmpBlockCall(state: RuntimeState, syms: Symbols, offset: u32): RuntimeNode {
     return callId({
         state,
         name: "cmpBlock16",

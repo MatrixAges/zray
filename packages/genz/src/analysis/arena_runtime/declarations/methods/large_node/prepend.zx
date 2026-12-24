@@ -1,6 +1,5 @@
+import { addFn, branchStmt, objectValues, stmtPos } from "@/analysis/runtime_ast"
 import { assignment, dereference, field, identifier } from "@/ast/context"
-
-import { addFn, branchStmt, objectValues, stmtPos } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -11,7 +10,7 @@ export type Output = State
 export default function (in: Input): Output {
     const sym = in.symbols
 
-    const node_id = identifier({ state: in.context, name: "node" })
+    const node_id = identifier({ state: in.ast.context, name: "node" })
     const raw_id = identifier({ state: node_id.state, name: "raw" })
     const len_id = identifier({ state: raw_id.state, name: "alloc_len" })
     const align_id = identifier({ state: len_id.state, name: "alloc_align" })
@@ -29,9 +28,9 @@ export default function (in: Input): Output {
 
     const node_init = objectValues({
         state: {
-            ...in,
+            ...in.ast,
             context: node_deref.state,
-            valid: in.valid && node_deref.state.valid
+            valid: in.ast.valid && node_deref.state.valid
         },
         names: [
             "prev",
@@ -49,29 +48,29 @@ export default function (in: Input): Output {
         ]
     })
 
-    const s_prep = node_init.state
-    const y_start = stmtPos(s_prep)
+    const a_prep = node_init.state
+    const y_start = stmtPos(a_prep)
 
     const y_ctx = assignment({
-        state: s_prep.context,
+        state: a_prep.context,
         target: h_prev.id,
         value: node_id.id
     })
 
-    const s_y: State = { ...s_prep, context: y_ctx, valid: s_prep.valid && y_ctx.valid }
-    const y_count = stmtPos(s_y) - y_start
-    const fn_start = stmtPos(s_y)
+    const a_y = { ...a_prep, context: y_ctx, valid: a_prep.valid && y_ctx.valid }
+    const y_count = stmtPos(a_y) - y_start
+    const fn_start = stmtPos(a_y)
 
     const a_node = assignment({
-        state: s_y.context,
+        state: a_y.context,
         target: node_deref.id,
         value: node_init.id
     })
 
-    const s_a: State = { ...s_y, context: a_node, valid: s_y.valid && a_node.valid }
+    const a_a = { ...a_y, context: a_node, valid: a_y.valid && a_node.valid }
 
-    const s_br = branchStmt({
-        state: s_a,
+    const a_br = branchStmt({
+        state: a_a,
         condition: self_direct.id,
         yes_start: y_start,
         yes_count: y_count,
@@ -81,26 +80,29 @@ export default function (in: Input): Output {
     })
 
     const a_head = assignment({
-        state: s_br.context,
+        state: a_br.context,
         target: self_direct.id,
         value: node_id.id
     })
 
-    const s_done: State = { ...s_br, context: a_head, valid: s_br.valid && a_head.valid }
+    const a_done = { ...a_br, context: a_head, valid: a_br.valid && a_head.valid }
 
-    return addFn({
-        state: s_done,
-        name: "prependNode",
-        params: [
-            { name: "self", value: sym.this_ptr },
-            { name: "node", value: sym.large_node_ptr },
-            { name: "raw", value: sym.u8_many_ptr },
-            { name: "alloc_len", value: sym.usize_prim },
-            { name: "alloc_align", value: sym.align_type }
-        ],
-        return_type: sym.void_prim,
-        body_start: fn_start,
-        body_count: stmtPos(s_done) - fn_start,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_done,
+            name: "prependNode",
+            params: [
+                { name: "self", value: sym.this_ptr },
+                { name: "node", value: sym.large_node_ptr },
+                { name: "raw", value: sym.u8_many_ptr },
+                { name: "alloc_len", value: sym.usize_prim },
+                { name: "alloc_align", value: sym.align_type }
+            ],
+            return_type: sym.void_prim,
+            body_start: fn_start,
+            body_count: stmtPos(a_done) - fn_start,
+            exported: false
+        })
+    }
 }

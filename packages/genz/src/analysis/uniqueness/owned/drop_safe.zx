@@ -1,0 +1,275 @@
+import child from "core/expression_table/child"
+import decodeOptional from "core/expression_table/decode/optional"
+import emptyExpressions from "core/expression_table/empty"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import dropLive from "./drop_live"
+import { LiveQuery } from "./drop_live"
+import traceFreshTarget from "./drop_target"
+import dropValueCheck from "./drop_value"
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions as FullExpressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { UpdateTable } from "@/analysis/collections/update/workflow"
+
+export type Input = {
+    table: UpdateTable,
+    types: TypeTable,
+    store_backed: bool[],
+    callee_drop_safe: bool[],
+    control: Control,
+    source_type: u32,
+    target: u32,
+    value: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const src_idx: u64 = in.source_type
+
+    if (
+        src_idx >= in.types.kinds.length ||
+            kind(in.types.kinds[src_idx]) != Kind.List
+    ) {
+        return false
+    }
+
+    const elem_type = in.types.first[src_idx]
+    const elem_idx: u64 = elem_type
+
+    if (elem_idx >= in.types.kinds.length) {
+        return false
+    }
+
+    const elem_form = kind(in.types.kinds[elem_idx])
+
+    const is_str =
+        elem_form == Kind.Scalar && in.types.first[elem_idx] == scalar_string
+
+    const non_str_scalar = elem_form == Kind.Scalar && !is_str
+
+    const leaf_free =
+        non_str_scalar || elem_form == Kind.Enumeration || elem_form == Kind.ErrorSet
+
+    if (leaf_free) {
+        return false
+    }
+
+    const leaf_heap = (
+        - is_str
+        - or elem_form == Kind.List
+        - or elem_form == Kind.Map
+        - or elem_form == Kind.Set
+    )
+
+    if (
+        !leaf_heap &&
+            !storageFree(
+                StorageQuery.HeapStorage({ types: in.types, root: elem_type })
+            )
+    ) {
+        return false
+    }
+
+    const tgt_idx: u64 = in.target
+    const oob_target = tgt_idx >= in.table.kinds.length
+    const backed_target = tgt_idx < in.store_backed.length && in.store_backed[tgt_idx]
+
+    if (oob_target || backed_target) {
+        return false
+    }
+
+    const table: FullExpressions = { ...emptyExpressions(), ...in.table }
+
+    const live = dropLive(LiveQuery.CollectLive({ table, control: in.control })).live
+
+    const traced = traceFreshTarget({
+        table,
+        types: in.types,
+        store_backed: in.store_backed,
+        control: in.control,
+        live,
+        root: in.target
+    })
+
+    if (!traced.ok) {
+        return false
+    }
+
+    if (
+        containsTargetOrLoopSym(
+            table,
+            in.types,
+            in.value,
+            in.target,
+            traced.loop_sym
+        )
+    ) {
+        return false
+    }
+
+    return dropValueCheck({
+        table,
+        types: in.types,
+        store_backed: in.store_backed,
+        callee_drop_safe: in.callee_drop_safe,
+        control: in.control,
+        live,
+        expr: in.value,
+        extra_checks: traced.extra_checks,
+        iters: traced.iters
+    })
+}
+
+function containsTargetOrLoopSym(
+    table: FullExpressions,
+    types: TypeTable,
+    root: u32,
+    target: u32,
+    loop_sym: u32?
+): bool {
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(table.kinds.length, false)
+
+    const init_syms: u32[] = match {
+        loop_sym.is_not_null => [loop_sym],
+        _ => []
+    }
+
+    return loop({
+        work,
+        seen,
+        loop_syms: init_syms,
+        hit: false
+    }, {
+        while: s => !s.hit && s.work.is_not_empty,
+        next: s => {
+            const top = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            if (top == target) {
+                s.hit = true
+            } else if (top < table.kinds.length && !s.seen[top]) {
+                s.seen = s.seen.with(top, true)
+
+                const is_loop_ref =
+                    table.kinds[top] == ExpressionKind.Reference &&
+                    s.loop_syms.includes(table.lhs[top])
+
+                if (is_loop_ref) {
+                    s.hit = true
+                } else if (table.kinds[top] == ExpressionKind.Scope) {
+                    const scope_step = collectScopeBindings(table, top, s.loop_syms)
+
+                    s.work = s.work.concat(scope_step.work).value
+                    s.loop_syms = s.loop_syms.concat(scope_step.syms).value
+                } else if (
+                    !isStorageFreeLoopField(
+                        table,
+                        types,
+                        top,
+                        s.loop_syms
+                    )
+                ) {
+                    s.work = s.work.concat(getChildren(table, top)).value
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}
+
+function collectScopeBindings(
+    table: FullExpressions,
+    id: u32,
+    loop_syms: u32[]
+): { work: u32[], syms: u32[] } {
+    const first: u64 = table.lhs[id]
+    const count: u64 = table.rhs[id]
+    const empty_work: u32[] = []
+    const empty_syms: u32[] = []
+
+    return loop({ k: 0, work: empty_work, syms: empty_syms }, {
+        while: b => b.k < count,
+        next: b => {
+            const sym_k = decodeOptional(table.extra[first + 1 + b.k])
+            const rhs_k = table.extra[first + 1 + count + b.k]
+            const is_ref =
+                rhs_k < table.kinds.length &&
+                table.kinds[rhs_k] == ExpressionKind.Reference
+            const ref_sym = is_ref ? table.lhs[rhs_k] : 0
+            const in_loop =
+                is_ref &&
+                (loop_syms.includes(ref_sym) || b.syms.includes(ref_sym))
+
+            if (sym_k.is_not_null && in_loop) {
+                if (!loop_syms.includes(sym_k) && !b.syms.includes(sym_k)) {
+                    b.syms = b.syms.push(sym_k).value
+                }
+            } else {
+                b.work = b.work.push(rhs_k).value
+            }
+
+            b.k += 1
+        },
+        return: b => ({
+            work: b.work.push(table.extra[first]).value,
+            syms: b.syms
+        })
+    })
+}
+
+function isStorageFreeLoopField(
+    table: FullExpressions,
+    types: TypeTable,
+    id: u32,
+    loop_syms: u32[]
+): bool {
+    if (loop_syms.is_empty || table.kinds[id] != ExpressionKind.Field) {
+        return false
+    }
+
+    const base = table.lhs[id]
+
+    const invalid_base =
+        base >= table.kinds.length ||
+        table.kinds[base] != ExpressionKind.Reference ||
+        !loop_syms.includes(table.lhs[base])
+
+    if (invalid_base) {
+        return false
+    }
+
+    const ty: u64 = table.types[id]
+
+    return ty < types.kinds.length &&
+        kind(types.kinds[ty]) == Kind.Scalar &&
+        types.first[ty] != scalar_string
+}
+
+function getChildren(table: FullExpressions, id: u32): u32[] {
+    const empty: u32[] = []
+
+    return loop({ idx: 0, items: empty, done: false }, {
+        while: c => !c.done,
+        next: c => {
+            const item = child({ table, id, index: c.idx })
+
+            if (item.is_null) {
+                c.done = true
+            } else {
+                c.items = c.items.push(item).value
+                c.idx += 1
+            }
+        },
+        return: c => c.items
+    })
+}

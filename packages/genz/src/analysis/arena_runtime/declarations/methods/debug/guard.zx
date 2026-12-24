@@ -1,3 +1,4 @@
+import { addFn, discardStmt, objectValues, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     binding,
@@ -22,7 +23,6 @@ import {
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
 
-import { addFn, discardStmt, objectValues, stmtPos } from "../../ast"
 import mapping from "./mapping"
 import stdCall from "./std_call"
 
@@ -33,13 +33,11 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const start = stmtPos(in)
+    const start = stmtPos(in.ast)
     const sym = in.symbols
     const debug = in.debug
-    const rest = in.omit("context")
 
-
-    const size = identifier({ state: in.context, name: "size" })
+    const size = identifier({ state: in.ast.context, name: "size" })
 
     const m = mapping({
         state: size.state,
@@ -97,7 +95,7 @@ export default function (in: Input): Output {
     const yes = boolean({ state: private_mode.state, value: true })
 
     const options = objectValues({
-        state: { ...rest, context: yes.state },
+        state: { ...in.ast, context: yes.state },
         names: ["TYPE", "ANONYMOUS"],
         values: [private_mode.id, yes.id]
     })
@@ -107,8 +105,6 @@ export default function (in: Input): Output {
         names: ["READ", "WRITE"],
         values: [yes.id, yes.id]
     })
-
-    const fields = rw.state.omit("context")
 
     const one = integer({ state: rw.state.context, value: 1 })
     const fd = unary({ state: one.state, operator: U.Negate, operand: one.id })
@@ -135,11 +131,10 @@ export default function (in: Input): Output {
     })
 
     const discarded = discardStmt({
-        state: { ...fields, context: err_name.state },
+        state: { ...rw.state, context: err_name.state },
         value: err_name.id
     })
 
-    const rest_fields = discarded.omit("context")
     const oom = result({ state: discarded.context, value: sym.null_val })
 
     const failure = blockScope({
@@ -230,25 +225,24 @@ export default function (in: Input): Output {
 
     const done = result({ state: protected, value: middle.id })
 
-    const state: State = {
-        ...rest_fields,
-        context: done,
-        valid: rest_fields.valid && done.valid
-    }
+    const ast = { ...discarded, context: done, valid: discarded.valid && done.valid }
 
     const body_start = start + 4
-    const body_count = stmtPos(state) - body_start
+    const body_count = stmtPos(ast) - body_start
 
-    return addFn({
-        state,
-        name: "rtAllocGuarded",
-        params: [
-            { name: "header", value: sym.usize_prim },
-            { name: "size", value: sym.usize_prim }
-        ],
-        return_type: sym.opt_u8_many_ptr,
-        body_start,
-        body_count,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: ast,
+            name: "rtAllocGuarded",
+            params: [
+                { name: "header", value: sym.usize_prim },
+                { name: "size", value: sym.usize_prim }
+            ],
+            return_type: sym.opt_u8_many_ptr,
+            body_start,
+            body_count,
+            exported: false
+        })
+    }
 }

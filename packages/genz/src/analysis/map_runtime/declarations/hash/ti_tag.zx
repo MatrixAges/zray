@@ -7,7 +7,7 @@ export type Input = { state: State, ti: u32, tag: string }
 
 export default function (in: Input): Output {
     const tag_lit = text({
-        state: in.state.context,
+        state: in.state.ast.context,
         kind: ExpressionsKind.EnumLiteral,
         value: in.tag.bytes
     })
@@ -25,8 +25,8 @@ export default function (in: Input): Output {
         id: res.id,
         state: {
             ...in.state,
-            context: res.state,
-            valid: in.state.valid && res.state.valid
+            ast.context: res.state,
+            ast.valid: in.state.ast.valid && res.state.valid
         }
     }
 }

@@ -1,3 +1,4 @@
+import { branchStmt, callId, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -10,7 +11,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator, ExpressionsUnaryOperator } from "@/printer/model"
 
-import { branchStmt, callId, stmtPos, whileLoop } from "../ast"
 import tiTag from "../hash/ti_tag"
 
 import type { HashCase, State } from "../model"
@@ -27,16 +27,16 @@ export type Output = { state: State, branch: HashCase }
 export default function (in: Input): Output {
     const syms = in.state.symbols
 
-    const arr_idx = identifier({ state: in.state.context, name: "arr_i" })
+    const arr_idx = identifier({ state: in.state.ast.context, name: "arr_i" })
 
     const a_elem = subscript({ state: arr_idx.state, target: in.a_id, index: arr_idx.id })
     const b_elem = subscript({ state: a_elem.state, target: in.b_id, index: arr_idx.id })
 
     const call_elem = callId({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: b_elem.state,
-            valid: in.state.valid && b_elem.state.valid
+            valid: in.state.ast.valid && b_elem.state.valid
         },
         name: "eqlAny",
         arguments: [a_elem.id, b_elem.id]
@@ -48,41 +48,37 @@ export default function (in: Input): Output {
         operand: call_elem.id
     })
 
-    const s_af_pre: State = {
+    const a_af_pre = {
         ...call_elem.state,
         context: arr_neq.state,
         valid: call_elem.state.valid && arr_neq.state.valid
     }
 
-    const arr_false_start = stmtPos(s_af_pre)
+    const arr_false_start = stmtPos(a_af_pre)
 
-    const af_ctx = result({ state: s_af_pre.context, value: syms.no })
+    const af_ctx = result({ state: a_af_pre.context, value: syms.no })
 
-    const s_af: State = {
-        ...s_af_pre,
-        context: af_ctx,
-        valid: s_af_pre.valid && af_ctx.valid
-    }
+    const a_af = { ...a_af_pre, context: af_ctx, valid: a_af_pre.valid && af_ctx.valid }
 
-    const arr_false_count = stmtPos(s_af) - arr_false_start
+    const arr_false_count = stmtPos(a_af) - arr_false_start
 
     const next_arr_i = binary({
-        state: s_af.context,
+        state: a_af.context,
         operator: ExpressionsBinaryOperator.Add,
         left: arr_idx.id,
         right: syms.one
     })
 
-    const s_al_pre: State = {
-        ...s_af,
+    const a_al_pre = {
+        ...a_af,
         context: next_arr_i.state,
-        valid: s_af.valid && next_arr_i.state.valid
+        valid: a_af.valid && next_arr_i.state.valid
     }
 
-    const arr_loop_start = stmtPos(s_al_pre)
+    const arr_loop_start = stmtPos(a_al_pre)
 
-    const s_al1 = branchStmt({
-        state: s_al_pre,
+    const a_al1 = branchStmt({
+        state: a_al_pre,
         condition: arr_neq.id,
         yes_start: arr_false_start,
         yes_count: arr_false_count,
@@ -91,16 +87,16 @@ export default function (in: Input): Output {
     })
 
     const al2 = assignment({
-        state: s_al1.context,
+        state: a_al1.context,
         target: arr_idx.id,
         value: next_arr_i.id
     })
 
-    const s_al: State = { ...s_al1, context: al2, valid: s_al1.valid && al2.valid }
+    const a_al = { ...a_al1, context: al2, valid: a_al1.valid && al2.valid }
 
-    const arr_loop_count = stmtPos(s_al) - arr_loop_start
+    const arr_loop_count = stmtPos(a_al) - arr_loop_start
 
-    const a_len = field({ state: s_al.context, target: in.a_id, name: "len" })
+    const a_len = field({ state: a_al.context, target: in.a_id, name: "len" })
 
     const arr_cond = binary({
         state: a_len.state,
@@ -109,37 +105,37 @@ export default function (in: Input): Output {
         right: a_len.id
     })
 
-    const s_ay_pre: State = {
-        ...s_al,
+    const a_ay_pre = {
+        ...a_al,
         context: arr_cond.state,
-        valid: s_al.valid && arr_cond.state.valid
+        valid: a_al.valid && arr_cond.state.valid
     }
 
-    const arr_yes_start = stmtPos(s_ay_pre)
+    const arr_yes_start = stmtPos(a_ay_pre)
 
     const ay1 = variable({
-        state: s_ay_pre.context,
+        state: a_ay_pre.context,
         name: "arr_i",
         type_expr: syms.usize_prim,
         value: syms.zero
     })
 
-    const s_ay1: State = { ...s_ay_pre, context: ay1, valid: s_ay_pre.valid && ay1.valid }
+    const a_ay1 = { ...a_ay_pre, context: ay1, valid: a_ay_pre.valid && ay1.valid }
 
-    const s_ay2 = whileLoop({
-        state: s_ay1,
+    const a_ay2 = whileLoop({
+        state: a_ay1,
         condition: arr_cond.id,
         body_start: arr_loop_start,
         body_count: arr_loop_count
     })
 
-    const ay3 = result({ state: s_ay2.context, value: syms.yes })
+    const ay3 = result({ state: a_ay2.context, value: syms.yes })
 
-    const s_ay: State = { ...s_ay2, context: ay3, valid: s_ay2.valid && ay3.valid }
+    const a_ay = { ...a_ay2, context: ay3, valid: a_ay2.valid && ay3.valid }
 
-    const arr_yes_count = stmtPos(s_ay) - arr_yes_start
+    const arr_yes_count = stmtPos(a_ay) - arr_yes_start
 
-    const is_arr = tiTag({ state: s_ay, ti: in.ti, tag: "array" })
+    const is_arr = tiTag({ state: { ...in.state, ast: a_ay }, ti: in.ti, tag: "array" })
 
     return {
         state: is_arr.state,

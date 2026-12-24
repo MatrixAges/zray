@@ -1,3 +1,4 @@
+import { branchStmt, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -13,8 +14,6 @@ import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
-
-import { branchStmt, stmtPos, whileLoop } from "../../ast"
 
 import type { State } from "../../model"
 
@@ -33,7 +32,7 @@ export default function (in: Input): Output {
     const sym = in.state.symbols
 
     const self_direct = field({
-        state: in.state.context,
+        state: in.state.ast.context,
         target: sym.self_id,
         name: "direct_head"
     })
@@ -91,47 +90,47 @@ export default function (in: Input): Output {
 
     const cur_next = field({ state: addr_eq.state, target: cur_node_id.id, name: "next" })
 
-    const s_prep: State = {
-        ...in.state,
+    const a_prep = {
+        ...in.state.ast,
         context: cur_next.state,
-        valid: in.state.valid && cur_next.state.valid
+        valid: in.state.ast.valid && cur_next.state.valid
     }
 
-    const hit_start = stmtPos(s_prep)
+    const hit_start = stmtPos(a_prep)
 
     const h0 = assignment({
-        state: s_prep.context,
+        state: a_prep.context,
         target: is_direct_id.id,
         value: bool_true.id
     })
 
     const h1 = assignment({ state: h0, target: direct_node_id.id, value: sym.null_val })
 
-    const s_hit: State = { ...s_prep, context: h1, valid: s_prep.valid && h1.valid }
-    const hit_count = stmtPos(s_hit) - hit_start
+    const a_hit = { ...a_prep, context: h1, valid: a_prep.valid && h1.valid }
+    const hit_count = stmtPos(a_hit) - hit_start
 
-    const miss_start = stmtPos(s_hit)
+    const miss_start = stmtPos(a_hit)
 
     const m0 = assignment({
-        state: s_hit.context,
+        state: a_hit.context,
         target: direct_node_id.id,
         value: cur_next.id
     })
 
-    const s_miss: State = { ...s_hit, context: m0, valid: s_hit.valid && m0.valid }
-    const miss_count = stmtPos(s_miss) - miss_start
+    const a_miss = { ...a_hit, context: m0, valid: a_hit.valid && m0.valid }
+    const miss_count = stmtPos(a_miss) - miss_start
 
-    const lp_start = stmtPos(s_miss)
+    const lp_start = stmtPos(a_miss)
 
     const b_cur = binding({
-        state: s_miss.context,
+        state: a_miss.context,
         name: "cur_node",
         type_expr: sym.large_node_ptr,
         value: unwrap_direct.id
     })
 
-    const s_lp = branchStmt({
-        state: { ...s_miss, context: b_cur, valid: s_miss.valid && b_cur.valid },
+    const a_lp = branchStmt({
+        state: { ...a_miss, context: b_cur, valid: a_miss.valid && b_cur.valid },
         condition: addr_eq.id,
         yes_start: hit_start,
         yes_count: hit_count,
@@ -139,35 +138,35 @@ export default function (in: Input): Output {
         no_count: miss_count
     })
 
-    const lp_count = stmtPos(s_lp) - lp_start
-    const walk_start = stmtPos(s_lp)
+    const lp_count = stmtPos(a_lp) - lp_start
+    const walk_start = stmtPos(a_lp)
 
     const v_node = variable({
-        state: s_lp.context,
+        state: a_lp.context,
         name: "direct_node",
         type_expr: sym.opt_large_node_ptr,
         value: self_direct.id
     })
 
-    const s_walk = whileLoop({
-        state: { ...s_lp, context: v_node, valid: s_lp.valid && v_node.valid },
+    const a_walk = whileLoop({
+        state: { ...a_lp, context: v_node, valid: a_lp.valid && v_node.valid },
         condition: direct_node_nz.id,
         body_start: lp_start,
         body_count: lp_count
     })
 
-    const walk_count = stmtPos(s_walk) - walk_start
-    const start = stmtPos(s_walk)
+    const walk_count = stmtPos(a_walk) - walk_start
+    const start = stmtPos(a_walk)
 
     const v_found = variable({
-        state: s_walk.context,
+        state: a_walk.context,
         name: "is_direct",
         type_expr: sym.bool_prim,
         value: bool_false.id
     })
 
-    const s_after_walk = branchStmt({
-        state: { ...s_walk, context: v_found, valid: s_walk.valid && v_found.valid },
+    const a_after_walk = branchStmt({
+        state: { ...a_walk, context: v_found, valid: a_walk.valid && v_found.valid },
         condition: direct_head_nz.id,
         yes_start: walk_start,
         yes_count: walk_count,
@@ -175,8 +174,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_done = branchStmt({
-        state: s_after_walk,
+    const a_done = branchStmt({
+        state: a_after_walk,
         condition: is_direct_id.id,
         yes_start: in.lg_start,
         yes_count: in.lg_count,
@@ -184,5 +183,5 @@ export default function (in: Input): Output {
         no_count: in.sm_count
     })
 
-    return { state: s_done, start, count: stmtPos(s_done) - start }
+    return { state: { ...in.state, ast: a_done }, start, count: stmtPos(a_done) - start }
 }

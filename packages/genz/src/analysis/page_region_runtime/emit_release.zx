@@ -17,9 +17,9 @@ import {
     branchStmt,
     stdPath,
     stmtPos
-} from "../map_runtime/declarations/ast"
+} from "../runtime_ast"
 
-import type { State } from "../map_runtime/declarations/model"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
 export type Input = { state: State, syms: Prepared }
@@ -29,10 +29,9 @@ export type Output = State
 export default function (in: Input): Output {
     const s = in.state
     const p = in.syms
-    const syms = s.symbols
 
     const ret_start = stmtPos(s)
-    const ret_unit = result({ state: s.context, value: syms.unit_val })
+    const ret_unit = result({ state: s.context, value: p.unit_val })
     const pre = { ...s, context: ret_unit }
     const body_start = stmtPos(pre)
 
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
         state: len_fld.state,
         operator: Op.Equal,
         left: len_fld.id,
-        right: syms.zero
+        right: p.zero
     })
 
     const if_empty = branchStmt({
@@ -68,7 +67,7 @@ export default function (in: Input): Output {
     const full_slice = slice({
         state: ptr_fld.state,
         target: ptr_fld.id,
-        start: syms.zero,
+        start: p.zero,
         end: len_fld.id
     })
 
@@ -96,7 +95,7 @@ export default function (in: Input): Output {
         state: after,
         name: "release",
         params: [{ name: "self", value: p.page_region_id }],
-        return_type: syms.void_prim,
+        return_type: p.void_prim,
         body_start,
         body_count: stmtPos(after) - body_start,
         exported: true

@@ -1,8 +1,9 @@
+import { addFn, callId } from "@/analysis/runtime_ast"
 import { binary, field } from "@/ast/context"
 import { branch, close, evaluate, open, result } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { addFn, callId, memcpyStmt } from "./ast"
+import { memcpyStmt } from "./ast"
 import { pairWindow, tripleWindow } from "./finish_window_parts"
 
 import type { State } from "./model"
@@ -13,7 +14,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const syms = in.symbols
-    const items_len = field({ state: in.context, target: syms.items, name: "len" })
+    const items_len = field({ state: in.ast.context, target: syms.items, name: "len" })
 
     const max_le_1 = binary({
         state: items_len.state,
@@ -37,17 +38,20 @@ export default function (in: Input): Output {
     })
 
     const call_ins = callId({
-        state: { ...in, context: max_eq_2.state },
+        state: {
+            ...in.ast,
+            context: max_eq_2.state,
+            valid: in.ast.valid && max_eq_2.state.valid
+        },
         name: "insertionSort",
         arguments: [syms.t, syms.items]
     })
 
-    const fn_scope = open(call_ins.state.statements)
-
+    const fn_scope = open(in.statements)
     const sc_max1 = open(fn_scope.state)
 
     const s_cp1 = memcpyStmt({
-        state: { ...call_ins.state, statements: sc_max1.state },
+        state: { ...in, ast: call_ins.state, statements: sc_max1.state },
         dst: syms.items,
         src: syms.tmp
     })
@@ -99,18 +103,22 @@ export default function (in: Input): Output {
 
     const fn_closed = close(s_triple.statements)
 
-    return addFn({
-        state: { ...s_triple, statements: fn_closed.state },
-        name: "finishWindow",
-        params: [
-            { name: "T", value: syms.type_prim, comptime_parameter: true },
-            { name: "tmp", value: syms.t_const_slice },
-            { name: "items", value: syms.t_slice },
-            { name: "max_b", value: syms.u16_prim }
-        ],
-        return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: false
-    })
+    return {
+        ...s_triple,
+        ast: addFn({
+            state: s_triple.ast,
+            name: "finishWindow",
+            params: [
+                { name: "T", value: syms.type_prim, comptime_parameter: true },
+                { name: "tmp", value: syms.t_const_slice },
+                { name: "items", value: syms.t_slice },
+                { name: "max_b", value: syms.u16_prim }
+            ],
+            return_type: syms.void_prim,
+            body_start: fn_closed.first,
+            body_count: fn_closed.count,
+            exported: false
+        }),
+        statements: fn_closed.state
+    }
 }

@@ -1,3 +1,4 @@
+import { callId, stmtPos } from "@/analysis/runtime_ast"
 import {
     address,
     binary,
@@ -10,8 +11,6 @@ import {
     variable
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { callId, stmtPos } from "../ast"
 
 import type { State } from "../model"
 import type { Env } from "./env"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
     const { env } = in
     const { symbols } = env.state
 
-    const slot_idx_id = identifier({ state: env.state.context, name: "slot_idx" })
+    const slot_idx_id = identifier({ state: env.state.ast.context, name: "slot_idx" })
 
     const prev_id = identifier({ state: slot_idx_id.state, name: "prev" })
 
@@ -51,9 +50,9 @@ export default function (in: Input): Output {
 
     const update_call = callId({
         state: {
-            ...env.state,
+            ...env.state.ast,
             context: res_entry_addr.state,
-            valid: env.state.valid && res_entry_addr.state.valid
+            valid: env.state.ast.valid && res_entry_addr.state.valid
         },
         name: "updateSlotVal",
         arguments: [
@@ -96,18 +95,18 @@ export default function (in: Input): Output {
         right: cap_nz.id
     })
 
-    const done: State = {
+    const a_done = {
         ...update_call.state,
         context: cond.state,
         valid: update_call.state.valid && cond.state.valid
     }
 
     return {
-        state: done,
+        state: { ...env.state, ast: a_done },
         slot_idx_id: slot_idx_id.id,
         prev_id: prev_id.id,
         cond_id: cond.id,
         start,
-        count: stmtPos(done) - start
+        count: stmtPos(a_done) - start
     }
 }

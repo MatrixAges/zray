@@ -1,11 +1,10 @@
+import { asType, callId, stmtPos } from "@/analysis/runtime_ast"
 import { binary, builtin, comptime, result, text } from "@/ast/context"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
     ExpressionsKind as K
 } from "@/printer/model"
-
-import { asType, callId, stmtPos } from "../ast"
 
 import type { HashCase, State } from "../model"
 
@@ -17,7 +16,7 @@ export default function (in: Input): Output {
     const { symbols } = in.state
 
     const ti_k = builtin({
-        state: in.state.context,
+        state: in.state.ast.context,
         name: B.TypeInfo,
         arguments: [symbols.k]
     })
@@ -41,9 +40,9 @@ export default function (in: Input): Output {
 
     const enum_u64 = asType({
         state: {
-            ...in.state,
+            ...in.state.ast,
             context: enum_int.state,
-            valid: in.state.valid && enum_int.state.valid
+            valid: in.state.ast.valid && enum_int.state.valid
         },
         target_type: symbols.u64_prim,
         value: enum_int.id
@@ -58,14 +57,14 @@ export default function (in: Input): Output {
     const yes_start = stmtPos(mixed.state)
     const ret_ctx = result({ state: mixed.state.context, value: mixed.id })
 
-    const s_done: State = {
+    const a_done = {
         ...mixed.state,
         context: ret_ctx,
         valid: mixed.state.valid && ret_ctx.valid
     }
 
     return {
-        state: s_done,
-        branch: { cond: is_enum.id, yes_start, yes_count: stmtPos(s_done) - yes_start }
+        state: { ...in.state, ast: a_done },
+        branch: { cond: is_enum.id, yes_start, yes_count: stmtPos(a_done) - yes_start }
     }
 }

@@ -1,3 +1,4 @@
+import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
@@ -13,7 +14,7 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { branchStmt, inlineRange, stmtPos } from "../../ast"
+import inlineRange from "../inline_range"
 
 import type { State } from "../../model"
 import type { Output as BaseExprs } from "./base_exprs"
@@ -38,7 +39,7 @@ export default function (in: Input): Output {
     const sym = r.state.symbols
 
     const inline_is_last_id = identifier({
-        state: r.state.context,
+        state: r.state.ast.context,
         name: "inline_is_last"
     })
 
@@ -108,27 +109,27 @@ export default function (in: Input): Output {
         right: fits_inline.id
     })
 
-    const s_prep: State = {
-        ...r.state,
+    const a_prep = {
+        ...r.state.ast,
         context: grow_cond.state,
-        valid: r.state.valid && grow_cond.state.valid
+        valid: r.state.ast.valid && grow_cond.state.valid
     }
 
-    const sr_start = stmtPos(s_prep)
+    const sr_start = stmtPos(a_prep)
 
     const sr0 = assignment({
-        state: s_prep.context,
+        state: a_prep.context,
         target: r.self_inline_end,
         value: inline_new_end.id
     })
 
-    const s_sr: State = { ...s_prep, context: sr0, valid: s_prep.valid && sr0.valid }
+    const a_sr = { ...a_prep, context: sr0, valid: a_prep.valid && sr0.valid }
 
-    const sr_count = stmtPos(s_sr) - sr_start
-    const sh_start = stmtPos(s_sr)
+    const sr_count = stmtPos(a_sr) - sr_start
+    const sh_start = stmtPos(a_sr)
 
-    const s_sh0 = branchStmt({
-        state: s_sr,
+    const a_sh0 = branchStmt({
+        state: a_sr,
         condition: inline_is_last_id.id,
         yes_start: sr_start,
         yes_count: sr_count,
@@ -136,28 +137,28 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const sh1 = result({ state: s_sh0.context, value: bool_true.id })
+    const sh1 = result({ state: a_sh0.context, value: bool_true.id })
 
-    const s_sh: State = { ...s_sh0, context: sh1, valid: s_sh0.valid && sh1.valid }
+    const a_sh = { ...a_sh0, context: sh1, valid: a_sh0.valid && sh1.valid }
 
-    const sh_count = stmtPos(s_sh) - sh_start
-    const gr_start = stmtPos(s_sh)
+    const sh_count = stmtPos(a_sh) - sh_start
+    const gr_start = stmtPos(a_sh)
 
     const gr0 = assignment({
-        state: s_sh.context,
+        state: a_sh.context,
         target: r.self_inline_end,
         value: inline_new_end.id
     })
 
     const gr1 = result({ state: gr0, value: bool_true.id })
 
-    const s_gr: State = { ...s_sh, context: gr1, valid: s_sh.valid && gr1.valid }
+    const a_gr = { ...a_sh, context: gr1, valid: a_sh.valid && gr1.valid }
 
-    const gr_count = stmtPos(s_gr) - gr_start
-    const yes_start = stmtPos(s_gr)
+    const gr_count = stmtPos(a_gr) - gr_start
+    const yes_start = stmtPos(a_gr)
 
     const y0 = binding({
-        state: s_gr.context,
+        state: a_gr.context,
         name: "inline_start",
         type_expr: sym.usize_prim,
         value: r.inline_start_expr
@@ -170,10 +171,10 @@ export default function (in: Input): Output {
         value: inline_is_last_expr.id
     })
 
-    const s_y0: State = { ...s_gr, context: y1, valid: s_gr.valid && y1.valid }
+    const a_y0 = { ...a_gr, context: y1, valid: a_gr.valid && y1.valid }
 
-    const s_y1 = branchStmt({
-        state: s_y0,
+    const a_y1 = branchStmt({
+        state: a_y0,
         condition: shrink_cond.id,
         yes_start: sh_start,
         yes_count: sh_count,
@@ -181,8 +182,8 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const s_y2 = branchStmt({
-        state: s_y1,
+    const a_y2 = branchStmt({
+        state: a_y1,
         condition: grow_cond.id,
         yes_start: gr_start,
         yes_count: gr_count,
@@ -190,17 +191,17 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const y_false = result({ state: s_y2.context, value: bool_false.id })
+    const y_false = result({ state: a_y2.context, value: bool_false.id })
 
-    const s_yes: State = { ...s_y2, context: y_false, valid: s_y2.valid && y_false.valid }
+    const a_yes = { ...a_y2, context: y_false, valid: a_y2.valid && y_false.valid }
 
     return {
-        state: s_yes,
+        state: { ...r.state, ast: a_yes },
         inline_buf_addr: r.inline_buf_addr,
         inline_base_expr: r.inline_base_expr,
         mem_addr_expr: mem_addr_expr.id,
         in_inline: r.in_inline,
         yes_start,
-        yes_count: stmtPos(s_yes) - yes_start
+        yes_count: stmtPos(a_yes) - yes_start
     }
 }

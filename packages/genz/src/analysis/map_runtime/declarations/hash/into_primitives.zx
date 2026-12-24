@@ -1,3 +1,4 @@
+import { asType, stmtPos } from "@/analysis/runtime_ast"
 import {
     binary,
     builtin,
@@ -8,7 +9,6 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
 
-import { asType, stmtPos } from "../ast"
 import intoStrInt from "./into_str_int"
 import tiTag from "./ti_tag"
 import updateBytes from "./update_bytes"
@@ -32,7 +32,7 @@ export default function (in: Input): Output {
     const head = intoStrInt(in)
 
     const bool_val = builtin({
-        state: head.state.context,
+        state: head.state.ast.context,
         name: ExpressionsBuiltinName.IntFromBool,
         arguments: [in.key_id]
     })
@@ -40,8 +40,8 @@ export default function (in: Input): Output {
     const bool_branch = updateBytes({
         state: {
             ...head.state,
-            context: bool_val.state,
-            valid: head.state.valid && bool_val.state.valid
+            ast.context: bool_val.state,
+            ast.valid: head.state.ast.valid && bool_val.state.valid
         },
         var_name: "bool_b",
         var_type: syms.u8_prim,
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     const is_bool = tiTag({ state: bool_branch.state, ti: in.ti, tag: "bool" })
 
     const enum_val = builtin({
-        state: is_bool.state.context,
+        state: is_bool.state.ast.context,
         name: ExpressionsBuiltinName.IntFromEnum,
         arguments: [in.key_id]
     })
@@ -61,8 +61,8 @@ export default function (in: Input): Output {
     const enum_branch = updateBytes({
         state: {
             ...is_bool.state,
-            context: enum_val.state,
-            valid: is_bool.state.valid && enum_val.state.valid
+            ast.context: enum_val.state,
+            ast.valid: is_bool.state.ast.valid && enum_val.state.valid
         },
         var_name: "enum_v",
         var_type: syms.u64_prim,
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
     const is_enum = tiTag({ state: enum_branch.state, ti: in.ti, tag: "enum" })
 
     const err_bytes = builtin({
-        state: is_enum.state.context,
+        state: is_enum.state.ast.context,
         name: ExpressionsBuiltinName.ErrorName,
         arguments: [in.key_id]
     })
@@ -86,30 +86,34 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const s_err_pre: State = {
-        ...is_enum.state,
+    const a_err_pre = {
+        ...is_enum.state.ast,
         context: upd_err.state,
-        valid: is_enum.state.valid && upd_err.state.valid
+        valid: is_enum.state.ast.valid && upd_err.state.valid
     }
 
-    const err_yes_start = stmtPos(s_err_pre)
+    const err_yes_start = stmtPos(a_err_pre)
 
-    const err_c1 = expressionStatement({ state: s_err_pre.context, value: upd_err.id })
+    const err_c1 = expressionStatement({ state: a_err_pre.context, value: upd_err.id })
 
     const err_c2 = result({ state: err_c1, value: syms.unit_val })
 
-    const s_err_done: State = {
-        ...s_err_pre,
+    const a_err_done = {
+        ...a_err_pre,
         context: err_c2,
-        valid: s_err_pre.valid && err_c2.valid
+        valid: a_err_pre.valid && err_c2.valid
     }
 
-    const err_yes_count = stmtPos(s_err_done) - err_yes_start
+    const err_yes_count = stmtPos(a_err_done) - err_yes_start
 
-    const is_err = tiTag({ state: s_err_done, ti: in.ti, tag: "error_set" })
+    const is_err = tiTag({
+        state: { ...is_enum.state, ast: a_err_done },
+        ti: in.ti,
+        tag: "error_set"
+    })
 
     const norm_cond = binary({
-        state: is_err.state.context,
+        state: is_err.state.ast.context,
         operator: ExpressionsBinaryOperator.Equal,
         left: in.key_id,
         right: syms.zero
@@ -117,9 +121,9 @@ export default function (in: Input): Output {
 
     const zero_typed = asType({
         state: {
-            ...is_err.state,
+            ...is_err.state.ast,
             context: norm_cond.state,
-            valid: is_err.state.valid && norm_cond.state.valid
+            valid: is_err.state.ast.valid && norm_cond.state.valid
         },
         target_type: in.key_ty,
         value: syms.zero
@@ -132,12 +136,14 @@ export default function (in: Input): Output {
         no: in.key_id
     })
 
+    const a_norm = {
+        ...zero_typed.state,
+        context: norm_val.state,
+        valid: zero_typed.state.valid && norm_val.state.valid
+    }
+
     const float_branch = updateBytes({
-        state: {
-            ...zero_typed.state,
-            context: norm_val.state,
-            valid: zero_typed.state.valid && norm_val.state.valid
-        },
+        state: { ...is_err.state, ast: a_norm },
         var_name: "norm_f",
         var_type: in.key_ty,
         var_value: norm_val.id,

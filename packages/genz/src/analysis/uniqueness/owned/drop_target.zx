@@ -1,0 +1,245 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import staticList from "@/analysis/static_list/candidate"
+
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
+import findTargetOrigin from "./drop_target_origin"
+import dropTargetStep from "./drop_target_step"
+import { TargetStepQuery } from "./drop_target_step"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { IterStep } from "./drop_target_step"
+
+export type { IterStep } from "./drop_target_step"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    store_backed: bool[],
+    control: Control,
+    live: bool[],
+    root: u32
+}
+
+export type Output = {
+    ok: bool,
+    loop_sym?: u32,
+    iters: IterStep[],
+    extra_checks: u32[]
+}
+
+export default function (in: Input): Output {
+    const { table, types, store_backed, control, live, root } = in
+
+    const empty_sym: u32? = null
+    const empty_iters: IterStep[] = []
+    const empty_checks: u32[] = []
+
+    return loop({
+        node: root,
+        depth: 0,
+        done: false,
+        ok: false,
+        loop_sym: empty_sym,
+        iters: empty_iters,
+        extra_checks: empty_checks
+    }, {
+        while: s => !s.done && s.depth < 32,
+        next: s => {
+            const idx: u64 = s.node
+            const invalid = idx >= table.kinds.length ||
+                (idx < store_backed.length && store_backed[idx])
+
+            if (invalid) {
+                s.done = true
+            } else {
+                const k = table.kinds[idx]
+
+                if (k == ExpressionKind.Unary) {
+                    s.ok = decodeUnaryOperator(table.rhs[idx]) ==
+                        UnaryOperator.ArrayWithCapacity
+                    s.done = true
+                } else if (k == ExpressionKind.Binary) {
+                    if (
+                        decodeBinaryOperator(table.rhs[idx]) ==
+                            BinaryOperator.ArrayFilled
+                    ) {
+                        s.ok = dropOriginHelper(
+                            OriginHelperQuery.HeapEmpty({
+                                table,
+                                control,
+                                expr: table.extra[table.lhs[idx] + 1]
+                            })
+                        )
+                    }
+
+                    s.done = true
+                } else if (k == ExpressionKind.List) {
+                    const count: u64 = table.rhs[idx]
+
+                    if (count.is_zero) {
+                        s.ok = true
+                    } else if (
+                        !staticList({
+                            types,
+                            kinds: table.kinds,
+                            lhs: table.lhs,
+                            rhs: table.rhs,
+                            type_id: table.types[idx],
+                            items: table.extra,
+                            first_item: table.lhs[idx],
+                            item_count: count
+                        })
+                    ) {
+                        s.extra_checks = appendRange(
+                            table,
+                            table.lhs[idx],
+                            count,
+                            s.extra_checks
+                        )
+                        s.ok = true
+                    }
+
+                    s.done = true
+                } else if (k == ExpressionKind.Scope) {
+                    s.node = table.extra[table.lhs[idx]]
+                    s.depth += 1
+                } else if (k == ExpressionKind.Iteration) {
+                    const step = dropTargetStep(
+                        TargetStepQuery.IterStep({
+                            table,
+                            control,
+                            iter_row: s.node,
+                            field_id: null
+                        })
+                    )
+
+                    if (step.next.is_null) {
+                        s.done = true
+                    } else {
+                        if (s.loop_sym.is_null) {
+                            s.loop_sym = step.loop_sym
+                        }
+
+                        if (step.iter.is_not_null) {
+                            s.iters = s.iters.push(step.iter).value
+                        }
+
+                        s.node = step.next
+                        s.depth += 1
+                    }
+                } else if (k == ExpressionKind.ListUpdate) {
+                    s.extra_checks = s.extra_checks.push(
+                        table.extra[table.lhs[idx] + 1]
+                    ).value
+                    s.node = table.rhs[idx]
+                    s.depth += 1
+                } else if (
+                    k == ExpressionKind.ListOperation ||
+                        k == ExpressionKind.TupleField
+                ) {
+                    const step = dropTargetStep(
+                        TargetStepQuery.CollectionStep({ table, idx, k })
+                    )
+
+                    if (step.next.is_null) {
+                        s.done = true
+                    } else {
+                        if (step.check.is_not_null) {
+                            s.extra_checks = s.extra_checks.push(step.check).value
+                        }
+
+                        s.node = step.next
+                        s.depth += 1
+                    }
+                } else if (k == ExpressionKind.Reference) {
+                    const sym = table.lhs[idx]
+                    const bound = findTargetOrigin({
+                        table,
+                        control,
+                        live,
+                        sym,
+                        ref_node: s.node,
+                        field_id: null
+                    })
+
+                    if (bound.is_null) {
+                        s.done = true
+                    } else {
+                        if (s.loop_sym.is_null && bound.loop_sym.is_not_null) {
+                            s.loop_sym = bound.loop_sym
+                        }
+
+                        if (bound.iter_row.is_not_null) {
+                            s.iters = s.iters.push({
+                                iter_row: bound.iter_row,
+                                loop_sym: bound.loop_sym ?? sym,
+                                field_id: null
+                            }).value
+                        }
+
+                        s.node = bound.expr
+                        s.depth += 1
+                    }
+                } else if (k == ExpressionKind.Field) {
+                    const step = dropTargetStep(
+                        TargetStepQuery.FieldStep({
+                            table,
+                            control,
+                            live,
+                            node: s.node
+                        })
+                    )
+
+                    if (step.next.is_null) {
+                        s.done = true
+                    } else {
+                        if (s.loop_sym.is_null && step.loop_sym.is_not_null) {
+                            s.loop_sym = step.loop_sym
+                        }
+
+                        if (step.iter.is_not_null) {
+                            s.iters = s.iters.push(step.iter).value
+                        }
+
+                        s.node = step.next
+                        s.depth += 1
+                    }
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => ({
+            ok: s.ok,
+            loop_sym: s.loop_sym,
+            iters: s.iters,
+            extra_checks: s.extra_checks
+        })
+    })
+}
+
+function appendRange(
+    table: Expressions,
+    first: u64,
+    count: u64,
+    checks: u32[]
+): u32[] {
+    return loop({ i: 0, checks }, {
+        while: c => c.i < count,
+        next: c => {
+            c.checks = c.checks.push(table.extra[first + c.i]).value
+            c.i += 1
+        },
+        return: c => c.checks
+    })
+}

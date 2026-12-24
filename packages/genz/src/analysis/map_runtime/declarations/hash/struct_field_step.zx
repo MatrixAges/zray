@@ -15,7 +15,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const t_id = identifier({ state: in.context, name: "T" })
+    const t_id = identifier({ state: in.ast.context, name: "T" })
     const idx_id = identifier({ state: t_id.state, name: "idx" })
 
     const ti = builtin({
@@ -63,8 +63,8 @@ export default function (in: Input): Output {
     return {
         state: {
             ...in,
-            context: next_idx.state,
-            valid: in.valid && next_idx.state.valid
+            ast.context: next_idx.state,
+            ast.valid: in.ast.valid && next_idx.state.valid
         },
         t_id: t_id.id,
         idx_id: idx_id.id,

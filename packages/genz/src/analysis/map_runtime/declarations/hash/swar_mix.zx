@@ -1,7 +1,6 @@
+import { addFn, stmtPos } from "@/analysis/runtime_ast"
 import { binary, binding, identifier, integer, result } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { addFn, stmtPos } from "../ast"
 
 import type { State } from "../model"
 
@@ -10,7 +9,7 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const x_id = identifier({ state: in.context, name: "x" })
+    const x_id = identifier({ state: in.ast.context, name: "x" })
     const prod_id = identifier({ state: x_id.state, name: "prod" })
     const s32 = integer({ state: prod_id.state, value: 32 })
     const mul_c = integer({ state: s32.state, value: 15074714826152931221 })
@@ -43,21 +42,28 @@ export default function (in: Input): Output {
         right: lo.id
     })
 
-    const s_pre: State = { ...in, context: rot.state, valid: in.valid && rot.state.valid }
+    const a_pre = {
+        ...in.ast,
+        context: rot.state,
+        valid: in.ast.valid && rot.state.valid
+    }
 
-    const body_start = stmtPos(s_pre)
-    const b_prod = binding({ state: s_pre.context, name: "prod", value: prod_expr.id })
+    const body_start = stmtPos(a_pre)
+    const b_prod = binding({ state: a_pre.context, name: "prod", value: prod_expr.id })
     const r_ctx = result({ state: b_prod, value: rot.id })
-    const s_done: State = { ...s_pre, context: r_ctx, valid: s_pre.valid && r_ctx.valid }
+    const a_done = { ...a_pre, context: r_ctx, valid: a_pre.valid && r_ctx.valid }
 
-    return addFn({
-        state: s_done,
-        name: "swarMix",
-        params: [{ name: "x", value: in.symbols.u64_prim }],
-        return_type: in.symbols.u64_prim,
-        body_start,
-        body_count: stmtPos(s_done) - body_start,
-        inlined: true,
-        exported: false
-    })
+    return {
+        ...in,
+        ast: addFn({
+            state: a_done,
+            name: "swarMix",
+            params: [{ name: "x", value: in.symbols.u64_prim }],
+            return_type: in.symbols.u64_prim,
+            body_start,
+            body_count: stmtPos(a_done) - body_start,
+            inlined: true,
+            exported: false
+        })
+    }
 }
