@@ -270,6 +270,11 @@ const Host = struct {
 
                         if (pctx.failed.load(.acquire)) return error.OutOfMemory;
 
+                        for (ctx.workers.?.workers) |*w| {
+                            w.prepare_scratch.reset(0);
+                            w.lasting.trim();
+                        }
+
                         if (peaks.len != 0) {
                             var prebuild_peaks: @import("visits.zig").ProfilePeaks = .{};
 
@@ -382,16 +387,20 @@ const Host = struct {
             .FinishRound => {
                 if (effect.publish.?) frame.result = frame.active.round.plans.result();
 
-                var lasting_bytes: usize = 0;
+                if (host.current_kind) |kind| if (zx.profile.isEnabled()) {
+                    var lasting_bytes: usize = 0;
 
-                if (ctx.workers) |*workers| {
-                    for (workers.workers) |*w| lasting_bytes += w.lasting.queryCapacity();
-                }
+                    if (ctx.workers) |*workers| {
+                        for (workers.workers) |*w| lasting_bytes += w.lasting.queryCapacity();
+                    }
 
-                if (host.current_kind) |kind| switch (kind) {
-                    .Settle => zx.profile.markNote("05c1_settle_done", lasting_bytes / (1024 * 1024)),
-                    .Demand => zx.profile.markNote("05c2_demand_done", lasting_bytes / (1024 * 1024)),
-                    .Plan => zx.profile.markNote("05c3_plan_done", lasting_bytes / (1024 * 1024)),
+                    zx.profile.markNote(switch (kind) {
+                        .Settle => "05c1_settle_done",
+                        .Demand => "05c2_demand_done",
+                        .Plan => "05c3_plan_done",
+                    }, lasting_bytes / (1024 * 1024));
+
+                    if (kind == .Plan) profilePlan(ctx);
                 };
 
                 host.current_kind = null;
@@ -454,6 +463,48 @@ const Host = struct {
         return next;
     }
 };
+
+fn sliceBytes(slices: anytype) usize {
+    var bytes: usize = 0;
+
+    inline for (slices) |slice| bytes += std.mem.sliceAsBytes(slice).len;
+
+    return bytes;
+}
+
+fn profilePlan(ctx: *const Context) void {
+    var n_facts: usize = 0;
+    var sf_bytes: usize = 0;
+    var sr_bytes: usize = 0;
+    var pk_bytes: usize = 0;
+    var iteration_bytes: usize = 0;
+    var defs_nodes: usize = 0;
+    var ops_mut_ret: usize = 0;
+
+    for (ctx.bodies.units) |*unit| if (unit.passes) |facts| {
+        const it = facts.usage.iterations;
+        const defs = facts.definitions;
+        const aliases = facts.return_aliases;
+        n_facts += 1;
+        sf_bytes += std.mem.sliceAsBytes(facts.usage.slot_first).len;
+        sr_bytes += std.mem.sliceAsBytes(facts.usage.state_ref).len;
+        pk_bytes += facts.usage.packed_states.len;
+        iteration_bytes += sliceBytes(.{ it.nodes, it.offset, it.length, it.readonly });
+        defs_nodes += sliceBytes(.{ defs.kind, defs.value, defs.index, defs.repeated, facts.nodes.time, facts.nodes.repeated, facts.repeated.owner, facts.repeated.parent, facts.repeated.concurrent });
+        ops_mut_ret += sliceBytes(.{ facts.operations, facts.mut_targets, facts.results, aliases.direct, aliases.direct_calls, aliases.body_calls, aliases.complex_nodes });
+    };
+
+    const mb = 1024 * 1024;
+    const usage = sf_bytes + sr_bytes + pk_bytes + iteration_bytes;
+    const total = n_facts * @sizeOf(Bodies.Prepared.Facts) + usage + defs_nodes + ops_mut_ret;
+    const memo = ctx.memo;
+
+    std.debug.print("[profile] 05c_detail facts={d}MB (usage={d}MB(sf={d}/sr={d}/pk={d}) defs_nodes={d}MB ops_ret={d}MB n={d}) memo={d}MB ({d}/{d}/{d}/{d})\n", .{
+        total / mb,                     usage / mb,                    sf_bytes / mb,                sr_bytes / mb,                   pk_bytes / mb,
+        defs_nodes / mb,                ops_mut_ret / mb,              n_facts,                      memo.arena.queryCapacity() / mb, memo.settled.values.items.len,
+        memo.demanded.values.items.len, memo.planned.values.items.len, memo.flowed.values.items.len,
+    });
+}
 
 fn close(self: *Self) void {
     switch (self.active) {

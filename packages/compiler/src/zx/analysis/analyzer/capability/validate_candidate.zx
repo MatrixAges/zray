@@ -1,6 +1,6 @@
 import { Kind } from "core/type_table/model"
 
-import containsCapability from "./contains"
+import containsAny from "./contains_any"
 
 import type { Tables } from "core/type_table/model"
 import type { Candidate } from "../../semantic/types"
@@ -33,43 +33,44 @@ export default function (in: Input): Output {
     }
 
     if (is_single_wrapper) {
-        return containsCapability({ tables, id: candidate.first }).has_capability
+        return containsAny({
+            tables,
+            ids: [candidate.first],
+            start_invalid: true
+        }).has_capability
     }
 
     if (candidate.kind == Kind.Map || candidate.kind == Kind.Task) {
-        return (
-            containsCapability({ tables, id: candidate.first }).has_capability ||
-                containsCapability({ tables, id: candidate.second }).has_capability
-        )
+        return containsAny({
+            tables,
+            ids: [candidate.first, candidate.second],
+            start_invalid: true
+        }).has_capability
     }
 
     if (candidate.kind == Kind.TaggedUnion) {
-        return anyContains(tables, candidate.fields.types, false)
+        return containsAny({
+            tables,
+            ids: candidate.fields.types,
+            start_invalid: true
+        }).has_capability
     }
 
     if (candidate.kind == Kind.Object) {
-        return anyContains(tables, candidate.fields.types, true)
+        return containsAny({
+            tables,
+            ids: candidate.fields.types,
+            start_invalid: false
+        }).invalid_container
     }
 
     if (candidate.kind == Kind.Tuple) {
-        return anyContains(tables, candidate.children, true)
+        return containsAny({
+            tables,
+            ids: candidate.children,
+            start_invalid: false
+        }).invalid_container
     }
 
     return false
-}
-
-function anyContains(tables: Tables, ids: u32[], invalid_only: bool): bool {
-    return loop({ pos: 0, bad: false }, {
-        while: cur => !cur.bad && cur.pos < ids.length,
-        next: cur => {
-            const check = containsCapability({
-                tables,
-                id: ids[cur.pos]
-            })
-
-            cur.bad = invalid_only ? check.invalid_container : check.has_capability
-            cur.pos += 1
-        },
-        return: cur => cur.bad
-    })
 }

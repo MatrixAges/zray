@@ -1,14 +1,11 @@
-import type { Output as Facts } from "./model"
+import type { Output as Prepared, RetainedFacts } from "./model"
 
-export type Input = Facts
+export type Input = Prepared
 
-export type Output = Facts
+export type Output = RetainedFacts
 
 export default function (in: Input): Output {
     const { definitions, nodes, repeated, usage } = in
-
-    const empty_u32: u32[] = []
-    const empty_bool: bool[] = []
 
     return {
         definitions: {
@@ -17,19 +14,7 @@ export default function (in: Input): Output {
             index: copy(definitions.index),
             repeated: copy(definitions.repeated)
         },
-        nodes: {
-            time: copy(nodes.time),
-            finish: empty_u32,
-            region: empty_u32,
-            repeated: copy(nodes.repeated)
-        },
-        regions: {
-            parent: empty_u32,
-            fork: empty_u32,
-            arm: empty_u32,
-            depth: empty_u32,
-            returns: empty_bool
-        },
+        nodes: { time: copy(nodes.time), repeated: copy(nodes.repeated) },
         repeated: {
             owner: copy(repeated.owner),
             parent: copy(repeated.parent),
@@ -37,8 +22,10 @@ export default function (in: Input): Output {
         },
         usage: {
             slot_first: copy(usage.slot_first),
-            states: copy(usage.states),
+            state_ref: copy(usage.state_ref),
+            packed_states: copy(usage.packed_states),
             iterations: {
+                nodes: copy(usage.iterations.nodes),
                 offset: copy(usage.iterations.offset),
                 length: copy(usage.iterations.length),
                 readonly: copy(usage.iterations.readonly)

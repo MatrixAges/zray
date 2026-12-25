@@ -27,6 +27,13 @@ arena_backing: SyncedAllocator = undefined,
 arenas: []zx.Arena = &.{},
 zx_scratches: []zx.Arena = &.{},
 check_scratches: []zx.Arena = &.{},
+peak_arenas: usize = 0,
+peak_zx_scratches: usize = 0,
+top_zx_bytes: usize = 0,
+top_zx_path: []const u8 = "",
+
+peak_check_scratches: usize = 0,
+peak_bindings: usize = 0,
 /// Holds the prepared bindings of the current run.
 bindings: std.heap.ArenaAllocator,
 collect_scratch: std.heap.ArenaAllocator,
@@ -134,9 +141,19 @@ pub fn deinit(self: *Self) void {
     self.collect_scratch.deinit();
 }
 
+pub fn samplePeaks(self: *Self) void {
+    var arenas: usize = 0;
+
+    for (self.arenas) |*arena| arenas += arena.queryCapacity();
+
+    self.peak_arenas = @max(self.peak_arenas, arenas);
+    self.peak_bindings = @max(self.peak_bindings, self.bindings.queryCapacity());
+}
+
 pub fn releaseWindow(self: *Self) void {
     self.clearResults();
 
+    if (zx.profile.isEnabled()) self.samplePeaks();
     for (self.arenas) |*arena| arena.reset(0);
     for (self.check_scratches) |*scratch| scratch.reset(0);
     for (self.zx_scratches) |*scratch| scratch.reset(0);
@@ -173,7 +190,31 @@ pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, 
 fn execute(self: *Self, state: *const State, participants: usize) void {
     var work = Work{ .state = state, .results = self.items.items(.result), .arenas = self.arenas, .zx_scratches = self.zx_scratches, .check_scratches = self.check_scratches };
 
+    if (!zx.profile.isEnabled()) return zx.parallel.spread(Work, &work, Work.run, participants);
+
+    var pzx: [64]usize = @splat(0);
+    var pchk: [64]usize = @splat(0);
+    var paths: [64][]const u8 = undefined;
+    work.top_path = paths[0..participants];
+    work.peak_zx = pzx[0..participants];
+    work.peak_check = pchk[0..participants];
+
     zx.parallel.spread(Work, &work, Work.run, participants);
+
+    var zx_total: usize = 0;
+    var check_total: usize = 0;
+
+    for (work.peak_zx, work.peak_check, 0..) |peak, check, i| {
+        zx_total += peak;
+        check_total += check;
+
+        if (peak > self.top_zx_bytes) {
+            self.top_zx_bytes, self.top_zx_path = .{ peak, work.top_path[i] };
+        }
+    }
+
+    self.peak_zx_scratches = @max(self.peak_zx_scratches, zx_total);
+    self.peak_check_scratches = @max(self.peak_check_scratches, check_total);
 }
 
 const Work = struct {
@@ -182,6 +223,9 @@ const Work = struct {
     arenas: []zx.Arena,
     zx_scratches: []zx.Arena,
     check_scratches: []zx.Arena,
+    top_path: [][]const u8 = &.{},
+    peak_zx: []usize = &.{},
+    peak_check: []usize = &.{},
     next: std.atomic.Value(usize) = .init(0),
     fn run(work: *Work, participant: usize) void {
         const arena = work.arenas[participant].allocator();
@@ -202,6 +246,15 @@ const Work = struct {
                         item.outcome = null;
                     } else {
                         item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;
+                    }
+
+                    if (work.peak_zx.len != 0) {
+                        const cap = zx_scratch.queryCapacity();
+
+                        if (cap > work.peak_zx[participant]) work.top_path[participant] = work.state.graph.modules.items(.path)[item.prepared.index];
+
+                        work.peak_zx[participant] = @max(work.peak_zx[participant], cap);
+                        work.peak_check[participant] = @max(work.peak_check[participant], check_scratch.queryCapacity());
                     }
                 },
                 .rx => |*item| item.value = if (item.options.has_context_or_provider) null else (lowerFlow(work.state, arena, item.options) catch null),
@@ -601,6 +654,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
     if (ahead.items.len != 0) {
         ahead.clearResults();
 
+        if (zx.profile.isEnabled()) ahead.samplePeaks();
         for (ahead.arenas) |*arena| arena.reset(128 << 10);
         for (ahead.zx_scratches) |*scratch| scratch.reset(128 << 10);
         for (ahead.check_scratches) |*scratch| scratch.reset(64 << 10);
@@ -640,7 +694,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
         return length;
     }
 
-    if (state.types.base_index.hashes.items.len == 0 and state.types.items.count() >= 64) return 1;
+    if (state.types.items.count() >= 64 and (state.types.base_index.hashes.items.len != state.types.items.count() or state.types.items.count() >= state.types.base_index.buckets.items.len / 2)) return 1;
 
     const workers = if (ahead.arenas.len == 0) zx.parallel.width() else ahead.arenas.len;
 

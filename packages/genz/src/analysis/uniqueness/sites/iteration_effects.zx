@@ -48,7 +48,12 @@ export default function (in: Input): Output {
     })
 
     if (collected.is_empty) {
-        return { offset: [], length: [], readonly: [] }
+        return {
+            nodes: [],
+            offset: [],
+            length: [],
+            readonly: []
+        }
     }
 
     const sorted = collected.sort(
@@ -62,8 +67,9 @@ export default function (in: Input): Output {
     ).value
 
     const zero: u32 = 0
-    const offset: u32[] = Array.filled(expressions.kinds.length, max_u32)
-    const length: u32[] = Array.filled(expressions.kinds.length, zero)
+    const empty_nodes: u32[] = []
+    const empty_offset: u32[] = []
+    const empty_length: u32[] = []
     const empty_readonly: bool[] = []
 
     const compute_scope = {
@@ -83,8 +89,9 @@ export default function (in: Input): Output {
     }
 
     const computed = loop({
-        offset,
-        length,
+        nodes: empty_nodes,
+        offset: empty_offset,
+        length: empty_length,
         readonly: empty_readonly,
         iter_index: 0,
         slot: 0,
@@ -119,8 +126,9 @@ export default function (in: Input): Output {
 
             if (!valid || state.slot >= count) {
                 if (valid && state.slot == count) {
-                    state.offset[iter_idx] = state.base
-                    state.length[iter_idx] = integers.narrow(count)
+                    state.nodes = state.nodes.push(iter).value
+                    state.offset = state.offset.push(state.base).value
+                    state.length = state.length.push(integers.narrow(count)).value
                 }
 
                 state.iter_index += 1
@@ -138,6 +146,7 @@ export default function (in: Input): Output {
                     out_held: compute_scope.out_held,
                     return_only: compute_scope.return_only,
                     iterations: {
+                        nodes: state.nodes,
                         offset: state.offset,
                         length: state.length,
                         readonly: state.readonly
@@ -159,6 +168,7 @@ export default function (in: Input): Output {
     })
 
     return {
+        nodes: computed.nodes,
         offset: computed.offset,
         length: computed.length,
         readonly: computed.readonly

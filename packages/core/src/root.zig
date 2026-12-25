@@ -38,6 +38,7 @@ pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.All
             },
             .functions = functions,
         },
+        .extra_functions = null,
         .expressions = columns.borrow(@FieldType(Request, "expressions"), &value.expressions),
         .control = columns.borrow(@FieldType(Request, "control"), value.body.control),
         .root = if (value.body.root) |id| @backingInt(id) else null,

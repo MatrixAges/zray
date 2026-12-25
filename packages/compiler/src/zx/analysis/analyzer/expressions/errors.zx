@@ -1,10 +1,16 @@
 import empty from "core/control_table/empty"
 import analyze from "core/error_effects/analyze"
 
+import type { Complete } from "core/function_table/complete"
 import type { Functions } from "../functions"
 import type { Prepared } from "../model"
 
-export type Input = { state: Prepared, functions: Functions, value: u32 }
+export type Input = {
+    state: Prepared,
+    functions: Functions,
+    extra_functions?: Complete,
+    value: u32
+}
 
 export type Output = string[]?
 
@@ -13,6 +19,17 @@ export default function (in: Input): Output {
         context: {
             types: { base: in.state.types.context.base, delta: in.state.types.delta },
             functions: in.functions
+        },
+        extra_functions: match {
+            in.extra_functions.is_not_null && in.extra_functions.externals.is_not_empty =>
+                {
+                    externals: in.extra_functions.externals,
+                    expressions: in.extra_functions.expressions,
+                    control: in.extra_functions.control,
+                    roots: in.extra_functions.roots,
+                    contracts: in.extra_functions.contracts
+                },
+            _ => null
         },
         expressions: in.state.local.expressions,
         control: empty(),

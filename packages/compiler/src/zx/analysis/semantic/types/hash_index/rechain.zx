@@ -9,13 +9,8 @@ export type Output = TypeHashIndex
 export default function (in: Input): Output {
     const [hashes, capacity] = in
 
-    const empty_buckets: u32[] = []
-    const empty_links: u32[] = []
-
-    const buckets = loop(empty_buckets, {
-        while: values => values.length < capacity,
-        next: values => { values = values.push(0).value }
-    })
+    const buckets: u32[] = Array.filled(capacity, 0)
+    const empty_links: u32[] = Array.withCapacity(hashes.length)
 
     const filled = loop({ buckets, links: empty_links, index: 0 }, {
         while: state => state.index < hashes.length,
@@ -23,11 +18,11 @@ export default function (in: Input): Output {
             const hash = hashes[state.index]
 
             if (hash.is_zero) {
-                state.links = state.links.push(0).value
+                state.links = state.links.appendAssumeCapacity(0)
             } else {
                 const slot = integers.andBits(hash, capacity - 1)
 
-                state.links = state.links.push(state.buckets[slot]).value
+                state.links = state.links.appendAssumeCapacity(state.buckets[slot])
                 state.buckets[slot] = integers.narrow(state.index + 1)
             }
 

@@ -26,15 +26,6 @@
     </If>
 
     <Call
-        fn="../semantic/types/hash_index/update"
-        in={[
-            $in.context.type_base,
-            $ctx.analyze_module.type_delta,
-            $in.context.base_index
-        ]}
-    />
-
-    <Call
         module="../semantic/merging/publication/append"
         in={{
             base: $in.context.type_base,
@@ -42,6 +33,21 @@
             origins: $ctx.analyze_module.nominal_delta,
             retain_suffix: $in.borrow_body
         }}
+    />
+
+    <If on={$in.borrow_body}>
+        <Return
+            value={{ analysis: $ctx.analyze_module, type_publication: $ctx.append }}
+        />
+    </If>
+
+    <Call
+        fn="../semantic/types/hash_index/update"
+        in={[
+            $in.context.type_base,
+            $ctx.analyze_module.type_delta,
+            $in.context.base_index
+        ]}
     />
 
     <Call

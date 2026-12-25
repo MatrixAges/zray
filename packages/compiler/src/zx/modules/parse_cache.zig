@@ -249,7 +249,7 @@ fn retire(self: *Self, comptime published: bool) void {
     const Input = rule.ValueInput;
     const marks = zx.memory.borrowReadColumn(bool, if (published) "keep_on_publish" else "keep_on_abort", versions);
     const capacities = zx.memory.borrowReadColumn(usize, "capacity", versions);
-    var arena = std.heap.ArenaAllocator.init(self.allocator);
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
@@ -352,17 +352,14 @@ pub fn prefetchSubsetHeaders(self: *Self, batch: *Prefetched, rows: []const usiz
 fn prefetchRows(self: *Self, batch: *Prefetched, rows: []const usize, header_only: bool) zx.HostError!void {
     if (rows.len == 0) return;
 
-    const sub_sources = try self.allocator.alloc(Source, rows.len);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-    defer self.allocator.free(sub_sources);
+    defer scratch.deinit();
 
-    const sub_paths = try self.allocator.alloc([]const u8, rows.len);
-
-    defer self.allocator.free(sub_paths);
-
-    const sub_output = try self.allocator.alloc(?*const Entry, rows.len);
-
-    defer self.allocator.free(sub_output);
+    const temp = scratch.allocator();
+    const sub_sources = try temp.alloc(Source, rows.len);
+    const sub_paths = try temp.alloc([]const u8, rows.len);
+    const sub_output = try temp.alloc(?*const Entry, rows.len);
 
     for (rows, 0..) |row, i| {
         sub_sources[i] = batch.sources[row];
@@ -390,9 +387,9 @@ pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []
 
 fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8, output: ?[]?*const Entry, header_only: bool) zx.HostError!void {
     var local: [32]Work.Job = undefined;
-    const jobs = if (sources.len <= local.len) local[0..sources.len] else try self.allocator.alloc(Work.Job, sources.len);
+    const jobs = if (sources.len <= local.len) local[0..sources.len] else try std.heap.page_allocator.alloc(Work.Job, sources.len);
 
-    defer if (sources.len > local.len) self.allocator.free(jobs);
+    defer if (sources.len > local.len) std.heap.page_allocator.free(jobs);
     @memset(jobs, .{});
 
     const direct = if (output == null and !header_only and self.bulk_syntax) blk: {

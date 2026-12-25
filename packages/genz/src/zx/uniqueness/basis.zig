@@ -106,7 +106,7 @@ fn hashTypes(value: ir.TypeTable) [32]u8 {
     const entry = @import("generated_genz_exports").uniqueness_types_hash;
     const Input = zx.facade.DerefOne(@typeInfo(@TypeOf(entry)).@"fn".param_types[1].?);
     const Types = zx.facade.DerefField(Input, "types");
-    var arena = std.heap.ArenaAllocator.init(if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator);
+    var arena = zx.Arena.init(std.heap.page_allocator);
 
     defer arena.deinit();
 

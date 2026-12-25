@@ -31,3 +31,13 @@ export type Output = Graph.Omit("edges", "setters") & {
     mut_targets: bool[],
     return_aliases: ReturnAliases
 }
+
+export type RetainedNodes = Nodes.Omit("finish", "region")
+
+export type RetainedFacts = Graph.Omit("edges", "setters", "regions") & {
+    nodes: RetainedNodes,
+    usage: Facts,
+    operations: u32[],
+    mut_targets: bool[],
+    return_aliases: ReturnAliases
+}

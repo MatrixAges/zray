@@ -1,6 +1,7 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import containsAny from "./contains_any"
 import isCapability from "./is_capability"
 
 import type { Tables } from "core/type_table/model"
@@ -8,8 +9,6 @@ import type { Tables } from "core/type_table/model"
 export type Input = { tables: Tables, id: u32 }
 
 export type Output = { has_capability: bool, invalid_container: bool }
-
-export type WorkItem = { id: u32, in_invalid: bool }
 
 export default function (in: Input): Output {
     const base_count = in.tables.base.kinds.length
@@ -29,189 +28,19 @@ export default function (in: Input): Output {
         return { has_capability: isCapability(in), invalid_container: false }
     }
 
-    const is_scalar = match root_kind {
+    const is_leaf = match root_kind {
         Kind.Scalar => true,
         Kind.Vector => true,
         Kind.Atomic => true,
         Kind.PageRegion => true,
+        Kind.ErrorSet => true,
+        Kind.NativeReference => true,
         _ => false
     }
-
-    const is_error_set = root_kind == Kind.ErrorSet
-    const is_native_ref = root_kind == Kind.NativeReference
-    const is_leaf = is_scalar || is_error_set || is_native_ref
 
     if (is_leaf) {
         return { has_capability: false, invalid_container: false }
     }
 
-    const max_steps: u64 = 8192
-    const empty_seen: u32[] = []
-    const stack: WorkItem[] = [{ id: in.id, in_invalid: false }]
-
-    return loop({
-        stack,
-        seen_direct: [in.id],
-        seen_invalid: empty_seen,
-        steps: 0,
-        has_capability: false,
-        invalid_container: false
-    }, {
-        while: st => {
-            const need_more = !st.has_capability || !st.invalid_container
-
-            return need_more && st.stack.is_not_empty && st.steps < max_steps
-        },
-        next: st => {
-            const popped = st.stack.pop()
-            st.stack = popped[0]
-            st.steps += 1
-            const item = popped[1]
-
-            if (item.is_not_null) {
-                const idx: u64 = item.id
-
-                if (idx < total) {
-                    const delta = idx >= base_count
-                    const tbl = delta ? in.tables.delta : in.tables.base
-                    const local = delta ? idx - base_count : idx
-                    const tag = kind(tbl.kinds[local])
-
-                    const is_single = match tag {
-                        Kind.List => true,
-                        Kind.Optional => true,
-                        Kind.Set => true,
-                        Kind.AlignedSlice => true,
-                        Kind.FixedArray => true,
-                        _ => false
-                    }
-
-                    const is_pair = tag == Kind.Map || tag == Kind.Task
-
-                    const is_comp =
-                        tag == Kind.Object ||
-                        tag == Kind.TaggedUnion ||
-                        tag == Kind.Tuple
-
-                    if (tag == Kind.Enumeration) {
-                        if (isCapability({ tables: in.tables, id: item.id })) {
-                            st.has_capability = true
-
-                            if (item.in_invalid) {
-                                st.invalid_container = true
-                            }
-                        }
-                    } else if (is_single) {
-                        const child = tbl.first[local]
-                        const pushed = pushItem({
-                            stack: st.stack,
-                            seen_direct: st.seen_direct,
-                            seen_invalid: st.seen_invalid,
-                            id: child,
-                            in_invalid: true
-                        })
-
-                        st.stack = pushed.stack
-                        st.seen_direct = pushed.seen_direct
-                        st.seen_invalid = pushed.seen_invalid
-                    } else if (is_pair) {
-                        const p1 = pushItem({
-                            stack: st.stack,
-                            seen_direct: st.seen_direct,
-                            seen_invalid: st.seen_invalid,
-                            id: tbl.first[local],
-                            in_invalid: true
-                        })
-                        const p2 = pushItem({
-                            stack: p1.stack,
-                            seen_direct: p1.seen_direct,
-                            seen_invalid: p1.seen_invalid,
-                            id: tbl.second[local],
-                            in_invalid: true
-                        })
-
-                        st.stack = p2.stack
-                        st.seen_direct = p2.seen_direct
-                        st.seen_invalid = p2.seen_invalid
-                    } else if (is_comp) {
-                        const child_invalid = item.in_invalid || tag == Kind.TaggedUnion
-                        const is_tuple = tag == Kind.Tuple
-                        const start: u64 = tbl.first[local]
-                        const end = start + tbl.second[local]
-
-                        const remaining = max_steps - st.steps
-
-                        const inner = loop({
-                            pos: start,
-                            stack: st.stack,
-                            seen_direct: st.seen_direct,
-                            seen_invalid: st.seen_invalid
-                        }, {
-                            while: cur => {
-                                return cur.pos < end && cur.stack.length <= remaining
-                            },
-                            next: cur => {
-                                const child = match is_tuple {
-                                    true => tbl.children[cur.pos],
-                                    _ => tbl.field_types[cur.pos]
-                                }
-                                const pushed = pushItem({
-                                    stack: cur.stack,
-                                    seen_direct: cur.seen_direct,
-                                    seen_invalid: cur.seen_invalid,
-                                    id: child,
-                                    in_invalid: child_invalid
-                                })
-
-                                cur.stack = pushed.stack
-                                cur.seen_direct = pushed.seen_direct
-                                cur.seen_invalid = pushed.seen_invalid
-                                cur.pos += 1
-                            }
-                        })
-
-                        st.stack = inner.stack
-                        st.seen_direct = inner.seen_direct
-                        st.seen_invalid = inner.seen_invalid
-                    }
-                }
-            }
-        },
-        return: st => ({
-            has_capability: st.has_capability || st.stack.is_not_empty,
-            invalid_container: st.invalid_container || st.stack.is_not_empty
-        })
-    })
-}
-
-function pushItem(req: {
-    stack: WorkItem[],
-    seen_direct: u32[],
-    seen_invalid: u32[],
-    id: u32,
-    in_invalid: bool
-}): { stack: WorkItem[], seen_direct: u32[], seen_invalid: u32[] } {
-    const { stack, seen_direct, seen_invalid, id, in_invalid } = req
-
-    if (seen_invalid.includes(id)) {
-        return { stack, seen_direct, seen_invalid }
-    }
-
-    if (!in_invalid && seen_direct.includes(id)) {
-        return { stack, seen_direct, seen_invalid }
-    }
-
-    if (in_invalid) {
-        return {
-            stack: copy(stack).push({ id, in_invalid: true }).value,
-            seen_direct,
-            seen_invalid: copy(seen_invalid).push(id).value
-        }
-    }
-
-    return {
-        stack: copy(stack).push({ id, in_invalid: false }).value,
-        seen_direct: copy(seen_direct).push(id).value,
-        seen_invalid
-    }
+    return containsAny({ tables: in.tables, ids: [in.id], start_invalid: false })
 }

@@ -124,7 +124,7 @@ pub fn Growing(comptime Value: type) type {
                 .slot = slot,
             };
 
-            var arena = std.heap.ArenaAllocator.init(allocator);
+            var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer arena.deinit();
 

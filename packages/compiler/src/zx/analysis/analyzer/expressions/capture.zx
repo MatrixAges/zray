@@ -5,6 +5,7 @@ import { Kind } from "core/type_table/model"
 import { construct } from "../types"
 import errors from "./errors"
 
+import type { Complete } from "core/function_table/complete"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Functions } from "../functions"
 import type { Prepared } from "../model"
@@ -13,6 +14,7 @@ import type { Result } from "./model"
 export type Input = {
     state: Prepared,
     functions: Functions,
+    extra_functions?: Complete,
     operand: u32,
     span: Span,
     propagate?: bool
@@ -24,6 +26,7 @@ export default function (in: Input): Output {
     const members = errors({
         state: in.state,
         functions: in.functions,
+        extra_functions: in.extra_functions,
         value: in.operand
     })
 

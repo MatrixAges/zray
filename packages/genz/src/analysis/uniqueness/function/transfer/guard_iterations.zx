@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word } from "../../flow/body"
+import findIteration from "../../sites/find_iteration"
 import { usage } from "../levels"
 
 import type { Body } from "../levels"
@@ -72,11 +73,16 @@ export default function (in: Input): Output {
                     })
                 }
 
+                const iter_pos = findIteration({
+                    nodes: scope.iterations.nodes,
+                    target: scope.repeated[state.index]
+                })
+
                 if (
-                    node < scope.iterations.length.length &&
-                        scope.iterations.length[node].is_not_zero
+                    iter_pos < scope.iterations.nodes.length &&
+                        scope.iterations.length[iter_pos].is_not_zero
                 ) {
-                    const iter_count: u64 = scope.iterations.length[node]
+                    const iter_count: u64 = scope.iterations.length[iter_pos]
                     const initial_node: u64 = scope.expressions.extra[lhs]
                     const init_base = scope.first[scope.symbols + initial_node]
                     const init_end =
@@ -84,7 +90,7 @@ export default function (in: Input): Output {
                     const init_count: u64 = init_end - init_base
 
                     if (init_count.is_not_zero && init_count == iter_count) {
-                        const iter_offset: u64 = scope.iterations.offset[node]
+                        const iter_offset: u64 = scope.iterations.offset[iter_pos]
                         const init_arg_base: u64 = init_base - scope.base_first
 
                         const init_scope = {

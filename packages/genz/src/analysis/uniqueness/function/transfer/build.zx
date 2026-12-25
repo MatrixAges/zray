@@ -2,7 +2,6 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { bits_per_word, visited as empty } from "../../flow/body"
-import { Usage } from "../../sites/model"
 import { Alias } from "../levels"
 import { return_alias_plane } from "../plan"
 import guardIterations from "./guard_iterations"
@@ -136,25 +135,9 @@ export default function (in: Input): Output {
                     )
 
                     if (matching_slots) {
-                        const call_start: u64 =
-                            op_scope.first[op_scope.symbols + call_node]
-                        const call_end: u64 =
-                            op_scope.first[op_scope.symbols + call_node + 1]
-
-                        const call_scope = {
-                            states: op_scope.body.facts.usage.states,
-                            end: call_end
-                        }
-
-                        const call_observed = loop({ idx: call_start, observed: true }, {
-                            while: st => st.observed && st.idx < call_scope.end,
-                            next: st => {
-                                st.observed =
-                                    call_scope.states[st.idx] == Usage.Observed
-                                st.idx += 1
-                            },
-                            return: st => st.observed
-                        })
+                        const call_root = op_scope.symbols + call_node
+                        const call_observed =
+                            op_scope.body.facts.usage.state_ref[call_root].is_zero
 
                         const arg_base: u64 = base - op_scope.base_first
 

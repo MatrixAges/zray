@@ -1,5 +1,6 @@
+import integers from "std:integer"
+
 import { Role } from "../order"
-import pushRepeated from "./classify/push_repeated"
 import consumes from "./consumes"
 import { Usage } from "./model"
 import slotUsage from "./slot_usage"
@@ -11,14 +12,29 @@ import type {
     Query
 } from "./model"
 
+export { Usage } from "./model"
+export { default as read } from "./read"
+
+export type Range = {
+    first: u64,
+    end: u64,
+    home: u32,
+    slot_count: u64
+}
+
 export type Input = { source: Source, plan: Plan, iterations: IterationEffects }
 
-export type Output = Usage[]
+export type Output = { state_ref: u32[], packed_states: u8[] }
 
 export default function (in: Input): Output {
-    const empty: Usage[] = []
+    if (in.plan.first.length <= 1) {
+        return { state_ref: [], packed_states: [] }
+    }
 
-    const shared_query: Query = {
+    const state_ref: u32[] = Array.filled(in.plan.first.length - 1, 0)
+    const packed_states: u8[] = []
+
+    const query: Query = {
         plan: in.plan,
         nodes: in.source.nodes,
         regions: in.source.regions,
@@ -35,187 +51,215 @@ export default function (in: Input): Output {
         iterations: in.iterations
     }
 
-    return loop({ states: empty, query: shared_query, root: 0 }, {
-        while: current => current.root + 1 < current.query.plan.first.length,
+    const { slot_first } = query.plan
+
+    return loop({ state_ref, packed_states, root: 0 }, {
+        while: current => current.root < current.state_ref.length,
         next: current => {
-            const slot_count: u64 = (
-                - current.query.plan.slot_first[current.root + 1]
-                - sub current.query.plan.slot_first[current.root]
-            )
+            const root = current.root
+            const slot_count: u64 = slot_first[root + 1] - slot_first[root]
+            const first: u64 = query.plan.first[root]
+            const end: u64 = query.plan.first[root + 1]
 
-            if (slot_count.is_not_zero) {
-                const first: u64 = current.query.plan.first[current.root]
-                const end: u64 = current.query.plan.first[current.root + 1]
+            if (slot_count.is_not_zero && first != end) {
+                const home = match {
+                    root < query.symbols => query.def_loop[root],
+                    _ => query.nodes.repeated[root - query.symbols]
+                }
 
-                if (first == end) {
-                    current.states = pushRepeated({
-                        states: current.states,
-                        count: slot_count,
-                        value: Usage.Observed
-                    })
+                const range = {
+                    first,
+                    end,
+                    home,
+                    slot_count
+                }
+                const direct = directRef(query, range)
+
+                if (direct.is_not_null) {
+                    current.state_ref[root] = direct
                 } else {
-                    const home = match {
-                        current.root < current.query.symbols =>
-                            current.query.def_loop[current.root],
-                        _ => current.query.nodes
-                            .repeated[
-                                current.root - current.query.symbols
-                            ]
-                    }
+                    const tags: u8[] = Array.withCapacity(slot_count)
 
-                    const sites = current.query.plan.sites
-
-                    if (first + 1 == end) {
-                        const site_role = sites.role[first]
-
-                        if (site_role == Role.observe) {
-                            current.states = pushRepeated({
-                                states: current.states,
-                                count: slot_count,
-                                value: Usage.Observed
-                            })
-                        } else {
-                            const lo: u64 = sites.lo[first]
-                            const hi: u64 = sites.hi[first]
-                            const repeated =
-                                current.query.nodes
-                                .repeated[sites.top[first]] != home
-                            const active = match {
-                                repeated => Usage.Shared,
-                                _ => Usage.Linear
-                            }
-                            const is_arg =
-                                site_role == Role.argument ||
-                                site_role == Role.initial
-
-                            current.states = loop({
-                                states: current.states,
-                                slot: 0,
-                                end: slot_count,
-                                lo,
-                                hi,
-                                active,
-                                is_arg,
-                                site_role,
-                                first,
-                                query: current.query
-                            }, {
-                                while: s => s.slot < s.end,
-                                next: s => {
-                                    const outside = s.slot < s.lo || s.slot >= s.hi
-
-                                    const state = match {
-                                        outside => Usage.Observed,
-                                        !s.is_arg => s.active,
-                                        consumes({
-                                            query: s.query,
-                                            site: s.first,
-                                            slot: s.slot,
-                                            kind: s.site_role
-                                        }) => s.active,
-                                        _ => Usage.Observed
-                                    }
-
-                                    s.states = s.states.push(state).value
-                                    s.slot += 1
-                                },
-                                return: s => s.states
-                            })
-                        }
-                    } else if (slot_count > 1) {
-                        const scan = loop({
-                            idx: first,
-                            end,
-                            slot_count,
-                            sites,
-                            all_observe: true,
-                            uniform: true
-                        }, {
-                            while: s => (s.all_observe || s.uniform) && s.idx < s.end,
-                            next: s => {
-                                const r = s.sites.role[s.idx]
-
-                                if (r != Role.observe) {
-                                    s.all_observe = false
-                                }
-
-                                const lo: u64 = s.sites.lo[s.idx]
-                                const hi: u64 = s.sites.hi[s.idx]
-                                const not_uniform = (
-                                    - r == Role.argument
-                                    - or r == Role.initial
-                                    - or lo.is_not_zero
-                                    - or hi < s.slot_count
-                                )
-
-                                if (not_uniform) {
-                                    s.uniform = false
-                                }
-
-                                s.idx += 1
-                            }
-                        })
-
-                        if (scan.all_observe) {
-                            current.states = pushRepeated({
-                                states: current.states,
-                                count: slot_count,
-                                value: Usage.Observed
-                            })
-                        } else if (scan.uniform) {
-                            const only_slot: u64 = 0
-
-                            current.states = pushRepeated({
-                                states: current.states,
-                                count: slot_count,
-                                value: slotUsage({
-                                    query: current.query,
+                    const slot_tags = loop({ tags, slot: 0 }, {
+                        while: s => s.slot < slot_count,
+                        next: s => {
+                            const state = match {
+                                first + 1 == end => singleUsage(query, range, s.slot),
+                                _ => slotUsage({
+                                    query,
                                     first,
                                     end,
                                     home,
-                                    slot: only_slot
+                                    slot: s.slot
                                 })
-                            })
-                        } else {
-                            current.states = loop({
-                                states: current.states,
-                                slot: 0,
-                                end_slot: slot_count,
-                                first,
-                                end,
-                                home,
-                                query: current.query
-                            }, {
-                                while: s => s.slot < s.end_slot,
-                                next: s => {
-                                    s.states = s.states.push(slotUsage({
-                                        query: s.query,
-                                        first: s.first,
-                                        end: s.end,
-                                        home: s.home,
-                                        slot: s.slot
-                                    })).value
-                                    s.slot += 1
-                                },
-                                return: s => s.states
-                            })
-                        }
-                    } else {
-                        const only_slot: u64 = 0
+                            }
 
-                        current.states = current.states.push(slotUsage({
-                            query: current.query,
-                            first,
-                            end,
-                            home,
-                            slot: only_slot
-                        })).value
+                            s.tags = s.tags.appendAssumeCapacity(usageTag(state))
+                            s.slot += 1
+                        },
+                        return: s => s.tags
+                    })
+
+                    const compact = compactRef(slot_tags)
+
+                    if (compact.is_not_null) {
+                        current.state_ref[root] = compact
+                    } else {
+                        const ref = 3 + current.packed_states.length
+
+                        if (ref >= 2147483648) {
+                            throw error.Overflow
+                        }
+
+                        current.state_ref[root] = integers.narrow(ref)
+                        current.packed_states =
+                            recordMixed(current.packed_states, slot_tags)
                     }
                 }
             }
 
             current.root += 1
         },
-        return: state => state.states
+        return: s => ({ state_ref: s.state_ref, packed_states: s.packed_states })
+    })
+}
+
+function directRef(query: Query, range: Range): u32? {
+    const { first, end, home, slot_count } = range
+
+    const sites = query.plan.sites
+
+    if (first + 1 == end) {
+        const role = sites.role[first]
+
+        if (role == Role.observe) {
+            return 0
+        }
+
+        if (role != Role.argument && role != Role.initial) {
+            const lo: u64 = sites.lo[first]
+            const raw_hi: u64 = sites.hi[first]
+            const hi = raw_hi < slot_count ? raw_hi : slot_count
+
+            if (lo >= hi) {
+                return 0
+            }
+
+            const repeated = query.nodes.repeated[sites.top[first]] != home
+            const tag = usageTag(repeated ? Usage.Shared : Usage.Linear)
+
+            if (lo.is_zero && hi == slot_count) {
+                return tag
+            }
+
+            return hi < 32768 ? inlineRange(lo, hi, tag) : null
+        }
+
+        if (slot_count > 1) {
+            return null
+        }
+    } else if (slot_count > 1) {
+        const scan = loop({ idx: first, all_observe: true, uniform: true }, {
+            while: s => (s.all_observe || s.uniform) && s.idx < end,
+            next: s => {
+                const role = sites.role[s.idx]
+
+                const is_arg = role == Role.argument || role == Role.initial
+                const full = sites.lo[s.idx].is_zero && sites.hi[s.idx] >= slot_count
+
+                s.all_observe = s.all_observe && role == Role.observe
+                s.uniform = s.uniform && !is_arg && full
+                s.idx += 1
+            }
+        })
+
+        if (scan.all_observe) {
+            return 0
+        }
+
+        if (!scan.uniform) {
+            return null
+        }
+    }
+
+    const state = slotUsage({ ...range.omit("slot_count"), query, slot: 0 })
+
+    return usageTag(state)
+}
+
+function compactRef(tags: u8[]): u32? {
+    const lo = tags.findIndex(tag => tag.is_not_zero)
+
+    if (lo.is_null) {
+        return 0
+    }
+
+    const tag = tags[lo]
+    const rest = tags.slice(lo + 1, tags.length)
+    const hi = lo + 1 + (rest.findIndex(value => value != tag) ?? rest.length)
+
+    if (lo.is_zero && hi == tags.length) {
+        return tag
+    }
+
+    if (hi >= 32768 || tags.slice(hi, tags.length).some(value => value.is_not_zero)) {
+        return null
+    }
+
+    return inlineRange(lo, hi, tag)
+}
+
+function inlineRange(lo: u64, hi: u64, tag: u8): u32 {
+    const flags = integers.orBits(2147483648, tag == 2 ? 1073741824 : 0)
+    const bounds = integers.orBits(integers.shiftLeft(lo, 15), hi)
+
+    return integers.narrow(integers.orBits(flags, bounds))
+}
+
+function singleUsage(query: Query, range: Range, slot: u64): Usage {
+    const sites = query.plan.sites
+    const site = range.first
+
+    if (slot < sites.lo[site] || slot >= sites.hi[site]) {
+        return Usage.Observed
+    }
+
+    if (!consumes({
+        query,
+        site,
+        slot,
+        kind: sites.role[site]
+    })) {
+        return Usage.Observed
+    }
+
+    const repeated = query.nodes.repeated[sites.top[site]] != range.home
+
+    return repeated ? Usage.Shared : Usage.Linear
+}
+
+function usageTag(state: Usage): u8 {
+    return match state {
+        Usage.Observed => 0,
+        Usage.Linear => 1,
+        Usage.Shared => 2
+    }
+}
+
+function recordMixed(packed_states: u8[], tags: u8[]): u8[] {
+    return loop({ packed_states, slot: 0, byte: 0 }, {
+        while: s => s.slot < tags.length,
+        next: s => {
+            const bits = integers.shiftLeft(tags[s.slot], (s.slot % 4) * 2)
+
+            s.byte = integers.orBits(s.byte, bits)
+            s.slot += 1
+
+            if ((s.slot % 4).is_zero || s.slot == tags.length) {
+                s.packed_states = s.packed_states.push(integers.narrowByte(s.byte)).value
+                s.byte = 0
+            }
+        },
+        return: s => s.packed_states
     })
 }

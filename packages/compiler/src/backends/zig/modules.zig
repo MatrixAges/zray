@@ -490,7 +490,7 @@ pub const Sources = struct {
         output: std.mem.Allocator,
         scratch: *zx.Arena,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
-            defer self.scratch.reset(2 << 20);
+            defer self.scratch.reset(512 << 10);
 
             self.task.results[row] = try job.batch.generate(self.output, self.scratch.allocator(), job.unit);
         }
@@ -617,6 +617,7 @@ pub const Sources = struct {
                     @memset(slice, .{ .source = null });
 
                     try frame.generatePendingBatch(chunk, slice);
+                    if (scratches) |list| for (list) |*item| item.reset(0);
                     try frame.commit(chunk, &commit_scratch);
 
                     _ = commit_scratch.reset(.retain_capacity);

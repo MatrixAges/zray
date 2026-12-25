@@ -367,16 +367,62 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
         }) catch |err| return mapHostErr(err);
 
-        const sig_units = try workspace.alloc(@import("genz").zx.modules.FunctionUnit, planned.selected_rows.len);
+        const tree = @import("output.zig").tree;
+        const chunk_size = 512;
+        const selected = try workspace.alloc(@import("genz").zx.modules.FunctionUnit, planned.selected_rows.len);
+        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        var count: usize = 0;
 
-        for (planned.selected_rows, sig_units) |row, *slot| slot.* = units[@intCast(row)];
+        // Preserve the lowerer's first occurrence of each module name across chunks.
+        if (selected.len > chunk_size) try seen.ensureTotalCapacity(workspace, @intCast(selected.len));
 
-        var sig_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        for (planned.selected_rows) |row| {
+            const unit = units[@intCast(row)];
 
-        defer sig_arena.deinit();
+            if (selected.len > chunk_size) {
+                const name = identities.functions[@backingInt(unit.id)];
 
-        const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, sig_units, batch.thread_needed);
-        const extracted = try @import("output.zig").tree.extractRawSource(owned, &sig_ast);
+                if (seen.getOrPutAssumeCapacity(name).found_existing) continue;
+            }
+
+            selected[count] = unit;
+            count += 1;
+        }
+
+        const sig_units = selected[0..count];
+
+        const extracted = extract: {
+            const lower = @import("genz").zx.modules.functionSignatureDeclarations;
+            var sig_arena = zx.Arena.init(std.heap.page_allocator);
+
+            defer sig_arena.deinit();
+
+            const scratch = sig_arena.allocator();
+
+            if (sig_units.len <= chunk_size) {
+                const sig_ast = try lower(scratch, std.heap.page_allocator, program, identities, batch.analysis.value, sig_units, batch.thread_needed);
+
+                break :extract try tree.extractRawSource(owned, &sig_ast);
+            }
+
+            var merger: tree.RawSourceMerger = .{};
+            var start: usize = 0;
+
+            while (start < sig_units.len) {
+                const end = @min(start + chunk_size, sig_units.len);
+                const sig_ast = try lower(scratch, std.heap.page_allocator, program, identities, batch.analysis.value, sig_units[start..end], batch.thread_needed);
+                const chunk = try tree.extractRawSource(scratch, &sig_ast);
+
+                try merger.append(workspace, owned, chunk);
+
+                sig_arena.reset(512 << 10);
+
+                start = end;
+            }
+
+            break :extract try merger.finish(owned);
+        };
+
         sig_decls = extracted;
 
         const assemble = zx.facade.Operation(@import("generated_compiler_facade"), "LibrarySignatureAssemble", "library_signature_assemble");

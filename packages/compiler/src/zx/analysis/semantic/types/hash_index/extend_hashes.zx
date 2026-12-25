@@ -10,12 +10,25 @@ export type Output = u64[]
 export default function (in: Input): Output {
     const [table, hashes, first] = in
 
-    return loop({ hashes, index: first }, {
+    if (first >= table.kinds.length) {
+        return hashes
+    }
+
+    const out: u64[] = Array.withCapacity(hashes.length + (table.kinds.length - first))
+
+    const prefix = loop(out, {
+        while: values => values.length < hashes.length,
+        next: values => {
+            values = values.appendAssumeCapacity(hashes[values.length])
+        }
+    })
+
+    return loop({ hashes: prefix, index: first }, {
         while: state => state.index < table.kinds.length,
         next: state => {
             const entry = row({ table, index: state.index })
 
-            state.hashes = state.hashes.push(hash(entry)).value
+            state.hashes = state.hashes.appendAssumeCapacity(hash(entry))
             state.index += 1
         },
         return: state => state.hashes

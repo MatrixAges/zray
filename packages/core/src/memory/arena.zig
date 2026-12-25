@@ -164,6 +164,32 @@ pub fn reset(self: *Self, limit: usize) void {
     self.recomputeBounds();
 }
 
+/// Shrinks the tail page-backed chunk to the live high-water mark so long-lived adopted arenas keep no slack pages.
+pub fn trim(self: *Self) void {
+    const cur = self.current orelse return;
+
+    if (cur.next) |extra| {
+        self.release(extra);
+
+        cur.next = null;
+    }
+
+    const guarded = if (comptime rt.enabled) guard.contains(cur) else false;
+
+    if (!guarded and self.child.vtable == std.heap.page_allocator.vtable) {
+        const page = std.heap.pageSize();
+        const target_total = std.mem.alignForward(usize, header + self.end, page);
+
+        if (target_total > header and target_total < header + cur.size) {
+            if (self.child.rawResize(bytes(cur), .@"16", target_total, @returnAddress())) {
+                cur.size = target_total - header;
+            }
+        }
+    }
+
+    self.recomputeBounds();
+}
+
 pub fn contains(self: *const Self, address: usize) bool {
     if (address < self.min_addr or address >= self.max_addr) return false;
 

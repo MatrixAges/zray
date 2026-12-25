@@ -1,0 +1,240 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import isCapability from "./is_capability"
+
+import type { Tables } from "core/type_table/model"
+
+export type Input = { tables: Tables, ids: u32[], start_invalid: bool }
+
+export type Output = { has_capability: bool, invalid_container: bool }
+
+export type WorkItem = { id: u32, in_invalid: bool }
+
+export default function (in: Input): Output {
+    if (in.ids.is_empty) {
+        return { has_capability: false, invalid_container: false }
+    }
+
+    const tables = in.tables
+    const base_count = tables.base.kinds.length
+    const total = base_count + tables.delta.kinds.length
+    const empty_stack: WorkItem[] = []
+    const empty_direct: u32[] = []
+    const empty_invalid: u32[] = []
+
+    const seed = loop({
+        pos: 0,
+        stack: empty_stack,
+        seen_direct: empty_direct,
+        seen_invalid: empty_invalid,
+        has_capability: false,
+        invalid_container: false
+    }, {
+        while: st => !st.invalid_container && st.pos < in.ids.length,
+        next: st => {
+            const id = in.ids[st.pos]
+            const idx: u64 = id
+
+            if (idx < total) {
+                const tag = tagAt(tables, idx, base_count)
+
+                if (tag == Kind.Enumeration) {
+                    if (isCapability({ tables, id })) {
+                        st.has_capability = true
+
+                        if (in.start_invalid) {
+                            st.invalid_container = true
+                        }
+                    }
+                } else if (!isLeaf(tag) && !st.seen_invalid.includes(id)) {
+                    if (in.start_invalid) {
+                        st.stack = st.stack.push({ id, in_invalid: true }).value
+                        st.seen_invalid = st.seen_invalid.push(id).value
+                    } else if (!st.seen_direct.includes(id)) {
+                        st.stack = st.stack.push({ id, in_invalid: false }).value
+                        st.seen_direct = st.seen_direct.push(id).value
+                    }
+                }
+            }
+
+            st.pos += 1
+        }
+    })
+
+    const done = seed.has_capability && seed.invalid_container
+
+    if (done || seed.stack.is_empty) {
+        return {
+            has_capability: seed.has_capability,
+            invalid_container: seed.invalid_container
+        }
+    }
+
+    const max_steps: u64 = 8192
+
+    return loop({
+        stack: seed.stack,
+        seen_direct: seed.seen_direct,
+        seen_invalid: seed.seen_invalid,
+        steps: 0,
+        has_capability: seed.has_capability,
+        invalid_container: seed.invalid_container
+    }, {
+        while: st => {
+            const need_more = !st.has_capability || !st.invalid_container
+
+            return need_more && st.stack.is_not_empty && st.steps < max_steps
+        },
+        next: st => {
+            const popped = st.stack.pop()
+            st.stack = popped.value
+            st.steps += 1
+            const item = popped.part
+
+            if (item.is_not_null) {
+                const idx: u64 = item.id
+
+                if (idx < total) {
+                    const delta = idx >= base_count
+                    const tbl = delta ? tables.delta : tables.base
+                    const local = delta ? idx - base_count : idx
+                    const tag = kind(tbl.kinds[local])
+
+                    if (tag == Kind.Enumeration) {
+                        if (isCapability({ tables, id: item.id })) {
+                            st.has_capability = true
+
+                            if (item.in_invalid) {
+                                st.invalid_container = true
+                            }
+                        }
+                    } else {
+                        const is_single = match tag {
+                            Kind.List => true,
+                            Kind.Optional => true,
+                            Kind.Set => true,
+                            Kind.AlignedSlice => true,
+                            Kind.FixedArray => true,
+                            _ => false
+                        }
+
+                        const is_pair = tag == Kind.Map || tag == Kind.Task
+                        const is_comp =
+                            tag == Kind.Object ||
+                            tag == Kind.TaggedUnion ||
+                            tag == Kind.Tuple
+
+                        const child_count: u64 = match {
+                            is_single => 1,
+                            is_pair => 2,
+                            is_comp => tbl.second[local],
+                            _ => 0
+                        }
+
+                        if (child_count.is_not_zero) {
+                            const wrapped =
+                                is_single || is_pair || tag == Kind.TaggedUnion
+                            const child_invalid = item.in_invalid || wrapped
+                            const start: u64 = tbl.first[local]
+                            const is_tuple = tag == Kind.Tuple
+                            const remaining = max_steps - st.steps
+
+                            const inner = loop({
+                                k: 0,
+                                stack: st.stack,
+                                seen_direct: st.seen_direct,
+                                seen_invalid: st.seen_invalid,
+                                has_capability: st.has_capability,
+                                invalid_container: st.invalid_container
+                            }, {
+                                while: cur => {
+                                    const more =
+                                        !cur.has_capability || !cur.invalid_container
+                                    const fits = cur.stack.length <= remaining
+
+                                    return more && cur.k < child_count && fits
+                                },
+                                next: cur => {
+                                    const child = match {
+                                        is_single => tbl.first[local],
+                                        is_pair && cur.k.is_zero => tbl.first[local],
+                                        is_pair => tbl.second[local],
+                                        is_tuple => tbl.children[start + cur.k],
+                                        _ => tbl.field_types[start + cur.k]
+                                    }
+                                    const cidx: u64 = child
+
+                                    if (cidx < total) {
+                                        const ctag = tagAt(tables, cidx, base_count)
+
+                                        if (ctag == Kind.Enumeration) {
+                                            if (isCapability({ tables, id: child })) {
+                                                cur.has_capability = true
+
+                                                if (child_invalid) {
+                                                    cur.invalid_container = true
+                                                }
+                                            }
+                                        } else if (
+                                            !isLeaf(ctag) &&
+                                                !cur.seen_invalid.includes(child)
+                                        ) {
+                                            if (child_invalid) {
+                                                cur.stack = cur.stack.push({
+                                                    id: child,
+                                                    in_invalid: true
+                                                }).value
+                                                cur.seen_invalid =
+                                                    cur.seen_invalid.push(child).value
+                                            } else if (!cur.seen_direct.includes(child)) {
+                                                cur.stack = cur.stack.push({
+                                                    id: child,
+                                                    in_invalid: false
+                                                }).value
+                                                cur.seen_direct =
+                                                    cur.seen_direct.push(child).value
+                                            }
+                                        }
+                                    }
+
+                                    cur.k += 1
+                                }
+                            })
+
+                            st.stack = inner.stack
+                            st.seen_direct = inner.seen_direct
+                            st.seen_invalid = inner.seen_invalid
+                            st.has_capability = inner.has_capability
+                            st.invalid_container = inner.invalid_container
+                        }
+                    }
+                }
+            }
+        },
+        return: st => ({
+            has_capability: st.has_capability || st.stack.is_not_empty,
+            invalid_container: st.invalid_container || st.stack.is_not_empty
+        })
+    })
+}
+
+function tagAt(tables: Tables, idx: u64, base_count: u64): Kind {
+    if (idx < base_count) {
+        return kind(tables.base.kinds[idx])
+    }
+
+    return kind(tables.delta.kinds[idx - base_count])
+}
+
+function isLeaf(tag: Kind): bool {
+    return match tag {
+        Kind.Scalar => true,
+        Kind.Vector => true,
+        Kind.Atomic => true,
+        Kind.PageRegion => true,
+        Kind.ErrorSet => true,
+        Kind.NativeReference => true,
+        _ => false
+    }
+}

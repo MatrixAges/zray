@@ -1,8 +1,8 @@
 import integers from "std:integer"
-import { max_u32 } from "core/const"
 
 import { Role } from "../order"
 import callSlotHeld from "./call_slot_held"
+import findIteration from "./find_iteration"
 
 import type { Expressions } from "core/expression_table/model"
 import type { IterationEffects, Plan } from "./model"
@@ -63,28 +63,26 @@ export default function (in: Input): Output {
     }
 
     if (role == Role.initial) {
-        if (parent >= in.iterations.offset.length) {
+        const pos = findIteration({
+            nodes: in.iterations.nodes,
+            target: sites.parent[in.site]
+        })
+
+        if (pos >= in.iterations.nodes.length) {
             return true
         }
 
-        const base = in.iterations.offset[parent]
-        const limit: i64 = in.iterations.length[parent]
+        const base = in.iterations.offset[pos]
+        const limit: i64 = in.iterations.length[pos]
 
-        const out_of_bounds = (
-            - base == max_u32
-            - or slot_signed.is_negative
-            - or slot_signed >= limit
-        )
-
-        if (out_of_bounds) {
+        if (slot_signed.is_negative || slot_signed >= limit) {
             return true
         }
 
         const base_u64: u64 = base
         const slot_u64: u64 = integers.narrowSigned(slot_signed)
-        const idx = base_u64 + slot_u64
 
-        return !in.iterations.readonly[idx]
+        return !in.iterations.readonly[base_u64 + slot_u64]
     }
 
     return true

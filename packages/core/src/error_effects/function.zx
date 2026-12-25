@@ -13,7 +13,12 @@ export type Input = { state: State, index: u64 }
 export type Output = State
 
 export default function (in: Input): Output {
-    if (in.index >= in.state.context.functions.input_types.length) {
+    const functions = in.state.context.functions
+    const extra_functions = in.state.extra_functions
+    const base_len = functions.input_types.length
+    const extra_len = extra_functions.is_null ? 0 : extra_functions.externals.length
+
+    if (in.index >= base_len + extra_len) {
         return { ...in.state, unknown: true }
     }
 
@@ -29,8 +34,13 @@ export default function (in: Input): Output {
         return state
     }
 
-    const functions = state.context.functions
-    const ext = functions.externals[in.index]
+    const extra_fns = state.extra_functions
+
+    const ext = match {
+        extra_fns.is_not_null && in.index >= base_len =>
+            extra_fns.externals[in.index - base_len],
+        _ => functions.externals[in.index]
+    }
 
     if (ext.is_not_null) {
         const ext_row: u64 = ext
@@ -51,7 +61,7 @@ export default function (in: Input): Output {
         return { ...state, callees: state.callees.push(integers.narrow(in.index)).value }
     }
 
-    if (state.known.is_not_null) {
+    if (state.known.is_not_null && in.index < state.known.length) {
         const names = state.known[in.index]
 
         return match {
@@ -60,14 +70,31 @@ export default function (in: Input): Output {
         }
     }
 
-    const control = functions.control[in.index]
-    const root = functions.roots[in.index]
+    const control = match {
+        extra_fns.is_not_null && in.index >= base_len =>
+            extra_fns.control[in.index - base_len],
+        _ => functions.control[in.index]
+    }
 
-    const registered = source({
-        state,
-        expressions: functions.expressions[in.index],
-        control
-    })
+    const root = match {
+        extra_fns.is_not_null && in.index >= base_len =>
+            extra_fns.roots[in.index - base_len],
+        _ => functions.roots[in.index]
+    }
+
+    const expressions = match {
+        extra_fns.is_not_null && in.index >= base_len =>
+            extra_fns.expressions[in.index - base_len],
+        _ => functions.expressions[in.index]
+    }
+
+    const fn_contracts = match {
+        extra_fns.is_not_null && in.index >= base_len =>
+            extra_fns.contracts[in.index - base_len],
+        _ => functions.contracts[in.index]
+    }
+
+    const registered = source({ state, expressions, control })
 
     const frames = match {
         root.is_null => registered.state.frames,
@@ -81,6 +108,6 @@ export default function (in: Input): Output {
 
     return contracts({
         state: { ...registered.state, frames: frames },
-        contracts: functions.contracts[in.index]
+        contracts: fn_contracts
     })
 }

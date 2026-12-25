@@ -12,7 +12,12 @@ export type Effects = {
     borrow_only: bool[]
 }
 
-export type IterationEffects = { offset: u32[], length: u32[], readonly: bool[] }
+export type IterationEffects = {
+    nodes: u32[],
+    offset: u32[],
+    length: u32[],
+    readonly: bool[]
+}
 
 export type IterationEntry = { id: u32, finish: u32 }
 
@@ -108,7 +113,12 @@ export enum Usage {
     Shared
 }
 
-export type Facts = { slot_first: u32[], states: Usage[], iterations: IterationEffects }
+export type Facts = {
+    slot_first: u32[],
+    state_ref: u32[],
+    packed_states: u8[],
+    iterations: IterationEffects
+}
 
 export type Query = {
     plan: Plan,

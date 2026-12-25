@@ -80,7 +80,7 @@ pub const Prepared = struct {
     const retain_fn = @import("generated_genz_exports").uniqueness_prepare_retain;
     const BodyInput = zx.facade.DerefOne(generated.Input);
     const Input = zx.facade.DerefOptionalField(BodyInput, "prepare");
-    pub const Facts = zx.facade.DerefOptionalField(generated.Output, "prepare");
+    pub const Facts = @typeInfo(@typeInfo(@TypeOf(retain_fn)).@"fn".return_type.?).error_union.payload;
 
     pub fn build(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) Error!*const Facts {
         var buf: [8192]u8 = undefined;

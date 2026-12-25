@@ -26,10 +26,19 @@ export type Source = {
     offset: u64
 }
 
+export type ExtraFunctions = {
+    externals: u32?[],
+    expressions: Expressions[],
+    control: Control[],
+    roots: u32?[],
+    contracts: Contracts[]
+}
+
 export type Context = { types: Tables, functions: Table }
 
 export type State = {
     context: Context,
+    extra_functions?: ExtraFunctions,
     sources: Source[],
     frames: Frame[],
     called: u64[],
@@ -47,6 +56,7 @@ export type State = {
 
 export type Request = {
     context: Context,
+    extra_functions?: ExtraFunctions,
     expressions: Expressions,
     control: Control,
     root?: u32,

@@ -5,7 +5,6 @@ import { StoreMode } from "core/function_table/complete"
 
 import { hasEffect, isHookName } from "../../capability"
 import finishOwnership from "../../ownership/finish"
-import combineFunctions from "./combine"
 
 import type { Contracts } from "core/contract_table/model"
 import type { Complete } from "core/function_table/complete"
@@ -69,10 +68,14 @@ export default function (in: Input): Output {
         _ => analyzeErrors({
             context: {
                 types: { base: state.types.context.base, delta: state.types.delta },
-                functions: combineFunctions({
-                    base: loop_state.base_functions,
-                    extra: loop_state.privates
-                })
+                functions: loop_state.base_functions
+            },
+            extra_functions: {
+                externals: loop_state.privates.externals,
+                expressions: loop_state.privates.expressions,
+                control: loop_state.privates.control,
+                roots: loop_state.privates.roots,
+                contracts: loop_state.privates.contracts
             },
             expressions: state.local.expressions,
             control: state.local.control,

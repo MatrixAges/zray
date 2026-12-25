@@ -8,7 +8,6 @@ import row from "core/type_table/row"
 import { Operator } from "@/zx/frontend/parser/expressions/prepare"
 import { ExprKind } from "@/zx/frontend/parser/expressions/state"
 
-import { combine } from "../../module/privates"
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
 import capture from "../capture"
@@ -50,10 +49,8 @@ export default function (in: Input): Output {
             in.action == Action.CaptureValue || in.action == Action.PropagateValue =>
                 capture({
                     state: work.state,
-                    functions: combine({
-                        base: work.functions,
-                        extra: work.extra_functions
-                    }),
+                    functions: work.functions,
+                    extra_functions: work.extra_functions,
                     operand: work.value,
                     span: node.span,
                     propagate: in.action == Action.PropagateValue

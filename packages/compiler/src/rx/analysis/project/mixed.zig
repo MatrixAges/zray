@@ -57,6 +57,27 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
     return .{ .contract = output };
 }
 
+fn maxRssMb() isize {
+    if (@import("builtin").os.tag != .macos) return 0;
+
+    var ru: std.c.rusage = undefined;
+
+    return if (std.c.getrusage(0, &ru) == 0) @divTrunc(ru.maxrss, 1024 * 1024) else 0;
+}
+
+const RssPeak = struct {
+    best_jump: isize = 0,
+    best_max: isize = 0,
+    best_tag: []const u8 = "-",
+    path: []const u8 = "-",
+    fn record(self: *RssPeak, before: isize, tag: []const u8, path: []const u8) void {
+        const after = maxRssMb();
+        const jump = after - before;
+
+        if (jump > self.best_jump) self.* = .{ .best_jump = jump, .best_max = after, .best_tag = tag, .path = path };
+    }
+};
+
 const Transaction = struct {
     const Error = State.Error;
     state: *State,
@@ -119,6 +140,8 @@ const Transaction = struct {
         };
 
         var cursor: BatchOptChild = (try stepMixed(entry, temp, "open", open_val)).cursor.?;
+        const profiling = zx.profile.isEnabled();
+        var peak: RssPeak = if (profiling) .{} else undefined;
 
         while (cursor.position < graph.order.len) {
             if (cursor.position == cursor.limit) {
@@ -127,12 +150,16 @@ const Transaction = struct {
                 const batch_alloc = batch_scratch.allocator();
                 const batch = try stepMixed(entry, batch_alloc, "batch", cursor);
                 const window: Ahead.Window = .{ .first = @intCast(cursor.position), .end = @intCast(batch.end) };
+                const before = if (profiling) maxRssMb() else null;
                 const count = try self.ahead.analyze(state, self.cache, self.sources, self.derived.*, &self.reuse, window, self.arguments);
+
+                if (before) |rss| peak.record(rss, "ahead", state.graph.modules.items(.path)[graph.order[window.first]]);
 
                 std.debug.assert(count != 0 and count <= window.end - window.first);
 
                 const prefetch_val: zx.facade.DerefOne(PrefetchOptChild) = .{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) };
                 const prefetch_cursor = (try stepMixed(entry, batch_alloc, "prefetch", prefetch_val)).cursor.?;
+
                 cursor.limit = prefetch_cursor.limit;
                 cursor.end = prefetch_cursor.end;
                 cursor.batch = prefetch_cursor.batch;
@@ -149,8 +176,9 @@ const Transaction = struct {
             if (step.selection) |selection| {
                 const index: usize = @intCast(selection.index);
                 const prepared_row: ?usize = if (selection.prepared_row) |row| @intCast(row) else null;
-
                 state.owner = index;
+
+                const before = if (profiling and selection.action != .Skip) maxRssMb() else null;
 
                 switch (selection.action) {
                     .Skip => {},
@@ -163,6 +191,7 @@ const Transaction = struct {
                     .LowerRX => try self.lowerMixedRX(index, prepared_row),
                 }
 
+                if (before) |rss| peak.record(rss, if (selection.action == .AnalyzeZX) "zx" else "rx", state.graph.modules.items(.path)[index]);
                 if (self.keep_skipped) try self.reuse.analyzed(state, index, @intCast(selection.position));
             }
 
@@ -172,9 +201,24 @@ const Transaction = struct {
             cursor.prepared_cursor = next_cursor.prepared_cursor;
         }
 
+        if (profiling) {
+            const mb = 1024 * 1024;
+
+            self.ahead.samplePeaks();
+            zx.profile.mark("03e1_loop_done");
+
+            std.debug.print("[profile] 03e_detail ahead_arenas={d}MB zx_scratch={d}MB chk_scratch={d}MB bindings={d}MB types={d} funcs={d} jump=+{d}MB({s}:{s}->{d}MB) top_zx={d}KB({s})\n", .{
+                self.ahead.peak_arenas / mb, self.ahead.peak_zx_scratches / mb, self.ahead.peak_check_scratches / mb, self.ahead.peak_bindings / mb,
+                state.types.items.count(),   state.functions.count(),           peak.best_jump,                       peak.best_tag,
+                peak.path,                   peak.best_max,                       self.ahead.top_zx_bytes / 1024,       self.ahead.top_zx_path,
+            });
+        }
+
         self.ahead.releaseWindow();
 
+        if (profiling) zx.profile.mark("03e2_ahead_released");
         if (self.cache.bulk_syntax) self.cache.releaseSyntax();
+        if (profiling) zx.profile.mark("03e3_syntax_released");
 
         const publication = state.openEntry(self.output);
         const id = if (publication.loaded != null) state.finished.function(state.owner) else null;

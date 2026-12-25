@@ -7,6 +7,7 @@ import { construct } from "../../types"
 import errors from "../errors"
 import captures from "./captures"
 
+import type { Complete } from "core/function_table/complete"
 import type { Span } from "@/zx/frontend/lexer"
 import type { Functions } from "../../functions"
 import type { Prepared } from "../../model"
@@ -15,6 +16,7 @@ import type { Result } from "../model"
 export type Input = {
     state: Prepared,
     functions: Functions,
+    extra_functions?: Complete,
     first: u64,
     symbol_count: u64,
     body: u32,
@@ -24,7 +26,7 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const concurrent = concurrency({
+    const base_concurrent = concurrency({
         functions: {
             externals: in.functions.externals,
             external: in.functions.external,
@@ -33,6 +35,21 @@ export default function (in: Input): Output {
         },
         concurrent: true
     })
+
+    const concurrent = match {
+        in.extra_functions.is_not_null && in.extra_functions.externals.is_not_empty =>
+            base_concurrent.concat(concurrency({
+                functions: {
+                    externals: in.extra_functions.externals,
+                    external: in.extra_functions.external,
+                    stores: in.extra_functions.stores,
+                    expressions: in.extra_functions.expressions
+                },
+                prefix: base_concurrent,
+                concurrent: true
+            })).value,
+        _ => base_concurrent
+    }
 
     const captured = captures({
         state: in.state,
@@ -49,6 +66,7 @@ export default function (in: Input): Output {
     const members = errors({
         state: captured.state,
         functions: in.functions,
+        extra_functions: in.extra_functions,
         value: in.body
     })
 

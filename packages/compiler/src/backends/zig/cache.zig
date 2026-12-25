@@ -228,6 +228,7 @@ pub fn adoptArenas(self: *Self, arenas: []zx.Arena) std.mem.Allocator.Error!void
     for (arenas) |*arena| {
         if (arena.queryCapacity() == 0) continue;
 
+        arena.trim();
         self.adopted_arenas.appendAssumeCapacity(arena.*);
 
         arena.* = zx.Arena.init(std.heap.page_allocator);
