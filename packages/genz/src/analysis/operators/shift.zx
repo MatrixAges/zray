@@ -6,6 +6,15 @@ import type { Node as Output } from "../../ast/context"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
+    if (in.source.constant_shift.or_false) {
+        return binary({
+            state: in.context,
+            operator: operator(in.source.operator),
+            left: in.source.left,
+            right: in.source.right
+        })
+    }
+
     const prim = primitive({ state: in.context, value: in.policy.shift_width })
 
     const trunc = builtin({

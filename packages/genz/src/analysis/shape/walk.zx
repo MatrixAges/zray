@@ -1,15 +1,19 @@
+import strings from "std:string"
 import { max_u32 } from "core/const"
+import { scalar_string } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import type { Plan, State } from "./model"
+import type { Plan, Request, State } from "./model"
 
 export type Input = State
 
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const result = loop(in, {
+    const intern: Map<string, u32> = Map.empty()
+
+    const result = loop({ ...in, intern }, {
         while: current => current.root < 2 || current.nodes.is_not_empty,
         next: current => {
             if (current.nodes.is_empty) {
@@ -30,6 +34,7 @@ export default function (in: Input): Output {
                 const node = current.nodes[top]
                 const index: u64 = node
                 const target = kind(current.request.kinds[index])
+                const first = current.request.first[index]
                 const single = target == Kind.List || target == Kind.Optional
                 const count: u64 = match {
                     single => 1,
@@ -41,7 +46,6 @@ export default function (in: Input): Output {
                 const position = current.cursors[top]
 
                 if (position < count) {
-                    const first = current.request.first[index]
                     const child = match {
                         single => first,
                         target == Kind.Object =>
@@ -60,11 +64,29 @@ export default function (in: Input): Output {
                         current.cursors = current.cursors.push(0).value
                     }
                 } else {
+                    const key = shapeKey(
+                        current.request,
+                        current.numbers,
+                        { target, first, count }
+                    )
+                    const existing: u32? = match {
+                        key.is_not_null => current.intern.get(key),
+                        _ => null
+                    }
 
-                    const [type_ids, type_id] = current.type_ids.append(node)
+                    if (existing.is_not_null) {
+                        current.numbers[index] = existing
+                    } else {
+                        const [type_ids, type_id] = current.type_ids.append(node)
 
-                    current.numbers[index] = type_id
-                    current.type_ids = type_ids
+                        current.numbers[index] = type_id
+                        current.type_ids = type_ids
+
+                        if (key.is_not_null) {
+                            current.intern = current.intern.set(key, type_id).value
+                        }
+                    }
+
                     current.nodes = current.nodes.pop().value
                     current.cursors = current.cursors.pop().value
                 }
@@ -73,4 +95,49 @@ export default function (in: Input): Output {
     })
 
     return { type_ids: result.type_ids, numbers: result.numbers }
+}
+
+function shapeKey(
+    request: Request,
+    numbers: u32[],
+    node: { target: Kind, first: u32, count: u64 }
+): string? {
+    const { target, first, count } = node
+
+    if (target != Kind.Tuple && target != Kind.Object) {
+        return match target {
+            Kind.Task => null,
+            Kind.Scalar => first == scalar_string ? "T" : "S",
+            Kind.NativeReference => "N",
+            Kind.Optional => `O:${numbers[first]}`,
+            Kind.List => `L:${numbers[first]}`,
+            _ => "S"
+        }
+    }
+
+    const object = target == Kind.Object
+    const parts: string[] = Array.withCapacity(count + 1)
+    const prefix = object ? "R:" : "U:"
+
+    return loop({ k: 0, parts: parts.push(prefix).value }, {
+        while: s => s.k < count,
+        next: s => {
+            const row = first + s.k
+
+            if (object) {
+                const name = request.field_names[row]
+                const number = numbers[request.field_types[row]]
+
+                s.parts = s.parts.push(`${name.length}:${name}=${number};`).value
+            } else {
+                const separator = s.k.is_zero ? "" : ","
+                const number = numbers[request.children[row]]
+
+                s.parts = s.parts.push(`${separator}${number}`).value
+            }
+
+            s.k += 1
+        },
+        return: s => strings.join("", s.parts)
+    })
 }

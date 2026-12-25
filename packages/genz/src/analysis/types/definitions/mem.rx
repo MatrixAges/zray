@@ -11,17 +11,28 @@
             has_growth: $in.layout.growth.is_not_null,
             has_maps: $in.layout.maps.is_not_null,
             kinds: $in.kinds,
-            first: $in.first
+            first: $in.first,
+            growth_scan: $in.layout.growth_scan
         }}
     />
 
-    <If on={!$ctx.program_needs_mem}>
+    <If
+        on={(
+            - !$ctx.program_needs_mem.copy
+            - and !$ctx.program_needs_mem.eql
+            - and !$ctx.program_needs_mem.order
+            - and !$ctx.program_needs_mem.sort
+        )}
+    >
         <Return value={null} />
     </If>
 
     <Call fn="mem_origin" in={$in} />
 
-    <Call module="../../mem_runtime/build" />
+    <Call
+        module="../../mem_runtime/build"
+        in={{ ...$ctx.mem_origin, needs: $ctx.program_needs_mem }}
+    />
 
     <Return value={$ctx.build} />
 </Module>

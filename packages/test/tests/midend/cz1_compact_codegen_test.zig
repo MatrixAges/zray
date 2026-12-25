@@ -527,3 +527,207 @@ test "constant origin controls inlining independently of the printed name" {
     try testing.expect(std.mem.indexOf(u8, alias, "native_result") == null);
     try testing.expectEqual(@as(usize, 3), std.mem.count(u8, protected, "r0"));
 }
+
+test "compact Zig drops same-width integer casts on either side and keeps widening" {
+    var ast = try compileZx(
+        \\export type Input = { x: u64, byte: u8 }
+        \\
+        \\export type Output = [u64, u64, u64, u32]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const widened: u32 = in.byte
+        \\
+        \\    return [in.x + 1, in.x & 255, 1 + in.x, widened + 1000]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    for ([_][]const u8{ "in.x+1", "in.x&255", "1+in.x" }) |expr| {
+        try testing.expect(std.mem.indexOf(u8, body, expr) != null);
+    }
+
+    try testing.expect(std.mem.indexOf(u8, body, "@as(u32, in.byte)") != null or
+        std.mem.indexOf(u8, body, ": u32 = in.byte") != null);
+
+    try testing.expect(std.mem.indexOf(u8, body, "1000") != null);
+}
+
+test "compact Zig uses a bare constant shift count" {
+    var ast = try compileZx(
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.x << 3
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "in.x<<3") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "@truncate(") == null);
+}
+
+test "compact Zig shares the scalar shape of distinct numeric fields" {
+    var ast = try compileZx(
+        \\export type Input = { small: u8, large: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.large + in.small
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    try testing.expectEqual(@as(usize, 2), std.mem.count(u8, ast.source, "const zx_shape_"));
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, ast.source, ".kind = .scalar"));
+    try testing.expect(std.mem.indexOf(u8, ast.source, ".small = zx_shape_0") != null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, ".large = zx_shape_0") != null);
+}
+
+test "read-only bytes omit sorting and comparison helpers" {
+    var ast = try compileZx(
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.length
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    for ([_][]const u8{ "sortSlice", "eqlBytes", "lessThanBytes" }) |helper| {
+        try testing.expect(std.mem.indexOf(u8, ast.source, helper) == null);
+    }
+}
+
+test "string equality emits byte equality without ordering or sorting" {
+    var ast = try compileZx(
+        \\export type Input = { a: string, b: string }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.a == in.b
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "fn eqlBytes(") != null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, "lessThanBytes") == null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, "sortSlice") == null);
+}
+
+test "sorting strings emits ordering and sort helpers and runs in lexical order" {
+    var ast = try compileZx(
+        \\export type Input = { items: string[] }
+        \\
+        \\export type Output = string[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return sorted(in.items)
+        \\}
+        \\
+        \\function sorted(items: string[]): string[] {
+        \\    return copy(items).sort().value
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "fn sortSlice(") != null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, ".mem.sortSlice(") != null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, "fn lessThanBytes(") != null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, "eqlBytes") == null);
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "gen.zig", .data = ast.source });
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "runner.zig", .data =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "sort strings with a common prefix" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const items = [_][]const u8{ "plum", "apple", "app" };
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .items = &items });
+        \\
+        \\    try std.testing.expectEqual(@as(usize, 3), out.len);
+        \\    try std.testing.expectEqualStrings("app", out[0]);
+        \\    try std.testing.expectEqualStrings("apple", out[1]);
+        \\    try std.testing.expectEqualStrings("plum", out[2]);
+        \\}
+    });
+
+    const path = try tmp.dir.realPathFileAlloc(testing.io, "runner.zig", testing.allocator);
+
+    defer testing.allocator.free(path);
+
+    const proc = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ "zig", "test", path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer testing.allocator.free(proc.stdout);
+    defer testing.allocator.free(proc.stderr);
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("{s}\n{s}\n", .{ proc.stdout, proc.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+test "a sharded NamespaceType uses the nested zx_abi binding for large error returns" {
+    const source =
+        \\export type Input = { xs: u64[], index: u64 }
+        \\
+        \\export type Output = { a: u64, b: u64, c: u64, d: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const v = in.xs[in.index]
+        \\
+        \\    return { a: v, b: v + 1, c: v + 2, d: v + 3 }
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "read.zx", .source = source }}, .{ .entry = "read.zx" });
+
+    defer analysis.deinit();
+
+    var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analysis }});
+
+    defer lib.deinit();
+
+    var files = try compiler.zig.emitLibraryFilesCachedConcurrentWith(testing.allocator, testing.allocator, &lib, null, .{});
+
+    defer files.deinit();
+
+    var found = false;
+
+    for (files.modules) |file| {
+        if (std.mem.indexOf(u8, file.source, "error.IndexOutOfBounds") == null) continue;
+        try testing.expect(std.mem.indexOf(u8, file.source, "zx_abi.zx.errReturn(error.IndexOutOfBounds)") != null);
+        try testing.expect(std.mem.indexOf(u8, file.source, "return eb") == null);
+
+        found = true;
+    }
+
+    try testing.expect(found);
+}

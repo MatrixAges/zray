@@ -1,0 +1,13 @@
+<Module>
+    <Type from="model" as="MemDecls" />
+
+    <Args in={MemDecls.State} out={MemDecls.State} />
+
+    <If on={!$in.needs.copy && !$in.needs.eql}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="fixed_len" in={$in} />
+
+    <Return value={$ctx.fixed_len} />
+</Module>

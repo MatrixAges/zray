@@ -1,34 +1,16 @@
 <Module>
     <Type from="model" as="MemDecls" />
 
-    <Args in={MemDecls.Input} out={MemDecls.Output} />
+    <Args in={MemDecls.BuildInput} out={MemDecls.Output} />
 
     <Call fn="prepare" in={$in} />
 
-    <Call fn="fixed_len" />
-    <Call fn="copy_bytes_medium" />
-    <Call fn="copy_bytes_fixed" />
-    <Call fn="copy_bytes" />
-    <Call fn="copy" />
-    <Call fn="eql_bytes_large" />
-    <Call fn="eql_bytes_fixed" />
-    <Call fn="eql_bytes" />
-    <Call fn="eql" />
-    <Call fn="less_than_bytes16" />
-    <Call fn="cmp_block16" />
-    <Call fn="less_than_bytes_large" />
-    <Call fn="less_than_bytes" />
-    <Call fn="is_radix_int" />
-    <Call fn="radix_order_key" />
-    <Call fn="insertion_sort" />
-    <Call fn="finish_window" />
-    <Call fn="try_stack_msd" />
-    <Call fn="radix_sort_msd_buf" />
-    <Call fn="radix_sort_small_buf" />
-    <Call fn="ips64_step" />
-    <Call fn="radix_sort_msd_inplace" />
-    <Call fn="radix_sort_int" />
-    <Call fn="sort_slice" />
+    <Call module="emit_fixed_len" />
+    <Call module="emit_copy" />
+    <Call module="emit_eql" />
+    <Call module="emit_order" />
+    <Call module="emit_sort" />
+
     <Call fn="finish" />
 
     <Return value={$ctx.finish} />

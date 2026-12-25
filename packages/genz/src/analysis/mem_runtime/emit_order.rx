@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="MemDecls" />
+
+    <Args in={MemDecls.State} out={MemDecls.State} />
+
+    <If on={!$in.needs.order}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="less_than_bytes16" in={$in} />
+
+    <Call fn="cmp_block16" />
+    <Call fn="less_than_bytes_large" />
+    <Call fn="less_than_bytes" />
+
+    <Return value={$ctx.less_than_bytes} />
+</Module>

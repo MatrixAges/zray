@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="MemDecls" />
+
+    <Args in={MemDecls.State} out={MemDecls.State} />
+
+    <If on={!$in.needs.eql}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="eql_bytes_large" in={$in} />
+
+    <Call fn="eql_bytes_fixed" />
+    <Call fn="eql_bytes" />
+    <Call fn="eql" />
+
+    <Return value={$ctx.eql} />
+</Module>

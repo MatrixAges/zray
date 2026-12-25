@@ -1,6 +1,21 @@
-import { emitOrigin } from "@/analysis/lower_state/emit"
+import { BinaryOperator } from "core/expression_table/kinds"
+import {
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_i32,
+    scalar_i64
+} from "core/type_table/const"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
+import { emitOrigin } from "@/analysis/lower_state/emit"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { Table } from "core/type_table/model"
 import type { Input as Operation } from "@/analysis/operators/model"
+import type { MergedExpressions } from "@/ast/builder"
 import type { Input as Source } from "./model"
 
 export type Input = [
@@ -21,14 +36,131 @@ export default function (in: Input): Output {
     ] = in
 
     const current = emitOrigin(source.emit)
+    const operands = simplifyOperands(source, left, right)
 
     return {
         ...source.omit("emit", "array"),
-        left,
-        right,
+        ...operands,
         type_expr,
         expression_base: current.expression_base,
         statement_base: current.statement_base,
         serial: current.serial
     }
+}
+
+function simplifyOperands(
+    source: Source,
+    left: u32,
+    right: u32
+): { left: u32, right: u32, constant_shift: bool } {
+    const original: { left: u32, right: u32, constant_shift: bool } = {
+        left,
+        right,
+        constant_shift: false
+    }
+
+    const left_type: u64 = source.expressions.types[source.left_ir]
+    const right_type: u64 = source.expressions.types[source.right_ir]
+    const width = integerBitWidth(source.types, left_type)
+
+    if (width.is_zero) {
+        return original
+    }
+
+    const exprs = source.emit.log.state.expressions.table
+
+    const is_shift = source.operator == BinaryOperator.ShiftLeft ||
+        source.operator == BinaryOperator.ShiftRight
+
+    if (is_shift) {
+        const inner = unwrapCastInteger(exprs, right)
+
+        if (inner.is_not_null && exprs.integer[exprs.offsets[inner]] < width) {
+            return { left, right: inner, constant_shift: true }
+        }
+
+        return original
+    }
+
+    if (left_type != right_type || !isSameWidthPeerOp(source.operator)) {
+        return original
+    }
+
+    const r_inner = unwrapCastInteger(exprs, right)
+
+    if (r_inner.is_not_null && !isBareInteger(exprs, left)) {
+        return { ...original, right: r_inner }
+    }
+
+    const l_inner = unwrapCastInteger(exprs, left)
+
+    if (l_inner.is_not_null && !isBareInteger(exprs, right)) {
+        return { ...original, left: l_inner }
+    }
+
+    return original
+}
+
+function isSameWidthPeerOp(op: BinaryOperator): bool {
+    return match op {
+        BinaryOperator.Add => true,
+        BinaryOperator.Subtract => true,
+        BinaryOperator.Multiply => true,
+        BinaryOperator.WrapAdd => true,
+        BinaryOperator.WrapSub => true,
+        BinaryOperator.WrapMul => true,
+        BinaryOperator.SatSub => true,
+        BinaryOperator.BitAnd => true,
+        BinaryOperator.BitOr => true,
+        BinaryOperator.BitXor => true,
+        BinaryOperator.Equal => true,
+        BinaryOperator.NotEqual => true,
+        BinaryOperator.Less => true,
+        BinaryOperator.LessEqual => true,
+        BinaryOperator.Greater => true,
+        BinaryOperator.GreaterEqual => true,
+        _ => false
+    }
+}
+
+function integerBitWidth(types: Table, type_id: u64): u64 {
+    if (typeKind(types.kinds[type_id]) != Kind.Scalar) {
+        return 0
+    }
+
+    return match types.first[type_id] {
+        scalar_u8 => 8,
+        scalar_u16 => 16,
+        scalar_u32 => 32,
+        scalar_i32 => 32,
+        scalar_u64 => 64,
+        scalar_i64 => 64,
+        _ => 0
+    }
+}
+
+function unwrapCastInteger(exprs: MergedExpressions, id: u32): u32? {
+    if (id >= exprs.tags.length || exprs.tags[id] != ExpressionsKind.Builtin) {
+        return null
+    }
+
+    const row = exprs.offsets[id]
+
+    if (exprs.builtin_name[row] != ExpressionsBuiltinName.As) {
+        return null
+    }
+
+    const args = exprs.builtin_arguments[row]
+
+    if (args.length != 2) {
+        return null
+    }
+
+    const inner = args[1]
+
+    return isBareInteger(exprs, inner) ? inner : null
+}
+
+function isBareInteger(exprs: MergedExpressions, id: u32): bool {
+    return id < exprs.tags.length && exprs.tags[id] == ExpressionsKind.Integer
 }

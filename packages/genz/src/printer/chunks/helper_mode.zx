@@ -1,13 +1,14 @@
 import bytes from "std:bytes"
 import readU32 from "core/column_view/u32"
 
-import { DeclarationsKind } from "../model"
+import { DeclarationsKind, ExpressionsKind } from "../model"
 
-import type { Declarations, Range } from "../model"
+import type { Declarations, Expressions, Range } from "../model"
 import type { Ranges } from "../selection/model"
 
 export type Input = {
     tree: Declarations,
+    expressions: Expressions,
     ids?: u32[],
     ranges?: Ranges,
     span?: Range
@@ -30,7 +31,24 @@ export default function (in: Input): Output {
         return 0
     }
 
-    const mode = spanMode(tree, span.first, span.count)
+    const mode = directSpanMode(tree, span.first, span.count)
+    const single = mode.is_zero && span.count == 1 && span.first < tree.tags.length
+
+    if (single && tree.tags[span.first] == DeclarationsKind.Constant) {
+        const value = tree.constant_value[tree.offsets[span.first]]
+        const expressions = in.expressions
+        const tags = expressions.tags
+
+        if (value < tags.length && tags[value] == ExpressionsKind.NamespaceType) {
+            const row = expressions.offsets[value]
+
+            return directSpanMode(
+                tree,
+                expressions.namespace_type_start[row],
+                expressions.namespace_type_len[row]
+            )
+        }
+    }
 
     if (mode == 2 || span.first.is_zero) {
         return mode
@@ -42,12 +60,12 @@ export default function (in: Input): Output {
         return mode
     }
 
-    const previous = spanMode(tree, 0, span.first)
+    const previous = directSpanMode(tree, 0, span.first)
 
     return previous > mode ? previous : mode
 }
 
-function spanMode(tree: Declarations, first: u32, count: u32): u8 {
+function directSpanMode(tree: Declarations, first: u32, count: u32): u8 {
     const mode: u8 = 0
     const end = first + count
 
@@ -76,7 +94,7 @@ function helperModeList(tree: Declarations, ids: u32[]): u8 {
     return loop({ i: 0, mode }, {
         while: s => s.i < ids.length && s.mode != 2,
         next: s => {
-            const found = spanMode(tree, ids[s.i], 1)
+            const found = directSpanMode(tree, ids[s.i], 1)
 
             if (found > s.mode) {
                 s.mode = found
@@ -96,7 +114,7 @@ function helperModeRanges(tree: Declarations, ranges: Ranges): u8 {
         next: s => {
             const first = readU32({ ...ranges.starts, row: s.i })
             const count = readU32({ ...ranges.lengths, row: s.i })
-            const found = spanMode(tree, first, count)
+            const found = directSpanMode(tree, first, count)
 
             if (found > s.mode) {
                 s.mode = found

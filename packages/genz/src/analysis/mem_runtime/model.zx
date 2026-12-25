@@ -6,8 +6,11 @@ import type {
     State as RuntimeState
 } from "@/analysis/runtime_ast"
 import type { State as Statements, WhileLoopColumns } from "@/ast/statements/builder"
+import type { MemNeeds } from "./program_needs_mem"
 
 export type { Extra, FieldSpec, Input, Output } from "@/analysis/runtime_ast"
+
+export type BuildInput = Input & { needs: MemNeeds }
 
 export type Symbols = {
     u8_prim: u32,
@@ -84,6 +87,7 @@ export type Symbols = {
 }
 
 export type State = {
+    needs: MemNeeds,
     ast: RuntimeState,
     statements: Statements,
     whiles: WhileLoopColumns,

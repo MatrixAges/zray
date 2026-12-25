@@ -25,7 +25,7 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import type { Input, State } from "./model"
+import type { BuildInput as Input, State } from "./model"
 
 export type Output = State
 
@@ -209,7 +209,7 @@ export default function (in: Input): Output {
         no: arr_ty.id
     })
 
-    const base_ast = emptyState({ source: in, context: vec16_val.state })
+    const base_ast = emptyState({ source: in.omit("needs"), context: vec16_val.state })
 
     const u8_slice = wrapper({
         state: base_ast,
@@ -223,21 +223,25 @@ export default function (in: Input): Output {
         value: t.id
     })
 
-    const s_simd = addConst({
-        state: t_slice.state,
-        name: "use_simd",
-        value: use_simd_val.id,
-        exported: false
-    })
+    const emit_simd = in.needs.copy || in.needs.eql || in.needs.order
 
-    const ast = addConst({
-        state: s_simd,
-        name: "Vec16",
-        value: vec16_val.id,
-        exported: false
-    })
+    const ast = match {
+        emit_simd => addConst({
+            state: addConst({
+                state: t_slice.state,
+                name: "use_simd",
+                value: use_simd_val.id,
+                exported: false
+            }),
+            name: "Vec16",
+            value: vec16_val.id,
+            exported: false
+        }),
+        _ => t_slice.state
+    }
 
     return {
+        needs: in.needs,
         ast,
         statements: makeStatements(in.bases.statement_base),
         whiles: {

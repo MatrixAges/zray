@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="MemDecls" />
+
+    <Args in={MemDecls.State} out={MemDecls.State} />
+
+    <If on={!$in.needs.copy}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="copy_bytes_medium" in={$in} />
+
+    <Call fn="copy_bytes_fixed" />
+    <Call fn="copy_bytes" />
+    <Call fn="copy" />
+
+    <Return value={$ctx.copy} />
+</Module>

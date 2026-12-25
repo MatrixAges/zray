@@ -176,15 +176,8 @@ export default function (in: Input): Output {
         { target: syms.u8_prim, value: bit_sz.id }
     )
 
-    const {
-        ast: after_bit_ast,
-        statements: init_stmts,
-        whiles: init_whiles,
-        symbols: init_syms
-    } = bit_sz_u8.state
-
     const call_inplace = callId({
-        state: after_bit_ast,
+        state: bit_sz_u8.state.ast,
         name: "radixSortMsdInplace",
         arguments: [
             syms.t,
@@ -194,7 +187,7 @@ export default function (in: Input): Output {
         ]
     })
 
-    const fn_scope = open(init_stmts)
+    const fn_scope = open(bit_sz_u8.state.statements)
     const sc_1 = open(fn_scope.state)
     const ret_1 = result({ state: sc_1.state })
     const br_1 = branch({ scope: { ...sc_1, state: ret_1 }, condition: le_1.id })
@@ -215,12 +208,7 @@ export default function (in: Input): Output {
     })
 
     const s_zero = memsetZero({
-        state: {
-            ast: call_inplace.state,
-            statements: b_counts,
-            whiles: init_whiles,
-            symbols: init_syms
-        },
+        state: { ...bit_sz_u8.state, ast: call_inplace.state, statements: b_counts },
         target: syms.counts,
         val: syms.zero
     })
