@@ -1,0 +1,142 @@
+import bytes from "std:bytes"
+
+import {
+    call_list_from_slice,
+    ExpressionsBuiltinName,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "../model"
+import booleanType from "./boolean_type"
+import exprEquals from "./expr_eq"
+import returnOperand from "./return_operand"
+import unwrapExpr from "./unwrap"
+
+import type { Plan, Item } from "./model"
+
+export type Input = [Plan, Item, Item]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [input, item, next] = in
+
+    const tree = input.ast[0].expressions
+    const stmts = input.ast[0].statements
+    const row = stmts.offsets[item.id]
+    const annotation = stmts.constant_type_expr[row]
+    const expr = item.value ?? stmts.constant_value[row]
+
+    const defines_type = match tree.tags[expr] {
+        E.StructType => true,
+        E.ExternStructType => true,
+        E.UnionType => true,
+        _ => false
+    }
+
+    if (defines_type) {
+        return false
+    }
+
+    if (annotation.is_null || booleanType(input, annotation)) {
+        return true
+    }
+
+    const ty = unwrapExpr(tree, input.breaks, annotation)
+    const rhs = unwrapExpr(tree, input.breaks, expr)
+
+    if (matchesType(input, ty, rhs)) {
+        return true
+    }
+
+    if (tree.tags[rhs] == E.Conditional) {
+        const offset = tree.offsets[rhs]
+        const yes = matchesType(input, ty, tree.conditional_yes[offset])
+        const no = matchesType(input, ty, tree.conditional_no[offset])
+
+        if (yes && no) {
+            return true
+        }
+    }
+
+    if (next.field_id.is_not_null) {
+        return false
+    }
+
+    const kind = stmts.tags[next.id]
+    const next_row = stmts.offsets[next.id]
+
+    if (kind == S.Constant || kind == S.Variable) {
+        const next_ty = match kind {
+            S.Constant => stmts.constant_type_expr[next_row],
+            _ => stmts.variable_type_expr[next_row]
+        }
+
+        if (
+            next_ty.is_null ||
+                !exprEquals(tree, ty, unwrapExpr(tree, input.breaks, next_ty))
+        ) {
+            return false
+        }
+    }
+
+    const value: u32? = match kind {
+        S.Constant => next.value ?? stmts.constant_value[next_row],
+        S.Variable => next.value ?? stmts.variable_value[next_row],
+        S.Result => match {
+            next.value.is_not_null => next.value,
+            _ => stmts.result[next_row]
+        },
+        S.Expression => match {
+            next.value.is_not_null => next.value,
+            _ => returnOperand(input, stmts.expression[next_row])
+        },
+        _ => null
+    }
+
+    if (value.is_null) {
+        return false
+    }
+
+    const returned = unwrapExpr(tree, input.breaks, value)
+
+    if (tree.tags[returned] != E.Identifier) {
+        return false
+    }
+
+    return bytes.equals(stmts.constant_name[row], tree.identifier[tree.offsets[returned]])
+}
+
+function matchesType(input: Plan, ty: u32, value: u32): bool {
+    const tree = input.ast[0].expressions
+    const rhs = unwrapExpr(tree, input.breaks, value)
+    const offset = tree.offsets[rhs]
+
+    if (tree.tags[rhs] == E.Call && tree.call_kind[offset] == call_list_from_slice) {
+        const callee = tree.call_callee[offset]
+
+        if (tree.tags[callee] != E.Field) {
+            return false
+        }
+
+        const target = tree.field_target[tree.offsets[callee]]
+
+        return exprEquals(tree, ty, unwrapExpr(tree, input.breaks, target))
+    }
+
+    if (tree.tags[rhs] == E.Object) {
+        const object = tree.object_type_expr[offset]
+
+        return object.is_not_null &&
+            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, object))
+    }
+
+    if (tree.tags[rhs] == E.Builtin &&
+        tree.builtin_name[offset] == ExpressionsBuiltinName.As) {
+            const args = tree.builtin_arguments[offset]
+
+            return args.length == 2 &&
+                exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
+        }
+
+    return false
+}

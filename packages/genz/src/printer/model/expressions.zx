@@ -14,6 +14,12 @@ export {
     ExpressionsBuiltinName
 } from "ast_rows"
 
+export const call_regular: u8 = 0
+
+export const call_list_view: u8 = 1
+
+export const call_list_from_slice: u8 = 2
+
 export type Expressions = {
     tags: ExpressionsKind[]
     offsets: u32[]
@@ -43,6 +49,7 @@ export type Expressions = {
     address_of: u32[]
     error_value: u8[][]
     block_label: u8[][]
+    block_synthetic: bool[]
     block_statements_start: u32[]
     block_statements_len: u32[]
     try_value: u32[]
@@ -94,6 +101,7 @@ export type Expressions = {
     builtin_name: ExpressionsBuiltinName[]
     builtin_arguments: u32[][]
     call_callee: u32[]
+    call_kind: u8[]
     call_arguments: u32[][]
     conditional_condition: u32[]
     conditional_yes: u32[]

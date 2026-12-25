@@ -103,6 +103,8 @@ export default function (in: Input): Output {
         v.is_not_null => {
             ...with_statements,
             variable_name: with_statements.variable_name.concat(v.variable_name).value,
+            variable_synthetic:
+                with_statements.variable_synthetic.concat(v.variable_synthetic).value,
             variable_type_expr:
                 with_statements.variable_type_expr.concat(v.variable_type_expr).value,
             variable_value:
@@ -223,6 +225,10 @@ function appendSelectedPayload(
                     ...table,
                     variable_name:
                         table.variable_name.push(variables.variable_name[src]).value,
+                    variable_synthetic:
+                        table.variable_synthetic.push(
+                            variables.variable_synthetic[src]
+                        ).value,
                     variable_type_expr:
                         table.variable_type_expr.push(
                             variables.variable_type_expr[src]

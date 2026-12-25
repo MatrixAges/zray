@@ -8,7 +8,7 @@ import {
     nullValue,
     optionalType
 } from "../../ast/context"
-import { ExpressionsBuiltinName } from "../../printer/model"
+import { call_list_from_slice, ExpressionsBuiltinName } from "../../printer/model"
 import runtimeRef from "../runtime/ref"
 import { slice_type } from "../types/state"
 
@@ -54,6 +54,7 @@ export default function (in: Input): Output {
         state: null_cap.state,
         target: slice_ctor.id,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [cap_ident.id, null_cap.id]
     })
 

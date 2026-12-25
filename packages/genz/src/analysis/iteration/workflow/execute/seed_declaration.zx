@@ -1,0 +1,24 @@
+import { constant_temp_seed, variable_seed } from "@/printer/model"
+
+import { Layout } from "../../parameters/layout"
+
+import type { Output as RenewalPlan } from "../../deferred/model"
+import type { Declaration } from "./update_model"
+
+export type Input = RenewalPlan.Pick("first", "end")
+
+export type Output = Declaration.Pick(
+    "layout",
+    "mutable",
+    "synthetic",
+    "variable_synthetic"
+)
+
+export default function (in: Input): Output {
+    return {
+        layout: Layout.State,
+        mutable: in.first != in.end,
+        synthetic: constant_temp_seed,
+        variable_synthetic: variable_seed
+    }
+}

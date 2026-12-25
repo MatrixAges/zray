@@ -3,7 +3,7 @@ import { AstPayloadOwnership } from "ast_rows"
 import { emitPublish } from "@/analysis/lower_state/emit"
 import { packSpan } from "@/ast/log"
 import { empty } from "@/ast/statements"
-import { StatementsKind } from "@/printer/model"
+import { variable_aux, StatementsKind } from "@/printer/model"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 
@@ -23,6 +23,7 @@ export default function (in: Input): Output {
                 source: { ...empty({}), tags: [StatementsKind.Variable], offsets: [0] },
                 variables: {
                     variable_name: [name],
+                    variable_synthetic: [variable_aux],
                     variable_type_expr: [null],
                     variable_value: [value],
                     variable_exported: [false]

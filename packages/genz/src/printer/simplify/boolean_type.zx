@@ -1,0 +1,18 @@
+import { ExpressionsKind as E, ExpressionsPrimitive } from "../model"
+import unwrapExpr from "./unwrap"
+
+import type { Plan } from "./model"
+
+export type Input = [Plan, u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [input, annotation] = in
+
+    const tree = input.ast[0].expressions
+    const ty = unwrapExpr(tree, input.breaks, annotation)
+
+    return tree.tags[ty] == E.Primitive &&
+        tree.primitive[tree.offsets[ty]] == ExpressionsPrimitive.Bool
+}

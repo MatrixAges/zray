@@ -8,6 +8,7 @@ import {
     initialize,
     method
 } from "../../ast/context"
+import { constant_temp_operand } from "../../printer/model"
 import { resultOwner } from "../allocator"
 import argToAbi from "./arg_to_abi"
 import isExclusive from "./is_exclusive"
@@ -187,6 +188,7 @@ export default function (in: Input): Output {
             const stmt_start = fn_field.state.statements.tags.length
 
             const val_bind = binding({
+                synthetic: constant_temp_operand,
                 state: { ...fn_field.state, serial: val_name.serial },
                 name: val_name.name,
                 value: in.val_expr.or_zero

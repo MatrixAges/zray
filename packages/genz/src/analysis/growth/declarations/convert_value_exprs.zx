@@ -6,6 +6,7 @@ import {
     nullValue,
     undefined as undef
 } from "@/ast/context"
+import { call_list_view, call_list_from_slice } from "@/printer/model"
 
 import { convert_fields_name, convert_value_name } from "../const"
 import { out_name } from "./const"
@@ -70,6 +71,7 @@ export default function (in: Input): Output {
         state: opt_null.state,
         target: p.dst,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [p.src_deref, symbols.zero]
     })
 
@@ -99,6 +101,7 @@ export default function (in: Input): Output {
         state: undef_val.state,
         target: p.src_deref,
         path: ["view"],
+        call_kind: call_list_view,
         arguments: []
     })
 

@@ -1,5 +1,5 @@
 import { binding } from "@/ast/context"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
 import { arena_name } from "../signature"
@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: binding({
-            synthetic: constant_temp,
+            synthetic: constant_temp_operand,
             state: value.state,
             name: allocator_name.bytes,
             value: value.id

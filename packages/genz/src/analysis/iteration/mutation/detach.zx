@@ -8,7 +8,11 @@ import {
     identifier,
     text
 } from "@/ast/context"
-import { constant_temp, ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+import {
+    constant_temp_operand,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "@/printer/model"
 
 import { create_member } from "../../construction"
 import { allocator_name } from "../buffer/const"
@@ -47,7 +51,7 @@ export default function (in: Input): Output {
     const name = "zx_detached_store_owner"
 
     const bound = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: { context: allocated.state, body: { tags: [], offsets: [] } },
         name,
         value: allocated.id
@@ -81,7 +85,7 @@ export default function (in: Input): Output {
     const selected_name = "zx_mutation_owner"
 
     const bound_owner = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: { context: selected.state, body: in.body },
         name: selected_name,
         value: selected.id

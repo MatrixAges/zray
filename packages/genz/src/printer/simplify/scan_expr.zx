@@ -1,0 +1,157 @@
+import encoding from "std:encoding"
+
+import { ExpressionsKind as E, StatementsKind as S } from "../model"
+import children from "./children"
+import expressionTraits from "./expression_traits"
+import mutationRoot from "./mutation_root"
+import register from "./register"
+
+import type { Ast, Breaks } from "../model"
+import type { Scan } from "./model"
+
+export type Input = {
+    ast: Ast[],
+    stmt: u32,
+    compact: bool,
+    labels: Breaks.Omit("jumps"),
+    scan: Scan
+}
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const { ast, stmt, labels } = in
+
+    const tag = labels.tags[stmt]
+    const tree = ast[0].expressions
+    const zero: u32 = 0
+    const track_purity = tag == S.Constant || tag == S.BreakValue
+
+    const initial = { weight: 0, clean: track_purity, ordered: true }
+
+    return loop({ ...in.scan, ...initial }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const node = s.stack[s.stack.length - 1]
+            s.stack = s.stack.pop().value
+
+            if (node.barrier) {
+                s.ordered = false
+            } else {
+                const id = node.id
+                const kind = tree.tags[id]
+                const row = tree.offsets[id]
+
+                s.weight += 1
+
+                if (kind == E.Identifier) {
+                    const name = try! encoding.decodeUtf8(tree.identifier[row])
+
+                    if (tag != S.Discard) {
+                        const count = s.outside_discard_uses.get(name).or_zero
+
+                        s.outside_discard_uses =
+                            s.outside_discard_uses.set(name, count + 1).value
+                    }
+
+                    if (s.synthetics.has(name)) {
+                        const prev = s.uses.get(name)
+                        const count: u32 = prev.is_null ? 1 : prev.count + 1
+                        const order = prev.is_null ? s.weight : prev.order
+                        const blocked = node.blocked || (prev.is_not_null && prev.blocked)
+                        const ordered = s.ordered && (prev.is_null || prev.ordered)
+                        const conditional =
+                            node.conditional || (prev.is_not_null && prev.conditional)
+
+                        s.uses = s.uses.set(name, {
+                            stmt,
+                            id,
+                            count,
+                            order,
+                            blocked,
+                            ordered,
+                            conditional
+                        }).value
+                    }
+                } else if (kind == E.AddressOf) {
+                    const breaks = { ...labels, jumps: s.jumps }
+                    const key = mutationRoot(tree, breaks, tree.address_of[row])
+
+                    if (key.is_not_null) {
+                        s.mutated = s.mutated.add(key).value
+                    }
+                } else if (kind == E.Block) {
+                    const label = tree.block_label[row]
+
+                    s.label_defs = register(s.label_defs, label)
+                    const synthetic = in.compact && tree.block_synthetic[row]
+
+                    if (synthetic && label.is_not_empty) {
+                        const name = try! encoding.decodeUtf8(label)
+                        s.candidates = s.candidates.push({ name, prefix: 'l' }).value
+                    }
+
+                    s.ranges = s.ranges.push({
+                        first: tree.block_statements_start[row],
+                        count: tree.block_statements_len[row]
+                    }).value
+                    s.ordered = false
+                } else if (kind == E.CatchScope) {
+                    s.bindings = register(s.bindings, tree.catch_scope_capture[row])
+                    s.ranges = s.ranges.push({
+                        first: tree.catch_scope_body_start[row],
+                        count: tree.catch_scope_body_len[row]
+                    }).value
+                } else if (kind == E.CatchValue) {
+                    s.bindings = register(s.bindings, tree.catch_value_capture[row])
+                    const label = tree.catch_value_label[row]
+                    s.jumps = register(s.jumps, label)
+
+                    if (in.compact && label.is_not_empty) {
+                        const name = try! encoding.decodeUtf8(label)
+                        s.fixed_labels = s.fixed_labels.add(name).value
+                    }
+                } else if (kind == E.Conditional) {
+                    s.bindings = register(s.bindings, tree.conditional_capture[row])
+                    s.bindings =
+                        register(s.bindings, tree.conditional_error_capture[row])
+                } else if (kind == E.Selection) {
+                    s.bindings = loop({ i: zero, names: s.bindings }, {
+                        while: a => a.i < tree.selection_arms_len[row],
+                        next: a => {
+                            const arm = tree.selection_arms_start[row] + a.i
+
+                            a.names = register(a.names, ast[0].arms.capture[arm])
+                            a.i += 1
+                        },
+                        return: a => a.names
+                    })
+                }
+
+                const traits = expressionTraits(tree, id)
+
+                s.complete = s.complete && !traits.container
+                s.clean = s.clean && traits.simple
+
+                if (kind == E.AddressOf || kind == E.ComptimeValue) {
+                    s.ordered = false
+                }
+
+                if (!traits.leaf) {
+                    s.stack = children({
+                        ast,
+                        node,
+                        simple: traits.simple,
+                        stack: s.stack,
+                        breaks: { ...labels, jumps: s.jumps }
+                    })
+                }
+            }
+
+            if (s.clean && s.stack.is_empty) {
+                s.pure = s.pure.set(stmt, s.weight).value
+            }
+        },
+        return: s => s.omit("weight", "clean", "ordered")
+    })
+}

@@ -6,6 +6,7 @@ import {
     method,
     tryValue
 } from "@/ast/context"
+import { call_list_view, call_list_from_slice } from "@/printer/model"
 
 import { copy_name, copy_shallow_name, copy_slice_shallow_name } from "../const"
 import structPreds from "./copy_value_struct_preds"
@@ -68,6 +69,7 @@ export default function (in: Input): Output {
         state: slice_fn.state,
         target: p.src,
         path: ["view"],
+        call_kind: call_list_view,
         arguments: []
     })
 
@@ -139,6 +141,7 @@ export default function (in: Input): Output {
         state: copied_len.state,
         target: p.dst,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [copied_id.id, copied_len.id]
     })
 
@@ -146,6 +149,7 @@ export default function (in: Input): Output {
         state: from_slice_w.state,
         target: p.dst,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [copied_id.id, symbols.zero]
     })
 

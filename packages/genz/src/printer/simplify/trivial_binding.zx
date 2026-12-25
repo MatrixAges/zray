@@ -1,0 +1,63 @@
+import encoding from "std:encoding"
+
+import { ExpressionsKind as E } from "../model"
+import booleanType from "./boolean_type"
+import unwrapExpr from "./unwrap"
+
+import type { Plan, Item } from "./model"
+
+export type Input = [Plan, Item, u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [input, item, count] = in
+
+    const tree = input.ast[0].expressions
+    const stmts = input.ast[0].statements
+    const row = stmts.offsets[item.id]
+
+    const annotation = stmts.constant_type_expr[row]
+
+    if (annotation.is_not_null && !booleanType(input, annotation)) {
+        return false
+    }
+
+    const expr = item.value ?? stmts.constant_value[row]
+    const id = unwrapExpr(tree, input.breaks, expr)
+
+    const literal = match tree.tags[id] {
+        E.Integer => true,
+        E.Float => true,
+        E.Boolean => true,
+        E.EnumLiteral => true,
+        E.NullValue => true,
+        E.String => true,
+        _ => false
+    }
+
+    if (literal) {
+        return true
+    }
+
+    if (tree.tags[id] == E.Field && count > 3) {
+        return false
+    }
+
+    const root = loop({ id, depth: 0 }, {
+        while: s => tree.tags[s.id] == E.Field && s.depth < 4,
+        next: s => {
+            s.id = tree.field_target[tree.offsets[s.id]]
+            s.depth += 1
+        },
+        return: s => s.id
+    })
+
+    if (tree.tags[root] != E.Identifier) {
+        return false
+    }
+
+    const key = try! encoding.decodeUtf8(tree.identifier[tree.offsets[root]])
+
+    return !input.facts.mutated.has(key) && input.facts.bindings.get(key).or_zero <= 1
+}

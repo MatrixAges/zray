@@ -9,6 +9,7 @@ import {
     initialize,
     unit
 } from "@/ast/context"
+import { constant_temp_aux } from "@/printer/model"
 
 import sync from "./sync"
 
@@ -54,6 +55,7 @@ export default function (in: Input): Output {
     const done = unit(saved)
 
     const result = block({
+        synthetic: true,
         state: done.state,
         label: tag.name,
         first: 0,
@@ -70,6 +72,7 @@ function bindSlot(state: State, pointer: u32): Node {
     const slot = fresh({ serial: state.serial, prefix: "mut_slot_" })
 
     const bound = binding({
+        synthetic: constant_temp_aux,
         state: { ...state, serial: slot.serial },
         name: slot.name,
         type_expr: null,

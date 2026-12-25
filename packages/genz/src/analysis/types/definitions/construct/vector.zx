@@ -1,5 +1,5 @@
 import { namespace_name } from "@/analysis/runtime/const"
-import { ExpressionsKind } from "@/printer/model"
+import { call_regular, ExpressionsKind } from "@/printer/model"
 
 import { vector_name } from "../../abi"
 
@@ -52,6 +52,7 @@ export default function (in: Input): Output {
         field_target,
         field_name: in.state.field_name.push(vector_name.bytes).value,
         call_callee,
+        call_kind: in.state.call_kind.push(call_regular).value,
         call_arguments: in.state.call_arguments.push(args).value
     }
 }

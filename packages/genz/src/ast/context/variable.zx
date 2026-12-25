@@ -1,4 +1,4 @@
-import { StatementsKind } from "../../printer/model"
+import { StatementsKind, variable_user } from "../../printer/model"
 import { header } from "../statements"
 
 import type { State } from "./model"
@@ -6,6 +6,7 @@ import type { State } from "./model"
 export type Input = {
     state: State,
     name: u8[],
+    synthetic?: u8,
     type_expr?: u32,
     value: u32
 }
@@ -35,6 +36,10 @@ export default function (in: Input): Output {
         statements.offsets: result.offsets,
         variables: {
             variable_name: in.state.variables.variable_name.push(in.name).value,
+            variable_synthetic:
+                in.state.variables.variable_synthetic.push(
+                    in.synthetic ?? variable_user
+                ).value,
             variable_type_expr:
                 in.state.variables.variable_type_expr.push(in.type_expr).value,
             variable_value: in.state.variables.variable_value.push(in.value).value,

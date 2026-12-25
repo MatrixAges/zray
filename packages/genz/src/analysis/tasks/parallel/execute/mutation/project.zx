@@ -11,6 +11,7 @@ import {
     method,
     nullValue
 } from "@/ast/context"
+import { call_list_view } from "@/printer/model"
 
 import type { Table } from "core/type_table/model"
 import type { EmitState } from "@/analysis/lower_state/emit"
@@ -74,6 +75,7 @@ function abi(spec: {
             state: spec.state,
             target: spec.value,
             path: ["view"],
+            call_kind: call_list_view,
             arguments: []
         })
     }
@@ -91,6 +93,7 @@ function abi(spec: {
                 state: local.state,
                 target: local.id,
                 path: ["view"],
+                call_kind: call_list_view,
                 arguments: []
             })
 

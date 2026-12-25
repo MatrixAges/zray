@@ -1,4 +1,4 @@
-import { ExpressionsKind } from "../../printer/model"
+import { call_regular, ExpressionsKind } from "../../printer/model"
 import header from "./header"
 
 import type { Columns, Result } from "./model"
@@ -7,6 +7,7 @@ export type Input = {
     table: Columns,
     base: u32,
     callee: u32,
+    call_kind?: u8,
     arguments: u32[]
 }
 
@@ -36,6 +37,7 @@ export default function (in: Input): Output {
             tags: result.tags,
             offsets: result.offsets,
             call_callee: in.table.call_callee.push(in.callee).value,
+            call_kind: in.table.call_kind.push(in.call_kind ?? call_regular).value,
             call_arguments: in.table.call_arguments.push(in.arguments).value
         }
     }

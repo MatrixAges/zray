@@ -1,6 +1,6 @@
 import { max_u32 } from "core/const"
 
-import { ExpressionsKind } from "../../printer/model"
+import { call_regular, ExpressionsKind } from "../../printer/model"
 
 import type { Capture } from "../../ast/expressions"
 import type { Nodes } from "./model"
@@ -20,6 +20,7 @@ export default function (in: Input): Output {
         tags: [ExpressionsKind.Call],
         offsets: [0],
         call_callee: [in.callee],
+        call_kind: [call_regular],
         call_arguments: [in.arguments],
         try_value: [],
         catch_value_value: [],

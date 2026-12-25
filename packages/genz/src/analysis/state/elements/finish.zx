@@ -1,5 +1,5 @@
 import { binding } from "@/ast/body"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import type { Work as Input, Work as Output } from "./model"
 
@@ -9,7 +9,7 @@ export default function (in: Input): Output {
     }
 
     const result = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: in.state.pick("context", "body"),
         name: in.source.name,
         value: in.root

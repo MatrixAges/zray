@@ -9,7 +9,7 @@ import {
     identifier,
     slice
 } from "../../ast/context"
-import { ExpressionsBinaryOperator } from "../../printer/model"
+import { constant_temp_operand, ExpressionsBinaryOperator } from "../../printer/model"
 import { reserve_exclusive_name } from "../growth"
 import { invoke as memInvoke } from "../mem_runtime"
 import runtimeRef from "../runtime/ref"
@@ -53,6 +53,7 @@ export default function (in: Input): Output {
             const p_name = fresh({ serial: piece.state.serial, prefix: "zx_str_piece_" })
 
             const bound = binding({
+                synthetic: constant_temp_operand,
                 state: { ...piece.state, serial: p_name.serial },
                 name: p_name.name,
                 value: piece.id
@@ -78,6 +79,7 @@ export default function (in: Input): Output {
     })
 
     const old_bound = binding({
+        synthetic: constant_temp_operand,
         state: buf_len.state,
         name: old_len_name.name,
         value: buf_len.id
@@ -104,6 +106,7 @@ export default function (in: Input): Output {
     const new_len_name = fresh({ serial: total.state.serial, prefix: "zx_str_new_" })
 
     const new_bound = binding({
+        synthetic: constant_temp_operand,
         state: { ...total.state, serial: new_len_name.serial },
         name: new_len_name.name,
         value: total.id

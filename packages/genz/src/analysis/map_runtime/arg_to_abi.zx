@@ -3,6 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import { fresh } from "../../ast"
 import { conditional, identifier, method, nullValue } from "../../ast/context"
+import { call_list_view } from "../../printer/model"
 
 import type { Table as TypeTable } from "core/type_table/model"
 import type { State, Node } from "../../ast/context"
@@ -30,6 +31,7 @@ export default function (in: Input): Output {
             state: in.state,
             target: in.raw_expr,
             path: ["view"],
+            call_kind: call_list_view,
             arguments: []
         })
     }
@@ -49,6 +51,7 @@ export default function (in: Input): Output {
                 state: cap_ident.state,
                 target: cap_ident.id,
                 path: ["view"],
+                call_kind: call_list_view,
                 arguments: []
             })
 

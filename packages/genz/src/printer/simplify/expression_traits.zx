@@ -1,6 +1,5 @@
-import bytes from "std:bytes"
-
 import {
+    call_list_view,
     ExpressionsBuiltinName,
     ExpressionsKind as E,
     ExpressionsUnaryOperator as Unary,
@@ -9,12 +8,12 @@ import {
 
 import type { Expressions } from "../model"
 
-export type Input = [Expressions, u32, bool]
+export type Input = [Expressions, u32]
 
 export type Output = { leaf: bool, simple: bool, container: bool }
 
 export default function (in: Input): Output {
-    const [tree, id, compact] = in
+    const [tree, id] = in
 
     const kind = tree.tags[id]
     const row = tree.offsets[id]
@@ -37,9 +36,9 @@ export default function (in: Input): Output {
     const container = kind == E.NamespaceType || kind == E.ContainerType
 
     const simple = match kind {
-        E.Call => compact && isViewCall(tree, row),
-        E.Unary => compact && isSimpleUnary(tree.unary_operator[row]),
-        E.Binary => compact && isSimpleBinary(tree.binary_operator[row]),
+        E.Call => tree.call_kind[row] == call_list_view,
+        E.Unary => isSimpleUnary(tree.unary_operator[row]),
+        E.Binary => isSimpleBinary(tree.binary_operator[row]),
         E.ErrorValue => true,
         E.NullValue => true,
         E.Unit => true,
@@ -55,7 +54,8 @@ export default function (in: Input): Output {
         E.Field => match tree.tags[tree.field_target[row]] {
             E.Identifier => true,
             E.Field => true,
-            E.Call => compact && isViewCall(tree, tree.offsets[tree.field_target[row]]),
+            E.Call =>
+                tree.call_kind[tree.offsets[tree.field_target[row]]] == call_list_view,
             _ => false
         },
         E.Tuple => true,
@@ -65,16 +65,6 @@ export default function (in: Input): Output {
     }
 
     return { leaf, simple, container }
-}
-
-function isViewCall(tree: Expressions, row: u32): bool {
-    const callee = tree.call_callee[row]
-
-    if (tree.call_arguments[row].is_not_empty || tree.tags[callee] != E.Field) {
-        return false
-    }
-
-    return bytes.equals(tree.field_name[tree.offsets[callee]], "view".bytes)
 }
 
 function isSimpleUnary(op: Unary): bool {

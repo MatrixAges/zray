@@ -25,6 +25,7 @@ import {
 import { header } from "@/ast/expressions"
 import { effects } from "@/ast/rows"
 import {
+    constant_temp_operand,
     ExpressionsBinaryOperator,
     ExpressionsBuiltinName,
     ExpressionsKind,
@@ -53,7 +54,12 @@ export default function (in: Input): Output {
 
     const stmt_start = ctx0.statements.tags.length
 
-    const bound_v = binding({ state: ctx0, name: val_name.name, value: in.value })
+    const bound_v = binding({
+        synthetic: constant_temp_operand,
+        state: ctx0,
+        name: val_name.name,
+        value: in.value
+    })
 
     const v_ref = identifier({ state: bound_v, name: val_name.name })
 
@@ -64,6 +70,7 @@ export default function (in: Input): Output {
     })
 
     const bound_t = binding({
+        synthetic: constant_temp_operand,
         state: trunc_call.state,
         name: trunc_name.name,
         value: trunc_call.id
@@ -152,6 +159,7 @@ export default function (in: Input): Output {
     })
 
     const wrapped = block({
+        synthetic: true,
         state: cast.state,
         label: label.name,
         first: stmt_start,

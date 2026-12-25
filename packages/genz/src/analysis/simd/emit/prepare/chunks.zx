@@ -2,6 +2,7 @@ import { bind, fresh } from "@/ast"
 import { binary, builtin, identifier, integer } from "@/ast/expressions"
 import { header } from "@/ast/statements"
 import {
+    variable_operand,
     ExpressionsBinaryOperator,
     ExpressionsBuiltinName,
     StatementsKind
@@ -107,6 +108,10 @@ export default function (in: Input): Output {
             variable_name: in.variables.variable_name
                 .push(vec_name.name).value
                 .push(acc_name.name).value,
+            variable_synthetic:
+                in.variables.variable_synthetic.push(variable_operand).value.push(
+                    variable_operand
+                ).value,
             variable_type_expr: in.variables.variable_type_expr
                 .push(in.values.vector_type).value
                 .push(in.source.element_type).value,

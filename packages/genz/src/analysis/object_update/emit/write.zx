@@ -10,7 +10,7 @@ import {
     integer as integerExpr
 } from "@/ast/context"
 import {
-    constant_temp,
+    constant_temp_aux,
     ExpressionsBinaryOperator,
     StatementsKind
 } from "@/printer/model"
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     const bound = binding({
         state: target.state,
         name: in.source.value_name,
-        synthetic: constant_temp,
+        synthetic: constant_temp_aux,
         value: in.source.value
     })
 
@@ -82,7 +82,7 @@ function writeMulti(req: { state: Input, changes: Changes }): Output {
             cur.context = binding({
                 state: cur.context,
                 name: indexedValueName(state.source.value_name, cur.index),
-                synthetic: constant_temp,
+                synthetic: constant_temp_aux,
                 value: changes.values[cur.index]
             })
             cur.index += 1

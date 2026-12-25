@@ -6,7 +6,7 @@ import {
     ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
-import exprEquals from "./expr_eq"
+import bindingValue from "./binding_value"
 import returnOperand from "./return_operand"
 import unwrapExpr from "./unwrap"
 
@@ -224,38 +224,6 @@ function flattenBlockStmt(input: Input, item: Item): Flattened? {
     }
 
     return { block, value, field_id: offset }
-}
-
-function bindingValue(input: Input, stmt: u32, id: u32): u32 {
-    const tree = input.ast[0].expressions
-    const row = tree.offsets[id]
-
-    if (tree.tags[id] != E.Builtin || tree.builtin_name[row] != B.As) {
-        return id
-    }
-
-    const stmts = input.ast[0].statements
-    const offset = stmts.offsets[stmt]
-
-    const ty = match stmts.tags[stmt] {
-        S.Constant => stmts.constant_type_expr[offset],
-        _ => stmts.variable_type_expr[offset]
-    }
-
-    const args = tree.builtin_arguments[row]
-
-    if (ty.is_null || args.length != 2) {
-        return id
-    }
-
-    const annotation = unwrapExpr(tree, input.breaks, ty)
-    const target = unwrapExpr(tree, input.breaks, args[0])
-
-    if (!exprEquals(tree, annotation, target)) {
-        return id
-    }
-
-    return args[1]
 }
 
 function tupleFirst(tree: Expressions, breaks: Breaks, value: u32): u32? {

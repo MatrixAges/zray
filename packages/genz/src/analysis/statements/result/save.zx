@@ -1,7 +1,7 @@
 import { fresh } from "@/ast"
 import { identifier } from "@/ast/context"
 import { binding } from "@/ast/statements"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import { output_prefix } from "./const"
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     })
 
     const saved = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         table: reference.state.statements,
         base: 0,
         name: fresh_name.name,

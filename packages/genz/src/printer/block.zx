@@ -11,6 +11,7 @@ export type Input = {
     ast: Ast[],
     frame: Frame,
     compact: bool,
+    outer_replacements: bool,
     facts?: Facts,
     stack: Frame[]
 }
@@ -61,7 +62,16 @@ export default function (in: Input): Output {
     const is_compact = in.compact
     const tags = breaks.tags
 
-    const scope: Scope = { breaks, substitutions, aliases }
+    const has_replacements =
+        in.outer_replacements || substitutions.is_not_empty || aliases.is_not_empty
+
+    const scope: Scope = {
+        breaks,
+        substitutions,
+        aliases,
+        has_replacements
+    }
+
     const following = in.stack.last
     const ends_statement = following.is_not_null && following.token == Token.Newline
     const leave = in.stack.push({ ...frame, action: Action.LeaveBlock }).value

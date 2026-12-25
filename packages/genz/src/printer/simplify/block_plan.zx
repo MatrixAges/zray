@@ -1,20 +1,16 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import {
     constant_native_result,
     constant_temp,
+    constant_temp_operand,
     constant_user,
-    ExpressionsBuiltinName,
-    ExpressionsKind as E,
-    ExpressionsPrimitive,
     StatementsKind as S
 } from "../model"
 import deadDiscard from "./dead_discard"
-import exprEquals from "./expr_eq"
 import flatten from "./flatten"
-import returnOperand from "./return_operand"
-import unwrapExpr from "./unwrap"
+import trivial from "./trivial_binding"
+import typeSafe from "./type_safe"
 
 import type { Plan as Input, Item, Substitutions, Use } from "./model"
 
@@ -86,8 +82,8 @@ export default function (in: Input): Output {
                 const pure = constant && weight.is_not_null
                 const local = constant && !stmts.constant_exported[row]
                 const origin = constant ? stmts.constant_synthetic[row] : constant_user
-                const temporary =
-                    local && (origin == constant_temp || origin == constant_native_result)
+                const temp = origin == constant_temp || origin >= constant_temp_operand
+                const temporary = local && (temp || origin == constant_native_result)
                 const eligible =
                     temporary && item.field_id.is_null && i + 1 < items.length
                 const name = match {
@@ -136,7 +132,7 @@ export default function (in: Input): Output {
                         if (same_stmt && earlier) {
                             s.eager_order = use.order
                         }
-                    } else if (origin == constant_temp && trivial(in, item, use.count)) {
+                    } else if (temp && trivial(in, item, use.count)) {
                         s.omitted[i] = true
                         s.aliases = s.aliases.set(name, rhs).value
                         s.eager_active = false
@@ -172,183 +168,4 @@ export default function (in: Input): Output {
     const kept = items.filter((item, index) => !plan.omitted[index]).value
 
     return { items: kept, ...replacements }
-}
-
-function trivial(input: Input, item: Item, count: u32): bool {
-    const tree = input.ast[0].expressions
-    const stmts = input.ast[0].statements
-    const row = stmts.offsets[item.id]
-
-    const annotation = stmts.constant_type_expr[row]
-
-    if (annotation.is_not_null && !booleanType(input, annotation)) {
-        return false
-    }
-
-    const expr = item.value ?? stmts.constant_value[row]
-    const id = unwrapExpr(tree, input.breaks, expr)
-
-    const literal = match tree.tags[id] {
-        E.Integer => true,
-        E.Float => true,
-        E.Boolean => true,
-        E.EnumLiteral => true,
-        E.NullValue => true,
-        E.String => true,
-        _ => false
-    }
-
-    if (literal) {
-        return true
-    }
-
-    if (tree.tags[id] == E.Field && count > 3) {
-        return false
-    }
-
-    const root = loop({ id, depth: 0 }, {
-        while: s => tree.tags[s.id] == E.Field && s.depth < 4,
-        next: s => {
-            s.id = tree.field_target[tree.offsets[s.id]]
-            s.depth += 1
-        },
-        return: s => s.id
-    })
-
-    if (tree.tags[root] != E.Identifier) {
-        return false
-    }
-
-    const key = try! encoding.decodeUtf8(tree.identifier[tree.offsets[root]])
-
-    return !input.facts.mutated.has(key) && input.facts.bindings.get(key).or_zero <= 1
-}
-
-function booleanType(input: Input, annotation: u32): bool {
-    const tree = input.ast[0].expressions
-    const ty = unwrapExpr(tree, input.breaks, annotation)
-
-    return tree.tags[ty] == E.Primitive &&
-        tree.primitive[tree.offsets[ty]] == ExpressionsPrimitive.Bool
-}
-
-function matchesType(input: Input, ty: u32, value: u32): bool {
-    const tree = input.ast[0].expressions
-    const rhs = unwrapExpr(tree, input.breaks, value)
-    const offset = tree.offsets[rhs]
-
-    if (tree.tags[rhs] == E.Call && tree.tags[tree.call_callee[offset]] == E.Field) {
-        const row = tree.offsets[tree.call_callee[offset]]
-        const name = tree.field_name[row]
-
-        const factory =
-            bytes.equals(name, "fromSlice".bytes) || bytes.equals(name, "empty".bytes)
-
-        return factory &&
-            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, tree.field_target[row]))
-    }
-
-    if (tree.tags[rhs] == E.Object) {
-        const object = tree.object_type_expr[offset]
-
-        return object.is_not_null &&
-            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, object))
-    }
-
-    if (tree.tags[rhs] == E.Builtin &&
-        tree.builtin_name[offset] == ExpressionsBuiltinName.As) {
-            const args = tree.builtin_arguments[offset]
-
-            return args.length == 2 &&
-                exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
-        }
-
-    return false
-}
-
-function typeSafe(input: Input, item: Item, next: Item): bool {
-    const tree = input.ast[0].expressions
-    const stmts = input.ast[0].statements
-    const row = stmts.offsets[item.id]
-    const annotation = stmts.constant_type_expr[row]
-    const expr = item.value ?? stmts.constant_value[row]
-
-    const defines_type = match tree.tags[expr] {
-        E.StructType => true,
-        E.ExternStructType => true,
-        E.UnionType => true,
-        _ => false
-    }
-
-    if (defines_type) {
-        return false
-    }
-
-    if (annotation.is_null || booleanType(input, annotation)) {
-        return true
-    }
-
-    const ty = unwrapExpr(tree, input.breaks, annotation)
-    const rhs = unwrapExpr(tree, input.breaks, expr)
-
-    if (matchesType(input, ty, rhs)) {
-        return true
-    }
-
-    if (tree.tags[rhs] == E.Conditional) {
-        const offset = tree.offsets[rhs]
-        const yes = matchesType(input, ty, tree.conditional_yes[offset])
-        const no = matchesType(input, ty, tree.conditional_no[offset])
-
-        if (yes && no) {
-            return true
-        }
-    }
-
-    if (next.field_id.is_not_null) {
-        return false
-    }
-
-    const kind = stmts.tags[next.id]
-    const next_row = stmts.offsets[next.id]
-
-    if (kind == S.Constant || kind == S.Variable) {
-        const next_ty = match kind {
-            S.Constant => stmts.constant_type_expr[next_row],
-            _ => stmts.variable_type_expr[next_row]
-        }
-
-        if (
-            next_ty.is_null ||
-                !exprEquals(tree, ty, unwrapExpr(tree, input.breaks, next_ty))
-        ) {
-            return false
-        }
-    }
-
-    const value: u32? = match kind {
-        S.Constant => next.value ?? stmts.constant_value[next_row],
-        S.Variable => next.value ?? stmts.variable_value[next_row],
-        S.Result => match {
-            next.value.is_not_null => next.value,
-            _ => stmts.result[next_row]
-        },
-        S.Expression => match {
-            next.value.is_not_null => next.value,
-            _ => returnOperand(input, stmts.expression[next_row])
-        },
-        _ => null
-    }
-
-    if (value.is_null) {
-        return false
-    }
-
-    const returned = unwrapExpr(tree, input.breaks, value)
-
-    if (tree.tags[returned] != E.Identifier) {
-        return false
-    }
-
-    return bytes.equals(stmts.constant_name[row], tree.identifier[tree.offsets[returned]])
 }

@@ -7,6 +7,7 @@ export type Input = {
     table: Columns,
     base: u32,
     label: u8[],
+    synthetic?: bool,
     start: u32,
     count: u32
 }
@@ -37,6 +38,7 @@ export default function (in: Input): Output {
             tags: result.tags,
             offsets: result.offsets,
             block_label: in.table.block_label.push(in.label).value,
+            block_synthetic: in.table.block_synthetic.push(in.synthetic.or_false).value,
             block_statements_start:
                 in.table.block_statements_start.push(in.start).value,
             block_statements_len: in.table.block_statements_len.push(in.count).value

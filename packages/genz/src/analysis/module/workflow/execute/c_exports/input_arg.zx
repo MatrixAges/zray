@@ -5,6 +5,7 @@ import {
     tuple,
     unit
 } from "@/ast/context"
+import { constant_temp_aux } from "@/printer/model"
 
 import type { Node, State as ContextState } from "@/ast/context"
 
@@ -58,6 +59,7 @@ export default function (in: Input): Output {
     }
 
     const with_const = binding({
+        synthetic: constant_temp_aux,
         state: tuple_expr.state,
         name: "zx_c_in",
         type_expr: in.in_type_expr,

@@ -1,10 +1,15 @@
-import { ExpressionsKind } from "@/printer/model"
+import { call_regular, ExpressionsKind } from "@/printer/model"
 
 import header from "../header"
 
 import type { State, Node as Output } from "./model"
 
-export type Input = { state: State, callee: u32, arguments: u32[] }
+export type Input = {
+    state: State,
+    callee: u32,
+    call_kind?: u8,
+    arguments: u32[]
+}
 
 export default function (in: Input): Output {
     const result = header({
@@ -31,6 +36,7 @@ export default function (in: Input): Output {
             tags: result.tags,
             offsets: result.offsets,
             call_callee: in.state.call_callee.push(in.callee).value,
+            call_kind: in.state.call_kind.push(in.call_kind ?? call_regular).value,
             call_arguments: in.state.call_arguments.push(in.arguments).value,
             valid: in.state.valid
         },

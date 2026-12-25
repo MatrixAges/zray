@@ -2,7 +2,7 @@ import { fresh } from "@/ast"
 import { operand_prefix } from "@/ast/context"
 import { header as expression } from "@/ast/expressions"
 import { header as statement } from "@/ast/statements"
-import { constant_temp, ExpressionsKind, StatementsKind } from "@/printer/model"
+import { constant_temp_operand, ExpressionsKind, StatementsKind } from "@/printer/model"
 
 import type { Snapshot as Input, Bound as Output } from "./model"
 
@@ -41,7 +41,9 @@ export default function (in: Input): Output {
                 offsets: binding.offsets,
                 constant_name: in.state.snapshots.constant_name.push(name.name).value,
                 constant_synthetic:
-                    in.state.snapshots.constant_synthetic.push(constant_temp).value,
+                    in.state.snapshots.constant_synthetic.push(
+                        constant_temp_operand
+                    ).value,
                 constant_type_expr:
                     in.state.snapshots.constant_type_expr.push(null).value,
                 constant_value: in.state.snapshots.constant_value.push(in.value).value,

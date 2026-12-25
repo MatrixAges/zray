@@ -10,7 +10,11 @@ import {
     unary
 } from "../../ast/context"
 import { branch } from "../../ast/statements"
-import { ExpressionsPrimitive, ExpressionsUnaryOperator } from "../../printer/model"
+import {
+    call_list_from_slice,
+    ExpressionsPrimitive,
+    ExpressionsUnaryOperator
+} from "../../printer/model"
 import runtimeRef from "../runtime/ref"
 import { slice_type } from "../types/state"
 
@@ -66,6 +70,7 @@ export default function (in: Input): Output {
         state: zero.state,
         target: slice_ctor.id,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [state_field.id, zero.id]
     })
 

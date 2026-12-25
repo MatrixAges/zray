@@ -23,6 +23,7 @@ import {
 import { effects } from "@/ast/rows"
 import { branch, breakValue, header as statementHeader } from "@/ast/statements"
 import {
+    variable_aux,
     ExpressionsBuiltinName,
     ExpressionsKind,
     ExpressionsPrimitive,
@@ -79,6 +80,7 @@ export default function (in: Input): Output {
     const true_lit = boolean({ state: bool_ty.state, value: true })
 
     const after_var = variable({
+        synthetic: variable_aux,
         state: true_lit.state,
         name: cond_name.name,
         type_expr: bool_ty.id,
@@ -124,6 +126,7 @@ export default function (in: Input): Output {
     const fallback = emitFallback(after_branch, in.type_id, in.type_expr)
 
     const wrapped = block({
+        synthetic: true,
         state: fallback.state,
         label: label.name,
         first: stmt_start,

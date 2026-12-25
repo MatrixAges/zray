@@ -1,7 +1,7 @@
 import { fresh } from "@/ast"
 import { binding, block, block_prefix } from "@/ast/context"
 import { branch } from "@/ast/statements"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import type { Node as Output } from "@/ast/context"
 import type { State as Input } from "./model"
@@ -10,14 +10,14 @@ export default function (in: Input): Output {
     const first = in.context.statements.tags.length
 
     const values = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: in.context,
         name: in.values_name,
         value: in.source.values
     })
 
     const position = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: values,
         name: in.position_name,
         value: in.source.position
@@ -36,6 +36,7 @@ export default function (in: Input): Output {
     const label = fresh({ serial: position.serial, prefix: block_prefix })
 
     const value = block({
+        synthetic: true,
         state: {
             ...position,
             statements: checked.table,

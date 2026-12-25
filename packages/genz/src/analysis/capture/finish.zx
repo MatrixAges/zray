@@ -22,6 +22,7 @@ export type Nodes = {
     builtin_name: ExpressionsBuiltinName[],
     builtin_arguments: u32[][],
     block_label: u8[][],
+    block_synthetic: bool[],
     block_statements_start: u32[],
     block_statements_len: u32[]
 }
@@ -54,6 +55,7 @@ export default function (in: Input): Output {
                 builtin_name: [],
                 builtin_arguments: [],
                 block_label: [],
+                block_synthetic: [],
                 block_statements_start: [],
                 block_statements_len: []
             },
@@ -75,6 +77,7 @@ export default function (in: Input): Output {
             builtin_name: [ExpressionsBuiltinName.As],
             builtin_arguments: [[in.layout, in.value]],
             block_label: [in.label],
+            block_synthetic: [true],
             block_statements_start: [in.statement_base],
             block_statements_len: [integers.narrow(count)]
         },

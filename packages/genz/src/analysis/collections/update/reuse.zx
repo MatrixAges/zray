@@ -2,7 +2,12 @@ import integers from "std:integer"
 
 import { fresh } from "@/ast"
 import { builtin, field, identifier, operand_prefix, text } from "@/ast/context"
-import { ExpressionsBuiltinName, ExpressionsKind, StatementsKind } from "@/printer/model"
+import {
+    variable_operand,
+    ExpressionsBuiltinName,
+    ExpressionsKind,
+    StatementsKind
+} from "@/printer/model"
 
 import { ptr_field } from "../../types/state"
 import candidate from "./candidate"
@@ -20,6 +25,8 @@ export default function (in: Input): Output {
         const variables = {
             variable_name:
                 in.context.variables.variable_name.push(name.name).value,
+            variable_synthetic:
+                in.context.variables.variable_synthetic.push(variable_operand).value,
             variable_type_expr:
                 in.context.variables.variable_type_expr.push(none).value,
             variable_value:

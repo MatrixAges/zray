@@ -6,6 +6,7 @@ import { fresh } from "@/ast"
 import { block } from "@/ast/body"
 import { identifier, initialize, operand_prefix, variable } from "@/ast/context"
 import { effects } from "@/ast/rows"
+import { variable_operand } from "@/printer/model"
 
 import clearSlots from "./clear_slots"
 
@@ -28,6 +29,7 @@ export default function (in: Input): Output {
     const name = fresh({ serial: context.serial, prefix: operand_prefix })
 
     const declared = variable({
+        synthetic: variable_operand,
         state: { ...context, serial: name.serial },
         name: name.name,
         value: in.value

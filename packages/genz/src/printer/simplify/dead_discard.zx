@@ -2,10 +2,13 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import {
+    constant_user,
+    constant_local,
     ExpressionsBuiltinName as B,
     ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
+import deadBorrow from "./dead_borrow"
 import unwrapExpr from "./unwrap"
 
 import type { Item, Plan } from "./model"
@@ -109,7 +112,10 @@ function findSyntheticConstant(input: Input, id: u32): u64? {
     const definition = items[found]
     const offset = stmts.offsets[definition.id]
 
-    if (stmts.constant_exported[offset] || stmts.constant_synthetic[offset].is_zero) {
+    const origin = stmts.constant_synthetic[offset]
+    const protected = origin == constant_user || origin == constant_local
+
+    if (stmts.constant_exported[offset] || protected) {
         return null
     }
 
@@ -250,40 +256,4 @@ function isPureLiteral(tag: E): bool {
         E.Unit => true,
         _ => false
     }
-}
-
-function deadBorrow(plan: Plan, inner: u32, counted: bool): bool {
-    const tree = plan.ast[0].expressions
-
-    if (tree.tags[inner] != E.Dereference) {
-        return false
-    }
-
-    const root = loop({ id: inner, depth: 0, done: false }, {
-        while: s => s.depth < 8 && !s.done,
-        next: s => {
-            const row = tree.offsets[s.id]
-            const child: u32? = match tree.tags[s.id] {
-                E.Dereference => tree.dereference[row],
-                E.Field => tree.field_target[row],
-                _ => null
-            }
-
-            if (child.is_null) {
-                s.done = true
-            } else {
-                s.id = child
-                s.depth += 1
-            }
-        },
-        return: s => s.id
-    })
-
-    if (tree.tags[root] != E.Identifier) {
-        return false
-    }
-
-    const name = try! encoding.decodeUtf8(tree.identifier[tree.offsets[root]])
-
-    return plan.facts.outside_discard_uses.get(name).or_zero > counted.to_u8
 }

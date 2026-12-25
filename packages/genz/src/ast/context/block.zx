@@ -8,6 +8,7 @@ import type { State, Node } from "./model"
 export type Input = {
     state: State,
     label: u8[],
+    synthetic?: bool,
     first: u64,
     value: u32
 }
@@ -30,6 +31,7 @@ export default function (in: Input): Output {
         table: in.state.expressions,
         base: in.state.source.expression_base,
         label: in.label,
+        synthetic: in.synthetic,
         start:
             integers.narrow(in.state.source.statement_base + in.first),
         count: integers.narrow(statements.table.tags.length - in.first)

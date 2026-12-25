@@ -6,7 +6,7 @@ import {
     expressionStatement as expression
 } from "@/ast/context"
 import { forLoop } from "@/ast/statements"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import append from "./append"
 import view from "./view"
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
     const first = viewed.context.statements.tags.length
 
     const bound = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: viewed.context,
         name: frame.bound_name,
         value: frame.input
@@ -54,6 +54,7 @@ export default function (in: Input): Output {
     const label = fresh({ serial: body.serial, prefix: block_prefix })
 
     const value = block({
+        synthetic: true,
         state: {
             ...body,
             serial: label.serial,

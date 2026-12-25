@@ -1,5 +1,5 @@
 import { namespace_name } from "@/analysis/runtime/const"
-import { ExpressionsKind } from "@/printer/model"
+import { call_regular, ExpressionsKind } from "@/printer/model"
 
 import { abi_binding, map_type_name, set_type_name } from "../const"
 
@@ -58,6 +58,7 @@ export default function (in: Input): Output {
             callee_name.bytes
         ]).value,
         call_callee,
+        call_kind: table.call_kind.push(call_regular).value,
         call_arguments: table.call_arguments.push(arguments).value
     }
 }

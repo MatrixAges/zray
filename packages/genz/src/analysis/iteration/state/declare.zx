@@ -1,4 +1,4 @@
-import { constant_temp, StatementsKind } from "@/printer/model"
+import { constant_temp, StatementsKind, variable_state } from "@/printer/model"
 
 import { emit as binding } from "../../binding"
 
@@ -14,7 +14,8 @@ export default function (in: Input): Output {
     }
 
     return binding({
-        synthetic: constant_temp,
+        synthetic: in.synthetic ?? constant_temp,
+        variable_synthetic: in.variable_synthetic ?? variable_state,
         kind,
         name: in.name,
         type_expr: in.layout,

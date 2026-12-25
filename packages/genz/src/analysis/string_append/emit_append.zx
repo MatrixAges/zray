@@ -1,5 +1,6 @@
 import { fresh } from "../../ast"
 import { block, initialize, method } from "../../ast/context"
+import { call_list_view } from "../../printer/model"
 import emitCopy from "./emit_copy"
 import emitInit from "./emit_init"
 
@@ -57,10 +58,12 @@ export default function (in: Input): Output {
         state: copied,
         target: init.buf_ident,
         path: ["view"],
+        call_kind: call_list_view,
         arguments: []
     })
 
     const wrapped = block({
+        synthetic: true,
         state: view_call.state,
         label: block_label.name,
         first: init.stmt_start,

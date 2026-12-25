@@ -20,6 +20,7 @@ import {
     initialize,
     unit
 } from "@/ast/context"
+import { constant_temp_aux } from "@/printer/model"
 
 import sync from "./sync"
 
@@ -124,6 +125,7 @@ function saveEntries(spec: { source: Input, invoked: Node, empty: bool }): Node 
     const called = match {
         empty => expressionStatement({ state, value: invoked.id }),
         _ => binding({
+            synthetic: constant_temp_aux,
             state,
             name: result.name,
             value: invoked.id,
@@ -156,6 +158,7 @@ function saveEntries(spec: { source: Input, invoked: Node, empty: bool }): Node 
     }
 
     return block({
+        synthetic: true,
         state: value.state,
         label: tag.name,
         first: 0,

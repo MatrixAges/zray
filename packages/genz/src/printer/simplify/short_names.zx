@@ -1,8 +1,10 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
 
 import { integer } from "../text"
+import firstBit from "./first_bit"
 
-import type { Candidate } from "./model"
+import type { Candidate, ShortNames as Output } from "./model"
 
 export type Input = {
     candidates: Candidate[],
@@ -13,18 +15,24 @@ export type Input = {
     complete: bool
 }
 
-export type Output = Map<string, u8[]>
-
 export default function (in: Input): Output {
-    const names: Output = Map.empty()
+    const short_names: Map<string, u8[]> = Map.empty()
+    const short_min_len: u32 = u32.max
+    const short_first_mask: u32 = 0
 
     if (!in.complete || in.candidates.is_empty) {
-        return names
+        return { short_names, short_min_len, short_first_mask }
     }
 
     const serials: FixedArray<u64, 26> = FixedArray.filled(0)
 
-    return loop({ names, i: 0, serials }, {
+    return loop({
+        short_names,
+        short_min_len,
+        short_first_mask,
+        i: 0,
+        serials
+    }, {
         while: s => s.i < in.candidates.length,
         next: s => {
             const { name, prefix } = in.candidates[s.i]
@@ -40,14 +48,20 @@ export default function (in: Input): Output {
                 const reserved = in.bindings.has(key) || in.jumps.has(key)
 
                 if (!reserved && !in.label_defs.has(key)) {
-                    s.names = s.names.set(name, raw).value
+                    s.short_names = s.short_names.set(name, raw).value
+                    s.short_first_mask = s.short_first_mask | firstBit(name.bytes[0])
+
+                    if (name.length < s.short_min_len) {
+                        s.short_min_len = integers.narrow(name.length)
+                    }
+
                     s.i += 1
                 }
             } else {
                 s.i += 1
             }
         },
-        return: s => s.names
+        return: s => s.omit("i", "serials")
     })
 }
 

@@ -1,19 +1,22 @@
 <Module>
     <Type from="flow_model" as="Flow" />
     <Type from="../../step/model" as="Step" />
-    <Type from="../../parameters/layout" as="Parameters" />
 
     <Args in={Flow.Prepared} out={Flow.Outcome} />
 
     <If on={$in.source.schedule.assignment == Step.Assignment.Projected}>
+        <Call
+            fn="seed_declaration"
+            in={$in.source.renewals.pick("first", "end")}
+        />
+
         <Call
             module="declare_state"
             in={{
                 ...$in.source.pick("type_id", "initial_state", "changed_name"),
                 emit: $in.body.emit,
                 name: $in.source.seed_name,
-                layout: Parameters.Layout.State,
-                mutable: $in.source.renewals.first != $in.source.renewals.end
+                ...$ctx.seed_declaration
             }}
         />
 

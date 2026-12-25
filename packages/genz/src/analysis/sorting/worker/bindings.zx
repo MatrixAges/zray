@@ -1,5 +1,5 @@
 import { header } from "@/ast/statements"
-import { constant_temp, StatementsKind } from "@/printer/model"
+import { constant_temp_operand, StatementsKind } from "@/printer/model"
 
 import { left_name, right_name } from "../functions/const"
 
@@ -34,7 +34,9 @@ export default function (in: Input): Output {
                             names[current.index].bytes
                         ).value,
                     constant_synthetic:
-                        current.table.constant_synthetic.push(constant_temp).value,
+                        current.table.constant_synthetic.push(
+                            constant_temp_operand
+                        ).value,
                     constant_type_expr:
                         current.table.constant_type_expr.push(null).value,
                     constant_value:

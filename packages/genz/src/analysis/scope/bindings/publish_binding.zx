@@ -1,6 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { constant_temp } from "@/printer/model"
+import { constant_temp_value, constant_temp_operand } from "@/printer/model"
 
 import { hasAtomic } from "../../types"
 import { Action } from "./model"
@@ -27,6 +27,7 @@ export default function (in: Input): Output {
     const { action, position, symbol, used } = binding
 
     const row: u64 = symbol.or_zero
+    const named = symbol.is_not_null && row.is_not_zero
     const fields = source.loop_fields
     const loop_field = fields.is_not_null && symbol.is_not_null && fields.symbols[row]
 
@@ -65,7 +66,7 @@ export default function (in: Input): Output {
             used => names[row],
             _ => []
         },
-        synthetic: constant_temp,
+        synthetic: named ? constant_temp_value : constant_temp_operand,
         type_id,
         loop_layout,
         value: lowered

@@ -13,7 +13,11 @@ import {
     undefined,
     variable
 } from "@/ast/context"
-import { ExpressionsBuiltinName } from "@/printer/model"
+import {
+    constant_temp_operand,
+    variable_aux,
+    ExpressionsBuiltinName
+} from "@/printer/model"
 
 import numberedName from "./numbered_name"
 
@@ -51,6 +55,7 @@ export default function (in: Input): Output {
         const first = memset_call.state.statements.tags.length
 
         const s1 = variable({
+            synthetic: variable_aux,
             state: memset_call.state,
             name: arr_name,
             type_expr: resolved_type,
@@ -60,6 +65,7 @@ export default function (in: Input): Output {
         const s2 = expressionStatement({ state: s1, value: memset_call.id })
 
         const blk = block({
+            synthetic: true,
             state: s2,
             label,
             first,
@@ -98,9 +104,15 @@ export default function (in: Input): Output {
 
     const first = try_dupe.state.statements.tags.length
 
-    const s1 = binding({ state: try_dupe.state, name: tmp_name, value: arg0 })
+    const s1 = binding({
+        synthetic: constant_temp_operand,
+        state: try_dupe.state,
+        name: tmp_name,
+        value: arg0
+    })
 
     const blk = block({
+        synthetic: true,
         state: s1,
         label,
         first,

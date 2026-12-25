@@ -3,6 +3,7 @@ import { bind, fresh } from "@/ast"
 import { binary, builtin, field, identifier, integer } from "@/ast/expressions"
 import { assignment, header } from "@/ast/statements"
 import {
+    variable_operand,
     ExpressionsBinaryOperator,
     ExpressionsBuiltinName,
     StatementsKind
@@ -118,6 +119,8 @@ export default function (in: Input): Output {
             alloc_pos: decl.tags.length,
             variables: {
                 variable_name: in.variables.variable_name.push(res_name.name).value,
+                variable_synthetic:
+                    in.variables.variable_synthetic.push(variable_operand).value,
                 variable_type_expr: in.variables.variable_type_expr.push(null).value,
                 variable_value: in.variables.variable_value.push(reused.id).value,
                 variable_exported: in.variables.variable_exported.push(false).value

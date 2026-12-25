@@ -14,6 +14,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
 import {
+    call_list_view,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
@@ -301,6 +302,7 @@ function sliceFromArg(req: { context: Context, arg_id: u32, type_id: u32 }): Con
         state: is_struct.state,
         target: req.arg_id,
         path: ["view"],
+        call_kind: call_list_view,
         arguments: []
     })
 

@@ -1,4 +1,4 @@
-import { constant_temp, StatementsKind } from "@/printer/model"
+import { constant_temp_value, StatementsKind } from "@/printer/model"
 
 import { emit as binding } from "../../binding"
 
@@ -15,7 +15,7 @@ export type Output = BindingRows
 
 export default function (in: Input): Output {
     return binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_value,
         kind: in.context_used ? StatementsKind.Constant : StatementsKind.Discard,
         name: in.context_name,
         type_expr: in.type_expr,

@@ -22,6 +22,7 @@ import {
     unit
 } from "@/ast/context"
 import {
+    constant_temp_operand,
     ExpressionsBinaryOperator,
     ExpressionsBuiltinName,
     ExpressionsKind
@@ -160,6 +161,7 @@ function lowerAlloc(req: DomainInput): Output {
     const first = memset_call.state.statements.tags.length
 
     const s1 = binding({
+        synthetic: constant_temp_operand,
         state: { ...memset_call.state, serial: next_serial },
         name: "raw".bytes,
         value: try_alloc.id
@@ -168,6 +170,7 @@ function lowerAlloc(req: DomainInput): Output {
     const s2 = expressionStatement({ state: s1, value: memset_call.id })
 
     const blk = block({
+        synthetic: true,
         state: s2,
         label,
         first,
@@ -233,8 +236,20 @@ function lowerWrite(req: DomainInput): Output {
     const yes_start = stmt_base + integers.narrow(unit_val.state.statements.tags.length)
     const s0 = result({ state: unit_val.state, value: err_val.id })
     const first = s0.statements.tags.length
-    const s1 = binding({ state: s0, name: slice_name, value: target_expr })
-    const s2 = binding({ state: s1, name: idx_name, value: index_expr })
+
+    const s1 = binding({
+        synthetic: constant_temp_operand,
+        state: s0,
+        name: slice_name,
+        value: target_expr
+    })
+
+    const s2 = binding({
+        synthetic: constant_temp_operand,
+        state: s1,
+        name: idx_name,
+        value: index_expr
+    })
 
     const s3 = branch({
         state: s2,
@@ -248,6 +263,7 @@ function lowerWrite(req: DomainInput): Output {
     const s4 = assignment({ state: s3, target: slot.id, value: value_expr })
 
     const blk = block({
+        synthetic: true,
         state: s4,
         label,
         first,

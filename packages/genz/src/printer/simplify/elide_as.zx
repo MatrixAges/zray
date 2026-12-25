@@ -22,7 +22,6 @@ import type { Ast, Breaks, Expressions, Frame, Scope } from "../model"
 export type Input = {
     ast: Ast[],
     frame: Frame,
-    compact: bool,
     breaks: Breaks,
     scopes: Scope[]
 }
@@ -199,7 +198,7 @@ function isSafeTypedLiteral(input: Input, id: u32): bool {
     const tree = input.ast[0].expressions
 
     return match tree.tags[id] {
-        E.ErrorValue => input.compact,
+        E.ErrorValue => true,
         E.String => true,
         E.NullValue => true,
         E.UndefinedValue => true,

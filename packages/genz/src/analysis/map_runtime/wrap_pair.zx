@@ -1,5 +1,6 @@
 import { fresh } from "../../ast"
 import { binding, block, identifier, integer, subscript, tuple } from "../../ast/context"
+import { constant_temp_aux } from "../../printer/model"
 import optToState from "./opt_to_state"
 
 import type { State, Node } from "../../ast/context"
@@ -22,6 +23,7 @@ export default function (in: Input): Output {
     const stmt_start = in.first_stmt ?? in.state.statements.tags.length
 
     const bound = binding({
+        synthetic: constant_temp_aux,
         state: { ...in.state, serial: res_name.serial },
         name: res_name.name,
         value: in.pair_expr
@@ -58,6 +60,7 @@ export default function (in: Input): Output {
     })
 
     const result = block({
+        synthetic: true,
         state: pair_val.state,
         label: blk_label.name,
         first: stmt_start,

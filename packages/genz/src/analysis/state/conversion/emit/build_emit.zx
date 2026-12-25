@@ -6,7 +6,7 @@ import {
 import { fresh } from "@/ast"
 import { identifier, operand_prefix } from "@/ast/context"
 import { binding } from "@/ast/statements"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import advanceState from "./advance_state"
 import event from "./event"
@@ -75,7 +75,7 @@ function reserveRows(reserve: Reserve): Reserved {
     const name = fresh({ serial: g2.context.serial, prefix: operand_prefix })
 
     const body = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         table: g2.body,
         base: 0,
         name: name.name,

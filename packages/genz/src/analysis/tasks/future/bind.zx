@@ -2,7 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { identifier } from "@/ast/context"
-import { StatementsKind } from "@/printer/model"
+import { variable_user, StatementsKind } from "@/printer/model"
 
 import invoke from "./invoke"
 import { Method } from "./invoke"
@@ -16,6 +16,7 @@ export type Statements = {
     tags: StatementsKind[],
     offsets: u32[],
     variable_name: u8[][],
+    variable_synthetic: u8[],
     variable_type_expr: u32?[],
     variable_value: u32[],
     variable_exported: bool[],
@@ -52,6 +53,7 @@ export default function (in: Input): Output {
         ],
         offsets: [0, 0, 0],
         variable_name: [in.name],
+        variable_synthetic: [variable_user],
         variable_type_expr: [null],
         variable_value: [in.value],
         variable_exported: [false],

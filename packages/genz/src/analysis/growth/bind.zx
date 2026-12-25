@@ -1,7 +1,7 @@
 import { fresh } from "../../ast"
 import { operand_prefix, identifier } from "../../ast/context"
 import { binding } from "../../ast/statements"
-import { constant_temp } from "../../printer/model"
+import { constant_temp_operand } from "../../printer/model"
 
 import type { State } from "../../ast/context"
 import type { Columns as Statements } from "../../ast/statements"
@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const name = fresh({ serial: in.state.serial, prefix: operand_prefix })
 
     const body = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         table: in.body,
         base: 0,
         name: name.name,

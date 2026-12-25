@@ -1,5 +1,7 @@
 import integers from "std:integer"
 
+import { constant_local, constant_user } from "@/printer/model"
+
 import { hasAtomic } from "../../types"
 import { value_route } from "../block/const"
 
@@ -44,6 +46,7 @@ export default function (in: Input): Output {
             used => context.names[row],
             _ => []
         },
+        synthetic: used && symbol.is_not_zero ? constant_local : constant_user,
         type_id,
         value: prepared.root
     }

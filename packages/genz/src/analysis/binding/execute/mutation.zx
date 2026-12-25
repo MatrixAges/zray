@@ -12,7 +12,12 @@ import {
     variable
 } from "@/ast/context"
 import { packSpan } from "@/ast/log"
-import { constant_temp, constantOrigin } from "@/printer/model"
+import {
+    call_list_from_slice,
+    constant_temp_operand,
+    constant_local,
+    constant_user
+} from "@/printer/model"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
@@ -62,8 +67,10 @@ export default function (in: Input): Output {
         _ => ({ state: emit, id: 0, valid: true })
     }
 
+    const local = sym.is_not_zero ? constant_local : constant_user
+
     const bound = binding({
-        synthetic: slice ? constant_temp : constantOrigin(name),
+        synthetic: slice ? constant_temp_operand : local,
         state: initialize(emitOrigin(resolved.state)),
         name: slice ? entry : name,
         type_expr: null,
@@ -107,6 +114,7 @@ function bindSlice(spec: {
         state: cap.state,
         target: spec.type_id,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [val.id, cap.id]
     })
 

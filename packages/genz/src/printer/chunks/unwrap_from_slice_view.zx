@@ -1,10 +1,8 @@
-import bytes from "std:bytes"
-
-import { ExpressionsKind as E } from "../model"
+import { call_list_view, call_list_from_slice, ExpressionsKind as E } from "../model"
 import { elideAs } from "../simplify"
 import emptyFrame from "./empty_frame"
 
-import type { Ast, Breaks, Expressions, Scope } from "../model"
+import type { Ast, Breaks, Scope } from "../model"
 
 export type Input = {
     ast: Ast[],
@@ -18,19 +16,26 @@ export type Output = u32
 export default function (in: Input): Output {
     const tree = in.ast[0].expressions
     const view = resolve(in, in.target)
-    const method = methodField(tree, view, "view")
+    const view_row = tree.offsets[view]
 
-    if (method.is_null || tree.call_arguments[tree.offsets[view]].is_not_empty) {
+    if (tree.tags[view] != E.Call || tree.call_kind[view_row] != call_list_view) {
         return in.target
     }
 
-    const source = resolve(in, tree.field_target[method])
+    const callee = tree.call_callee[view_row]
 
-    if (methodField(tree, source, "fromSlice").is_null) {
+    if (tree.tags[callee] != E.Field || tree.call_arguments[view_row].is_not_empty) {
         return in.target
     }
 
-    const args = tree.call_arguments[tree.offsets[source]]
+    const source = resolve(in, tree.field_target[tree.offsets[callee]])
+    const offset = tree.offsets[source]
+
+    if (tree.tags[source] != E.Call || tree.call_kind[offset] != call_list_from_slice) {
+        return in.target
+    }
+
+    const args = tree.call_arguments[offset]
 
     if (args.length != 2) {
         return in.target
@@ -72,29 +77,18 @@ export default function (in: Input): Output {
 }
 
 function resolve(input: Input, id: u32): u32 {
+    const kind = input.ast[0].expressions.tags[id]
+
+    if (kind == E.Call || kind == E.Integer) {
+        return id
+    }
+
     const frame = elideAs({
         ast: input.ast,
         scopes: input.scopes,
         breaks: input.breaks,
-        compact: true,
         frame: { ...emptyFrame({}), id }
     })
 
     return frame.id
-}
-
-function methodField(tree: Expressions, id: u32, name: string): u32? {
-    if (tree.tags[id] != E.Call) {
-        return null
-    }
-
-    const callee = tree.call_callee[tree.offsets[id]]
-
-    if (tree.tags[callee] != E.Field) {
-        return null
-    }
-
-    const row = tree.offsets[callee]
-
-    return bytes.equals(tree.field_name[row], name.bytes) ? row : null
 }

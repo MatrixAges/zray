@@ -1,9 +1,15 @@
 import { method } from "@/ast/context"
+import { call_list_view } from "@/printer/model"
 
 import type { State, Node as Output } from "@/ast/context"
 
 export type Input = { state: State, target: u32 }
 
 export default function (in: Input): Output {
-    return method({ ...in, path: ["view"], arguments: [] })
+    return method({
+        ...in,
+        path: ["view"],
+        call_kind: call_list_view,
+        arguments: []
+    })
 }

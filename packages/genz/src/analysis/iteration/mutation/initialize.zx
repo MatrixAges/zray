@@ -1,7 +1,7 @@
 import { binding as bind } from "@/ast/body"
 import { initialize } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import { Mode } from "./model"
 
@@ -9,7 +9,7 @@ import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const target = bind({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: { context: initialize(in.bases), body: { tags: [], offsets: [] } },
         name: in.target.name,
         value: in.target.value
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
 
     const bound = match {
         in.mode == Mode.Update => bind({
-            synthetic: constant_temp,
+            synthetic: constant_temp_operand,
             state: target,
             name: in.index.name,
             value: in.index.value

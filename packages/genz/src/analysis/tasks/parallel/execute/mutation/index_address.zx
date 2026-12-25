@@ -22,7 +22,11 @@ import {
     result,
     subscript
 } from "@/ast/context"
-import { ExpressionsBinaryOperator as Op, ExpressionsBuiltinName } from "@/printer/model"
+import {
+    constant_temp_aux,
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName
+} from "@/printer/model"
 
 import sync from "./sync"
 
@@ -80,6 +84,7 @@ export default function (in: Input): Output {
 
     const saved = match {
         in.indirect => binding({
+            synthetic: constant_temp_aux,
             state: failed,
             name: ptr.name,
             value: in.base,
@@ -89,6 +94,7 @@ export default function (in: Input): Output {
     }
 
     const bound = binding({
+        synthetic: constant_temp_aux,
         state: saved,
         name: idx.name,
         value: in.index,
@@ -138,6 +144,7 @@ export default function (in: Input): Output {
     const pointer = address({ state: item.state, value: item.id })
 
     return block({
+        synthetic: true,
         state: pointer.state,
         label: tag.name,
         first,

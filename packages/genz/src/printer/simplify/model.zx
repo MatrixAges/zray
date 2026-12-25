@@ -19,8 +19,13 @@ export type Use = {
     conditional: bool
 }
 
-export type Facts = {
+export type ShortNames = {
     short_names: Map<string, u8[]>,
+    short_min_len: u32,
+    short_first_mask: u32
+}
+
+export type Analysis = {
     mutated: Set<string>,
     outside_discard_uses: Map<string, u32>,
     bindings: Map<string, u32>,
@@ -29,6 +34,8 @@ export type Facts = {
     pure: Map<u64, u64>,
     complete: bool
 }
+
+export type Facts = ShortNames & Analysis
 
 export type Item = {
     id: u32,
@@ -46,3 +53,20 @@ export type Node = {
 }
 
 export type Substitutions = Map<u64, u64>
+
+export type Scan = Analysis & {
+    ranges: Range[],
+    stack: Node[],
+    label_defs: Map<string, u32>,
+    fixed_labels: Set<string>,
+    synthetics: Map<string, u8>,
+    candidates: Candidate[]
+}
+
+export type Traversal = {
+    ast: Ast[],
+    node: Node,
+    simple: bool,
+    stack: Node[],
+    breaks: Breaks
+}

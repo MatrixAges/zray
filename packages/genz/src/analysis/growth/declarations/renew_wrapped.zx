@@ -10,6 +10,7 @@ import {
 } from "@/ast/context"
 import { assignment, branch, close, open } from "@/ast/statements/builder"
 import {
+    call_list_from_slice,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "@/printer/model"
@@ -111,6 +112,7 @@ export default function (in: Input): Output {
         state: no_capacity.state,
         target: layout.id,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [copied.id, no_capacity.id]
     })
 

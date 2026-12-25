@@ -1,5 +1,5 @@
 import { binding } from "@/ast/context"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_aux } from "@/printer/model"
 
 import valueName from "./value_name"
 
@@ -20,7 +20,7 @@ export default function (in: Input): Output {
             current.context = binding({
                 state: current.context,
                 name: valueName({ target_name: in.source.target_name, index: position }),
-                synthetic: constant_temp,
+                synthetic: constant_temp_aux,
                 value: changes.values[current.index]
             })
 

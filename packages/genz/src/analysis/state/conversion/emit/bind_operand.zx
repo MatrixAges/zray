@@ -1,7 +1,7 @@
 import { fresh } from "@/ast"
 import { binding } from "@/ast/body"
 import { address, operand_prefix, dereference, identifier } from "@/ast/context"
-import { constant_temp, ExpressionsKind } from "@/printer/model"
+import { constant_temp_operand, ExpressionsKind } from "@/printer/model"
 
 import isInput from "../is_input"
 import isView from "../is_view"
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
     const name = fresh({ serial: operand.state.serial, prefix: operand_prefix })
 
     const bound = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: { context: { ...operand.state, serial: name.serial }, body },
         name: name.name,
         value: operand.id

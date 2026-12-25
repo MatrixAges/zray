@@ -6,12 +6,13 @@ import {
     emitName,
     emptyFrame,
     helperMode,
+    prepare,
     pushNode,
     pushProjection
 } from "./chunks"
 import errorReturnFrames from "./error_return_frames"
 import { Action, ByteSource, ExpressionsKind, Token } from "./model"
-import { elideAs, scanFunction } from "./simplify"
+import { elideAs, firstBit, scanFunction } from "./simplify"
 import { floatLiteral, indent, integer, quoted, source, token } from "./text"
 
 import type { Ast, Frame, Range, Scope } from "./model"
@@ -35,34 +36,8 @@ export default function (in: Input): Output {
     const base = emptyFrame({})
     const functions: FunctionScope[] = []
     const scopes: Scope[] = []
-    const jumps: Map<string, u32> = Map.empty()
 
-    const empty = {
-        ...ast[0].statements.pick(
-            "tags",
-            "offsets",
-            "break_value_label",
-            "break_value_value"
-        ),
-        jumps
-    }
-
-    const stack: Frame[] = match {
-        count == 1 => [],
-        _ => Array.withCapacity(32)
-    }
-
-    const output_cap: u64 = match {
-        count == 1 => 256,
-        count < 8 => 2048,
-        count < 32 => 8192,
-        _ => 16384
-    }
-
-    const init_output: u8[] = match {
-        output.is_empty && count.is_not_zero => Array.withCapacity(output_cap),
-        _ => output
-    }
+    const { stack, output: init_output, empty } = prepare({ ast, count, output })
 
     const zero: u32 = 0
     const declarations_tree = ast[0].declarations
@@ -112,7 +87,6 @@ export default function (in: Input): Output {
                 expression && !projected => elideAs({
                     ast,
                     frame: raw,
-                    compact: is_compact,
                     breaks,
                     scopes: current.scopes
                 }),
@@ -160,19 +134,19 @@ export default function (in: Input): Output {
                     if (frame.action == Action.Quoted) {
                         current.output = quoted({ output: current.output, text: name })
                     } else {
-                        const label = frame.bytes == ByteSource.BlockLabel ||
-                            frame.bytes == ByteSource.BreakLabel
                         const local = match frame.bytes {
                             ByteSource.ExpressionIdentifier => true,
                             ByteSource.StatementConstant => true,
                             ByteSource.StatementVariable => true,
-                            _ => label
+                            ByteSource.BlockLabel => true,
+                            ByteSource.BreakLabel => true,
+                            _ => false
                         }
                         const shorten = active && is_compact && local
 
                         const printed = match {
                             shorten =>
-                                printedName(name, current.functions[top].facts.short_names, label),
+                                printedName(name, current.functions[top].facts),
                             _ => name
                         }
 
@@ -215,7 +189,12 @@ export default function (in: Input): Output {
                 } else if (frame.action == Action.LeaveFn) {
                     current.functions = current.functions.pop().value
                 } else if (frame.action == Action.Block) {
+                    const outer = current.scopes
+                    const outer_replacements =
+                        outer.is_not_empty && outer[outer.length - 1].has_replacements
+
                     const plan = block({
+                        outer_replacements,
                         ast,
                         frame,
                         stack: current.stack,
@@ -276,18 +255,16 @@ export default function (in: Input): Output {
     return result.output
 }
 
-function printedName(name: u8[], names: Map<string, u8[]>, label: bool): u8[] {
-    if (names.is_empty || name.length < 6) {
+function printedName(name: u8[], facts: Facts): u8[] {
+    if (facts.short_names.is_empty || name.length < facts.short_min_len) {
         return name
     }
 
-    const candidate = label ? name[0] == 'b' : "ovslzitrd".bytes.includes(name[0])
-
-    if (!candidate) {
+    if ((facts.short_first_mask & firstBit(name[0])).is_zero) {
         return name
     }
 
     const key = try! encoding.decodeUtf8(name)
 
-    return names.get(key) ?? name
+    return facts.short_names.get(key) ?? name
 }

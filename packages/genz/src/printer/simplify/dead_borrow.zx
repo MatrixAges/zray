@@ -1,0 +1,47 @@
+import encoding from "std:encoding"
+
+import { ExpressionsKind as E } from "../model"
+
+import type { Plan } from "./model"
+
+export type Input = [Plan, u32, bool]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [plan, inner, counted] = in
+
+    const tree = plan.ast[0].expressions
+
+    if (tree.tags[inner] != E.Dereference) {
+        return false
+    }
+
+    const root = loop({ id: inner, depth: 0, done: false }, {
+        while: s => s.depth < 8 && !s.done,
+        next: s => {
+            const row = tree.offsets[s.id]
+            const child: u32? = match tree.tags[s.id] {
+                E.Dereference => tree.dereference[row],
+                E.Field => tree.field_target[row],
+                _ => null
+            }
+
+            if (child.is_null) {
+                s.done = true
+            } else {
+                s.id = child
+                s.depth += 1
+            }
+        },
+        return: s => s.id
+    })
+
+    if (tree.tags[root] != E.Identifier) {
+        return false
+    }
+
+    const name = try! encoding.decodeUtf8(tree.identifier[tree.offsets[root]])
+
+    return plan.facts.outside_discard_uses.get(name).or_zero > counted.to_u8
+}

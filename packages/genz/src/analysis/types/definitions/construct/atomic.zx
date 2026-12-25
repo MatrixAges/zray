@@ -1,4 +1,4 @@
-import { ExpressionsKind } from "@/printer/model"
+import { call_regular, ExpressionsKind } from "@/printer/model"
 
 import { standard_binding } from "../../abi"
 
@@ -40,6 +40,7 @@ export default function (in: Input): Output {
         field_target,
         field_name: state.field_name.concat(["atomic".bytes, "Value".bytes]).value,
         call_callee,
+        call_kind: state.call_kind.push(call_regular).value,
         call_arguments: state.call_arguments.push(args).value
     }
 }

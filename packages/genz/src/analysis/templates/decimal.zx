@@ -14,7 +14,7 @@ import {
     undefined as undefinedValue,
     variable
 } from "../../ast/context"
-import { ExpressionsKind, ExpressionsPrimitive } from "../../printer/model"
+import { variable_aux, ExpressionsKind, ExpressionsPrimitive } from "../../printer/model"
 import {
     digits_prefix,
     decimal_buffer_length,
@@ -84,6 +84,7 @@ export default function (in: Input): Output {
     const initial = undefinedValue(buffer_type.state)
 
     const state = variable({
+        synthetic: variable_aux,
         state: initial.state,
         name: name.name,
         type_expr: buffer_type.id,

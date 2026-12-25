@@ -1,6 +1,6 @@
 import { binding, discard, field, identifier } from "@/ast/context"
 import { empty } from "@/ast/statements"
-import { constant_temp } from "@/printer/model"
+import { constant_temp_operand } from "@/printer/model"
 
 import { io_name, process_name } from "../../functions/signature"
 import { context_name, allocator_name } from "../functions/const"
@@ -33,7 +33,7 @@ export default function (in: Input): Output {
                 const value = field({ state: current.context, target: context.id, name })
 
                 current.context = binding({
-                    synthetic: constant_temp,
+                    synthetic: constant_temp_operand,
                     state: value.state,
                     name,
                     type_expr: null,

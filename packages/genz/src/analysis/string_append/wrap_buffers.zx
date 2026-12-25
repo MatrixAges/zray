@@ -13,6 +13,7 @@ import {
     variable
 } from "../../ast/context"
 import {
+    call_list_from_slice,
     ExpressionsBuiltinName,
     ExpressionsKind,
     ExpressionsPrimitive
@@ -91,6 +92,7 @@ export default function (in: Input): Output {
         state: zero.state,
         target: slice_ctor.id,
         path: ["fromSlice"],
+        call_kind: call_list_from_slice,
         arguments: [empty_cast.id, zero.id]
     })
 
@@ -118,6 +120,7 @@ export default function (in: Input): Output {
     })
 
     const wrapped = block({
+        synthetic: true,
         state: declared,
         label: wrap_label.name,
         first: 0,

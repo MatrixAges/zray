@@ -7,6 +7,7 @@ export type Input = {
     state: State,
     target: u32,
     path: string[],
+    call_kind?: u8,
     arguments: u32[]
 }
 
@@ -29,6 +30,7 @@ export default function (in: Input): Output {
     return call({
         state: callee.state,
         callee: callee.id,
+        call_kind: in.call_kind,
         arguments: in.arguments,
         fallible: false
     })

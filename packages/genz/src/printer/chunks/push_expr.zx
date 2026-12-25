@@ -1,7 +1,11 @@
-import bytes from "std:bytes"
-
 import { builtin, compactBinary } from "../expression"
-import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import {
+    Action,
+    ByteSource,
+    call_list_view,
+    ExpressionsKind as E,
+    Token
+} from "../model"
 import emptyFrame from "./empty_frame"
 import unwrapFromSliceView from "./unwrap_from_slice_view"
 
@@ -29,12 +33,19 @@ export default function (in: Input): Output {
     const eid = tree.offsets[expr_idx]
     const erow: u64 = eid
 
-    if (ekind == ExpressionsKind.Field) {
+    if (ekind == E.Field) {
         const target = tree.field_target[erow]
-        const length = in.compact && bytes.equals(tree.field_name[erow], "len".bytes)
+        const fname = tree.field_name[erow]
+
+        const length = (
+            - fname.length == 3
+            - and fname[0] == 'l'
+            - and fname[1] == 'e'
+            - and fname[2] == 'n'
+        )
 
         const receiver = match {
-            length => unwrapFromSliceView({
+            length && mayResolveView(in, target) => unwrapFromSliceView({
                 ast,
                 scopes: in.scopes,
                 breaks: in.breaks,
@@ -56,7 +67,7 @@ export default function (in: Input): Output {
         }).value
     }
 
-    if (ekind == ExpressionsKind.Binary) {
+    if (ekind == E.Binary) {
         const { prec, flags, token, tight } = compactBinary(
             ast,
             in.scopes,
@@ -93,7 +104,7 @@ export default function (in: Input): Output {
         return right.push(space).value.push(op).value.push(space).value.push(left).value
     }
 
-    const is_builtin = ekind == ExpressionsKind.Builtin
+    const is_builtin = ekind == E.Builtin
 
     const args = match {
         is_builtin => tree.builtin_arguments[erow],
@@ -137,4 +148,18 @@ export default function (in: Input): Output {
         id: tree.call_callee[erow],
         prec: 90
     }).value
+}
+
+function mayResolveView(input: Input, target: u32): bool {
+    const tree = input.ast[0].expressions
+    const scopes = input.scopes
+
+    return match tree.tags[target] {
+        E.Call => tree.call_kind[tree.offsets[target]] == call_list_view,
+        E.Identifier => scopes.is_not_empty && scopes[scopes.length - 1].has_replacements,
+        E.Builtin => true,
+        E.Block => true,
+        E.Field => true,
+        _ => false
+    }
 }

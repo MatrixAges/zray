@@ -1,0 +1,115 @@
+import { ExpressionsKind as E, ExpressionsBuiltinName as B } from "../model"
+
+import type { Traversal as Input, Node } from "./model"
+
+export type Output = Node[]
+
+export default function (in: Input): Output {
+    const { node, stack } = in
+
+    const tree = in.ast[0].expressions
+    const kind = tree.tags[node.id]
+    const row = tree.offsets[node.id]
+    const blocked = { ...node, blocked: true }
+    const barrier = { ...node, barrier: true }
+
+    if (kind == E.Call) {
+        const callee = {
+            ...node,
+            id: tree.call_callee[row]
+        }
+
+        if (in.simple) {
+            return stack.push(callee).value
+        }
+
+        const args = pushList(stack.push(barrier).value, node, tree.call_arguments[row])
+
+        return args.push(callee).value
+    }
+
+    if (kind == E.Tuple) {
+        return pushList(stack, node, tree.tuple[row])
+    }
+
+    if (kind == E.TupleType) {
+        return pushList(stack, blocked, tree.tuple_type[row])
+    }
+
+    if (kind == E.Array) {
+        const args = pushList(stack.push(barrier).value, node, tree.array_values[row])
+
+        const element = tree.array_element_type[row]
+
+        return args.push({ ...blocked, id: element }).value
+    }
+
+    if (kind == E.Object) {
+        const start = tree.object_fields_start[row]
+        const ty = tree.object_type_expr[row]
+
+        const fields =
+            in.ast[0].fields.value.slice(start, start + tree.object_fields_len[row])
+
+        const args = pushList(stack, node, fields)
+
+        return match {
+            ty.is_null => args,
+            _ => args.push({ ...blocked, id: ty }).value
+        }
+    }
+
+    const args = tree.builtin_arguments[row]
+    const cast = tree.builtin_name[row] == B.As
+
+    if (cast && args.length == 2) {
+        const ty = args[0]
+        const value = args[1]
+        const pending = stack.push({ ...node, id: value }).value
+
+        return pending.push({ ...blocked, id: ty }).value
+    }
+
+    const runtime = match tree.builtin_name[row] {
+        B.IntCast => true,
+        B.FloatCast => true,
+        B.FloatFromInt => true,
+        B.IntFromFloat => true,
+        B.Trunc => true,
+        B.EnumFromInt => true,
+        B.IntFromEnum => true,
+        B.IntFromBool => true,
+        B.Abs => true,
+        B.Clz => true,
+        B.Ctz => true,
+        B.PopCount => true,
+        B.ByteSwap => true,
+        B.BitCast => true,
+        B.Floor => true,
+        B.Ceil => true,
+        B.Round => true,
+        B.Sqrt => true,
+        B.BitReverse => true,
+        B.Truncate => true,
+        B.Max => true,
+        B.Select => true,
+        B.Splat => true,
+        _ => false
+    }
+
+    return pushList(stack.push(barrier).value, runtime ? node : blocked, args)
+}
+
+function pushList(stack: Node[], node: Node, ids: u32[]): Node[] {
+    return loop({ stack, n: ids.length }, {
+        while: s => s.n.is_not_zero,
+        next: s => {
+            s.n -= 1
+            s.stack = s.stack.push({
+                ...node,
+                id: ids[s.n]
+            }).value
+        },
+        return: s => s.stack
+    })
+}

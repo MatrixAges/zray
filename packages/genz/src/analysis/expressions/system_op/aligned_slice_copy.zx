@@ -20,6 +20,7 @@ import {
     unit
 } from "@/ast/context"
 import {
+    constant_temp_operand,
     ExpressionsBinaryOperator,
     ExpressionsBuiltinName,
     ExpressionsPrimitive
@@ -206,7 +207,13 @@ export default function (in: Input): Output {
     const bwd_start = stmt_base + integers.narrow(s1.statements.tags.length)
     const s2 = expressionStatement({ state: s1, value: copy_bwd_call.id })
     const copy_yes = stmt_base + integers.narrow(s2.statements.tags.length)
-    const s3 = binding({ state: s2, name: dst_name, value: dst_slice.id })
+
+    const s3 = binding({
+        synthetic: constant_temp_operand,
+        state: s2,
+        name: dst_name,
+        value: dst_slice.id
+    })
 
     const s4 = branch({
         state: s3,
@@ -218,10 +225,23 @@ export default function (in: Input): Output {
     })
 
     const first = s4.statements.tags.length
-    const s5 = binding({ state: s4, name: slice_name, value: target_expr })
-    const s6 = binding({ state: s5, name: off_name, value: offset_expr })
+
+    const s5 = binding({
+        synthetic: constant_temp_operand,
+        state: s4,
+        name: slice_name,
+        value: target_expr
+    })
+
+    const s6 = binding({
+        synthetic: constant_temp_operand,
+        state: s5,
+        name: off_name,
+        value: offset_expr
+    })
 
     const s7 = binding({
+        synthetic: constant_temp_operand,
         state: s6,
         name: src_name,
         type_expr: src_slice_type.id,
@@ -247,6 +267,7 @@ export default function (in: Input): Output {
     })
 
     const blk = block({
+        synthetic: true,
         state: s9,
         label,
         first,

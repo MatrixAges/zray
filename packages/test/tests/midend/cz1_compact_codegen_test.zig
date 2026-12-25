@@ -474,6 +474,7 @@ test "compact Zig keeps user locals with temporary-looking names" {
 }
 
 const extract = compiler.zig.file_ledger.tree.extractRawSource;
+const extractWith = compiler.zig.file_ledger.tree.extractRawSourceWith;
 const Bundle = std.meta.Child(@typeInfo(@TypeOf(extract)).@"fn".param_types[1].?);
 
 fn functionBundle(comptime name: []const u8, comptime params: u32, comptime statements: u32) Bundle {
@@ -481,6 +482,9 @@ fn functionBundle(comptime name: []const u8, comptime params: u32, comptime stat
 
     bundle.range_starts = &.{0};
     bundle.range_lens = &.{1};
+    bundle.statements.variable_synthetic = &.{};
+    bundle.expressions.call_kind = &.{};
+    bundle.expressions.block_synthetic = &.{};
 
     const decls = &bundle.declarations;
 
@@ -1334,7 +1338,7 @@ test "compact operand names avoid parameters and preserve fields and readable ou
     stmts.tags = &.{ .Constant, .Result };
     stmts.offsets = &.{ 0, 0 };
     stmts.constant_name = &.{"operand_1"};
-    stmts.constant_synthetic = &.{1};
+    stmts.constant_synthetic = &.{4}; // constant_temp_operand
     stmts.constant_type_expr = &.{0};
     stmts.constant_value = &.{3};
     stmts.constant_exported = &.{false};
@@ -1351,7 +1355,6 @@ test "compact operand names avoid parameters and preserve fields and readable ou
     exprs.binary_left = &.{4};
     exprs.binary_right = &.{4};
 
-    const extractWith = compiler.zig.file_ledger.tree.extractRawSourceWith;
     const compact = (try extractWith(allocator, &bundle, true)).sources[0];
     const readable = (try extractWith(allocator, &bundle, false)).sources[0];
 
@@ -1370,8 +1373,19 @@ test "compact operand names avoid parameters and preserve fields and readable ou
     try testing.expect(std.mem.indexOf(u8, readable, "return operand_1 + operand_1;") != null);
 
     const user = try printBinding(allocator, "operand_1", 0, true);
+    const value = try printBinding(allocator, "value_0", 0, true);
 
     try testing.expectEqual(@as(usize, 3), std.mem.count(u8, user, "operand_1"));
+    try testing.expectEqual(@as(usize, 3), std.mem.count(u8, value, "value_0"));
+    try testing.expect(std.mem.indexOf(u8, value, "v0") == null);
+
+    // Keep the typed binding live and count only its declaration and two reads.
+    stmts.constant_synthetic = &.{1}; // constant_temp
+    exprs.field_name = &.{"field"};
+
+    const temp = (try extract(allocator, &bundle)).sources[0];
+
+    try testing.expectEqual(@as(usize, 3), std.mem.count(u8, temp, "operand_1"));
 
     stmts.constant_name = &.{"operand_1x"};
     exprs.identifier = &.{ "o0", "operand_1x" };
@@ -1413,6 +1427,27 @@ test "compact operand names avoid parameters and preserve fields and readable ou
     );
 }
 
+fn emitLoopModes(source: []const u8) ![2]compiler.zig.Bundle {
+    const allocator = testing.allocator;
+    var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "sum.zx", .source = source }}, .{ .entry = "sum.zx" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected ZX diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const compact = try compiler.zig.emitBundleWith(allocator, analysis.value.ir, true);
+
+    errdefer compact.deinit(allocator);
+
+    const readable = try compiler.zig.emitBundleWith(allocator, analysis.value.ir, false);
+
+    return .{ compact, readable };
+}
+
 test "compact vs readable emitBundleWith switches formatting, spacing, and short names with identical execution" {
     const source =
         \\export type Input = { x: u64, data: u8[] }
@@ -1436,24 +1471,10 @@ test "compact vs readable emitBundleWith switches formatting, spacing, and short
         \\}
     ;
 
-    const allocator = testing.allocator;
-    var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "sum.zx", .source = source }}, .{ .entry = "sum.zx" });
+    const compact, const readable = try emitLoopModes(source);
 
-    defer analysis.deinit();
-
-    if (analysis.value == .diagnostic) {
-        std.debug.print("unexpected ZX diagnostic: {s}\n", .{analysis.value.diagnostic.message});
-
-        return error.TestUnexpectedCompileFailure;
-    }
-
-    const compact = try compiler.zig.emitBundleWith(allocator, analysis.value.ir, true);
-
-    defer compact.deinit(allocator);
-
-    const readable = try compiler.zig.emitBundleWith(allocator, analysis.value.ir, false);
-
-    defer readable.deinit(allocator);
+    defer compact.deinit(testing.allocator);
+    defer readable.deinit(testing.allocator);
 
     const tight = try executeInBody(compact.source);
     const spaced = try executeInBody(readable.source);
@@ -1519,15 +1540,32 @@ test "compact Zig inlines view().len and collapses fromSlice(s, 0).view().len in
     exprs.call_callee = &.{ 4, 7 };
     exprs.call_arguments = &.{ &.{ 3, 5 }, &.{} };
 
-    const folded = (try extract(arena.allocator(), &bundle)).sources[0];
+    const alloc = arena.allocator();
 
-    try testing.expect(std.mem.indexOf(u8, folded, "return data.len;") != null);
+    exprs.call_kind = &.{ 2, 1 }; // call_list_from_slice, call_list_view
+
+    for ([_]bool{ true, false }) |compact| {
+        const folded = (try extractWith(alloc, &bundle, compact)).sources[0];
+
+        try testing.expect(std.mem.indexOf(u8, folded, "return data.len;") != null);
+    }
 
     exprs.integer = &.{1};
-    const retained = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    const retained = (try extract(alloc, &bundle)).sources[0];
 
     try testing.expect(std.mem.indexOf(u8, retained, ".fromSlice(") != null);
     try testing.expect(std.mem.indexOf(u8, retained, ".view().len") != null);
+
+    exprs.integer = &.{0};
+    exprs.call_kind = &.{ 0, 0 }; // call_regular
+
+    for ([_]bool{ true, false }) |compact| {
+        const regular = (try extractWith(alloc, &bundle, compact)).sources[0];
+
+        try testing.expect(std.mem.indexOf(u8, regular, ".fromSlice(") != null);
+        try testing.expect(std.mem.indexOf(u8, regular, ".view().len") != null);
+    }
 
     var ast = try compileZx(
         \\export type Input = u8[]
@@ -1571,6 +1609,171 @@ test "compact Zig inlines view().len and collapses fromSlice(s, 0).view().len in
         \\    try std.testing.expectEqual(@as(u64, 294), try gen.executeIn(alloc, "abc"));
         \\}
     );
+}
+
+fn parseLoopBounds(allocator: std.mem.Allocator, body: []const u8) !Ast {
+    const code = try allocator.dupeSentinel(u8, body, 0);
+    const ast = try Ast.parse(allocator, code, .{ .mode = .zig });
+
+    try testing.expectEqual(@as(usize, 0), ast.errors.len);
+
+    // Projected loops may test the bound on entry and again before the next iteration.
+    var found = false;
+
+    for (ast.nodes.items(.tag), ast.nodes.items(.data)) |tag, data| {
+        if (tag != .less_than) continue;
+
+        const left, const right = data.node_and_node;
+
+        if (!std.mem.endsWith(u8, ast.getNodeSource(left), ".i")) continue;
+
+        const bound = ast.getNodeSource(right);
+
+        try testing.expect(std.mem.indexOf(u8, bound, ".view().len") != null or
+            std.mem.indexOf(u8, bound, ".data.len") != null or
+            std.mem.indexOf(u8, bound, ".data.*.len") != null);
+
+        try testing.expect(std.mem.indexOf(u8, bound, ".fromSlice(") == null);
+
+        found = true;
+    }
+
+    try testing.expect(found);
+
+    return ast;
+}
+
+test "both Zig modes preserve user value_0 and simplify the same loop bounds" {
+    const compact, const readable = try emitLoopModes(
+        \\export type Input = { value_0: u64, data: u8[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const offset = in.value_0 + 1
+        \\    const data = in.data
+        \\
+        \\    return offset + loop({ data, i: 0, total: 0 }, {
+        \\        while: s => s.i < s.data.length,
+        \\        next: s => {
+        \\            s.total += offset + s.data[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer compact.deinit(testing.allocator);
+    defer readable.deinit(testing.allocator);
+
+    const tight = try executeInBody(compact.source);
+    const spaced = try executeInBody(readable.source);
+
+    errdefer std.debug.print("compact:\n{s}\nreadable:\n{s}\n", .{ tight, spaced });
+
+    for ([_][]const u8{ tight, spaced }) |body| {
+        try testing.expect(std.mem.indexOf(u8, body, "in.value_0") != null);
+    }
+
+    try testing.expect(std.mem.indexOf(u8, tight, "var s0:") != null);
+    try testing.expect(std.mem.indexOf(u8, tight, "const v0:") != null);
+    try testing.expect(std.mem.indexOf(u8, tight, "const d0:") != null);
+    try testing.expect(hasNumberedDecl(spaced, "var state_"));
+    try testing.expect(hasNumberedDecl(spaced, "const value_"));
+    try testing.expect(hasNumberedDecl(spaced, "const loop_seed_"));
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const tight_ast = try parseLoopBounds(arena.allocator(), tight);
+    const spaced_ast = try parseLoopBounds(arena.allocator(), spaced);
+
+    try testing.expectEqualSlices(Ast.Node.Tag, tight_ast.nodes.items(.tag), spaced_ast.nodes.items(.tag));
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "add the offset once and once per byte" {
+        \\    const alloc = std.testing.allocator;
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 6), try gen.executeIn(alloc, .{ .value_0 = 5, .data = "" }));
+        \\    try std.testing.expectEqual(@as(u64, 306), try gen.executeIn(alloc, .{ .value_0 = 2, .data = "abc" }));
+        \\}
+    ;
+
+    try runGeneratedLoop(compact.source, compact.types, runner);
+    try runGeneratedLoop(readable.source, readable.types, runner);
+}
+
+test "compact Zig shortens synthetic loop variables and block labels while updating a slice" {
+    const compact, const readable = try emitLoopModes(
+        \\export type Input = { data: u8[], prefix: u8[] }
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const first = in.data[0]
+        \\    const second = in.data[1]
+        \\    const window: FixedArray<u8, 2> = [first, second]
+        \\
+        \\    return loop({ data: in.data, out: in.prefix, window, i: 2 }, {
+        \\        while: s => s.i < s.data.length,
+        \\        next: s => {
+        \\            const slot = s.i % 2
+        \\
+        \\            s.out = s.out.push(s.window[slot]).value
+        \\            s.window[slot] = s.data[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+    );
+
+    defer compact.deinit(testing.allocator);
+    defer readable.deinit(testing.allocator);
+
+    const tight = try executeInBody(compact.source);
+    const spaced = try executeInBody(readable.source);
+
+    errdefer std.debug.print("compact:\n{s}\nreadable:\n{s}\n", .{ tight, spaced });
+
+    for ([_][]const u8{ "state_", "loop_seed_", "operand_", "block_" }) |prefix| {
+        try testing.expect(std.mem.indexOf(u8, tight, prefix) == null);
+    }
+
+    try testing.expect(hasNumberedDecl(tight, "var s"));
+    try testing.expect(hasNumberedDecl(tight, "var o"));
+    try testing.expect(hasNumberedDecl(tight, "const d"));
+    try testing.expect(hasNumberedDecl(tight, "const k"));
+    try testing.expect(hasNumberedLabel(tight, "l"));
+    try testing.expect(hasNumberedDecl(spaced, "var state_"));
+    try testing.expect(hasNumberedDecl(spaced, "var operand_"));
+    try testing.expect(hasNumberedDecl(spaced, "const loop_seed_"));
+    try testing.expect(hasNumberedDecl(spaced, "const loop_fields_"));
+    try testing.expect(hasNumberedLabel(spaced, "block_"));
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "append all but the last two bytes to the prefix" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\
+        \\    defer arena.deinit();
+        \\
+        \\    const alloc = arena.allocator();
+        \\
+        \\    try std.testing.expectEqualStrings("x", try gen.executeIn(alloc, .{ .data = "ab", .prefix = "x" }));
+        \\    try std.testing.expectEqualStrings("xabcd", try gen.executeIn(alloc, .{ .data = "abcdef", .prefix = "x" }));
+        \\}
+    ;
+
+    try runGeneratedLoop(compact.source, compact.types, runner);
+    try runGeneratedLoop(readable.source, readable.types, runner);
 }
 
 test "short names avoid collisions with user locals and Zig primitive types" {

@@ -1,20 +1,11 @@
 import {
     ExpressionsKind as E,
-    ExpressionsBinaryOperator as Op,
-    ExpressionsBuiltinName as B
+    ExpressionsBinaryOperator as Op
 } from "../model"
+import callChildren from "./call_children"
 import unwrapExpr from "./unwrap"
 
-import type { Ast } from "../model"
-import type { Node } from "./model"
-
-export type Input = {
-    ast: Ast[],
-    node: Node,
-    simple: bool,
-    stack: Node[],
-    jumps: Map<string, u32>
-}
+import type { Traversal as Input, Node } from "./model"
 
 export type Output = Node[]
 
@@ -49,39 +40,21 @@ export default function (in: Input): Output {
     if (kind == E.AddressOf) {
         const id = tree.address_of[row]
 
-        const breaks = {
-            ...in.ast[0].statements.pick(
-                "tags",
-                "offsets",
-                "break_value_label",
-                "break_value_value"
-            ),
-            jumps: in.jumps
-        }
-
-        const array = tree.tags[unwrapExpr(tree, breaks, id)] == E.Array
+        const array = tree.tags[unwrapExpr(tree, in.breaks, id)] == E.Array
 
         return stack.push({ ...node, blocked: node.blocked || !array, id }).value
     }
 
-    if (kind == E.Field) {
-        return stack.push({
-            ...node,
-            id: tree.field_target[row]
-        }).value
-    }
-
     if (kind == E.FixedArrayType) {
-        return stack.push({
-            ...blocked,
-            id: tree.fixed_array_type_element[row]
-        }).value.push({
-            ...blocked,
-            id: tree.fixed_array_type_length[row]
-        }).value
+        const element = tree.fixed_array_type_element[row]
+        const length = tree.fixed_array_type_length[row]
+        const pending = stack.push({ ...blocked, id: element }).value
+
+        return pending.push({ ...blocked, id: length }).value
     }
 
     const unary: u32? = match kind {
+        E.Field => tree.field_target[row],
         E.Unary => tree.unary_operand[row],
         E.TryValue => tree.try_value[row],
         E.Dereference => tree.dereference[row],
@@ -92,7 +65,8 @@ export default function (in: Input): Output {
     }
 
     if (unary.is_not_null) {
-        const pending = in.simple ? stack : stack.push(barrier).value
+        const direct_child = in.simple || kind == E.Field
+        const pending = direct_child ? stack : stack.push(barrier).value
 
         return pending.push({ ...node, id: unary }).value
     }
@@ -103,82 +77,25 @@ export default function (in: Input): Output {
         const right = short ? branch : node
         const pending = in.simple ? stack : stack.push(barrier).value
 
-        return pending.push({
-            ...right,
-            id: tree.binary_right[row]
-        }).value.push({
-            ...node,
-            id: tree.binary_left[row]
-        }).value
+        const lhs = tree.binary_left[row]
+        const rhs = tree.binary_right[row]
+        const args = pending.push({ ...right, id: rhs }).value
+
+        return args.push({ ...node, id: lhs }).value
     }
 
-    if (kind == E.Call || kind == E.Builtin) {
-        if (kind == E.Call) {
-            if (in.simple) {
-                return stack.push({
-                    ...node,
-                    id: tree.call_callee[row]
-                }).value
-            }
-
-            const args =
-                pushList(stack.push(barrier).value, node, tree.call_arguments[row])
-
-            return args.push({
-                ...node,
-                id: tree.call_callee[row]
-            }).value
-        }
-
-        const args = tree.builtin_arguments[row]
-        const cast = tree.builtin_name[row] == B.As
-
-        if (cast && args.length == 2) {
-            return stack.push({
-                ...node,
-                id: args[1]
-            }).value.push({
-                ...blocked,
-                id: args[0]
-            }).value
-        }
-
-        const runtime = match tree.builtin_name[row] {
-            B.IntCast => true,
-            B.FloatCast => true,
-            B.FloatFromInt => true,
-            B.IntFromFloat => true,
-            B.Trunc => true,
-            B.EnumFromInt => true,
-            B.IntFromEnum => true,
-            B.IntFromBool => true,
-            B.Abs => true,
-            B.Clz => true,
-            B.Ctz => true,
-            B.PopCount => true,
-            B.ByteSwap => true,
-            B.BitCast => true,
-            B.Floor => true,
-            B.Ceil => true,
-            B.Round => true,
-            B.Sqrt => true,
-            B.BitReverse => true,
-            B.Truncate => true,
-            B.Max => true,
-            B.Select => true,
-            B.Splat => true,
-            _ => false
-        }
-
-        return pushList(stack.push(barrier).value, runtime ? node : blocked, args)
+    const arguments = match kind {
+        E.Call => true,
+        E.Builtin => true,
+        E.Tuple => true,
+        E.TupleType => true,
+        E.Array => true,
+        E.Object => true,
+        _ => false
     }
 
-    if (kind == E.Tuple) {
-        return pushList(stack, node, tree.tuple[row])
-    }
-
-    if (kind == E.TupleType) {
-        return pushList(stack, blocked, tree.tuple_type[row])
+    if (arguments) {
+        return callChildren(in)
     }
 
     const record = kind == E.StructType || kind == E.ExternStructType
@@ -209,60 +126,29 @@ export default function (in: Input): Output {
                     s.stack = s.stack.push({ ...blocked, id: value }).value
                 }
 
-                s.stack = s.stack.push({
-                    ...blocked,
-                    id: fields.value[f]
-                }).value
+                const id = fields.value[f]
+                s.stack = s.stack.push({ ...blocked, id }).value
             },
             return: s => s.stack
         })
     }
 
-    if (kind == E.Array) {
-        const args = pushList(stack.push(barrier).value, node, tree.array_values[row])
-
-        return args.push({
-            ...blocked,
-            id: tree.array_element_type[row]
-        }).value
-    }
-
-    if (kind == E.Object) {
-        const start = tree.object_fields_start[row]
-        const ty = tree.object_type_expr[row]
-
-        const fields =
-            in.ast[0].fields.value.slice(start, start + tree.object_fields_len[row])
-
-        const args = pushList(stack, node, fields)
-
-        return match {
-            ty.is_null => args,
-            _ => args.push({ ...blocked, id: ty }).value
-        }
-    }
-
     if (kind == E.Conditional) {
-        return stack.push(barrier).value.push({
-            ...branch,
-            id: tree.conditional_no[row]
-        }).value.push({
-            ...branch,
-            id: tree.conditional_yes[row]
-        }).value.push({
-            ...branch,
-            id: tree.conditional_condition[row]
-        }).value
+        const no = tree.conditional_no[row]
+        const yes = tree.conditional_yes[row]
+        const condition = tree.conditional_condition[row]
+        const pending = stack.push(barrier).value.push({ ...branch, id: no }).value
+        const arms = pending.push({ ...branch, id: yes }).value
+
+        return arms.push({ ...branch, id: condition }).value
     }
 
     if (kind == E.CatchValue) {
-        return stack.push(barrier).value.push({
-            ...branch,
-            id: tree.catch_value_result[row]
-        }).value.push({
-            ...node,
-            id: tree.catch_value_value[row]
-        }).value
+        const result = tree.catch_value_result[row]
+        const value = tree.catch_value_value[row]
+        const pending = stack.push(barrier).value.push({ ...branch, id: result }).value
+
+        return pending.push({ ...node, id: value }).value
     }
 
     if (kind == E.Selection) {
@@ -278,10 +164,8 @@ export default function (in: Input): Output {
                 const arm = tree.selection_arms_start[row] + s.n
                 const value = arms.value[arm]
 
-                s.stack = s.stack.push({
-                    ...branch,
-                    id: arms.result[arm]
-                }).value
+                const id = arms.result[arm]
+                s.stack = s.stack.push({ ...branch, id }).value
 
                 if (value.is_not_null) {
                     s.stack = s.stack.push({ ...blocked, id: value }).value
@@ -329,18 +213,4 @@ export default function (in: Input): Output {
     }
 
     return stack
-}
-
-function pushList(stack: Node[], node: Node, ids: u32[]): Node[] {
-    return loop({ stack, n: ids.length }, {
-        while: s => s.n.is_not_zero,
-        next: s => {
-            s.n -= 1
-            s.stack = s.stack.push({
-                ...node,
-                id: ids[s.n]
-            }).value
-        },
-        return: s => s.stack
-    })
 }

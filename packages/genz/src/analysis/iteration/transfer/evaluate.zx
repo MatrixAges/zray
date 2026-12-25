@@ -9,7 +9,7 @@ import {
     unary
 } from "@/ast/context"
 import {
-    constant_temp,
+    constant_temp_operand,
     ExpressionsBinaryOperator,
     ExpressionsUnaryOperator
 } from "@/printer/model"
@@ -22,7 +22,7 @@ export default function (in: Input): Output {
     const first = in.context.statements.tags.length
 
     const input = binding({
-        synthetic: constant_temp,
+        synthetic: constant_temp_operand,
         state: in.context,
         name: in.names.operand,
         value: in.source.value
@@ -71,6 +71,7 @@ export default function (in: Input): Output {
     const label = fresh({ serial: ready.serial, prefix: block_prefix })
 
     const evaluated = block({
+        synthetic: true,
         state: { ...ready, serial: label.serial },
         label: label.name,
         first,
