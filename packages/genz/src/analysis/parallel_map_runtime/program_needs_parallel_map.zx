@@ -17,7 +17,11 @@ export default function (in: Input): Output {
         return true
     }
 
-    return in.functions.expressions.some(table => hasParallelMap(table))
+    const reachable = in.reachable_functions
+
+    return in.functions.expressions.some((table, i) =>
+        (reachable.is_null || reachable[i]) && hasParallelMap(table)
+    )
 }
 
 function hasParallelMap(table: Expressions): bool {

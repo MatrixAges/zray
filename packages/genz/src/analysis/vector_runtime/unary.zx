@@ -11,6 +11,10 @@ import lanes from "./lanes"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (!in.needs.unary) {
+        return in
+    }
+
     const { value, item, op } = in
 
     const mask = builtin({ state: in.rows.context, name: Fn.Splat, arguments: [in.no] })

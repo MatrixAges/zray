@@ -38,8 +38,13 @@ export default function (in: Input): Output {
     }
 
     const functions = scan.functions
+    const reachable = scan.reachable_functions
 
-    if (functions.stores.some(store => store.paths.is_not_empty)) {
+    const stores = functions.stores.some((store, i) =>
+        (reachable.is_null || reachable[i]) && store.paths.is_not_empty
+    )
+
+    if (stores) {
         return true
     }
 
@@ -63,7 +68,9 @@ export default function (in: Input): Output {
         return true
     }
 
-    return functions.expressions.some(exprs => needsArena(exprs, externals, false))
+    return functions.expressions.some((exprs, i) =>
+        (reachable.is_null || reachable[i]) && needsArena(exprs, externals, false)
+    )
 }
 
 function needsArena(exprs: Expressions, externals: u32?[], entry: bool): bool {

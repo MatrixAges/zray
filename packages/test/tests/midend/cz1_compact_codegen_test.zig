@@ -828,12 +828,43 @@ fn runGeneratedLoop(source: []const u8, types: ?[]const u8, runner: []const u8) 
 
     defer testing.allocator.free(path);
 
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const argv: []const []const u8 = if (types == null)
+        &.{ "zig", "test", "runner.zig" }
+
+    else if (std.mem.indexOf(u8, source, "@import(\"zxc_standard\")") == null)
+        &.{ "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=types.zig" }
+    else blk: {
+        const allocator = arena.allocator();
+        const root = try std.Io.Dir.cwd().realPathFileAlloc(testing.io, "../std/src", allocator);
+
+        break :blk &.{
+            "zig",
+            "test",
+            "--dep",
+            "zxc_abi",
+            "--dep",
+            "zxc_standard",
+            "-Mroot=runner.zig",
+            "-Mzxc_abi=types.zig",
+            "--dep",
+            "zxc_abi",
+            "--dep",
+            "sha256_backend",
+            "--dep",
+            "bytes_backend",
+            try std.fmt.allocPrint(allocator, "-Mzxc_standard={s}/root.zig", .{root}),
+            try std.fmt.allocPrint(allocator, "-Msha256_backend={s}/crypto/sha256.zig", .{root}),
+            try std.fmt.allocPrint(allocator, "-Mbytes_backend={s}/bytes/fast.zig", .{root}),
+        };
+    };
+
     const proc = try std.process.run(testing.allocator, testing.io, .{
         .cwd = .{ .path = path },
-        .argv = if (types != null)
-            &.{ "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=types.zig" }
-        else
-            &.{ "zig", "test", "runner.zig" },
+        .argv = argv,
         .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
     });
 
@@ -1121,7 +1152,19 @@ test "read-only bytes keep Slice without growth or memory helpers in the ABI" {
     }
 }
 
-fn expectAbiAlias(source: []const u8, prefix: []const u8) !void {
+fn expectNoRedundantAliases(types: []const u8) !void {
+    var lines = std.mem.tokenizeScalar(u8, types, '\n');
+
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, line, "pub const val_") or std.mem.startsWith(u8, line, "pub const viw_")) {
+            errdefer std.debug.print("unexpected ABI alias: {s}\n", .{line});
+
+            try testing.expect(std.mem.indexOf(u8, line, " = typ_") == null);
+        }
+    }
+}
+
+fn expectAbiReuse(source: []const u8, prefix: []const u8) !void {
     var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "record.zx", .source = source }}, .{ .entry = "record.zx" });
 
     defer analysis.deinit();
@@ -1130,23 +1173,19 @@ fn expectAbiAlias(source: []const u8, prefix: []const u8) !void {
 
     defer bundle.deinit();
 
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "pub const typ_") != null);
+    try expectNoRedundantAliases(bundle.types);
+
     var declarations = std.mem.tokenizeScalar(u8, bundle.types, '\n');
-    var found = false;
 
     while (declarations.next()) |line| {
         if (!std.mem.startsWith(u8, line, prefix)) continue;
         try testing.expect(std.mem.indexOf(u8, line, " = struct {") == null);
-        if (std.mem.indexOf(u8, line, " = typ_") == null) continue;
-        try testing.expect(std.mem.endsWith(u8, line, ";"));
-
-        found = true;
     }
-
-    try testing.expect(found);
 }
 
 test "pure value structs reuse the ABI type without a duplicate struct" {
-    try expectAbiAlias(
+    try expectAbiReuse(
         \\export type Input = { x: u64, y: u64 }
         \\
         \\export type Output = Input
@@ -1158,7 +1197,7 @@ test "pure value structs reuse the ABI type without a duplicate struct" {
 }
 
 test "views of slice-bearing structs reuse the ABI type" {
-    try expectAbiAlias(
+    try expectAbiReuse(
         \\export type Input = { items: u64[], count: u64 }
         \\
         \\export type Output = Input
@@ -1214,7 +1253,7 @@ test "an entry returning an allocated slice uses the shared Arena allocator" {
     try testing.expect(std.mem.indexOf(u8, ast.source, "fn zxArenaAlloc(") == null);
 }
 
-test "pure loop state uses the ABI type directly and keeps the public value alias" {
+test "pure loop state uses the ABI type directly without a public value alias" {
     const source =
         \\export type Input = { x: u64, y: u64 }
         \\
@@ -1245,20 +1284,7 @@ test "pure loop state uses the ABI type directly and keeps the public value alia
     try testing.expect(std.mem.indexOf(u8, body, "zx_abi.typ_") != null);
     try testing.expect(std.mem.indexOf(u8, body, "zx_abi.val_") == null);
     try testing.expect(std.mem.indexOf(u8, body, "zx_abi.viw_") == null);
-
-    var lines = std.mem.tokenizeScalar(u8, bundle.types, '\n');
-
-    while (lines.next()) |line| {
-        if (!std.mem.startsWith(u8, line, "pub const val_")) continue;
-
-        const target = std.mem.indexOf(u8, line, " = typ_") orelse continue;
-
-        try testing.expect(std.mem.endsWith(u8, line, ";"));
-
-        const name = line[target + " = ".len .. line.len - 1];
-
-        if (std.mem.indexOf(u8, body, name) != null) break;
-    } else return error.MissingValueAlias;
+    try expectNoRedundantAliases(bundle.types);
 
     var ast = try compileZx(source);
 
@@ -1817,6 +1843,244 @@ test "short names avoid collisions with user locals and Zig primitive types" {
         \\    try std.testing.expectEqual(@as(u64, 138), try gen.executeIn(alloc, .{ .x = 0, .data = "012345" }));
         \\    try std.testing.expectEqual(@as(u64, 225), try gen.executeIn(alloc, .{ .x = 1, .data = "012345" }));
         \\    try std.testing.expectError(error.IndexOutOfBounds, gen.executeIn(alloc, .{ .x = 1, .data = "0123" }));
+        \\}
+    );
+}
+
+fn emitAndRun(source: []const u8, comptime runner: []const u8) !void {
+    const allocator = testing.allocator;
+    var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        const issue = analysis.value.diagnostic;
+
+        std.debug.print("unexpected ZX diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const bundle = try compiler.zig.emitBundle(allocator, analysis.value.ir);
+
+    defer bundle.deinit(allocator);
+
+    try expectNoRedundantAliases(bundle.types);
+
+    const imports =
+        \\const std = @import("std");
+        \\const testing = std.testing;
+        \\const gen = @import("gen.zig");
+        \\const abi = @import("zxc_abi");
+        \\const zx = abi.zx;
+        \\
+        \\
+    ;
+
+    try runGeneratedLoop(bundle.source, bundle.types, imports ++ runner);
+}
+
+test "CZ-4: replacing preallocated records keeps drop without growth or unused vector operations" {
+    try emitAndRun(
+        \\import encoding from "std:encoding"
+        \\
+        \\export type Slot = { nums: u64[], label: string }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty: Slot[] = Array.withCapacity(2)
+        \\    const ring = empty.appendAssumeCapacity(slot(0)).appendAssumeCapacity(slot(1))
+        \\
+        \\    return loop({ ring, i: 0 }, {
+        \\        while: s => s.i < s.ring.length,
+        \\        next: s => {
+        \\            s.ring[s.i] = slot(in + s.i)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ring[0].nums[0] * 1000 + s.ring[1].label.bytes[0]
+        \\    })
+        \\}
+        \\
+        \\function slot(n: u64): Slot {
+        \\    const nums: u64[] = Array.withCapacity(1)
+        \\    const bytes: u8[] = Array.withCapacity(1)
+        \\    const label = try! encoding.decodeUtf8(bytes.appendAssumeCapacity((97 + n).trunc_u8))
+        \\
+        \\    return { nums: nums.appendAssumeCapacity(n), label }
+        \\}
+    ,
+        \\test "replace both slots and read the new number and label" {
+        \\    try testing.expect(@hasDecl(zx, "drop"));
+        \\    inline for (.{ "mem", "reserveExclusive", "renew", "allocate", "pushExclusive" }) |name| {
+        \\        try testing.expect(!@hasDecl(zx, name));
+        \\    }
+        \\
+        \\    if (comptime @hasDecl(zx, "vec")) {
+        \\        try testing.expect(!@hasDecl(zx.vec, "splat"));
+        \\        try testing.expect(!@hasDecl(zx.vec, "select"));
+        \\    }
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(u64, 7105), try gen.execute(&arena, 7));
+        \\}
+    );
+}
+
+test "CZ-4: vector selection emits only the operations used by the entry" {
+    try emitAndRun(
+        \\export type Input = Vec<u8, 4>
+        \\
+        \\export type Output = Vec<u8, 4>
+        \\
+        \\export default function (in: Input): Output {
+        \\    const delta: Vec<u8, 4> = Vec.splat(3)
+        \\
+        \\    return in.gt(delta).select(in + delta, delta)
+        \\}
+    ,
+        \\test "select the sum only above the threshold" {
+        \\    inline for (.{ "splat", "binary", "compare", "select" }) |name| {
+        \\        try testing.expect(@hasDecl(zx.vec, name));
+        \\    }
+        \\    inline for (.{ "load16", "reduce", "get" }) |name| {
+        \\        try testing.expect(!@hasDecl(zx.vec, name));
+        \\    }
+        \\
+        \\    const out: [4]u8 = try gen.executeIn(testing.allocator, .{ 2, 4, 3, 7 });
+        \\
+        \\    try testing.expectEqualSlices(u8, &.{ 3, 7, 3, 10 }, &out);
+        \\}
+    );
+}
+
+test "CZ-4: borrowed replacement needs duplicate while push needs reserve and byte copying" {
+    try emitAndRun(
+        \\export type Input = { items: u64[], index: u64, value: u64 }
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items.with(in.index, in.value)
+        \\}
+    ,
+        \\test "replacement leaves the borrowed slice intact" {
+        \\    try testing.expect(@hasDecl(zx, "duplicate"));
+        \\    try testing.expect(!@hasDecl(zx, "mem"));
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const original = [_]u64{ 3, 5, 7 };
+        \\    const out = try gen.execute(&arena, .{ .items = &original, .index = 1, .value = 11 });
+        \\
+        \\    try testing.expectEqualSlices(u64, &.{ 3, 11, 7 }, out);
+        \\    try testing.expectEqualSlices(u64, &.{ 3, 5, 7 }, &original);
+        \\}
+    );
+
+    try emitAndRun(
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.push('!').value
+        \\}
+    ,
+        \\test "push preserves the prefix when growing" {
+        \\    try testing.expect(@hasDecl(zx, "reserveExclusive"));
+        \\    try testing.expect(@hasDecl(zx.mem, "copy"));
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqualStrings("abc!", try gen.execute(&arena, "abc"));
+        \\}
+    );
+}
+
+test "CZ-4: native SIMD signatures include the called table lookup without its siblings" {
+    try emitAndRun(
+        \\import simd from "std:simd"
+        \\
+        \\export type Input = Vec<u8, 16>
+        \\
+        \\export type Output = Vec<u8, 16>
+        \\
+        \\export default function (in: Input): Output {
+        \\    const table: Vec<u8, 16> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        \\
+        \\    return simd.tableLookup16(table, in)
+        \\}
+    ,
+        \\test "shuffle the table and zero out-of-range lanes" {
+        \\    const simd = abi.native.@"std:simd";
+        \\
+        \\    try testing.expect(@hasDecl(simd, "tableLookup16"));
+        \\    inline for (.{ "tableLookup16Or", "tableLookup64", "pairAdd16", "loadVec16", "movemask16" }) |name| {
+        \\        try testing.expect(!@hasDecl(simd, name));
+        \\    }
+        \\
+        \\    const out: [16]u8 = try gen.executeIn(testing.allocator, .{ 15, 0, 16, 255, 7, 3, 2, 1, 4, 5, 6, 8, 9, 10, 11, 12 });
+        \\
+        \\    try testing.expectEqualSlices(u8, &.{ 16, 1, 0, 0, 8, 4, 3, 2, 5, 6, 7, 9, 10, 11, 12, 13 }, &out);
+        \\}
+    );
+}
+
+test "DX-53: constant tables, nested sequences and multiple spreads preserve values and order" {
+    var source: std.Io.Writer.Allocating = .init(testing.allocator);
+
+    defer source.deinit();
+
+    try source.writer.writeAll("export const table: u32[] = [0");
+    for (1..1024) |i| try source.writer.print(", {d}", .{i * 3});
+
+    try source.writer.writeAll(
+        \\]
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = { value: u32, count: u64, extra: u64, field: u64, kept: u64, order: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const rows: u64[][] = [[1, 2], [3, 4]]
+        \\    const base = { nested: { field: 9, kept: 7 }, count: table.length }
+        \\    const item = { value: table[in] }
+        \\    const merged = { ...base, ...item, extra: 1, nested.field: 2 }
+        \\    const order = rows[0][0] * 1000 + rows[0][1] * 100 + rows[1][0] * 10 + rows[1][1]
+        \\
+        \\    return {
+        \\        value: merged.value,
+        \\        count: merged.count,
+        \\        extra: merged.extra,
+        \\        field: merged.nested.field,
+        \\        kept: merged.nested.kept,
+        \\        order
+        \\    }
+        \\}
+    );
+
+    try emitAndRun(source.written(),
+        \\test "both spreads and the nested override survive every lookup" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    for (0..1024) |i| {
+        \\        const out = try gen.execute(&arena, i);
+        \\
+        \\        try testing.expectEqual(@as(u32, @intCast(i * 3)), out.value);
+        \\        try testing.expectEqual(@as(u64, 1024), out.count);
+        \\        try testing.expectEqual(@as(u64, 1), out.extra);
+        \\        try testing.expectEqual(@as(u64, 2), out.field);
+        \\        try testing.expectEqual(@as(u64, 7), out.kept);
+        \\        try testing.expectEqual(@as(u64, 1234), out.order);
+        \\    }
         \\}
     );
 }

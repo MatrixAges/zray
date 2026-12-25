@@ -9,6 +9,10 @@ import type { Symbols as Input, Symbols as Output } from "./model"
 import type { Operation } from "./operations"
 
 export default function (in: Input): Output {
+    if (!in.needs.compare) {
+        return in
+    }
+
     const target = callId({
         state: in.rows,
         name: "Vec",

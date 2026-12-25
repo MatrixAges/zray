@@ -3,9 +3,11 @@ import integers from "std:integer"
 import arenaOrigin from "./arena_origin"
 
 import type { Input as Output } from "../../map_runtime/declarations/model"
-import type { ArenaLayout, RuntimeOutputs } from "./bundle_model"
+import type { ArenaLayout, RuntimeOutputs, Input as Bundle } from "./bundle_model"
 
 export type Input = RuntimeOutputs.Pick("arena") & { layout: ArenaLayout, kinds: u8[] }
+
+export type Request = Input & Bundle.Pick("native_namespaces")
 
 export default function (in: Input): Output {
     const base = arenaOrigin(in.layout)

@@ -25,16 +25,22 @@ import complete from "./complete"
 import { minimum_capacity } from "./const"
 import { Method } from "./model"
 
+import type { State as Context, Node } from "@/ast/context"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const { symbols } = in
 
-    const required_expr = builtin({
-        state: in.context,
-        name: F.Max,
-        arguments: [symbols.count, symbols.minimum]
-    })
+    const growing = in.source.needs.mutate
+
+    const required_expr = match {
+        growing => builtin({
+            state: in.context,
+            name: F.Max,
+            arguments: [symbols.count, symbols.minimum]
+        }),
+        _ => { state: in.context, id: symbols.count }
+    }
 
     const required_name = "required"
 
@@ -65,20 +71,10 @@ export default function (in: Input): Output {
         value: empty_slice.id
     })
 
-    const minimum = integer({ state: empty_slice.state, value: minimum_capacity })
-
-    const grown = builtin({
-        state: minimum.state,
-        name: F.Max,
-        arguments: [required.id, minimum.id]
-    })
-
-    const capacity = conditional({
-        state: grown.state,
-        condition: symbols.exact,
-        yes: required.id,
-        no: grown.id
-    })
+    const capacity = match {
+        growing => growthCapacity(empty_slice.state, required.id, symbols.exact),
+        _ => { state: empty_slice.state, id: required.id }
+    }
 
     const allocation = checked(method({
         state: capacity.state,
@@ -107,14 +103,12 @@ export default function (in: Input): Output {
 
     const prefix = slice({ state: length.state, target: buffer.id, end: length.id })
 
-    const mem_copy = path({ state: prefix.state, path: ["mem", "copy"] })
+    const args: u32[] = [prefix.id, symbols.items]
 
-    const copy = call({
-        state: mem_copy.state,
-        callee: mem_copy.id,
-        arguments: [prefix.id, symbols.items],
-        fallible: false
-    })
+    const copy = match {
+        growing => copyPrefix(prefix.state, args),
+        _ => builtin({ state: prefix.state, name: F.Memcpy, arguments: args })
+    }
 
     const live = binary({
         state: copy.state,
@@ -140,6 +134,34 @@ export default function (in: Input): Output {
             context: items.state,
             statements: result({ state: copied_prefix, value: items.id })
         },
-        method: Method.Allocate
+        method: growing ? Method.Allocate : Method.Reserve
+    })
+}
+
+function growthCapacity(context: Context, required: u32, exact: u32): Node {
+    const minimum = integer({ state: context, value: minimum_capacity })
+
+    const grown = builtin({
+        state: minimum.state,
+        name: F.Max,
+        arguments: [required, minimum.id]
+    })
+
+    return conditional({
+        state: grown.state,
+        condition: exact,
+        yes: required,
+        no: grown.id
+    })
+}
+
+function copyPrefix(context: Context, args: u32[]): Node {
+    const mem_copy = path({ state: context, path: ["mem", "copy"] })
+
+    return call({
+        state: mem_copy.state,
+        callee: mem_copy.id,
+        arguments: args,
+        fallible: false
     })
 }

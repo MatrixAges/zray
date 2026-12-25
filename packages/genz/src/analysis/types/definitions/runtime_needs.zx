@@ -1,0 +1,151 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import programNeedsArena from "../../arena_runtime/program_needs_arena"
+import programNeedsGrowth from "../../growth/declarations/program_needs_growth"
+import { programHasMaps } from "../../map_runtime"
+import { programNeedsMem } from "../../mem_runtime"
+import programNeedsParallelMap from "../../parallel_map_runtime/program_needs_parallel_map"
+import { programNeedsGrowth as stringAppendNeedsGrowth } from "../../string_append"
+import { programHasVectors } from "../../vector_runtime"
+import reachableFunctions from "./reachable_functions"
+
+import type { GrowthNeeds } from "../../growth/declarations/program_needs_growth"
+import type { GrowthInput } from "../../string_append"
+import type { RuntimeNeedsInput } from "./bundle_model"
+
+export type Input = RuntimeNeedsInput
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const scan = in.growth_scan
+
+    const reachable = reachableFunctions({
+        scan,
+        names_present: in.names_present,
+        provided: in.reachable_functions
+    })
+
+    const resolved_scan: GrowthInput? = match {
+        scan.is_not_null => { ...scan, reachable_functions: reachable },
+        _ => null
+    }
+
+    const kinds = in.types.kinds
+    const has_lists = kinds.some(raw => kind(raw) == Kind.List)
+    const has_maps = programHasMaps({ kinds })
+
+    const growth_active = has_lists ||
+        (resolved_scan.is_not_null && stringAppendNeedsGrowth(resolved_scan))
+
+    const growth: GrowthNeeds = match {
+        growth_active => programNeedsGrowth({
+            ...in.types.pick(
+                "kinds",
+                "first",
+                "second",
+                "children",
+                "field_types"
+            ),
+            ...in.pick(
+                "selected",
+                "element_storage",
+                "state_elements",
+                "has_stores"
+            ),
+            force_growth: false,
+            growth_scan: resolved_scan
+        }),
+        _ => {
+            mutate: false,
+            duplicate: false,
+            reserve: false,
+            convert: false,
+            drop: false,
+            copy: false
+        }
+    }
+
+    const growth_uses_alloc = (
+        - growth.mutate
+        - or growth.duplicate
+        - or growth.drop
+        - or growth.copy
+    )
+
+    const needs_parallel_map = programNeedsParallelMap(resolved_scan)
+
+    const needs_arena = programNeedsArena({
+        scan: resolved_scan,
+        has_stores: in.has_stores,
+        needs_parallel_map,
+        has_maps,
+        has_growth_alloc: growth_active && growth_uses_alloc
+    })
+
+    const vec = programHasVectors({
+        kinds,
+        native_namespaces: in.native_namespaces,
+        growth_scan: resolved_scan
+    })
+
+    const mem = programNeedsMem({
+        kinds,
+        first: in.types.first,
+        has_lists,
+        has_growth: growth_active && growth.mutate,
+        has_maps,
+        growth_scan: match {
+            resolved_scan.is_not_null => resolved_scan.pick(
+                "body_expressions",
+                "functions",
+                "reachable_functions"
+            ),
+            _ => null
+        }
+    })
+
+    const flags: bool[] = [
+        growth_active,
+        growth.mutate,
+        growth.duplicate,
+        growth.reserve,
+        growth.convert,
+        growth.drop,
+        growth.copy,
+        needs_parallel_map,
+        needs_arena,
+        vec.any,
+        vec.splat,
+        vec.load16,
+        vec.unary,
+        vec.binary,
+        vec.compare,
+        vec.eql,
+        vec.select,
+        vec.reduce,
+        vec.get,
+        mem.copy,
+        mem.eql,
+        mem.order,
+        mem.sort,
+        in.has_stores
+    ]
+
+    const mask: u32 = 1
+    const bits: u32 = 0
+
+    return loop({ i: 0, mask, bits }, {
+        while: s => s.i < flags.length,
+        next: s => {
+            if (flags[s.i]) {
+                s.bits = s.bits | s.mask
+            }
+
+            s.mask = s.mask << 1
+            s.i += 1
+        },
+        return: s => s.bits
+    })
+}

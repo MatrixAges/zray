@@ -39,19 +39,16 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const declaration_value = match {
-        val_alias => source.abi_types[index],
-        child.is_not_null => source.abi_types[child],
-        _ => in.value - 1
-    }
-
     const declaration = match {
-        fresh => appendDeclaration({
+        fresh && !val_alias => appendDeclaration({
             table: constructed.declarations,
             value: {
                 name: name.bytes,
                 type_expr: null,
-                value: declaration_value,
+                value: match {
+                    child.is_not_null => source.abi_types[child],
+                    _ => in.value - 1
+                },
                 exported: source.exported
             }
         }),
@@ -88,20 +85,15 @@ export default function (in: Input): Output {
 
     const fresh_view = in.fresh_view
 
-    const view_value = match {
-        !changed && val_alias => source.abi_types[index],
-        !changed => in.value,
-        view_alias => source.abi_types[index],
-        _ => in.view - 1
-    }
+    const alias = view_alias || (!changed && val_alias)
 
     const view_declaration = match {
-        fresh_view => appendDeclaration({
+        fresh_view && !alias => appendDeclaration({
             table: viewed.declarations,
             value: {
                 name: view_name.bytes,
                 type_expr: null,
-                value: view_value,
+                value: changed ? in.view - 1 : in.value,
                 exported: source.exported
             }
         }),

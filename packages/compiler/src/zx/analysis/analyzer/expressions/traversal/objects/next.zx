@@ -16,12 +16,21 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const frame = in.frames.objects[in.frames.objects.length - 1]
+    const names = in.frames.object_entry_names
+    const values = in.frames.object_entry_values
+
+    const entries = {
+        names: names.slice(frame.entry_start, names.length),
+        values: values.slice(frame.entry_start, values.length)
+    }
 
     if (frame.index == frame.fields.length) {
+        const evaluation = in.frames.object_evaluations
+
         const result = finish({
             state: in.state,
-            entries: frame.entries,
-            evaluation: frame.evaluation,
+            entries,
+            evaluation: evaluation.slice(frame.eval_start, evaluation.length),
             hint: frame.hint,
             spread_hint: frame.spread_hint,
             span: in.source.tree.nodes[frame.node].span
@@ -32,7 +41,10 @@ export default function (in: Input): Output {
             state: result.state,
             value: result.value,
             phase: Phase.Complete,
-            frames.objects: in.frames.objects.pop().value
+            frames.objects: in.frames.objects.pop().value,
+            frames.object_entry_names: names.slice(0, frame.entry_start),
+            frames.object_entry_values: values.slice(0, frame.entry_start),
+            frames.object_evaluations: evaluation.slice(0, frame.eval_start)
         }
     }
 
@@ -61,7 +73,7 @@ export default function (in: Input): Output {
     if (bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).is_not_null) {
         const nested = nestedExpected({
             state: in.state,
-            entries: frame.entries,
+            entries,
             hint,
             name
         })

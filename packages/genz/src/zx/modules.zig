@@ -120,7 +120,12 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
 }
 
 pub fn typeDeclarationNodes(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!PureAstBundle {
+    return typeDeclarationNodesReachable(allocator, backing, program, names, facts, null);
+}
+
+pub fn typeDeclarationNodesReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, reachable_functions: ?[]const bool) Error!PureAstBundle {
     if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
+    if (reachable_functions != null) return TypeBundle.buildWithReachable(allocator, backing, program, names.types, facts.value.state, reachable_functions);
 
     return TypeBundle.build(allocator, backing, program, names.types, facts.value.state);
 }
@@ -274,6 +279,15 @@ pub const TypeBundle = struct {
     fn renderWithDeps(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!Rendered {
         return renderWithDepsWith(allocator, backing, program, type_names, state_plan, true);
     }
+    pub fn renderWithDepsWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, compact: bool, reachable_functions: ?[]const bool) Error!Rendered {
+        var arena = std.heap.ArenaAllocator.init(backing);
+
+        defer arena.deinit();
+
+        const bundle = try typeDeclarationNodesReachable(arena.allocator(), backing, program, names, facts, reachable_functions);
+
+        return .{ .source = try printer.renderPureSpansWith(allocator, backing, &bundle, compact), .uses_standard = bundle.referencesImport("zxc_standard"), .regular_calls = &.{} };
+    }
     fn renderWithDepsWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, compact: bool) render_host.Error!Rendered {
         var arena = std.heap.ArenaAllocator.init(backing);
 
@@ -284,24 +298,35 @@ pub const TypeBundle = struct {
         return .{ .source = try printer.renderPureSpansWith(allocator, backing, &bundle, compact), .uses_standard = bundle.referencesImport("zxc_standard"), .regular_calls = &.{} };
     }
     pub fn build(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!PureAstBundle {
-        const generated = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
+        return buildWithReachable(allocator, backing, program, type_names, state_plan, null);
+    }
+
+    const Definitions = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
+    const RuntimeNeeds = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiRuntimeNeeds", "abi_runtime_needs");
+
+    pub fn runtimeNeeds(backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool) render_host.Error!u32 {
+        var arena = std.heap.ArenaAllocator.init(backing);
+
+        defer arena.deinit();
+
+        return invoke(RuntimeNeeds, arena.allocator(), arena.allocator(), &program, type_names, state_plan, reachable_functions);
+    }
+    fn invoke(comptime generated: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: *const ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool) render_host.Error!generated.Output {
         const Input = zx.facade.DerefOne(generated.Input);
         const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
-        const origin: zx.facade.DerefField(Input, "origin") = .{ .expression_base = 0, .statement_base = 0, .field_base = 0, .serial = 0, .capture = null };
-        var input_scratch = std.heap.ArenaAllocator.init(backing);
-
-        defer input_scratch.deinit();
-
         const GrowthScan = zx.facade.DerefOptionalField(Input, "growth_scan");
         var scan_ext: zx.facade.DerefOne(@FieldType(@FieldType(GrowthScan, "functions"), "external")) = undefined;
         var growth_scan: GrowthScan = undefined;
+
         growth_scan.types = ir.TypeTable.borrow(@FieldType(GrowthScan, "types"), program.types);
         growth_scan.body_symbols = zx.columns.borrow(@FieldType(GrowthScan, "body_symbols"), &program.symbols);
         growth_scan.body_expressions = zx.columns.borrow(@FieldType(GrowthScan, "body_expressions"), &program.expressions);
+        growth_scan.body_contracts = zx.columns.slice(@FieldType(GrowthScan, "body_contracts"), program.contracts.expressions);
+        growth_scan.reachable_functions = reachable_functions;
 
         ir.FunctionTable.bind(@FieldType(GrowthScan, "functions"), &growth_scan.functions, &scan_ext, &program.functions);
 
-        const fn_syms = try input_scratch.allocator().alloc(std.meta.Elem(@FieldType(GrowthScan, "function_symbols")), program.functions.symbols.len);
+        const fn_syms = try scratch.alloc(std.meta.Elem(@FieldType(GrowthScan, "function_symbols")), program.functions.symbols.len);
 
         for (program.functions.symbols, 0..) |*sym, i| fn_syms[i] = zx.columns.borrow(@TypeOf(fn_syms[i]), @as(*const ir.SymbolTable, sym));
 
@@ -321,7 +346,19 @@ pub const TypeBundle = struct {
             .functions = zx.facade.ref(@FieldType(NativeNs, "functions"), &ns_functions),
         };
 
-        const input: Input = .{
+        const origin: zx.facade.DerefField(Definitions.Input, "origin") = .{ .expression_base = 0, .statement_base = 0, .field_base = 0, .serial = 0, .capture = null };
+
+        const input: Input = if (generated == RuntimeNeeds) .{
+            .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
+            .selected = state_plan.selected,
+            .element_storage = state_plan.element_storage,
+            .state_elements = state_plan.state_elements,
+            .names_present = type_names != null,
+            .reachable_functions = reachable_functions,
+            .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
+            .has_stores = program.stores.count() != 0,
+            .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),
+        } else .{
             .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
             .selected = state_plan.selected,
             .element_storage = state_plan.element_storage,
@@ -336,14 +373,20 @@ pub const TypeBundle = struct {
             .shared_types = false,
             .reuse_workspace = false,
             .force_growth = false,
+            .reachable_functions = reachable_functions,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),
         };
 
-        const result = (zx.columns.invoke(generated.executeValue, allocator, &input) catch |err|
-            return mapFacadeError(err)) orelse return error.OutOfMemory;
+        return zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return mapFacadeError(err);
+    }
+    fn buildWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool) render_host.Error!PureAstBundle {
+        var input_scratch = std.heap.ArenaAllocator.init(backing);
 
+        defer input_scratch.deinit();
+
+        const result = (try invoke(Definitions, allocator, input_scratch.allocator(), &program, type_names, state_plan, reachable_functions)) orelse return error.OutOfMemory;
         const bundle = result.bundle orelse return error.OutOfMemory;
         const range_starts = try allocator.alloc(u32, bundle.root_spans.len);
         const range_lens = try allocator.alloc(u32, bundle.root_spans.len);

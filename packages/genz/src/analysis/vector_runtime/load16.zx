@@ -14,6 +14,10 @@ import { addFn, callId, stmtPos } from "../runtime_ast"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (!in.needs.load16) {
+        return in
+    }
+
     const { rows } = in
 
     const width = integer({ state: rows.context, value: 16 })

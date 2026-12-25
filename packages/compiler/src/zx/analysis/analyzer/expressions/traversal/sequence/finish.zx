@@ -56,7 +56,15 @@ export default function (in: Input): Output {
         table: type_id.state.local.expressions,
         metadata: { type_id: type_id.id, span_start: span.start, span_end: span.end },
         kind: sequence_kind,
-        values: frame.values
+        values: in.frames.sequence_values.slice(
+            frame.value_start,
+            in.frames.sequence_values.length
+        )
+    })
+
+    const remaining = loop(in.frames.sequence_values, {
+        while: values => values.length > frame.value_start,
+        next: values => { values = values.pop().value }
     })
 
     return {
@@ -64,6 +72,7 @@ export default function (in: Input): Output {
         state: { ...type_id.state, local.expressions: result.table },
         value: result.id,
         phase: Phase.Complete,
-        frames.sequences: in.frames.sequences.pop().value
+        frames.sequences: in.frames.sequences.pop().value,
+        frames.sequence_values: remaining
     }
 }

@@ -19,6 +19,10 @@ import { addFn, branchStmt, errorUnion, stmtPos } from "../runtime_ast"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (!in.needs.get) {
+        return in
+    }
+
     const start = stmtPos(in.rows)
     const index_type = in.u64_prim
 

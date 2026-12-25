@@ -1,7 +1,5 @@
 import bytes from "std:bytes"
 import { ascii_dot } from "core/ascii/const"
-import { Kind } from "core/type_table/model"
-import row from "core/type_table/row"
 
 import { name as readName } from "@/zx/analysis/analyzer/source"
 import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
@@ -9,7 +7,9 @@ import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { replace, spread, updateNested } from "../../objects"
 import next from "./next"
 
-import type { Work } from "../model"
+import type { Prepared } from "@/zx/analysis/analyzer/model"
+import type { Entries } from "../../objects"
+import type { Work, Object } from "../model"
 
 export type Input = Work
 
@@ -18,90 +18,89 @@ export type Output = Work
 export default function (in: Input): Output {
     const position = in.frames.objects.length - 1
     const frame = in.frames.objects[position]
-    const field = in.source.tree.fields[frame.fields[frame.index]]
+    const result = applyField(in, frame)
 
-    if (field.spread) {
-        const spreaded = spread({
-            state: in.state,
-            entries: frame.entries,
-            value: in.value,
-            span: in.source.tree.nodes[field.value].span
-        })
-
-        if (spreaded.state.diagnostic.message.is_not_empty) {
-            return { ...in, state: spreaded.state }
-        }
-
-        const spread_type = spreaded.state.local.expressions.types[in.value]
-
-        const spread_row = row({
-            tables: {
-                base: spreaded.state.types.context.base,
-                delta: spreaded.state.types.delta
-            },
-            id: spread_type
-        })
-
-        const can_preserve = (
-            - frame.hint.is_null
-            - and frame.entries.names.is_empty
-            - and spread_row.kind == Kind.Object
-            - and spread_row.label.is_not_empty
-        )
-
-        const next_spread_hint: u32? = match {
-            can_preserve => spread_type,
-            _ => null
-        }
-
-        const spread_objects = in.frames.objects.with(position, {
-            ...frame,
-            spread_hint: next_spread_hint,
-            index: frame.index + 1,
-            entries: spreaded.entries,
-            evaluation: frame.evaluation.push(in.value).value
-        })
-
-        return next({ ...in, state: spreaded.state, frames.objects: spread_objects })
-    }
-
-    const name = readName({
-        source: in.source,
-        kind: NameKind.Field,
-        index: frame.fields[frame.index]
-    })
-
-    const is_dotted = bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).is_not_null
-
-    const result = match {
-        is_dotted => updateNested({
-            state: in.state,
-            entries: frame.entries,
-            hint: frame.hint,
-            name,
-            value: in.value,
-            span: in.source.tree.nodes[frame.node].span
-        }),
-        _ => {
-            state: in.state,
-            entries: replace({
-                entries: frame.entries,
-                name: name.text,
-                value: in.value
-            })
-        }
+    const work: Work = {
+        ...in,
+        state: result.state,
+        frames.object_entry_names: result.entries.names,
+        frames.object_entry_values: result.entries.values
     }
 
     if (result.state.diagnostic.message.is_not_empty) {
-        return { ...in, state: result.state }
+        return work
     }
 
-    const objects = in.frames.objects.with(position, {
-        ...frame,
-        index: frame.index + 1,
-        entries: result.entries,
-        evaluation: frame.evaluation.push(in.value).value
+    const objects = work.frames.objects.with(
+        position,
+        { ...frame, spread_hint: result.spread_hint, index: frame.index + 1 }
+    )
+
+    return next({
+        ...work,
+        frames.objects: objects,
+        frames.object_evaluations: work.frames.object_evaluations.push(
+            work.value
+        ).value
+    })
+}
+
+function applyField(
+    work: Work,
+    frame: Object
+): { state: Prepared, entries: Entries, spread_hint?: u32 } {
+    const index = frame.fields[frame.index]
+    const field = work.source.tree.fields[index]
+    const names = work.frames.object_entry_names
+    const values = work.frames.object_entry_values
+    const entry_start = frame.entry_start
+
+    if (field.spread) {
+        return spread({
+            state: work.state,
+            entries: { names, values },
+            entry_start,
+            hint: frame.hint,
+            value: work.value,
+            span: work.source.tree.nodes[field.value].span
+        })
+    }
+
+    const name = readName({ source: work.source, kind: NameKind.Field, index })
+
+    if (bytes.indexOfScalar(name.text.bytes, 0, ascii_dot).is_null) {
+        return {
+            state: work.state,
+            entries: replace({
+                entries: { names, values },
+                entry_start,
+                name: name.text,
+                value: work.value
+            }),
+            spread_hint: frame.spread_hint
+        }
+    }
+
+    const nested = updateNested({
+        state: work.state,
+        entries: {
+            names: names.slice(entry_start, names.length),
+            values: values.slice(entry_start, values.length)
+        },
+        hint: frame.hint,
+        name,
+        value: work.value,
+        span: work.source.tree.nodes[frame.node].span
     })
 
-    return next({ ...in, state: result.state, frames.objects: objects })
+    const updated = match {
+        nested.state.diagnostic.message.is_not_empty => values,
+        _ => values.with(entry_start + nested.index, nested.value)
+    }
+
+    return {
+        state: nested.state,
+        entries: { names, values: updated },
+        spread_hint: frame.spread_hint
+    }
 }

@@ -120,3 +120,123 @@ test "BT-11: dual generation fingerprints keep helper interface_digest and calle
     try std.testing.expect(!std.mem.eql(u8, &orig_helper.digest, &sig_helper.digest));
     try std.testing.expect(!std.mem.eql(u8, &orig_entry.digest, &sig_entry.digest));
 }
+
+test "DX-58: cached .types reuses pruned output when unreachable helpers use vectors or growth" {
+    const main =
+        \\import dead from "./dead"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return live()
+        \\}
+        \\
+        \\function live(): u64 {
+        \\    return 42
+        \\}
+    ;
+    const dead =
+        \\export type Input = void
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const lanes: Vec<u8, 4> = Vec.splat(1)
+        \\    const items: u8[] = []
+        \\
+        \\    return items.push(lanes.reduce_add).value
+        \\}
+    ;
+
+    var analysis = try f.compiler.project.analyze(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main },
+        .{ .path = "dead.zx", .source = dead },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+    try std.testing.expectEqual(@as(usize, 2), analysis.value.ir.functions.count());
+
+    var cache = f.compiler.zig.GenerationCache.init(std.testing.allocator);
+
+    defer cache.deinit();
+
+    var first = try f.compiler.zig.emitModulesCached(std.testing.allocator, &analysis, &cache);
+
+    defer first.deinit();
+
+    var second = try f.compiler.zig.emitModulesCached(std.testing.allocator, &analysis, &cache);
+
+    defer second.deinit();
+
+    var uncached = try f.compiler.zig.emitModules(std.testing.allocator, &analysis);
+
+    defer uncached.deinit();
+
+    try std.testing.expectEqual(@as(usize, 3), cache.generated);
+    try std.testing.expectEqual(@as(usize, 3), cache.reused);
+    try f.same(first, second);
+    try f.same(second, uncached);
+    try std.testing.expect(std.mem.indexOf(u8, second.types, "pub const vec") == null);
+    try std.testing.expect(std.mem.indexOf(u8, second.types, "reserveExclusive") == null);
+}
+
+test "DX-58: .types cache invalidates when helper body edit introduces new runtime needs" {
+    const main =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    return helper()
+        \\}
+    ;
+    // Keep Input = void so the helper stays a separate module unit (never inlined into main),
+    // and keep both variants pure so only runtime_needs (mem.eql) changes.
+    const helper_signature =
+        \\export type Input = void
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output
+    ;
+
+    var sources = [_]f.compiler.project.Source{
+        .{ .path = "main.zx", .source = main },
+        .{ .path = "helper.zx", .source = helper_signature ++ " {\n    const a: string = \"a\"\n    const b: string = \"b\"\n\n    return a.length == b.length\n}\n" },
+    };
+
+    var original = try f.compiler.project.analyze(std.testing.allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer original.deinit();
+
+    sources[1].source = helper_signature ++ " {\n    const a: string = \"a\"\n    const b: string = \"b\"\n\n    return a == b\n}\n";
+    var changed = try f.compiler.project.analyze(std.testing.allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer changed.deinit();
+
+    try std.testing.expect(original.value == .ir);
+    try std.testing.expect(changed.value == .ir);
+
+    var cache = f.compiler.zig.GenerationCache.init(std.testing.allocator);
+
+    defer cache.deinit();
+
+    var first = try f.compiler.zig.emitModulesCached(std.testing.allocator, &original, &cache);
+
+    defer first.deinit();
+
+    var second = try f.compiler.zig.emitModulesCached(std.testing.allocator, &changed, &cache);
+
+    defer second.deinit();
+
+    try std.testing.expectEqual(@as(usize, 1), first.modules.len);
+    try std.testing.expectEqual(@as(usize, 1), second.modules.len);
+    try std.testing.expectEqual(@as(usize, 5), cache.generated);
+    try std.testing.expectEqual(@as(usize, 1), cache.reused);
+    try f.sameFile(first.entry, second.entry);
+    try std.testing.expect(!std.mem.eql(u8, first.types, second.types));
+    try std.testing.expect(std.mem.indexOf(u8, first.types, "eqlBytes") == null);
+    try std.testing.expect(std.mem.indexOf(u8, second.types, "eqlBytes") != null);
+}

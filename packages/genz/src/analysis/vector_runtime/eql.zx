@@ -10,6 +10,10 @@ import lanes from "./lanes"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (!in.needs.eql) {
+        return in
+    }
+
     const tag = text({
         state: in.rows.context,
         kind: ExpressionsKind.EnumLiteral,

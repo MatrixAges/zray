@@ -1,9 +1,10 @@
+import type { Table as TypeTable } from "core/type_table/model"
 import type { MergedAst } from "@/ast/builder"
 import type { Input as Origin } from "@/ast/context"
 import type { Output as ArenaDecls } from "../../arena_runtime/declarations/model"
 import type { Output as Growth } from "../../growth/declarations/model"
 import type { Output as MapDecls } from "../../map_runtime/declarations/model"
-import type { Input as NativeNamespaceSource } from "../../native_namespaces/model"
+import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
 import type { GrowthInput } from "../../string_append"
 import type {
     Input as State,
@@ -30,6 +31,19 @@ export type Input = Definitions.Omit("base", "field_base") & State.Pick(
     reuse_workspace: bool,
     force_growth: bool,
     growth_scan?: GrowthInput,
+    reachable_functions?: bool[],
+    has_stores: bool,
+    native_namespaces?: NativeNamespaceSource
+}
+
+export type RuntimeNeedsInput = {
+    types: TypeTable,
+    selected: bool[],
+    element_storage: bool[],
+    state_elements: bool[],
+    names_present: bool,
+    growth_scan?: GrowthInput,
+    reachable_functions?: bool[],
     has_stores: bool,
     native_namespaces?: NativeNamespaceSource
 }
@@ -50,7 +64,7 @@ export type Rows = {
 
 export type Layouts = { source: Input, abi: Output }
 
-export type GrowthLayout = {
+export type GrowthLayout = Input.Pick("selected", "element_storage", "state_elements") & {
     origin: Origin,
     declaration_base: u32,
     exported: bool,

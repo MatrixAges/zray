@@ -4,7 +4,6 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import canFuse from "./can_fuse"
-import replace from "./replace"
 
 import type { Span } from "@/zx/frontend/lexer"
 import type { Prepared } from "../../model"
@@ -13,19 +12,18 @@ import type { Entries } from "./model"
 export type Input = {
     state: Prepared,
     entries: Entries,
+    entry_start: u64,
+    hint?: u32,
     value: u32,
     span: Span
 }
 
-export type Output = { state: Prepared, entries: Entries }
+export type Output = { state: Prepared, entries: Entries, spread_hint?: u32 }
 
 export default function (in: Input): Output {
     const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
-
-    const target = row({
-        tables,
-        id: in.state.local.expressions.types[in.value]
-    })
+    const type_id = in.state.local.expressions.types[in.value]
+    const target = row({ tables, id: type_id })
 
     if (target.kind != Kind.Object) {
         return {
@@ -38,7 +36,8 @@ export default function (in: Input): Output {
                     end: in.span.end
                 }
             },
-            entries: in.entries
+            entries: in.entries,
+            spread_hint: null
         }
     }
 
@@ -46,68 +45,72 @@ export default function (in: Input): Output {
     const first: u64 = target.first
     const count: u64 = target.second
 
-    if (canFuse({ expressions: in.state.local.expressions, value: in.value })) {
-        const expressions = in.state.local.expressions
-        const start: u64 = expressions.lhs[in.value]
-        const indices = start + 1
-        const values = indices + count
+    const value = in.value
+    const span = in.span
+    const fused = canFuse({ expressions: in.state.local.expressions, value })
+    const start: u64 = in.state.local.expressions.lhs[value]
+    const indices = start + 1
+    const value_start = indices + count
 
-        const entries = loop({ entries: in.entries, index: 0 }, {
-            while: current => current.index < count,
-            next: current => {
-                const field = expressions.extra[indices + current.index]
-
-                current.entries = replace({
-                    entries: current.entries,
-                    name: table.field_names[first + field],
-                    value: expressions.extra[values + current.index]
-                })
-                current.index += 1
-            },
-            return: current => current.entries
-        })
-
-        return { state: in.state, entries }
-    }
+    const entry_start = in.entry_start
+    const prior_end = in.entries.names.length
+    const empty = entry_start == prior_end
+    const preserve = in.hint.is_null && empty && target.label.is_not_empty
 
     const result = loop({
         expressions: in.state.local.expressions,
-        entries: in.entries,
-        types: table.field_types,
-        names: table.field_names,
-        first,
-        count,
-        index: 0,
-        value: in.value,
-        span: in.span
+        names: in.entries.names,
+        values: in.entries.values,
+        index: 0
     }, {
-        while: current => current.index < current.count,
+        while: current => current.index < count,
         next: current => {
-            const position = current.first + current.index
-            const projected = project({
-                table: current.expressions,
-                metadata: {
-                    type_id: current.types[position],
-                    span_start: current.span.start,
-                    span_end: current.span.end
-                },
-                target: current.value,
-                index: integers.narrow(current.index),
-                tuple: false
-            })
+            const field: u64 = match {
+                fused => current.expressions.extra[indices + current.index],
+                _ => current.index
+            }
 
-            current.expressions = projected.table
-            current.entries = replace({
-                entries: current.entries,
-                name: current.names[position],
-                value: projected.id
-            })
+            const position = first + field
+            const name = table.field_names[position]
+            const item = match {
+                fused => {
+                    table: current.expressions,
+                    id: current.expressions.extra[value_start + current.index]
+                },
+                _ => project({
+                    table: current.expressions,
+                    metadata: {
+                        type_id: table.field_types[position],
+                        span_start: span.start,
+                        span_end: span.end
+                    },
+                    target: value,
+                    index: integers.narrow(current.index),
+                    tuple: false
+                })
+            }
+
+            current.expressions = item.table
+
+            const found: u64? = match {
+                empty => null,
+                _ => current.names.slice(entry_start, prior_end).indexOf(name)
+            }
+
+            if (found.is_not_null) {
+                current.values = current.values.with(entry_start + found, item.id)
+            } else {
+                current.names = current.names.push(name).value
+                current.values = current.values.push(item.id).value
+            }
+
             current.index += 1
         }
     })
 
     return {
         state: { ...in.state, local.expressions: result.expressions },
-        entries: result.entries
+        entries: { names: result.names, values: result.values },
+        spread_hint: preserve ? type_id : null
     }
 }

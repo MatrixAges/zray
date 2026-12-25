@@ -2,20 +2,26 @@
     <Type from="../../map_runtime/declarations/model" as="Rows" />
     <Type from="vector_origin" as="Vector" />
 
-    <Args in={Vector.Input} out={Rows.Output?} />
+    <Args in={Vector.Request} out={Rows.Output?} />
 
     <Call
         fn="../../vector_runtime/program_has_vectors"
-        in={{ kinds: $in.kinds, growth_scan: $in.layout.growth_scan }}
+        in={{
+            ...$in.pick("kinds", "native_namespaces"),
+            growth_scan: $in.layout.growth_scan
+        }}
     />
 
-    <If on={!$ctx.program_has_vectors}>
+    <If on={!$ctx.program_has_vectors.any}>
         <Return value={null} />
     </If>
 
-    <Call fn="vector_origin" in={$in} />
+    <Call fn="vector_origin" in={$in.omit("native_namespaces")} />
 
-    <Call module="../../vector_runtime/build" />
+    <Call
+        module="../../vector_runtime/build"
+        in={{ ...$ctx.vector_origin, needs: $ctx.program_has_vectors }}
+    />
 
     <Return value={$ctx.build} />
 </Module>

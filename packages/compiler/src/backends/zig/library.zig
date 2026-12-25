@@ -174,6 +174,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     const entries = try publishEntries(owned, entries_arena.allocator(), &prepared_library, &batch, publication, file_imports);
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
+
+    batch.reachable_functions = graph.needed;
     batch.thread_needed = try references.thread(workspace, allocator, program, entries.roots, identities.functions, graph.needed, batch.analysis.value.value.values);
 
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
@@ -187,6 +189,13 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer type_arena.deinit();
+
+            if (graph.count < graph.needed.len) {
+                const filtered = try @import("genz").zx.modules.typeDeclarationNodesReachable(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, graph.needed);
+                type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &filtered, options.compact);
+
+                break :blk &.{};
+            }
 
             const type_ast = try @import("genz").zx.modules.typeDeclarationNodes(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
 

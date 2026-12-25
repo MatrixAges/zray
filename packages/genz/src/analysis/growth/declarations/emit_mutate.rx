@@ -3,23 +3,40 @@
 
     <Args in={Growth.State} out={Growth.State} />
 
-    <If on={!$in.source.needs.mutate && !$in.source.needs.copy}>
+    <If
+        on={(
+            - !$in.source.needs.mutate
+            - and !$in.source.needs.copy
+            - and !$in.source.needs.duplicate
+        )}
+    >
         <Return value={$in} />
     </If>
 
     <Call fn="copy_trace" in={$in} />
 
-    <If on={!$in.source.needs.mutate}>
+    <If on={!$in.source.needs.mutate && !$in.source.needs.duplicate}>
         <Return value={$ctx.copy_trace} />
     </If>
 
-    <Call fn="allocate" in={$ctx.copy_trace} />
+    <Call fn="duplicate" in={$ctx.copy_trace} />
+
+    <If on={!$in.source.needs.mutate}>
+        <If on={!$in.source.needs.reserve}>
+            <Return value={$ctx.duplicate} />
+        </If>
+
+        <Call fn="reserve" in={$ctx.duplicate} />
+
+        <Return value={$ctx.reserve} />
+    </If>
+
+    <Call fn="allocate" in={$ctx.duplicate} />
 
     <Call fn="reserve" />
     <Call fn="reserve_exclusive_raw" />
     <Call fn="reserve_exclusive" />
     <Call fn="push_exclusive" />
-    <Call fn="duplicate" />
     <Call fn="renew_layout" />
     <Call fn="renew_optional" />
     <Call fn="renew_pointer" />

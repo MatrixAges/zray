@@ -20,7 +20,6 @@ import type {
     StateBranch,
     StateSelection
 } from "../../statements/scopes/continuations/continuations"
-import type { Entries } from "../objects"
 import type { Source } from "../request"
 import type {
     GeneratorInfo,
@@ -96,7 +95,7 @@ export type Sequence = {
     element?: u32,
     items: u64[],
     index: u64,
-    values: u32[]
+    value_start: u64
 }
 
 export type Object = {
@@ -106,8 +105,8 @@ export type Object = {
     field_hints: FieldHints,
     fields: u64[],
     index: u64,
-    entries: Entries,
-    evaluation: u32[]
+    entry_start: u64,
+    eval_start: u64
 }
 
 export type Imported = {
@@ -197,8 +196,12 @@ export type Frames = {
     conditionals: Conditional[]
     selections: Selection[]
     sequences: Sequence[]
+    sequence_values: u32[]
     maps: MapLiteral[]
     objects: Object[]
+    object_entry_names: string[]
+    object_entry_values: u32[]
+    object_evaluations: u32[]
     imported: Imported[]
     methods: Method[]
     vectors: VectorCall[]

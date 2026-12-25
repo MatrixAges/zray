@@ -13,12 +13,14 @@ export default function (in: Input): Output {
     const element = frame.element ?? in.state.local.expressions
         .types[in.value]
 
-    const sequences = in.frames.sequences.with(position, {
-        ...frame,
-        element: element,
-        index: frame.index + 1,
-        values: frame.values.push(in.value).value
-    })
+    const sequences = in.frames.sequences.with(
+        position,
+        { ...frame, element, index: frame.index + 1 }
+    )
 
-    return next({ ...in, frames.sequences: sequences })
+    return next({
+        ...in,
+        frames.sequences: sequences,
+        frames.sequence_values: in.frames.sequence_values.push(in.value).value
+    })
 }

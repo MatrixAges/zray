@@ -6,6 +6,10 @@ import lanes from "./lanes"
 import type { Symbols as Input, Symbols as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (!in.needs.splat) {
+        return in
+    }
+
     const native = builtin({
         state: in.rows.context,
         name: Fn.Splat,

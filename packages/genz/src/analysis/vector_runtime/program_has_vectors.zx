@@ -1,45 +1,186 @@
+import decodeBinary from "core/expression_table/decode/binary_operator"
+import decodeUnary from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { aggregate, children } from "../types/reachability"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Table as FunctionTable } from "core/function_table/model"
-import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Source as Native } from "../native_namespaces/model"
+import type { GrowthInput } from "../string_append"
+import type { VectorNeeds } from "./model"
 
-export type VectorScan = {
-    types: TypeTable,
-    body_symbols: Symbols,
-    body_expressions: Expressions,
-    functions: FunctionTable,
-    function_symbols: Symbols[]
-}
+export type Input = { kinds: u8[], growth_scan?: GrowthInput, native_namespaces?: Native }
 
-export type Input = { kinds: u8[], growth_scan?: VectorScan }
+export type Source =
+    Input.Pick("kinds", "native_namespaces") & GrowthInput.Pick("functions")
 
-export type Output = bool
+export type Output = VectorNeeds
 
 export default function (in: Input): Output {
-    const vectors = in.kinds.some(raw => kind(raw) == Kind.Vector)
+    const vectors = in.kinds.some(raw => raw == kind_vector)
     const scan = in.growth_scan
+    const all = vectors && scan.is_null
+
+    const needs: VectorNeeds = {
+        any: all,
+        splat: all,
+        load16: all,
+        unary: all,
+        binary: all,
+        compare: all,
+        eql: all,
+        select: all,
+        reduce: all,
+        get: all
+    }
 
     if (!vectors || scan.is_null) {
-        return vectors
+        return needs
     }
 
     const has_vec = vectorTypes(scan.types)
+    const functions = scan.functions
 
     const body = scan.body_expressions.types.some(ty => has_vec[ty]) ||
         scan.body_symbols.types.some(ty => has_vec[ty])
 
-    if (body) {
-        return true
+    const reachable = scan.reachable_functions
+
+    const any = body || functions.expressions.some((exprs, i) => {
+        const used = reachable.is_null || reachable[i]
+
+        return used && (
+            exprs.types.some(ty => has_vec[ty]) ||
+                scan.function_symbols[i].types.some(ty => has_vec[ty])
+        )
+    })
+
+    if (!any) {
+        return needs
     }
 
-    return scan.functions.expressions.some(exprs =>
-        exprs.types.some(ty => has_vec[ty])) ||
-        scan.function_symbols.some(symbols => symbols.types.some(ty => has_vec[ty]))
+    const source = {
+        kinds: scan.types.kinds,
+        functions,
+        native_namespaces: in.native_namespaces
+    }
+
+    const initial = scanExpressions(source, scan.body_expressions, { ...needs, any })
+
+    return loop({ i: 0, needs: initial }, {
+        while: s => s.i < functions.expressions.length,
+        next: s => {
+            if (reachable.is_null || reachable[s.i]) {
+                s.needs = scanExpressions(source, functions.expressions[s.i], s.needs)
+            }
+
+            s.i += 1
+        },
+        return: s => s.needs
+    })
+}
+
+function scanExpressions(
+    source: Source,
+    exprs: Expressions,
+    needs: VectorNeeds
+): VectorNeeds {
+    const kinds = source.kinds
+
+    return loop({ i: 0, needs }, {
+        while: s => s.i < exprs.kinds.length,
+        next: s => {
+            const tag = exprs.kinds[s.i]
+            const lhs = exprs.lhs[s.i]
+            const rhs = exprs.rhs[s.i]
+
+            if (tag == ExpressionKind.Call && !s.needs.load16) {
+                s.needs.load16 = isLoad16(source, exprs.extra[lhs])
+            } else if (tag == ExpressionKind.Index) {
+                s.needs.get = s.needs.get || kinds[exprs.types[lhs]] == kind_vector
+            } else if (tag == ExpressionKind.Conditional) {
+                s.needs.select = s.needs.select || kinds[exprs.types[rhs]] == kind_vector
+            } else if (tag == ExpressionKind.Unary) {
+                const op = decodeUnary(rhs)
+
+                if (op == UnaryOperator.VecSplat) {
+                    s.needs.splat = true
+                } else if (kinds[exprs.types[lhs]] == kind_vector) {
+                    const reduce = match op {
+                        UnaryOperator.VecReduceMax => true,
+                        UnaryOperator.VecReduceMin => true,
+                        UnaryOperator.VecReduceOr => true,
+                        UnaryOperator.VecReduceAnd => true,
+                        UnaryOperator.VecReduceAdd => true,
+                        _ => false
+                    }
+
+                    const unary = match op {
+                        UnaryOperator.Negate => true,
+                        UnaryOperator.BitNot => true,
+                        UnaryOperator.Not => true,
+                        _ => false
+                    }
+
+                    s.needs.reduce = s.needs.reduce || reduce
+                    s.needs.unary = s.needs.unary || unary
+                }
+            } else if (tag == ExpressionKind.Binary &&
+                kinds[exprs.types[exprs.extra[lhs]]] == kind_vector) {
+                    const op = decodeBinary(rhs)
+                    const equal =
+                        op == BinaryOperator.Equal || op == BinaryOperator.NotEqual
+
+                    const compare = match op {
+                        BinaryOperator.VecEq => true,
+                        BinaryOperator.VecNe => true,
+                        BinaryOperator.VecLt => true,
+                        BinaryOperator.VecLe => true,
+                        BinaryOperator.VecGt => true,
+                        BinaryOperator.VecGe => true,
+                        _ => false
+                    }
+
+                    s.needs.eql = s.needs.eql || equal
+                    s.needs.compare = s.needs.compare || compare
+                    s.needs.binary = s.needs.binary || (!equal && !compare)
+                }
+
+            s.i += 1
+        },
+        return: s => s.needs
+    })
+}
+
+function isLoad16(source: Source, id: u32): bool {
+    const ext = source.functions.externals[id]
+
+    if (ext.is_null) {
+        return false
+    }
+
+    const external = source.functions.external
+    const member = external.members[ext]
+
+    if (member.length != 2) {
+        return false
+    }
+
+    const native = source.native_namespaces
+    const module = external.modules[ext]
+
+    const standard =
+        native.is_null || native.modules.import_names[module] == "zxc_standard"
+
+    return standard && member[0] == "simd" && member[1] == "loadVec16"
 }
 
 function vectorTypes(types: TypeTable): bool[] {

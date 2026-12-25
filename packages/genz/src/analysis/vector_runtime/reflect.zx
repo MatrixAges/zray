@@ -17,6 +17,22 @@ import member from "./reflect_member"
 import type { Base as Input, Base as Output } from "./model"
 
 export default function (in: Input): Output {
+    const { needs } = in
+
+    const reflected = (
+        - needs.unary
+        - or needs.binary
+        - or needs.compare
+        - or needs.eql
+        - or needs.select
+        - or needs.reduce
+        - or needs.get
+    )
+
+    if (!reflected) {
+        return in
+    }
+
     const info = builtin({ state: in.rows.context, name: Fn.TypeInfo, arguments: [in.v] })
 
     const tag = text({

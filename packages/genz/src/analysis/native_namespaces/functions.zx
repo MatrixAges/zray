@@ -36,11 +36,14 @@ export default function (in: Input): Output {
                     const ext =
                         functions.source.functions.externals[functions.index]
 
-                    if (ext.is_not_null && key({
+                    const called = functions.source.called_functions
+                    const used = called.is_null || called[functions.index]
+                    const matches = ext.is_not_null && key({
                         modules: functions.source.modules,
-                        index: functions.source.functions.external
-                            .modules[ext]
-                    }) == functions.key) {
+                        index: functions.source.functions.external.modules[ext]
+                    }) == functions.key
+
+                    if (used && matches) {
                         const slot = position({
                             names: functions.names,
                             name: exportName({

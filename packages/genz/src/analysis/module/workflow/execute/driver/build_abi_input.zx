@@ -20,6 +20,8 @@ export default function (in: Input): Output {
             types: program.types,
             body_symbols: program.entry_symbols,
             body_expressions: program.entry_expressions,
+            body_contracts: program.entry_contracts.expressions,
+            reachable_functions: null,
             functions: program.functions,
             function_symbols: program.function_symbols
         },
@@ -42,6 +44,7 @@ export default function (in: Input): Output {
         reuse_workspace: program.shared_types,
         force_growth: false,
         growth_scan,
+        reachable_functions: null,
         has_stores: program.entry_stores.paths.is_not_empty,
         native_namespaces: null
     }

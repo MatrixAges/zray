@@ -1,25 +1,24 @@
 import type { Entries } from "./model"
 
-export type Input = { entries: Entries, name: string, value: u32 }
+export type Input = {
+    entries: Entries,
+    entry_start: u64,
+    name: string,
+    value: u32
+}
 
 export type Output = Entries
 
 export default function (in: Input): Output {
-    const found = loop({ names: in.entries.names, name: in.name, index: 0 }, {
-        while: current =>
-            current.index < current.names.length &&
-            current.names[current.index] != current.name,
-        next: current => { current.index += 1 }
-    })
+    const names = in.entries.names
+    const found = names.slice(in.entry_start, names.length).indexOf(in.name)
 
     return match {
-        found.index == found.names.length => {
-            names: in.entries.names.push(in.name).value,
-            values: in.entries.values.push(in.value).value
-        },
+        found.is_not_null =>
+            { names, values: in.entries.values.with(in.entry_start + found, in.value) },
         _ => {
-            names: in.entries.names,
-            values: in.entries.values.with(found.index, in.value)
+            names: names.push(in.name).value,
+            values: in.entries.values.push(in.value).value
         }
     }
 }

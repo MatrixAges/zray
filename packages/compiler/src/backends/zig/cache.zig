@@ -733,11 +733,11 @@ pub const Fingerprint = struct {
         body_digest: [32]u8 = @splat(0),
     };
 
-    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
-        return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed);
+    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool) std.mem.Allocator.Error!Identity {
+        return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed, reachable_functions);
     }
-    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
-        return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members, thread_needed);
+    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool) std.mem.Allocator.Error!Identity {
+        return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members, thread_needed, reachable_functions);
     }
     pub const Source = struct {
         fn plan(comptime Target: type, value: Uniqueness.Plan) Target {
@@ -761,7 +761,7 @@ pub const Fingerprint = struct {
 
             return result;
         }
-        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool) std.mem.Allocator.Error!Identity {
+        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool) std.mem.Allocator.Error!Identity {
             var arena = if (scratch_backing == null) std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator) else undefined;
 
             defer if (scratch_backing == null) arena.deinit();
@@ -773,6 +773,7 @@ pub const Fingerprint = struct {
             const function_rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationKeyFunction", "generation_key_function");
             const Input = rule.ValueInput;
             const EntryData = @typeInfo(@FieldType(Input, "entry")).optional.child;
+            const TypesState = @typeInfo(@FieldType(Input, "types_state")).optional.child;
             const Prefix = @FieldType(Input, "prefix");
             const Members = @FieldType(EntryData, "members");
             const keys = facts.value.state.keys;
@@ -826,6 +827,23 @@ pub const Fingerprint = struct {
                 .members = members_val,
             } else undefined;
 
+            const types_state_val: TypesState = if (unit == .types) blk: {
+                const runtime_needs = @import("genz").zx.modules.TypeBundle.runtimeNeeds(scratch, program.*, names.types, facts.value.state, reachable_functions) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => std.debug.panic("type bundle runtime analysis failed: {s}", .{@errorName(err)}),
+                };
+
+                break :blk .{
+                    .selected = facts.value.state.selected,
+                    .element_storage = facts.value.state.element_storage,
+                    .state_elements = facts.value.state.state_elements,
+                    .borrowed = facts.value.state.borrowed,
+                    .unboxed = facts.value.state.unboxed,
+                    .reachable_functions = reachable_functions,
+                    .runtime_needs = runtime_needs,
+                };
+            } else undefined;
+
             const input: Input = .{
                 .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
                 .file = program.file_name,
@@ -844,6 +862,7 @@ pub const Fingerprint = struct {
                 .value = value_val,
                 .plan = selected_plan,
                 .entry = if (unit == .entry) entry_val else null,
+                .types_state = if (unit == .types) types_state_val else null,
                 .thread_needed = thread_needed,
             };
 

@@ -1,0 +1,37 @@
+import calls from "core/expression_table/calls"
+
+import closure from "./closure"
+import markIds from "./mark_ids"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Functions, State } from "./model"
+
+export type Input = {
+    functions: Functions,
+    body_expressions: Expressions,
+    body_contracts: Expressions[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const needed = Array.filled(in.functions.expressions.length, false)
+    const direct = markTable(in.body_expressions, { needed, count: 0 })
+
+    const seeded = loop({ row: 0, state: direct }, {
+        while: s => s.row < in.body_contracts.length,
+        next: s => {
+            s.state = markTable(in.body_contracts[s.row], s.state)
+            s.row += 1
+        },
+        return: s => s.state
+    })
+
+    return closure({ functions: in.functions, ...seeded }).needed
+}
+
+function markTable(table: Expressions, state: State): State {
+    const ids = calls(table.pick("kinds", "lhs", "extra"))
+
+    return markIds({ ...state, ids: ids.filter(id => id < state.needed.length).value })
+}

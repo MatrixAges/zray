@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
@@ -7,24 +8,21 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import type { Expressions } from "core/expression_table/model"
-import type { Table as FunctionTable } from "core/function_table/model"
-import type { Symbols } from "core/symbol_table/model"
-import type { Table as TypeTable } from "core/type_table/model"
+import { stateStored } from "../../state/locals"
+import updateNeeds from "./update_needs"
 
-export type GrowthScan = {
-    types: TypeTable,
-    body_symbols: Symbols,
-    body_expressions: Expressions,
-    functions: FunctionTable,
-    function_symbols: Symbols[]
-}
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { GrowthInput } from "../../string_append"
 
 export type GrowthNeeds = {
     mutate: bool,
+    duplicate: bool,
+    reserve: bool,
     convert: bool,
     drop: bool,
     copy: bool
@@ -38,7 +36,14 @@ export type Input = TypeTable.Pick(
     "second",
     "children",
     "field_types"
-) & { force_growth: bool, has_stores: bool, growth_scan?: GrowthScan }
+) & {
+    force_growth: bool,
+    has_stores: bool,
+    growth_scan?: GrowthInput,
+    selected: bool[],
+    element_storage: bool[],
+    state_elements: bool[]
+}
 
 export type Output = GrowthNeeds
 
@@ -48,21 +53,37 @@ export default function (in: Input): Output {
     if (in.force_growth || scan.is_null) {
         return {
             mutate: true,
+            duplicate: true,
+            reserve: true,
             convert: true,
             drop: true,
             copy: true
         }
     }
 
-    const mutate = in.has_stores || in.kinds.some((tag, i) => match kind(tag) {
+    const reachable = scan.reachable_functions
+
+    const stores = in.has_stores || scan.functions.stores.some((store, i) =>
+        (reachable.is_null || reachable[i]) && store.paths.is_not_empty
+    )
+
+    const storage = in.pick("selected", "element_storage", "state_elements")
+
+    const mutate = stores || in.kinds.some((tag, i) => match kind(tag) {
         Kind.Map => true,
         Kind.Set => true,
-        Kind.List => kind(in.kinds[in.first[i]]) != Kind.Scalar,
+        Kind.List => stateStored({
+            ...storage,
+            types: scan.types,
+            list: integers.narrow(i)
+        }),
         _ => false
     })
 
-    const needs = scanExpressions(scan.body_expressions, {
+    const needs = scanExpressions(scan.types, scan.body_expressions, {
         mutate,
+        duplicate: false,
+        reserve: false,
         convert: needsConversion(in),
         drop: false,
         copy: false
@@ -73,17 +94,25 @@ export default function (in: Input): Output {
     const result = loop({ i: 0, needs }, {
         while: s => s.i < functions.length && !complete(s.needs),
         next: s => {
-            s.needs = scanExpressions(functions[s.i], s.needs)
+            if (reachable.is_null || reachable[s.i]) {
+                s.needs = scanExpressions(scan.types, functions[s.i], s.needs)
+            }
+
             s.i += 1
         },
         return: s => s.needs
     })
 
+    const updates = match {
+        result.mutate || !result.duplicate =>
+            result.pick("mutate", "duplicate", "reserve"),
+        _ => updateNeeds({ ...scan, selected: in.selected })
+    }
+
     return {
-        mutate: result.mutate,
-        convert: result.convert || (result.mutate && result.copy),
-        drop: result.drop,
-        copy: result.copy
+        ...result.pick("copy", "drop"),
+        ...updates,
+        convert: result.convert || (updates.mutate && result.copy)
     }
 }
 
@@ -169,34 +198,48 @@ function complete(needs: GrowthNeeds): bool {
     return needs.mutate && needs.drop && needs.copy
 }
 
-function scanExpressions(exprs: Expressions, needs: GrowthNeeds): GrowthNeeds {
+function scanExpressions(
+    types: TypeTable,
+    exprs: Expressions,
+    needs: GrowthNeeds
+): GrowthNeeds {
     return loop({ pos: 0, needs }, {
         while: s => s.pos < exprs.kinds.length && !complete(s.needs),
         next: s => {
             const tag = exprs.kinds[s.pos]
 
             if (tag == ExpressionKind.ListUpdate) {
-                s.needs.drop = true
-                s.needs.mutate = true
+                const list = exprs.types[exprs.rhs[s.pos]]
+
+                if (kind(types.kinds[list]) == Kind.List) {
+                    const child = types.first[list]
+                    const managed = match kind(types.kinds[child]) {
+                        Kind.Scalar => types.first[child] == scalar_string,
+                        Kind.Enumeration => false,
+                        Kind.ErrorSet => false,
+                        _ => true
+                    }
+
+                    s.needs.drop = s.needs.drop || managed
+                    s.needs.duplicate = true
+                }
             } else if (tag == ExpressionKind.Unary) {
                 const op = decodeUnaryOperator(exprs.rhs[s.pos])
 
-                if (op == UnaryOperator.Copy) {
-                    s.needs.copy = true
-                } else if (op == UnaryOperator.ArrayWithCapacity) {
-                    s.needs.mutate = true
-                }
+                s.needs.copy = s.needs.copy || op == UnaryOperator.Copy
             } else if (!s.needs.mutate) {
+                const ty = exprs.types[s.pos]
+
                 s.needs.mutate = match tag {
-                    ExpressionKind.List => true,
                     ExpressionKind.Transform => true,
                     ExpressionKind.Template => true,
                     ExpressionKind.MutRef => true,
                     ExpressionKind.MutProject => true,
                     ExpressionKind.MutWrite => true,
                     ExpressionKind.Binary =>
-                        decodeBinaryOperator(exprs.rhs[s.pos]) ==
-                        BinaryOperator.ArrayFilled,
+                        kind(types.kinds[ty]) == Kind.Scalar &&
+                        types.first[ty] == scalar_string &&
+                        decodeBinaryOperator(exprs.rhs[s.pos]) == BinaryOperator.Add,
                     ExpressionKind.ListOperation => match decodeCollectionKind(
                         exprs.extra[exprs.lhs[s.pos]]
                     ) {
@@ -204,6 +247,9 @@ function scanExpressions(exprs: Expressions, needs: GrowthNeeds): GrowthNeeds {
                         CollectionKind.MapGet => false,
                         CollectionKind.MapHas => false,
                         CollectionKind.SetHas => false,
+                        CollectionKind.AppendAssumeCapacity => false,
+                        CollectionKind.AppendSliceAssumeCapacity => false,
+                        CollectionKind.AssumeCapacitySlice => false,
                         _ => true
                     },
                     _ => false

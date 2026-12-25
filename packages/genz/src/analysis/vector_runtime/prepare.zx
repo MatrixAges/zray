@@ -9,8 +9,7 @@ import { ExpressionsPrimitive as P } from "@/printer/model"
 
 import { emptyState } from "../runtime_ast"
 
-import type { Input } from "../runtime_ast"
-import type { Base as Output } from "./model"
+import type { Input, Base as Output } from "./model"
 
 export default function (in: Input): Output {
     const start = initialize(in.bases)
@@ -29,7 +28,8 @@ export default function (in: Input): Output {
     const no = boolean({ state: yes.state, value: false })
 
     return {
-        rows: emptyState({ source: in, context: no.state }),
+        needs: in.needs,
+        rows: emptyState({ source: in.omit("needs"), context: no.state }),
         v: v.id,
         u8_prim: u8_prim.id,
         u64_prim: u64_prim.id,

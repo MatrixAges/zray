@@ -48,9 +48,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const empty: ScalarLiteral[] = []
+    const items: ScalarLiteral[] = Array.withCapacity(count)
 
-    const built = loop({ index: 0, items: empty, message: "" }, {
+    const built = loop({ index: 0, items, message: "" }, {
         while: state => state.message.is_empty && state.index < count,
         next: state => {
             const elem_id = expressions.extra[lhs + state.index]
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             if (elem.is_null || elem.kind == ExpressionKind.List) {
                 state.message = message_closed_scalar
             } else {
-                state.items = state.items.push({
+                state.items = state.items.appendAssumeCapacity({
                     kind: elem.kind,
                     integer: elem.integer,
                     negative: elem.negative,
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                     text: elem.text,
                     boolean: elem.boolean,
                     enumeration: elem.enumeration
-                }).value
+                })
                 state.index += 1
             }
         }

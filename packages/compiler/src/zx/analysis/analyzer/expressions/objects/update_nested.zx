@@ -21,24 +21,21 @@ export type Input = {
     span: Span
 }
 
-export type Output = { state: Prepared, entries: Entries }
+export type Output = { state: Prepared, index: u64, value: u32 }
 
 export default function (in: Input): Output {
     const segments = splitPath(in.name.text)
 
     const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
 
-    const root = loop({
-        names: in.entries.names,
-        target: segments[0],
-        index: 0
-    }, {
-        while: cur =>
-            cur.index < cur.names.length && cur.names[cur.index] != cur.target,
-        next: cur => { cur.index += 1 }
+    const names = in.entries.names
+
+    const root = loop(0, {
+        while: index => index < names.length && names[index] != segments[0],
+        next: index => { index += 1 }
     })
 
-    const root_expr = in.entries.values[root.index]
+    const root_expr = in.entries.values[root]
     const root_type = in.state.local.expressions.types[root_expr]
 
     const start_hint: u32? = match {
@@ -139,7 +136,7 @@ export default function (in: Input): Output {
     }
 
     if (coerced.state.diagnostic.message.is_not_empty) {
-        return { state: coerced.state, entries: in.entries }
+        return { state: coerced.state, index: root, value: root_expr }
     }
 
     const rebuilt = loop({
@@ -169,11 +166,5 @@ export default function (in: Input): Output {
         }
     })
 
-    return {
-        state: rebuilt.state,
-        entries: {
-            names: in.entries.names,
-            values: in.entries.values.with(root.index, rebuilt.updated)
-        }
-    }
+    return { state: rebuilt.state, index: root, value: rebuilt.updated }
 }

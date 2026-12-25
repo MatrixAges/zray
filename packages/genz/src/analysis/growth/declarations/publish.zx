@@ -5,6 +5,8 @@ import type { State as Input, Output } from "./model"
 export default function (in: Input): Output {
     const body = makePublish(in.statements)
 
+    const needs = in.source.needs
+
     return {
         context: in.context,
         statements: {
@@ -22,8 +24,13 @@ export default function (in: Input): Output {
         declarations: in.declarations,
         extra: in.extra,
         valid: in.valid && in.context.valid && body.valid,
-        uses_allocator: true,
         needs_mem_copy: in.source.needs.mutate,
+        uses_allocator: (
+            - needs.mutate
+            - or needs.duplicate
+            - or needs.drop
+            - or needs.copy
+        ),
         declaration_start: 2
     }
 }

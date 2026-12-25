@@ -1,6 +1,22 @@
-import type { FieldSpec, State } from "../runtime_ast"
+import type { FieldSpec, State, Input as Origin } from "../runtime_ast"
+
+export type VectorNeeds = {
+    any: bool,
+    splat: bool,
+    load16: bool,
+    unary: bool,
+    binary: bool,
+    compare: bool,
+    eql: bool,
+    select: bool,
+    reduce: bool,
+    get: bool
+}
+
+export type Input = Origin & { needs: VectorNeeds }
 
 export type Base = {
+    needs: VectorNeeds,
     rows: State,
     v: u32,
     u8_prim: u32,

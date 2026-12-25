@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+
+import booleans from "../booleans"
+
+import type { TypesState } from "../model"
+
+export type Input = TypesState?
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (in.is_null) {
+        return [0]
+    }
+
+    const present: u8[] = [1]
+    const reachable = in.reachable_functions
+
+    const functions: u8[] = match {
+        reachable.is_not_null => bytes.join("", [present, booleans(reachable)]),
+        _ => [0]
+    }
+
+    return bytes.join(
+        "",
+        [
+            present,
+            bytes.encodeU64Le(in.runtime_needs),
+            booleans(in.selected),
+            booleans(in.element_storage),
+            booleans(in.state_elements),
+            booleans(in.borrowed),
+            booleans(in.unboxed),
+            functions
+        ]
+    )
+}
