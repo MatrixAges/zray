@@ -13,6 +13,7 @@
                 context: $ctx.context,
                 plan: $in.plan,
                 version: $in.version,
+                shard_functions: $in.shard_functions,
                 file: $in.file
             }}
         />
@@ -26,6 +27,7 @@
                     "file",
                     "index",
                     "names",
+                    "shard_functions",
                     "unit"
                 ),
                 digest: $ctx.entry.digest,
@@ -40,7 +42,11 @@
     <Call
         module="../../types_bundle/build"
         in={{
-            header: { unit: $in.unit, version: $in.version },
+            header: {
+                unit: $in.unit,
+                version: $in.version,
+                shard_functions: $in.shard_functions
+            },
             prefix: $in.prefix,
             table: $in.table,
             modules: $in.modules,
@@ -57,6 +63,7 @@
                 "file",
                 "index",
                 "names",
+                "shard_functions",
                 "unit"
             ),
             digest: $ctx.build,

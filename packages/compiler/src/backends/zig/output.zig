@@ -44,7 +44,6 @@ pub const tree = struct {
             .assembly = .{
                 .inventory = modules.bind(@FieldType(AssemblyInput, "inventory")),
                 .types = bundle.types,
-                .separator = std.fs.path.sep_str,
             },
             .paths = zx.columns.pointer(@FieldType(TreeInput, "paths"), &paths),
             .bodies = zx.columns.pointer(@FieldType(TreeInput, "bodies"), &bodies),
@@ -57,8 +56,6 @@ pub const tree = struct {
         };
 
         const published = (entry.executeCanonical(scratch, input) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
-
-        try Partition.Scanning.valid(published.status);
 
         return .{
             .head = zx.columns.slice(Mirror.FileRows, published.head),
@@ -336,19 +333,6 @@ pub const Partition = struct {
     const genz = @import("genz");
     pub const groups = genz.zx.partition;
     pub const File = struct { path: []const u8, source: []const u8 };
-    pub const Scanning = struct {
-        pub const Error = std.mem.Allocator.Error || error{ UnterminatedImport, UnsupportedFunctionReference, MissingFunctionFile };
-
-        pub fn valid(status: anytype) Error!void {
-            return switch (status) {
-                .Valid => {},
-                .UnterminatedImport => error.UnterminatedImport,
-                .UnsupportedFunctionReference => error.UnsupportedFunctionReference,
-                .MissingFunctionFile => error.MissingFunctionFile,
-            };
-        }
-    };
-
     pub const Export = struct { file: []const u8, variant: []const u8 };
 
     pub const Module = struct {

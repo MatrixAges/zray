@@ -5,80 +5,16 @@
 
     <Call module="../inventory/group" in={$in.inventory} />
 
-    <Call fn="headers" in={$in.types} />
     <Call fn="public_files" in={$in.public} />
-
-    <If on={$in.partitioned}>
-        <Call
-            fn="../inventory/originals"
-            in={{
-                files: $ctx.group.functions,
-                imports: $ctx.group.function_imports,
-                support_imports: $ctx.group.support_imports,
-                public_imports: $ctx.public_files.public_imports,
-                separator: $in.separator
-            }}
-        />
-
-        <Call
-            fn="sections"
-            in={[$in, $ctx.group, $ctx.originals.files.length]}
-        />
-
-        <Call
-            fn="partition"
-            in={{ signatures: $in.signatures, originals: $ctx.originals.files }}
-        />
-
-        <Call
-            fn="placements"
-            in={[
-                $ctx.headers,
-                $ctx.public_files,
-                $ctx.group.support,
-                $ctx.partition
-            ]}
-        />
-
-        <Call
-            fn="assembled"
-            in={[
-                $ctx.public_files,
-                $ctx.sections,
-                $ctx.placements,
-                $ctx.group,
-                $ctx.originals.functions
-            ]}
-        />
-
-        <Return value={$ctx.assembled} />
-    </If>
-
-    <Call
-        fn="sections"
-        in={[$in, $ctx.group, 0]}
-    />
 
     <Call
         fn="placements"
-        in={[
-            $ctx.headers,
-            $ctx.public_files,
-            $ctx.group.support,
-            null
-        ]}
+        in={{
+            ...$in.pick("types", "signatures", "partitioned"),
+            public: $ctx.public_files,
+            group: $ctx.group
+        }}
     />
 
-    <Call
-        fn="assembled"
-        in={[
-            $ctx.public_files,
-            $ctx.sections,
-            $ctx.placements,
-            $ctx.group,
-            null
-        ]}
-    />
-
-    <Return value={$ctx.assembled} />
+    <Return value={$ctx.placements} />
 </Module>

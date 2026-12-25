@@ -8,6 +8,7 @@ export type Input = Request.Pick(
     "file",
     "index",
     "names",
+    "shard_functions",
     "unit"
 ) & { digest: u8[], interface_digest: u8[], body_digest: u8[] }
 
@@ -25,7 +26,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        name,
+        name: match {
+            in.shard_functions => strings.join(":", ["shard", name]),
+            _ => name
+        },
         digest,
         interface_digest,
         body_digest

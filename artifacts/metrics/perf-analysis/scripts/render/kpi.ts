@@ -83,7 +83,7 @@ export default function renderKpis(args: { waves: Array<WaveRecord>; cycle?: Cyc
         kpiCard({
             title: `编译到 .zig · ${latest.wave}`,
             tag_html:
-                '<span class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400">红线 12s / 1200MB</span>',
+                '<span class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400">12s 红线 · RSS 看历史曲线 (~330MB 基线)</span>',
             items: [
                 kpiItem({ label: '耗时', dot: 'dot-zig', row: zig_row, part_index: 0 }),
                 kpiItem({ label: '内存峰值', dot: 'dot-cold', row: zig_row, part_index: 1 }),

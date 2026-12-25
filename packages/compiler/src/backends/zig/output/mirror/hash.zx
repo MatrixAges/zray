@@ -1,5 +1,7 @@
 import bytes from "std:bytes"
 
+import { step as selectFile } from "../parallel"
+
 import type { Sections as Input } from "../parallel"
 import type { Manifest as Output } from "./model"
 
@@ -14,11 +16,7 @@ export default function (in: Input): Output {
     return loop({ row: 0, paths, hashes }, {
         while: state => state.row < count,
         next: state => {
-            const row = state.row
-            const file = match {
-                row < head.length => head[row],
-                _ => functions[row - head.length]
-            }
+            const file = selectFile([in, state.row])
 
             state.paths = state.paths.push(file.path).value
             state.hashes =

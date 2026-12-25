@@ -1,20 +1,9 @@
 import type { ReadColumn, TextColumn } from "memory"
 import type { Module } from "../../../../genz/analysis/partition/root/model"
-import type { File, Input as Inventory, OriginalFunctions } from "../inventory/model"
+import type { File, Input as Inventory, Functions } from "../inventory/model"
 
 export type { File } from "../inventory/model"
 export type { Module } from "../../../../genz/analysis/partition/root/model"
-
-export type Sections = {
-    adapters: u64,
-    support: u64,
-    public_files: u64,
-    signatures: u64,
-    originals: u64,
-    original_root: u64,
-    root: u64,
-    length: u64
-}
 
 export type Sources = { paths: TextColumn, bodies: TextColumn, count: u64 }
 
@@ -22,14 +11,6 @@ export type Public = Sources & {
     names: TextColumn,
     companions: TextColumn,
     imports: ReadColumn
-}
-
-export type Headers = { types_file: File, root_path: string }
-
-export type Partition = {
-    signatures_file: File,
-    original_root_path: string,
-    originals: File[]
 }
 
 export type PublicOutput = {
@@ -44,18 +25,13 @@ export type Input = {
     public: Public,
     inventory: Inventory,
     types: string,
-    signatures: string,
-    separator: string
+    signatures: string
 }
 
 export type Output = {
-    sections: Sections,
-    files: File[],
-    functions: File[],
-    function_imports: string[][],
-    function_variants: string[][],
-    function_inline_names: string[][],
-    support_imports: string[][],
+    head: File[],
+    adapters: u64,
+    root: u64,
     modules: Module[],
-    original?: OriginalFunctions
+    functions: Functions
 }

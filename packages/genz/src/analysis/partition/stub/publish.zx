@@ -1,29 +1,36 @@
-import { initialize as context } from "@/ast/context"
-import { publish as declarations } from "@/ast/declarations/builder"
+import integers from "std:integer"
 
-import type { Output } from "../root/model"
+import { wrapModule } from "@/ast/builder"
+import { publish as declarations } from "@/ast/declarations/builder"
+import { publish as expressions } from "@/ast/expressions/builder"
+import { emptyDeclarations, emptyExpressions, emptyStatements } from "@/ast/snapshot"
+
+import type { Published as Output } from "@/printer/model"
 import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const initial = context({
-        capture: null,
-        expression_base: 0,
-        statement_base: 0,
-        field_base: 0,
-        serial: 0
+    const bundle = wrapModule({
+        module_name: in.source.module_name,
+        span: { start: 0, len: integers.narrow(in.declarations.tags.length) },
+        ast: {
+            expressions: { ...emptyExpressions({}), ...expressions(in.expressions) },
+            declarations: { ...emptyDeclarations({}), ...declarations(in.declarations) },
+            statements: emptyStatements({}),
+            fields: {
+                name: [],
+                value: [],
+                default_value: [],
+                comptime_parameter: [],
+                alignment: []
+            },
+            arms: { value: [], capture: [], result: [] }
+        }
     })
 
     return {
-        context: {
-            ...initial,
-            expressions: {
-                ...initial.expressions,
-                ...in.expressions.omit("base", "string", "valid")
-            },
-            forms.string: in.expressions.string
-        },
-        statements: initial.statements,
-        declarations: declarations(in.declarations),
+        ...bundle.ast,
+        first: bundle.range_starts[0],
+        count: bundle.range_lens[0],
         valid: in.expressions.valid && in.declarations.valid
     }
 }

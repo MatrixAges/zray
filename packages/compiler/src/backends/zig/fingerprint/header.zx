@@ -18,7 +18,12 @@ export default function (in: Input): Output {
         _ => regular
     }
 
-    const base = [text(domain), text(label), bytes.encodeU64Le(in.version)]
+    const scope = match {
+        in.shard_functions => `${domain}.shard`,
+        _ => domain
+    }
+
+    const base = [text(scope), text(label), bytes.encodeU64Le(in.version)]
 
     const with_entry = match {
         in.unit == Unit.Entry && entry_flags.is_not_null => base.push(entry_flags).value,

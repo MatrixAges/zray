@@ -1,8 +1,12 @@
 import { kind_scalar, scalar_void } from "core/type_table/const"
 
 import { allocator_name } from "@/analysis/construction"
-import { Variant } from "@/analysis/functions/requests"
-import selectName from "@/analysis/functions/requests/reference/select_name"
+import {
+    Variant,
+    calleeNode,
+    resolveReference,
+    selectName
+} from "@/analysis/functions/requests"
 import { io_name, process_name } from "@/analysis/functions/signature"
 import { pushFunctionRequest } from "@/analysis/lower_state"
 import { emitOrigin, publishContext } from "@/analysis/lower_state/emit"
@@ -12,9 +16,7 @@ import {
     block,
     call,
     expressionStatement,
-    field,
     identifier,
-    importPath,
     initialize,
     unit
 } from "@/ast/context"
@@ -22,7 +24,7 @@ import {
 import sync from "./sync"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
-import type { Node, State } from "@/ast/context"
+import type { Node } from "@/ast/context"
 import type { CallInput } from "../model"
 
 export type Input = {
@@ -41,24 +43,12 @@ export default function (in: Input): Output {
     const env = in.call.environment
     const variant = in.by_value ? Variant.Value : Variant.Regular
 
-    const callee = selectName({
-        id,
-        variant,
-        module: env.modules.is_not_null ? env.modules[id] : null,
-        recursive: env.self_function == id,
-        local_regular: env.local_regular
+    const callee = selectName(resolveReference({ ...env, id, variant }))
+
+    const target = calleeNode({
+        state: initialize(emitOrigin(in.emit)),
+        ...callee.omit("request")
     })
-
-    const initial = initialize(emitOrigin(in.emit))
-
-    const target = match {
-        callee.module.is_not_null => imported({
-            state: initial,
-            name: callee.text,
-            module: callee.module
-        }),
-        _ => identifier({ state: initial, name: callee.text })
-    }
 
     const alloc = identifier({ state: target.state, name: allocator_name.bytes })
     const args: u32[] = [alloc.id]
@@ -121,12 +111,6 @@ export default function (in: Input): Output {
         },
         value: result.id
     }
-}
-
-function imported(spec: { state: State, module: string, name: u8[] }): Node {
-    const module = importPath({ state: spec.state, module: spec.module, path: [] })
-
-    return field({ state: module.state, target: module.id, name: spec.name })
 }
 
 function saveEntries(spec: { source: Input, invoked: Node, empty: bool }): Node {

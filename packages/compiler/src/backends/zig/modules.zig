@@ -301,8 +301,6 @@ pub const Batch = struct {
     backing: std.mem.Allocator,
     program: ir.Program,
     names: generating.Names,
-    /// Stable names before file imports add the .zig suffix.
-    call_names: []const []const u8,
     analysis: generating.Analysis.Owned,
     cache: ?*Cache,
     borrow_cached: bool = false,
@@ -313,7 +311,7 @@ pub const Batch = struct {
     }
     /// A batch over facts already computed for `program`, which it takes ownership of.
     pub fn fromAnalysis(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache, analysis: generating.Analysis.Owned) Batch {
-        return .{ .backing = backing, .program = program, .names = identities, .call_names = identities.functions, .analysis = analysis, .cache = cache };
+        return .{ .backing = backing, .program = program, .names = identities, .analysis = analysis, .cache = cache };
     }
 
     pub fn deinit(self: *Batch) void {
@@ -864,7 +862,7 @@ pub const Sources = struct {
 
         const planned = prepare.executeCanonical(temporary, .{
             .units = .{ .ids = zx.columns.pointer(@FieldType(UnitView, "ids"), &unit_ids), .regular = zx.columns.pointer(@FieldType(UnitView, "regular"), &unit_regular), .count = units.len },
-            .names = batch.call_names,
+            .names = batch.names.functions,
             .values = batch.analysis.value.value.values,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,

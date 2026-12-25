@@ -1,11 +1,12 @@
 import bytes from "std:bytes"
-import { ascii_slash } from "core/ascii/const"
 
-import { types_file } from "../assembly"
+import { root_file, types_file } from "../assembly"
+import { step as selectFile } from "../parallel"
+import { filePartition } from "./scope"
 
-import type { File } from "../assembly"
+import type { Sections } from "../parallel"
 
-export type Input = { head: File[], functions: File[], partitions: u32 }
+export type Input = Sections & { partitions: u32 }
 
 export type Output = { root_files?: string[], part_files?: string[] }
 
@@ -14,10 +15,7 @@ export default function (in: Input): Output {
         return { root_files: null, part_files: null }
     }
 
-    const root_name = "root.zig"
-    const types_name = types_file.bytes
-
-    const has_root = in.head.some(file => bytes.equals(file.path.bytes, root_name))
+    const has_root = in.head.some(file => bytes.equals(file.path.bytes, root_file.bytes))
 
     if (!has_root) {
         return { root_files: null, part_files: null }
@@ -26,36 +24,20 @@ export default function (in: Input): Output {
     const empty_roots: string[] = []
     const empty_parts: string[] = []
 
-    const from_head = loop({ index: 0, roots: empty_roots, parts: empty_parts }, {
-        while: state => state.index < in.head.length,
-        next: state => {
-            const file = in.head[state.index]
-            const path = file.path.bytes
-            const top = bytes.indexOfScalar(path, 0, ascii_slash).is_null
-            const is_types = bytes.equals(path, types_name)
+    const files = in.pick("head", "functions")
+    const count = files.head.length + files.functions.length
 
-            if (!is_types) {
-                if (top) {
+    const collected = loop({ index: 0, roots: empty_roots, parts: empty_parts }, {
+        while: state => state.index < count,
+        next: state => {
+            const file = selectFile([files, state.index])
+
+            if (!bytes.equals(file.path.bytes, types_file.bytes)) {
+                if (filePartition(file).is_null) {
                     state.roots = state.roots.push(file.source).value
                 } else {
                     state.parts = state.parts.push(file.source).value
                 }
-            }
-
-            state.index += 1
-        }
-    })
-
-    const collected = loop({ index: 0, roots: from_head.roots, parts: from_head.parts }, {
-        while: state => state.index < in.functions.length,
-        next: state => {
-            const file = in.functions[state.index]
-            const path = file.path.bytes
-
-            if (bytes.indexOfScalar(path, 0, ascii_slash).is_null) {
-                state.roots = state.roots.push(file.source).value
-            } else {
-                state.parts = state.parts.push(file.source).value
             }
 
             state.index += 1

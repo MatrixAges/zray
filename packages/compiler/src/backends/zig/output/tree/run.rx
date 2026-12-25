@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Tree" />
-    <Type from="../../partition/emission/model" as="Emission" />
 
     <Args in={Tree.Input} out={Tree.Output?} />
 
@@ -23,7 +22,7 @@
 
     <Call
         fn="adapter_cursor"
-        in={[$ctx.prepare.sections.adapters, $in.public, $in.bodies]}
+        in={[$ctx.prepare.adapters, $in.public, $in.bodies]}
     />
 
     <Loop on={$in.valid && $in.row < $in.public.member.count}>
@@ -32,73 +31,51 @@
 
     <If on={$ctx.adapter.valid}>
         <Call
-            fn="original_input"
-            in={[$ctx.prepare, $ctx.adapter.rendered]}
+            module="../../../../genz/analysis/partition/root/build"
+            in={{
+                modules: $ctx.prepare.modules,
+                panic_handler: $in.partitions.is_not_zero
+            }}
         />
 
-        <Call module="render_original" />
+        <Call fn="../../partition/print" />
 
-        <If on={$ctx.render_original.is_not_null}>
+        <Call module="../../../../genz/printer/render_checked" />
+
+        <If on={$ctx.render_checked.is_not_null}>
             <Call
-                module="../../../../genz/analysis/partition/root/build"
-                in={{
-                    modules: $ctx.prepare.modules,
-                    panic_handler: $in.partitions.is_not_zero
-                }}
+                fn="record_file"
+                in={[$ctx.adapter.rendered, $ctx.prepare.root, $ctx.render_checked]}
             />
 
-            <Call fn="../../partition/print" />
+            <Call fn="apply_rendered" in={[$ctx.prepare.head, $ctx.record_file]} />
 
-            <Call module="../../../../genz/printer/render_checked" />
+            <Call
+                module="publish"
+                in={{ ...$ctx.prepare.functions, count: $in.partitions }}
+            />
 
-            <If on={$ctx.render_checked.is_not_null}>
-                <Call
-                    fn="record_file"
-                    in={[
-                        $ctx.render_original,
-                        $ctx.prepare.sections.root,
-                        $ctx.render_checked
-                    ]}
-                />
+            <If on={$ctx.publish.is_not_null}>
+                <If on={$in.type_declarations.is_not_null}>
+                    <Call
+                        module="../type_shards/run"
+                        in={{
+                            types: $in.type_declarations,
+                            signatures: $in.signature_declarations,
+                            head: $ctx.apply_rendered,
+                            functions: $ctx.publish,
+                            partitions: $in.partitions
+                        }}
+                    />
 
-                <Call
-                    fn="complete"
-                    in={[$ctx.prepare, $ctx.record_file, $in.partitions]}
-                />
-
-                <Call module="publish" />
-
-                <If on={$ctx.publish.is_not_null}>
-                    <If
-                        on={$in.type_declarations.is_not_null &&
-                            $ctx.publish.status == Emission.Status.Valid}
-                    >
-                        <Call
-                            module="../type_shards/run"
-                            in={{
-                                types: $in.type_declarations,
-                                signatures: $in.signature_declarations,
-                                head: $ctx.publish.head,
-                                functions: $ctx.publish.functions,
-                                partitions: $in.partitions
-                            }}
-                        />
-
-                        <If on={$ctx.run.is_not_null}>
-                            <Return
-                                value={{
-                                    head: $ctx.run,
-                                    functions: $ctx.publish.functions,
-                                    status: $ctx.publish.status
-                                }}
-                            />
-                        </If>
-
-                        <Return value={null} />
+                    <If on={$ctx.run.is_not_null}>
+                        <Return value={{ head: $ctx.run, functions: $ctx.publish }} />
                     </If>
 
-                    <Return value={$ctx.publish} />
+                    <Return value={null} />
                 </If>
+
+                <Return value={{ head: $ctx.apply_rendered, functions: $ctx.publish }} />
             </If>
         </If>
     </If>

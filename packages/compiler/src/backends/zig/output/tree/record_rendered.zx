@@ -1,31 +1,33 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
-import type { File as Patch } from "../../partition/emission/render_model"
-import type { Output } from "./render_range"
+import { functions_file, root_file } from "../../partition/placement/const"
 
-export type Input = [Output, Patch[]?]
+import type { File, Render as Output } from "./model"
+
+export type Input = [Output, u8[][], u8[][]?]
 
 export default function (in: Input): Output {
-    const [range, patches] = in
+    const [state, stubs, root] = in
+    const { prefix, bodies } = state.shards[state.row]
 
-    if (patches.is_null) {
-        return { ...range, valid: false }
+    const chunks = copy(state.header).concat(bodies).value.concat(stubs).value
+
+    const functions: File = {
+        path: `${prefix}${functions_file}`,
+        source: encoding.decodeUtf8(bytes.concatAll(chunks))
     }
 
-    const files = loop({ row: 0, files: range.files }, {
-        while: state => state.row < patches.length,
-        next: state => {
-            const patch = patches[state.row]
+    const files = state.files.push(functions).value
 
-            state.files = state.files.push({
-                row: patch.destination,
-                source: encoding.decodeUtf8(bytes.concatAll(patch.chunks))
-            }).value
-            state.row += 1
-        },
-        return: state => state.files
-    })
+    if (root.is_null) {
+        return { ...state, row: state.row + 1, files }
+    }
 
-    return { ...range, row: range.row + 1, files }
+    const entry: File = {
+        path: `${prefix}${root_file}`,
+        source: encoding.decodeUtf8(bytes.concatAll(root))
+    }
+
+    return { ...state, row: state.row + 1, files: files.push(entry).value }
 }

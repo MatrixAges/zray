@@ -9,6 +9,7 @@ import retained from "../placement_retained"
 import nestedScopes from "../placement_scopes"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
+import crossArena from "./cross_arena"
 
 import type { Input, Output, Source } from "../placement_model"
 
@@ -18,19 +19,25 @@ export default function (in: Input): Output {
     const { source, order } = in
 
     const expressions = source.expressions
-    const live = retained(in)
+    const adjusted = crossArena({ placement: in, live: retained(in) })
+    const live = adjusted.live
+    const block_scratch = adjusted.block_scratch
     const has_top_scope = hasTopScope({ source, time: order.nodes.time })
+    const no_target: u32? = null
 
-    const targets = expressions.kinds.map((kind, row) => candidate({
-        kind,
-        row,
-        source,
-        order,
-        live_region: live[row],
-        store_count: in.store_count,
-        thread: in.thread,
-        has_top_scope
-    })).value
+    const targets = expressions.kinds.map((kind, row) => match {
+        block_scratch[row] => no_target,
+        _ => candidate({
+            kind,
+            row,
+            source,
+            order,
+            live_region: live[row],
+            store_count: in.store_count,
+            thread: in.thread,
+            has_top_scope
+        })
+    }).value
 
     const empty_threads: bool[] = []
 

@@ -1,3 +1,5 @@
+import { step as selectFile } from "../parallel"
+
 import type { Sections as Input } from "../parallel"
 
 export type Output = string[]
@@ -11,13 +13,9 @@ export default function (in: Input): Output {
     return loop({ row: 0, paths }, {
         while: state => state.row < count,
         next: state => {
-            const row = state.row
-            const path = match {
-                row < head.length => head[row].path,
-                _ => functions[row - head.length].path
-            }
+            const file = selectFile([in, state.row])
 
-            state.paths = state.paths.push(path).value
+            state.paths = state.paths.push(file.path).value
             state.row += 1
         },
         return: state => state.paths

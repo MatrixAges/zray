@@ -1,0 +1,243 @@
+import { max_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import { Definition } from "../model"
+import { func_escape, func_local } from "../placement_const"
+import classify from "../placement_observes"
+import { Use } from "../placement_observes"
+import storageFree from "../placement_storage_free"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Input as Placement } from "../placement_model"
+import type { Definitions } from "../plan"
+
+export type Input = { placement: Placement, live: u32[] }
+
+export type Output = { live: u32[], block_scratch: bool[] }
+
+export default function (in: Input): Output {
+    const { source, order } = in.placement
+    const { expressions, types } = source
+    const { definitions, edges } = order.graph
+    const { repeated, time } = order.nodes
+
+    const n = expressions.kinds.length
+    const uses = edges.child.map((child, edge) => classify([in.placement, edge])).value
+
+    const prep = loop({
+        has_storage: Array.filled(n, false),
+        aliases: Array.filled(n, max_u32),
+        live: in.live,
+        owned: Array.filled(n, false),
+        row: 0
+    }, {
+        while: state => state.row < n,
+        next: state => {
+            const row = state.row
+            const active = time[row] != max_u32 && !storageFree([
+                types,
+                expressions.types[row]
+            ])
+
+            state.has_storage[row] = active
+
+            if (active) {
+                if (expressions.kinds[row] == ExpressionKind.Reference) {
+                    const binding: u64 = expressions.lhs[row]
+                    const dkind = definitions.kind[binding]
+
+                    if (dkind == Definition.Value || dkind == Definition.Part) {
+                        state.aliases[row] = definitions.value[binding]
+                    }
+                }
+
+                if (repeated[row] != func_local && state.live[row] == func_local) {
+                    state.live[row] = func_escape
+                }
+
+                if (state.live[row] == func_escape &&
+                    isOwnedSeed(expressions, definitions, row)) {
+                        state.owned[row] = true
+                    }
+            }
+
+            state.row += 1
+        }
+    })
+
+    const has_storage = prep.has_storage
+    const aliases = prep.aliases
+
+    return loop({
+        live: prep.live,
+        owned: prep.owned,
+        block: Array.filled(n, false),
+        changed: true
+    }, {
+        while: state => state.changed,
+        next: state => {
+            const pass = loop({
+                live: state.live,
+                owned: state.owned,
+                block: state.block,
+                row: 0,
+                edge: 0,
+                changed: false
+            }, {
+                while: cur => cur.row < n || cur.edge < uses.length,
+                next: cur => {
+                    if (cur.row < n) {
+                        const row = cur.row
+                        const alias = aliases[row]
+
+                        if (alias != max_u32) {
+                            const alias_u64: u64 = alias
+
+                            const propagate_owned =
+                                has_storage[row] &&
+                                cur.owned[alias_u64] &&
+                                !cur.owned[row]
+
+                            if (propagate_owned) {
+                                cur.owned[row] = true
+                                cur.changed = true
+                            }
+
+                            if (cur.live[row] == func_escape && has_storage[alias_u64]) {
+                                if (cur.live[alias_u64] != func_escape) {
+                                    cur.live[alias_u64] = func_escape
+                                    cur.changed = true
+                                }
+
+                                if (
+                                    !cur.owned[alias_u64] &&
+                                        isOwnedSeed(
+                                            expressions,
+                                            definitions,
+                                            alias_u64
+                                        )
+                                ) {
+                                    cur.owned[alias_u64] = true
+                                    cur.changed = true
+                                }
+                            }
+                        }
+
+                        cur.row += 1
+                    } else {
+                        const pos = cur.edge
+                        const parent = edges.parent[pos]
+
+                        if (parent != max_u32) {
+                            const p: u64 = parent
+                            const c: u64 = edges.child[pos]
+                            const use = uses[pos]
+
+                            if (cur.owned[c] && has_storage[c]) {
+                                const pkind = expressions.kinds[p]
+                                const blocks_parent =
+                                    pkind == ExpressionKind.Call ||
+                                    (
+                                        pkind == ExpressionKind.ListOperation &&
+                                            use == Use.Borrow
+                                    )
+
+                                if (blocks_parent) {
+                                    if (!cur.block[p]) {
+                                        cur.block[p] = true
+                                        cur.changed = true
+                                    }
+
+                                    if (has_storage[p]) {
+                                        if (cur.live[p] != func_escape) {
+                                            cur.live[p] = func_escape
+                                            cur.changed = true
+                                        }
+
+                                        if (!cur.owned[p]) {
+                                            cur.owned[p] = true
+                                            cur.changed = true
+                                        }
+                                    }
+                                } else if (use != Use.Read && has_storage[p]) {
+                                    if (!cur.owned[p]) {
+                                        cur.owned[p] = true
+                                        cur.changed = true
+                                    }
+
+                                    if (
+                                        pkind == ExpressionKind.Iteration &&
+                                            cur.live[p] != func_escape
+                                    ) {
+                                        cur.live[p] = func_escape
+                                        cur.changed = true
+                                    }
+                                }
+                            }
+
+                            const borrow_escapes =
+                                cur.live[p] == func_escape &&
+                                use == Use.Borrow &&
+                                has_storage[c]
+
+                            if (borrow_escapes) {
+                                if (cur.live[c] != func_escape) {
+                                    cur.live[c] = func_escape
+                                    cur.changed = true
+                                }
+
+                                if (!cur.owned[c] &&
+                                    isOwnedSeed(expressions, definitions, c)) {
+                                        cur.owned[c] = true
+                                        cur.changed = true
+                                    }
+                            }
+                        }
+
+                        cur.edge += 1
+                    }
+                }
+            })
+
+            state.live = pass.live
+            state.owned = pass.owned
+            state.block = pass.block
+            state.changed = pass.changed
+        },
+        return: state => ({ live: state.live, block_scratch: state.block })
+    })
+}
+
+function isOwnedSeed(expressions: Expressions, definitions: Definitions, row: u64): bool {
+    const kind = expressions.kinds[row]
+
+    if (kind == ExpressionKind.Reference) {
+        const binding: u64 = expressions.lhs[row]
+        const dkind = definitions.kind[binding]
+
+        return dkind == Definition.Carried || dkind == Definition.Unknown
+    }
+
+    return match kind {
+        ExpressionKind.Call => true,
+        ExpressionKind.Transform => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.List => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Iteration => true,
+        ExpressionKind.Unary => match decodeUnaryOperator(expressions.rhs[row]) {
+            UnaryOperator.Copy => true,
+            UnaryOperator.ArrayWithCapacity => true,
+            _ => false
+        },
+        ExpressionKind.Binary =>
+            decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.ArrayFilled,
+        _ => false
+    }
+}

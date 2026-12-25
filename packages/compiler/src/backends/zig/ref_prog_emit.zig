@@ -11,7 +11,7 @@ pub fn emit(owned: std.mem.Allocator, backing: std.mem.Allocator, scratch: std.m
     view.functions = if (owned_ref) app.functions else .{};
 
     if (!owned_ref) {
-        const rendered = try modules.emitBackedWithDeps(owned, backing, view, .{ .types = full_names.types, .functions = &.{} }, .entry, cache);
+        const rendered = try modules.emitBackedWithDeps(owned, backing, view, .{ .types = full_names.types, .functions = &.{}, .shard_functions = full_names.shard_functions }, .entry, cache);
 
         return .{ false, false, .{ .name = mod_name, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = &.{} } };
     }

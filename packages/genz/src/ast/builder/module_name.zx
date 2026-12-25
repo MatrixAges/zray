@@ -1,0 +1,15 @@
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const suffix = ".zig".bytes
+
+    if (in.length < suffix.length) {
+        return in
+    }
+
+    const end = in.length - suffix.length
+
+    return in.slice(end, in.length) == suffix ? in.slice(0, end) : in
+}

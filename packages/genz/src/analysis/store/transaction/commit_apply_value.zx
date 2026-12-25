@@ -1,14 +1,12 @@
+import resolveCallee from "@/analysis/functions/requests/reference/callee"
 import {
     boolean,
-    builtin,
     call,
     field,
     identifier,
     integer,
-    text,
     tuple
 } from "@/ast/context"
-import { ExpressionsBuiltinName as Builtin, ExpressionsKind as K } from "@/printer/model"
 
 import { context_name } from "../const"
 import { commit_apply_fn_name } from "../storage/const"
@@ -16,7 +14,8 @@ import { commit_apply_fn_name } from "../storage/const"
 import type { Node, State } from "@/ast/context"
 
 export type CommitApply = {
-    module?: u8[],
+    module?: string,
+    shard_functions: bool,
     fn_name: u8[],
     fn_is_value: bool,
     write_slots: u64[],
@@ -32,12 +31,11 @@ export type Output = Node
 export default function (in: Input): Output {
     const [base, apply] = in
 
-    const empty_mod: u8[] = []
-
     const callee = resolveCallee({
-        base,
-        mod_bytes: apply.module ?? empty_mod,
-        fn_name: apply.fn_name
+        state: base,
+        module: apply.module,
+        shard_functions: apply.shard_functions,
+        text: apply.fn_name
     })
 
     const writes = buildWriteTuple({ state: callee.state, slots: apply.write_slots })
@@ -69,22 +67,6 @@ export default function (in: Input): Output {
         ],
         fallible: true
     })
-}
-
-function resolveCallee(req: { base: State, mod_bytes: u8[], fn_name: u8[] }): Node {
-    if (req.mod_bytes.is_empty) {
-        return identifier({ state: req.base, name: req.fn_name })
-    }
-
-    const mod_str = text({ state: req.base, kind: K.String, value: req.mod_bytes })
-
-    const mod_imp = builtin({
-        state: mod_str.state,
-        name: Builtin.Import,
-        arguments: [mod_str.id]
-    })
-
-    return field({ state: mod_imp.state, target: mod_imp.id, name: req.fn_name })
 }
 
 function buildWriteTuple(req: { state: State, slots: u64[] }): Node {

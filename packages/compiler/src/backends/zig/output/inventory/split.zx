@@ -1,14 +1,16 @@
 import bytes from "std:bytes"
+import { function_prefix } from "genz/analysis/names/const"
 import memory from "memory"
 
 import { store_prefix } from "../../publication/const"
 import { zig_suffix } from "../assembly"
-import isFunction from "./is_function"
 
 import type { File, Grouped as Output, Input } from "./model"
 
 export default function (in: Input): Output {
-    const functions: File[] = []
+    const names: string[] = []
+    const bodies: u8[][] = []
+    const sizes: u64[] = []
     const support: File[] = []
     const function_imports: string[][] = []
     const function_variants: string[][] = []
@@ -17,7 +19,9 @@ export default function (in: Input): Output {
 
     return loop({
         row: 0,
-        functions,
+        names,
+        bodies,
+        sizes,
         support,
         function_imports,
         function_variants,
@@ -30,7 +34,7 @@ export default function (in: Input): Output {
             const empty_variants: string[] = []
             const empty_inline_names: string[] = []
             const path = (memory.readTextColumn(in.names, state.row, false).or_empty)
-            const body = memory.readTextColumn(in.bodies, state.row, false)
+            const source = memory.readTextColumn(in.bodies, state.row, false).or_empty
             const imports =
                 memory.readTextListColumn(in.imports, state.row, false) ?? empty_imports
             const variants = (
@@ -41,23 +45,25 @@ export default function (in: Input): Output {
                 - memory.readTextListColumn(in.inline_names, state.row, false)
                 - coalesce empty_inline_names
             )
-            const initializer =
-                bytes.startsWithText(path.bytes, 0, store_prefix)
-            const file: File = {
-                path: match {
-                    initializer => `${path}${zig_suffix}`,
-                    _ => path
-                },
-                source: body.or_empty
-            }
 
-            if (isFunction(path)) {
-                state.functions = state.functions.push(file).value
+            if (bytes.startsWithText(path.bytes, 0, function_prefix)) {
+                state.names = state.names.push(path).value
+                state.bodies = state.bodies.push(source.bytes).value
+                state.sizes = state.sizes.push(source.length).value
                 state.function_imports = state.function_imports.push(imports).value
                 state.function_variants = state.function_variants.push(variants).value
                 state.function_inline_names =
                     state.function_inline_names.push(inline_names).value
             } else {
+                const initializer = bytes.startsWithText(path.bytes, 0, store_prefix)
+                const file: File = {
+                    path: match {
+                        initializer => `${path}${zig_suffix}`,
+                        _ => path
+                    },
+                    source
+                }
+
                 state.support = state.support.push(file).value
                 state.support_imports = state.support_imports.push(imports).value
             }

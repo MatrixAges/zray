@@ -1,8 +1,6 @@
 import { constant } from "@/ast/declarations/builder"
 import { call, field, named } from "@/ast/expressions/builder"
 
-import { symbol_separator } from "./const"
-
 import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -16,8 +14,7 @@ export default function (in: Input): Output {
         name: variant.bytes
     })
 
-    const symbol = `${function_name}${symbol_separator}${variant}`
-
+    const symbol = `${function_name}_${variant}`
     const text = named({ state: target.state, name: symbol.bytes, text: true })
 
     const value = call({

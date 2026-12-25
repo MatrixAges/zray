@@ -1,25 +1,20 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-24 19:05`
-- **当前状态**：**健康 / 无待处理纠偏项**（活跃会话正在收尾 `plan-603` `MVS-3`/`MVS-4`，已达成三阶段逐字节一致并进入测试批次；新发现 1 项 `mut_mask` 位 31 魔数三处重复与参数上限文案偏差 **`DX-47`**，因 `docs/todos_self_hosted.md` 存在未提交改动，暂记于此供活跃会话收尾时合入，无需中断原任务）
-- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；严禁放宽 `scripts/smoke_stage1.py` 默认阈值 `1200MB / 12.0s`）
+- **最新更新时间**：`2026-12-24 22:05`
+- **当前状态**：**在途 `plan-605`（`BS-2`）正在跑测试批次正常收尾；用户最新拍板落地两阶段峰值内存（RSS）最优压降独立执行方案 [docs/zx_rss_optimal_execution_plan.md](zx_rss_optimal_execution_plan.md)（`RSS-1..2` 已直接合入 `docs/todos_self_hosted.md`，替代原临时 `DX-49` 草案）**
+- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 已移除 `1200MB` 固定上限并启用 RSS 历史曲线防爬坡检查）
 
-## 1. 近两小时执行复核（17:05–19:05）
+## 1. 用户最新指令与硬红线（22:01 – 22:02）
 
-- **已落地重大进展（在途收尾）**：
-    - `plan-603`（`MVS-3` `mut` `*T` 直降与 SwissTable `getPtr`/`getOrPutDefaultPtr` + `MVS-4` 三阶段晋升）按 4 条互斥并行轨完成实现，已通过编译器单测、`test-mut`（`19/19`）、`cli`、`pkgs` 及 `-Dgenerated-partitions=0` 构建。
-    - **三阶段逐字节不动点已达成**：`w603-stage1 == w603-stage2 == w603-stage3`（`17,482,688 B` / `16.67 MB`，较 `w602-stage3` `16.51 MB` 增 `+0.96%`，`SHA-256 aac49841bc73c94101c2313f7418c5fd5009764bf250490dc0813236ffa1645b`）；当前正在串行执行 3 批 `packages/test` 核心套件（`run_bounded.py` 启动于 `19:01`），待测试全绿后仍须补跑 2× 空载隔离 `smoke_stage1.py`。
-    - **构建重试与缓存卫生改善**：近 2 小时构建命令由 `42` 次降至 **`23` 次**；`packages/test/.zig-cache` 由 `54G` 降至 **`39G`**（`o/` `33G` / `1,535` 目录），根分区可用空间回升至 **`629Gi`**（`+14Gi`）。
-    - **红线与环境**：`170` 个修改文件 + `41` 个未跟踪文件均无 `.zx/.rx > 360L`、无四类越界逃生口或 `RawCode`；`PROD_ZIG` 仅 4 文件 `+22/-2`；4 条并发子执行器已回收，无多余 worktree 或孤儿进程。
-- **存量待收口项**：
-    - `DX-44`（`conformance-frontend` `210/6,693` + `test-private-functions` `2/13`）、`DX-45(1)`（`regular_calls/scan_one.zx` 文本回扫）与 `DX-46`（`printer/simplify/scan_function.zx` 临时前缀猜测）尚未完成，前两项与 `BS-1`（`parser.zig` 冗余拷贝）均已在 `docs/todos_self_hosted.md` 登记，须在后续独立卫生/性能波收口。
+1. **两阶段内存压降独立方案与排期已就位**：
+    - 独立执行文档：[docs/zx_rss_optimal_execution_plan.md](zx_rss_optimal_execution_plan.md)，并已正式登记至 [docs/todos_self_hosted.md](todos_self_hosted.md) **`RSS-1..2`**（无需再手工补入旧 `DX-49`）：
+        - **第一大阶段（`RSS-1a..1e`）**：保持整图常驻架构不变，削平 `04->05b` `617 MB` 并发未回卷洪峰（`RSS-1a`）、`02a->03e` `407 MB` 全量语法树重叠尖峰（`RSS-1b`）、`05c` `310 MB` `prepare_scratch` 鼓包（`RSS-1c`）、`06b` 渲染保留尾页（`RSS-1d`）并清零一次性模式通用堆 `~70 MB` 扣留空壳页（`RSS-1e`），将自举主清单峰值 RSS 从 `617–630 MB` 先压破 **`235–250 MB`**、再收敛至 **`165–190 MB`**；
+        - **第二大阶段（`RSS-2a..2d`）**：协同 `BIR-0..3`、`BS-1/4/5`、`MVS-5/6` 落地源码按需映射/流读、`40–64B` 单函数摘要常驻剥离 `~40 MB` 函数体全局常驻、`4.9 万行` 固定运行时预编译剥离与无栅栏无环 DAG 拓扑波前流式即编即放，在 **12 核满速且编译更快** 的前提下冲刺 **`85–110 MB`**（用户工程 **`25–35 MB`**）。
+2. **编译耗时零退化硬红线（变慢即淘汰）**：
+    - 用户明确强调：**缩小并发批次窗口可能会影响编译时间；凡导致编译变慢的方案或批次窗口参数一律不适用！**
+    - 实施 `RSS-1` 与 `RSS-2` 每一子项时，必须在严格空闲环境下做 3× `ZXC_PROFILE=1` + `smoke_stage1.py` A/B 实测：只有 **RSS 净下降且墙钟耗时持平或更快** 才可合入；若某档缩窄窗口/缓冲导致耗时变慢，必须立即回退或调至零降速甜点档位。
 
-## 2. 待活跃会话合入 `docs/todos_self_hosted.md` 的新增条目
+## 2. 执行指引
 
-> 因 `docs/todos_self_hosted.md` 工作区当前有未提交改动（含 17:05 巡检合入的 `DX-46` 与 `BS-1`），为避免并发写冲突，请活跃会话在收尾时将以下条目追加到 `DX` 章节末尾：
-
-- `[ ]` **`DX-47`**：收敛 `mut_mask` 多参数位 31 魔数并修正参数上限诊断文案（零新公开语法；归类：**已有能力的局部缺陷 / 单一事实源缺失 + 诊断文案盲区**；协同 `MVS-3`/`MVS-4`）：（1）`0x80000000` 位标志当前在三处硬编码重复定义：`packages/compiler/src/zx/analysis/analyzer/module/privates/const.zx:1`（`mut_multi_param_bit`）、`packages/genz/src/analysis/lower_state/mutation/parameter_types.zx:5`（`multi_param`）与 `packages/genz/src/analysis/uniqueness/order/mut_symbols.zx:18`（`multi`），`resolve_params.zx:93` 与 `default_mut.zx:74,81` 亦硬编码 `31`，而 `packages/core/src/function_table/` 仅存裸 `mut_masks: u32[]` 缺少单一事实源常量；改法：在 `packages/core/src/function_table/` 抽出 `mut_multi_param_bit` 与 `mut_max_params = 31` 供 `compiler` 与 `genz` 共用。（2）`privates/const.zx:3-4` 文案 `"functions support at most 31 parameters with 'mut'"` 在仅 1 个 `mut` 形参但总参数数达 32（触发 `cur.pos >= 31 && has_mut`）时语义偏误；改为明确表述“含 `mut` 形参的函数最多支持 31 个参数”。验收：全仓消除重复 `0x80000000` `mut_mask` 局部常量，补充 1 `mut` + 31 只读参数负例文案校验且 `test-mut` 全绿。
-
-## 3. 继续执行指引
-
-- **无需中止或改道**：继续完成 `plan-603` 剩余 3 批 `packages/test` 套件、2× 严格空闲 `smoke_stage1.py`（核实 `<= 12.0s / 1200MB` 与 `ast_check=PASS`）、合入 `DX-47` 并连同工作区未提交的 `DX-46`/`BS-1` 一起收口提交；随后按 `HANDOFF.md` 推进 `BS-2` / `DX-45(1)` / `BS-1a` / `DX-46` 及 `MVS-5..7`。
+1. **正常完成在途 `plan-605`（`BS-2`）**：跑完当前测试批次与 2× 空载 `smoke_stage1.py`，将工作区内已同步更新的 `docs/zx_rss_optimal_execution_plan.md`、`docs/todos_self_hosted.md`（记得勾选 `[x] BS-2`）、`docs/自举执行计划/HANDOFF.md`、`AGENTS.md`、`scripts/{smoke_stage1,test_verify_scripts}.py`、`rules/定时巡检执行手册.md`、`skills/`、`artifacts/metrics/perf-analysis/scripts/render/{html,kpi}.ts` 与 `docs/user_request.log` 一并全量验收提交推送（严守 `AGENTS.md` 全量收口零未跟踪残留）。
+2. **下一阶段紧接启动 `RSS-1a..1e`**：`plan-605` 提交后，按 [HANDOFF.md](自举执行计划/HANDOFF.md) 队列优先新建计划推进第一大阶段 `RSS-1a..1e`（可与 `BS-1` 协同分步单切片 A/B 验证），把峰值 RSS 实测压回 `235–250 MB` 进而收敛至 `165–190 MB`，同时确保编译耗时只快不慢。

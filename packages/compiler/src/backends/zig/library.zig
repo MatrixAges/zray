@@ -140,7 +140,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         const identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
         var result = modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
 
-        if (file_imports) result.names.functions = try functionFileNames(owned, identities.functions);
+        result.names.shard_functions = file_imports;
 
         break :initialized result;
     };
@@ -527,14 +527,6 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
         .constant_only = collected.constant_only,
         .manifest_digest = collected.manifest_digest[0..32].*,
     };
-}
-
-fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) HostError![]const []const u8 {
-    if (names.len == 0) return &.{};
-
-    const publish = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryFunctionFileNames", "library_function_file_names");
-
-    return publish.executeIn(allocator, names) catch |err| return mapHostErr(err);
 }
 
 const Published = struct { modules: []PublicModule, batches: []Batch, roots: []*const zx.ir.Program };

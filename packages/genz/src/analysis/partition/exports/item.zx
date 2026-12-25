@@ -1,8 +1,10 @@
+import strings from "std:string"
+
 import { call, field, named } from "@/ast/expressions/builder"
 import { header } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
 
-import { symbol_separator } from "../stub/const"
+import { symbol_separator } from "./const"
 
 import type { Entry, State as Output } from "./model"
 
@@ -23,7 +25,7 @@ export default function (in: Input): Output {
         name: variant.bytes
     })
 
-    const symbol = `${function_name}${symbol_separator}${variant}`
+    const symbol = strings.join(symbol_separator, [function_name, variant])
 
     const text = named({ state: target.state, name: symbol.bytes, text: true })
 

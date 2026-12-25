@@ -38,13 +38,31 @@ pub const PureAstBundle = struct {
         for (expr.tags, expr.offsets) |tag, offset| {
             if (tag != .Field or !std.mem.eql(u8, expr.field_name[offset], "call")) continue;
 
-            const path = self.importName(expr.field_target[offset]) orelse continue;
+            const path = self.regularModule(expr.field_target[offset]) orelse continue;
             const name = if (std.mem.endsWith(u8, path, ".zig")) path[0 .. path.len - 4] else path;
 
             try names.put(allocator, name, {});
         }
 
         return Rendered.dupeCalls(allocator, names.keys());
+    }
+    fn regularModule(self: *const PureAstBundle, row: usize) ?[]const u8 {
+        const expr = self.expressions;
+
+        if (expr.tags[row] != .Field) return self.importName(row);
+
+        const offset = expr.offsets[row];
+        const base = expr.field_target[offset];
+
+        if (expr.tags[base] == .Identifier) {
+            if (!std.mem.eql(u8, expr.identifier[expr.offsets[base]], "zx_fns")) return null;
+        } else {
+            const path = self.importName(base) orelse return null;
+
+            if (!std.mem.eql(u8, path, "functions.zig")) return null;
+        }
+
+        return expr.field_name[offset];
     }
     fn importName(self: *const PureAstBundle, row: usize) ?[]const u8 {
         const expr = self.expressions;

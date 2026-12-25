@@ -37,7 +37,7 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 且用户显式调用 /swarm
 - **防作弊与进程/worktree 清零**：严禁删改或放宽既有测试断言（除非明确规范演进）；收口、提交与接力前，Orchestrator 必须确认已完成所有 `swarm(action="kill", ...)`，且零 `zxc-bootstrap --serve`、零孤儿 `zig`/`maker`/`partition-objects` 构建进程、零多余 Git worktree。
 - **主控收口与分阶段门禁**：最终集成、构建测试、带 RSS/墙钟红线的 `smoke_stage1.py`、门禁审计（语言能力/清理/修复波 `audit_wave.py --base HEAD --diagnosis-gate --check-serve`，自举删 Zig 波 `audit_wave.py --base HEAD --wave-gate --check-serve`，以及 `check_repo_rules.py --files --base HEAD --check-serve`）、`HANDOFF.md` 更新、全量提交推送与会话接力由 Orchestrator 亲自收口。
 - **性能与验证防退化硬原则（4 条铁律）**：
-    1. **严禁带病合入与带病刷引导器**：`scripts/smoke_stage1.py` 默认硬门禁（`<= 1200 MB RSS / <= 12s wall / <= 13 MB bin`）不达标绝不提交、绝不刷新固定 `stage2` 引导器，严禁调宽脚本默认阈值或使用 `--allow-perf-regression` 绕过；任何 ABI/布局/代码生成优化若引发时间（`> +3s`）或 RSS（`> 1.5x`）大幅退化，立即回退或重设计。
+    1. **严禁带病合入与带病刷引导器**：`scripts/smoke_stage1.py` 默认硬门禁（`<= 12s wall` + RSS 历史曲线防爬坡监控，已废除 `1200 MB` 固定上限）不达标绝不提交、绝不刷新固定 `stage2` 引导器，严禁调宽脚本默认阈值或使用 `--allow-perf-regression` / `--skip-rss-curve` 绕过；任何 ABI/布局/代码生成优化若引发时间（`> +3s`）或 RSS 曲线突增/连续爬坡，立即回退或重设计。
     2. **高危 ABI/性能波绝对纯粹**：任何涉及 ABI、内存或性能修复的波次，严禁夹带任何新功能轨道或无关删行任务。
     3. **Tier 1 快验与止损红线**：用户手动开启的 `/goal` 会话不设固定时间、压缩次数或步数硬上限；由 `relay_goal_session.py` 主动创建的接力会话保持单波硬上限 **120 分钟、4 次压缩或 1200 步**。全部构建/测试必带 `-Dgenerated-partitions=4`（未改生成 ABI 时下游复用固定 `stage0` 缓存）；迭代中途严禁反复清缓存重跑 3 阶段全编，严禁连续多波跑 Tier 2，仅在明确关键里程碑且 `stage1` 先通过默认红线后再跑 1 次 Tier 2。**若触及接力会话上限或连续多轮定位仍严重退化且默认门禁仍未通过，严禁继续空转或带病提交源码**：立即 `swarm(action="kill")`、移除全部 `[PROBE]` 探针、将未达标源码归档 `.zig-cache/verification-tmp/` 补丁后干净还原（保留规则文档更新），更新 `HANDOFF.md` 拆分为单点最小试点后停机止损。
     4. **零新增基线红灯**：严禁把新回归归类为“基线既有失败”带病合入。

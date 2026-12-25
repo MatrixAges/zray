@@ -1,0 +1,52 @@
+import { functions_file, functions_name } from "@/analysis/functions/requests"
+import { importPath, initialize } from "@/ast/context"
+import { constants } from "@/ast/declarations"
+import { appendAbiImport, logOrigin } from "@/ast/log"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { AstLog } from "@/ast/log"
+
+export type Input = AstLog
+
+export type Output = AstLog
+
+export default function (in: Input): Output {
+    const expr = in.state.expressions.table
+
+    const referenced = expr.field_target.some(id =>
+        expr.tags[id] == ExpressionsKind.Identifier &&
+        expr.identifier[expr.offsets[id]] == functions_name.bytes
+    )
+
+    if (!referenced) {
+        return in
+    }
+
+    const file = importPath({
+        state: initialize(logOrigin(in)),
+        module: functions_file,
+        path: []
+    })
+
+    const binding = constants({
+        base: in.decl_count,
+        values: [{
+            name: functions_name.bytes,
+            type_expr: null,
+            value: file.id,
+            exported: false
+        }]
+    })
+
+    return appendAbiImport({
+        log: in,
+        chunk: {
+            declarations: binding.table,
+            expressions: {
+                ...file.state.expressions,
+                ...file.state.forms.pick("string", "boolean")
+            },
+            valid: binding.valid && file.state.valid
+        }
+    })
+}

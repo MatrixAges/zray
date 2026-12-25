@@ -1,63 +1,55 @@
-import { field, named } from "@/ast/expressions/builder"
-
+import { initialize as declarations } from "@/ast/declarations/builder"
 import {
-    bridge_name,
-    signatures_name,
-    bridge_module,
-    signatures_module,
-    comptime_module,
-    import_name,
-    import_comptime
-} from "./const"
-import imported from "./import"
+    builtin,
+    field,
+    initialize as expressions,
+    named
+} from "@/ast/expressions/builder"
+import { ExpressionsBuiltinName } from "@/printer/model"
 
-import type { State as Input, State as Output } from "./model"
+import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const bridge = named({ state: in.expressions, name: bridge_name.bytes, text: false })
-
-    const signatures = named({
-        state: bridge.state,
-        name: signatures_name.bytes,
-        text: false
+    const bridge_file = named({
+        state: expressions(0),
+        name: "zxc_bridge".bytes,
+        text: true
     })
 
-    const with_bridge = imported({
-        state: {
-            ...in,
-            expressions: signatures.state,
-            bridge: bridge.id,
-            signatures: signatures.id
-        },
-        name: bridge_name.bytes,
-        file: bridge_module.bytes
+    const bridge = builtin({
+        state: bridge_file.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [bridge_file.id]
     })
-
-    const source = in.source.comptime_entry ? comptime_module : signatures_module
-
-    const with_signatures = imported({
-        state: with_bridge,
-        name: signatures_name.bytes,
-        file: source.bytes
-    })
-
-    const method = in.source.comptime_entry ? import_comptime : import_name
 
     const importer = field({
-        state: with_signatures.expressions,
+        state: bridge.state,
         target: bridge.id,
-        name: method.bytes
+        name: "import".bytes
+    })
+
+    const file = named({
+        state: importer.state,
+        name: "zxc_signatures".bytes,
+        text: true
+    })
+
+    const signatures = builtin({
+        state: file.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [file.id]
     })
 
     const target = field({
-        state: importer.state,
+        state: signatures.state,
         target: signatures.id,
-        name: in.source.function_name.bytes
+        name: in.function_name.bytes
     })
 
     return {
-        ...with_signatures,
+        source: in,
         expressions: target.state,
+        declarations: declarations(0),
         importer: importer.id,
         target: target.id
     }

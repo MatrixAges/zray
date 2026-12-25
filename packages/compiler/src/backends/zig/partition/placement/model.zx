@@ -1,32 +1,9 @@
-import type { File } from "../../output/inventory/model"
-import type { Scope } from "../demand/model"
+import type { Demands } from "../demand/model"
 import type { Root } from "../layout/model"
 
-export type { File } from "../../output/inventory/model"
-
-export type State = {
-    paths: string[],
-    names: string[],
-    comptime_entries: bool[],
-    bodies: File[]
-}
-
-export type Job = { destination: u64, root?: Root, stub?: Stub }
-
-export type Stub = { name: string, variants: u8[][], comptime_entry: bool }
-
-export type Input = {
-    files: State,
-    members: u32[][],
-    scopes: Scope[],
-    roots: Root[]
-}
-
-export type Output = { files: File[], jobs: Job[] }
-
-export type BodyGroup = {
-    files: State,
-    output: File[],
-    rows: u32[],
-    prefix: string
+export type Shard = {
+    prefix: string,
+    bodies: u8[][],
+    stubs: Demands,
+    root?: Root
 }

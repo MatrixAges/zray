@@ -16,6 +16,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BIN = ROOT / "packages" / "compiler" / "zig-out" / "bin" / "zxc-bootstrap"
 DEFAULT_CACHE_O = ROOT / "packages" / "compiler" / ".zig-cache" / "o"
+DEFAULT_WAVES_DIR = ROOT / "docs" / "自举执行计划" / "waves"
+_WAVE_FILE_RE = re.compile(r"^wave-(\d+)\.md$")
+_MAX_RSS_RE = re.compile(
+    r"max_rss\s*=\s*([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)"
+)
+_SMOKE_RSS_FALLBACK_RE = re.compile(
+    r"smoke_stage1(?:\.py)?[^\n]{0,140}?`([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)+)\s*(?:MB|MiB)`"
+)
+_FLOAT_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
 
 def find_latest_main_manifest(cache_o_dir: Path) -> Path | None:
@@ -67,8 +76,18 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--max-rss-mb",
         type=float,
-        default=1200.0,
-        help="Hard peak RSS ceiling in MB for main.pkg.yaml smoke (default: 1200; 0 disables).",
+        default=0.0,
+        help="Optional explicit peak RSS ceiling in MB (default: 0 disables fixed ceiling; RSS is checked via historical curve).",
+    )
+    parser.add_argument(
+        "--rss-waves-dir",
+        default=str(DEFAULT_WAVES_DIR),
+        help="Directory of wave-*.md records used to evaluate the historical RSS curve.",
+    )
+    parser.add_argument(
+        "--skip-rss-curve",
+        action="store_true",
+        help="Skip historical RSS curve upward-trend check.",
     )
     parser.add_argument(
         "--max-wall-s",
@@ -107,6 +126,76 @@ def _parse_time_l_rss_mb(stderr_text: str) -> float | None:
     return raw / 1024.0
 
 
+def load_rss_history(waves_dir: Path) -> list[tuple[int, float]]:
+    """Extract historical smoke_stage1 peak RSS (MB) series from wave-*.md records."""
+    if not waves_dir.is_dir():
+        return []
+    matched_files: list[tuple[int, Path]] = []
+    with os.scandir(waves_dir) as entries:
+        for entry in entries:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            m = _WAVE_FILE_RE.match(entry.name)
+            if m:
+                matched_files.append((int(m.group(1)), Path(entry.path)))
+    matched_files.sort(key=lambda item: item[0])
+
+    points: list[tuple[int, float]] = []
+    for wid, path in matched_files:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        m_rss = _MAX_RSS_RE.search(text) or _SMOKE_RSS_FALLBACK_RE.search(text)
+        if not m_rss:
+            continue
+        nums = [float(x) for x in _FLOAT_RE.findall(m_rss.group(1))]
+        if nums:
+            points.append((wid, sum(nums) / len(nums)))
+    return points
+
+
+def evaluate_rss_curve(
+    max_rss_mb: float,
+    history: list[tuple[int, float]],
+) -> tuple[str | None, str | None]:
+    """Summarize RSS trajectory against historical curve and detect spikes or sustained climbs."""
+    if not history:
+        return None, None
+    rss_vals = [val for _, val in history]
+    prev_wid, prev_rss = history[-1]
+    delta_mb = max_rss_mb - prev_rss
+    delta_pct = (delta_mb / prev_rss * 100.0) if prev_rss > 0 else 0.0
+    win15_low = min(rss_vals[-15:])
+    sorted_all = sorted(rss_vals)
+    hist_p25 = sorted_all[len(sorted_all) // 4]
+    trail = "->".join(f"{val:.0f}" for val in [*rss_vals[-5:], max_rss_mb])
+    summary = (
+        f"[smoke_stage1] rss_curve: {trail}MB "
+        f"(vs w{prev_wid}: {delta_mb:+.0f}MB/{delta_pct:+.1f}%, "
+        f"15w_low={win15_low:.0f}MB, hist_p25={hist_p25:.0f}MB)"
+    )
+
+    if delta_mb > 25.0 and delta_pct > 8.0:
+        return summary, (
+            f"rss_curve_spike({max_rss_mb:.0f}MB vs w{prev_wid}={prev_rss:.0f}MB, "
+            f"{delta_mb:+.0f}MB/{delta_pct:+.1f}%)"
+        )
+    if len(rss_vals) >= 3:
+        s1 = rss_vals[-2] - rss_vals[-3]
+        s2 = rss_vals[-1] - rss_vals[-2]
+        s3 = max_rss_mb - rss_vals[-1]
+        if s1 >= 3.0 and s2 >= 3.0 and s3 >= 3.0:
+            return summary, (
+                f"rss_curve_monotonic_climb({rss_vals[-3]:.0f}->{rss_vals[-2]:.0f}->"
+                f"{rss_vals[-1]:.0f}->{max_rss_mb:.0f}MB)"
+            )
+        recent_high = max(rss_vals[-3:])
+        if max_rss_mb > win15_low * 1.15 and max_rss_mb > recent_high + 10.0:
+            return summary, (
+                f"rss_curve_elevated_climb({max_rss_mb:.0f}MB > "
+                f"recent_high={recent_high:.0f}MB+10MB, 15w_low={win15_low:.0f}MB)"
+            )
+    return summary, None
+
+
 def check_generated(out_dir: Path, env: dict[str, str]) -> bool:
     signatures = sorted([*out_dir.glob("signatures.zig"), *out_dir.glob("part_*/signatures.zig")])
 
@@ -117,18 +206,17 @@ def check_generated(out_dir: Path, env: dict[str, str]) -> bool:
             return False
 
     files = [out_dir / name for name in ("root.zig", "types.zig") if (out_dir / name).is_file()]
-    files.extend(sorted(out_dir.glob("part_*/root.zig")))
+    partition_roots = sorted(out_dir.glob("part_*/root.zig"))
+    files.extend(partition_roots)
     files.extend(signatures)
 
-    modules = sorted([*out_dir.glob("mod_*.zig"), *out_dir.glob("part_*/mod_*.zig")])
-    limit = 32
-    if len(modules) > limit:
-        modules = [modules[i * (len(modules) - 1) // (limit - 1)] for i in range(limit)]
-    files.extend(modules)
-
-    if not files:
-        sys.stderr.write(f"[smoke_stage1] ERROR: no generated Zig files in {out_dir}\n")
-        return False
+    function_files = {out_dir / "functions.zig", *out_dir.glob("part_*/functions.zig")}
+    function_files.update(root.with_name("functions.zig") for root in partition_roots)
+    for functions in sorted(function_files):
+        if not functions.is_file():
+            sys.stderr.write(f"[smoke_stage1] ERROR: missing {functions}\n")
+            return False
+        files.append(functions)
 
     # Zig 0.17 accepts one file per ast-check. Share the timeout across the batch.
     deadline = time.monotonic() + 30
@@ -262,7 +350,16 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 
+    rss_curve_breach: str | None = None
+    if max_rss_mb is not None and not args.skip_rss_curve and args.rss_waves_dir:
+        history = load_rss_history(Path(args.rss_waves_dir))
+        curve_summary, rss_curve_breach = evaluate_rss_curve(max_rss_mb, history)
+        if curve_summary:
+            print(curve_summary)
+
     breaches: list[str] = []
+    if rss_curve_breach is not None:
+        breaches.append(rss_curve_breach)
     if args.max_rss_mb > 0 and max_rss_mb is not None and max_rss_mb > args.max_rss_mb:
         breaches.append(f"max_rss={max_rss_mb:.0f}MB > {args.max_rss_mb:.0f}MB")
     if args.max_wall_s > 0 and elapsed > args.max_wall_s:

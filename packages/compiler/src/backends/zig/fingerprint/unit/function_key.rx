@@ -8,7 +8,11 @@
     <Task name="iface_header" out={$ctx.header}>
         <Call
             fn="../header"
-            in={{ unit: $in.unit, version: $in.version }}
+            in={{
+                unit: $in.unit,
+                version: $in.version,
+                shard_functions: $in.shard_functions
+            }}
         />
     </Task>
 
@@ -18,6 +22,7 @@
             in={{
                 unit: $in.unit,
                 version: $in.version,
+                shard_functions: $in.shard_functions,
                 value_function: $in.value.values[$in.index],
                 thread_needed: $in.thread_needed
             }}
@@ -104,6 +109,7 @@
                 "file",
                 "index",
                 "names",
+                "shard_functions",
                 "unit"
             ),
             digest: $ctx.dual_digest.digest,

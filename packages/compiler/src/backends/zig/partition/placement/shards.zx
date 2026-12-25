@@ -1,0 +1,29 @@
+import { part_prefix, path_separator } from "./const"
+
+import type { Output as Layout, Root } from "../layout/model"
+import type { Shard } from "./model"
+
+export type Input = Layout & { bodies: u8[][] }
+
+export type Output = Shard[]
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    return in.scopes.map((scope, index) => {
+        const partition = index < in.members.length
+        const members = partition ? in.members[index] : empty
+        const root: Root? = partition ? in.roots[index] : null
+        const rows = members.concat(scope.copies).value
+
+        return {
+            prefix: match {
+                partition => `${part_prefix}${index}${path_separator}`,
+                _ => ""
+            },
+            bodies: rows.map(row => in.bodies[row]).value,
+            stubs: scope.stubs,
+            root
+        }
+    }).value
+}

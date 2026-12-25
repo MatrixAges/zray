@@ -1,9 +1,20 @@
-import { flattenLog } from "@/ast/log"
+import { wrapModule } from "@/ast/builder"
+import { finishDeclarations } from "@/ast/builder/commit"
+import { stateToPrinterAst } from "@/ast/builder/state"
+import { flattenLog, flattenLogToState } from "@/ast/log"
+
+import bindFunctions from "./bind_functions"
 
 import type { DriverOutput } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 
-export type Input = { emit: EmitState, valid: bool }
+export type Input = {
+    emit: EmitState,
+    valid: bool,
+    shard_functions: bool,
+    modules?: string[],
+    id?: u32
+}
 
 export type Output = DriverOutput
 
@@ -12,5 +23,28 @@ export default function (in: Input): Output {
         return { valid: false, bundle: null }
     }
 
-    return { valid: true, bundle: flattenLog(in.emit.log) }
+    const log = in.emit.log
+
+    if (!in.shard_functions) {
+        return { valid: true, bundle: flattenLog(log) }
+    }
+
+    if (in.id.is_null) {
+        return { valid: true, bundle: flattenLog(bindFunctions(log)) }
+    }
+
+    if (in.modules.is_null) {
+        return { valid: false, bundle: null }
+    }
+
+    const finished = finishDeclarations(flattenLogToState(log))
+
+    return {
+        valid: true,
+        bundle: wrapModule({
+            ast: stateToPrinterAst(finished.state),
+            span: finished.span,
+            module_name: in.modules[in.id]
+        })
+    }
 }

@@ -105,7 +105,10 @@
 
     <Call
         fn="finish"
-        in={{ ast: $ctx.emit_function.ast, valid: $ctx.emit_function.valid }}
+        in={{
+            ...$ctx.emit_function,
+            module_name: $in.shard_functions ? $in.module_name : null
+        }}
     />
 
     <Return value={$ctx.finish} />

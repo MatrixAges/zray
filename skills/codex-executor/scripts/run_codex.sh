@@ -224,6 +224,7 @@ if [[ -n "${_CFG_CONC:-}" ]]; then
 fi
 
 case "$SERVICE_TIER" in
+  high|priority) SERVICE_TIER="fast" ;;
   ultra-fast|ultra_fast) SERVICE_TIER="ultrafast" ;;
 esac
 

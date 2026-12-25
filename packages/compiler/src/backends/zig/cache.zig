@@ -783,6 +783,7 @@ pub const Fingerprint = struct {
                 .functions = functions,
                 .table = table,
                 .names = names.functions,
+                .shard_functions = names.shard_functions,
                 .effects = effects_val,
                 .value = value_val,
                 .plan = selected_plan,
@@ -798,8 +799,8 @@ pub const Fingerprint = struct {
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),
             };
 
-            // Ordinary function names borrow names.functions; formatted names borrow the temporary arena.
-            const name = if (unit == .function) identity.name else try allocator.dupe(u8, identity.name);
+            // Only unsharded function names borrow names.functions.
+            const name = if (unit == .function and !names.shard_functions) identity.name else try allocator.dupe(u8, identity.name);
 
             return .{
                 .name = name,

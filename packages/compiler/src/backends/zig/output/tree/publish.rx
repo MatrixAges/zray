@@ -2,62 +2,35 @@
     <Type from="model" as="Tree" />
     <Type from="../../partition/emission/model" as="Partition" />
 
-    <Args in={Tree.Prepared} out={Tree.Output?} />
+    <Args in={Partition.Input} out={Tree.File[]?} />
 
-    <If on={$in.partition.is_not_null}>
-        <Call
-            fn="partition_request"
-            in={[$in.head, $in.functions, $in.partition]}
-        />
+    <Call fn="../../../../genz/analysis/partition/shard_header" in={{}} />
 
-        <Call module="../../partition/emission/run" />
+    <Call fn="../../partition/print" />
 
-        <If on={$ctx.run.placement.is_not_null}>
-            <If on={$ctx.run.placement.jobs.is_empty}>
-                <Return
-                    value={{
-                        head: $in.head,
-                        functions: $ctx.run.placement.files,
-                        status: $ctx.run.status
-                    }}
-                />
-            </If>
+    <Call module="../../../../genz/printer/render_checked" />
 
+    <If on={$ctx.render_checked.is_not_null}>
+        <Call module="../../partition/emission/run" in={$in} />
+
+        <Loop on={$in.valid && $in.row < $in.shards.length}>
             <Call
-                module="render_partitions"
-                in={[
-                    $ctx.run.placement.files,
-                    {
-                        paths: $in.partition.paths,
-                        names: $in.partition.names,
-                        jobs: $ctx.run.placement.jobs
-                    }
-                ]}
+                module="render_next"
+                in={{
+                    names: $in.names,
+                    shards: $ctx.run,
+                    header: $ctx.render_checked,
+                    files: [],
+                    row: 0,
+                    valid: true
+                }}
             />
+        </Loop>
 
-            <If on={$ctx.render_partitions.is_not_null}>
-                <Return
-                    value={{
-                        head: $in.head,
-                        functions: $ctx.render_partitions,
-                        status: $ctx.run.status
-                    }}
-                />
-            </If>
-
-            <Return value={null} />
+        <If on={$ctx.render_next.valid}>
+            <Return value={$ctx.render_next.files} />
         </If>
-
-        <Return
-            value={{ head: $in.head, functions: [], status: $ctx.run.status }}
-        />
     </If>
 
-    <Return
-        value={{
-            head: $in.head,
-            functions: $in.functions,
-            status: Partition.Status.Valid
-        }}
-    />
+    <Return value={null} />
 </Module>

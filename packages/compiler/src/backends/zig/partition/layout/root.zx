@@ -12,22 +12,13 @@ export default function (in: Input): Output {
     const ids: u32[] = []
     const names: u8[][] = []
 
-    return loop({
-        callees: ids,
-        entries: ids,
-        variants: names,
-        position: 0
-    }, {
+    return loop({ entries: ids, variants: names, position: 0 }, {
         while: current => current.position < in.positions.length,
         next: current => {
             const index = in.positions[current.position]
             const callee = in.exports.callees[index]
 
-            if (
-                in.owners[callee] == in.scope
-            ) {
-                current.callees = current.callees.push(callee).value
-
+            if (in.owners[callee] == in.scope) {
                 const selected = loop({
                     entries: current.entries,
                     variants: current.variants,

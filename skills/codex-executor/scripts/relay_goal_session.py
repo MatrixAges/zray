@@ -187,7 +187,7 @@ def build_relay_prompt(
             f"按 `AGENTS.md`、`{handoff_doc}` 及任务清单 `docs/todos_self_hosted.md`（基线 `{branch}@{head_sha}`）执行单一聚焦波次："
             "按前置条件选取 1–2 条正交轨道（高危 ABI/性能波严控 1 条聚焦轨道且绝不与新功能/无关重构混做）；涉及 ABI/布局/内存/Facade 改造必须先用 1 个最小代表性切片试点并立即跑 `smoke_stage1.py` 实测 RSS/wall/bin 净收益后再扩面，严禁先全量改 100+ 文件再事后救火；"
             "保持 `CODEX_DELEGATION=on` / `CODEX_SPEED_TIER=default` 并按 `skills/codex-executor/ORCHESTRATOR.md` 使用 `run_codex.sh` 调度 Codex 执行者（worker 默认 `gpt-6.3-astra` `high` + `default` 档，已移除 Codex research，深度研究由主控负责，最多 `CODEX_CONCURRENT=6` 并发且 `--owns` 互斥，worker 禁 `zig build`，严禁调用 `swarm`）；"
-            "所有构建与测试必须带 `-Dgenerated-partitions=4`，严禁调宽 `scripts/smoke_stage1.py` 默认红线（`<=1200MB RSS / <=12s wall / <=13MB bin`）或使用 `--allow-perf-regression` 带病合入/刷引导器；"
+            "所有构建与测试必须带 `-Dgenerated-partitions=4`，严禁调宽 `scripts/smoke_stage1.py` 默认红线（`<=12s wall` + RSS 历史曲线防爬坡监控，已废除 `1200MB` 固定上限）或使用 `--allow-perf-regression`/`--skip-rss-curve` 带病合入/刷引导器；"
             "常规波走 Tier 1 快验（3–5 分钟，未改生成 ABI 时下游复用固定 `stage0` 缓存），严禁连续多波跑清缓存 3 阶段 Tier 2 全编；"
             "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；目标 45–60 分钟，硬上限 120 分钟、4 次压缩或 1200 步。"
             "若触及上限时核心门禁仍未达标，严禁超时滞留循环救火或带病提交源码，立即确认零活跃 Codex 槽位（`run_codex.sh --list-active`）、清 `[PROBE]`、导存 `.zig-cache/verification-tmp/` 补丁后干净还原未达标源码并在 `HANDOFF.md` 拆小最小试点后止损停机。"

@@ -1,10 +1,11 @@
+import { wrapModule } from "@/ast/builder"
 import { finishDeclarations } from "@/ast/builder/commit"
 import { stateToPrinterAst } from "@/ast/builder/state"
 
 import type { AstState } from "@/ast/builder/state"
 import type { Output } from "./workflow"
 
-export type Input = { ast: AstState, valid: bool }
+export type Input = { ast: AstState, valid: bool, module_name?: string }
 
 export default function (in: Input): Output {
     if (!in.valid) {
@@ -12,6 +13,17 @@ export default function (in: Input): Output {
     }
 
     const finished = finishDeclarations(in.ast)
+
+    if (in.module_name.is_not_null) {
+        return {
+            valid: true,
+            bundle: wrapModule({
+                ast: stateToPrinterAst(finished.state),
+                span: finished.span,
+                module_name: in.module_name
+            })
+        }
+    }
 
     return {
         valid: true,

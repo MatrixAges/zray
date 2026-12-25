@@ -1,16 +1,14 @@
+import resolveCallee from "@/analysis/functions/requests/reference/callee"
 import {
     boolean,
-    builtin,
     call,
     expressionStatement,
     field,
     identifier,
     initialize,
-    text,
     tuple,
     unit
 } from "@/ast/context"
-import { ExpressionsBuiltinName as Builtin, ExpressionsKind as K } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
 import { input_name, io_name, process_name } from "../../functions/signature"
@@ -22,14 +20,15 @@ import {
     run_or_defer_effect_name
 } from "../storage/const"
 
-import type { Input as Bases, Node, State } from "@/ast/context"
+import type { Input as Bases } from "@/ast/context"
 import type { ModelColumns as Expressions } from "@/ast/expressions"
 import type { Columns as Forms } from "@/ast/expressions/forms/model"
 import type { Columns as Statements } from "@/ast/statements"
 
 export type Dispatch = {
     tx_op: u8,
-    dispatch_module?: u8[],
+    shard_functions: bool,
+    dispatch_module?: string,
     dispatch_fn: u8[],
     dispatch_has_payload: bool,
     eff_has_stores: bool,
@@ -50,13 +49,13 @@ export default function (in: Input): Output {
     const [bases, info] = in
 
     if (info.tx_op == 3) {
-        const empty_mod: u8[] = []
         const base = initialize(bases)
 
         const callee = resolveCallee({
-            base,
-            mod_bytes: info.dispatch_module ?? empty_mod,
-            fn_name: info.dispatch_fn
+            state: base,
+            module: info.dispatch_module,
+            shard_functions: info.shard_functions,
+            text: info.dispatch_fn
         })
 
         const has_p = boolean({ state: callee.state, value: info.dispatch_has_payload })
@@ -122,30 +121,14 @@ export default function (in: Input): Output {
     }
 }
 
-function resolveCallee(input: { base: State, mod_bytes: u8[], fn_name: u8[] }): Node {
-    if (input.mod_bytes.is_empty) {
-        return identifier({ state: input.base, name: input.fn_name })
-    }
-
-    const mod_str = text({ state: input.base, kind: K.String, value: input.mod_bytes })
-
-    const mod_imp = builtin({
-        state: mod_str.state,
-        name: Builtin.Import,
-        arguments: [mod_str.id]
-    })
-
-    return field({ state: mod_imp.state, target: mod_imp.id, name: input.fn_name })
-}
-
 function emitDeferEffect(bases: Bases, info: Dispatch): Output {
-    const empty_mod: u8[] = []
     const base = initialize(bases)
 
     const callee = resolveCallee({
-        base,
-        mod_bytes: info.dispatch_module ?? empty_mod,
-        fn_name: info.dispatch_fn
+        state: base,
+        module: info.dispatch_module,
+        shard_functions: info.shard_functions,
+        text: info.dispatch_fn
     })
 
     const has_stores = boolean({ state: callee.state, value: info.eff_has_stores })

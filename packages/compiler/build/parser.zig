@@ -361,19 +361,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         generated.addImport("zxc_bridge", bridge);
         generated.addImport("zxc_signatures", signatures);
 
-        generated.addImport("zxc_comptime", b.createModule(.{
-            .root_source_file = source.main.path(b, "original/root.zig"),
-            .target = target,
-            .optimize = optimize,
-            .strip = strip,
-            .imports = &.{
-                .{ .name = "zxc_abi", .module = abi },
-                .{ .name = "zxc_standard", .module = main_standard },
-                .{ .name = "memory", .module = memory },
-                .{ .name = memory_columns, .module = memory },
-            },
-        }));
-
         objects = cachedPartitionObjects(b, target, optimize, source, partitions, strip);
 
         if (optimize == .debug and target.result.cpu.arch == .x86_64 and target.query.isNative()) self_hosted_objects = cachedObjects(b, target, optimize, source, partitions, strip, false);
@@ -432,19 +419,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
 
         execution.addImport("zxc_bridge", exec_bridge);
         execution.addImport("zxc_signatures", exec_signatures);
-
-        execution.addImport("zxc_comptime", b.createModule(.{
-            .root_source_file = source.execution.path(b, "original/root.zig"),
-            .target = target,
-            .optimize = optimize,
-            .strip = strip,
-            .imports = &.{
-                .{ .name = "zxc_abi", .module = execution_abi },
-                .{ .name = "zxc_standard", .module = execution_standard },
-                .{ .name = "memory", .module = memory },
-                .{ .name = memory_columns, .module = memory },
-            },
-        }));
 
         const exec_files = cachedExecutionObjects(b, target, optimize, source, partitions, strip);
 

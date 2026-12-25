@@ -3,7 +3,6 @@ import memory from "memory"
 
 import enqueueColumn from "./enqueue_column"
 import enqueueImports from "./enqueue_imports"
-import stripZigSuffix from "./strip_zig"
 
 import type { SelectInput, SelectOutput } from "./model"
 
@@ -114,24 +113,6 @@ export default function (in: Input): Output {
         return: s => s.pick("seen", "queue")
     })
 
-    const empty_decls: Set<string> = Set.empty()
-    const empty_decl_names: string[] = []
-
-    const root_decl_names = loop({ idx: 0, decls: empty_decls, names: empty_decl_names }, {
-        while: s => s.idx < bfs.queue.length,
-        next: s => {
-            const decl = stripZigSuffix(bfs.queue[s.idx])
-
-            if (!s.decls.has(decl)) {
-                s.decls = s.decls.add(decl).value
-                s.names = s.names.push(decl).value
-            }
-
-            s.idx += 1
-        },
-        return: s => s.names
-    })
-
     const empty_rows: u64[] = []
 
     const selected_rows = loop({ row: 0, rows: empty_rows }, {
@@ -149,5 +130,5 @@ export default function (in: Input): Output {
         return: s => s.rows
     })
 
-    return { root_decl_names, selected_rows }
+    return { root_decl_names: bfs.queue, selected_rows }
 }

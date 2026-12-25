@@ -73,14 +73,14 @@ class SmokeStage1Tests(unittest.TestCase):
 
     def test_ceiling_status(self):
         defaults = smoke_stage1.parse_args([])
-        self.assertEqual((defaults.max_rss_mb, defaults.max_wall_s), (1200.0, 12.0))
+        self.assertEqual((defaults.max_rss_mb, defaults.max_wall_s), (0.0, 12.0))
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "probe"
             binary.write_text("#!/bin/sh\nexit 0\n")
             binary.chmod(0o755)
             manifest = Path(tmp) / "main.pkg.yaml"
             manifest.write_text("{}")
-            args = ["--bin", str(binary), "--manifest", str(manifest), "--skip-ast-check"]
+            args = ["--bin", str(binary), "--manifest", str(manifest), "--skip-ast-check", "--skip-rss-curve"]
             allow = "--allow-perf-regression"
             for flags, status, expected in (
                 ([], "PASS", 0),
@@ -95,6 +95,33 @@ class SmokeStage1Tests(unittest.TestCase):
                     markers = [line for line in out.getvalue().splitlines() if line.startswith("STAGE1_SMOKE=")]
                     self.assertEqual(markers, ["STAGE1_SMOKE=" + status])
 
+    def test_rss_curve_trend_detection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp) / "waves"
+            waves.mkdir()
+            for wid, rss_text in (
+                (501, "max_rss=330MB"),
+                (502, "max_rss=334 / 336MB"),
+                (503, "max_rss=342MB"),
+                (504, "max_rss=350MB"),
+            ):
+                (waves / f"wave-{wid}.md").write_text(f"- 指标：{rss_text}\n", encoding="utf-8")
+
+            history = smoke_stage1.load_rss_history(waves)
+            self.assertEqual(history, [(501, 330.0), (502, 335.0), (503, 342.0), (504, 350.0)])
+
+            summary_ok, breach_ok = smoke_stage1.evaluate_rss_curve(332.0, history)
+            self.assertIsNotNone(summary_ok)
+            self.assertIsNone(breach_ok)
+
+            _, breach_climb = smoke_stage1.evaluate_rss_curve(358.0, history)
+            self.assertIsNotNone(breach_climb)
+            self.assertIn("rss_curve_monotonic_climb", breach_climb)
+
+            _, breach_spike = smoke_stage1.evaluate_rss_curve(395.0, history[:2])
+            self.assertIsNotNone(breach_spike)
+            self.assertIn("rss_curve_spike", breach_spike)
+
     def test_check_generated_validates_signatures_and_ast(self) -> None:
         env = os.environ.copy()
         with tempfile.TemporaryDirectory() as tmp:
@@ -102,6 +129,12 @@ class SmokeStage1Tests(unittest.TestCase):
             out_dir.mkdir()
             (out_dir / "root.zig").write_text("pub const ok: u64 = 1;\n", encoding="utf-8")
             (out_dir / "types.zig").write_text("pub const T = u64;\n", encoding="utf-8")
+            part = out_dir / "part_0"
+            part.mkdir()
+            functions = (out_dir / "functions.zig", part / "functions.zig")
+            for path in functions:
+                path.write_text("const zx_fns = @This();\n", encoding="utf-8")
+
             sig = out_dir / "signatures.zig"
             sig.write_text('const zx_abi = @import("zxc_abi");\npub const S = zx_abi.T;\n', encoding="utf-8")
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -113,9 +146,13 @@ class SmokeStage1Tests(unittest.TestCase):
             self.assertIn('@import("zxc_abi")', err.getvalue())
 
             sig.write_text('const zx_abi = @import("zxc_abi");\npub const S = zx_abi.T;\n', encoding="utf-8")
-            (out_dir / "root.zig").write_text("pub const broken = ;\n", encoding="utf-8")
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                self.assertFalse(smoke_stage1.check_generated(out_dir, env))
+            for path in (out_dir / "root.zig", *functions):
+                with self.subTest(path=path):
+                    source = path.read_bytes()
+                    path.write_text("pub const broken = ;\n", encoding="utf-8")
+                    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                        self.assertFalse(smoke_stage1.check_generated(out_dir, env))
+                    path.write_bytes(source)
 
     def test_missing_binary_or_manifest_exits_two(self) -> None:
         res_bin = subprocess.run(

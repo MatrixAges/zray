@@ -11,7 +11,12 @@
 
     <Call
         fn="finish_driver"
-        in={{ emit: $ctx.function_step.emit, valid: $ctx.function_step.valid }}
+        in={{
+            ...$ctx.function_step.pick("emit", "valid"),
+            shard_functions: $in.program.shard_functions,
+            modules: $in.program.function_modules,
+            id: $in.id
+        }}
     />
 
     <Return value={$ctx.finish_driver} />

@@ -1,21 +1,56 @@
 <Module>
-    <Type from="render_range" as="Range" />
+    <Type from="model" as="Tree" />
 
-    <Args in={Range.Output} out={Range.Output} />
-
-    <Call
-        module="../../partition/emission/render"
-        in={{
-            job: $in.jobs[$in.row],
-            paths: $in.paths,
-            names: $in.names
-        }}
-    />
+    <Args in={Tree.Render} out={Tree.Render} />
 
     <Call
-        fn="record_rendered"
-        in={[$in, $ctx.render]}
+        fn="../../partition/emission/stubs"
+        in={[
+            $in.names,
+            $in.shards[$in.row]
+        ]}
     />
+
+    <Loop on={$in.valid && $in.row < $in.demand.callees.length}>
+        <Call module="../../partition/emission/render" />
+    </Loop>
+
+    <If on={!$ctx.render.valid}>
+        <Return value={{ ...$in, valid: false }} />
+    </If>
+
+    <If on={$ctx.render.root.is_not_null}>
+        <Call
+            fn="../../partition/emission/variant_names"
+            in={$ctx.render.root.variants}
+        />
+
+        <Call
+            module="../../../../genz/analysis/partition/exports/indexed"
+            in={{
+                names: $in.names,
+                entries: $ctx.render.root.entries,
+                variants: $ctx.variant_names
+            }}
+        />
+
+        <Call fn="../../partition/print" />
+
+        <Call module="../../../../genz/printer/render_checked" />
+
+        <If on={$ctx.render_checked.is_not_null}>
+            <Call
+                fn="record_rendered"
+                in={[$in, $ctx.render.chunks, $ctx.render_checked]}
+            />
+
+            <Return value={$ctx.record_rendered} />
+        </If>
+
+        <Return value={{ ...$in, valid: false }} />
+    </If>
+
+    <Call fn="record_rendered" in={[$in, $ctx.render.chunks, null]} />
 
     <Return value={$ctx.record_rendered} />
 </Module>

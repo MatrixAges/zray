@@ -23,11 +23,8 @@ export default function (in: Input): Output {
     const planned = loop({ row: 0, files, seen }, {
         while: state => state.row < changed.length,
         next: state => {
-            const file = selectFile([
-                sections,
-                changed[state.row]
-            ])
-
+            const index: u64 = changed[state.row]
+            const file = selectFile([sections, index])
             const parent = path.dirname(file.path)
 
             if (parent != current_directory) {

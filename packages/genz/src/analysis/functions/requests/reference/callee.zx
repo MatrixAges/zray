@@ -1,0 +1,33 @@
+import { moduleName } from "@/ast/builder"
+import { field, identifier, importPath } from "@/ast/context"
+
+import { functions_name } from "../const"
+
+import type { State, Node as Output } from "@/ast/context"
+import type { Name } from "./model"
+
+export type Input = Name.Omit("request") & { state: State }
+
+export default function (in: Input): Output {
+    const { module, state, text } = in
+
+    if (module.is_null) {
+        return identifier({ state, name: text })
+    }
+
+    if (in.shard_functions) {
+        const shard = identifier({ state, name: functions_name.bytes })
+
+        const target = field({
+            state: shard.state,
+            target: shard.id,
+            name: moduleName(module.bytes)
+        })
+
+        return field({ state: target.state, target: target.id, name: text })
+    }
+
+    const file = importPath({ state, module, path: [] })
+
+    return field({ state: file.state, target: file.id, name: text })
+}

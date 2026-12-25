@@ -3,7 +3,18 @@
 
     <Args in={Partition.Input} out={Partition.Output} />
 
-    <Call fn="path_keys" in={$in.files.paths} />
+    <If on={$in.count.is_zero}>
+        <Return
+            value={[{
+                prefix: "",
+                bodies: $in.bodies,
+                stubs: { callees: [], variants: [] },
+                root: null
+            }]}
+        />
+    </If>
+
+    <Call fn="path_keys" in={$in.names} />
 
     <Call fn="../../path_index" />
 
@@ -36,12 +47,7 @@
         }}
     />
 
-    <Call
-        module="../placement/publish"
-        in={{ files: $in.files, ...$ctx.plan }}
-    />
+    <Call fn="../placement/shards" in={{ bodies: $in.bodies, ...$ctx.plan }} />
 
-    <Return
-        value={{ status: Partition.Status.Valid, placement: $ctx.publish }}
-    />
+    <Return value={$ctx.shards} />
 </Module>

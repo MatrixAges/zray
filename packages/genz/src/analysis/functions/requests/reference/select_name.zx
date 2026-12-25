@@ -5,14 +5,24 @@ import name from "../name"
 import type { Target as Input, Name as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { module, variant } = in
+    const { module, variant, shard_functions } = in
 
     if (module.is_null) {
-        return { text: name(in.pick("id", "variant")), module: null, request: true }
+        return {
+            text: name(in.pick("id", "variant")),
+            module: null,
+            shard_functions,
+            request: true
+        }
     }
 
     const local_variant = variant != Variant.Regular || in.local_regular
     const local = in.recursive && local_variant
 
-    return { text: member(variant).bytes, module: local ? null : module, request: false }
+    return {
+        text: member(variant).bytes,
+        module: local ? null : module,
+        shard_functions,
+        request: false
+    }
 }

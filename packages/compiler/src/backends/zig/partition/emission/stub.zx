@@ -1,0 +1,15 @@
+import variantNames from "./variant_names"
+
+import type { Input as Output } from "../../../../genz/analysis/partition/stub/model"
+import type { Output as Input } from "./stubs"
+
+export default function (in: Input): Output {
+    const callee: u64 = in.demand.callees[in.row]
+    const name = in.names[callee]
+
+    return {
+        function_name: name,
+        module_name: name,
+        variants: variantNames(in.demand.variants[in.row])
+    }
+}

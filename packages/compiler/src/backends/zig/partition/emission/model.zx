@@ -1,21 +1,9 @@
+import type { Functions } from "../../output/inventory/model"
 import type { Input as Layout } from "../layout/model"
-import type { State, Output as Placement } from "../placement/model"
-
-export enum Status {
-    Valid,
-    UnterminatedImport,
-    UnsupportedFunctionReference,
-    MissingFunctionFile
-}
+import type { Shard } from "../placement/model"
 
 export type Scan = Layout.Pick("callees", "variants", "inline_names")
 
-export type Input = Layout.Pick("sizes", "count") & {
-    files: State,
-    function_imports: string[][],
-    function_variants: string[][],
-    function_inline_names: string[][],
-    support_imports: string[][]
-}
+export type Input = Functions & { count: u32 }
 
-export type Output = { status: Status, placement?: Placement }
+export type Output = Shard[]

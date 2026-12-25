@@ -5,7 +5,13 @@ const render_host = @import("render.zig");
 const mapFacadeError = render_host.mapFacadeError;
 
 pub const Analysis = @import("function_analysis.zig");
-pub const Names = struct { types: []const []const u8, functions: []const []const u8 };
+
+pub const Names = struct {
+    types: []const []const u8,
+    functions: []const []const u8,
+    shard_functions: bool = false,
+};
+
 /// `function` is one function's file; a value function's file holds only its value variant. `regular` is the same file
 /// with the pointer-ABI `call` as well, for value functions some caller reaches through it.
 pub const Unit = union(enum) { entry, function: ir.FunctionId, types, regular: ir.FunctionId };

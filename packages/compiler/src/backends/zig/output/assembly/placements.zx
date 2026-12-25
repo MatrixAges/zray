@@ -1,38 +1,35 @@
-import type { File, Headers, Partition, PublicOutput } from "./model"
+import { root_file, signatures_file, types_file } from "./const"
 
-export type Input = [
-    Headers,
-    PublicOutput,
-    File[],
-    Partition?
-]
+import type { Grouped } from "../inventory/model"
+import type { File, Input as Assembly, Output, PublicOutput } from "./model"
 
-export type Output = File[]
+export type Input = Assembly.Pick("types", "signatures", "partitioned") & {
+    public: PublicOutput,
+    group: Grouped
+}
 
 export default function (in: Input): Output {
-    const [
-        headers,
-        public,
-        support,
-        partition
-    ] = in
+    const { public, group } = in
 
-    const first: File[] = [headers.types_file]
+    const first: File[] = [{ path: types_file, source: in.types }]
     const adapters = first.concat(public.adapters).value
-    const supported = adapters.concat(support).value
+    const supported = adapters.concat(group.support).value
     const files = supported.concat(public.public_files).value
 
-    const root: File = { path: headers.root_path, source: "" }
-
-    if (partition.is_null) {
-        return files.push(root).value
+    const head = match {
+        in.partitioned =>
+            files.push({ path: signatures_file, source: in.signatures }).value,
+        _ => files
     }
 
-    const partitioned = files.push(partition.signatures_file).value
-    const originals = partitioned.concat(partition.originals).value
-
-    return originals.concat([
-        { path: partition.original_root_path, source: "" },
-        root
-    ]).value
+    return {
+        adapters: first.length,
+        root: head.length,
+        head: head.push({ path: root_file, source: "" }).value,
+        modules: public.modules,
+        functions: {
+            ...group.omit("support", "support_imports"),
+            support_imports: group.support_imports.concat(public.public_imports).value
+        }
+    }
 }

@@ -28,12 +28,13 @@ const PublicExportColumns = struct {
             .types = zx.memory.borrowTextColumn("name", program.exports),
         };
     }
-    fn bind(self: *const PublicExportColumns, comptime Target: type, program: ir.Program, facts: Analysis, paths: []const []const u8, count: usize, type_only: bool) Target {
+    fn bind(self: *const PublicExportColumns, comptime Target: type, program: ir.Program, facts: Analysis, names: Names, count: usize, type_only: bool) Target {
         return .{
             .names = zx.columns.pointer(@FieldType(Target, "names"), &self.names),
             .functions = zx.columns.pointer(@FieldType(Target, "functions"), &self.functions),
             .count = count,
-            .paths = paths,
+            .paths = names.functions,
+            .shard_functions = names.shard_functions,
             .values = facts.value.values,
             .type_only = type_only,
             .constants = zx.columns.pointer(@FieldType(Target, "constants"), &self.constants),
@@ -79,7 +80,21 @@ pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
 
     ir.SignatureTable.bind(Sigs, &sigs, &sigs_ext, &program.functions);
 
-    const input: Input = .{ .id = index, .native_modules = program.native_modules.import_names, .native_module = program.functions.external.modules[ext], .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &sigs), .types = zx.facade.ref(@FieldType(Input, "types"), &types_view), .type_names = names.types, .state_selected = facts.value.state.selected, .state_borrowed = facts.value.state.borrowed, .state_keys = std.mem.sliceAsBytes(facts.value.state.keys), .store_types = program.functions.stores[index].types, .pending_name = "zx_pending" };
+    const input: Input = .{
+        .id = index,
+        .shard_functions = names.shard_functions,
+        .module_name = if (names.shard_functions) names.functions[index] else "",
+        .native_modules = program.native_modules.import_names,
+        .native_module = program.functions.external.modules[ext],
+        .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &sigs),
+        .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
+        .type_names = names.types,
+        .state_selected = facts.value.state.selected,
+        .state_borrowed = facts.value.state.borrowed,
+        .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
+        .store_types = program.functions.stores[index].types,
+        .pending_name = "zx_pending",
+    };
 
     return render.renderPureOpRendered(allocator, backing, op, input);
 }
@@ -94,7 +109,7 @@ fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
     const exp_view = exports.bind(zx.facade.DerefField(Input, "exports"));
     const PublicExports = zx.facade.DerefOptionalField(Input, "public_exports");
     const pub_cols = if (members.len != 0) PublicExportColumns.init(program, members) else undefined;
-    const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?.functions, members.len, true) else undefined;
+    const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?, members.len, true) else undefined;
 
     const input: Input = .{
         .local = names == null,
@@ -150,7 +165,7 @@ fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.
     const c_exports_val: CExports = if (program.c_exports.len != 0) c_exports_fields.bind(CExports) else undefined;
     const PublicExports = zx.facade.DerefOptionalField(Program, "public_exports");
     const pub_cols = if (members.len != 0) PublicExportColumns.init(program, members) else undefined;
-    const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?.functions, members.len, program.type_only) else undefined;
+    const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?, members.len, program.type_only) else undefined;
     const entry_flags_val = zx.columns.view(zx.facade.DerefField(Program, "entry_flags"), facts.entry_flags);
     const StatePlan = zx.facade.DerefField(Program, "state_plan");
     const state_plan_val: StatePlan = .{ .selected = facts.value.state.selected, .element_storage = facts.value.state.element_storage, .state_elements = facts.value.state.state_elements, .borrowed = facts.value.state.borrowed, .unboxed = facts.value.state.unboxed, .keys = std.mem.sliceAsBytes(facts.value.state.keys), .queries = zx.columns.slice(@FieldType(StatePlan, "queries"), facts.value.state.queries) };
@@ -185,6 +200,7 @@ fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.
         .entry_mut_mask = program.mut_mask,
         .entry_input_type = @backingInt(program.input_type), .entry_output_type = @backingInt(program.output_type), .entry_symbols = zx.columns.pointer(@FieldType(Program, "entry_symbols"), &program.symbols), .entry_expressions = zx.columns.pointer(@FieldType(Program, "entry_expressions"), &program.expressions), .entry_control = zx.columns.pointer(@FieldType(Program, "entry_control"), program.body.control), .entry_root = if (program.body.root) |root| @backingInt(root) else null, .entry_stores = zx.columns.pointer(@FieldType(Program, "entry_stores"), &program.stores), .entry_store_mode = @fromBackingInt(@backingInt(program.store_mode)), .entry_contracts = zx.columns.borrow(@FieldType(Program, "entry_contracts"), &program.contracts), .entry_flags = zx.facade.ref(@FieldType(Program, "entry_flags"), &entry_flags_val),
         .constants = zx.facade.ref(@FieldType(Program, "constants"), &const_view), .exports = zx.facade.ref(@FieldType(Program, "exports"), &exp_view), .type_only = program.type_only, .shared_types = shared_types, .pending_name = "zx_pending",
+        .shard_functions = if (names) |n| n.shard_functions else false,
         .type_names = if (names) |n| n.types else null, .function_modules = if (names) |n| n.functions else null, .c_exports = if (program.c_exports.len != 0) zx.facade.ref(@FieldType(Program, "c_exports"), &c_exports_val) else null, .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Program, "public_exports"), &pub_exports) else null,
         .state_plan = zx.facade.ref(@FieldType(Program, "state_plan"), &state_plan_val), .layout_types = zx.columns.slice(@FieldType(Program, "layout_types"), facts.layout_types), .slot_counts = facts.basis.slots.counts,
         .growth_functions = facts.grows, .io_functions = facts.io, .process_functions = facts.process, .task_functions = facts.tasks, .value_functions = facts.value.values, .pure_functions = facts.value.pure, .identity_free_functions = facts.identity_free, .local_functions = facts.value.local, .callee_allocates = facts.callee_allocates, .callee_drop_safe = facts.callee_drop_safe, .opaque_types = facts.opaque_types, .internal_functions = facts.internal_functions, .fresh_outputs = facts.fresh_outputs, .constructed_outputs = facts.constructed_outputs, .heap_first = facts.heap_first, .heap_flags = facts.heap_flags,

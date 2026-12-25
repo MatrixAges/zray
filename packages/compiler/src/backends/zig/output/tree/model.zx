@@ -3,10 +3,9 @@ import type {
     Bootstrap as ReexportsBootstrap,
     Input as ReexportsInput
 } from "../../../../genz/analysis/host/bindings/reexports/model"
-import type { Status } from "../../partition/emission/model"
-import type { Job } from "../../partition/placement/model"
+import type { Shard } from "../../partition/placement/model"
 import type { File, Input as AssemblyInput } from "../assembly"
-import type { OriginalFunctions } from "../inventory/model"
+import type { Sections } from "../parallel"
 import type { RawSource } from "../type_shards/source/model"
 
 export type { File } from "../assembly"
@@ -26,20 +25,15 @@ export type Input = {
 
 export type Rendered = { row: u64, source: string }
 
-export type Original = { files?: OriginalFunctions, row: u64, rendered: Rendered[] }
+export type Output = Sections
 
-export type Prepared = { head: File[], functions: File[], partition?: Partition }
-
-export type Output = Prepared.Omit("partition") & { status: Status }
-
-export type Render = OriginalFunctions.Pick("paths", "names") & { jobs: Job[] }
-
-export type Partition = OriginalFunctions & {
-    count: u32,
-    function_imports: string[][],
-    function_variants: string[][],
-    function_inline_names: string[][],
-    support_imports: string[][]
+export type Render = {
+    names: string[],
+    shards: Shard[],
+    header: u8[][],
+    files: File[],
+    row: u64,
+    valid: bool
 }
 
 export type Public = {

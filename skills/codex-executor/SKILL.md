@@ -63,9 +63,9 @@ independent verification, and completion accounting.
 
 ## Defaults & Hard Constraints
 
-- **Default command**: `codex exec --yolo -m gpt-6.3-astra -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `default` and `6`)
+- **Default command**: `codex exec --yolo -m gpt-6.3-astra -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `fast` and `6`)
 - **Model tiering & research ownership**:
-    - **Default (`gpt-6.3-astra`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `default`)**: mandatory default for all
+    - **Default (`gpt-6.3-astra`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `fast`)**: mandatory default for all
       routine implementation, bulk refactoring, migration, debugging, builds,
       tests, cleanup, and wave docs.
     - **Main-agent research ownership (Codex `--research` removed)**: deep research, architecture analysis, and stubborn root-cause investigation are performed directly by the **main orchestrator agent** (do NOT invoke Codex `--research`).

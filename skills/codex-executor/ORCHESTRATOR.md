@@ -10,7 +10,7 @@
 - **主控（Orchestrator，即当前主会话）**：负责大方向拆解、波次规划与 `--owns` 归属协调、独立合规审计（`audit_wave.py`）、必要时的提示词纠偏，**并由主控亲自执行全部波次收口工作——严禁把波次收口（`wNNN-closeout`）委托给 Codex**。主控亲自承担收口期的 manifest / build 接线核验与集成、静态与 lint 复核、Tier 1 / Tier 2 构建与全部回归测试、三阶段自编译、字节一致性核验、无竞争冷基准测试、构建产物清理与 `.cleanup-keep` 更新、`docs/自举执行计划/` 文档收口（`waves/wave-NNN.md`、`README.md`、`越界写法治理清单.md`、`HANDOFF.md`）、Git 全量提交推送以及会话接力（`relay_goal_session.py`）。编码重构任务仍委托给 Codex worker；**收口期主控仅允许极少量局部胶水修正（直接 `edit_file`/`write_file` 修改源码累计 `≤ 8` 次、增量 `bootstrap-stage` 重试 `≤ 3` 次、单兵排查 `≤ 15` 分钟），超限必须立即停手并将具体根因拆回定向 Codex 修复任务**；严禁把收口变成无休止的单兵微调或性能追逐循环。
 - **执行者（Codex Worker）**：专注端到端完成分派范围内的源码自举迁移、重构与定向修复调试（以及退出前在 `--owns` 范围内自跑 `zig ast-check`、per-file `zxc format --write`、`zxc lint` 与 `git diff --check`）；**不再承担波次收口、全量三阶段自编译、冷基准、产物清理及波次文档收口**。
 - **模型分档与严格限制**（参数自动读取自 `AGENTS.md` 中的 `CODEX_DELEGATION` / `CODEX_SPEED_TIER` / `CODEX_CONCURRENT`）：
-    - 常规执行默认 `gpt-6.3-astra`、`high`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `default`）、`--yolo`；
+    - 常规执行默认 `gpt-6.3-astra`、`high`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `fast`）、`--yolo`；
     - **已移除 Codex research（`--research` / `xhigh` 研究者）**：深度研究、复杂架构分析与顽固根因定位一律由**主控（主 agent）**亲自负责，再由主控调度外部 `gpt-6.3-astra` (`high`, `default` 档) worker 落地；
     - **全模型强制关闭 `multi_agent` 与 `multi_agent_v2`**：无论任何模型，严禁派生 Codex 内置子 agent；
     - 禁用 `--worktree`；强制显式 `export ZXC_RESIDENT_GENERATOR=0`；禁止遗留常驻守护进程/watcher/孤儿进程；保持 Codex 清理定时任务禁用。

@@ -1,16 +1,14 @@
 import type { File as Output } from "../inventory/model"
 import type { Sections } from "./model"
 
-export type Input = [Sections, u32]
+export type Input = [Sections, u64]
 
 export default function (in: Input): Output {
     const [sections, index] = in
     const { head, functions } = sections
 
-    const selected: u64 = index
-
     return match {
-        selected < head.length => head[selected],
-        _ => functions[selected - head.length]
+        index < head.length => head[index],
+        _ => functions[index - head.length]
     }
 }
