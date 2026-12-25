@@ -267,7 +267,7 @@ pub const Shared = struct {
     self_hosted_objects: ?std.Build.LazyPath,
 };
 
-fn createStandard(
+fn createStandardSet(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
@@ -275,28 +275,22 @@ fn createStandard(
     unwind_tables: ?std.builtin.UnwindTables,
     omit_fp: ?bool,
     abi_module: *std.Build.Module,
-    sha256_backend: *std.Build.Module,
-    bytes_backend: *std.Build.Module,
+    host_standard: *std.Build.Module,
+    standard_adapter: *std.Build.Module,
     set: entries.Set,
 ) *std.Build.Module {
-    // Zig requires distinct source paths for modules in the same compilation.
-    const src = b.dependency("zxc_std", .{}).path("src");
-
-    const dir = if (set == .host) src else b.addWriteFiles().addCopyDirectory(src, @tagName(set), .{
-        .include_extensions = &.{".zig"},
-    });
-
+    // Only the ABI bindings need distinct source paths in the same compilation.
     return b.createModule(.{
-        .root_source_file = dir.path(b, "root.zig"),
+        .root_source_file = b.path(b.fmt("build/standard_set/{s}.zig", .{@tagName(set)})),
         .target = target,
         .optimize = optimize,
         .strip = strip,
         .unwind_tables = unwind_tables,
         .omit_frame_pointer = omit_fp,
         .imports = &.{
+            .{ .name = "standard_adapter", .module = standard_adapter },
+            .{ .name = "shared_standard", .module = host_standard },
             .{ .name = "zxc_abi", .module = abi_module },
-            .{ .name = "sha256_backend", .module = sha256_backend },
-            .{ .name = "bytes_backend", .module = bytes_backend },
         },
     });
 }
@@ -321,12 +315,33 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     const unwind_tables: ?std.builtin.UnwindTables = if (strip orelse false) .none else null;
     const omit_fp: ?bool = if (strip orelse false) true else null;
     const standard = b.dependency("zxc_std", .{ .target = target, .optimize = optimize });
-    const sha256_backend = standard.module("sha256_backend");
-    const bytes_backend = standard.module("bytes_backend");
-    const main_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, abi, sha256_backend, bytes_backend, .main);
-    const execution_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, execution_abi, sha256_backend, bytes_backend, .execution);
-    const io_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, io_abi, sha256_backend, bytes_backend, .io);
-    const host_standard = createStandard(b, target, optimize, strip, unwind_tables, omit_fp, standard_types, sha256_backend, bytes_backend, .host);
+
+    const host_standard = b.createModule(.{
+        .root_source_file = standard.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
+        .imports = &.{
+            .{ .name = "zxc_abi", .module = standard_types },
+            .{ .name = "sha256_backend", .module = standard.module("sha256_backend") },
+            .{ .name = "bytes_backend", .module = standard.module("bytes_backend") },
+        },
+    });
+
+    const standard_adapter = b.createModule(.{
+        .root_source_file = standard.path("src/adapter.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
+    });
+
+    const main_standard = createStandardSet(b, target, optimize, strip, unwind_tables, omit_fp, abi, host_standard, standard_adapter, .main);
+    const execution_standard = createStandardSet(b, target, optimize, strip, unwind_tables, omit_fp, execution_abi, host_standard, standard_adapter, .execution);
+    const io_standard = createStandardSet(b, target, optimize, strip, unwind_tables, omit_fp, io_abi, host_standard, standard_adapter, .io);
 
     const generated = b.createModule(.{
         .root_source_file = source.main.path(b, "root.zig"),
@@ -362,6 +377,10 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         generated.addImport("zxc_signatures", signatures);
 
         objects = cachedPartitionObjects(b, target, optimize, source, partitions, strip);
+
+        const rt_base = @import("rt_base.zig").create(b, target, optimize, strip, unwind_tables, omit_fp);
+
+        objects.?.linkLibrary(rt_base);
 
         if (optimize == .debug and target.result.cpu.arch == .x86_64 and target.query.isNative()) self_hosted_objects = cachedObjects(b, target, optimize, source, partitions, strip, false);
     }
@@ -481,32 +500,25 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     run.addDirectoryArg(if (is_execution) source.execution else source.main);
 
     const objects = run.addOutputDirectoryArg(if (is_execution) "execution_objects" else "objects");
+    const standard = b.dependency("zxc_std", .{ .target = target, .optimize = optimize });
+    const memory = b.dependency("core", .{ .target = target, .optimize = optimize }).path("src/memory");
 
     run.addArg(b.fmt("{d}", .{partitions}));
-    run.addDirectoryArg(b.dependency("zxc_std", .{}).path("src"));
+    run.addFileArg(standard.path("src/partition_standard.zig"));
+    run.addFileArg(standard.path("src/simd_core.zig"));
+    run.addFileArg(standard.path("src/simd_with_abi.zig"));
+    run.addFileArg(memory.path(b, "partition_memory.zig"));
+    run.addFileArg(memory.path(b, "rows.zig"));
+    run.addFileArg(memory.path(b, "reference_rows.zig"));
+    run.addFileArg(memory.path(b, "atomic_rows.zig"));
     run.addFileArg(b.path("build/partition/bridge.zig"));
 
     if (is_execution) {
         run.addFileArg(b.path("build/partition/execution_part_bridge.zig"));
     }
 
-    const memory = b.dependency("core", .{}).path("src/memory");
-
-    run.addDirectoryArg(memory);
-
     const cross = !target.query.isNative();
     const module_flags = @import("partition/target.zig").flags(b, target, level, stripped);
-    const standard = b.dependency("zxc_std", .{});
-    const standard_types_path = b.path("build/standard_types.zig");
-    const main_abi_path = source.main.path(b, "types.zig");
-    const execution_abi_path = source.execution.path(b, "types.zig");
-    const io_abi_path = source.io.path(b, "types.zig");
-
-    if (cross) {
-        run.addFileArg(standard_types_path);
-        run.addFileArg(if (is_execution) main_abi_path else execution_abi_path);
-        run.addFileArg(io_abi_path);
-    }
 
     run.addArgs(&.{ "--", "build-obj" });
 
@@ -523,35 +535,10 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     run.addArgs(module_flags);
     run.addArg("-Mzxc_abi=%generated%/part_%index%_abi.zig");
     run.addArgs(module_flags);
-    run.addArgs(&.{ "--dep", if (cross) "zxc_abi=zxc_standard_types" else "zxc_abi", "--dep", "sha256_backend", "--dep", "bytes_backend" });
-    run.addPrefixedFileArg("-Mzxc_standard=", standard.path("src/root.zig"));
-
-    if (cross) {
-        run.addArgs(module_flags);
-
-        if (is_execution) {
-            run.addArgs(&.{ "--dep", "main=zxc_main_abi", "--dep", "execution=zxc_abi", "--dep", "io=zxc_io_abi" });
-            run.addPrefixedFileArg("-Mzxc_standard_types=", standard_types_path);
-            run.addArgs(module_flags);
-            run.addPrefixedFileArg("-Mzxc_main_abi=", main_abi_path);
-        } else {
-            run.addArgs(&.{ "--dep", "main=zxc_abi", "--dep", "execution=zxc_execution_abi", "--dep", "io=zxc_io_abi" });
-            run.addPrefixedFileArg("-Mzxc_standard_types=", standard_types_path);
-            run.addArgs(module_flags);
-            run.addPrefixedFileArg("-Mzxc_execution_abi=", execution_abi_path);
-        }
-
-        run.addArgs(module_flags);
-        run.addPrefixedFileArg("-Mzxc_io_abi=", io_abi_path);
-    }
-
+    run.addArgs(&.{ "--dep", "zxc_abi" });
+    run.addPrefixedFileArg("-Mzxc_standard=", standard.path("src/partition_standard.zig"));
     run.addArgs(module_flags);
-    run.addPrefixedFileArg("-Msha256_backend=", standard.path("src/crypto/sha256.zig"));
-    run.addArgs(module_flags);
-    run.addPrefixedFileArg("-Mbytes_backend=", standard.path("src/bytes/fast.zig"));
-    run.addArgs(module_flags);
-    run.addArgs(&.{ "--dep", "sha256_backend" });
-    run.addPrefixedFileArg("-Mmemory=", memory.path(b, "root.zig"));
+    run.addPrefixedFileArg("-Mmemory=", memory.path(b, "partition_memory.zig"));
     run.addArgs(module_flags);
     run.addArgs(&.{ "--dep", "zxc_abi", "-Mzxc_signatures=%generated%/part_%index%/signatures.zig" });
     run.addArgs(module_flags);

@@ -1,0 +1,10 @@
+# Wave 610: `BS-1a` 预编译 `libzxc_rt_base.a` + 分区纯 `extern` 薄头 + 消除 3× `addCopyDirectory`
+
+**结论**：完成 `BS-1a` 静态底座抽离——将 ABI 无关的 BLAKE3 缓冲区核心、OS 探测、`sha256_backend`、`bytes_backend` 与 `column_transfer` 沉入单次预编译的 `libzxc_rt_base.a`（`24.7 KB`、14 个隐藏 C-ABI 符号），所有分区 `.o` 切至仅含声明的 `partition_standard.zig` / `partition_memory.zig`（实测 `bad_defs=0`），并消除 `parser.zig` 中全部 3 次 `addCopyDirectory(zxc_std/src)` 复制膨胀；三阶段自编译逐字节一致，体积 `-16.6 KB`、3× 空载 `smoke_stage1.py` 均值 `10.41s / 269.3 MB`（优于 `w609` `10.41s / 272.7 MB`）。
+
+- **验证指标**：`w610-stage1 == w610-stage2 == w610-stage3` 逐字节一致（`17,515,568 B` / `16.70 MB`，`SHA-256 969566b33e8d9b6a1c556bff5cba8b3f943a59dbc200f68cd2b8b303400a304f`，格式整理后二次校验 `POST_FORMAT_PARITY=BIT_EXACT`）；3× 空载 `smoke_stage1.py` **`wall=10.40s / 10.40s / 10.42s`（avg `10.41s` vs `w609` `10.41s`）、`max_rss=270 / 267 / 271 MB`（avg `269.3 MB` vs `w609` `272.7 MB`）、`ast_check=PASS`**；实测 `N=16` vs `N=4` 为 `19,054,208 B (+8.78%, 72.32s)`，实证保留 `CAP=4` 至 `BS-1b`/`CZ-4`；根包、`compiler Debug -p0/-p4`、`pkgs ReleaseSafe`、`cli ReleaseSafe build & test` 与 18 项 `packages/test` 目标（16 核心 + `test-standard-path` + `test-standard-resources`）全绿，`format:check` + `test:rules`（58/58）全绿。
+- **核心改动**：
+    - `std` 预编译底座与多 ABI 零拷贝适配器：拆分 `packages/std/src/sys/crypto_blake3_core.zig`、`simd_core.zig`、`simd_with_abi.zig`，新增 `rt_base.zig`、`partition_standard.zig` 与 `adapter.zig`（经编译期递归布局校验做零拷贝切片转换并直接复用 `shared.simd`）。
+    - `memory` 分区薄头：在 `packages/core/src/memory/` 新增 `column_transfer_rt.zig`（5 项隐藏 C-ABI 导出）与 `partition_memory.zig`（彻底断开分区对 `arena.zig`/`debug_rt.zig`/`column_transfer.zig`/`field_columns.zig` 的传递编译）。
+    - 构建图接线去冗余：新增 `packages/compiler/build/rt_base.zig` 与 `standard_set/{main,execution,io}.zig`，扩展 `standard_types.zig`（补 `std:simd`），更新 `parser.zig` 零 `addCopyDirectory` 复用单一 `host_standard`、链接一次 `libzxc_rt_base.a` 并收缩 `partition-objects` 头文件输入与参数，同步完善 `packages/cli/build/binary.zig` `self_hosted` 链接。
+- **diff 摘要**：晋升 `w610-stage3` 为新基线，于 `todos_self_hosted.md` 标注 `BS-1a` 已完成，`AUDIT=PASS`、`SEED_NET=+0`；下步按队列推进 `DX-48`/`DX-53` 或 `BS-1b`/`MP-1..6`。

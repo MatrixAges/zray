@@ -2,16 +2,17 @@
 
 > 轻量接力指针（仅指向基线工具与下一步队列，**正文严禁超过 35 行**；完整任务清单一律见 [todos_self_hosted.md](../../todos_self_hosted.md)）。
 
-- **Pinned `stage0`**: `/Users/xwd/Documents/MatrixAges/zxc/.zig-cache/verification-tmp/w609-stage3/bin/zxc-bootstrap`（`17,532,144 B` / `16.72 MB`, `SHA-256 a855243b53d69838aa1b41c31e667ff749bafeb26472e461dd2823b7d44fea20`）
+- **Pinned `stage0`**: `/Users/xwd/Documents/MatrixAges/zxc/.zig-cache/verification-tmp/w610-stage3/bin/zxc-bootstrap`（`17,515,568 B` / `16.70 MB`, `SHA-256 969566b33e8d9b6a1c556bff5cba8b3f943a59dbc200f68cd2b8b303400a304f`）
 - **Mode**: 手动 `/goal` 会话（严禁自动开新会话、严禁调 `relay_goal_session.py`）；`CODEX_DELEGATION=on` / `CODEX_SPEED_TIER=fast` / `CODEX_CONCURRENT=6`（Codex worker 使用 `gpt-6.3-astra` `high` + `fast` 档，已移除 Codex research，深度研究由主控亲自负责；worker 经轻量 `flash_lite` `codex-worker` 转发调用 `run_codex.sh` 且禁跑 `zig build`，主控亲自串行构建、验证与提交）；遵循先做计划再执行、第一性原理完善 `genz`/编译器、编译器优化与业务迁移严格分提交（`AR-31`）、全仓 ≥94%（≤6% 误差）单独隔离性能对齐与按完整模块/子系统验收提交原则；所有新写 ZX/RX 内建属性必须使用 `snake_case`；迭代期一律仅重编 `stage1` 过门禁，封口前仅跑 1 次 `stage2 -> stage3`。
 
 ## Latest Completed Wave
 
-- [wave-609.md](waves/wave-609.md)：完成 `RSS-1c` / `RSS-1e` 收口与 `DX-52`（`capability/contains_any` 零拷贝 DFS、零拷贝 `error_effects` 删 `privates/combine`、512 单元分块签名与 `RawSourceMerger` 按名去重、`Arena.trim()`、bit-31/2-bit 紧凑 `usage` + 稀疏 `IterationEffects`、`loop_copy` 12 核单函数扫描及 `hashTypes` 页池）；`w609-stage1 == w609-stage2 == w609-stage3` 逐字节一致，3× 空载 `smoke_stage1.py` **`wall=10.41s`（vs `10.49s`）、`max_rss=272.7 MB`（vs `310 MB` `-37 MB`，`p4 06c` `360 -> 266 MB`）**，24 项 `packages/test` 目标及 `compiler`/`cli`/`pkgs` 全绿。
+- [wave-610.md](waves/wave-610.md)：完成 `BS-1a`（预编译静态归档 `libzxc_rt_base.a` 仅编译链接一次、分区 `build-obj` 切至 `partition_standard.zig` / `partition_memory.zig` 纯 `extern` 薄头、`parser.zig` 零 `addCopyDirectory` 并通过 `adapter.zig` 零拷贝复用单一 `host_standard`）；`w610-stage1 == w610-stage2 == w610-stage3` 逐字节一致（`16.70 MB`），3× 空载 `smoke_stage1.py` **`wall=10.41s`（`10.40/10.40/10.42s`）、`max_rss=269.3 MB`（vs `272.7 MB`）**，`compiler Debug -p0/-p4`、根包、`pkgs`、`cli` 与 18 项 `packages/test` 目标全绿。
 
 ## Next Queue
 
-1. **构建速度预编译底座（`BS-1a` [方案](../zx_build_speed_architecture_plan.md)，零新语法）**：
-    - 预编译静态归档 `libzxc_rt_base.a` 并向分区仅暴露纯 `extern` 薄声明头，消除 `parser.zig` `addCopyDirectory` 及每分片 8–24 遍重复源码编译 `zxc_standard`/`memory`。
-2. **模块路径简化语法与关键缺陷收口（`MP-1..6` [方案](../zx_module_path_prefixes_plan.md) + `DX-48..51,53` + `MVS-5..7` + `DX-44` + `BS-3` 32–64 稳定分片）**。
-3. **第二大阶段终局内存极限（`RSS-2a..2d` 协同 `BIR-0..4` / `BS-4..6` -> 12 核满速 `85–110MB` & `<= 3.5s`）及剩余架构与自举收口（`CZ-3..6`、`BT-12..29`、`AR-*`、`SH-2.2..FS-5`、`CB-3`）直至 `docs/todos_self_hosted.md` 100% 清零**。
+1. **轻量诊断与结构消减先行（`DX-48`、`DX-53`）或直接进入 `MP-1..6` 模块路径前缀简化**：
+    - `DX-48` 修复单分区绕过 `type_shards` 可达摇树（`types/` `7.51 -> 2.47 MB`）；`DX-53` 拆分 `executeCanonical` 分析期草稿区压降 `03e`。
+2. **构建速度下一跳与统一布局（`BS-1b` + `MVS-5..7` + `BS-3` 32–64 稳定分片 + `CZ-3..6`）**：
+    - `BS-1b` 沉降固定容器至 `RtShard`、`TypeHash` 去重 `GlueShard` 消 `N=16` 膨胀（实测 `+8.78%`），随后 `BS-3` 解除 `CAP=4`。
+3. **第二大阶段终局内存极限（`RSS-2a..2d` 协同 `BIR-0..4` / `BS-4..6` -> 12 核满速 `85–110MB` & `<= 3.5s`）及剩余架构与自举收口（`BT-12..29`、`AR-*`、`SH-2.2..FS-5`、`CB-3`）直至 `docs/todos_self_hosted.md` 100% 清零**。
