@@ -14,6 +14,7 @@ pub const Error = rx.HostError || error{InvalidFlow};
 allocator: std.mem.Allocator,
 scratch: std.mem.Allocator,
 binding_allocator: std.mem.Allocator,
+type_allocator: ?std.mem.Allocator = null,
 retain_metadata: bool = false,
 root_return: ?*const zx.ir.Program = null,
 owner: []const u8,
@@ -176,7 +177,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
         .types = self.types,
         .borrow_types = true,
         .type_storage = if (has_storage or self.type_storage.count() == 0) &self.type_storage else null,
-        .type_allocator = self.allocator,
+        .type_allocator = self.typeAllocator(),
         .native_modules = self.native_modules,
         .borrow_native_modules = true,
         .alias_columns = self.aliases,
@@ -211,7 +212,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
 
 pub fn internTuple(self: *Self, elems: []const ir.TypeId, loc: rx.ast.Location) Error!ir.TypeId {
     var reporter: zx.Reporter = .{};
-    var types: frontend.types = .{ .allocator = self.allocator, .reporter = &reporter, .declarations = &.{}, .items = try self.takeTypeStorage() };
+    var types: frontend.types = .{ .allocator = self.typeAllocator(), .reporter = &reporter, .declarations = &.{}, .items = try self.takeTypeStorage() };
 
     defer {
         self.type_storage, self.types = .{ types.items, types.items.view() };
@@ -234,7 +235,7 @@ pub fn takeTypeStorage(self: *Self) zx.HostError!zx.ir.TypeStorage {
 fn ensureTypeStorage(self: *Self) zx.HostError!void {
     if (viewed(self.type_storage, self.types)) return;
 
-    self.type_storage = try frontend.type_table.columns(self.allocator, self.types);
+    self.type_storage = try frontend.type_table.columns(self.typeAllocator(), self.types);
     self.types = self.type_storage.view();
 }
 
@@ -276,6 +277,10 @@ pub fn appendCall(self: *Self, invocation: Module.Call) std.mem.Allocator.Error!
     try self.calls.append(self.metadataAllocator(), invocation);
 
     return index;
+}
+
+pub fn typeAllocator(self: *const Self) std.mem.Allocator {
+    return self.type_allocator orelse self.allocator;
 }
 
 pub fn metadataAllocator(self: *const Self) std.mem.Allocator {
@@ -627,13 +632,14 @@ pub const ParallelTask = struct {
         @memcpy(bindings.items(.type_id), @as([]const ir.TypeId, @ptrCast(prepared.scope_types)));
 
         var reporter: zx.Reporter = .{};
-        var types: frontend.types = .{ .allocator = parent.allocator, .reporter = &reporter, .declarations = &.{}, .items = try parent.takeTypeStorage() };
+        var types: frontend.types = .{ .allocator = parent.typeAllocator(), .reporter = &reporter, .declarations = &.{}, .items = try parent.takeTypeStorage() };
         var captures: Captures = .{ .allocator = temp, .marked = prepared.marked, .remaining = @intCast(prepared.remaining) };
 
         var nested: Self = .{
             .allocator = parent.allocator,
             .scratch = parent.scratch,
             .binding_allocator = temp,
+            .type_allocator = parent.type_allocator,
             .owner = parent.owner,
             .aliases = parent.aliases,
             .types = types.items.view(),

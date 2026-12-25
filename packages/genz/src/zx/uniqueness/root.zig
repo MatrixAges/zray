@@ -25,11 +25,13 @@ pub const Calls = struct {
 };
 
 pub const Worker = struct {
-    lasting: std.heap.ArenaAllocator,
-    prepare_scratch: std.heap.ArenaAllocator,
-    scratch: std.heap.ArenaAllocator,
-    kept: std.heap.ArenaAllocator,
-    fn arenas(w: *Worker) [4]*std.heap.ArenaAllocator { return .{ &w.lasting, &w.prepare_scratch, &w.scratch, &w.kept }; }
+    lasting: zx.Arena = .init(std.heap.page_allocator),
+    prepare_scratch: zx.Arena = .init(std.heap.page_allocator),
+    scratch: zx.Arena = .init(std.heap.page_allocator),
+    kept: zx.Arena = .init(std.heap.page_allocator),
+    fn arenas(w: *Worker) [4]*zx.Arena {
+        return .{ &w.lasting, &w.prepare_scratch, &w.scratch, &w.kept };
+    }
 };
 
 pub const Workers = struct {
@@ -38,20 +40,29 @@ pub const Workers = struct {
         const cores = if (concurrent) @min(zx.parallel.width(), 12) else 1;
         const workers = try allocator.alloc(Worker, cores);
 
-        for (workers) |*w| w.* = .{ .lasting = .init(std.heap.page_allocator), .prepare_scratch = .init(std.heap.page_allocator), .scratch = .init(std.heap.page_allocator), .kept = .init(std.heap.page_allocator) };
+        @memset(workers, .{});
 
         return .{ .workers = workers };
     }
+    pub fn deinit(self: *Workers) void {
+        for (self.workers) |*w| for (w.arenas()) |a| a.deinit();
+    }
 
-    pub fn deinit(self: *Workers) void { for (self.workers) |*w| for (w.arenas()) |a| a.deinit(); }
-    pub fn resetRound(self: *Workers) void { for (self.workers) |*w| for (w.arenas()[1..]) |a| { _ = a.reset(.free_all); }; }
-    pub fn resetKept(self: *Workers) void { for (self.workers) |*w| { _ = w.kept.reset(.{ .retain_with_limit = 64 << 10 }); } }
+    pub fn resetRound(self: *Workers) void {
+        for (self.workers) |*w| for (w.arenas()[1..]) |a| a.reset(0);
+    }
+    pub fn resetKept(self: *Workers) void {
+        for (self.workers) |*w| w.kept.reset(64 << 10);
+    }
 
     pub fn runBatch(self: *Workers, comptime Ctx: type, comptime run_item: fn (*Ctx, *Worker, u32) void, ctx: *Ctx, total: u32) void {
         if (total == 0) return;
 
         if (self.workers.len <= 1 or total == 1) {
-            for (0..total) |idx| { run_item(ctx, &self.workers[0], @intCast(idx)); _ = self.workers[0].scratch.reset(.{ .retain_with_limit = 128 << 10 }); }
+            for (0..total) |idx| {
+                run_item(ctx, &self.workers[0], @intCast(idx));
+                self.workers[0].scratch.reset(128 << 10);
+            }
 
             return;
         }
@@ -70,8 +81,7 @@ pub const Workers = struct {
                     if (i >= batch.total) break;
 
                     run_item(batch.ctx, worker, i);
-
-                    _ = worker.scratch.reset(.{ .retain_with_limit = 128 << 10 });
+                    worker.scratch.reset(128 << 10);
                 }
             }
         };
@@ -95,7 +105,7 @@ pub const Context = struct {
     preloaded: [3]bool = .{ false, false, false },
     replay: *Trace.Replay,
     concurrent: bool,
-    round_memory: ?std.heap.ArenaAllocator = null,
+    round_memory: ?zx.Arena = null,
     workers: ?Workers = null,
     rounds: ?Rounds = null,
     pub const Revisions = struct {
@@ -120,7 +130,7 @@ pub const Context = struct {
         demand_guarantees: []u8,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
-        if (self.round_memory == null) self.round_memory = .init(std.heap.page_allocator);
+        if (self.round_memory == null) self.round_memory = zx.Arena.init(std.heap.page_allocator);
 
         return self.round_memory.?.allocator();
     }
@@ -159,7 +169,7 @@ pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Alloca
 }
 
 fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo, comptime concurrent: bool) Error!Result {
-    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var scratch = zx.Arena.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 

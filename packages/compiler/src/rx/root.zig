@@ -7,6 +7,7 @@ pub const parseXml = @import("frontend").parseExpressionXml;
 pub const document = @import("frontend").xml_document;
 pub const parseIndexedXml = @import("frontend").parseIndexedXml;
 pub const parseBorrowedIndexedXml = @import("frontend").parseBorrowedIndexedXml;
+pub const parseBorrowedIndexedXmlWithScratch = @import("frontend").parseBorrowedIndexedXmlWithScratch;
 pub const XmlResult = ast.XmlResult;
 pub const attributeLocation = AttributePosition.locate;
 pub const sourceLocation = AttributePosition.locateSource;

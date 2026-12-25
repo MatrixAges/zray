@@ -69,7 +69,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
             const pub_req: Retention = .{ .tables = null, .slots = null, .effects = null, .publication = zx.facade.ref(@FieldType(Retention, "publication"), &pub_val) };
             const pub_ret = retaining(cache.arena.allocator(), &pub_req) catch |err| return mapFacadeError(err);
 
-            if (batch.reserved) |reserve| try table.installCapacity(cache.arena.child_allocator, reserve.limit, reserve.buckets);
+            if (batch.reserved) |reserve| try table.installCapacity(cache.arena.child, reserve.limit, reserve.buckets);
             for (pub_ret.writes) |record| table.install(record.key[0..@sizeOf(Memo.Digest)].*, zx.columns.view(Memo.Flowed, record.rows), record.slot);
 
             cache.changed = true;

@@ -369,10 +369,11 @@ pub const Body = struct {
 
         try link(state, &.{
             .program = lowered.program,
+            .type_suffix = body.type_suffix,
             .function_suffix = if (lowered.function_suffix.count() == 0) null else lowered.function_suffix,
             .nominal_types = body.nominal_types,
             .store_initializers = lowered.store_initializers,
-        }, .{ .functions = options.shared_functions.count(), .types = options.types.count() }, options.module.node.location, state.finished.destination(index));
+        }, .{ .functions = options.shared_functions.count(), .types = body.base_types }, options.module.node.location, state.finished.destination(index));
 
         if (options.required_contexts.len != 0) {
             if (state.finished.function(index)) |fn_id| {

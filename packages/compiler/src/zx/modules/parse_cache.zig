@@ -10,7 +10,7 @@ pub const indexed_enabled = true;
 const Digest = [zx.Sha256.digest_length]u8;
 
 const SyntaxChunk = struct {
-    arena: std.heap.ArenaAllocator,
+    arena: zx.Arena,
     refs: std.atomic.Value(usize) = .init(1),
     count: usize = 0,
     fn ensure(slot: *?*SyntaxChunk, limit: usize) std.mem.Allocator.Error!*SyntaxChunk {
@@ -22,7 +22,7 @@ const SyntaxChunk = struct {
 
         const chunk = try default_backing.create(SyntaxChunk);
 
-        chunk.* = .{ .arena = .init(std.heap.page_allocator) };
+        chunk.* = .{ .arena = zx.Arena.init(std.heap.page_allocator) };
         slot.* = chunk;
 
         return chunk;
@@ -65,9 +65,12 @@ const Entry = struct {
         if (!bulk) return init(digest, try parser.parseAnalysisModuleIn(allocator, scratch, source, path), null);
 
         const chunk = try SyntaxChunk.ensure(active, Work.full_chunk_limit);
-        const result = try parser.parseAnalysisModuleSplit(std.heap.smp_allocator, chunk.arena.allocator(), scratch, source, path);
+        const result = try parser.parseAnalysisModuleSplit(default_backing, chunk.arena.allocator(), scratch, source, path);
+        const entry = init(digest, result, chunk);
 
-        return init(digest, result, chunk);
+        if (result == .indexed and result.indexed.output.generator) SyntaxChunk.drop(active);
+
+        return entry;
     }
     fn releaseSyntax(self: *Entry) void {
         if (self.syntax_released) return;
@@ -500,11 +503,11 @@ const Work = struct {
 
         if (self.bulk_syntax and self.header_only) {
             const header = try SyntaxChunk.ensure(active_chunk, header_chunk_limit);
-            const result = try parser.parseHeaderModuleSplit(std.heap.smp_allocator, header.arena.allocator(), scratch, source, path);
+            const result = try parser.parseHeaderModuleSplit(default_backing, header.arena.allocator(), scratch, source, path);
             entry.* = Entry.init(digest, result, header);
             entry.header_only = true;
         } else {
-            entry.* = try Entry.parseAnalysis(std.heap.smp_allocator, self.bulk_syntax, active_chunk, scratch, source, path, digest);
+            entry.* = try Entry.parseAnalysis(default_backing, self.bulk_syntax, active_chunk, scratch, source, path, digest);
         }
 
         return entry;

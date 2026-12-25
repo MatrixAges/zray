@@ -26,6 +26,7 @@ pub const parseExpressionXml = @import("frontend/format_xml.zig").parseXml;
 pub const xml_document = @import("frontend/format_xml.zig");
 pub const parseIndexedXml = @import("frontend/format_xml.zig").parseIndexedXml;
 pub const parseBorrowedIndexedXml = @import("frontend/format_xml.zig").parseBorrowedIndexedXml;
+pub const parseBorrowedIndexedXmlWithScratch = @import("frontend/format_xml.zig").parseBorrowedIndexedXmlWithScratch;
 pub const IndexedXml = @import("frontend/format_xml.zig").IndexedXml;
 pub const xml_references = @import("frontend/format_xml.zig").references;
 pub const stringExpression = @import("frontend/parse_expression.zig").string;

@@ -369,7 +369,11 @@ pub const Batch = struct {
             const rendered = try self.generateRendered(scratch, scratch, unit);
             const data = try RenderCache.encode(if (cache.pack_sources) output else std.heap.smp_allocator, rendered);
 
-            return .{ .source = data, .owned = if (cache.pack_sources) null else data };
+            return .{
+                .source = data,
+                .owned = if (cache.pack_sources) null else data,
+                .packed_buf = if (cache.pack_sources) data else null,
+            };
         }
 
         const rendered = try self.generateRendered(output, scratch, unit);
@@ -765,15 +769,7 @@ pub const Sources = struct {
                 },
             }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable).committed.?;
 
-            var total: usize = 0;
-
-            if (cache.pack_sources) {
-                for (self.results, plan.steps) |result, step| {
-                    if (!step.reuse) total += result.source.?.len;
-                }
-            }
-
-            var slab: []u8 = if (total != 0) try cache.allocSlab(total) else &.{};
+            if (cache.pack_sources) try cache.adoptArenas(self.arenas);
 
             for (positions, self.results, plan.steps) |row, *result, step| {
                 const found = cached.lookups[@intCast(row)];
@@ -791,16 +787,7 @@ pub const Sources = struct {
 
                     if (result.owned) |data_owned| std.heap.smp_allocator.free(data_owned);
                 } else {
-                    const data = result.owned orelse blk: {
-                        const src = result.source.?;
-                        const dst = slab[0..src.len];
-
-                        @memcpy(dst, src);
-
-                        slab = slab[src.len..];
-
-                        break :blk dst;
-                    };
+                    const data = result.owned orelse result.packed_buf.?;
 
                     self.sources[@intCast(row)] = if (borrow) data else try self.owned.dupe(u8, data);
 
@@ -928,7 +915,12 @@ pub const Sources = struct {
         return sources;
     }
     const Publication = struct {
-        pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null, calls: Calls = &.{} };
+        pub const Result = struct {
+            source: ?[]const u8,
+            owned: ?[]u8 = null,
+            packed_buf: ?[]u8 = null,
+            calls: Calls = &.{},
+        };
     };
 };
 

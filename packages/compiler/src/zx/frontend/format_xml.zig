@@ -7,24 +7,29 @@ pub const references = adapter.references;
 pub const IndexedXml = struct { xml: ast.XmlResult, references: ?*const references.Index = null };
 
 pub fn parseXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!ast.XmlResult {
-    return (try parseDocument(allocator, source, false, false)).xml;
+    return (try parseDocument(allocator, allocator, source, false, false)).xml;
 }
 
 pub fn parseIndexedXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!IndexedXml {
-    return parseDocument(allocator, source, true, false);
+    return parseDocument(allocator, allocator, source, true, false);
 }
 
 /// The caller keeps the immutable source bytes alive for the returned document.
 pub fn parseBorrowedIndexedXml(allocator: std.mem.Allocator, source: []const u8) zx.HostError!IndexedXml {
-    return parseDocument(allocator, source, true, true);
+    return parseDocument(allocator, allocator, source, true, true);
 }
 
-fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with_references: bool, comptime borrow_source: bool) zx.HostError!IndexedXml {
+/// The document borrows source, but scratch can be reset as soon as this returns.
+pub fn parseBorrowedIndexedXmlWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8) zx.HostError!IndexedXml {
+    return parseDocument(allocator, scratch, source, true, true);
+}
+
+fn parseDocument(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, comptime with_references: bool, comptime borrow_source: bool) zx.HostError!IndexedXml {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
 
-    var parsed = try IndexedSyntax.parse(allocator, source, null);
+    var parsed = try IndexedSyntax.parse(scratch, source, null);
 
     defer parsed.deinit();
 

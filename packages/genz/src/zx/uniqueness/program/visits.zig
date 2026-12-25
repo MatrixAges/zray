@@ -12,15 +12,16 @@ const Error = @import("../root.zig").Error;
 const result_retain = @import("generated_genz_exports").uniqueness_result_retain;
 const RetainInput = zx.facade.DerefOne(@typeInfo(@TypeOf(result_retain)).@"fn".param_types[1].?);
 
-pub fn batch(comptime kind: Memo.Kind, comptime Feedback: type, ctx: *Context, cache: *Memo, batch_arena: *std.heap.ArenaAllocator, work_scratch: *std.heap.ArenaAllocator, reuse_scratch: *std.heap.ArenaAllocator, raw_bodies: []const u64) Error![]const Feedback {
+pub fn batch(comptime kind: Memo.Kind, comptime Feedback: type, ctx: *Context, cache: *Memo, batch_arena: *zx.Arena, work_scratch: *zx.Arena, reuse_scratch: *zx.Arena, raw_bodies: []const u64) Error![]const Feedback {
     if (raw_bodies.len == 0) return &.{};
 
     const memo: ?*Memo = if (cache.persistent) cache else null;
     const workers = &ctx.workers.?;
     const batch_alloc = batch_arena.allocator();
-    defer _ = work_scratch.reset(.{ .retain_with_limit = 64 << 10 });
-    defer _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
     const work_alloc = work_scratch.allocator();
+
+    defer work_scratch.reset(64 << 10);
+    defer reuse_scratch.reset(64 << 10);
 
     const Slot = struct {
         cached_row: ?u32 = null,
@@ -55,7 +56,7 @@ pub fn batch(comptime kind: Memo.Kind, comptime Feedback: type, ctx: *Context, c
     };
 
     const owner = if (memo) |active_memo|
-        active_memo.arena.allocator()
+        (if (kind == .planned and active_memo.borrow_planned) ctx.allocator else active_memo.arena.allocator())
 
     else switch (kind) {
         .settled => reuse_scratch.allocator(),
@@ -80,7 +81,7 @@ pub fn batch(comptime kind: Memo.Kind, comptime Feedback: type, ctx: *Context, c
             for (chunk_bodies, chunk_slots) |body_raw, *slot| {
                 try executeSlot(kind, ctx, w0, @intCast(body_raw), slot, null, .{ .memo = memo.?, .ctx = ctx }, false);
 
-                _ = w0.scratch.reset(.{ .retain_with_limit = 128 << 10 });
+                w0.scratch.reset(128 << 10);
             }
         } else {
             var wctx: WorkerCtx = .{
@@ -107,7 +108,7 @@ pub fn batch(comptime kind: Memo.Kind, comptime Feedback: type, ctx: *Context, c
             if (zx.profile.isEnabled()) peaks.record(body_idx, slot.prepare_bytes, slot.visit_bytes);
 
             defer if (reuse_scratch.queryCapacity() != 0) {
-                _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+                reuse_scratch.reset(64 << 10);
             };
 
             var reuse_local = std.heap.BufferFirstAllocator.init(&reuse_buf, reuse_scratch.allocator());
@@ -143,7 +144,9 @@ pub fn batch(comptime kind: Memo.Kind, comptime Feedback: type, ctx: *Context, c
 
             if (kind == .planned) {
                 const stored = try batch_alloc.create(Function.Plan);
-                stored.* = if (memo != null) try record.plan().copy(ctx.allocator) else record.plan();
+                const needs_copy = memo != null and (!memo.?.borrow_planned or slot.cached_row != null or slot.follow_cached != null);
+
+                stored.* = if (needs_copy) try record.plan().copy(ctx.allocator) else record.plan();
 
                 out_fbs[out_idx] = .{
                     .body = body_idx,
@@ -450,7 +453,7 @@ pub const Analysis = struct {
         growth: *Memo.GrowthRows,
         slots: Slots,
         summaries: *Summaries,
-        prepare_scratch: *std.heap.ArenaAllocator,
+        prepare_scratch: *zx.Arena,
         scratch: std.mem.Allocator,
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
@@ -583,8 +586,8 @@ pub const Analysis = struct {
         return null;
     }
     pub fn entry(owner: std.mem.Allocator, workspace: std.mem.Allocator, body: Bodies.View, unit: *Bodies.Unit, slots: Slots, summaries: *Summaries) Error!Function.Plan {
-        var scratch = std.heap.ArenaAllocator.init(workspace);
-        var prepare_scratch = std.heap.ArenaAllocator.init(workspace);
+        var scratch = zx.Arena.init(workspace);
+        var prepare_scratch = zx.Arena.init(workspace);
 
         defer scratch.deinit();
         defer prepare_scratch.deinit();
@@ -744,7 +747,7 @@ pub const Analysis = struct {
         summaries: *Summaries,
         body: usize,
         growth: ?*Memo.GrowthRows,
-        prepare_scratch: *std.heap.ArenaAllocator,
+        prepare_scratch: *zx.Arena,
         scratch: std.mem.Allocator,
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,

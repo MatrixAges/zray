@@ -39,6 +39,7 @@ keeps_memo: bool = false,
 record_memo_trace: bool = true,
 pack_sources: bool = false,
 slab_arena: ?std.heap.ArenaAllocator = null,
+adopted_arenas: std.ArrayList(zx.Arena) = .empty,
 manifest_key: [32]u8 = memo_key,
 memo: ?Memo = null,
 /// Sources put since storage was last written. `put` only collects them, and `startWriting` stores them on another
@@ -95,6 +96,10 @@ pub fn deinit(self: *Self) void {
     }
 
     self.entries.deinit(self.allocator);
+
+    for (self.adopted_arenas.items) |*arena| arena.deinit();
+
+    self.adopted_arenas.deinit(self.allocator);
 
     if (self.slab_arena) |*arena| arena.deinit();
     if (self.memo) |*memo| memo.deinit();
@@ -214,6 +219,19 @@ pub fn allocSlab(self: *Self, size: usize) std.mem.Allocator.Error![]u8 {
     if (self.slab_arena == null) self.slab_arena = .init(std.heap.page_allocator);
 
     return self.slab_arena.?.allocator().alloc(u8, size);
+}
+
+/// Take the packed output before publishing any slices or resetting worker arenas.
+pub fn adoptArenas(self: *Self, arenas: []zx.Arena) std.mem.Allocator.Error!void {
+    try self.adopted_arenas.ensureUnusedCapacity(self.allocator, arenas.len);
+
+    for (arenas) |*arena| {
+        if (arena.queryCapacity() == 0) continue;
+
+        self.adopted_arenas.appendAssumeCapacity(arena.*);
+
+        arena.* = zx.Arena.init(std.heap.page_allocator);
+    }
 }
 
 /// Keep the full allocation for persistence and retirement, and expose only Zig to source readers.

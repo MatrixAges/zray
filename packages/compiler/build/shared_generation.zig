@@ -54,6 +54,10 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     const allocator = target.allocator;
     const resident = target.resident;
+
+    // Diagnostics and report-only requests can return before library compaction.
+    defer if (resident.one_shot_frontend != null) resident.releaseOneShotFrontend();
+
     const started = std.Io.Timestamp.now(target.io, .awake);
     const roots = try allocator.alloc([]const u8, entries.len);
     const exports = try allocator.alloc(analysis.project.Export, entries.len);

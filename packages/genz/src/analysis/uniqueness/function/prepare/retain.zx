@@ -5,7 +5,10 @@ export type Input = Facts
 export type Output = Facts
 
 export default function (in: Input): Output {
-    const { definitions, nodes, regions, repeated, usage } = in
+    const { definitions, nodes, repeated, usage } = in
+
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
 
     return {
         definitions: {
@@ -16,16 +19,16 @@ export default function (in: Input): Output {
         },
         nodes: {
             time: copy(nodes.time),
-            finish: copy(nodes.finish),
-            region: copy(nodes.region),
+            finish: empty_u32,
+            region: empty_u32,
             repeated: copy(nodes.repeated)
         },
         regions: {
-            parent: copy(regions.parent),
-            fork: copy(regions.fork),
-            arm: copy(regions.arm),
-            depth: copy(regions.depth),
-            returns: copy(regions.returns)
+            parent: empty_u32,
+            fork: empty_u32,
+            arm: empty_u32,
+            depth: empty_u32,
+            returns: empty_bool
         },
         repeated: {
             owner: copy(repeated.owner),

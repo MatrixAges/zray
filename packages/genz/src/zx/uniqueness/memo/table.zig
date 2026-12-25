@@ -91,7 +91,7 @@ pub const Record = struct {
         const cache = memo.?;
         const table = &@field(cache, @tagName(kind));
 
-        if (state.reserved) |reserve| try table.installCapacity(cache.arena.child_allocator, reserve.limit, reserve.buckets);
+        if (state.reserved) |reserve| try table.installCapacity(cache.arena.child, reserve.limit, reserve.buckets);
 
         table.install(cache.key, value, state);
 

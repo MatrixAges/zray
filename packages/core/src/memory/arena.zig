@@ -1,7 +1,7 @@
 //! A bump allocator owned by one thread. `std.heap.ArenaAllocator` is shared safely between threads, which costs an
 //! atomic read-modify-write on every allocation; generated code allocates in small pieces from the arena its host
 //! hands it, so a host that keeps the arena on one thread allocates here with a pointer bump instead. Memory comes from
-//! `child` in chunks that grow by half each time and is released all at once.
+//! `child` in geometrically growing chunks. The page allocator rounds each chunk, including its header, up to whole pages.
 const std = @import("std");
 const Self = @This();
 const rt = @import("debug_rt.zig");
@@ -24,7 +24,7 @@ max_addr: usize = 0,
 minimum_chunk: usize = smallest - header,
 const Chunk = struct { next: ?*Chunk, size: usize };
 const header = std.mem.alignForward(usize, @sizeOf(Chunk), 16);
-/// The first chunk, with its header, fills one page.
+/// Default minimum chunk size including the header for non-page allocators.
 const smallest = 4 << 10;
 pub const Checkpoint = struct { chunk: ?*Chunk, end: usize };
 
@@ -36,18 +36,26 @@ pub fn initSmall(child: std.mem.Allocator) Self {
     return .{ .child = child, .minimum_chunk = 0 };
 }
 
-/// Starts with one chunk of `size` bytes, for a caller that knows how much it will allocate.
+/// Starts with one chunk of at least `size` usable bytes.
 pub fn initCapacity(child: std.mem.Allocator, size: usize) std.mem.Allocator.Error!Self {
-    const memory = child.rawAlloc(header + size, .@"16", @returnAddress()) orelse return error.OutOfMemory;
+    const aligned_size = if (child.vtable == std.heap.page_allocator.vtable) blk: {
+        const page = std.heap.pageSize();
+
+        if (size > std.math.maxInt(usize) - header - (page - 1)) return error.OutOfMemory;
+
+        break :blk std.mem.alignForward(usize, header + size, page) - header;
+    } else size;
+
+    const memory = child.rawAlloc(header + aligned_size, .@"16", @returnAddress()) orelse return error.OutOfMemory;
     const chunk: *Chunk = @ptrCast(@alignCast(memory));
 
-    chunk.* = .{ .next = null, .size = size };
+    chunk.* = .{ .next = null, .size = aligned_size };
 
     if (comptime rt.enabled) rt.poison(bytes(chunk)[header..]);
 
     const start = base(chunk);
 
-    return .{ .child = child, .first = chunk, .current = chunk, .min_addr = start, .max_addr = start + size };
+    return .{ .child = child, .first = chunk, .current = chunk, .min_addr = start, .max_addr = start + aligned_size };
 }
 
 pub fn deinit(self: *Self) void {
@@ -87,37 +95,70 @@ pub fn rewindRetainingCapacity(self: *Self, position: Checkpoint) void {
     self.end = position.end;
 }
 
-/// Releases everything allocated so far but keeps the chunks, up to `limit` bytes of them, so a run that needs as much
-/// again neither asks `child` for memory nor touches pages for the first time.
+/// Reuse all unguarded chunks within budget, otherwise keep at most one, shrinking it in place if needed.
 pub fn reset(self: *Self, limit: usize) void {
     if (comptime rt.enabled) if (rt.flags() & rt.nocache_bit != 0) return self.rewind(.{ .chunk = null, .end = 0 });
+    if (limit == 0) return self.rewind(.{ .chunk = null, .end = 0 });
 
     var total: usize = 0;
-    var link = &self.first;
+    var has_guarded = false;
+    var best: ?*Chunk = null;
+    var oversized: ?*Chunk = null;
+    var next = self.first;
 
-    while (link.*) |chunk| : (link = &chunk.next) {
-        if (rt.enabled and guard.contains(chunk)) {
-            self.release(chunk);
-
-            link.* = null;
-
-            break;
-        }
-
+    while (next) |chunk| : (next = chunk.next) {
         total += chunk.size;
 
-        if (comptime rt.enabled) if (total <= limit) rt.poison(bytes(chunk)[header..]);
-
-        if (total > limit) {
-            self.release(chunk);
-
-            link.* = null;
-
-            break;
+        if (rt.enabled and guard.contains(chunk)) {
+            has_guarded = true;
+        } else if (chunk.size <= limit and (best == null or chunk.size > best.?.size)) {
+            best = chunk;
+        } else if (chunk.size > limit and (oversized == null or chunk.size < oversized.?.size)) {
+            oversized = chunk;
         }
     }
 
-    self.current = self.first;
+    next = self.first;
+
+    if (!has_guarded and total <= limit) {
+        if (comptime rt.enabled) {
+            while (next) |chunk| : (next = chunk.next) rt.poison(bytes(chunk)[header..]);
+        }
+
+        self.current = self.first;
+        self.end = 0;
+
+        return;
+    }
+
+    if (best == null or best.?.size < limit / 2) if (oversized) |over| {
+        const page_backed = self.child.vtable == std.heap.page_allocator.vtable;
+
+        const target_total = if (page_backed)
+            std.mem.alignBackward(usize, limit, std.heap.pageSize())
+        else
+            header +| limit;
+
+        if (target_total > header and self.child.rawResize(bytes(over), .@"16", target_total, @returnAddress())) {
+            over.size = target_total - header;
+            best = over;
+        }
+    };
+
+    while (next) |chunk| {
+        next = chunk.next;
+
+        if (chunk != best) self.releaseOne(chunk);
+    }
+
+    if (best) |chunk| {
+        chunk.next = null;
+
+        if (comptime rt.enabled) rt.poison(bytes(chunk)[header..]);
+    }
+
+    self.first = best;
+    self.current = best;
     self.end = 0;
 
     self.recomputeBounds();
@@ -198,10 +239,14 @@ fn release(self: *Self, from: ?*Chunk) void {
     while (next) |chunk| {
         next = chunk.next;
 
-        if (comptime rt.enabled) if (scrub.release(chunk, bytes(chunk)[header..])) continue;
-
-        self.child.rawFree(bytes(chunk), .@"16", @returnAddress());
+        self.releaseOne(chunk);
     }
+}
+
+fn releaseOne(self: *Self, chunk: *Chunk) void {
+    if (comptime rt.enabled) if (scrub.release(chunk, bytes(chunk)[header..])) return;
+
+    self.child.rawFree(bytes(chunk), .@"16", @returnAddress());
 }
 
 fn bytes(chunk: *Chunk) []u8 {
@@ -236,7 +281,18 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
     }
 
     const previous = if (current) |chunk| chunk.size else 0;
-    const size = @max(len + alignment.toByteUnits(), previous + previous / 2, self.minimum_chunk);
+    const page_backed = self.child.vtable == std.heap.page_allocator.vtable;
+    const step = previous + previous / 2;
+    const min_chunk = if (page_backed and self.minimum_chunk != 0) std.heap.pageSize() - header else self.minimum_chunk;
+    const raw_size = @max(len + alignment.toByteUnits(), step, min_chunk);
+
+    const size = if (page_backed) blk: {
+        const page = std.heap.pageSize();
+
+        if (raw_size > std.math.maxInt(usize) - header - (page - 1)) return null;
+
+        break :blk std.mem.alignForward(usize, header + raw_size, page) - header;
+    } else raw_size;
 
     if (self.minimum_chunk == 0) {
         if (current) |chunk| {

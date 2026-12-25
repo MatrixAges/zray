@@ -24,9 +24,9 @@ const capability_tag_prefix = "#__zx_cap_";
 pub const Window = struct { first: usize, end: usize };
 
 arena_backing: SyncedAllocator = undefined,
-arenas: []std.heap.ArenaAllocator = &.{},
+arenas: []zx.Arena = &.{},
 zx_scratches: []zx.Arena = &.{},
-check_scratches: []std.heap.ArenaAllocator = &.{},
+check_scratches: []zx.Arena = &.{},
 /// Holds the prepared bindings of the current run.
 bindings: std.heap.ArenaAllocator,
 collect_scratch: std.heap.ArenaAllocator,
@@ -102,9 +102,9 @@ const SyncedAllocator = struct {
 fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing: std.mem.Allocator) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
-    const arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const arenas = try allocator.alloc(zx.Arena, workers);
     const zx_scratches = try allocator.alloc(zx.Arena, workers);
-    const check_scratches = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const check_scratches = try allocator.alloc(zx.Arena, workers);
     const use_direct = backing.vtable == std.heap.smp_allocator.vtable or backing.vtable == std.heap.page_allocator.vtable;
 
     if (!use_direct) self.arena_backing = .{ .child = backing };
@@ -112,9 +112,9 @@ fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing
     const arena_alloc = if (use_direct) backing else self.arena_backing.allocator();
 
     for (arenas, zx_scratches, check_scratches) |*arena, *zx_scratch, *check_scratch| {
-        arena.* = .init(arena_alloc);
+        arena.* = zx.Arena.init(arena_alloc);
         zx_scratch.* = zx.Arena.init(std.heap.page_allocator);
-        check_scratch.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        check_scratch.* = zx.Arena.init(std.heap.page_allocator);
     }
 
     self.arenas = arenas;
@@ -137,8 +137,8 @@ pub fn deinit(self: *Self) void {
 pub fn releaseWindow(self: *Self) void {
     self.clearResults();
 
-    for (self.arenas) |*arena| _ = arena.reset(.free_all);
-    for (self.check_scratches) |*scratch| _ = scratch.reset(.free_all);
+    for (self.arenas) |*arena| arena.reset(0);
+    for (self.check_scratches) |*scratch| scratch.reset(0);
     for (self.zx_scratches) |*scratch| scratch.reset(0);
 
     _ = self.bindings.reset(.free_all);
@@ -179,9 +179,9 @@ fn execute(self: *Self, state: *const State, participants: usize) void {
 const Work = struct {
     state: *const State,
     results: []Result,
-    arenas: []std.heap.ArenaAllocator,
+    arenas: []zx.Arena,
     zx_scratches: []zx.Arena,
-    check_scratches: []std.heap.ArenaAllocator,
+    check_scratches: []zx.Arena,
     next: std.atomic.Value(usize) = .init(0),
     fn run(work: *Work, participant: usize) void {
         const arena = work.arenas[participant].allocator();
@@ -196,8 +196,7 @@ const Work = struct {
             switch (work.results[position]) {
                 .zx => |*item| {
                     defer zx_scratch.reset(128 << 10);
-
-                    defer _ = check_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+                    defer check_scratch.reset(64 << 10);
 
                     if (Zx.Imports.hasStateHooks(item.prepared.bindings)) {
                         item.outcome = null;
@@ -572,6 +571,10 @@ pub const Preparation = struct {
 
         const retain_entry = options.entry and Compilation.retain_entry_metadata;
 
+        defer if (!retain_entry) {
+            _ = state.scratch.reset(.{ .retain_with_limit = 64 << 10 });
+        };
+
         if (!retain_entry) _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
 
         const value = try lowerFlow(state, if (retain_entry) state.allocator else state.scratch.allocator(), options);
@@ -593,13 +596,14 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
     const Continuation = zx.facade.DerefOne(ContinuationOptChild);
     const state = frame.state;
     const ahead = frame.ahead;
+    _ = state.scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
     if (ahead.items.len != 0) {
         ahead.clearResults();
 
-        for (ahead.arenas) |*arena| _ = arena.reset(.{ .retain_with_limit = 128 << 10 });
+        for (ahead.arenas) |*arena| arena.reset(128 << 10);
         for (ahead.zx_scratches) |*scratch| scratch.reset(128 << 10);
-        for (ahead.check_scratches) |*scratch| _ = scratch.reset(.{ .retain_with_limit = 64 << 10 });
+        for (ahead.check_scratches) |*scratch| scratch.reset(64 << 10);
 
         ahead.resetBindings();
     }

@@ -109,6 +109,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
     var loaded = if (keeps_memo) null else try Cache.loadMemoFor(cache, allocator, manifest_digest);
 
+    if (loaded) |*value| value.borrow_planned = true;
+
     defer if (loaded) |*value| value.deinit();
 
     if (keeps_memo) cache.?.setManifestDigest(manifest_digest);

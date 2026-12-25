@@ -57,7 +57,7 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
     std.debug.assert(self.pending == null);
 
     const inputs = try owner.alloc(rx.ModuleSource, sources.len);
-    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
@@ -87,6 +87,10 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
 
     errdefer for (next[0..initialized]) |version| self.releaseVersion(version);
 
+    var parse_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer parse_scratch.deinit();
+
     for (sources, inputs, next, plan.is_store, 0..) |source, *input, *version, store, row| {
         const position = plan.at(row);
         const reused = position != 0;
@@ -97,7 +101,7 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
             self.reused += 1;
         } else {
             self.parsed += 1;
-            version.* = try self.parse(source);
+            version.* = try self.parse(source, &parse_scratch);
         }
 
         initialized += 1;
@@ -120,7 +124,7 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
     }
 
     const partitioned = try partition(owner, inputs, plan.regular_rows, plan.store_rows);
-    var checked = try rx.validateModulePaths(self.gpa, partitioned.modules);
+    var checked = try rx.validateModulePaths(std.heap.page_allocator, partitioned.modules);
 
     defer checked.deinit();
 
@@ -214,8 +218,9 @@ fn releaseVersion(self: *Self, version: *Version) void {
     self.gpa.destroy(version);
 }
 
-fn parse(self: *Self, source: rx.TextSource) !*Version {
-    var parsed = try rx.parseBorrowedIndexedXml(self.gpa, source.source);
+fn parse(self: *Self, source: rx.TextSource, parse_scratch: *std.heap.ArenaAllocator) !*Version {
+    defer _ = parse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+    var parsed = try rx.parseBorrowedIndexedXmlWithScratch(self.gpa, parse_scratch.allocator(), source.source);
 
     errdefer parsed.xml.deinit();
 

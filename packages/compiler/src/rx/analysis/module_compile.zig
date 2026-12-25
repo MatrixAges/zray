@@ -83,6 +83,8 @@ pub const DefaultContextBinding = struct {
 
 pub const Body = struct {
     lowered: Lowering.Result,
+    base_types: usize,
+    type_suffix: ?zx.ir.TypeTable = null,
     nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types"),
     metadata: ?*Metadata,
 };
@@ -128,6 +130,7 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
         .allocator = allocator,
         .scratch = scratch,
         .binding_allocator = scope.allocator(),
+        .type_allocator = if (retain_metadata or frontend.checks_internal_ir) allocator else scope.allocator(),
         .retain_metadata = retain_metadata,
         .owner = options.module.path,
         .aliases = options.aliases,
@@ -275,11 +278,57 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
 
     if (frontend.checks_internal_ir) if (try frontend.validateIrExtending(allocator, program.*, options.verified_functions)) |issue| return invalid(allocator, options, issue);
 
+    var type_suffix: ?zx.ir.TypeTable = null;
+
+    if (!retain_metadata and !frontend.checks_internal_ir) {
+        type_suffix = if (flow.types.count() != options.types.count()) try extractTypeSuffix(allocator, options.types, flow.types) else .{};
+        program.types = .{};
+    }
+
     return .{ .body = .{
         .lowered = lowered,
-        .nominal_types = options.nominal_types,
+        .base_types = options.types.count(),
+        .type_suffix = type_suffix,
+        .nominal_types = if (type_suffix != null) .{} else options.nominal_types,
         .metadata = if (retain_metadata) try Metadata.capture(&flow) else null,
     } };
+}
+
+fn extractTypeSuffix(allocator: std.mem.Allocator, base: zx.ir.TypeTable, full: zx.ir.TypeTable) std.mem.Allocator.Error!zx.ir.TypeTable {
+    const base_rows = base.count();
+    const base_children: u32 = @intCast(base.children.len);
+    const base_fields: u32 = @intCast(base.field_types.len);
+    const base_names: u32 = @intCast(base.names.len);
+    const kinds = try allocator.dupe(u8, full.kinds[base_rows..]);
+    const first = try allocator.alloc(u32, kinds.len);
+
+    for (kinds, full.first[base_rows..], full.second[base_rows..], first) |code, raw_first, count, *dst| {
+        const kind: zx.ir.TypeTable.Rows.Kind = @fromBackingInt(@intCast(code));
+
+        dst.* = switch (kind) {
+            .object, .tagged_union => if (count == 0) 0 else raw_first - base_fields,
+            .tuple => if (count == 0) 0 else raw_first - base_children,
+            .error_set, .enumeration => if (count == 0) 0 else raw_first - base_names,
+            else => raw_first,
+        };
+    }
+
+    return .{
+        .kinds = kinds, .first = first, .second = try allocator.dupe(u32, full.second[base_rows..]),
+        .labels = try dupeNonEmpty(allocator, full.labels[base_rows..]),
+        .children = try allocator.dupe(u32, full.children[base_children..]),
+        .field_types = try allocator.dupe(u32, full.field_types[base_fields..]),
+        .field_names = try dupeNonEmpty(allocator, full.field_names[base_fields..]),
+        .names = try dupeNonEmpty(allocator, full.names[base_names..]),
+    };
+}
+
+fn dupeNonEmpty(allocator: std.mem.Allocator, strings: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    const result = try allocator.alloc([]const u8, strings.len);
+
+    for (strings, result) |s, *dst| dst.* = if (s.len == 0) "" else try allocator.dupe(u8, s);
+
+    return result;
 }
 
 fn diagnostic(allocator: std.mem.Allocator, owner: []const u8, issue: expression.Diagnostic) std.mem.Allocator.Error!Value {

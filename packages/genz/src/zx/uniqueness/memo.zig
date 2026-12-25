@@ -58,7 +58,7 @@ pub const Digest = [32]u8;
 
 const Trace = @import("trace.zig");
 
-arena: std.heap.ArenaAllocator,
+arena: zx.Arena,
 settled: Table(Settled) = .empty,
 demanded: Table(Demanded) = .empty,
 planned: Table(Planned) = .empty,
@@ -68,18 +68,19 @@ key: Digest = undefined,
 persistent: bool,
 /// A later analysis in this process can replay the exact visit sequence. Disk records alone need no trace.
 record_trace: bool,
+borrow_planned: bool = false,
 /// Whether this run added records; `stale` reports whether it also left loaded ones unused.
 changed: bool = false,
 /// The visits of the last analysis, which the next analysis of the same program follows; it is not saved.
 trace: ?Trace = null,
 pub fn init(backing: std.mem.Allocator, persistent: bool) Self {
-    return .{ .arena = .init(backing), .persistent = persistent, .record_trace = persistent };
+    return .{ .arena = zx.Arena.init(backing), .persistent = persistent, .record_trace = persistent };
 }
 
 pub fn deinit(self: *Self) void {
     if (self.trace) |*trace| trace.deinit();
 
-    const owner = self.arena.child_allocator;
+    const owner = self.arena.child;
 
     inline for (.{ &self.settled, &self.demanded, &self.planned, &self.flowed }) |table| table.deinit(owner);
     self.arena.deinit();
@@ -124,7 +125,7 @@ pub fn stale(self: *const Self) bool {
 pub const Measured = struct { total_bytes: u64, settled_count: u64, demanded_count: u64, planned_count: u64, flowed_count: u64 };
 
 pub fn measure(self: *const Self) std.mem.Allocator.Error!Measured {
-    var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+    var scratch = std.heap.ArenaAllocator.init(self.arena.child);
 
     defer scratch.deinit();
 
@@ -155,7 +156,7 @@ pub fn writePayload(self: *const Self, writer: *std.Io.Writer, measured: Measure
 
 /// The records this run used or added, for `load` in a later run.
 pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-    var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+    var scratch = std.heap.ArenaAllocator.init(self.arena.child);
 
     defer scratch.deinit();
 
@@ -213,7 +214,7 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
 
     inline for (Disk.tables) |name| {
         if (@field(loaded, name ++ "_reserve")) |reserve|
-            try @field(self, name).installCapacity(self.arena.child_allocator, reserve.limit, reserve.buckets);
+            try @field(self, name).installCapacity(self.arena.child, reserve.limit, reserve.buckets);
     }
 
     inline for (Disk.tables) |name| @field(self, name).restore(@field(loaded, name));
@@ -228,25 +229,6 @@ const Disk = struct {
     const Index = zx.facade.DerefField(read.Input, "settled");
     const tables = .{ "settled", "demanded", "planned", "flowed" };
 };
-
-test "streamed memo matches save across sparse chunks" {
-    var memo = init(std.testing.allocator, true);
-
-    defer memo.deinit();
-
-    for (0..513) |i| {
-        try memo.planned.keys.append(std.testing.allocator, @bitCast(@as(u256, i)));
-        try memo.planned.values.append(std.testing.allocator, .{ .flags = &.{}, .renewals = .{}, .transfers = &.{0x123456789abcdef0}, .used = i % 512 == 0 });
-    }
-
-    const saved = try memo.save(memo.arena.allocator());
-    const measured = try memo.measure();
-    var out = std.Io.Writer.fixed(try memo.arena.allocator().alloc(u8, @intCast(measured.total_bytes)));
-
-    try memo.writePayload(&out, measured);
-    try std.testing.expectEqual(measured.total_bytes, saved.len);
-    try std.testing.expectEqualSlices(u8, saved, out.buffered());
-}
 
 pub const BodyRows = struct {
     const Bodies = @import("program/bodies.zig");

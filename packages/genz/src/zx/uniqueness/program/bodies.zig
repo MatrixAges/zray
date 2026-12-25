@@ -25,16 +25,16 @@ pub const Unit = struct {
     passes: ?Function.PassesRef = null,
     growth: GrowthRows = .{},
     /// The owner outlives all later visits. Only the visiting thread or its claimed worker builds the facts.
-    pub fn facts(self: *Unit, owner: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
+    pub fn facts(self: *Unit, owner: std.mem.Allocator, scratch: *zx.Arena, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
         return self.factsWithPeak(owner, scratch, view, slots, summaries, null);
     }
-    pub fn factsWithPeak(self: *Unit, owner: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, view: View, slots: Slots, summaries: *const Summaries, peak_out: ?*usize) Error!Function.PassesRef {
+    pub fn factsWithPeak(self: *Unit, owner: std.mem.Allocator, scratch: *zx.Arena, view: View, slots: Slots, summaries: *const Summaries, peak_out: ?*usize) Error!Function.PassesRef {
         if (self.passes) |passes| return passes;
 
         defer {
             if (peak_out) |out| out.* = scratch.queryCapacity();
 
-            _ = scratch.reset(.{ .retain_with_limit = 128 << 10 });
+            scratch.reset(128 << 10);
         }
 
         const passes = try Prepared.build(owner, scratch.allocator(), view, slots, summaries);
