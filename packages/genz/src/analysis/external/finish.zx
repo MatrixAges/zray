@@ -1,6 +1,6 @@
 import { identifier } from "../../ast/context"
 import { empty as emptyStatements } from "../../ast/statements"
-import { StatementsKind } from "../../printer/model"
+import { constant_native_result, StatementsKind } from "../../printer/model"
 import { result_name } from "../functions/signature"
 import castErasedResult from "./cast_erased_result"
 
@@ -49,6 +49,7 @@ export default function (in: Input): Output {
                     bound.offsets.push(discard_off).value.push(0).value,
                 discard,
                 constant_name: [result_name.bytes],
+                constant_synthetic: [constant_native_result],
                 constant_type_expr: [null],
                 constant_value: [in.returned],
                 constant_exported: [false],
@@ -68,6 +69,7 @@ export default function (in: Input): Output {
             offsets: bound.offsets.push(0).value,
             discard: bound.discard,
             constant_name: [result_name.bytes],
+            constant_synthetic: [constant_native_result],
             constant_type_expr: [null],
             constant_value: [in.returned],
             constant_exported: [false],

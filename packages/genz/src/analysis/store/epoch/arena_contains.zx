@@ -18,6 +18,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsPrimitive as P
@@ -135,6 +136,7 @@ export default function (in: Input): Output {
     const w_scope = open(s0)
 
     const w_s1 = binding({
+        synthetic: constant_temp,
         state: w_scope.state,
         name: "start",
         type_expr: null,

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import factScan from "./fact_scan"
 import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
@@ -73,71 +74,28 @@ export default function (in: Input): Output {
         _ => in.base
     }
 
-    const index = in.index
-
-    if (index.is_not_null) {
-        return scanIndexed(facts, index, {
-            key,
-            bound,
-            amount,
-            length
-        })
-    }
-
-    return scanLinear(facts, {
-        key,
-        bound,
-        amount,
-        length
+    const { start: first_slot, prev } = factScan({
+        index: in.index,
+        count: facts.length,
+        symbol: key.symbol,
+        by_array: false
     })
-}
 
-function scanIndexed(
-    facts: Fact[],
-    index: FactIndex,
-    req: {
-        key: PathKey,
-        bound: PathKey,
-        amount: u64,
-        length: bool
-    }
-): Output {
-    const sym: u64 = req.key.symbol
-    const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
-
-    return loop({ slot: start, ok: false, fact_idx: no_fact }, {
+    return loop({ slot: first_slot, ok: false, fact_idx: no_fact }, {
         while: s => !s.ok && s.slot.is_positive,
         next: s => {
             const pos: u64 = s.slot - 1
 
-            s.slot = index.prev_idx[pos]
+            s.slot = prev.is_not_null ? prev[pos] : pos
 
-            if (matchesSliceFact(facts[pos], req)) {
+            if (matchesSliceFact(facts[pos], {
+                key,
+                bound,
+                amount,
+                length
+            })) {
                 s.ok = true
                 s.fact_idx = integers.narrow(pos)
-            }
-        },
-        return: s => ({ ok: s.ok, fact_idx: s.fact_idx })
-    })
-}
-
-function scanLinear(
-    facts: Fact[],
-    req: {
-        key: PathKey,
-        bound: PathKey,
-        amount: u64,
-        length: bool
-    }
-): Output {
-    return loop({ pos: facts.length, ok: false, fact_idx: no_fact }, {
-        while: s => !s.ok && s.pos.is_positive,
-        next: s => {
-            s.pos -= 1
-
-            if (matchesSliceFact(facts[s.pos], req)) {
-                s.ok = true
-                s.fact_idx = integers.narrow(s.pos)
             }
         },
         return: s => ({ ok: s.ok, fact_idx: s.fact_idx })

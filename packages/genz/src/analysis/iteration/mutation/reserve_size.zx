@@ -1,6 +1,6 @@
 import { binding } from "@/ast/body"
 import { call, field, identifier, integer, primitive } from "@/ast/context"
-import { ExpressionsPrimitive } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive } from "@/printer/model"
 
 import { standard_name } from "../types"
 import { math_name, addition_name } from "./const"
@@ -37,6 +37,7 @@ export default function (in: Input): Output {
     const name = "zx_reserved_length"
 
     const bound = binding({
+        synthetic: constant_temp,
         state: { context: sum.state, body: in.body },
         name,
         value: sum.id

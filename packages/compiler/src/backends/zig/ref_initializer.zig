@@ -24,6 +24,10 @@ pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: st
     var out: std.ArrayList(modules.File), var roots: std.ArrayList(*const zx.ir.Program) = .{ .empty, .empty };
     const entries = try owned.alloc(modules.StoreInitializer, sources.len);
 
+    try out.ensureTotalCapacity(owned, bundle.modules.len + sources.len);
+
+    out.appendSliceAssumeCapacity(bundle.modules);
+
     for (sources, entries) |src, *entry| {
         if (src.ref_kind == 0) {
             const pub_init = try library.InitializerPublication.emit(owned, backing, src.identity, src.schema_version, src.program, .{ .types = expected, .functions = &.{} }, cache);
@@ -57,12 +61,11 @@ pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: st
         entry.* = .{ .identity = id.identity, .schema_version = src.schema_version, .module_name = id.module, .type_name = expected[@backingInt(src.program.output_type)], .ref_kind = src.ref_kind, .ref_sync = src.ref_sync, .ref_name = try owned.dupe(u8, src.ref_name), .dispose_module = disp_mod, .init_io = if (src.ref_kind == 1) io else false, .init_process = if (src.ref_kind == 1) proc else false };
     }
 
-    try support.appendMissingFns(owned, backing, &batch, bundle.modules, roots.items, &out);
+    const initializers = out.items[bundle.modules.len..];
+    const calls = try prep_arena.allocator().alloc([]const []const u8, initializers.len);
 
-    const merged = try owned.alloc(modules.File, bundle.modules.len + out.items.len);
+    for (initializers, calls) |file, *slot| slot.* = file.regular_calls;
+    try support.appendMissingFns(owned, backing, &batch, roots.items, calls, &out);
 
-    @memcpy(merged[0..bundle.modules.len], bundle.modules);
-    @memcpy(merged[bundle.modules.len..], out.items);
-
-    bundle.modules, bundle.store_initializers = .{ merged, entries };
+    bundle.modules, bundle.store_initializers = .{ out.items, entries };
 }

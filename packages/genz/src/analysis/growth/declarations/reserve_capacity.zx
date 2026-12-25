@@ -10,6 +10,7 @@ import {
 } from "@/ast/context"
 import { binding, close, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
     ExpressionsKind as E
@@ -81,6 +82,7 @@ export default function (in: Input): Output {
     const min_name = "min_cap"
 
     const min_bind = binding({
+        synthetic: constant_temp,
         state: checked_sum.state.statements,
         name: min_name.bytes,
         type_expr: symbols.size,

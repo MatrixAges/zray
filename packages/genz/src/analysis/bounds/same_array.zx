@@ -1,0 +1,36 @@
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { no_fact } from "./witness_model"
+
+import type { Fact, PathKey } from "./model"
+
+export type Input = {
+    facts: Fact[],
+    candidate: PathKey,
+    target: PathKey,
+    same_idx: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { facts, candidate, target, same_idx } = in
+
+    if (same_idx == no_fact) {
+        return sameKey({ a: candidate, b: target })
+    }
+
+    const sf = facts[same_idx]
+
+    if (sf.kind != FactKind.SameLength) {
+        return false
+    }
+
+    const forward =
+        sameKey({ a: sf.arr, b: candidate }) && sameKey({ a: sf.idx, b: target })
+
+    const backward =
+        sameKey({ a: sf.arr, b: target }) && sameKey({ a: sf.idx, b: candidate })
+
+    return forward || backward
+}

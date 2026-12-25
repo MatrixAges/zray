@@ -23,6 +23,7 @@ import {
     result
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsUnaryOperator as UOp
@@ -178,6 +179,7 @@ export default function (in: Input): Output {
     const p_one_scope = open(state.statements)
 
     const po1 = binding({
+        synthetic: constant_temp,
         state: p_one_scope.state,
         name: "addr",
         type_expr: null,
@@ -196,6 +198,7 @@ export default function (in: Input): Output {
     })
 
     const po3 = binding({
+        synthetic: constant_temp,
         state: po2,
         name: "key",
         type_expr: null,
@@ -206,6 +209,7 @@ export default function (in: Input): Output {
     const po_hit = open(po3)
 
     const po_h1 = binding({
+        synthetic: constant_temp,
         state: po_hit.state,
         name: "ptr",
         type_expr: one_ptr_t.id,
@@ -222,6 +226,7 @@ export default function (in: Input): Output {
     })
 
     const po5 = binding({
+        synthetic: constant_temp,
         state: po4,
         name: "copied",
         type_expr: null,

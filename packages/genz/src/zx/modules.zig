@@ -114,7 +114,7 @@ pub fn typeDeclarationNodes(allocator: std.mem.Allocator, backing: std.mem.Alloc
 }
 
 pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
-    return (try entryRendered(allocator, backing, program, names, facts, members)).source;
+    return (try entryRendered(allocator, backing, program, names, facts, members)).takeSource(allocator);
 }
 
 pub fn entry(allocator: std.mem.Allocator, program: ir.Program, names: Names) Error![]u8 {
@@ -153,7 +153,7 @@ pub fn analyzed(allocator: std.mem.Allocator, backing: std.mem.Allocator, progra
 }
 
 pub fn analyzedWithThread(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, thread_needed_list: []const bool) Error![]u8 {
-    return (try analyzedRendered(allocator, backing, program, names, unit, facts, thread_needed_list)).source;
+    return (try analyzedRendered(allocator, backing, program, names, unit, facts, thread_needed_list)).takeSource(allocator);
 }
 
 pub fn analyzedRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, thread_needed_list: []const bool) Error!Rendered {
@@ -185,11 +185,11 @@ pub fn entryRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, p
 }
 
 pub fn lowerEntrySource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember) Error![]u8 {
-    return @import("lower.zig").entrySource(allocator, backing, program, facts, names, shared_types, members);
+    return (try @import("lower.zig").entryRendered(allocator, backing, program, facts, names, shared_types, members)).takeSource(allocator);
 }
 
 pub fn lowerFunctionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) Error![]u8 {
-    return @import("lower.zig").functionSource(allocator, backing, program, facts, names, id, regular, thread_needed);
+    return (try @import("lower.zig").functionRendered(allocator, backing, program, facts, names, id, regular, thread_needed)).takeSource(allocator);
 }
 
 fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!Rendered {
@@ -247,7 +247,7 @@ pub const TypeBundle = struct {
 
         const bundle = try build(arena.allocator(), backing, program, type_names, state_plan);
 
-        return .{ .source = try printer.renderPureSpans(allocator, backing, &bundle), .uses_standard = bundle.referencesImport("zxc_standard") };
+        return .{ .source = try printer.renderPureSpans(allocator, backing, &bundle), .uses_standard = bundle.referencesImport("zxc_standard"), .regular_calls = &.{} };
     }
     pub fn build(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!PureAstBundle {
         const generated = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });

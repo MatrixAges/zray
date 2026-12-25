@@ -7,6 +7,7 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import exprs from "./drop_map_exprs"
 
@@ -36,6 +37,7 @@ export default function (in: Input): Output {
     const yes_scope = open(in.stmts)
 
     const b_entry_ty = binding({
+        synthetic: constant_temp,
         state: yes_scope.state,
         name: "EntryType",
         value: e.entry_expr,
@@ -45,6 +47,7 @@ export default function (in: Input): Output {
     const cap_scope = open(b_entry_ty)
 
     const b_hvc = binding({
+        synthetic: constant_temp,
         state: cap_scope.state,
         name: "has_val_cap",
         value: e.has_vc_expr,
@@ -52,6 +55,7 @@ export default function (in: Input): Output {
     })
 
     const b_hov = binding({
+        synthetic: constant_temp,
         state: b_hvc,
         name: "has_owned_val",
         value: e.has_ov_expr,
@@ -71,6 +75,7 @@ export default function (in: Input): Output {
     const lp_scope = open(b_idx)
 
     const b_entry = binding({
+        synthetic: constant_temp,
         state: lp_scope.state,
         name: "entry",
         value: e.entry_at,
@@ -135,6 +140,7 @@ export default function (in: Input): Output {
     const mask_scope = open(after_free_e)
 
     const b_bc = binding({
+        synthetic: constant_temp,
         state: mask_scope.state,
         name: "bcount",
         value: e.bcount_expr,
@@ -142,6 +148,7 @@ export default function (in: Input): Output {
     })
 
     const b_raw = binding({
+        synthetic: constant_temp,
         state: b_bc,
         name: "raw",
         value: e.raw_ptr,

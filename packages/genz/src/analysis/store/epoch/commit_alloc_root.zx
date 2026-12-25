@@ -8,7 +8,7 @@ import {
     primitive
 } from "@/ast/context"
 import { assignment, binding } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
 
 import type { State } from "./model"
 
@@ -62,6 +62,7 @@ export default function (in: Input): Output {
     const pr_d = dereference({ state: nr_d.state, value: in.prev_id })
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: s.statements,
         name: "next_root",
         type_expr: null,

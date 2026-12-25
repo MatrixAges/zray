@@ -1,9 +1,11 @@
 import { binding as bind } from "@/ast/body"
+import { constant_temp } from "@/printer/model"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const bound = bind({
+        synthetic: constant_temp,
         state: in.pick("context", "body"),
         name: in.source.value.name,
         value: in.source.value.value

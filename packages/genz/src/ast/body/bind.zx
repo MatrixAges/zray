@@ -1,3 +1,4 @@
+import { constant_temp } from "../../printer/model"
 import { operand_prefix, identifier } from "../context"
 import fresh from "../fresh"
 import binding from "./binding"
@@ -12,6 +13,7 @@ export default function (in: Input): Output {
     const name = fresh({ serial: in.state.context.serial, prefix: operand_prefix })
 
     const bound = binding({
+        synthetic: constant_temp,
         state: { ...in.state, context.serial: name.serial },
         name: name.name,
         value: in.value

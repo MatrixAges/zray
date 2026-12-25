@@ -17,6 +17,7 @@ import {
 import { appendValues as appendFields } from "@/ast/fields"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K
@@ -210,6 +211,7 @@ export default function (in: Input): Output {
     })
 
     const zxs_b1 = binding({
+        synthetic: constant_temp,
         state: zxs_b0,
         name: "Elem",
         type_expr: null,
@@ -218,6 +220,7 @@ export default function (in: Input): Output {
     })
 
     const zxs_b2 = binding({
+        synthetic: constant_temp,
         state: zxs_b1,
         name: "promoted_slice",
         type_expr: null,

@@ -1,11 +1,8 @@
-import scanTextColumn from "./scan_column"
-import scanSlice from "./scan_slice"
+import type { EdgeInput, EdgeOutput } from "./model"
 
-import type { ScanInput, ScanOutput } from "./model"
+export type Input = EdgeInput
 
-export type Input = ScanInput
-
-export type Output = ScanOutput
+export type Output = EdgeOutput
 
 export default function (in: Input): Output {
     const empty_map: Map<string, u64> = Map.empty()
@@ -26,40 +23,25 @@ export default function (in: Input): Output {
         return { group_has_call: in.group_has_call, ready_positions: [] }
     }
 
-    const after_roots = scanSlice({
-        sources: in.root_sources,
-        name_to_group,
-        group_has_call: copy(in.group_has_call),
-        pending_groups: []
-    })
-
-    const after_inits = scanTextColumn({
-        column: in.initializer_sources,
-        name_to_group,
-        group_has_call: after_roots.group_has_call,
-        pending_groups: after_roots.pending_groups
-    })
-
-    const after_sources = scanSlice({
-        sources: in.sources,
-        name_to_group,
-        group_has_call: after_inits.group_has_call,
-        pending_groups: after_inits.pending_groups
-    })
-
-    if (after_sources.pending_groups.is_empty) {
-        return { group_has_call: after_sources.group_has_call, ready_positions: [] }
-    }
-
-    const empty_set: Set<u64> = Set.empty()
-
-    const pending_set = loop({ idx: 0, set: empty_set }, {
-        while: s => s.idx < after_sources.pending_groups.length,
+    const group_has_call = loop({ row: 0, edge: 0, flags: copy(in.group_has_call) }, {
+        while: s => s.row < in.calls.length,
         next: s => {
-            s.set = s.set.add(after_sources.pending_groups[s.idx]).value
-            s.idx += 1
+            const calls = in.calls[s.row]
+
+            if (s.edge < calls.length) {
+                const group = name_to_group.get(calls[s.edge])
+
+                if (group.is_not_null) {
+                    s.flags[group] = true
+                }
+
+                s.edge += 1
+            } else {
+                s.row += 1
+                s.edge = 0
+            }
         },
-        return: s => s.set
+        return: s => s.flags
     })
 
     const empty_positions: u64[] = []
@@ -67,9 +49,10 @@ export default function (in: Input): Output {
     const ready_positions = loop({ row: 0, positions: empty_positions }, {
         while: s => s.row < in.unit_group.length,
         next: s => {
-            if (
-                in.unit_values[s.row] && pending_set.has(in.unit_group[s.row])
-            ) {
+            const group = in.unit_group[s.row]
+            const added = group_has_call[group] && !in.group_has_call[group]
+
+            if (in.unit_values[s.row] && added) {
                 s.positions = s.positions.push(s.row).value
             }
 
@@ -78,5 +61,5 @@ export default function (in: Input): Output {
         return: s => s.positions
     })
 
-    return { group_has_call: after_sources.group_has_call, ready_positions }
+    return { group_has_call, ready_positions }
 }

@@ -15,6 +15,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K,
@@ -224,6 +225,7 @@ function emitInvoke(req: Output): Output {
     })
 
     const b_fn = binding({
+        synthetic: constant_temp,
         state: ret_t.state.statements,
         name: "fn_info",
         value: fn_field.id,

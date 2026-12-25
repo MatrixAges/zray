@@ -10,7 +10,11 @@ import {
     subscript as index
 } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
+import {
+    constant_temp,
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "@/printer/model"
 
 import { allocator_name } from "../../construction"
 import runtimeRef from "../../runtime/ref"
@@ -64,6 +68,7 @@ export default function (in: Input): Output {
     const old_name = fresh({ serial: slot.state.serial, prefix: "zx_old_" })
 
     const saved = binding({
+        synthetic: constant_temp,
         state: {
             context: { ...slot.state, serial: old_name.serial },
             body: in.buffer.body

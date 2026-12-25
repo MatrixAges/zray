@@ -310,3 +310,103 @@ test "compact Zig flattens single-break and void-tuple blocks and preserves oper
     try testing.expect(std.mem.indexOf(u8, body, "block_") == null);
     try expectGrouped(&ast, .mul, .left, .add);
 }
+
+test "compact Zig keeps user locals with temporary-looking names" {
+    var ast = try compileZx(
+        \\export type Input = { low: u64, n: u64, high: u64 }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const value_x = in.low < in.n
+        \\    const index_0 = in.n < in.high
+        \\
+        \\    return value_x && index_0
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expectEqual(@as(usize, 2), std.mem.count(u8, body, "\nconst "));
+}
+
+fn printBinding(allocator: std.mem.Allocator, name: []const u8, origin: u8, repeated: bool) ![]const u8 {
+    const extract = compiler.zig.file_ledger.tree.extractRawSource;
+    const Bundle = std.meta.Child(@typeInfo(@TypeOf(extract)).@"fn".param_types[1].?);
+    var bundle = std.mem.zeroes(Bundle);
+
+    bundle.range_starts = &.{0};
+    bundle.range_lens = &.{1};
+
+    const decls = &bundle.declarations;
+
+    decls.tags = &.{.Function};
+    decls.offsets = &.{0};
+    decls.function_name = &.{"checkBinding"};
+    decls.function_parameters_start = &.{0};
+    decls.function_parameters_len = &.{0};
+    decls.function_return_type = &.{0};
+    decls.function_body_start = &.{0};
+    decls.function_body_len = &.{2};
+    decls.function_exported = &.{true};
+    decls.function_abi_export = &.{false};
+    decls.function_inlined = &.{false};
+    decls.function_no_inline = &.{false};
+    decls.function_calling_convention = &.{null};
+
+    const stmts = &bundle.statements;
+
+    stmts.tags = &.{ .Constant, .Result };
+    stmts.offsets = &.{ 0, 0 };
+    stmts.constant_name = &.{name};
+    stmts.constant_synthetic = &.{origin};
+    stmts.constant_type_expr = &.{null};
+    stmts.constant_value = &.{1};
+    stmts.constant_exported = &.{false};
+    stmts.result = &.{if (repeated) 3 else 2};
+
+    const exprs = &bundle.expressions;
+
+    exprs.tags = &.{ .Primitive, .Boolean, .Identifier, .Binary };
+    exprs.offsets = &.{ 0, 0, 0, 0 };
+    exprs.primitive = &.{.Bool};
+    exprs.boolean = &.{true};
+    exprs.identifier = &.{name};
+    exprs.binary_operator = &.{.LogicalAnd};
+    exprs.binary_left = &.{2};
+    exprs.binary_right = &.{2};
+
+    const rendered = try extract(allocator, &bundle);
+
+    try testing.expectEqual(@as(usize, 1), rendered.sources.len);
+
+    return rendered.sources[0];
+}
+
+test "constant origin controls inlining independently of the printed name" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    const user = 0;
+    const temp = 1;
+    const native_result = 2;
+
+    for ([_][]const u8{ "value_x", "index_0", "v0" }) |name| {
+        const kept = try printBinding(allocator, name, user, false);
+        const folded = try printBinding(allocator, name, temp, false);
+
+        try testing.expectEqual(@as(usize, 2), std.mem.count(u8, kept, name));
+        try testing.expect(std.mem.indexOf(u8, folded, name) == null);
+        try testing.expect(std.mem.indexOf(u8, folded, "return true;") != null);
+    }
+
+    const alias = try printBinding(allocator, "native_result", temp, true);
+    const protected = try printBinding(allocator, "r0", native_result, true);
+
+    try testing.expect(std.mem.indexOf(u8, alias, "native_result") == null);
+    try testing.expectEqual(@as(usize, 3), std.mem.count(u8, protected, "r0"));
+}

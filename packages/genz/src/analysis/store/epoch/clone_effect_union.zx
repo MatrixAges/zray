@@ -12,6 +12,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
@@ -153,6 +154,7 @@ export default function (in: Input): Output {
     }))
 
     const u_b0 = binding({
+        synthetic: constant_temp,
         state: ret_t.state.statements,
         name: "uinfo",
         value: ct_uni.id,
@@ -160,6 +162,7 @@ export default function (in: Input): Output {
     })
 
     const u_b1 = binding({
+        synthetic: constant_temp,
         state: u_b0,
         name: "unames",
         value: uni_names.id,
@@ -167,6 +170,7 @@ export default function (in: Input): Output {
     })
 
     const u_b1b = binding({
+        synthetic: constant_temp,
         state: u_b1,
         name: "utypes",
         value: uni_types.id,
@@ -176,6 +180,7 @@ export default function (in: Input): Output {
     const u_scope = open(u_b1b)
 
     const u_b2 = binding({
+        synthetic: constant_temp,
         state: u_scope.state,
         name: "utag",
         value: ct_name.id,
@@ -183,6 +188,7 @@ export default function (in: Input): Output {
     })
 
     const u_b2b = binding({
+        synthetic: constant_temp,
         state: u_b2,
         name: "utype",
         value: ct_type.id,

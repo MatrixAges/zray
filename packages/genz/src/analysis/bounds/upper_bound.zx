@@ -1,14 +1,8 @@
 import { max_u64 } from "core/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import extract from "./extract"
-import resolveKey from "./key"
-import literal from "./literal"
+import minimumOperands from "./minimum_operands"
 import replayBound from "./replay_bound"
-import sameKey from "./same_key"
-import source from "./source"
-import isUnsigned from "./unsigned"
 import upperStep from "./upper_step"
 import { no_fact } from "./witness_model"
 
@@ -84,7 +78,11 @@ export default function (in: Input): Output {
 
                     s.stack = s.stack.push({
                         parent,
-                        minimum: isMinimum(in, parent.id),
+                        minimum: minimumOperands({
+                            expressions: in.expressions,
+                            aliases: in.aliases,
+                            id: parent.id
+                        }).is_not_null,
                         cond,
                         no: in.expressions.extra[first + 1],
                         saved_len,
@@ -175,77 +173,4 @@ function popLocalFacts(facts: Fact[], saved_len: u64): Fact[] {
         },
         return: f => f.list
     })
-}
-
-function sameExpr(input: Input, a: u32, b: u32): bool {
-    const { expressions, aliases } = input
-
-    const sa = source({ expressions, aliases, id: a })
-    const sb = source({ expressions, aliases, id: b })
-
-    if (sa.value == sb.value) {
-        return true
-    }
-
-    if (sa.key.valid && sameKey({ a: sa.key, b: sb.key })) {
-        return true
-    }
-
-    const len_a = expressions.kinds[sa.value] == ExpressionKind.Length
-    const len_b = expressions.kinds[sb.value] == ExpressionKind.Length
-
-    if (len_a && len_b) {
-        return sameKey({
-            a: resolveKey({
-                expressions,
-                aliases,
-                id: expressions.lhs[sa.value]
-            }),
-            b: resolveKey({
-                expressions,
-                aliases,
-                id: expressions.lhs[sb.value]
-            })
-        })
-    }
-
-    const la = literal({ expressions, id: sa.value })
-    const lb = literal({ expressions, id: sb.value })
-
-    return la.is_not_null && lb.is_not_null && la == lb
-}
-
-function isMinimum(input: Input, id: u32): bool {
-    const { expressions, aliases } = input
-
-    const cond = source({
-        expressions,
-        aliases,
-        id: expressions.rhs[id]
-    }).value
-
-    if (expressions.kinds[cond] != ExpressionKind.Binary) {
-        return false
-    }
-
-    const op = decodeBinaryOperator(expressions.rhs[cond])
-    const comparison: u64 = expressions.lhs[cond]
-    const left = expressions.extra[comparison]
-    const right = expressions.extra[comparison + 1]
-
-    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
-        return false
-    }
-
-    const first: u64 = expressions.lhs[id]
-    const yes = expressions.extra[first]
-    const no = expressions.extra[first + 1]
-
-    return match {
-        op == BinaryOperator.Less || op == BinaryOperator.LessEqual =>
-            sameExpr(input, left, yes) && sameExpr(input, right, no),
-        op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
-            sameExpr(input, left, no) && sameExpr(input, right, yes),
-        _ => false
-    }
 }

@@ -11,7 +11,7 @@ import {
     field,
     identifier
 } from "../../ast/context"
-import { ExpressionsBuiltinName } from "../../printer/model"
+import { constant_temp, ExpressionsBuiltinName } from "../../printer/model"
 import { allocator_name, create_member } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -37,6 +37,7 @@ export default function (in: Input): Output {
     const name = fresh({ serial: allocated.state.serial, prefix: operand_prefix })
 
     const bound = binding({
+        synthetic: constant_temp,
         state: { ...allocated.state, serial: name.serial },
         name: name.name,
         value: allocated.id

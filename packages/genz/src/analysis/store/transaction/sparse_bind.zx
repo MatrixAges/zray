@@ -1,6 +1,7 @@
 import { fresh } from "@/ast"
 import { identifier } from "@/ast/context"
 import { binding } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import type { Emit } from "./sparse_model"
 
@@ -24,6 +25,7 @@ export default function (in: Input): Output {
         emit: in.emit,
         context: saved.state,
         statements: binding({
+            synthetic: constant_temp,
             state: in.statements,
             name,
             type_expr: in.type_expr,

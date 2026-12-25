@@ -9,6 +9,7 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import exprs from "./drop_ptr_slice_exprs"
 
@@ -39,6 +40,7 @@ export default function (in: Input): Output {
     const len_nz_scope = open(yes_scope.state)
 
     const b_elem = binding({
+        synthetic: constant_temp,
         state: len_nz_scope.state,
         name: "Elem",
         value: e.elem_expr,

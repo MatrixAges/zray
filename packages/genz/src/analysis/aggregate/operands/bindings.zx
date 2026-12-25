@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { StatementsKind } from "@/printer/model"
+import { constant_temp, StatementsKind } from "@/printer/model"
 
 import type { Statements as Output } from "./model"
 
@@ -31,6 +31,7 @@ export default function (in: Input): Output {
         return: state => ({
             ...state.omit("index"),
             constant_name: in.names,
+            constant_synthetic: Array.filled(in.names.length, constant_temp),
             constant_value: in.values,
             discard: []
         })

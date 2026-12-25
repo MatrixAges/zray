@@ -4,8 +4,10 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
+import sameArr from "./same_array"
 import sameKey from "./same_key"
 import source from "./source"
+import strictSubLen from "./strict_sub_len"
 import isUnsigned from "./unsigned"
 import { WitnessKind, no_fact } from "./witness_model"
 import checkSliceOrder from "./witness_slice"
@@ -13,7 +15,7 @@ import witnessUpper from "./witness_upper"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Output as Access } from "./access_info"
-import type { Alias, Fact, PathKey } from "./model"
+import type { Alias, Fact } from "./model"
 import type { Witness } from "./witness_model"
 
 export type Input = {
@@ -37,31 +39,6 @@ export default function (in: Input): Output {
     }
 }
 
-function sameArr(
-    facts: Fact[],
-    candidate: PathKey,
-    target: PathKey,
-    same_idx: u32
-): bool {
-    if (same_idx == no_fact) {
-        return sameKey({ a: candidate, b: target })
-    }
-
-    const sf = facts[same_idx]
-
-    if (sf.kind != FactKind.SameLength) {
-        return false
-    }
-
-    const forward =
-        sameKey({ a: sf.arr, b: candidate }) && sameKey({ a: sf.idx, b: target })
-
-    const backward =
-        sameKey({ a: sf.arr, b: target }) && sameKey({ a: sf.idx, b: candidate })
-
-    return forward || backward
-}
-
 function verifyNonEmptyEdge(input: Input): bool {
     const { expressions, aliases, facts, witness, access } = input
 
@@ -77,12 +54,12 @@ function verifyNonEmptyEdge(input: Input): bool {
         return false
     }
 
-    if (!sameArr(
+    if (!sameArr({
         facts,
-        fa.arr,
-        access.target_key,
-        witness.fact_b
-    )) {
+        candidate: fa.arr,
+        target: access.target_key,
+        same_idx: witness.fact_b
+    })) {
         return false
     }
 
@@ -92,65 +69,9 @@ function verifyNonEmptyEdge(input: Input): bool {
         return true
     }
 
-    const tail = strictSubLen(expressions, aliases, access.index_val)
+    const tail = strictSubLen({ expressions, aliases, idx: access.index_val })
 
     return sameKey({ a: tail, b: access.target_key })
-}
-
-function strictSubLen(expressions: Expressions, aliases: Alias[], idx: u32): PathKey {
-    const invalid: PathKey = {
-        valid: false,
-        symbol: 0,
-        field_depth: 0,
-        field0: 0,
-        field1: 0
-    }
-
-    if (expressions.kinds[idx] != ExpressionKind.Binary) {
-        return invalid
-    }
-
-    const op = decodeBinaryOperator(expressions.rhs[idx])
-    const base: u64 = expressions.lhs[idx]
-
-    const lhs = source({
-        expressions,
-        aliases,
-        id: expressions.extra[base]
-    })
-
-    const rhs = source({
-        expressions,
-        aliases,
-        id: expressions.extra[base + 1]
-    })
-
-    if (expressions.kinds[lhs.value] != ExpressionKind.Length) {
-        return invalid
-    }
-
-    const amount = literal({ expressions, id: rhs.value })
-
-    if (amount.is_null) {
-        return invalid
-    }
-
-    const ok = match op {
-        BinaryOperator.Subtract => amount == 1,
-        BinaryOperator.Divide => amount >= 2,
-        BinaryOperator.ShiftRight => amount >= 1 && amount < 64,
-        _ => false
-    }
-
-    if (!ok) {
-        return invalid
-    }
-
-    return resolveKey({
-        expressions,
-        aliases,
-        id: expressions.lhs[lhs.value]
-    })
 }
 
 function verifyModulo(input: Input): bool {
@@ -192,12 +113,12 @@ function verifyModulo(input: Input): bool {
             id: expressions.lhs[mod_src.value]
         })
 
-        return sameArr(
+        return sameArr({
             facts,
-            marr,
-            access.target_key,
-            witness.fact_a
-        )
+            candidate: marr,
+            target: access.target_key,
+            same_idx: witness.fact_a
+        })
     }
 
     if (!mod_src.key.valid || witness.fact_a == no_fact) {
@@ -216,12 +137,12 @@ function verifyModulo(input: Input): bool {
         fa.kind == FactKind.UpperBound
 
     if (direct_mod) {
-        return sameArr(
+        return sameArr({
             facts,
-            fa.arr,
-            access.target_key,
-            witness.fact_b
-        )
+            candidate: fa.arr,
+            target: access.target_key,
+            same_idx: witness.fact_b
+        })
     }
 
     if (fa.kind == FactKind.LessVar && witness.fact_b != no_fact) {
@@ -335,12 +256,12 @@ function targetLenFromFact(
     const fa = facts[fact_a]
     const is_len = fa.kind == FactKind.StaticLength || fa.kind == FactKind.NonEmpty
 
-    if (is_len && sameArr(
+    if (is_len && sameArr({
         facts,
-        fa.arr,
-        access.target_key,
-        fact_b
-    )) {
+        candidate: fa.arr,
+        target: access.target_key,
+        same_idx: fact_b
+    })) {
         return fa.len
     }
 

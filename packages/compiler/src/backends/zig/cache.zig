@@ -11,7 +11,15 @@ const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
 const Owner = enum(u8) { cache, shared, slab };
-const Entry = struct { key: [32]u8, source: []u8, pending: ?usize = null, owner: Owner = .cache };
+
+const Entry = struct {
+    key: [32]u8,
+    data: []u8,
+    source: []const u8,
+    pending: ?usize = null,
+    owner: Owner = .cache,
+};
+
 const Memo = @import("genz").zx.function_analysis.Uniqueness.Memo;
 const Index = @import("frontend").SourceIndex(Entry);
 
@@ -83,7 +91,7 @@ pub fn deinit(self: *Self) void {
 
     for (self.entries.keys.items, self.entries.values.items) |name, entry| {
         self.allocator.free(name);
-        self.freeSource(entry.owner, entry.source);
+        self.freeSource(entry.owner, entry.data);
     }
 
     self.entries.deinit(self.allocator);
@@ -110,6 +118,7 @@ pub fn get(self: *Self, name: []const u8, key: [32]u8) HostError!?[]const u8 {
 /// What `fetch` found for one unit, before `record` accounts for it.
 pub const Fetched = struct {
     source: ?[]u8 = null,
+    source_start: usize = 0,
     failure: ?anyerror = null,
     kind: Kind = .absent,
     owner: Owner = .cache,
@@ -124,7 +133,7 @@ pub fn fetch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner) std
 pub fn fetchWithScratch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner, scratch: ?std.mem.Allocator) std.mem.Allocator.Error!Fetched {
     if (self.entries.getPtr(name)) |entry| {
         if (fetchRoute(&entry.key, &key, self.storage != null) == .Held)
-            return .{ .source = entry.source, .kind = .held };
+            return .{ .source = entry.data, .kind = .held };
     }
 
     const storage = self.storage orelse return .{};
@@ -169,7 +178,7 @@ pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) Hos
         .stored => {
             const source = fetched.source.?;
 
-            try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = source, .owner = fetched.owner }, false);
+            try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = source, .source = source[fetched.source_start..], .owner = fetched.owner }, false);
 
             fetched.* = .{};
             self.loaded += 1;
@@ -197,7 +206,7 @@ pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) HostE
 
     errdefer self.allocator.free(owned);
 
-    try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = owned, .owner = .cache }, true);
+    try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = owned, .source = owned }, true);
 }
 
 /// Allocates contiguous storage inside the cache-owned page arena for packed source slabs.
@@ -207,13 +216,47 @@ pub fn allocSlab(self: *Self, size: usize) std.mem.Allocator.Error![]u8 {
     return self.slab_arena.?.allocator().alloc(u8, size);
 }
 
-/// Reuses an index position inspected before publication and valid until the next mutation.
-pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) HostError!void {
-    try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
+/// Keep the full allocation for persistence and retirement, and expose only Zig to source readers.
+pub fn putRendered(self: *Self, name: []const u8, key: [32]u8, data: []u8, owner: Owner) HostError!void {
+    const start = sourceStart(data, null) orelse unreachable;
+
+    try self.storeAt(self.entries.position(name), name, .{ .key = key, .data = data, .source = data[start..], .owner = owner }, true);
 }
 
-pub fn putSlabAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) HostError!void {
-    try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .slab }, true);
+pub fn fetchRendered(self: *const Self, name: []const u8, key: [32]u8, scratch: std.mem.Allocator) std.mem.Allocator.Error!Fetched {
+    var fetched = try self.fetchWithScratch(name, key, .shared, scratch);
+    const data = fetched.source orelse return fetched;
+
+    fetched.source_start = sourceStart(data, null) orelse {
+        self.releaseFetched(fetched);
+
+        return .{ .kind = .invalid };
+    };
+
+    return fetched;
+}
+
+/// Validate lengths before allocating a call list from a disk record.
+pub fn sourceStart(data: []const u8, calls: ?[][]const u8) ?usize {
+    if (data.len < 5 or data[0] > 1) return null;
+
+    const count = std.mem.readInt(u32, data[1..5], .little);
+    var cursor: usize = 5;
+
+    for (0..count) |i| {
+        if (data.len - cursor < 4) return null;
+
+        const len = std.mem.readInt(u32, data[cursor..][0..4], .little);
+
+        cursor += 4;
+
+        if (len > data.len - cursor) return null;
+        if (calls) |list| list[i] = data[cursor..][0..len];
+
+        cursor += len;
+    }
+
+    return cursor;
 }
 
 /// Writes the sources put so far to storage on another thread, or here when no thread starts.
@@ -402,7 +445,7 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
     const plan = rule.executeCanonical(scratch.allocator(), .{
         .active = self.writing.queue.records.items.len != 0,
         .threaded = self.writer != null,
-        .previous = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else null,
+        .previous = if (previous) |entry| .{ .pending = entry.pending, .source = entry.data } else null,
         .queue = zx.columns.pointer(@FieldType(Input, "queue"), &sources),
         .count = self.unwritten.records.items.len,
         .persistent = self.storage != null,
@@ -433,9 +476,9 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
         self.unwritten.records.items[@intCast(row)].retired = true;
 
         self.unwritten.has_retired = true;
-    } else if (previous) |entry| self.freeSource(entry.owner, entry.source);
+    } else if (previous) |entry| self.freeSource(entry.owner, entry.data);
 
-    if (plan.append != null) self.unwritten.records.appendAssumeCapacity(.{ .key = value.key, .source = value.source, .owner = value.owner });
+    if (plan.append != null) self.unwritten.records.appendAssumeCapacity(.{ .key = value.key, .source = value.data, .owner = value.owner });
 }
 
 pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) Resident {

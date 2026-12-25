@@ -63,6 +63,7 @@ export default function (in: Input): Output {
         discard: prev.discard.concat(s.discard).value,
         result: prev.result.concat(s.result).value,
         constant_name: prev.constant_name.concat(s.constant_name).value,
+        constant_synthetic: prev.constant_synthetic.concat(s.constant_synthetic).value,
         constant_type_expr: prev.constant_type_expr.concat(s.constant_type_expr).value,
         constant_value: prev.constant_value.concat(s.constant_value).value,
         constant_exported: prev.constant_exported.concat(s.constant_exported).value,
@@ -208,6 +209,8 @@ function appendSelectedPayload(
             return {
                 ...table,
                 constant_name: table.constant_name.push(s.constant_name[src]).value,
+                constant_synthetic:
+                    table.constant_synthetic.push(s.constant_synthetic[src]).value,
                 constant_type_expr:
                     table.constant_type_expr.push(s.constant_type_expr[src]).value,
                 constant_value: table.constant_value.push(s.constant_value[src]).value,

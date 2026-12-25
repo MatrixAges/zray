@@ -1,5 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { constant_temp } from "@/printer/model"
+
 import { hasAtomic } from "../../types"
 import { Action } from "./model"
 
@@ -63,6 +65,7 @@ export default function (in: Input): Output {
             used => names[row],
             _ => []
         },
+        synthetic: constant_temp,
         type_id,
         loop_layout,
         value: lowered

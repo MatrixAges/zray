@@ -20,7 +20,7 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import { active_name, pending_reset_epoch_name } from "../storage/const"
@@ -81,6 +81,7 @@ export default function (in: Input): Output {
     const cd_w = open(cd_s0)
 
     const cd_w1 = binding({
+        synthetic: constant_temp,
         state: cd_w.state,
         name: "e",
         type_expr: null,
@@ -188,6 +189,7 @@ export default function (in: Input): Output {
     const dp_inner = open(dp_outer.state)
 
     const dp_b0 = binding({
+        synthetic: constant_temp,
         state: dp_inner.state,
         name: "standby",
         type_expr: null,

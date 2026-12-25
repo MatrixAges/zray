@@ -14,6 +14,7 @@ import {
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
@@ -135,6 +136,7 @@ export default function (in: Input): Output {
                     value: req_ptr.id
                 })
                 const s2 = binding({
+                    synthetic: constant_temp,
                     state: s1,
                     name: "promoted",
                     type_expr: null,
@@ -142,6 +144,7 @@ export default function (in: Input): Output {
                     mutable: false
                 })
                 const s3 = binding({
+                    synthetic: constant_temp,
                     state: s2,
                     name: "created",
                     type_expr: null,

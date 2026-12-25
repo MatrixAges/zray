@@ -14,6 +14,7 @@ import {
 import { appendValues as appendFields } from "@/ast/fields"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsUnaryOperator as UOp
@@ -143,6 +144,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "addr",
         type_expr: null,
@@ -161,6 +163,7 @@ export default function (in: Input): Output {
     })
 
     const s3 = binding({
+        synthetic: constant_temp,
         state: s2,
         name: "key",
         type_expr: null,
@@ -171,6 +174,7 @@ export default function (in: Input): Output {
     const hit_scope = open(s3)
 
     const hit_b1 = binding({
+        synthetic: constant_temp,
         state: hit_scope.state,
         name: "ptr",
         type_expr: s_many_child.id,

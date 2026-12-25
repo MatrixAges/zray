@@ -79,6 +79,17 @@
 
         <Case value={Model.Operation.RegularCallsScan}>
             <If on={$in.regular_calls_scan.is_not_null}>
+                <If on={$in.regular_calls_scan.calls.is_empty}>
+                    <Return
+                        value={{
+                            regular_calls_scan: {
+                                group_has_call: $in.regular_calls_scan.group_has_call,
+                                ready_positions: []
+                            }
+                        }}
+                    />
+                </If>
+
                 <Call fn="../zig/regular_calls/scan" in={$in.regular_calls_scan} />
 
                 <Return

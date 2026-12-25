@@ -17,6 +17,7 @@ import {
     binding, branch, evaluate, open, result
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsKind as K,
     ExpressionsPrimitive as P
@@ -88,6 +89,7 @@ export default function (in: Input): Output {
     const scope = open(state.statements)
 
     const loaded = binding({
+        synthetic: constant_temp,
         state: scope.state,
         name: "flags",
         type_expr: null,

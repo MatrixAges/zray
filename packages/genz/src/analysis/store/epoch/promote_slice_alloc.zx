@@ -10,6 +10,7 @@ import {
 } from "@/ast/context"
 import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
@@ -142,6 +143,7 @@ export default function (in: Input): Output {
     })
 
     const s9 = binding({
+        synthetic: constant_temp,
         state: state.statements,
         name: "full",
         type_expr: null,
@@ -150,6 +152,7 @@ export default function (in: Input): Output {
     })
 
     const s10 = binding({
+        synthetic: constant_temp,
         state: s9,
         name: "copied",
         type_expr: null,

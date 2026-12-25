@@ -15,6 +15,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, evaluate, guard, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "@/printer/model"
@@ -38,6 +39,7 @@ export default function (in: Input): Output {
     const required_name = "required"
 
     const required_binding = binding({
+        synthetic: constant_temp,
         state: in.statements,
         name: required_name,
         value: required_expr.id,
@@ -88,6 +90,7 @@ export default function (in: Input): Output {
     const name = "buffer"
 
     const allocated = binding({
+        synthetic: constant_temp,
         state: nonempty,
         name,
         value: allocation.id,

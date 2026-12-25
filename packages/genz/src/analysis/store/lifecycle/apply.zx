@@ -7,7 +7,7 @@ import {
     text
 } from "@/ast/context"
 import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind } from "@/printer/model"
 
 import {
     published_root_field_name,
@@ -109,6 +109,7 @@ export default function (in: Input): Output {
     })
 
     const bound_next = binding({
+        synthetic: constant_temp,
         state: in.statements,
         name: "zx_next_root",
         type_expr: null,

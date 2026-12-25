@@ -8,7 +8,7 @@ import {
 import { optionalType } from "@/ast/expressions"
 import { append as field } from "@/ast/fields"
 import { binding } from "@/ast/statements/builder"
-import { ExpressionsPrimitive } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive } from "@/printer/model"
 
 import { Policy } from "../../lifecycle"
 import { epoch_slot_name, root_count_const_name } from "../../storage/const"
@@ -67,6 +67,7 @@ export default function (in: Input): Output {
         ...in,
         context: pinned_id.state,
         statements: binding({
+            synthetic: constant_temp,
             state: in.statements,
             name: pinned_name,
             type_expr: null,

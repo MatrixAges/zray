@@ -11,6 +11,7 @@ import {
 } from "@/ast/context"
 import { appendValues } from "@/ast/fields"
 import { assignment, binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import {
     application_name,
@@ -138,6 +139,7 @@ export default function (in: Input): Output {
     }))
 
     const l0 = binding({
+        synthetic: constant_temp,
         state: staged.statements,
         name: "zx_boxed_chg",
         type_expr: null,

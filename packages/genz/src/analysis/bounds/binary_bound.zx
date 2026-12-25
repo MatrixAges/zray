@@ -1,0 +1,96 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import literal from "./literal"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import unsignedLimits from "./unsigned_limits"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    id: u32,
+    maximum: u64,
+    stop: bool
+}
+
+export type Output = { base: u64, step?: { id: u32, op: BinaryOperator, amt: u64 } }
+
+export default function (in: Input): Output {
+    const { expressions, aliases, id, maximum } = in
+
+    const first: u64 = expressions.lhs[id]
+    const left = expressions.extra[first]
+    const right = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return { base: maximum }
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[id])
+    const left_val = source({ expressions, aliases, id: left }).value
+    const right_val = source({ expressions, aliases, id: right }).value
+    const rlit = literal({ expressions, id: right_val })
+    const llit = literal({ expressions, id: left_val })
+
+    if (op == BinaryOperator.BitAnd) {
+        const lb: u64 = match {
+            llit.is_not_null && llit < maximum => llit,
+            _ => maximum
+        }
+
+        const rb: u64 = match {
+            rlit.is_not_null && rlit < maximum => rlit,
+            _ => maximum
+        }
+
+        return { base: lb < rb ? lb : rb }
+    }
+
+    if (op == BinaryOperator.Remainder) {
+        if (rlit.is_not_null && rlit.is_positive) {
+            const bound = rlit - 1
+
+            return { base: bound < maximum ? bound : maximum }
+        }
+
+        return { base: maximum }
+    }
+
+    if (in.stop) {
+        return { base: maximum }
+    }
+
+    if (op == BinaryOperator.Multiply || op == BinaryOperator.Add) {
+        if (rlit.is_not_null) {
+            return { base: maximum, step: { id: left, op, amt: rlit } }
+        }
+
+        if (llit.is_not_null) {
+            return { base: maximum, step: { id: right, op, amt: llit } }
+        }
+
+        return { base: maximum }
+    }
+
+    if (rlit.is_null) {
+        return { base: maximum }
+    }
+
+    const width = unsignedLimits(expressions.types[left]).width
+
+    const shift =
+        (op == BinaryOperator.ShiftRight || op == BinaryOperator.ShiftLeft) &&
+        rlit < width
+
+    const divide = op == BinaryOperator.Divide && rlit.is_positive
+
+    if (shift || divide) {
+        return { base: maximum, step: { id: left, op, amt: rlit } }
+    }
+
+    return { base: maximum }
+}

@@ -1,6 +1,6 @@
 import { builtin, identifier, method as invoke } from "@/ast/context"
 import { binding, evaluate } from "@/ast/statements/builder"
-import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { constant_temp, ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import { addFunction } from "./ast"
 
@@ -47,6 +47,7 @@ export default function (in: Input): Output {
     })
 
     const free_bind = binding({
+        synthetic: constant_temp,
         state: s.statements,
         name: "self",
         type_expr: in.ca_ptr,

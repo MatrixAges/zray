@@ -7,7 +7,7 @@ import {
     tuple
 } from "@/ast/context"
 import { binding, evaluate } from "@/ast/statements/builder"
-import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { constant_temp, ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import { replay_pending_name } from "../storage/const"
 import { addFunction } from "./ast"
@@ -89,6 +89,7 @@ export default function (in: Input): Output {
     const b0 = evaluate({ state: s_ret_state.statements, value: tup.id, discard: true })
 
     const b1 = binding({
+        synthetic: constant_temp,
         state: b0,
         name: "changes",
         type_expr: rt.s_cpend,

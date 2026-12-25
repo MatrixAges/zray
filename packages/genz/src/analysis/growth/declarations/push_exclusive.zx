@@ -26,6 +26,7 @@ import {
     result
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
     ExpressionsKind as K
@@ -45,9 +46,7 @@ import {
 } from "./const"
 import { Method } from "./model"
 
-import type { State as Context } from "@/ast/context"
-import type { State as Statements } from "@/ast/statements/builder"
-import type { State as Input, State as Output, Symbols } from "./model"
+import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const { symbols } = in
@@ -118,6 +117,7 @@ export default function (in: Input): Output {
     const cap_name = "current_cap"
 
     const retaining = binding({
+        synthetic: constant_temp,
         state: zst_branch,
         name: cap_name.bytes,
         value: retained.id,
@@ -242,6 +242,7 @@ export default function (in: Input): Output {
     const raw_name = "raw"
 
     const raw_bind = binding({
+        synthetic: constant_temp,
         state: cold_next.statements,
         name: raw_name.bytes,
         value: try_raw.id,
@@ -275,6 +276,7 @@ export default function (in: Input): Output {
     const grown_name = "grown"
 
     const grown_bind = binding({
+        synthetic: constant_temp,
         state: raw_bind,
         name: grown_name.bytes,
         type_expr: ptr_type.id,
@@ -322,12 +324,11 @@ export default function (in: Input): Output {
     })
 }
 
-function bindNextLen(arg: {
-    context: Context,
-    statements: Statements,
-    symbols: Symbols,
-    len: u32
-}): { context: Context, statements: Statements, id: u32 } {
+function bindNextLen(
+    arg: Input.Pick("context", "statements", "symbols") & {
+        len: u32
+    }
+): Input.Pick("context", "statements") & { id: u32 } {
     const add_fn = importPath({
         state: arg.context,
         module: standard_name,
@@ -345,6 +346,7 @@ function bindNextLen(arg: {
     const next_len_name = "next_len"
 
     const next_len_bind = binding({
+        synthetic: constant_temp,
         state: arg.statements,
         name: next_len_name.bytes,
         value: try_add.id,

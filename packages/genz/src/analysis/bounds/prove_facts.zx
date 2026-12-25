@@ -1,0 +1,88 @@
+import integers from "std:integer"
+
+import aliasFacts from "./alias_facts"
+import captures from "./captures"
+import destructureFacts from "./destructure_facts"
+import factIndex from "./fact_index"
+import { IndexAction } from "./fact_index"
+import loopFieldBound from "./loop_field_bound"
+import { FrameKind } from "./model"
+import pushFacts from "./push_facts"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, Frame } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    aliases: Alias[],
+    facts: Fact[],
+    index: FactIndex,
+    frame: Frame
+}
+
+export type Output = { aliases: Alias[], facts: Fact[], index: FactIndex }
+
+export default function (in: Input): Output {
+    const { expressions, control, aliases, facts, index, frame } = in
+
+    const ctx = {
+        expressions,
+        aliases,
+        facts,
+        index
+    }
+
+    if (frame.kind == FrameKind.Captures) {
+        const captured = captures({ ...ctx, id: frame.a })
+
+        const seeded = factIndex({
+            facts,
+            index,
+            action: IndexAction.Push(captured.new_facts)
+        })
+
+        const fields = loopFieldBound({
+            ...seeded,
+            expressions,
+            aliases: captured.aliases,
+            id: frame.a
+        })
+
+        const bounded = factIndex({ ...seeded, action: IndexAction.Push(fields) })
+
+        return { ...bounded, aliases: captured.aliases }
+    }
+
+    if (frame.kind == FrameKind.RecordAlias) {
+        const binding: Alias = {
+            symbol: integers.narrow(frame.a),
+            value: integers.narrow(frame.b)
+        }
+
+        const updated = aliases.push(binding).value
+
+        const extra = aliasFacts({
+            ...ctx,
+            aliases: updated,
+            symbol: binding.symbol,
+            value: binding.value
+        })
+
+        const pushed = factIndex({ facts, index, action: IndexAction.Push(extra) })
+
+        return { ...pushed, aliases: updated }
+    }
+
+    const extra: Fact[] = match frame.kind {
+        FrameKind.Destructure => destructureFacts({ ...ctx, control, payload: frame.a }),
+        FrameKind.AddCondFacts => pushFacts({ ...ctx, frame }),
+        _ => []
+    }
+
+    const pushed = factIndex({ facts, index, action: IndexAction.Push(extra) })
+
+    return { ...pushed, aliases }
+}

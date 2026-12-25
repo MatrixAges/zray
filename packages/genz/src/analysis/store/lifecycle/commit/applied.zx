@@ -7,6 +7,7 @@ import {
     subscript
 } from "@/ast/context"
 import { binding, evaluate, result } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { commit_lock_field_name, root_cells_field_name } from "../../storage/const"
 import { apply_name, Method } from "../const"
@@ -69,6 +70,7 @@ export default function (in: Input): Output {
         })
 
         const applied = binding({
+            synthetic: constant_temp,
             state: lock_all.stmts,
             name: "commit_result",
             type_expr: null,
@@ -128,6 +130,7 @@ export default function (in: Input): Output {
     const s0 = evaluate({ state: in.statements, value: lock_call.id, discard: false })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "commit_result",
         type_expr: null,

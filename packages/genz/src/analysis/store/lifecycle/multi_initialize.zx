@@ -10,6 +10,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import {
     atomic_name,
@@ -74,6 +75,7 @@ export default function (in: Input): Output {
     const s0 = evaluate({ state: in.statements, value: init_reg.id, discard: false })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "zx_root",
         type_expr: null,
@@ -144,6 +146,7 @@ export default function (in: Input): Output {
                     arguments: [r_id.id]
                 })
                 const a0 = binding({
+                    synthetic: constant_temp,
                     state: c.stmts,
                     name: rn,
                     type_expr: null,

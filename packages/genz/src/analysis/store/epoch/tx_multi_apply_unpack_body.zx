@@ -6,6 +6,7 @@ import {
     evaluate,
     open
 } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import type { State as Statements } from "@/ast/statements/builder"
 
@@ -26,6 +27,7 @@ export default function (in: Input): Output {
     const sc_lt = open(in.stmts)
 
     const b0 = binding({
+        synthetic: constant_temp,
         state: sc_lt.state,
         name: "val",
         type_expr: null,

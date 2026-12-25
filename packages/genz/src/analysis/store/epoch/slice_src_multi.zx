@@ -23,6 +23,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsPrimitive as P
 } from "@/printer/model"
@@ -269,9 +270,9 @@ export default function (in: Input): Output {
     const sc_w = open(s2)
 
     const b_sr = binding({
+        synthetic: constant_temp,
         state: sc_w.state,
         name: "slot_root",
-        type_expr: null,
         value: sroot_at.id,
         mutable: false
     })
@@ -302,9 +303,9 @@ export default function (in: Input): Output {
     const sc_if = open(br_t)
 
     const w0 = binding({
+        synthetic: constant_temp,
         state: sc_if.state,
         name: "sa",
-        type_expr: null,
         value: sa_addr.id,
         mutable: false
     })

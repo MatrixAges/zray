@@ -10,21 +10,15 @@ import {
 import resolveKey from "./key"
 import literal from "./literal"
 import offset from "./offset"
-import sameKey from "./same_key"
 import source from "./source"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Alias, PathKey } from "./model"
 
-export type OvSlot = { valid: bool, key: PathKey, bound: u64 }
+export type OvSlot = { key: PathKey, bound: u64 }
 
-export type Overrides = {
-    s0: OvSlot,
-    s1: OvSlot,
-    s2: OvSlot,
-    s3: OvSlot
-}
+export type Overrides = { len: u8, items: FixedArray<OvSlot, 4> }
 
 export type Input = {
     expressions: Expressions,
@@ -42,8 +36,7 @@ export default function (in: Input): Output {
     const entry = unwrapCondNot(
         expressions,
         aliases,
-        in.cond_id,
-        in.negated
+        { id: in.cond_id, negated: in.negated }
     )
 
     const id = entry.id
@@ -54,41 +47,40 @@ export default function (in: Input): Output {
 
     const op = decodeBinaryOperator(expressions.rhs[id])
     const first: u64 = expressions.lhs[id]
-    const lhs = expressions.extra[first]
-    const rhs = expressions.extra[first + 1]
     const join_op = entry.negated ? BinaryOperator.LogicalOr : BinaryOperator.LogicalAnd
+    const joined = op == join_op
+    const count: u64 = joined ? 2 : 1
 
-    if (op == join_op) {
-        const left_ov = extractSingle(
-            expressions,
-            aliases,
-            ov,
-            { id: lhs, negated: entry.negated }
-        )
+    return loop({ pos: 0, ov }, {
+        while: s => s.pos < count,
+        next: s => {
+            const target = joined ? expressions.extra[first + s.pos] : id
+            const slot = extractSingle(
+                expressions,
+                aliases,
+                { id: target, negated: entry.negated }
+            )
 
-        return extractSingle(
-            expressions,
-            aliases,
-            left_ov,
-            { id: rhs, negated: entry.negated }
-        )
-    }
+            if (slot.is_not_null) {
+                if (s.ov.len < s.ov.items.length) {
+                    s.ov.len += 1
+                }
 
-    return extractSingle(
-        expressions,
-        aliases,
-        ov,
-        { id, negated: entry.negated }
-    )
+                s.ov.items[s.ov.len - 1] = slot
+            }
+
+            s.pos += 1
+        },
+        return: s => s.ov
+    })
 }
 
 function unwrapCondNot(
     expressions: Expressions,
     aliases: Alias[],
-    start: u32,
-    start_neg: bool
+    start: { id: u32, negated: bool }
 ): { id: u32, negated: bool } {
-    return loop({ id: start, negated: start_neg, steps: 0 }, {
+    return loop({ ...start, steps: 0 }, {
         while: s => s.steps < 8,
         next: s => {
             const r = source({ expressions, aliases, id: s.id })
@@ -114,20 +106,13 @@ function unwrapCondNot(
 function extractSingle(
     expressions: Expressions,
     aliases: Alias[],
-    ov: Overrides,
     target: { id: u32, negated: bool }
-): Overrides {
-    const entry = unwrapCondNot(
-        expressions,
-        aliases,
-        target.id,
-        target.negated
-    )
-
+): OvSlot? {
+    const entry = unwrapCondNot(expressions, aliases, target)
     const id = entry.id
 
     if (expressions.kinds[id] != ExpressionKind.Binary) {
-        return ov
+        return null
     }
 
     const op = decodeBinaryOperator(expressions.rhs[id])
@@ -139,7 +124,7 @@ function extractSingle(
     const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
 
     if (!direct && !reverse) {
-        return ov
+        return null
     }
 
     const swap = reverse != entry.negated
@@ -149,7 +134,7 @@ function extractSingle(
     const strict = open != entry.negated
 
     if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
-        return ov
+        return null
     }
 
     const lower = source({ expressions, aliases, id: left })
@@ -165,43 +150,27 @@ function extractSingle(
     const strict_max = strict && amount == max_u64
 
     if (!idx.valid || strict_max) {
-        return ov
+        return null
     }
 
     const limit = literal({ expressions, id: upper.value })
 
     if (limit.is_null) {
-        return ov
+        return null
     }
 
     const bad_limit = (!strict && limit == max_u64) || amount > limit
 
     if (bad_limit) {
-        return ov
+        return null
     }
 
     const bound: u64 = strict ? limit : limit + 1
     const len = bound - amount
 
     if (len.is_zero) {
-        return ov
+        return null
     }
 
-    return pushOv(ov, { valid: true, key: idx, bound: len - 1 })
-}
-
-function pushOv(ov: Overrides, slot: OvSlot): Overrides {
-    if (!ov.s0.valid) {
-        return { ...ov, s0: slot }
-    }
-
-    if (!ov.s1.valid) {
-        return { ...ov, s1: slot }
-    }
-
-    if (!ov.s2.valid) {
-        return { ...ov, s2: slot }
-    }
-
-    return { ...ov, s3: slot }
+    return { key: idx, bound: len - 1 }
 }

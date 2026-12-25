@@ -11,6 +11,7 @@ import {
 } from "@/ast/context"
 import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
@@ -207,6 +208,7 @@ function evacuatePhase1Slot(req: {
     const sc = open(req.statements)
 
     const b_next = binding({
+        synthetic: constant_temp,
         state: sc.state,
         name: "next_val",
         type_expr: null,
@@ -215,6 +217,7 @@ function evacuatePhase1Slot(req: {
     })
 
     const b_box = binding({
+        synthetic: constant_temp,
         state: b_next,
         name: "box_val",
         type_expr: null,

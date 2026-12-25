@@ -23,6 +23,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsPrimitive as P
 } from "@/printer/model"
@@ -262,6 +263,7 @@ export default function (in: Input): Output {
     const box_d = dereference({ state: box_id.state, value: box_id.id })
 
     const bs0 = binding({
+        synthetic: constant_temp,
         state: s_box.state.statements,
         name: "box",
         type_expr: null,

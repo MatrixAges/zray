@@ -10,6 +10,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K,
@@ -131,6 +132,7 @@ export default function (in: Input): Output {
     const ptr_scope = open(s0)
 
     const p_b0 = binding({
+        synthetic: constant_temp,
         state: ptr_scope.state,
         name: "info",
         type_expr: null,

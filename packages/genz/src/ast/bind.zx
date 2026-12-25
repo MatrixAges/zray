@@ -1,3 +1,4 @@
+import { constant_temp } from "../printer/model"
 import { identifier } from "./expressions"
 import fresh from "./fresh"
 import { binding } from "./statements"
@@ -27,6 +28,7 @@ export default function (in: Input): Output {
     const name = fresh(in.pick("serial", "prefix"))
 
     const statements = binding({
+        synthetic: constant_temp,
         table: in.statements,
         base: in.statement_base,
         name: name.name,

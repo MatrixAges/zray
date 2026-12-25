@@ -19,6 +19,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K
@@ -185,6 +186,7 @@ export default function (in: Input): Output {
     const ptr_scope = open(stmts)
 
     const p_b0 = binding({
+        synthetic: constant_temp,
         state: ptr_scope.state,
         name: "p",
         value: ti_p.id,
@@ -203,6 +205,7 @@ export default function (in: Input): Output {
     })
 
     const sl_b0 = binding({
+        synthetic: constant_temp,
         state: sl_em_r,
         name: "dst",
         value: alloc_s.id,
@@ -245,6 +248,7 @@ export default function (in: Input): Output {
     const cst_sc = open(opq_done)
 
     const cst_b0 = binding({
+        synthetic: constant_temp,
         state: cst_sc.state,
         name: "dst_c",
         value: alloc_c.id,

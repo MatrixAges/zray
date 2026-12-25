@@ -9,6 +9,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { initial_prefix, store_prefix, name } from "../lifecycle"
 import { output_name } from "../storage/const"
@@ -102,6 +103,7 @@ function stageOneSlot(req: {
     const scope = open(req.statements)
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: scope.state,
         name: "zx_boxed",
         type_expr: null,

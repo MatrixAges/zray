@@ -8,6 +8,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { addFunction } from "./ast"
 
@@ -69,6 +70,7 @@ export default function (in: Input): Output {
     })
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: st_get.statements,
         name: "slot_idx",
         type_expr: null,
@@ -77,6 +79,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "box",
         type_expr: null,

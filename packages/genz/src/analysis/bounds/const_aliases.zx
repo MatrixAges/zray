@@ -1,0 +1,33 @@
+import { StatementKind } from "core/control_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Alias } from "./model"
+
+export type Input = Control
+
+export type Output = Alias[]
+
+export default function (in: Input): Output {
+    const empty: Alias[] = []
+
+    if (in.statement_kinds.length > 4096) {
+        return empty
+    }
+
+    return loop({ pos: 0, out: empty }, {
+        while: s => s.pos < in.statement_kinds.length,
+        next: s => {
+            if (in.statement_kinds[s.pos] == StatementKind.Constant) {
+                const pl: u64 = in.statement_payloads[s.pos]
+
+                s.out = s.out.push({
+                    symbol: in.constant_symbols[pl],
+                    value: in.constant_values[pl]
+                }).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}

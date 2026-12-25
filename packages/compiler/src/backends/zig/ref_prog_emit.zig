@@ -10,7 +10,11 @@ pub fn emit(owned: std.mem.Allocator, backing: std.mem.Allocator, scratch: std.m
     view.file_name, view.types, view.native_modules = .{ mod_name, app.types, app.native_modules };
     view.functions = if (owned_ref) app.functions else .{};
 
-    if (!owned_ref) return .{ false, false, .{ .name = mod_name, .source = try modules.emitBacked(owned, backing, view, .{ .types = full_names.types, .functions = &.{} }, .entry, cache), .imports = &.{} } };
+    if (!owned_ref) {
+        const rendered = try modules.emitBackedWithDeps(owned, backing, view, .{ .types = full_names.types, .functions = &.{} }, .entry, cache);
+
+        return .{ false, false, .{ .name = mod_name, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = &.{} } };
+    }
 
     const prep = try @import("genz").zx.prepareWithWorkspace(scratch, backing, view);
     var b = try modules.Batch.create(backing, prep, full_names, cache);
@@ -18,6 +22,8 @@ pub fn emit(owned: std.mem.Allocator, backing: std.mem.Allocator, scratch: std.m
     defer b.deinit();
 
     const fl = b.analysis.value.entry_flags;
+    const rendered = try b.emitWithDeps(owned, backing, .entry);
+    const imports = try references.imports(owned, backing, view.expressions, view.contracts, full_names.functions, &.{});
 
-    return .{ fl.io, fl.process, .{ .name = mod_name, .source = try b.emit(owned, .entry), .imports = try references.imports(owned, backing, view.expressions, view.contracts, full_names.functions, &.{}) } };
+    return .{ fl.io, fl.process, .{ .name = mod_name, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = imports } };
 }

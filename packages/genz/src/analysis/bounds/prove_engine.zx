@@ -1,20 +1,15 @@
-import integers from "std:integer"
 import terminates from "core/control_table/terminates"
 import child from "core/error_effects/expression/child"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import aliasFacts from "./alias_facts"
-import captures from "./captures"
-import destructureFacts from "./destructure_facts"
 import factIndex from "./fact_index"
 import { IndexAction } from "./fact_index"
 import isBoundsAccess from "./is_bounds_access"
-import loopFieldBound from "./loop_field_bound"
 import { FrameKind } from "./model"
 import proveAccess from "./prove_access"
+import proveFacts from "./prove_facts"
 import seedEntryFacts from "./prove_seed"
 import indexWitnesses from "./prove_witness_index"
-import pushFacts from "./push_facts"
 import simpleExpr from "./simple_expr"
 import simpleStmt from "./simple_stmt"
 import stepBlock from "./step_block"
@@ -24,8 +19,7 @@ import { ProveMode } from "./witness_model"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/function_table/model"
-import type { FactIndex } from "./fact_index"
-import type { Alias, Fact, Frame } from "./model"
+import type { Alias, Frame } from "./model"
 import type { Witness } from "./witness_model"
 
 export type Input = {
@@ -240,82 +234,6 @@ export default function (in: Input): Output {
                         s.frames = s.frames.push({ ...top, b: top.b + 1 }).value
                         s.frames = s.frames.push({ ...zero, a: cid }).value
                     }
-                } else if (top.kind == FrameKind.Captures) {
-                    const captured = captures({
-                        expressions,
-                        id: top.a,
-                        aliases: s.aliases,
-                        facts: s.facts,
-                        index: s.fact_index
-                    })
-
-                    s.aliases = captured.aliases
-
-                    const pushed_cap =
-                        pushBatch(s.facts, s.fact_index, captured.new_facts)
-
-                    const field_bounds = loopFieldBound({
-                        expressions,
-                        id: top.a,
-                        aliases: s.aliases,
-                        facts: pushed_cap.facts,
-                        index: pushed_cap.index
-                    })
-
-                    const pushed_fb = pushBatch(
-                        pushed_cap.facts,
-                        pushed_cap.index,
-                        field_bounds
-                    )
-
-                    s.facts = pushed_fb.facts
-                    s.fact_index = pushed_fb.index
-                } else if (top.kind == FrameKind.RecordAlias) {
-                    const sym = integers.narrow(top.a)
-                    const val = integers.narrow(top.b)
-
-                    s.aliases = s.aliases.push({ symbol: sym, value: val }).value
-
-                    const derived = aliasFacts({
-                        expressions,
-                        aliases: s.aliases,
-                        facts: s.facts,
-                        index: s.fact_index,
-                        symbol: sym,
-                        value: val
-                    })
-
-                    const pushed = pushBatch(s.facts, s.fact_index, derived)
-
-                    s.facts = pushed.facts
-                    s.fact_index = pushed.index
-                } else if (top.kind == FrameKind.Destructure) {
-                    const derived = destructureFacts({
-                        control,
-                        expressions,
-                        aliases: s.aliases,
-                        facts: s.facts,
-                        index: s.fact_index,
-                        payload: top.a
-                    })
-
-                    const pushed = pushBatch(s.facts, s.fact_index, derived)
-
-                    s.facts = pushed.facts
-                    s.fact_index = pushed.index
-                } else if (top.kind == FrameKind.AddCondFacts) {
-                    const added = pushFacts({
-                        expressions,
-                        aliases: s.aliases,
-                        facts: s.facts,
-                        index: s.fact_index,
-                        frame: top
-                    })
-
-                    const pushed = pushBatch(s.facts, s.fact_index, added)
-
-                    s.facts = pushed.facts
-                    s.fact_index = pushed.index
                 } else if (top.kind == FrameKind.RestoreCheckpoint) {
                     if (s.facts.length > top.a) {
                         const restored = factIndex({
@@ -337,17 +255,22 @@ export default function (in: Input): Output {
                             return: a => a.list
                         })
                     }
+                } else if (top.kind != FrameKind.BlockStmt) {
+                    const updated = proveFacts({
+                        expressions,
+                        control,
+                        aliases: s.aliases,
+                        facts: s.facts,
+                        index: s.fact_index,
+                        frame: top
+                    })
+
+                    s.aliases = updated.aliases
+                    s.facts = updated.facts
+                    s.fact_index = updated.index
                 }
             }
         },
         return: s => ({ proven: s.proven, witnesses: s.witnesses })
     })
-}
-
-function pushBatch(
-    facts: Fact[],
-    index: FactIndex,
-    extra: Fact[]
-): { facts: Fact[], index: FactIndex } {
-    return factIndex({ facts, index, action: IndexAction.Push(extra) })
 }

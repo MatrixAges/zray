@@ -20,6 +20,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsPrimitive as P,
     ExpressionsUnaryOperator as UOp
@@ -223,6 +224,7 @@ export default function (in: Input): Output {
     const w_sa = open(s_sai)
 
     const b_sa = binding({
+        synthetic: constant_temp,
         state: w_sa.state,
         name: "sa",
         type_expr: null,
@@ -235,6 +237,7 @@ export default function (in: Input): Output {
     const w_can = open(w_ep.state)
 
     const b_sby = binding({
+        synthetic: constant_temp,
         state: w_can.state,
         name: "sa_sby",
         type_expr: null,

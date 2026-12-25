@@ -13,7 +13,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
-import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { constant_temp, ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import { initial_prefix, store_prefix, name } from "../lifecycle"
 import {
@@ -273,6 +273,7 @@ function emitSlot(req: {
     const s0 = assignment({ state: sc.state, target: ps_at.id, value: req_ptr.id })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "promoted",
         type_expr: null,
@@ -281,6 +282,7 @@ function emitSlot(req: {
     })
 
     const s2 = binding({
+        synthetic: constant_temp,
         state: s1,
         name: "created",
         type_expr: null,

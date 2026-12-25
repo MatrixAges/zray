@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import factScan from "./fact_scan"
 import { FactKind } from "./model"
 import sameKey from "./same_key"
 import { no_fact } from "./witness_model"
@@ -12,22 +13,19 @@ export type Input = { facts: Fact[], index?: FactIndex, key: PathKey }
 export type Output = { bound: u64, fact_idx: u32 }?
 
 export default function (in: Input): Output {
-    if (!in.key.valid) {
+    const { facts, key } = in
+
+    if (!key.valid) {
         return null
     }
 
-    const index = in.index
+    const { start, prev } = factScan({
+        index: in.index,
+        count: facts.length,
+        symbol: key.symbol,
+        by_array: false
+    })
 
-    if (index.is_not_null) {
-        return scanIndexed(in.facts, index, in.key)
-    }
-
-    return scanLinear(in.facts, in.key)
-}
-
-function scanIndexed(facts: Fact[], index: FactIndex, key: PathKey): Output {
-    const sym: u64 = key.symbol
-    const start: u32 = sym < index.head_idx.length ? index.head_idx[sym] : 0
     const zero: u64 = 0
 
     const result = loop({
@@ -38,47 +36,10 @@ function scanIndexed(facts: Fact[], index: FactIndex, key: PathKey): Output {
     }, {
         while: s => s.slot.is_positive,
         next: s => {
-            const pos: u64 = s.slot - 1
+            const pos = prev.is_not_null ? s.slot - 1 : facts.length - s.slot
             const fact = facts[pos]
 
-            s.slot = index.prev_idx[pos]
-
-            const less = fact.kind == FactKind.LessConst && fact.len.is_positive
-
-            if (less && sameKey({ a: fact.idx, b: key })) {
-                const candidate = fact.len - 1
-
-                if (!s.found || candidate < s.bound) {
-                    s.found = true
-                    s.bound = candidate
-                    s.fact_idx = integers.narrow(pos)
-                }
-            }
-        }
-    })
-
-    if (!result.found) {
-        return null
-    }
-
-    return { bound: result.bound, fact_idx: result.fact_idx }
-}
-
-function scanLinear(facts: Fact[], key: PathKey): Output {
-    const zero: u64 = 0
-
-    const result = loop({
-        index: zero,
-        found: false,
-        bound: zero,
-        fact_idx: no_fact
-    }, {
-        while: s => s.index < facts.length,
-        next: s => {
-            const pos = s.index
-            const fact = facts[pos]
-
-            s.index += 1
+            s.slot = prev.is_not_null ? prev[pos] : s.slot - 1
 
             const less = fact.kind == FactKind.LessConst && fact.len.is_positive
 

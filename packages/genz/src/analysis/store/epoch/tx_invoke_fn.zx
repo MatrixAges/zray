@@ -1,4 +1,5 @@
 import { binding, branch, open, result } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { invoke_reducer_name } from "../storage/const"
 import { addFunction, fallibleType } from "./ast"
@@ -49,6 +50,7 @@ export default function (in: Input): Output {
     })
 
     const b_av = binding({
+        synthetic: constant_temp,
         state: st.statements,
         name: "arg_val",
         type_expr: null,

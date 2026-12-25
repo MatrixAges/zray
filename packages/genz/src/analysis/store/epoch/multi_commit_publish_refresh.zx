@@ -8,7 +8,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { store_prefix, name } from "../lifecycle"
 import { published_root_field_name } from "../storage/const"
@@ -42,6 +42,7 @@ export default function (in: Input): Output {
     const sc_ref = open(s.statements)
 
     const ref0 = binding({
+        synthetic: constant_temp,
         state: sc_ref.state,
         name: "post_root",
         type_expr: null,

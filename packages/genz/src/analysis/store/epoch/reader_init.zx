@@ -18,7 +18,7 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
 
 import { arena_name, self_name } from "../lifecycle"
 import { child_allocator_name } from "../regions/const"
@@ -197,6 +197,7 @@ export default function (in: Input): Output {
     const box_deref = dereference({ state: box_id.state, value: box_id.id })
 
     const is_s0 = binding({
+        synthetic: constant_temp,
         state: s_box_ret.state.statements,
         name: "box",
         type_expr: null,

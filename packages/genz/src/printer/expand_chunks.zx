@@ -1,18 +1,15 @@
-import { ascii_dot, ascii_line_feed } from "core/ascii/const"
+import { ascii_line_feed } from "core/ascii/const"
 
 import block from "./block"
 import {
     emitName,
     emptyFrame,
-    expand,
     helperMode,
-    pushBinding,
-    pushExpr,
+    pushNode,
     pushProjection
 } from "./chunks"
 import errorReturnFrames from "./error_return_frames"
-import { needsParens, primitive } from "./expression"
-import { Action, DeclarationsKind, ExpressionsKind, Token } from "./model"
+import { Action, ExpressionsKind, Token } from "./model"
 import { elideAs, scanFunction } from "./simplify"
 import { floatLiteral, indent, integer, quoted, source, token } from "./text"
 
@@ -222,131 +219,19 @@ export default function (in: Input): Output {
                         })
                     }
                 } else {
-                    const decl_fast =
-                        frame.action == Action.Declaration && (
-                            match declarations_tree.tags[frame.id] {
-                                DeclarationsKind.Constant => true,
-                                DeclarationsKind.Variable => true,
-                                _ => false
-                            }
-                        )
+                    const next = pushNode({
+                        ast,
+                        frame,
+                        breaks,
+                        scopes: current.scopes,
+                        stack: current.stack,
+                        output: current.output,
+                        compact: is_compact,
+                        typed_return: active && current.functions[top].typed_return
+                    })
 
-                    const operand =
-                        frame.action == Action.Expression && frame.prec.is_not_zero
-
-                    if (operand && needsParens(expressions_tree, frame)) {
-                        current.stack = current.stack.push({
-                            ...base,
-                            token: Token.Close
-                        }).value.push({ ...frame, prec: 0 }).value.push({
-                            ...base,
-                            token: Token.Open
-                        }).value
-                    } else if (decl_fast) {
-                        current.stack = pushBinding({
-                            ast,
-                            stack: current.stack,
-                            id: frame.id
-                        })
-                    } else if (frame.action == Action.Expression) {
-                        const expr_idx: u64 = frame.id
-                        const ekind = expressions_tree.tags[expr_idx]
-                        const erow: u64 = expressions_tree.offsets[expr_idx]
-
-                        const push_expr = (
-                            match ekind {
-                                ExpressionsKind.Field => true,
-                                ExpressionsKind.Binary => true,
-                                ExpressionsKind.Builtin => true,
-                                ExpressionsKind.Call => true,
-                                _ => false
-                            }
-                        )
-                        const literal_tok = (
-                            match ekind {
-                                ExpressionsKind.NullValue => true,
-                                ExpressionsKind.Unit => true,
-                                ExpressionsKind.UndefinedValue => true,
-                                ExpressionsKind.UnreachableValue => true,
-                                ExpressionsKind.OpaqueType => true,
-                                ExpressionsKind.Boolean => true,
-                                ExpressionsKind.Primitive => true,
-                                _ => false
-                            }
-                        )
-
-                        if (ekind == ExpressionsKind.String) {
-                            current.output = quoted({
-                                output: current.output,
-                                text: expressions_tree.string[erow]
-                            })
-                        } else if (ekind == ExpressionsKind.Identifier) {
-                            current.output = emitName({
-                                output: current.output,
-                                name: expressions_tree.identifier[erow],
-                                binding: false
-                            })
-                        } else if (ekind == ExpressionsKind.Integer) {
-                            current.output = integer({
-                                output: current.output,
-                                value: expressions_tree.integer[erow]
-                            })
-                        } else if (ekind == ExpressionsKind.Float) {
-                            current.output = floatLiteral({
-                                output: current.output,
-                                bits: expressions_tree.float[erow]
-                            })
-                        } else if (ekind == ExpressionsKind.EnumLiteral) {
-                            current.output = emitName({
-                                output: current.output.push(ascii_dot).value,
-                                name: expressions_tree.enum_literal[erow],
-                                binding: false
-                            })
-                        } else if (push_expr) {
-                            current.stack = pushExpr({
-                                ast,
-                                stack: current.stack,
-                                id: frame.id
-                            })
-                        } else if (literal_tok) {
-                            const tok = match ekind {
-                                ExpressionsKind.NullValue => Token.Null,
-                                ExpressionsKind.Unit => Token.Unit,
-                                ExpressionsKind.UndefinedValue => Token.Undefined,
-                                ExpressionsKind.UnreachableValue => Token.Unreachable,
-                                ExpressionsKind.OpaqueType => Token.Opaque,
-                                ExpressionsKind.Boolean => match {
-                                    expressions_tree.boolean[erow] => Token.True,
-                                    _ => Token.False
-                                },
-                                _ => primitive(expressions_tree.primitive[erow]),
-                            }
-
-                            current.output =
-                                current.output.concat(token(tok).bytes).value
-                        } else {
-                            current.stack = expand({
-                                breaks,
-                                scopes: current.scopes,
-                                ast,
-                                stack: current.stack,
-                                frame,
-                                compact: is_compact,
-                                typed_return:
-                                    active && current.functions[top].typed_return
-                            })
-                        }
-                    } else {
-                        current.stack = expand({
-                            breaks,
-                            scopes: current.scopes,
-                            ast,
-                            stack: current.stack,
-                            frame,
-                            compact: is_compact,
-                            typed_return: active && current.functions[top].typed_return
-                        })
-                    }
+                    current.stack = next.stack
+                    current.output = next.output
                 }
             }
         }

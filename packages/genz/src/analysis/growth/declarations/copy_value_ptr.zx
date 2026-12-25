@@ -6,6 +6,7 @@ import {
     open,
     result
 } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import type { State as Statements } from "@/ast/statements/builder"
 import type { Output as Exprs } from "./copy_value_exprs"
@@ -37,6 +38,7 @@ export default function (in: Input): Output {
     const p_yes_scope = open(s2s_no_scope.state)
 
     const p_bind = binding({
+        synthetic: constant_temp,
         state: p_yes_scope.state,
         name: "ptr",
         value: e.call_create,

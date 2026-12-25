@@ -9,7 +9,7 @@ import {
     text
 } from "@/ast/context"
 import { assignment, binding, evaluate, result } from "@/ast/statements/builder"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind } from "@/printer/model"
 
 import { parent_name } from "../../adapter/const"
 import { claim_field, claim_local, typeValue as claimType } from "../../claim"
@@ -49,6 +49,7 @@ export default function (in: Input): Output {
         const answer = identifier({ state: prep.context, name: answer_name })
 
         const saved = binding({
+            synthetic: constant_temp,
             state: prep.statements,
             name: answer_name,
             value: invoked,
@@ -147,6 +148,7 @@ export default function (in: Input): Output {
     const answer = identifier({ state: refreshed.context, name: answer_name })
 
     const saved = binding({
+        synthetic: constant_temp,
         state: refreshed.statements,
         name: answer_name,
         value: invoked,

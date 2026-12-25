@@ -137,11 +137,12 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
         if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, options.source_roots, options.ownership_audit_writer, program, analysis.value);
 
-        var identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
+        const identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
+        var result = modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
 
-        if (file_imports) identities.functions = try functionFileNames(owned, identities.functions);
+        if (file_imports) result.names.functions = try functionFileNames(owned, identities.functions);
 
-        break :initialized modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
+        break :initialized result;
     };
 
     batch.borrow_cached = true;
@@ -229,20 +230,11 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
                 if (self.cache) |store| {
                     const found = try entry_batch.identifyWithScratch(worker_output, scratch.allocator(), .entry);
-                    const key = RenderCache.key(found.key);
-                    var fetched = try store.fetchWithScratch(found.name, key, .shared, scratch.allocator());
-
-                    if (fetched.source) |data| {
-                        if (!RenderCache.valid(data)) {
-                            store.releaseFetched(fetched);
-
-                            fetched = .{ .kind = .invalid };
-                        }
-                    }
+                    const fetched = try store.fetchRendered(found.name, found.key, scratch.allocator());
 
                     self.slots[index] = .{
                         .name = found.name,
-                        .key = key,
+                        .key = found.key,
                         .fetched = fetched,
                         .rendered = if (fetched.source == null) try entry_batch.generateRendered(worker_output, scratch.allocator(), .entry) else null,
                     };
@@ -297,10 +289,15 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
                     try RenderCache.put(store, slot.name, slot.key, fresh);
                 }
 
-                break :blk Rendered{ .source = try owned.dupe(u8, fresh.source), .uses_standard = fresh.uses_standard };
+                break :blk Rendered{
+                    .source = try owned.dupe(u8, fresh.source),
+                    .uses_standard = fresh.uses_standard,
+                    .regular_calls = try Rendered.dupeCalls(owned, fresh.regular_calls),
+                };
             } else try RenderCache.read(owned, (try cache.?.record(slot.name, slot.key, &slot.fetched)).?);
 
             facade.file.source = rendered.source;
+            facade.file.regular_calls = rendered.regular_calls;
             facade.file.imports = try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard);
         }
     } else if (entries.modules.len != 0) {
@@ -312,6 +309,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             const rendered = try entry_batch.emitWithDeps(owned, entry_scratch.allocator(), .entry);
 
             facade.file.source = rendered.source;
+            facade.file.regular_calls = rendered.regular_calls;
             facade.file.imports = try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard);
 
             entry_scratch.reset(8 << 20);
@@ -335,15 +333,15 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     _ = entries_arena.reset(.free_all);
 
     const native_modules = try modules.nativeModules(owned, program);
-    const root_sources = try workspace.alloc([]const u8, entries.modules.len);
+    const root_calls = try workspace.alloc([]const []const u8, entries.modules.len);
     var uses_standard = false;
 
-    for (entries.modules, root_sources) |facade, *slot| {
-        slot.* = facade.file.source;
+    for (entries.modules, root_calls) |facade, *slot| {
+        slot.* = facade.file.regular_calls;
         uses_standard = uses_standard or modules.usesStandard(&.{facade.file});
     }
 
-    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, root_sources, support.items);
+    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, root_calls, support.items);
 
     prof.mark("06b_funcs_done");
 
@@ -627,7 +625,7 @@ pub const InitializerPublication = struct {
         const rendered = try modules.emitBackedWithDeps(output, backing, view, names, .entry, cache);
 
         return .{
-            .file = .{ .name = published.module, .source = rendered.source, .imports = try appendImportIfNeeded(output, &.{}, "zxc_standard", rendered.uses_standard) },
+            .file = .{ .name = published.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendImportIfNeeded(output, &.{}, "zxc_standard", rendered.uses_standard) },
             .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = names.types[@backingInt(view.output_type)] },
         };
     }
@@ -702,7 +700,8 @@ pub const InitializerPublication = struct {
 
             const imports = if (local.program.expressions.kinds.len == 0 and local.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, local.backing, local.program.expressions, local.program.contracts, local.names.functions, &.{});
             const rendered = try local.emitWithDeps(allocator, emit_scratch.allocator(), .entry);
-            file.* = .{ .name = identity.module, .source = rendered.source, .imports = try appendImportIfNeeded(allocator, imports, "zxc_standard", rendered.uses_standard) };
+
+            file.* = .{ .name = identity.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendImportIfNeeded(allocator, imports, "zxc_standard", rendered.uses_standard) };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
 
             emit_scratch.reset(8 << 20);
@@ -820,9 +819,10 @@ pub const Gateway = struct {
         const existing = if (bundle) |value| value.modules else &.{};
         const facades = if (bundle) |value| value.public_modules else &.{};
         const Columns = @typeInfo(@FieldType(Request, "existing")).optional.child;
-        const existing_cols = memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports" }, existing).bind(Columns);
+        const existing_cols = memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports", .regular_calls = "regular_calls" }, existing).bind(Columns);
         const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
         const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
+        const public_calls = memory.borrowNestedColumn([]const []const u8, &.{ "file", "regular_calls" }, facades);
         const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
 
         var input: Request = .{
@@ -841,6 +841,7 @@ pub const Gateway = struct {
                 .names = zx.columns.pointer(@FieldType(Columns, "names"), &public_names),
                 .sources = zx.columns.pointer(@FieldType(Columns, "sources"), &public_sources),
                 .imports = zx.columns.pointer(@FieldType(Columns, "imports"), &public_imports),
+                .regular_calls = zx.columns.pointer(@FieldType(Columns, "regular_calls"), &public_calls),
             },
         };
 
@@ -856,11 +857,11 @@ pub const Gateway = struct {
         const published = emitted.published orelse return error.OutOfMemory;
         const files = try owned.alloc(File, published.modules.len);
 
-        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = item.imports };
+        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .regular_calls = item.regular_calls, .imports = item.imports };
 
         return .{
             .arena = arena.*,
-            .entry = .{ .name = published.entry.name, .source = published.entry.source, .imports = try appendImportIfNeeded(owned, published.entry.imports, "zxc_standard", input.uses_standard) },
+            .entry = .{ .name = published.entry.name, .source = published.entry.source, .regular_calls = published.entry.regular_calls, .imports = try appendImportIfNeeded(owned, published.entry.imports, "zxc_standard", input.uses_standard) },
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},

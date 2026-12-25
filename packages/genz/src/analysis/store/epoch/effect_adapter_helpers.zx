@@ -26,6 +26,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K,
@@ -161,6 +162,7 @@ function emitFillPending(req: Input): Output {
     const sc = open(req.statements)
 
     const b0 = binding({
+        synthetic: constant_temp,
         state: sc.state,
         name: "src_name",
         value: src_ct.id,
@@ -168,6 +170,7 @@ function emitFillPending(req: Input): Output {
     })
 
     const b1 = binding({
+        synthetic: constant_temp,
         state: b0,
         name: "dst_name",
         value: dst_ct.id,

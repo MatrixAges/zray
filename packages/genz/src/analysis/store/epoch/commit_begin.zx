@@ -1,4 +1,5 @@
 import { binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { deferExpr, errdeferExpr } from "./ast"
 import buildBeginCalls from "./commit_begin_calls"
@@ -78,6 +79,7 @@ export default function (in: Input): Output {
     })
 
     const st4 = binding({
+        synthetic: constant_temp,
         state: st3,
         name: "dst",
         type_expr: ids.alloc_t,
@@ -104,6 +106,7 @@ export default function (in: Input): Output {
     })
 
     const st8 = binding({
+        synthetic: constant_temp,
         state: st7,
         name: "prev_root",
         type_expr: null,

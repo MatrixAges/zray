@@ -7,7 +7,7 @@ import {
     primitive,
     variable
 } from "@/ast/context"
-import { ExpressionsPrimitive as Primitive } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as Primitive } from "@/printer/model"
 
 import inPlaceBuffer from "./in_place_map"
 
@@ -20,6 +20,7 @@ export default function (in: Input): Output {
     const buf_name = fresh({ serial: buffer.state.serial, prefix: operand_prefix })
 
     const bound = binding({
+        synthetic: constant_temp,
         state: { ...buffer.state, serial: buf_name.serial },
         name: buf_name.name,
         value: buffer.id

@@ -1,0 +1,154 @@
+import { ascii_dot } from "core/ascii/const"
+
+import { needsParens, primitive } from "../expression"
+import { Action, DeclarationsKind, ExpressionsKind as E, Token } from "../model"
+import { floatLiteral, integer, quoted, token } from "../text"
+import emitName from "./emit_name"
+import emptyFrame from "./empty_frame"
+import expand from "./expand"
+import pushBinding from "./push_binding"
+import pushExpr from "./push_expr"
+
+import type { Frame, Step } from "../model"
+
+export type Output = { stack: Frame[], output: u8[] }
+
+export type Input = Step & Output
+
+export default function (in: Input): Output {
+    const {
+        ast,
+        frame,
+        stack,
+        output,
+        breaks,
+        scopes,
+        compact,
+        typed_return
+    } = in
+
+    const id = frame.id
+
+    if (frame.action == Action.Declaration) {
+        const kind = ast[0].declarations.tags[id]
+
+        if (kind == DeclarationsKind.Constant || kind == DeclarationsKind.Variable) {
+            return { stack: pushBinding({ ast, stack, id }), output }
+        }
+    }
+
+    if (frame.action == Action.Expression) {
+        const tree = ast[0].expressions
+
+        if (frame.prec.is_not_zero && needsParens(tree, frame)) {
+            const base = emptyFrame({})
+
+            const wrapped = stack.push({ ...base, token: Token.Close }).value.push({
+                ...frame,
+                prec: 0
+            }).value.push({ ...base, token: Token.Open }).value
+
+            return { stack: wrapped, output }
+        }
+
+        const kind = tree.tags[id]
+        const row = tree.offsets[id]
+
+        const direct = match kind {
+            E.Field => true,
+            E.Binary => true,
+            E.Builtin => true,
+            E.Call => true,
+            _ => false
+        }
+
+        if (direct) {
+            return { stack: pushExpr({ ast, stack, id }), output }
+        }
+
+        if (kind == E.String) {
+            return {
+                stack,
+                output: quoted({
+                    output,
+                    text: tree.string[row]
+                })
+            }
+        } else if (kind == E.Identifier) {
+            return {
+                stack,
+                output: emitName({
+                    output,
+                    name: tree.identifier[row],
+                    binding: false
+                })
+            }
+        } else if (kind == E.Integer) {
+            return {
+                stack,
+                output: integer({
+                    output,
+                    value: tree.integer[row]
+                })
+            }
+        } else if (kind == E.Float) {
+            return {
+                stack,
+                output: floatLiteral({
+                    output,
+                    bits: tree.float[row]
+                })
+            }
+        } else if (kind == E.EnumLiteral) {
+            return {
+                stack,
+                output: emitName({
+                    output: output.push(ascii_dot).value,
+                    name: tree.enum_literal[row],
+                    binding: false
+                })
+            }
+        }
+
+        const literal: Token? = match kind {
+            E.NullValue => Token.Null,
+            E.Unit => Token.Unit,
+            E.UndefinedValue => Token.Undefined,
+            E.UnreachableValue => Token.Unreachable,
+            E.OpaqueType => Token.Opaque,
+            E.Boolean => tree.boolean[row] ? Token.True : Token.False,
+            E.Primitive => primitive(tree.primitive[row]),
+            _ => null
+        }
+
+        if (literal.is_not_null) {
+            return { stack, output: output.concat(token(literal).bytes).value }
+        } else {
+            return {
+                stack: expand({
+                    ast,
+                    frame,
+                    stack,
+                    breaks,
+                    scopes,
+                    compact,
+                    typed_return
+                }),
+                output
+            }
+        }
+    }
+
+    return {
+        stack: expand({
+            ast,
+            frame,
+            stack,
+            breaks,
+            scopes,
+            compact,
+            typed_return
+        }),
+        output
+    }
+}

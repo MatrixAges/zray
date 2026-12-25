@@ -1,0 +1,147 @@
+import { ExpressionsKind as E, StatementsKind as S } from "../model"
+
+import type { Ast, Range, Statements } from "../model"
+import type { Node } from "./model"
+
+export type Input = {
+    ast: Ast[],
+    id: u32,
+    ranges: Range[],
+    stack: Node[]
+}
+
+export type Output = {
+    name?: u8[],
+    extra?: u8[],
+    mutable: bool,
+    ranges: Range[],
+    stack: Node[]
+}
+
+export default function (in: Input): Output {
+    const { ast, id } = in
+
+    const stmts = ast[0].statements
+    const tree = ast[0].expressions
+
+    const kind = stmts.tags[id]
+    const row = stmts.offsets[id]
+
+    const name: u8[]? = match kind {
+        S.Constant => stmts.constant_name[row],
+        S.Variable => stmts.variable_name[row],
+        S.Branch => stmts.branch_capture[row],
+        S.ForLoop => stmts.for_loop_capture[row],
+        S.WhileLoop => stmts.while_loop_capture[row],
+        _ => null
+    }
+
+    const mutable = match kind {
+        S.Variable => true,
+        S.Branch => stmts.branch_capture_reference[row],
+        S.ForLoop => stmts.for_loop_capture_reference[row],
+        _ => false
+    }
+
+    const extra = match kind {
+        S.Branch => stmts.branch_error_capture[row],
+        S.ForLoop => stmts.for_loop_index_capture[row],
+        _ => null
+    }
+
+    const ranges = match kind {
+        S.Branch => in.ranges.push({
+            first: stmts.branch_yes_start[row],
+            count: stmts.branch_yes_len[row]
+        }).value.push({
+            first: stmts.branch_no_start[row],
+            count: stmts.branch_no_len[row]
+        }).value,
+        S.ForLoop => in.ranges.push({
+            first: stmts.for_loop_body_start[row],
+            count: stmts.for_loop_body_len[row]
+        }).value,
+        S.WhileLoop => in.ranges.push({
+            first: stmts.while_loop_body_start[row],
+            count: stmts.while_loop_body_len[row]
+        }).value,
+        S.Scope => in.ranges.push({
+            first: stmts.scope_start[row],
+            count: stmts.scope_len[row]
+        }).value,
+        S.DeferScope => in.ranges.push({
+            first: stmts.defer_scope_start[row],
+            count: stmts.defer_scope_len[row]
+        }).value,
+        _ => in.ranges
+    }
+
+    const base: Node = {
+        id: 0,
+        conditional: false,
+        blocked: false,
+        barrier: false
+    }
+
+    const root = statementValue(stmts, kind, row)
+
+    const blocked = match kind {
+        S.ForLoop => true,
+        S.WhileLoop => true,
+        S.DeferExpression => true,
+        S.ErrdeferExpression => true,
+        S.Discard => match {
+            root.is_null => true,
+            _ => tree.tags[root] == E.Identifier
+        },
+        S.Expression => match {
+            root.is_null => true,
+            _ => tree.tags[root] == E.Identifier
+        },
+        _ => false
+    }
+
+    const initial = match {
+        root.is_not_null => in.stack.push({ ...base, id: root, blocked }).value,
+        _ => in.stack
+    }
+
+    const target: u32? = match kind {
+        S.Constant => stmts.constant_type_expr[row],
+        S.Variable => stmts.variable_type_expr[row],
+        S.Assignment => stmts.assignment_target[row],
+        _ => null
+    }
+
+    const stack = match {
+        target.is_not_null => initial.push({ ...base, id: target, blocked: true }).value,
+        _ => initial
+    }
+
+    return {
+        name,
+        extra,
+        mutable,
+        ranges,
+        stack
+    }
+}
+
+function statementValue(stmts: Statements, kind: S, row: u32): u32? {
+    return match kind {
+        S.Constant => stmts.constant_value[row],
+        S.Variable => stmts.variable_value[row],
+        S.Result => stmts.result[row],
+        S.Expression => stmts.expression[row],
+        S.Discard => stmts.discard[row],
+        S.DiscardError => stmts.discard_error[row],
+        S.Assignment => stmts.assignment_value[row],
+        S.BreakValue => stmts.break_value_value[row],
+        S.Branch => stmts.branch_condition[row],
+        S.ForLoop => stmts.for_loop_iterable[row],
+        S.WhileLoop => stmts.while_loop_condition[row],
+        S.DeferExpression => stmts.defer_expression[row],
+        S.ErrdeferExpression => stmts.errdefer_expression[row],
+        _ => null
+    }
+}

@@ -14,7 +14,7 @@ import {
     evaluate,
     open
 } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
@@ -77,6 +77,7 @@ export default function (in: Input): Output {
     })
 
     const b_cur = binding({
+        synthetic: constant_temp,
         state: state.statements,
         name: "cur_root",
         type_expr: null,
@@ -85,6 +86,7 @@ export default function (in: Input): Output {
     })
 
     const b_next = binding({
+        synthetic: constant_temp,
         state: b_cur,
         name: "next_root",
         type_expr: null,
@@ -182,6 +184,7 @@ export default function (in: Input): Output {
     })
 
     const s_ep = binding({
+        synthetic: constant_temp,
         state: phase2.statements,
         name: "old_epoch",
         type_expr: null,

@@ -18,6 +18,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as B,
     ExpressionsPrimitive as P,
@@ -74,6 +75,7 @@ export default function (in: Input): Output {
     const total = identifier({ state: length.state, name: "total" })
 
     const with_total = binding({
+        synthetic: constant_temp,
         state: advance,
         name: "total",
         type_expr: null,
@@ -93,6 +95,7 @@ export default function (in: Input): Output {
     const hdr = identifier({ state: header.state, name: "hdr" })
 
     const with_header = binding({
+        synthetic: constant_temp,
         state: with_total,
         name: "hdr",
         type_expr: null,

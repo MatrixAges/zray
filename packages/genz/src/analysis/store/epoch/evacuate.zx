@@ -13,6 +13,7 @@ import {
 } from "@/ast/context"
 import { assignment, binding, evaluate } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K,
@@ -173,6 +174,7 @@ export default function (in: Input): Output {
     })
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: st_ret.statements,
         name: "old_idx",
         type_expr: null,
@@ -181,6 +183,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "standby_idx",
         type_expr: null,
@@ -194,6 +197,7 @@ export default function (in: Input): Output {
     })
 
     const s2 = binding({
+        synthetic: constant_temp,
         state: st_ed.statements,
         name: "cur_root",
         type_expr: null,
@@ -202,6 +206,7 @@ export default function (in: Input): Output {
     })
 
     const s3 = binding({
+        synthetic: constant_temp,
         state: s2,
         name: "next_root",
         type_expr: null,
@@ -213,6 +218,7 @@ export default function (in: Input): Output {
     const s5 = evaluate({ state: s4, value: pub_store.id, discard: false })
 
     const s6 = binding({
+        synthetic: constant_temp,
         state: s5,
         name: "old_epoch",
         type_expr: null,

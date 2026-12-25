@@ -1,12 +1,13 @@
 import encoding from "std:encoding"
 import integers from "std:integer"
+import { mut_max_params, mut_multi_param_bit } from "core/function_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { text } from "@/zx/analysis/semantic/resolving/source"
 
 import { annotation } from "../../types"
-import { mut_limit_message, mut_multi_param_bit } from "./const"
+import { mut_limit_message } from "./const"
 
 import type { PrivateParameter } from "@/zx/frontend/parser/syntax/model"
 import type { Prepared } from "../../model"
@@ -90,7 +91,7 @@ export default function (in: Input): Output {
                         end: raw.name.end
                     }
                 }
-            } else if (cur.pos >= 31 && has_mut) {
+            } else if (cur.pos >= mut_max_params && has_mut) {
                 cur.state = {
                     ...cur.state,
                     diagnostic: {

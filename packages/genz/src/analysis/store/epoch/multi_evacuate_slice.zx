@@ -9,7 +9,7 @@ import {
     open,
     result
 } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
@@ -29,6 +29,7 @@ export default function (in: Input): Output {
     const st = p.state
 
     const s_cell = binding({
+        synthetic: constant_temp,
         state: st.statements,
         name: "cell",
         type_expr: null,
@@ -44,6 +45,7 @@ export default function (in: Input): Output {
     })
 
     const s_sa = binding({
+        synthetic: constant_temp,
         state: br_cell,
         name: "sa",
         type_expr: null,
@@ -59,6 +61,7 @@ export default function (in: Input): Output {
     })
 
     const s_old = binding({
+        synthetic: constant_temp,
         state: br_sa,
         name: "old_idx",
         type_expr: null,
@@ -67,6 +70,7 @@ export default function (in: Input): Output {
     })
 
     const s_sby = binding({
+        synthetic: constant_temp,
         state: s_old,
         name: "standby_idx",
         type_expr: null,
@@ -80,6 +84,7 @@ export default function (in: Input): Output {
     })
 
     const s_bk = binding({
+        synthetic: constant_temp,
         state: st_ed1.statements,
         name: "backing",
         type_expr: null,
@@ -109,6 +114,7 @@ export default function (in: Input): Output {
     })
 
     const s_dst = binding({
+        synthetic: constant_temp,
         state: s_st,
         name: "dst",
         type_expr: null,
@@ -117,6 +123,7 @@ export default function (in: Input): Output {
     })
 
     const s_src = binding({
+        synthetic: constant_temp,
         state: s_dst,
         name: "src",
         type_expr: null,
@@ -133,6 +140,7 @@ export default function (in: Input): Output {
     })
 
     const s_cur = binding({
+        synthetic: constant_temp,
         state: s_bsz,
         name: "cur_root",
         type_expr: null,
@@ -141,6 +149,7 @@ export default function (in: Input): Output {
     })
 
     const s_nxt = binding({
+        synthetic: constant_temp,
         state: s_cur,
         name: "next_root",
         type_expr: null,
@@ -262,6 +271,7 @@ export default function (in: Input): Output {
     })
 
     const f_ep = binding({
+        synthetic: constant_temp,
         state: phase2.statements,
         name: "old_epoch",
         type_expr: null,

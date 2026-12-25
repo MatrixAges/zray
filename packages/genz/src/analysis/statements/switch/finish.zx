@@ -1,5 +1,5 @@
 import { binding, header } from "@/ast/statements"
-import { StatementsKind } from "@/printer/model"
+import { constant_temp, StatementsKind } from "@/printer/model"
 
 import type { State as Input, Output } from "./model"
 
@@ -7,6 +7,7 @@ export default function (in: Input): Output {
     const children = in.branches.pick("tags", "offsets")
 
     const subject = binding({
+        synthetic: constant_temp,
         table: {
             ...in.context.statements,
             ...in.branches,

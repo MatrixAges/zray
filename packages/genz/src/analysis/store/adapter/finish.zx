@@ -3,6 +3,7 @@ import integers from "std:integer"
 import { fresh } from "@/ast"
 import { binding, block, identifier, object } from "@/ast/context"
 import { appendValues } from "@/ast/fields"
+import { constant_temp } from "@/printer/model"
 
 import { block_prefix, context_prefix } from "./const"
 import container from "./container"
@@ -56,6 +57,7 @@ export default function (in: Input): Output {
     const first = structure.state.context.statements.tags.length
 
     const declared = binding({
+        synthetic: constant_temp,
         state: structure.state.context,
         name: context_name,
         value: structure.id

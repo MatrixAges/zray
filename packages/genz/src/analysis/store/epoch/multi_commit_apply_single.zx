@@ -1,6 +1,6 @@
 import { binary, field, integer, subscript } from "@/ast/context"
 import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { self_name, name } from "../lifecycle"
 import { version_prefix } from "../storage/const"
@@ -19,6 +19,7 @@ export default function (in: Input): Output {
     const s1 = evaluate({ state: d0.statements, value: p.drain_c, discard: false })
 
     const s2 = binding({
+        synthetic: constant_temp,
         state: s1,
         name: "prev_root",
         type_expr: null,
@@ -37,6 +38,7 @@ export default function (in: Input): Output {
     })
 
     const s5 = binding({
+        synthetic: constant_temp,
         state: s4,
         name: "dst",
         type_expr: null,
@@ -57,6 +59,7 @@ export default function (in: Input): Output {
     const d2 = deferExpr({ state: { ...d1, statements: s6 }, value: p.ma_deinit })
 
     const s7 = binding({
+        synthetic: constant_temp,
         state: d2.statements,
         name: "map_alloc",
         type_expr: null,
@@ -83,6 +86,7 @@ export default function (in: Input): Output {
     })
 
     const s10 = binding({
+        synthetic: constant_temp,
         state: s9,
         name: "promoted_txn",
         type_expr: null,
@@ -91,6 +95,7 @@ export default function (in: Input): Output {
     })
 
     const s11 = binding({
+        synthetic: constant_temp,
         state: s10,
         name: "next_root",
         type_expr: null,

@@ -11,7 +11,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { initial_prefix, store_prefix, name } from "../lifecycle"
 import { output_name, version_prefix } from "../storage/const"
@@ -201,6 +201,7 @@ export default function (in: Input): Output {
                     })
                     const sc = open(c.stmts)
                     const s1 = binding({
+                        synthetic: constant_temp,
                         state: sc.state,
                         name: "promoted",
                         type_expr: null,
@@ -208,6 +209,7 @@ export default function (in: Input): Output {
                         mutable: false
                     })
                     const s2 = binding({
+                        synthetic: constant_temp,
                         state: s1,
                         name: "created",
                         type_expr: null,

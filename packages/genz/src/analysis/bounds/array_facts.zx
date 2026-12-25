@@ -1,13 +1,12 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     CollectionKind,
-    ExpressionKind,
-    UnaryOperator
+    ExpressionKind
 } from "core/expression_table/kinds"
 
+import resolveArrayOrigin from "./array_origin"
 import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
@@ -36,7 +35,7 @@ export default function (in: Input): Output {
     const { expressions, aliases, facts, target_key } = in
 
     const empty: Fact[] = []
-    const origin = resolveArrayOrigin(expressions, aliases, in.expr_id)
+    const origin = resolveArrayOrigin({ expressions, aliases, start: in.expr_id })
     const slen = staticLength({ expressions, id: origin.value })
 
     const with_static = match {
@@ -148,11 +147,11 @@ export default function (in: Input): Output {
     }
 
     if (k == ExpressionKind.ListUpdate) {
-        const tgt = resolveArrayOrigin(
+        const tgt = resolveArrayOrigin({
             expressions,
             aliases,
-            expressions.rhs[origin.value]
-        )
+            start: expressions.rhs[origin.value]
+        })
 
         const tlen = staticLength({ expressions, id: tgt.value })
 
@@ -258,63 +257,6 @@ function copyOriginFacts(
         },
         return: s => s.out
     })
-}
-
-function resolveArrayOrigin(
-    expressions: Expressions,
-    aliases: Alias[],
-    start: u32
-): { key: PathKey, value: u32 } {
-    const initial = source({ expressions, aliases, id: start })
-
-    return loop({ res: initial, steps: 0, done: false }, {
-        while: s => !s.done && s.steps < 16,
-        next: s => {
-            const next_id = unwrapOriginStep(expressions, aliases, s.res.value)
-
-            if (next_id.is_not_null) {
-                s.res = source({ expressions, aliases, id: next_id })
-                s.steps += 1
-            } else {
-                s.done = true
-            }
-        },
-        return: s => s.res
-    })
-}
-
-function unwrapOriginStep(expressions: Expressions, aliases: Alias[], v: u32): u32? {
-    const vk = expressions.kinds[v]
-
-    if (
-        vk == ExpressionKind.Unary &&
-            decodeUnaryOperator(expressions.rhs[v]) == UnaryOperator.Copy
-    ) {
-        return expressions.lhs[v]
-    }
-
-    if (vk != ExpressionKind.TupleField || expressions.rhs[v].is_not_zero) {
-        return null
-    }
-
-    const op = source({
-        expressions,
-        aliases,
-        id: expressions.lhs[v]
-    }).value
-
-    if (expressions.kinds[op] != ExpressionKind.ListOperation) {
-        return null
-    }
-
-    const first: u64 = expressions.lhs[op]
-    const ck = decodeCollectionKind(expressions.extra[first])
-
-    if (ck == CollectionKind.Sort || ck == CollectionKind.Reverse) {
-        return expressions.extra[first + 1]
-    }
-
-    return null
 }
 
 function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fact? {

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import {
@@ -8,8 +7,9 @@ import {
 import children from "./children"
 import expressionTraits from "./expression_traits"
 import mutationRoot from "./mutation_root"
+import scanStatement from "./scan_statement"
 
-import type { Ast, Range, Statements } from "../model"
+import type { Ast, Range } from "../model"
 import type { Facts, Node, Use } from "./model"
 
 export type Input = { ast: Ast[], body: Range, parameters: Range }
@@ -32,19 +32,13 @@ export default function (in: Input): Output {
 
     const bindings: Map<string, u32> = Map.empty()
     const jumps: Map<string, u32> = Map.empty()
+    const synthetics: Map<string, u8> = Map.empty()
     const uses: Map<string, Use> = Map.empty()
     const pure: Map<u64, u64> = Map.empty()
     const stack: Node[] = []
     const ranges: Range[] = [in.body]
     const zero: u32 = 0
     const weight: u64 = 0
-
-    const base: Node = {
-        id: 0,
-        conditional: false,
-        blocked: false,
-        barrier: false
-    }
 
     const params = loop({ bindings, i: zero }, {
         while: p => p.i < parameters.count,
@@ -59,6 +53,7 @@ export default function (in: Input): Output {
         bindings: params,
         mutated,
         jumps,
+        synthetics,
         uses,
         pure,
         ranges,
@@ -90,110 +85,39 @@ export default function (in: Input): Output {
 
                     const kind = stmts.tags[id]
                     const row = stmts.offsets[id]
-                    const name: u8[]? = match kind {
-                        S.Constant => stmts.constant_name[row],
-                        S.Variable => stmts.variable_name[row],
-                        S.Branch => stmts.branch_capture[row],
-                        S.ForLoop => stmts.for_loop_capture[row],
-                        S.WhileLoop => stmts.while_loop_capture[row],
-                        _ => null
+                    const stmt = scanStatement({
+                        ast,
+                        id,
+                        ranges: s.ranges,
+                        stack: s.stack
+                    })
+
+                    s.stack = stmt.stack
+                    s.ranges = stmt.ranges
+                    s.bindings = register(s.bindings, stmt.name)
+                    s.bindings = register(s.bindings, stmt.extra)
+
+                    if (kind == S.Constant && stmts.constant_synthetic[row].is_not_zero) {
+                        const name = try! encoding.decodeUtf8(stmts.constant_name[row])
+                        s.synthetics =
+                            s.synthetics.set(name, stmts.constant_synthetic[row]).value
                     }
 
-                    if (name.is_not_null) {
-                        s.bindings = register(s.bindings, name)
-
-                        const mutable = match kind {
-                            S.Variable => true,
-                            S.Branch => stmts.branch_capture_reference[row],
-                            S.ForLoop => stmts.for_loop_capture_reference[row],
-                            _ => false
-                        }
-
-                        if (mutable) {
-                            s.mutated =
-                                s.mutated.add(try! encoding.decodeUtf8(name)).value
-                        }
+                    if (stmt.mutable && stmt.name.is_not_null) {
+                        s.mutated =
+                            s.mutated.add(try! encoding.decodeUtf8(stmt.name)).value
                     }
 
                     if (kind == S.BreakValue) {
                         s.jumps = register(s.jumps, stmts.break_value_label[row])
-                    } else if (kind == S.Branch) {
-                        s.bindings = register(s.bindings, stmts.branch_error_capture[row])
-                        s.ranges = s.ranges.push({
-                            first: stmts.branch_yes_start[row],
-                            count: stmts.branch_yes_len[row]
-                        }).value.push({
-                            first: stmts.branch_no_start[row],
-                            count: stmts.branch_no_len[row]
-                        }).value
-                    } else if (kind == S.ForLoop) {
-                        s.bindings =
-                            register(s.bindings, stmts.for_loop_index_capture[row])
-                        s.ranges = s.ranges.push({
-                            first: stmts.for_loop_body_start[row],
-                            count: stmts.for_loop_body_len[row]
-                        }).value
-                    } else if (kind == S.WhileLoop) {
-                        s.ranges = s.ranges.push({
-                            first: stmts.while_loop_body_start[row],
-                            count: stmts.while_loop_body_len[row]
-                        }).value
-                    } else if (kind == S.Scope) {
-                        s.ranges = s.ranges.push({
-                            first: stmts.scope_start[row],
-                            count: stmts.scope_len[row]
-                        }).value
-                    } else if (kind == S.DeferScope) {
-                        s.ranges = s.ranges.push({
-                            first: stmts.defer_scope_start[row],
-                            count: stmts.defer_scope_len[row]
-                        }).value
-                    }
-
-                    const root = statementValue(stmts, kind, row)
-                    const blocked = match kind {
-                        S.ForLoop => true,
-                        S.WhileLoop => true,
-                        S.DeferExpression => true,
-                        S.ErrdeferExpression => true,
-                        S.Discard => match {
-                            root.is_null => true,
-                            _ => tree.tags[root] == E.Identifier
-                        },
-                        S.Expression => match {
-                            root.is_null => true,
-                            _ => tree.tags[root] == E.Identifier
-                        },
-                        _ => false
-                    }
-
-                    if (root.is_not_null) {
-                        s.stack = s.stack.push({ ...base, id: root, blocked }).value
-                    }
-
-                    const target: u32? = match kind {
-                        S.Constant => stmts.constant_type_expr[row],
-                        S.Variable => stmts.variable_type_expr[row],
-                        S.Assignment => stmts.assignment_target[row],
-                        _ => null
-                    }
-
-                    if (kind == S.Assignment) {
-                        const target_id = stmts.assignment_target[row]
+                    } else if (kind == S.Assignment) {
                         const breaks = { ...labels, jumps: s.jumps }
-                        const key = mutationRoot(tree, breaks, target_id)
+                        const key =
+                            mutationRoot(tree, breaks, stmts.assignment_target[row])
 
                         if (key.is_not_null) {
                             s.mutated = s.mutated.add(key).value
                         }
-                    }
-
-                    if (target.is_not_null) {
-                        s.stack = s.stack.push({
-                            ...base,
-                            id: target,
-                            blocked: true
-                        }).value
                     }
                 }
             } else {
@@ -210,10 +134,9 @@ export default function (in: Input): Output {
                     s.weight += 1
 
                     if (kind == E.Identifier) {
-                        const raw = tree.identifier[row]
+                        const name = try! encoding.decodeUtf8(tree.identifier[row])
 
-                        if (synthetic(raw)) {
-                            const name = try! encoding.decodeUtf8(raw)
+                        if (s.synthetics.has(name)) {
                             const previous = s.uses.get(name)
                             const count: u32 = previous.is_null ? 1 : previous.count + 1
                             const blocked =
@@ -320,32 +243,4 @@ function register(names: Map<string, u32>, raw: u8[]?): Map<string, u32> {
     const count = names.get(key).or_zero
 
     return names.set(key, count + 1).value
-}
-
-function synthetic(name: u8[]): bool {
-    return match {
-        bytes.startsWithText(name, 0, "operand_") => true,
-        bytes.startsWithText(name, 0, "value_") => true,
-        bytes.startsWithText(name, 0, "index_") => true,
-        _ => bytes.equals(name, "native_result".bytes)
-    }
-}
-
-function statementValue(stmts: Statements, kind: S, row: u32): u32? {
-    return match kind {
-        S.Constant => stmts.constant_value[row],
-        S.Variable => stmts.variable_value[row],
-        S.Result => stmts.result[row],
-        S.Expression => stmts.expression[row],
-        S.Discard => stmts.discard[row],
-        S.DiscardError => stmts.discard_error[row],
-        S.Assignment => stmts.assignment_value[row],
-        S.BreakValue => stmts.break_value_value[row],
-        S.Branch => stmts.branch_condition[row],
-        S.ForLoop => stmts.for_loop_iterable[row],
-        S.WhileLoop => stmts.while_loop_condition[row],
-        S.DeferExpression => stmts.defer_expression[row],
-        S.ErrdeferExpression => stmts.errdefer_expression[row],
-        _ => null
-    }
 }

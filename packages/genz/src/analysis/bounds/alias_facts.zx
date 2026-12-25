@@ -6,10 +6,9 @@ import arrayFacts from "./array_facts"
 import resolveKey from "./key"
 import literal from "./literal"
 import loopReturn from "./loop_return"
+import minimumOperands from "./minimum_operands"
 import { FactKind } from "./model"
-import sameKey from "./same_key"
 import source from "./source"
-import isUnsigned from "./unsigned"
 import unwrapScopes from "./unwrap_scopes"
 import upperBound from "./upper_bound"
 
@@ -46,12 +45,17 @@ export default function (in: Input): Output {
     const empty: Fact[] = []
 
     if (kind == ExpressionKind.Conditional) {
-        const min_out = minFacts(
-            expressions,
-            unwrapped.aliases,
-            val,
-            sym_key
-        )
+        const ctx = { expressions, aliases: unwrapped.aliases }
+        const operands = minimumOperands({ ...ctx, id: val })
+
+        const min_out = match {
+            operands.is_not_null => boundSymLe(
+                boundSymLe(empty, ctx, { sym_key, expr_id: operands.left }),
+                ctx,
+                { sym_key, expr_id: operands.right }
+            ),
+            _ => empty
+        }
 
         const ub = upperBound({
             expressions,
@@ -123,134 +127,13 @@ export default function (in: Input): Output {
     return direct.is_not_empty ? direct : empty
 }
 
-function minFacts(
-    expressions: Expressions,
-    aliases: Alias[],
-    cond_expr: u32,
-    sym_key: PathKey
-): Fact[] {
-    const empty: Fact[] = []
-
-    const cond = source({
-        expressions,
-        aliases,
-        id: expressions.rhs[cond_expr]
-    }).value
-
-    if (expressions.kinds[cond] != ExpressionKind.Binary) {
-        return empty
-    }
-
-    const op = decodeBinaryOperator(expressions.rhs[cond])
-    const c_first: u64 = expressions.lhs[cond]
-    const left = expressions.extra[c_first]
-    const right = expressions.extra[c_first + 1]
-
-    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
-        return empty
-    }
-
-    const first: u64 = expressions.lhs[cond_expr]
-    const yes = expressions.extra[first]
-    const no = expressions.extra[first + 1]
-
-    const is_min = match {
-        op == BinaryOperator.Less || op == BinaryOperator.LessEqual =>
-            sameExpr(
-                expressions,
-                aliases,
-                left,
-                yes
-            ) &&
-            sameExpr(
-                expressions,
-                aliases,
-                right,
-                no
-            ),
-        op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
-            sameExpr(
-                expressions,
-                aliases,
-                left,
-                no
-            ) &&
-            sameExpr(
-                expressions,
-                aliases,
-                right,
-                yes
-            ),
-        _ => false
-    }
-
-    if (!is_min) {
-        return empty
-    }
-
-    const with_left = boundSymLe(
-        empty,
-        { expressions, aliases },
-        sym_key,
-        left
-    )
-
-    return boundSymLe(
-        with_left,
-        { expressions, aliases },
-        sym_key,
-        right
-    )
-}
-
-function sameExpr(
-    expressions: Expressions,
-    aliases: Alias[],
-    a: u32,
-    b: u32
-): bool {
-    const sa = source({ expressions, aliases, id: a })
-    const sb = source({ expressions, aliases, id: b })
-
-    if (sa.value == sb.value) {
-        return true
-    }
-
-    if (sa.key.valid && sameKey({ a: sa.key, b: sb.key })) {
-        return true
-    }
-
-    const len_a = expressions.kinds[sa.value] == ExpressionKind.Length
-    const len_b = expressions.kinds[sb.value] == ExpressionKind.Length
-
-    if (len_a && len_b) {
-        return sameKey({
-            a: resolveKey({
-                expressions,
-                aliases,
-                id: expressions.lhs[sa.value]
-            }),
-            b: resolveKey({
-                expressions,
-                aliases,
-                id: expressions.lhs[sb.value]
-            })
-        })
-    }
-
-    const la = literal({ expressions, id: sa.value })
-    const lb = literal({ expressions, id: sb.value })
-
-    return la.is_not_null && lb.is_not_null && la == lb
-}
-
 function boundSymLe(
     out: Fact[],
     ctx: { expressions: Expressions, aliases: Alias[] },
-    sym_key: PathKey,
-    expr_id: u32
+    target: { sym_key: PathKey, expr_id: u32 }
 ): Fact[] {
     const { expressions, aliases } = ctx
+    const { sym_key, expr_id } = target
 
     const s = source({ expressions, aliases, id: expr_id })
 

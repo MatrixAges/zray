@@ -9,6 +9,7 @@ import {
 } from "@/ast/context"
 import { binding, evaluate, guard } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
     ExpressionsKind as K
@@ -56,6 +57,7 @@ export default function (in: Input): Output {
     const needed_name = "needed"
 
     const needed_binding = binding({
+        synthetic: constant_temp,
         state: hinted,
         name: needed_name,
         value: needed.id,
@@ -126,6 +128,7 @@ export default function (in: Input): Output {
     const new_cap_name = "new_cap"
 
     const growing = binding({
+        synthetic: constant_temp,
         state: grown.state.statements,
         name: new_cap_name,
         value: grown.id,

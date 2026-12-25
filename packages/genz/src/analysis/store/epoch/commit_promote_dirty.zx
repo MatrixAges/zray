@@ -11,7 +11,7 @@ import {
     standardField
 } from "@/ast/context"
 import { binding } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
@@ -127,6 +127,7 @@ export default function (in: Input): Output {
     const self_id = st0.self
 
     const b_scr = binding({
+        synthetic: constant_temp,
         state: st0.statements,
         name: "scr_alloc",
         type_expr: null,

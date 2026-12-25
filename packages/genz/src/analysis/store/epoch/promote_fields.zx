@@ -9,7 +9,7 @@ import {
     pointer
 } from "@/ast/context"
 import { assignment, binding, branch, evaluate, open } from "@/ast/statements/builder"
-import { ExpressionsBuiltinName as Builtin } from "@/printer/model"
+import { constant_temp, ExpressionsBuiltinName as Builtin } from "@/printer/model"
 
 import { addFunction, fallibleType } from "./ast"
 import promoteFieldsCommon from "./promote_fields_common"
@@ -65,6 +65,7 @@ export default function (in: Input): Output {
     }))
 
     const psf_s0 = binding({
+        synthetic: constant_temp,
         state: s_void_ret.state.statements,
         name: "info",
         type_expr: null,
@@ -75,6 +76,7 @@ export default function (in: Input): Output {
     const psf_scope = open(psf_s0)
 
     const psf_b1a = binding({
+        synthetic: constant_temp,
         state: psf_scope.state,
         name: "f_name",
         type_expr: null,
@@ -83,6 +85,7 @@ export default function (in: Input): Output {
     })
 
     const psf_b1 = binding({
+        synthetic: constant_temp,
         state: psf_b1a,
         name: "f_type",
         type_expr: null,

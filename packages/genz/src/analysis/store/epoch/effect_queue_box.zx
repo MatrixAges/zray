@@ -15,6 +15,7 @@ import {
 import { appendValues as appendFields } from "@/ast/fields"
 import { assignment, binding, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBuiltinName as Builtin,
     ExpressionsPrimitive as P
 } from "@/printer/model"
@@ -169,6 +170,7 @@ export default function (in: Input): Output {
     )
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: ret_t.state.statements,
         name: "BoxT",
         value: box_t.id,
@@ -176,6 +178,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "box",
         value: create_box.id,

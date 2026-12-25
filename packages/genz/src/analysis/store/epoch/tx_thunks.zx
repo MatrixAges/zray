@@ -12,7 +12,7 @@ import {
 } from "@/ast/context"
 import { container } from "@/ast/expressions"
 import { binding, evaluate, result } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
 
 import {
     invoke_reducer_name,
@@ -79,6 +79,7 @@ export default function (in: Input): Output {
         st0.source.declaration_base + integers.narrow(st0.declarations.tags.length)
 
     const ra_b0 = binding({
+        synthetic: constant_temp,
         state: st0.statements,
         name: "res",
         type_expr: null,

@@ -1,5 +1,6 @@
 import { call, comptime, field, identifier } from "@/ast/context"
 import { binding, branch, evaluate, open } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { addFunction } from "./ast"
 
@@ -39,6 +40,7 @@ export default function (in: Input): Output {
     })
 
     const s_b0 = binding({
+        synthetic: constant_temp,
         state: s.statements,
         name: "info",
         type_expr: null,
@@ -49,6 +51,7 @@ export default function (in: Input): Output {
     const sc = open(s_b0)
 
     const s_b1 = binding({
+        synthetic: constant_temp,
         state: sc.state,
         name: "f_name",
         type_expr: null,
@@ -57,6 +60,7 @@ export default function (in: Input): Output {
     })
 
     const s_b2 = binding({
+        synthetic: constant_temp,
         state: s_b1,
         name: "f_type",
         type_expr: null,

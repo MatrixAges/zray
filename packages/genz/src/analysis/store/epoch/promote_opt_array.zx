@@ -16,7 +16,11 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op, ExpressionsKind as K } from "@/printer/model"
+import {
+    constant_temp,
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K
+} from "@/printer/model"
 
 import type { State } from "./model"
 import type { BaseIds } from "./promote_base"
@@ -135,6 +139,7 @@ export default function (in: Input): Output {
     const opt_scope = open(state.statements)
 
     const opt_b0 = binding({
+        synthetic: constant_temp,
         state: opt_scope.state,
         name: "info",
         type_expr: null,
@@ -160,6 +165,7 @@ export default function (in: Input): Output {
     const arr_scope = open(s2)
 
     const arr_b0 = binding({
+        synthetic: constant_temp,
         state: arr_scope.state,
         name: "info",
         type_expr: null,

@@ -21,6 +21,11 @@ export default function (in: Input): Output {
             state.files = state.files.push({
                 name: (memory.readTextColumn(columns.names, row, false).or_empty),
                 source: memory.readTextColumn(columns.sources, row, false).or_empty.bytes,
+                regular_calls: memory.readTextListColumn(
+                    columns.regular_calls,
+                    row,
+                    false
+                ).or_empty,
                 imports:
                     (
                         memory.readTextListColumn(

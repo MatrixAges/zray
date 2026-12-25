@@ -248,23 +248,14 @@ export default function (in: Input): Output {
         }).value
     }
 
-    if (kind == E.Index) {
-        return stack.push(barrier).value.push({
-            ...node,
-            id: tree.index_index[row]
-        }).value.push({
-            ...node,
-            id: tree.index_target[row]
-        }).value
-    }
+    if (kind == E.Index || kind == E.Range) {
+        const index = kind == E.Index
+        const left = index ? tree.index_target[row] : tree.range_start[row]
+        const right = index ? tree.index_index[row] : tree.range_end[row]
 
-    if (kind == E.Range) {
-        return stack.push(barrier).value.push({
+        return stack.push(barrier).value.push({ ...node, id: right }).value.push({
             ...node,
-            id: tree.range_end[row]
-        }).value.push({
-            ...node,
-            id: tree.range_start[row]
+            id: left
         }).value
     }
 

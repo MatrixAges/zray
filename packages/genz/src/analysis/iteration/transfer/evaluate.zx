@@ -8,7 +8,11 @@ import {
     conditional,
     unary
 } from "@/ast/context"
-import { ExpressionsBinaryOperator, ExpressionsUnaryOperator } from "@/printer/model"
+import {
+    constant_temp,
+    ExpressionsBinaryOperator,
+    ExpressionsUnaryOperator
+} from "@/printer/model"
 
 import { block_prefix } from "./const"
 
@@ -18,6 +22,7 @@ export default function (in: Input): Output {
     const first = in.context.statements.tags.length
 
     const input = binding({
+        synthetic: constant_temp,
         state: in.context,
         name: in.names.operand,
         value: in.source.value

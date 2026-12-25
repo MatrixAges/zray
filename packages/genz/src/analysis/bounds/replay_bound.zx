@@ -1,5 +1,6 @@
-import { max_u64 } from "core/const"
 import { BinaryOperator } from "core/expression_table/kinds"
+
+import applyBound from "./apply_bound"
 
 export type Input = {
     ops: BinaryOperator[],
@@ -15,46 +16,18 @@ export default function (in: Input): Output {
         return null
     }
 
-    const replay = loop({ pos: in.ops.length, valid: true, acc: in.base }, {
-        while: s => s.valid && s.pos.is_positive,
+    const base: u64? = in.base
+
+    return loop({ pos: in.ops.length, acc: base }, {
+        while: s => s.acc.is_not_null && s.pos.is_positive,
         next: s => {
             s.pos -= 1
-            const amount = in.amounts[s.pos]
-            const op = in.ops[s.pos]
-
-            if (op == BinaryOperator.ShiftLeft) {
-                if (s.acc <= (max_u64 >> amount)) {
-                    s.acc = s.acc << amount
-                } else {
-                    s.valid = false
-                }
-            } else if (op == BinaryOperator.ShiftRight) {
-                s.acc = s.acc >> amount
-            } else if (op == BinaryOperator.Divide) {
-                if (amount.is_positive) {
-                    s.acc = s.acc / amount
-                } else {
-                    s.valid = false
-                }
-            } else if (op == BinaryOperator.Multiply) {
-                if (amount.is_zero) {
-                    s.acc = 0
-                } else if (s.acc <= max_u64 / amount) {
-                    s.acc = s.acc * amount
-                } else {
-                    s.valid = false
-                }
-            } else if (op == BinaryOperator.Add) {
-                if (s.acc <= max_u64 - amount) {
-                    s.acc = s.acc + amount
-                } else {
-                    s.valid = false
-                }
-            } else {
-                s.valid = false
-            }
-        }
+            s.acc = applyBound({
+                base: s.acc.or_zero,
+                op: in.ops[s.pos],
+                amt: in.amounts[s.pos]
+            })
+        },
+        return: s => s.acc
     })
-
-    return replay.valid ? replay.acc : null
 }

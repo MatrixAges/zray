@@ -1,6 +1,6 @@
 import { field, method as invoke, text } from "@/ast/context"
 import { binding } from "@/ast/statements/builder"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind } from "@/printer/model"
 
 import { Policy } from "../../lifecycle"
 import { published_root_field_name } from "../../storage/const"
@@ -45,6 +45,7 @@ function bindRootSnapshot(input: Input): Output {
             ...input,
             context: snap.state,
             statements: binding({
+                synthetic: constant_temp,
                 state: input.statements,
                 name: "zx_roots",
                 type_expr: null,
@@ -71,6 +72,7 @@ function bindRootSnapshot(input: Input): Output {
         ...input,
         context: loaded.state,
         statements: binding({
+            synthetic: constant_temp,
             state: input.statements,
             name: "zx_root",
             type_expr: null,

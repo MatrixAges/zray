@@ -13,6 +13,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.body.constant_name.length,
         next: state => {
             state.context = binding({
+                synthetic: in.body.constant_synthetic[state.index],
                 state: state.context,
                 name: in.body.constant_name[state.index],
                 value: in.body.constant_value[state.index]

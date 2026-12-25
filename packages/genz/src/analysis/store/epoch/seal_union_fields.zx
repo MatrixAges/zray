@@ -9,6 +9,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, evaluate, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
@@ -97,6 +98,7 @@ export default function (in: Input): Output {
     })
 
     const u0 = binding({
+        synthetic: constant_temp,
         state: s.statements,
         name: "info",
         type_expr: null,
@@ -107,6 +109,7 @@ export default function (in: Input): Output {
     const usc = open(u0)
 
     const u1 = binding({
+        synthetic: constant_temp,
         state: usc.state,
         name: "f_name",
         type_expr: null,
@@ -115,6 +118,7 @@ export default function (in: Input): Output {
     })
 
     const u2 = binding({
+        synthetic: constant_temp,
         state: u1,
         name: "f_type",
         type_expr: null,

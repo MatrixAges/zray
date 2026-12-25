@@ -7,7 +7,7 @@ import {
     undefined as undefinedValue
 } from "@/ast/context"
 import { assignment, binding, evaluate, open, whileLoop } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import type { State as Context } from "@/ast/context"
 import type {
@@ -115,6 +115,7 @@ export default function (in: Input): Output {
     })
 
     const b_keys = binding({
+        synthetic: constant_temp,
         state: b_saved,
         name: "keys",
         type_expr: null,
@@ -123,6 +124,7 @@ export default function (in: Input): Output {
     })
 
     const b_vals = binding({
+        synthetic: constant_temp,
         state: b_keys,
         name: "vals",
         type_expr: null,

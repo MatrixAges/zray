@@ -19,6 +19,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin,
     ExpressionsPrimitive as P
@@ -145,6 +146,7 @@ function emitDrain(req: Output): Output {
     const outer_sc = open(ret_t.state.statements)
 
     const b0 = binding({
+        synthetic: constant_temp,
         state: outer_sc.state,
         name: "alloc",
         value: alloc.id,
@@ -152,6 +154,7 @@ function emitDrain(req: Output): Output {
     })
 
     const b1 = binding({
+        synthetic: constant_temp,
         state: b0,
         name: "batch",
         value: dupe_call.id,
@@ -171,6 +174,7 @@ function emitDrain(req: Output): Output {
     const inner_sc = open(b3)
 
     const ib0 = binding({
+        synthetic: constant_temp,
         state: inner_sc.state,
         name: "item",
         value: item_el.id,

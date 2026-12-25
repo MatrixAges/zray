@@ -8,7 +8,7 @@ import {
     open,
     result
 } from "@/ast/statements/builder"
-import { ExpressionsUnaryOperator as U } from "@/printer/model"
+import { constant_temp, ExpressionsUnaryOperator as U } from "@/printer/model"
 
 import { addFunction } from "./ast"
 
@@ -45,6 +45,7 @@ export default function (in: Input): Output {
     })
 
     const loaded = binding({
+        synthetic: constant_temp,
         state: guarded,
         name: "cached",
         type_expr: null,

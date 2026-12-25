@@ -2,7 +2,12 @@ import { binding as construct } from "../statements"
 
 import type { StateBody } from "./model"
 
-export type Input = { state: StateBody, name: u8[], value: u32 }
+export type Input = {
+    state: StateBody,
+    name: u8[],
+    synthetic?: u8,
+    value: u32
+}
 
 export type Output = StateBody
 
@@ -13,6 +18,7 @@ export default function (in: Input): Output {
         table: { ...context.statements, ...body },
         base: 0,
         name: in.name,
+        synthetic: in.synthetic,
         value: in.value
     })
 

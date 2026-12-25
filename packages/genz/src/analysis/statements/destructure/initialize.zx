@@ -1,5 +1,5 @@
 import { header } from "@/ast/expressions"
-import { ExpressionsKind, StatementsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind, StatementsKind } from "@/printer/model"
 
 import type { Input, State as Output } from "./model"
 
@@ -23,6 +23,7 @@ export default function (in: Input): Output {
         statement_tags: [StatementsKind.Constant],
         statement_offsets: [0],
         constant_name: [in.name],
+        constant_synthetic: [constant_temp],
         constant_type_expr: [null],
         constant_value: [in.value],
         constant_exported: [false],

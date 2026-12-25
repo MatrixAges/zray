@@ -4,7 +4,7 @@ import { fresh } from "@/ast"
 import { binding } from "@/ast/body"
 import { address, call, operand_prefix, identifier, initialize } from "@/ast/context"
 import { empty as emptyFields } from "@/ast/fields"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind } from "@/printer/model"
 
 import { Operation } from "../model"
 import publishedRows from "./published_rows"
@@ -41,6 +41,7 @@ export default function (in: Input): Output {
     const bound = match {
         is_ident => { context: context0, body: empty_body },
         _ => binding({
+            synthetic: constant_temp,
             state: { context: { ...context0, serial: name.serial }, body: empty_body },
             name: name.name,
             value: in.value

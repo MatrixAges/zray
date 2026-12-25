@@ -7,6 +7,7 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import { commit_tx_log_name } from "../storage/const"
@@ -39,6 +40,7 @@ export default function (in: Input): Output {
     const d0 = deferExpr({ state: { ...st, statements: b2 }, value: p.unlk_c })
 
     const b3 = binding({
+        synthetic: constant_temp,
         state: d0.statements,
         name: "prev_roots",
         type_expr: null,
@@ -47,6 +49,7 @@ export default function (in: Input): Output {
     })
 
     const b4 = binding({
+        synthetic: constant_temp,
         state: b3,
         name: "prev_merged",
         type_expr: null,
@@ -71,6 +74,7 @@ export default function (in: Input): Output {
     const d1 = deferExpr({ state: { ...b_rv, statements: b5 }, value: p.sa_deinit })
 
     const b6 = binding({
+        synthetic: constant_temp,
         state: d1.statements,
         name: "stage_alloc",
         type_expr: null,

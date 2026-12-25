@@ -9,7 +9,7 @@ import {
     standardField
 } from "@/ast/context"
 import { binding, branch, open, result } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
@@ -99,6 +99,7 @@ export default function (in: Input): Output {
     }))
 
     const b0 = binding({
+        synthetic: constant_temp,
         state: s_ret.state.statements,
         name: "touched",
         type_expr: null,

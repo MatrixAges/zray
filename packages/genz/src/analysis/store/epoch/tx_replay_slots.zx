@@ -10,7 +10,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { initial_prefix, store_prefix, name, reject } from "../lifecycle"
 import {
@@ -121,6 +121,7 @@ export default function (in: Input): Output {
                     error: state_conflict_error.bytes
                 })
                 const s_p = binding({
+                    synthetic: constant_temp,
                     state: rej.statements,
                     name: "promoted",
                     type_expr: null,
@@ -128,6 +129,7 @@ export default function (in: Input): Output {
                     mutable: false
                 })
                 const s_c = binding({
+                    synthetic: constant_temp,
                     state: s_p,
                     name: "created",
                     type_expr: null,

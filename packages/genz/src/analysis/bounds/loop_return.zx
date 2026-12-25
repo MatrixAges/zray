@@ -28,6 +28,13 @@ export type Input = {
 
 export type Output = Fact[]
 
+export type Context = Input.Pick(
+    "expressions",
+    "aliases",
+    "facts",
+    "index"
+)
+
 export default function (in: Input): Output {
     const { expressions } = in
 
@@ -37,40 +44,31 @@ export default function (in: Input): Output {
         start: in.expr_id
     })
 
+    const ctx = {
+        expressions,
+        aliases: unwrapped.aliases,
+        facts: in.facts,
+        index: in.index
+    }
+
+    const sym_key: PathKey = {
+        valid: true,
+        symbol: in.sym,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
     const inner = unwrapped.id
     const kind = expressions.kinds[inner]
     const empty: Fact[] = []
 
     if (kind == ExpressionKind.Iteration) {
         if (in.field.is_not_null) {
-            return emitForField(
-                {
-                    expressions,
-                    aliases: unwrapped.aliases,
-                    facts: in.facts,
-                    index: in.index
-                },
-                { iter_id: inner, field: in.field },
-                {
-                    valid: true,
-                    symbol: in.sym,
-                    field_depth: 0,
-                    field0: 0,
-                    field1: 0
-                }
-            )
+            return emitForField(ctx, { iter_id: inner, field: in.field }, sym_key)
         }
 
-        return fromIteration(
-            {
-                expressions,
-                aliases: unwrapped.aliases,
-                facts: in.facts,
-                index: in.index
-            },
-            inner,
-            in.sym
-        )
+        return fromIteration(ctx, inner, in.sym)
     }
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
@@ -85,23 +83,12 @@ export default function (in: Input): Output {
         }
 
         return emitForField(
-            {
-                expressions,
-                aliases: unwrapped.aliases,
-                facts: in.facts,
-                index: in.index
-            },
+            ctx,
             {
                 iter_id: base.value,
                 field: expressions.rhs[inner]
             },
-            {
-                valid: true,
-                symbol: in.sym,
-                field_depth: 0,
-                field0: 0,
-                field1: 0
-            }
+            sym_key
         )
     }
 
@@ -119,42 +106,16 @@ export default function (in: Input): Output {
             const row = first + s.pos
             const out_field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
             const out_val = expressions.extra[tuple ? row : row + 1 + count]
-            const target_key: PathKey = {
-                valid: true,
-                symbol: in.sym,
-                field_depth: 1,
-                field0: out_field,
-                field1: 0
-            }
+            const target_key: PathKey = { ...sym_key, field_depth: 1, field0: out_field }
 
-            s.out = s.out.concat(
-                fromProjectedValue(
-                    {
-                        expressions,
-                        aliases: unwrapped.aliases,
-                        facts: in.facts,
-                        index: in.index
-                    },
-                    out_val,
-                    target_key
-                )
-            ).value
+            s.out = s.out.concat(fromProjectedValue(ctx, out_val, target_key)).value
             s.pos += 1
         },
         return: s => s.out
     })
 }
 
-function fromProjectedValue(
-    ctx: {
-        expressions: Expressions,
-        aliases: Alias[],
-        facts: Fact[],
-        index?: FactIndex
-    },
-    val_id: u32,
-    target_key: PathKey
-): Fact[] {
+function fromProjectedValue(ctx: Context, val_id: u32, target_key: PathKey): Fact[] {
     const { expressions, aliases } = ctx
 
     const u = unwrapScopes({ expressions, aliases, start: val_id })
@@ -188,16 +149,7 @@ function fromProjectedValue(
     })
 }
 
-function fromIteration(
-    ctx: {
-        expressions: Expressions,
-        aliases: Alias[],
-        facts: Fact[],
-        index?: FactIndex
-    },
-    iter_id: u32,
-    symbol: u32
-): Fact[] {
+function fromIteration(ctx: Context, iter_id: u32, symbol: u32): Fact[] {
     const { expressions, aliases } = ctx
 
     const start: u64 = expressions.lhs[iter_id]
@@ -240,12 +192,7 @@ function fromIteration(
 }
 
 function emitForField(
-    ctx: {
-        expressions: Expressions,
-        aliases: Alias[],
-        facts: Fact[],
-        index?: FactIndex
-    },
+    ctx: Context,
     iter: { iter_id: u32, field: u32 },
     target_key: PathKey
 ): Fact[] {

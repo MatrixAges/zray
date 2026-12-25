@@ -478,6 +478,53 @@ test "Scale A positive: omitted mut forwarding inside mut function and mut proje
     try expectValidSingle(allocator, scale_a_proj_src);
 }
 
+test "mut parameter limit counts all 31 read-only parameters alongside one mut parameter" {
+    const allocator = std.testing.allocator;
+
+    // The parser caps positional parameters at five. Expand the record fields
+    // into individual parameters to exercise the analyzer's mask limit directly.
+    var parsed = try compiler.parse(allocator,
+        \\export default function (mut total: u64, values: {
+        \\    p01: u64, p02: u64, p03: u64, p04: u64, p05: u64,
+        \\    p06: u64, p07: u64, p08: u64, p09: u64, p10: u64,
+        \\    p11: u64, p12: u64, p13: u64, p14: u64, p15: u64,
+        \\    p16: u64, p17: u64, p18: u64, p19: u64, p20: u64,
+        \\    p21: u64, p22: u64, p23: u64, p24: u64, p25: u64,
+        \\    p26: u64, p27: u64, p28: u64, p29: u64, p30: u64,
+        \\    p31: u64
+        \\}): void {
+        \\    total += 1
+        \\}
+    , "main.zx");
+
+    defer parsed.deinit();
+
+    try std.testing.expect(parsed.value == .parsed);
+
+    var input = parsed.value.parsed;
+    const first = input.output.default_parameters[0];
+    var params: [32]@TypeOf(first) = undefined;
+    params[0] = first;
+
+    for (params[1..], input.output.types.fields) |*param, field| {
+        param.* = .{ .name = field.name, .value = field.value, .is_mut = false };
+    }
+
+    input.output.default_parameters = &params;
+
+    var result = try compiler.analyze(allocator, input);
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .diagnostic);
+    try std.testing.expectEqual(.type_mismatch, result.value.diagnostic.code);
+
+    try std.testing.expectEqualStrings(
+        "functions with 'mut' parameters support at most 31 parameters",
+        result.value.diagnostic.message,
+    );
+}
+
 test "MVS-2 E1 negative: read-only roots cannot be passed as mut or mutated" {
     const allocator = std.testing.allocator;
 

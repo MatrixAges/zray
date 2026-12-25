@@ -9,7 +9,7 @@ import {
     identifier,
     result
 } from "@/ast/context"
-import { ExpressionsBuiltinName } from "@/printer/model"
+import { constant_temp, ExpressionsBuiltinName } from "@/printer/model"
 
 import {
     allocator_name,
@@ -76,6 +76,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         context: binding({
+            synthetic: constant_temp,
             state: failed,
             name: items_name.bytes,
             type_expr: null,

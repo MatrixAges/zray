@@ -5,6 +5,7 @@ import accessInfo from "./access_info"
 import resolveKey from "./key"
 import literal from "./literal"
 import { FactKind } from "./model"
+import sameArr from "./same_array"
 import sameKey from "./same_key"
 import verifyConstGroup from "./witness_const"
 import { WitnessKind, no_fact } from "./witness_model"
@@ -56,31 +57,6 @@ export default function (in: Input): Output {
     }
 }
 
-function sameArr(
-    facts: Fact[],
-    candidate: PathKey,
-    target: PathKey,
-    same_idx: u32
-): bool {
-    if (same_idx == no_fact) {
-        return sameKey({ a: candidate, b: target })
-    }
-
-    const sf = facts[same_idx]
-
-    if (sf.kind != FactKind.SameLength) {
-        return false
-    }
-
-    const forward =
-        sameKey({ a: sf.arr, b: candidate }) && sameKey({ a: sf.idx, b: target })
-
-    const backward =
-        sameKey({ a: sf.arr, b: target }) && sameKey({ a: sf.idx, b: candidate })
-
-    return forward || backward
-}
-
 function verifySliceZero(input: Input, access: Access): bool {
     if (!access.slice) {
         return false
@@ -114,12 +90,12 @@ function verifySliceEndLen(input: Input, access: Access): bool {
         id: input.expressions.lhs[access.index_val]
     })
 
-    if (!sameArr(
-        input.facts,
-        end_arr,
-        access.target_key,
-        input.witness.fact_b
-    )) {
+    if (!sameArr({
+        facts: input.facts,
+        candidate: end_arr,
+        target: access.target_key,
+        same_idx: input.witness.fact_b
+    })) {
         return false
     }
 
@@ -202,12 +178,12 @@ function verifyDirect(input: Input, access: Access): bool {
         return false
     }
 
-    return sameArr(
+    return sameArr({
         facts,
-        fa.arr,
-        access.target_key,
-        witness.fact_b
-    )
+        candidate: fa.arr,
+        target: access.target_key,
+        same_idx: witness.fact_b
+    })
 }
 
 function verifyTransitive(input: Input, access: Access): bool {
@@ -251,21 +227,21 @@ function verifyTransitive(input: Input, access: Access): bool {
     const same_idx = !access.slice && !access.previous ? witness.fact_c : no_fact
 
     if (fb.kind == FactKind.UpperBound || fb.kind == FactKind.LessEqLen) {
-        return fb.len >= needed && sameArr(
+        return fb.len >= needed && sameArr({
             facts,
-            fb.arr,
-            access.target_key,
+            candidate: fb.arr,
+            target: access.target_key,
             same_idx
-        )
+        })
     }
 
     if (fb.kind == FactKind.LengthEqVar) {
-        return needed.is_zero && sameArr(
+        return needed.is_zero && sameArr({
             facts,
-            fb.arr,
-            access.target_key,
+            candidate: fb.arr,
+            target: access.target_key,
             same_idx
-        )
+        })
     }
 
     if (fb.kind == FactKind.LessConst && fb.len.is_positive) {

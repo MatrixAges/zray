@@ -8,6 +8,7 @@ import {
     result,
     whileLoop
 } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import complete from "./complete"
 import { idx_name } from "./const"
@@ -43,6 +44,7 @@ export default function (in: Input): Output {
     const no_scope = { ...yes_scope, state: yes_closed.state }
 
     const bind_buf = binding({
+        synthetic: constant_temp,
         state: no_scope.state,
         name: "buf",
         value: e.try_alloc,

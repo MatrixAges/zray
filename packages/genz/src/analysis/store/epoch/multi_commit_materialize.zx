@@ -15,7 +15,7 @@ import {
     standardField
 } from "@/ast/context"
 import { assignment, binding, evaluate, result } from "@/ast/statements/builder"
-import { ExpressionsPrimitive as P } from "@/printer/model"
+import { constant_temp, ExpressionsPrimitive as P } from "@/printer/model"
 
 import { self_name } from "../lifecycle"
 import {
@@ -163,6 +163,7 @@ export default function (in: Input): Output {
     })
 
     const b2 = binding({
+        synthetic: constant_temp,
         state: b1,
         name: "nr",
         type_expr: null,

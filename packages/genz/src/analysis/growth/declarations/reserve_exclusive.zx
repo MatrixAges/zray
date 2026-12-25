@@ -26,6 +26,7 @@ import {
     result
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
     ExpressionsKind as K
@@ -60,6 +61,7 @@ export default function (in: Input): Output {
     const cap_name = "current_cap"
 
     const retaining = binding({
+        synthetic: constant_temp,
         state: in.statements,
         name: cap_name,
         value: retained.id,
@@ -77,6 +79,7 @@ export default function (in: Input): Output {
     const needed_name = "needed"
 
     const needed_bind = binding({
+        synthetic: constant_temp,
         state: retaining,
         name: needed_name,
         value: needed.id,
@@ -247,6 +250,7 @@ export default function (in: Input): Output {
     const raw_name = "raw"
 
     const raw_bind = binding({
+        synthetic: constant_temp,
         state: hinted_else,
         name: raw_name,
         value: raw_call.id,

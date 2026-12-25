@@ -1,5 +1,3 @@
-import { max_u32, max_u64, type_id_u8, type_id_u16, type_id_u32 } from "core/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
@@ -7,10 +5,12 @@ import {
     UnaryOperator
 } from "core/expression_table/kinds"
 
+import binaryBound from "./binary_bound"
 import factUpper from "./fact_upper"
 import literal from "./literal"
 import source from "./source"
 import isUnsigned from "./unsigned"
+import unsignedLimits from "./unsigned_limits"
 import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
@@ -75,13 +75,7 @@ export default function (in: Input): Output {
                 s.base = value.or_zero
                 s.fact_idx = no_fact
             } else {
-                const type_max: u64 = match type_id {
-                    type_id_u8 => 255,
-                    type_id_u16 => 65535,
-                    type_id_u32 => max_u32,
-                    _ => max_u64
-                }
-
+                const type_max = unsignedLimits(type_id).maximum
                 const known = lookupFactUpper(in, resolved.key)
                 const use_known = known.is_not_null && known.bound < type_max
                 const maximum: u64 = use_known ? known.bound : type_max
@@ -109,7 +103,7 @@ export default function (in: Input): Output {
                         s.valid = true
 
                         if (bit_count && isUnsigned(operand_type)) {
-                            const width = bitWidth(operand_type)
+                            const width = unsignedLimits(operand_type).width
 
                             s.base = width <= maximum ? width : maximum
                             s.fact_idx = width <= maximum ? no_fact : max_fact
@@ -131,181 +125,30 @@ export default function (in: Input): Output {
                     s.base = maximum
                     s.fact_idx = max_fact
                 } else {
-                    s = stepBinary(in, s, {
+                    const result = binaryBound({
+                        expressions,
+                        aliases,
                         id,
                         maximum,
-                        max_fact,
-                        known: known.is_not_null
+                        stop: known.is_not_null
                     })
+
+                    const step = result.step
+
+                    if (step.is_not_null) {
+                        s.ops = s.ops.push(step.op).value
+                        s.amounts = s.amounts.push(step.amt).value
+                        s.id = step.id
+                    } else {
+                        s.done = true
+                        s.valid = true
+                        s.base = result.base
+                        s.fact_idx = result.base < maximum ? no_fact : max_fact
+                    }
                 }
             }
         }
     })
-}
-
-function stepBinary(
-    input: Input,
-    cur: Output,
-    info: {
-        id: u32,
-        maximum: u64,
-        max_fact: u32,
-        known: bool
-    }
-): Output {
-    const { expressions } = input
-    const { id, maximum, max_fact } = info
-
-    const op = decodeBinaryOperator(expressions.rhs[id])
-    const first: u64 = expressions.lhs[id]
-    const left = expressions.extra[first]
-    const right = expressions.extra[first + 1]
-
-    if (
-        !isUnsigned(expressions.types[left]) ||
-            !isUnsigned(expressions.types[right])
-    ) {
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    const left_val = source({ expressions, aliases: input.aliases, id: left }).value
-    const right_val = source({ expressions, aliases: input.aliases, id: right }).value
-
-    const right_lit = literal({ expressions, id: right_val })
-    const left_lit = literal({ expressions, id: left_val })
-
-    if (op == BinaryOperator.BitAnd) {
-        const lb: u64 = match {
-            left_lit.is_not_null && left_lit < maximum => left_lit,
-            _ => maximum
-        }
-
-        const rb: u64 = match {
-            right_lit.is_not_null && right_lit < maximum => right_lit,
-            _ => maximum
-        }
-
-        if (lb < maximum || rb < maximum) {
-            return {
-                ...cur,
-                done: true,
-                valid: true,
-                base: lb < rb ? lb : rb,
-                fact_idx: no_fact
-            }
-        }
-
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    if (op == BinaryOperator.Remainder) {
-        if (right_lit.is_not_null && right_lit.is_positive) {
-            const rem_max = right_lit - 1
-
-            if (rem_max < maximum) {
-                return {
-                    ...cur,
-                    done: true,
-                    valid: true,
-                    base: rem_max,
-                    fact_idx: no_fact
-                }
-            }
-        }
-
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    if (info.known) {
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    if (op == BinaryOperator.Multiply || op == BinaryOperator.Add) {
-        if (right_lit.is_not_null) {
-            return {
-                ...cur,
-                ops: cur.ops.push(op).value,
-                amounts: cur.amounts.push(right_lit).value,
-                id: left
-            }
-        }
-
-        if (left_lit.is_not_null) {
-            return {
-                ...cur,
-                ops: cur.ops.push(op).value,
-                amounts: cur.amounts.push(left_lit).value,
-                id: right
-            }
-        }
-
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    if (right_lit.is_null) {
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    const width = bitWidth(expressions.types[left])
-
-    const shift =
-        (op == BinaryOperator.ShiftRight || op == BinaryOperator.ShiftLeft) &&
-        right_lit < width
-
-    const divide = op == BinaryOperator.Divide && right_lit.is_positive
-
-    if (!shift && !divide) {
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: maximum,
-            fact_idx: max_fact
-        }
-    }
-
-    return {
-        ...cur,
-        ops: cur.ops.push(op).value,
-        amounts: cur.amounts.push(right_lit).value,
-        id: left
-    }
 }
 
 function lookupFactUpper(input: Input, key: PathKey): { bound: u64, fact_idx: u32 }? {
@@ -321,13 +164,4 @@ function lookupFactUpper(input: Input, key: PathKey): { bound: u64, fact_idx: u3
     }
 
     return outer
-}
-
-function bitWidth(type_id: u32): u64 {
-    return match type_id {
-        type_id_u8 => 8,
-        type_id_u16 => 16,
-        type_id_u32 => 32,
-        _ => 64
-    }
 }

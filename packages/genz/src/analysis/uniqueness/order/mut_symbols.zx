@@ -1,5 +1,6 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { mut_multi_param_bit } from "core/function_table/const"
 
 import placeRoot from "./mut_place"
 
@@ -15,7 +16,6 @@ export default function (in: Input): Output {
 
     const mut_mask = in.mut_mask.or_zero
 
-    const multi: u32 = 0x80000000
     const zero: u32 = 0
 
     const bound = control.mut_bind_symbols
@@ -26,8 +26,8 @@ export default function (in: Input): Output {
     }
 
     const params = match {
-        (mut_mask & multi).is_not_zero => loop({
-            bits: mut_mask ^ multi,
+        (mut_mask & mut_multi_param_bit).is_not_zero => loop({
+            bits: mut_mask ^ mut_multi_param_bit,
             index: zero,
             symbols: initial
         }, {

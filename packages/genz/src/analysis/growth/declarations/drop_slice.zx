@@ -20,6 +20,7 @@ import {
     whileLoop
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
     ExpressionsKind as K,
@@ -197,6 +198,7 @@ export default function (in: Input): Output {
     const cap_scope = open(yes_scope.state)
 
     const b_elem = binding({
+        synthetic: constant_temp,
         state: cap_scope.state,
         name: "Elem",
         value: elem_expr.id,

@@ -17,33 +17,33 @@ pub fn createBatch(owned: std.mem.Allocator, backing: std.mem.Allocator, scratch
     return modules.Batch.fromAnalysis(backing, prep, full, cache, facts);
 }
 
-pub fn appendMissingFns(owned: std.mem.Allocator, backing: std.mem.Allocator, batch: *const modules.Batch, existing: []const modules.File, roots: []const *const zx.ir.Program, out: *std.ArrayList(modules.File)) modules.Error!void {
+pub fn appendMissingFns(owned: std.mem.Allocator, backing: std.mem.Allocator, batch: *const modules.Batch, roots: []const *const zx.ir.Program, calls: []const []const []const u8, out: *std.ArrayList(modules.File)) modules.Error!void {
     if (roots.len == 0) return;
 
     const plan = try references.plan(backing, backing, batch.program.functions, roots, &.{});
 
     defer backing.free(plan.needed);
 
-    for (plan.needed, 0..) |need, id| {
-        if (!need) continue;
+    const units = try modules.publishFunctionUnits(backing, plan, &.{}, batch.analysis.value.value.values);
 
-        const fn_name = batch.names.functions[id];
+    defer backing.free(units);
 
-        if (hasFile(existing, fn_name) or hasFile(out.items, fn_name)) continue;
+    const files = try modules.functionFilesFrom(owned, batch, units, batch.program.native_modules.import_names, calls, &.{});
 
-        const rendered = try batch.emitWithDeps(owned, backing, .{ .function = @fromBackingInt(@intCast(id)) });
+    for (files) |file| {
+        for (out.items) |*existing| {
+            if (!std.mem.eql(u8, existing.name, file.name)) continue;
+            if (hasCall(file) and !hasCall(existing.*)) existing.* = file;
 
-        const raw_imps: []const []const u8 = if (batch.program.functions.readExternal(id)) |ext| blk: {
-            const arr = try owned.alloc([]const u8, 1);
-            arr[0] = batch.program.native_modules.import_names[@backingInt(ext.module)];
-
-            break :blk arr;
-        } else try references.imports(owned, backing, batch.program.functions.expressions[id], batch.program.functions.contracts[id], batch.names.functions, &.{});
-
-        const imps = try appendImportIfNeeded(owned, raw_imps, "zxc_standard", rendered.uses_standard);
-
-        try out.append(owned, .{ .name = fn_name, .source = rendered.source, .imports = imps });
+            break;
+        } else try out.append(owned, file);
     }
+}
+
+fn hasCall(file: modules.File) bool {
+    for (file.variants) |variant| if (std.mem.eql(u8, variant, "call")) return true;
+
+    return false;
 }
 
 pub fn appendImportIfNeeded(owned: std.mem.Allocator, imps: []const []const u8, name: []const u8, needed: bool) std.mem.Allocator.Error![]const []const u8 {
@@ -60,39 +60,69 @@ pub fn appendImportIfNeeded(owned: std.mem.Allocator, imps: []const []const u8, 
     return updated;
 }
 
-fn hasFile(files: []const modules.File, name: []const u8) bool {
-    for (files) |f| if (std.mem.eql(u8, f.name, name)) return true;
-
-    return false;
-}
-
-/// Keep the dependency byte out of the source-only cache used by bulk function generation.
+/// Entries and bulk functions share one versioned format.
 pub const RenderCache = struct {
     pub fn key(digest: [32]u8) [32]u8 {
         var result: [32]u8 = undefined;
 
-        zx.Sha256.hash(&("rendered-v1".* ++ digest), &result, .{});
+        zx.Sha256.hash(&("rendered-v2".* ++ digest), &result, .{});
 
         return result;
     }
-    pub fn valid(data: []const u8) bool {
-        return data.len != 0 and data[0] <= 1;
-    }
 
-    pub fn read(owned: std.mem.Allocator, data: []const u8) generating.Error!generating.Rendered {
-        return .{ .source = try owned.dupe(u8, data[1..]), .uses_standard = data[0] == 1 };
-    }
+    pub fn encode(allocator: std.mem.Allocator, rendered: generating.Rendered) generating.Error![]u8 {
+        var size: usize = 5 + rendered.source.len;
 
-    pub fn put(store: *Cache, name: []const u8, digest: [32]u8, rendered: generating.Rendered) generating.Error!void {
-        const data = try std.heap.smp_allocator.alloc(u8, rendered.source.len + 1);
+        for (rendered.regular_calls) |name| size += 4 + name.len;
 
-        errdefer std.heap.smp_allocator.free(data);
+        const data = try allocator.alloc(u8, size);
+        var cursor: usize = 5;
 
         data[0] = @intFromBool(rendered.uses_standard);
 
-        @memcpy(data[1..], rendered.source);
+        std.mem.writeInt(u32, data[1..5], @intCast(rendered.regular_calls.len), .little);
 
-        try store.putSharedAt(store.entries.position(name), name, digest, data);
+        for (rendered.regular_calls) |name| {
+            std.mem.writeInt(u32, data[cursor..][0..4], @intCast(name.len), .little);
+
+            cursor += 4;
+
+            @memcpy(data[cursor..][0..name.len], name);
+
+            cursor += name.len;
+        }
+
+        @memcpy(data[cursor..], rendered.source);
+
+        return data;
+    }
+
+    pub const View = struct { source: []const u8, regular_calls: []const []const u8 };
+
+    pub fn view(allocator: std.mem.Allocator, data: []const u8) generating.Error!View {
+        const calls = try allocator.alloc([]const u8, std.mem.readInt(u32, data[1..5], .little));
+        const start = Cache.sourceStart(data, calls) orelse unreachable;
+
+        return .{ .source = data[start..], .regular_calls = calls };
+    }
+    pub fn read(owned: std.mem.Allocator, data: []const u8) generating.Error!generating.Rendered {
+        const decoded = try view(owned, data);
+
+        defer owned.free(decoded.regular_calls);
+
+        const source = try owned.dupe(u8, decoded.source);
+
+        errdefer owned.free(source);
+
+        return .{ .source = source, .uses_standard = data[0] == 1, .regular_calls = try generating.Rendered.dupeCalls(owned, decoded.regular_calls) };
+    }
+
+    pub fn put(store: *Cache, name: []const u8, digest: [32]u8, rendered: generating.Rendered) generating.Error!void {
+        const data = try encode(std.heap.smp_allocator, rendered);
+
+        errdefer std.heap.smp_allocator.free(data);
+
+        try store.putRendered(name, digest, data, .shared);
 
         store.generated += 1;
     }

@@ -1,0 +1,36 @@
+import { max_u64 } from "core/const"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+export type Input = { base: u64, op: BinaryOperator, amt: u64 }
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { base, op, amt } = in
+
+    if (op == BinaryOperator.ShiftLeft) {
+        return base <= (max_u64 >> amt) ? base << amt : null
+    }
+
+    if (op == BinaryOperator.ShiftRight) {
+        return base >> amt
+    }
+
+    if (op == BinaryOperator.Divide) {
+        return amt.is_positive ? base / amt : null
+    }
+
+    if (op == BinaryOperator.Multiply) {
+        if (amt.is_zero) {
+            return 0
+        }
+
+        return base <= max_u64 / amt ? base * amt : null
+    }
+
+    if (op == BinaryOperator.Add) {
+        return base <= max_u64 - amt ? base + amt : null
+    }
+
+    return null
+}

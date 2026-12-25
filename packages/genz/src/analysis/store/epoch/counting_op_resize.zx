@@ -1,6 +1,6 @@
 import { binary, identifier, method as invoke } from "@/ast/context"
 import { assignment, binding, branch, open, result } from "@/ast/statements/builder"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { constant_temp, ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { addFunction } from "./ast"
 
@@ -82,6 +82,7 @@ export default function (in: Input): Output {
     })
 
     const b0 = binding({
+        synthetic: constant_temp,
         state: s.statements,
         name: "self",
         type_expr: in.ca_ptr,
@@ -90,6 +91,7 @@ export default function (in: Input): Output {
     })
 
     const b1 = binding({
+        synthetic: constant_temp,
         state: b0,
         name: "res",
         type_expr: null,

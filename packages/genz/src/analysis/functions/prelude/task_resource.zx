@@ -3,7 +3,7 @@ import integers from "std:integer"
 import { binding, identifier, object, text, variable } from "@/ast/context"
 import { constants } from "@/ast/declarations"
 import { appendValues } from "@/ast/fields"
-import { ExpressionsKind } from "@/printer/model"
+import { constant_temp, ExpressionsKind } from "@/printer/model"
 
 import { allocator_name } from "../../construction"
 import { arena_name, io_name } from "../signature"
@@ -63,6 +63,7 @@ export default function (in: Input): Output {
     })
 
     const context = binding({
+        synthetic: constant_temp,
         state: allocator.state,
         name: allocator_name.bytes,
         value: allocator.id

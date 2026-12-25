@@ -9,7 +9,7 @@ import {
     text
 } from "@/ast/context"
 import { assignment, binding, evaluate } from "@/ast/statements/builder"
-import { ExpressionsKind as K } from "@/printer/model"
+import { constant_temp, ExpressionsKind as K } from "@/printer/model"
 
 import {
     published_root_field_name,
@@ -75,6 +75,7 @@ export default function (in: Input): Output {
             const nr_id = identifier({ state: nr_create.state, name: rn })
             const nr_d = dereference({ state: nr_id.state, value: nr_id.id })
             const s0 = binding({
+                synthetic: constant_temp,
                 state: c.stmts,
                 name: rn,
                 type_expr: null,

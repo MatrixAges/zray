@@ -16,6 +16,7 @@ export default function (in: Input): Output {
         while: current => current.index < result.body.constant_name.length,
         next: current => {
             current.state = binding({
+                synthetic: result.body.constant_synthetic[current.index],
                 state: current.state,
                 name: result.body.constant_name[current.index],
                 value: result.body.constant_value[current.index]

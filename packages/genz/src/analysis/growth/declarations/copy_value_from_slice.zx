@@ -1,4 +1,5 @@
 import { binding, close, elseBranch, open, result } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import type { State as Statements } from "@/ast/statements/builder"
 import type { Output as Exprs } from "./copy_value_exprs"
@@ -11,6 +12,7 @@ export default function (in: Input): Output {
     const { e } = in
 
     const bound = binding({
+        synthetic: constant_temp,
         state: in.stmts,
         name: "copied",
         value: in.init_val,

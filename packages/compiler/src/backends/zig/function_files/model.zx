@@ -2,11 +2,21 @@ import type { Functions } from "genz/analysis/references/model"
 import type { ReadColumn, TextColumn } from "memory"
 import type { Input as MetaInput, Meta } from "../../facade/unit_meta/model"
 
-export type File = { name: string, source: string, imports: string[] }
+export type File = {
+    name: string,
+    source: string,
+    imports: string[],
+    regular_calls: string[]
+}
 
 export type FileList = File[]
 
-export type Input = { keys: string[], ids: ReadColumn, sources: string[] }
+export type Input = {
+    keys: string[],
+    ids: ReadColumn,
+    sources: string[],
+    regular_calls: string[][]
+}
 
 export type Output = { valid: bool, selected: u64[] }
 
@@ -31,6 +41,7 @@ export type Initializers = {
     names: TextColumn,
     sources: TextColumn,
     imports: ReadColumn,
+    regular_calls: ReadColumn,
     count: u64
 }
 

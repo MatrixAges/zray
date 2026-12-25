@@ -1,5 +1,6 @@
 import { identifier, tuple } from "@/ast/context"
 import { binding, evaluate } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { addFunction } from "./ast"
 import buildReplayCalls from "./tx_thunk_replay_calls"
@@ -65,6 +66,7 @@ export default function (in: Input): Output {
     const r0 = evaluate({ state: st1.statements, value: tup.id, discard: true })
 
     const r1 = binding({
+        synthetic: constant_temp,
         state: r0,
         name: "bundle",
         type_expr: in.s_cbndl,
@@ -75,6 +77,7 @@ export default function (in: Input): Output {
     const r2 = evaluate({ state: r1, value: calls.cmc_call, discard: false })
 
     const r3 = binding({
+        synthetic: constant_temp,
         state: r2,
         name: "promoted_txn",
         type_expr: null,

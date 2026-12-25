@@ -12,6 +12,7 @@ import {
 } from "@/ast/context"
 import { binding, branch, close, evaluate, open, result } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as B,
     ExpressionsKind as E
 } from "@/printer/model"
@@ -75,6 +76,7 @@ export default function (in: Input): Output {
     const new_bytes_name = "new_bytes"
 
     const new_bytes_bind = binding({
+        synthetic: constant_temp,
         state: checked_mul.state.statements,
         name: new_bytes_name,
         value: checked_mul.id,

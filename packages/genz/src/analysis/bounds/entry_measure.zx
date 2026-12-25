@@ -4,9 +4,9 @@ import decodeOptional from "core/expression_table/decode/optional"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import collectConstAliases from "./const_aliases"
 import staticLength from "./static_length"
 
-import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { Alias } from "./model"
@@ -161,31 +161,6 @@ function helperReturnLen(functions: Functions, fn_pos: u64): u64 {
     const slen = staticLength({ expressions: exprs, id: u.id })
 
     return slen.or_zero
-}
-
-function collectConstAliases(ctrl: Control): Alias[] {
-    const empty: Alias[] = []
-
-    if (ctrl.statement_kinds.length > 4096) {
-        return empty
-    }
-
-    return loop({ pos: 0, out: empty }, {
-        while: s => s.pos < ctrl.statement_kinds.length,
-        next: s => {
-            if (ctrl.statement_kinds[s.pos] == StatementKind.Constant) {
-                const pl: u64 = ctrl.statement_payloads[s.pos]
-
-                s.out = s.out.push({
-                    symbol: ctrl.constant_symbols[pl],
-                    value: ctrl.constant_values[pl]
-                }).value
-            }
-
-            s.pos += 1
-        },
-        return: s => s.out
-    })
 }
 
 function unwrapExpr(

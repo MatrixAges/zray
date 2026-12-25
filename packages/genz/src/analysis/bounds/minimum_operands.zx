@@ -1,0 +1,94 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import literal from "./literal"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias } from "./model"
+
+export type Input = { expressions: Expressions, aliases: Alias[], id: u32 }
+
+export type Output = { left: u32, right: u32 }?
+
+export default function (in: Input): Output {
+    const { expressions, aliases, id } = in
+
+    const cond = source({
+        expressions,
+        aliases,
+        id: expressions.rhs[id]
+    }).value
+
+    if (expressions.kinds[cond] != ExpressionKind.Binary) {
+        return null
+    }
+
+    const op = decodeBinaryOperator(expressions.rhs[cond])
+    const comparison: u64 = expressions.lhs[cond]
+    const left = expressions.extra[comparison]
+    const right = expressions.extra[comparison + 1]
+
+    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const yes = expressions.extra[first]
+    const no = expressions.extra[first + 1]
+
+    const matched = match {
+        op == BinaryOperator.Less || op == BinaryOperator.LessEqual =>
+            sameExpr(in, left, yes) && sameExpr(in, right, no),
+        op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual =>
+            sameExpr(in, left, no) && sameExpr(in, right, yes),
+        _ => false
+    }
+
+    if (!matched) {
+        return null
+    }
+
+    return { left, right }
+}
+
+function sameExpr(input: Input, a: u32, b: u32): bool {
+    const { expressions, aliases } = input
+
+    const sa = source({ expressions, aliases, id: a })
+    const sb = source({ expressions, aliases, id: b })
+
+    if (sa.value == sb.value) {
+        return true
+    }
+
+    if (sa.key.valid && sameKey({ a: sa.key, b: sb.key })) {
+        return true
+    }
+
+    const len_a = expressions.kinds[sa.value] == ExpressionKind.Length
+    const len_b = expressions.kinds[sb.value] == ExpressionKind.Length
+
+    if (len_a && len_b) {
+        return sameKey({
+            a: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sa.value]
+            }),
+            b: resolveKey({
+                expressions,
+                aliases,
+                id: expressions.lhs[sb.value]
+            })
+        })
+    }
+
+    const la = literal({ expressions, id: sa.value })
+    const lb = literal({ expressions, id: sb.value })
+
+    return la.is_not_null && lb.is_not_null && la == lb
+}

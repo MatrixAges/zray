@@ -9,6 +9,7 @@ import {
 } from "@/ast/context"
 import { binding as makeBinding } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsKind as E,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
@@ -111,6 +112,7 @@ export default function (in: Input): Output {
     })
 
     const type_binding = makeBinding({
+        synthetic: constant_temp,
         state: in.statements,
         name: v_name.bytes,
         value: value_type.id,
@@ -126,6 +128,7 @@ export default function (in: Input): Output {
     })
 
     const statement_info = makeBinding({
+        synthetic: constant_temp,
         state: type_binding,
         name: info_name.bytes,
         value: type_info.id,

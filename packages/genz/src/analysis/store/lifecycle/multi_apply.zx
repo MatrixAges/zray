@@ -7,6 +7,7 @@ import {
     subscript
 } from "@/ast/context"
 import { assignment, binding, branch, open } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { published_root_type_name } from "../storage/const"
 import item from "./apply_item"
@@ -61,6 +62,7 @@ export default function (in: Input): Output {
     const next_id = identifier({ state: staged_create.state, name: "zx_next_root" })
 
     const s0 = binding({
+        synthetic: constant_temp,
         state: in.statements,
         name: "zx_prev_roots",
         type_expr: null,
@@ -69,6 +71,7 @@ export default function (in: Input): Output {
     })
 
     const s1 = binding({
+        synthetic: constant_temp,
         state: s0,
         name: "zx_next_root",
         type_expr: null,

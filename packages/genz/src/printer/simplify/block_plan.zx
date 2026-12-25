@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import {
+    constant_native_result,
     ExpressionsBuiltinName,
     ExpressionsKind as E,
     ExpressionsPrimitive,
@@ -54,7 +55,8 @@ export default function (in: Input): Output {
             const weight = in.facts.pure.get(item.owner)
             const pure = constant && weight.is_not_null
             const local = constant && !stmts.constant_exported[row]
-            const eligible = local && item.field_id.is_null && i + 1 < items.length
+            const temporary = local && stmts.constant_synthetic[row].is_not_zero
+            const eligible = temporary && item.field_id.is_null && i + 1 < items.length
             const name = match {
                 eligible => try! encoding.decodeUtf8(stmts.constant_name[row]),
                 _ => ""
@@ -88,11 +90,12 @@ export default function (in: Input): Output {
                     s.omitted[i] = true
                     s.substitutions = s.substitutions.set(use.id, rhs).value
                     s.next_eager = immediate
-                } else if (name != "native_result" && trivial(in, item, use.count)) {
-                    s.omitted[i] = true
-                    s.aliases = s.aliases.set(name, rhs).value
-                    s.next_eager = false
-                }
+                } else if (stmts.constant_synthetic[row] != constant_native_result &&
+                    trivial(in, item, use.count)) {
+                        s.omitted[i] = true
+                        s.aliases = s.aliases.set(name, rhs).value
+                        s.next_eager = false
+                    }
             }
 
             if (!s.omitted[i] || !s.aliases.has(name)) {

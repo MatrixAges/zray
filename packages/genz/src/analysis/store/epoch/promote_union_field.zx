@@ -16,6 +16,7 @@ import {
     result
 } from "@/ast/statements/builder"
 import {
+    constant_temp,
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
@@ -102,6 +103,7 @@ export default function (in: Input): Output {
     const unreach = unreachableValue(rec_puf.state)
 
     const puf_s0 = binding({
+        synthetic: constant_temp,
         state: state.statements,
         name: "info",
         type_expr: null,
@@ -112,6 +114,7 @@ export default function (in: Input): Output {
     const puf_outer = open(puf_s0)
 
     const puf_b1a = binding({
+        synthetic: constant_temp,
         state: puf_outer.state,
         name: "f_name",
         type_expr: null,
@@ -120,6 +123,7 @@ export default function (in: Input): Output {
     })
 
     const puf_b1 = binding({
+        synthetic: constant_temp,
         state: puf_b1a,
         name: "f_type",
         type_expr: null,

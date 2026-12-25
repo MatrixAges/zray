@@ -410,7 +410,18 @@ const out: { state: State, value: Value } = walk({
     - 构造不带 `<T, N>`，靠目标类型推导：`const zero: Vec<u8, 16> = Vec.splat(0)`（无 `Vec.from`）。
     - 内建方法：按道比较 `.eq`/`.ne`/`.lt`/`.lteq`/`.gt`/`.gteq`（返回 `Vec<bool, N>`）；掩码选择 `mask.select(yes_vec, no_vec)`；内建规约属性 `.reduce_add`/`.reduce_and`/`.reduce_or`/`.reduce_max`/`.reduce_min`。
     - 硬件 SIMD 辅助模块 `import simd from "std:simd"` 提供：`loadVec16/32/64`（及 `*Padded`、`loadVec8U16`/`loadVec4U32`/`loadVec2U64`/`loadVec4U64`）、`tableLookup16/64/128`、`tableLookup16Or`、`pairAdd16`、`shufflePrev16`、`movemask16`/`movemaskBulk64`、`boolMask16`/`boolMaskBulk64`、`prefixXor64`、`bytePopCount64`、`popCountU64x4`、`widen*`/`truncate*`、`zipLo16`/`zipHi16`/`unzipEven16`/`unzipOdd16`、`loadDeinterleave3/4`/`interleave3/4`、`u64x4ToBytesLe`。
-- **栈定长数组 `FixedArray<T, N>`**：`const arr: FixedArray<u32, 8> = FixedArray.filled(0)`，`.toArray()` 转为切片。
+- **栈定长数组 `FixedArray<T, N>`**：`const arr: FixedArray<u32, 8> = FixedArray.filled(0)`，需要切片时调用 `.toArray()`。
+  元素也可以是结构体。假设 `empty_slot` 和 `item` 都是 `Slot` 结构体，下面的循环用 `item` 填充前 `count` 个槽位，最多写 4 项。先检查容量，再在 `next` 内按下标原地写入栈上的数组，整个过程无需堆分配。只有前 `len` 项有效。
+    ```zx
+    const slots: FixedArray<Slot, 4> = FixedArray.filled(empty_slot)
+    return loop({ slots, len: 0 }, {
+        while: s => s.len < s.slots.length && s.len < count,
+        next: s => {
+            s.slots[s.len] = item
+            s.len += 1
+        }
+    })
+    ```
 - **动态数据并行 `parallelMap`**：`items.parallelMap((x, i) => ...)`（第二索引参数可选），直接返回 `U[]`；回调必须纯无副作用（禁 I/O/State/原子/Task，禁对捕获的 `AlignedSlice` 执行写操作，只读捕获合法）。
 - **异步任务**：`async` / `await` / `cancel` 与一次性 `Task` 句柄（只可等待或取消一次；无 JS `Promise`）。
 - **底层系统原语（仅底层/系统包使用）**：

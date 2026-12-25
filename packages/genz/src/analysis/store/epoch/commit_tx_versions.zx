@@ -3,6 +3,7 @@ import integers from "std:integer"
 import { field, object } from "@/ast/context"
 import { appendValues as appendFields } from "@/ast/fields"
 import { binding } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import { name } from "../lifecycle"
 import { version_prefix } from "../storage/const"
@@ -39,6 +40,7 @@ export default function (in: Input): Output {
     })
 
     const t0 = binding({
+        synthetic: constant_temp,
         state: p2.statements,
         name: "req_versions",
         type_expr: in.vs_t,

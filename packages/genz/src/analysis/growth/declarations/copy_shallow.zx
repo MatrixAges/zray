@@ -1,4 +1,5 @@
 import { binding, close, elseBranch, open, result } from "@/ast/statements/builder"
+import { constant_temp } from "@/printer/model"
 
 import complete from "./complete"
 import exprs from "./copy_shallow_exprs"
@@ -116,6 +117,7 @@ function wrapFromSlice(req: { stmts: Statements, e: Exprs, init_val: u32 }): Sta
     const { e } = req
 
     const bound = binding({
+        synthetic: constant_temp,
         state: req.stmts,
         name: "copied",
         value: req.init_val,
