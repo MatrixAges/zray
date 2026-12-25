@@ -4,6 +4,7 @@ import integers from "std:integer"
 import {
     ExpressionsBuiltinName as B,
     ExpressionsKind as E,
+    ExpressionsPrimitive,
     ExpressionsUnaryOperator
 } from "../model"
 import {
@@ -21,6 +22,7 @@ import type { Ast, Breaks, Expressions, Frame, Scope } from "../model"
 export type Input = {
     ast: Ast[],
     frame: Frame,
+    compact: bool,
     breaks: Breaks,
     scopes: Scope[]
 }
@@ -58,15 +60,18 @@ export default function (in: Input): Output {
         const inferred = typed && !binding
 
         const literal = match {
-            inferred => isSafeTypedLiteral(tree, stmts, inner),
+            inferred => isSafeTypedLiteral(in, inner),
             compared && concrete(in, resolve(in, frame.count)) =>
                 numericOrTag(tree, stmts, inner),
             _ => false
         }
 
-        const elide = duplicate || annotated || literal
+        const candidate = duplicate || annotated || literal
 
-        if (elide) {
+        const safe_float =
+            !isFloatLiteral(tree, stmts, inner) || isF64Target(tree, target)
+
+        if (candidate && safe_float) {
             return resultFrame(in, inner, typed)
         }
     }
@@ -190,12 +195,15 @@ function concrete(input: Input, id: u32): bool {
     }
 }
 
-function isSafeTypedLiteral(tree: Expressions, stmts: Breaks, id: u32): bool {
+function isSafeTypedLiteral(input: Input, id: u32): bool {
+    const tree = input.ast[0].expressions
+
     return match tree.tags[id] {
+        E.ErrorValue => input.compact,
         E.String => true,
         E.NullValue => true,
         E.UndefinedValue => true,
-        _ => numericOrTag(tree, stmts, id)
+        _ => numericOrTag(tree, input.breaks, id)
     }
 }
 
@@ -216,4 +224,20 @@ function numericOrTag(tree: Expressions, stmts: Breaks, id: u32): bool {
         E.Boolean => true,
         _ => false
     }
+}
+
+function isFloatLiteral(tree: Expressions, stmts: Breaks, id: u32): bool {
+    const row = tree.offsets[id]
+
+    if (tree.tags[id] == E.Unary &&
+        tree.unary_operator[row] == ExpressionsUnaryOperator.Negate) {
+            return tree.tags[unwrapExpr(tree, stmts, tree.unary_operand[row])] == E.Float
+        }
+
+    return tree.tags[id] == E.Float
+}
+
+function isF64Target(tree: Expressions, id: u32): bool {
+    return tree.tags[id] == E.Primitive &&
+        tree.primitive[tree.offsets[id]] == ExpressionsPrimitive.F64
 }

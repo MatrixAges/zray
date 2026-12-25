@@ -3,6 +3,7 @@ pub const resolvePathParts = @import("std").fs.path.resolve;
 pub const pathParent = @import("std").fs.path.dirname;
 pub const pathBasename = @import("std").fs.path.basename;
 pub const os = @import("sys/os.zig");
+pub const bindSimd = @import("simd_with_abi.zig").Bind;
 pub const simd = @import("simd.zig");
 pub const request_context = @import("request_context.zig");
 pub const gateway = @import("gateway/root.zig");

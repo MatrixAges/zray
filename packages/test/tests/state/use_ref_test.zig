@@ -967,7 +967,7 @@ test "S3b-2c local atomic useRef<T>: scalar/enum, conditional/loop/lambda, per-C
     const src = state_src orelse return error.MissingState;
 
     for ([_][]const u8{
-        "((std).atomic).Value(",
+        "std.atomic.Value(",
         "pub fn atomicRefSlot(",
     }) |needle| {
         if (std.mem.indexOf(u8, src, needle) == null) {

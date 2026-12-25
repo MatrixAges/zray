@@ -1,5 +1,4 @@
 const std = @import("std");
-const target = @import("simd_with_abi.zig").target;
 const Allocator = std.mem.Allocator;
 pub const simd = @import("simd_with_abi.zig").Bind(@import("zxc_abi"));
 pub const resolvePathParts = std.fs.path.resolve;
@@ -23,46 +22,7 @@ pub const Sha256 = struct {
 
 pub const os = root_os;
 
-const root_os = struct {
-    pub const SimdTier = enum(u8) {
-        Scalar,
-        Neon,
-        NeonAes,
-        Sse42,
-        Avx2,
-        Avx512,
-    };
-
-    pub fn arch() []const u8 {
-        return switch (target.cpu.arch) {
-            .x86 => "ia32",
-            .x86_64 => "x64",
-            .aarch64, .aarch64_be => "arm64",
-            .arm, .armeb, .thumb, .thumbeb => "arm",
-            .loongarch64 => "loong64",
-            .powerpc64, .powerpc64le => "ppc64",
-            else => @tagName(target.cpu.arch),
-        };
-    }
-
-    pub fn platform() []const u8 {
-        if (target.abi.isAndroid()) return "android";
-
-        return switch (target.os.tag) {
-            .macos => "darwin",
-            .windows => "win32",
-            .illumos => "sunos",
-            else => @tagName(target.os.tag),
-        };
-    }
-
-    pub fn endianness() []const u8 {
-        return switch (target.cpu.arch.endian()) {
-            .big => "BE",
-            .little => "LE",
-        };
-    }
-
+const root_os = @import("sys/os_common.zig").WithProbe(struct {
     pub fn cpuFeatureBits() u32 {
         const probe = @extern(*const fn () callconv(.c) u32, .{
             .name = "zxc_rt_os_cpu_feature_bits",
@@ -80,51 +40,7 @@ const root_os = struct {
 
         return count();
     }
-
-    pub fn simdTierValue(comptime Tier: type) Tier {
-        const bits = cpuFeatureBits();
-        const raw: u3 = @truncate(bits >> 2);
-
-        return switch (raw) {
-            1 => .Neon,
-            2 => .NeonAes,
-            3 => .Sse42,
-            4 => .Avx2,
-            5 => .Avx512,
-            else => .Scalar,
-        };
-    }
-
-    pub fn simdTier() SimdTier {
-        return simdTierValue(SimdTier);
-    }
-    pub fn Dispatcher(comptime FnType: type, comptime selector: anytype) type {
-        const info = @typeInfo(@TypeOf(selector));
-        const fn_info = if (info == .pointer) @typeInfo(info.pointer.child).@"fn" else info.@"fn";
-        const Tier = fn_info.param_types[0].?;
-
-        return struct {
-            var cached_addr: std.atomic.Value(usize) = .init(0);
-
-            pub inline fn get() FnType {
-                const addr = cached_addr.load(.acquire);
-
-                if (addr != 0) return @ptrFromInt(addr);
-
-                return resolveSlow();
-            }
-            fn resolveSlow() FnType {
-                @branchHint(.cold);
-
-                const resolved: FnType = selector(simdTierValue(Tier));
-
-                cached_addr.store(@intFromPtr(resolved), .release);
-
-                return resolved;
-            }
-        };
-    }
-};
+});
 
 pub const sys = struct {
     pub const os = root_os;

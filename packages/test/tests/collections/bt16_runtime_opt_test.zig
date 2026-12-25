@@ -434,7 +434,7 @@ test "BT-16: pushExclusive inline fast path, cold slow path, and u8 64B min cap"
     const exec_pos = std.mem.indexOf(u8, code, "pub fn executeIn(") orelse return error.MissingExecuteIn;
     const exec_body = code[exec_pos..];
 
-    try std.testing.expect(std.mem.indexOf(u8, exec_body, ").pushExclusive(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, exec_body, ".pushExclusive(") != null);
 
     const runner_code =
         \\const std = @import("std");
@@ -714,7 +714,7 @@ test "BT-16: adaptive radix sort across all tiers, skewed/reversed/equal distrib
 
     defer allocator.free(code);
 
-    try std.testing.expect(std.mem.indexOf(u8, code, ").sortSlice(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, ".sortSlice(") != null);
     try std.testing.expect(std.mem.indexOf(u8, code, "tryStackMsd") != null);
     try std.testing.expect(std.mem.indexOf(u8, code, "ips64Step") != null);
 

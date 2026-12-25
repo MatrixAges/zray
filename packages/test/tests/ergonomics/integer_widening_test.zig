@@ -159,7 +159,9 @@ test "widening: full lossless integer widening lattice in bindings and returns" 
 
     defer allocator.free(zig);
 
-    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u16,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u16,") != null or
+        std.mem.indexOf(u8, zig, ": u16 = in.b") != null);
+
     try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u32,") != null);
     try std.testing.expect(std.mem.indexOf(u8, zig, "@as(u64,") != null);
     try std.testing.expect(std.mem.indexOf(u8, zig, "@as(i32,") != null);
@@ -646,7 +648,7 @@ fn runGeneratedRunner(bundle: compiler.zig.Bundle, checks: []const u8) !void {
     const run = try std.process.run(allocator, std.testing.io, .{
         .cwd = .{ .path = path },
         .argv = &.{
-            "zig", "test", "--dep", "gen", "-Mroot=runner.zig",
+            "zig",   "test",    "--dep",         "gen",                 "-Mroot=runner.zig",
             "--dep", "zxc_abi", "-Mgen=gen.zig", "-Mzxc_abi=types.zig",
         },
         .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },

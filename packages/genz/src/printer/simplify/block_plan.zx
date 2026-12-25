@@ -35,6 +35,7 @@ export default function (in: Input): Output {
 
     const positions: Map<u64, u64> = Map.empty()
     const omitted: bool[] = Array.filled(items.length, false)
+    const zero: u32 = 0
 
     const plan = loop({
         i: items.length,
@@ -43,7 +44,10 @@ export default function (in: Input): Output {
         substitutions,
         aliases,
         barrier: items.length,
-        next_eager: true
+        eager_active: false,
+        eager_stmt: zero,
+        eager_order: 0,
+        eager_item: items[items.length - 1]
     }, {
         while: s => s.i.is_not_zero,
         next: s => {
@@ -69,33 +73,53 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            const eager = s.next_eager
-            s.next_eager = true
-
             if (use.is_not_null && !use.blocked) {
-                const next = items[i + 1]
-                const adjacent = next.owner == use.stmt && eager
                 const position = s.positions.get(use.stmt)
-                const reachable = position.is_not_null && position <= s.barrier
-                const immediate = adjacent && use.ordered && !use.conditional
+                const ordered = use.ordered && !use.conditional
+                const reachable = match {
+                    position.is_not_null =>
+                        position < s.barrier || (position == s.barrier && ordered),
+                    _ => false
+                }
+
+                const same_stmt = s.eager_active && s.eager_stmt == use.stmt
+                const earlier = use.order < s.eager_order
+                const immediate = same_stmt && ordered && earlier
+
                 const movable = match {
                     use.count != 1 => false,
-                    weight.is_not_null => reachable && weight <= 24,
+                    weight.is_not_null => (reachable && weight <= 24) || immediate,
                     _ => immediate
                 }
 
                 const rhs = item.value ?? stmts.constant_value[row]
+                const target = match {
+                    immediate => s.eager_item,
+                    position.is_not_null => items[position],
+                    _ => items[i + 1]
+                }
 
-                if (movable && typeSafe(in, item, next)) {
+                if (movable && typeSafe(in, item, target)) {
                     s.omitted[i] = true
                     s.substitutions = s.substitutions.set(use.id, rhs).value
-                    s.next_eager = immediate
+                    s.eager_active = same_stmt
+
+                    if (same_stmt && earlier) {
+                        s.eager_order = use.order
+                    }
                 } else if (stmts.constant_synthetic[row] != constant_native_result &&
                     trivial(in, item, use.count)) {
                         s.omitted[i] = true
                         s.aliases = s.aliases.set(name, rhs).value
-                        s.next_eager = false
+                        s.eager_active = false
                     }
+            }
+
+            if (!s.omitted[i]) {
+                s.eager_active = true
+                s.eager_stmt = item.owner
+                s.eager_order = u64.max
+                s.eager_item = item
             }
 
             if (!s.omitted[i] || !s.aliases.has(name)) {
@@ -205,13 +229,24 @@ function typeSafe(input: Input, item: Item, next: Item): bool {
     const stmts = input.ast[0].statements
     const row = stmts.offsets[item.id]
     const annotation = stmts.constant_type_expr[row]
+    const expr = item.value ?? stmts.constant_value[row]
+
+    const defines_type = match tree.tags[expr] {
+        E.StructType => true,
+        E.ExternStructType => true,
+        E.UnionType => true,
+        _ => false
+    }
+
+    if (defines_type) {
+        return false
+    }
 
     if (annotation.is_null || booleanType(input, annotation)) {
         return true
     }
 
     const ty = unwrapExpr(tree, input.breaks, annotation)
-    const expr = item.value ?? stmts.constant_value[row]
     const rhs = unwrapExpr(tree, input.breaks, expr)
 
     if (matchesType(input, ty, rhs)) {

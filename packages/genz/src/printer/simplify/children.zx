@@ -11,6 +11,7 @@ import type { Node } from "./model"
 export type Input = {
     ast: Ast[],
     node: Node,
+    simple: bool,
     stack: Node[],
     jumps: Map<string, u32>
 }
@@ -91,15 +92,18 @@ export default function (in: Input): Output {
     }
 
     if (unary.is_not_null) {
-        return stack.push(barrier).value.push({ ...node, id: unary }).value
+        const pending = in.simple ? stack : stack.push(barrier).value
+
+        return pending.push({ ...node, id: unary }).value
     }
 
     if (kind == E.Binary) {
         const op = tree.binary_operator[row]
         const short = op == Op.LogicalAnd || op == Op.LogicalOr || op == Op.Coalesce
         const right = short ? branch : node
+        const pending = in.simple ? stack : stack.push(barrier).value
 
-        return stack.push(barrier).value.push({
+        return pending.push({
             ...right,
             id: tree.binary_right[row]
         }).value.push({
@@ -110,6 +114,13 @@ export default function (in: Input): Output {
 
     if (kind == E.Call || kind == E.Builtin) {
         if (kind == E.Call) {
+            if (in.simple) {
+                return stack.push({
+                    ...node,
+                    id: tree.call_callee[row]
+                }).value
+            }
+
             const args =
                 pushList(stack.push(barrier).value, node, tree.call_arguments[row])
 
@@ -168,6 +179,43 @@ export default function (in: Input): Output {
 
     if (kind == E.TupleType) {
         return pushList(stack, blocked, tree.tuple_type[row])
+    }
+
+    const record = kind == E.StructType || kind == E.ExternStructType
+
+    if (record || kind == E.UnionType) {
+        const fields = in.ast[0].fields
+
+        const start = match kind {
+            E.StructType => tree.struct_type_start[row],
+            E.ExternStructType => tree.extern_struct_type_start[row],
+            _ => tree.union_type_start[row]
+        }
+
+        const len = match kind {
+            E.StructType => tree.struct_type_len[row],
+            E.ExternStructType => tree.extern_struct_type_len[row],
+            _ => tree.union_type_len[row]
+        }
+
+        return loop({ stack, end: start + len }, {
+            while: s => s.end > start,
+            next: s => {
+                s.end -= 1
+                const f = s.end
+                const value = fields.default_value[f]
+
+                if (value.is_not_null) {
+                    s.stack = s.stack.push({ ...blocked, id: value }).value
+                }
+
+                s.stack = s.stack.push({
+                    ...blocked,
+                    id: fields.value[f]
+                }).value
+            },
+            return: s => s.stack
+        })
     }
 
     if (kind == E.Array) {

@@ -110,6 +110,7 @@ export default function (in: Input): Output {
                 expression && !projected => elideAs({
                     ast,
                     frame: raw,
+                    compact: is_compact,
                     breaks,
                     scopes: current.scopes
                 }),
@@ -165,6 +166,7 @@ export default function (in: Input): Output {
                     const row = frame.id
                     const facts = scanFunction({
                         ast,
+                        compact: is_compact,
                         body: {
                             first: declarations_tree.function_body_start[row],
                             count: declarations_tree.function_body_len[row]

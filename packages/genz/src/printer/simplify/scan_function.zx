@@ -12,7 +12,12 @@ import scanStatement from "./scan_statement"
 import type { Ast, Range } from "../model"
 import type { Facts, Node, Use } from "./model"
 
-export type Input = { ast: Ast[], body: Range, parameters: Range }
+export type Input = {
+    ast: Ast[],
+    body: Range,
+    parameters: Range,
+    compact: bool
+}
 
 export type Output = Facts
 
@@ -139,6 +144,7 @@ export default function (in: Input): Output {
                         if (s.synthetics.has(name)) {
                             const previous = s.uses.get(name)
                             const count: u32 = previous.is_null ? 1 : previous.count + 1
+                            const order = previous.is_null ? s.weight : previous.order
                             const blocked =
                                 node.blocked || (previous.is_not_null && previous.blocked)
                             const ordered =
@@ -151,6 +157,7 @@ export default function (in: Input): Output {
                                 stmt: s.stmt,
                                 id,
                                 count,
+                                order,
                                 blocked,
                                 ordered,
                                 conditional
@@ -195,7 +202,7 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    const traits = expressionTraits(tree, id)
+                    const traits = expressionTraits(tree, id, in.compact)
 
                     s.complete = s.complete && !traits.container
                     s.clean = s.clean && traits.simple
@@ -208,6 +215,7 @@ export default function (in: Input): Output {
                         s.stack = children({
                             ast,
                             node,
+                            simple: traits.simple,
                             stack: s.stack,
                             jumps: s.jumps
                         })

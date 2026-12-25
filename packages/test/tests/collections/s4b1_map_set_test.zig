@@ -903,14 +903,14 @@ test "S4-B1: aliased Map COW + delete-miss sentinel clears cap and emits perf-lo
         \\
         \\    const base = #{ "x": 1 }
         \\    const after_miss = base.delete("missing")[0]
-        \\    const mut = after_miss.set("x", 999)[0].set("b", 2)[0]
+        \\    const mutated = after_miss.set("x", 999)[0].set("b", 2)[0]
         \\
         \\    return {
         \\        final_val: res.m.get(3),
         \\        snap_val: res.snap.get(3),
         \\        snap_sz: res.snap.size,
         \\        miss_base_x: base.get("x"),
-        \\        miss_mut_x: mut.get("x"),
+        \\        miss_mut_x: mutated.get("x"),
         \\        miss_base_b: base.get("b")
         \\    }
         \\}

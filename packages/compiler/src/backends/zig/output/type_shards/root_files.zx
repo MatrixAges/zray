@@ -6,15 +6,11 @@ import { filePartition } from "./scope"
 
 import type { Sections } from "../parallel"
 
-export type Input = Sections & { partitions: u32 }
+export type Input = Sections
 
 export type Output = { root_files?: string[], part_files?: string[] }
 
 export default function (in: Input): Output {
-    if (in.partitions.is_zero) {
-        return { root_files: null, part_files: null }
-    }
-
     const has_root = in.head.some(file => bytes.equals(file.path.bytes, root_file.bytes))
 
     if (!has_root) {
@@ -24,13 +20,12 @@ export default function (in: Input): Output {
     const empty_roots: string[] = []
     const empty_parts: string[] = []
 
-    const files = in.pick("head", "functions")
-    const count = files.head.length + files.functions.length
+    const count = in.head.length + in.functions.length
 
     const collected = loop({ index: 0, roots: empty_roots, parts: empty_parts }, {
         while: state => state.index < count,
         next: state => {
-            const file = selectFile([files, state.index])
+            const file = selectFile([in, state.index])
 
             if (!bytes.equals(file.path.bytes, types_file.bytes)) {
                 if (filePartition(file).is_null) {

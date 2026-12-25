@@ -1,5 +1,5 @@
 import bytes from "std:bytes"
-import { ascii_dot, ascii_equals } from "core/ascii/const"
+import { ascii_at, ascii_dot, ascii_equals } from "core/ascii/const"
 
 import { Kind, next as nextToken } from "../lex"
 import imported from "./imported"
@@ -74,12 +74,10 @@ export default function (in: Input): Output {
                 const token = nextToken({ source, start: state.offset })
                 const previous = state.previous
                 const before = state.before
-                const spelling = bytes.slice(source, token.start, token.end)
                 const after = { source, start: token.end }
-                const dot_prev = source[previous.start] == ascii_dot
-                const single_prev = previous.end == previous.start + 1
-                const member_access = single_prev && dot_prev
 
+                const single_prev = previous.end == previous.start + 1
+                const member_access = single_prev && source[previous.start] == ascii_dot
                 const dot_here =
                     token.end == token.start + 1 && source[token.start] == ascii_dot
 
@@ -88,61 +86,83 @@ export default function (in: Input): Output {
                 }
 
                 if (token.kind == Kind.Identifier && !member_access) {
+                    const len = token.end - token.start
+                    const b0 = source[token.start]
                     const abi_ref = state.abi_alias
                     const sig_ref = state.sig_alias
-                    const next_token = nextToken(after)
-                    const is_const_keyword =
-                        previous.kind == Kind.Identifier &&
+                    const matches_abi = match {
+                        abi_ref.is_null => false,
+                        _ => len == abi_ref.length &&
+                            b0 == abi_ref[0] &&
+                            bytes.equals(
+                                bytes.slice(source, token.start, token.end),
+                                abi_ref
+                            )
+                    }
+                    const matches_sig = match {
+                        sig_ref.is_null => false,
+                        _ => len == sig_ref.length &&
+                            b0 == sig_ref[0] &&
+                            bytes.equals(
+                                bytes.slice(source, token.start, token.end),
+                                sig_ref
+                            )
+                    }
+
+                    if (matches_abi || matches_sig) {
+                        const next_token = nextToken(after)
+                        const is_const_keyword =
+                            previous.kind == Kind.Identifier &&
+                            bytes.equals(
+                                bytes.slice(source, previous.start, previous.end),
+                                const_keyword
+                            )
+                        const is_assign =
+                            next_token.end == next_token.start + 1 &&
+                            source[next_token.start] == ascii_equals
+                        const is_const_decl = is_const_keyword && is_assign
+
+                        if (!is_const_decl) {
+                            if (matches_abi && !state.abi_whole) {
+                                const hit = mark({
+                                    index: sources.abi,
+                                    member: selector(after)
+                                })
+
+                                if (hit.whole) {
+                                    state.abi_whole = true
+                                } else if (hit.target.is_not_null) {
+                                    state.abi_used[hit.target] = true
+                                }
+                            }
+
+                            if (matches_sig && !state.sig_whole) {
+                                const hit = mark({
+                                    index: sources.signatures,
+                                    member: selector(after)
+                                })
+
+                                if (hit.whole) {
+                                    state.sig_whole = true
+                                } else if (hit.target.is_not_null) {
+                                    state.sig_used[hit.target] = true
+                                }
+                            }
+                        }
+                    }
+                } else if (token.kind == Kind.Builtin) {
+                    const is_import =
+                        token.end - token.start == import_builtin.length &&
+                        source[token.start] == ascii_at &&
                         bytes.equals(
-                            bytes.slice(source, previous.start, previous.end),
-                            const_keyword
+                            bytes.slice(source, token.start, token.end),
+                            import_builtin
                         )
-                    const is_assign =
-                        next_token.end == next_token.start + 1 &&
-                        source[next_token.start] == ascii_equals
-                    const is_const_decl = is_const_keyword && is_assign
-                    const matches_abi =
-                        abi_ref.is_not_null && bytes.equals(spelling, abi_ref)
-                    const matches_sig =
-                        sig_ref.is_not_null && bytes.equals(spelling, sig_ref)
-
-                    if (!is_const_decl && matches_abi) {
-                        if (!state.abi_whole) {
-                            const hit = mark({
-                                index: sources.abi,
-                                member: selector(after)
-                            })
-
-                            if (hit.whole) {
-                                state.abi_whole = true
-                            } else if (hit.target.is_not_null) {
-                                state.abi_used[hit.target] = true
-                            }
-                        }
-                    }
-
-                    if (!is_const_decl && matches_sig) {
-                        if (!state.sig_whole) {
-                            const hit = mark({
-                                index: sources.signatures,
-                                member: selector(after)
-                            })
-
-                            if (hit.whole) {
-                                state.sig_whole = true
-                            } else if (hit.target.is_not_null) {
-                                state.sig_used[hit.target] = true
-                            }
-                        }
-                    }
-                } else if (
-                    token.kind == Kind.Builtin &&
-                        bytes.equals(spelling, import_builtin)
-                ) {
-                    const call = imported(after)
+                    const call = is_import ? imported(after) : null
 
                     if (call.is_not_null) {
-                        const has_eq = source[previous.start] == ascii_equals
+                        const has_eq =
+                            single_prev && source[previous.start] == ascii_equals
                         const at_binding =
                             before.kind == Kind.Identifier && has_eq
                         const binding: u8[]? = match {

@@ -507,7 +507,9 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     run.addFileArg(standard.path("src/partition_standard.zig"));
     run.addFileArg(standard.path("src/simd_core.zig"));
     run.addFileArg(standard.path("src/simd_with_abi.zig"));
-    run.addFileArg(memory.path(b, "partition_memory.zig"));
+    run.addFileArg(standard.path("src/sys/os_common.zig"));
+    run.addFileArg(memory.path(b, "root.zig"));
+    run.addFileArg(memory.path(b, "column_transfer_extern.zig"));
     run.addFileArg(memory.path(b, "rows.zig"));
     run.addFileArg(memory.path(b, "reference_rows.zig"));
     run.addFileArg(memory.path(b, "atomic_rows.zig"));
@@ -538,7 +540,10 @@ fn cachedObjectsFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
     run.addArgs(&.{ "--dep", "zxc_abi" });
     run.addPrefixedFileArg("-Mzxc_standard=", standard.path("src/partition_standard.zig"));
     run.addArgs(module_flags);
-    run.addPrefixedFileArg("-Mmemory=", memory.path(b, "partition_memory.zig"));
+    run.addPrefixedFileArg("-Mcolumn_transfer_impl=", memory.path(b, "column_transfer_extern.zig"));
+    run.addArgs(module_flags);
+    run.addArgs(&.{ "--dep", "column_transfer_impl" });
+    run.addPrefixedFileArg("-Mmemory=", memory.path(b, "root.zig"));
     run.addArgs(module_flags);
     run.addArgs(&.{ "--dep", "zxc_abi", "-Mzxc_signatures=%generated%/part_%index%/signatures.zig" });
     run.addArgs(module_flags);

@@ -1,5 +1,4 @@
 const core = @import("simd_core.zig");
-pub const target = @import("builtin").target;
 
 pub fn Bind(comptime Abi: type) type {
     return struct {

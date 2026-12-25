@@ -63,6 +63,12 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         .optimize = optimize,
     });
 
+    memory.addAnonymousImport("column_transfer_impl", .{
+        .root_source_file = b.path("../core/src/memory/column_transfer.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     const core_source = b.createModule(.{
         .root_source_file = b.path("../core/src/source.zig"),
         .target = target,

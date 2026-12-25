@@ -146,6 +146,71 @@ test "compact Zig preserves precedence, non-associative comparisons and right op
     try expectGrouped(&ast, .sub, .right, .sub);
 }
 
+fn expectRhsCast(ast: *const Ast, op: Ast.Node.Tag, lhs: []const u8, target: []const u8) ![]const u8 {
+    for (ast.nodes.items(.tag), ast.nodes.items(.data)) |tag, data| {
+        if (tag != op) continue;
+
+        const left, const right = data.node_and_node;
+
+        if (!std.mem.eql(u8, ast.getNodeSource(left), lhs)) continue;
+
+        var buffer: [2]Ast.Node.Index = undefined;
+        const args = ast.builtinCallParams(&buffer, right) orelse return error.MissingOperandCast;
+
+        try testing.expectEqualStrings("@as", ast.tokenSlice(ast.nodeMainToken(right)));
+        try testing.expectEqual(@as(usize, 2), args.len);
+        try testing.expectEqualStrings(target, ast.getNodeSource(args[0]));
+
+        return ast.getNodeSource(args[1]);
+    }
+
+    return error.MissingBinaryExpression;
+}
+
+test "compact Zig keeps f32 operands in arithmetic and comparisons" {
+    var ast = try compileZx(
+        \\export type Input = { x: f32 }
+        \\
+        \\export type Output = [f32, f32, bool]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [in.x * 0.5, in.x + 1.5, in.x < 2.0]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    // The hex literal inside the operand cast can itself be printed as f64.
+    for ([_]Ast.Node.Tag{ .mul, .add, .less_than }) |op| {
+        _ = try expectRhsCast(&ast, op, "in.x", "f32");
+    }
+}
+
+test "compact Zig keeps chained additions tight and groups subtraction on the right" {
+    var ast = try compileZx(
+        \\export type Input = { a: i32, b: i32, c: i32 }
+        \\
+        \\export type Output = [i32, i32, i32]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [in.a + in.b + in.c, in.a + (0 - in.b), in.a + (-in.b)]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "in.a+in.b+in.c") != null);
+    try expectGrouped(&ast, .add, .right, .sub);
+
+    for (ast.nodes.items(.tag), ast.nodes.items(.data)) |tag, data| {
+        if (tag == .negation and std.mem.eql(u8, ast.getNodeSource(data.node), "in.b")) return;
+    }
+
+    return error.MissingNegation;
+}
+
 test "compact Zig flattens a chained else if" {
     var ast = try compileZx(
         \\export type Input = u64
@@ -332,9 +397,10 @@ test "compact Zig keeps user locals with temporary-looking names" {
     try testing.expectEqual(@as(usize, 2), std.mem.count(u8, body, "\nconst "));
 }
 
-fn printBinding(allocator: std.mem.Allocator, name: []const u8, origin: u8, repeated: bool) ![]const u8 {
-    const extract = compiler.zig.file_ledger.tree.extractRawSource;
-    const Bundle = std.meta.Child(@typeInfo(@TypeOf(extract)).@"fn".param_types[1].?);
+const extract = compiler.zig.file_ledger.tree.extractRawSource;
+const Bundle = std.meta.Child(@typeInfo(@TypeOf(extract)).@"fn".param_types[1].?);
+
+fn functionBundle(comptime name: []const u8, comptime params: u32, comptime statements: u32) Bundle {
     var bundle = std.mem.zeroes(Bundle);
 
     bundle.range_starts = &.{0};
@@ -344,20 +410,71 @@ fn printBinding(allocator: std.mem.Allocator, name: []const u8, origin: u8, repe
 
     decls.tags = &.{.Function};
     decls.offsets = &.{0};
-    decls.function_name = &.{"checkBinding"};
+    decls.function_name = &.{name};
     decls.function_parameters_start = &.{0};
-    decls.function_parameters_len = &.{0};
+    decls.function_parameters_len = &.{params};
     decls.function_return_type = &.{0};
     decls.function_body_start = &.{0};
-    decls.function_body_len = &.{2};
+    decls.function_body_len = &.{statements};
     decls.function_exported = &.{true};
     decls.function_abi_export = &.{false};
     decls.function_inlined = &.{false};
     decls.function_no_inline = &.{false};
     decls.function_calling_convention = &.{null};
 
-    const stmts = &bundle.statements;
+    return bundle;
+}
 
+test "compact Zig preserves the u32 literal that widens a u8 addition" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    // ZX can widen the left operand first. Exercise the printer with only the RHS widened.
+    var bundle = functionBundle("addWide", 1, 1);
+    bundle.fields.name = &.{"byte"};
+    bundle.fields.value = &.{1};
+    bundle.fields.default_value = &.{null};
+    bundle.fields.comptime_parameter = &.{false};
+    bundle.fields.alignment = &.{0};
+    bundle.statements.tags = &.{.Result};
+    bundle.statements.offsets = &.{0};
+    bundle.statements.result = &.{5};
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Primitive, .Primitive, .Identifier, .Integer, .Builtin, .Binary };
+    exprs.offsets = &.{ 0, 1, 0, 0, 0, 0 };
+    exprs.primitive = &.{ .U32, .U8 };
+    exprs.identifier = &.{"byte"};
+    exprs.builtin_name = &.{.As};
+    exprs.builtin_arguments = &.{&.{ 0, 3 }};
+    exprs.binary_operator = &.{.Add};
+    exprs.binary_left = &.{2};
+    exprs.binary_right = &.{4};
+
+    inline for (.{ 1000, 1 }) |value| {
+        exprs.integer = &.{value};
+
+        const rendered = try extract(allocator, &bundle);
+
+        try testing.expectEqual(@as(usize, 1), rendered.sources.len);
+
+        const code = try allocator.dupeSentinel(u8, rendered.sources[0], 0);
+        var ast = try Ast.parse(allocator, code, .{ .mode = .zig });
+
+        defer ast.deinit(allocator);
+
+        try testing.expectEqual(@as(usize, 0), ast.errors.len);
+
+        const literal = try expectRhsCast(&ast, .add, "byte", "u32");
+
+        try testing.expectEqualStrings(std.fmt.comptimePrint("{d}", .{value}), literal);
+    }
+}
+
+fn printBinding(allocator: std.mem.Allocator, name: []const u8, origin: u8, repeated: bool) ![]const u8 {
+    var bundle = functionBundle("checkBinding", 0, 2);
+    const stmts = &bundle.statements;
     stmts.tags = &.{ .Constant, .Result };
     stmts.offsets = &.{ 0, 0 };
     stmts.constant_name = &.{name};

@@ -63,7 +63,16 @@ export default function (in: Input): Output {
         }
 
         if (direct) {
-            return { stack: pushExpr({ ast, stack, id }), output }
+            return {
+                stack: pushExpr({
+                    ast,
+                    stack,
+                    id,
+                    compact,
+                    scopes
+                }),
+                output
+            }
         }
 
         if (kind == E.String) {

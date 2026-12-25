@@ -1,7 +1,5 @@
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
-import { comparison } from "../simplify"
-import binaryPrec from "./binary_prec"
-import operator from "./operator"
+import compactBinary from "./compact_binary"
 
 import type { Step, Frame } from "../model"
 
@@ -44,29 +42,45 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionsKind.Binary) {
-        const op = tree.binary_operator[row]
-        const p = binaryPrec(op)
+        const { prec, flags, token, tight } = compactBinary(
+            in.ast,
+            in.scopes,
+            id,
+            in.compact
+        )
+
+        const left_id = tree.binary_left[row]
+        const right_id = tree.binary_right[row]
+        const operand = { ...frame, action: Action.Expression, flags }
+
+        const left: Frame = {
+            ...operand,
+            id: left_id,
+            count: right_id,
+            prec: prec == 30 ? 31 : prec
+        }
+
+        const op = { ...frame, token }
+
+        const right: Frame = {
+            ...operand,
+            id: right_id,
+            count: left_id,
+            prec: prec + 1
+        }
+
+        if (tight) {
+            return [left, op, right]
+        }
+
+        const space = { ...frame, token: Token.Space }
 
         return [
-            {
-                ...frame,
-                action: Action.Expression,
-                id: tree.binary_left[row],
-                flags: p == 30 ? comparison : 0,
-                count: tree.binary_right[row],
-                prec: p == 30 ? 31 : p
-            },
-            { ...frame, token: Token.Space },
-            { ...frame, token: operator(op) },
-            { ...frame, token: Token.Space },
-            {
-                ...frame,
-                action: Action.Expression,
-                id: tree.binary_right[row],
-                flags: p == 30 ? comparison : 0,
-                count: tree.binary_left[row],
-                prec: p + 1
-            }
+            left,
+            space,
+            op,
+            space,
+            right
         ]
     }
 

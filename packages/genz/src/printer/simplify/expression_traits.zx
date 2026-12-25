@@ -1,13 +1,20 @@
-import { ExpressionsBuiltinName, ExpressionsKind as E } from "../model"
+import bytes from "std:bytes"
+
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind as E,
+    ExpressionsUnaryOperator as Unary,
+    ExpressionsBinaryOperator as Binary
+} from "../model"
 
 import type { Expressions } from "../model"
 
-export type Input = [Expressions, u32]
+export type Input = [Expressions, u32, bool]
 
 export type Output = { leaf: bool, simple: bool, container: bool }
 
 export default function (in: Input): Output {
-    const [tree, id] = in
+    const [tree, id, compact] = in
 
     const kind = tree.tags[id]
     const row = tree.offsets[id]
@@ -27,16 +34,12 @@ export default function (in: Input): Output {
         return { leaf, simple: true, container: false }
     }
 
-    const container = match kind {
-        E.StructType => true,
-        E.ExternStructType => true,
-        E.UnionType => true,
-        E.NamespaceType => true,
-        E.ContainerType => true,
-        _ => false
-    }
+    const container = kind == E.NamespaceType || kind == E.ContainerType
 
     const simple = match kind {
+        E.Call => compact && isViewCall(tree, row),
+        E.Unary => compact && isSimpleUnary(tree.unary_operator[row]),
+        E.Binary => compact && isSimpleBinary(tree.binary_operator[row]),
         E.ErrorValue => true,
         E.NullValue => true,
         E.Unit => true,
@@ -61,4 +64,38 @@ export default function (in: Input): Output {
     }
 
     return { leaf, simple, container }
+}
+
+function isViewCall(tree: Expressions, row: u32): bool {
+    const callee = tree.call_callee[row]
+
+    if (tree.call_arguments[row].is_not_empty || tree.tags[callee] != E.Field) {
+        return false
+    }
+
+    return bytes.equals(tree.field_name[tree.offsets[callee]], "view".bytes)
+}
+
+function isSimpleUnary(op: Unary): bool {
+    return op == Unary.Not || op == Unary.BitNot
+}
+
+function isSimpleBinary(op: Binary): bool {
+    return match op {
+        Binary.Equal => true,
+        Binary.NotEqual => true,
+        Binary.Less => true,
+        Binary.LessEqual => true,
+        Binary.Greater => true,
+        Binary.GreaterEqual => true,
+        Binary.BitAnd => true,
+        Binary.BitOr => true,
+        Binary.BitXor => true,
+        Binary.WrapAdd => true,
+        Binary.WrapSub => true,
+        Binary.WrapMul => true,
+        Binary.SaturatingAdd => true,
+        Binary.SaturatingSubtract => true,
+        _ => false
+    }
 }

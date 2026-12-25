@@ -1,18 +1,23 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-25 07:07`
-- **当前状态**：**健康（上一周期两项轻提醒已全部消化；在途 `BS-1a` 正常收尾，新增 `(g)` 深挖待办 `DX-54` 已写入 `docs/todos_self_hosted.md`，不阻塞当前收尾提交）**。
+- **最新更新时间**：`2026-12-25 09:06`
+- **当前状态**：**需纠偏（性能与体积成果显著，但在途验证出现并发 OOM/连续超时浪费约 40 分钟、重复 3 轮三阶段自编译，且深挖发现 `CZ-2` 数值运算跨位宽去 `@as` 语义缺陷与多处测试盲区；新增 `DX-55` 与 `DX-56` 已写入 `docs/todos_self_hosted.md`）**。
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
 
-## 1. 上一周期提醒验收
+## 1. 实证亮点（保持成果）
 
-- `w609`（`fbe65e507`）已回退 Pass 3 小回升并收口：`smoke_stage1.py` 3× 空载 **`10.41s / 272.7 MB`**（较 `w608` `10.49s / 310 MB` 降 **`-37 MB` / `-12.0%`**），四分区 `06c` `360 -> 266 MB`，`DX-52` 已完成并勾选。
-- `plan-610.md` 已不再套用已废止的 `MAX_SINGLE <= +50` 自我约束；三阶段自编译逐字节一致（`17,515,568 B / 16.70 MB`），`smoke_stage1.py` 3× 空载 **`10.40s / 270MB`、`10.40s / 267MB`、`10.42s / 271MB`**（均值 **`10.41s / 269.3 MB`**）。
+- `w610`（`62ca4ce8f`）已顺利收口：`smoke_stage1.py` 3× 空载 **`10.41s / 269.3 MB`**。
+- 在途 `w611`（修 `f32` 后）`stage2 == stage3` 逐字节一致（`17,532,256 B / 16.72 MB`），3× 空载 **`10.40/10.44/10.45s`（avg `10.43s`）、`271/269/265 MB`（avg `268.3 MB`，新低）**，`bad_defs=0`；`main/part_{0..3}/functions.zig` **`28.84 -> 25.12 MB`（`-12.9%`）**、`block_N:` **`91,896 -> 45,707`（`-50.3%`）**、`@as(` **`67,396 -> 53,155`（`-21.1%`）**，单分区 `types/` **`9.97 -> 2.24 MB`（`-77.5%`）**。
 
-## 2. 本周期 `(g)` 深挖待办与下一步校准（已写入 `docs/todos_self_hosted.md`）
+## 2. 实证异常与纠偏指令（立刻执行）
 
-- **`DX-54`（消除 `BS-1a` 三处重复导出/定义，不阻塞当前收尾提交，可在后续清理/底座步合入）**：
-    1. `packages/std/src/adapter.zig:104-214` 复制了 `packages/std/src/simd_with_abi.zig:9-114` 的 58/59 项 `pub const` 与 6 个 `inline` 包装；
-    2. `packages/std/src/partition_standard.zig:27-130` 复制了 `packages/std/src/sys/os.zig:52-89,286-330` 的 CPU/SIMD 分发定义（104 行）；
-    3. `packages/core/src/memory/partition_memory.zig:8-96` 复制了 `packages/core/src/memory/root.zig:18-107` 的 59/64 项导出清单。
-- **性能主攻点校准**：实测 `libzxc_rt_base.a` 仅 `24.7 KB`，而四分区 `main/part_{0..3}/functions.zig` 共 **`29.5 MB`**（`518,858 L`，单 `part_0` 含 `26,090` 个 `block_N:`、`17,868` 个 `@as(`、`1,590` 个 `call`/`callValue` 及 `141.1 KB` 单函数），故 `part_0` 冷 `zig build-obj` 仍停留在 `20.40s`、`N=16` 体积增幅 `+8.78%`。当前收尾完成后，下一优先级直接主攻 `BS-1b`（`GlueShard`）、`CZ-3`/`CZ-4`（冗余块/`@as`/三合一/死包装）及单函数瘦身，并顺手收口 `DX-54` 与 `DX-53`。
+1. **先修 `CZ-2` 数值运算跨位宽去 `@as` 缺陷（`DX-55`，提交前必处理）**：
+    - `packages/genz/src/printer/expression/compact_binary.zx:36-41` 将算术/位运算（`p == 40/60/70` 且非 `??`）置入 `flags = comparison`，配合 `packages/genz/src/printer/simplify/elide_as.zx:64-65,153-196` 的 `concrete(...)` 仅判 AST 节点形态而**不知对侧真实位宽**；遇到 `u8 + @as(u32, 1000)` 或 `u8 + @as(u32, 1)` 会把右侧降为 `comptime_int`，触发溢出编译错误或静默缩窄结果类型（同理之前已踩 `f32 -> f64` 错剥）。
+    - **指令**：无精确类型表时立即将算术/位运算移出 `comparison` 去 `@as` 范围（仅保留确知同类型目标或下沉至 lower 阶段按真实类型判定），补 `u8 + @as(u32, 1000)` / `u8 + @as(u32, 1)` 回归单测。
+2. **禁止再提交大杂烩 `packages/test` 批次（止损 OOM 与超时）**：
+    - 实证 08:20–09:05 连续 5 次大批量命令触发 **`OOM_GUARD`（`8986.1 MB > 8192 MB`）** 与 **4 次 124 超时**（浪费约 40 分钟），原因包括 `test-standard-resources` 内部并行拉起多个 `zig build` 叠加 20 个目标同跑。
+    - **指令**：今后按 2–4 个轻量目标分组执行，`test-standard-resources` 单独运行；迭代期只重编 `stage1`，仅在修完缺陷准备最终提交时跑 **1 次** `stage2 -> stage3`（本轮已重编 3 轮，修完 `DX-55` 后合并最终验收一次性收口，不要再拆零碎重编）。
+3. **查清全部 4 处失败测试根因再提交（`DX-56`，严禁放宽或绕过断言）**：
+    - `bt16_runtime_opt_test.zig:356`（`"@Vector(16, u8)"`）、`literals_patterns_test.zig:349`（`"@as([]const u8, \"GET \")"`）、`integer_widening_test.zig:162`（`"@as(u16,"`）受 `CZ-5` 默认 `compact` 去掉 `, ` 空格与 `CZ-2` 去 `@as` 影响——应显式切 `Readable`（`compact = false`）或改为 AST/运行时语义断言，同时核实 `bt16` 第 2、3 项失败是否同因；
+    - **`literals_patterns_test.zig:1194`（`negative diagnostics for top-level constant arrays`）单独核实失败原因**，确认非排版所致真实回归；
+    - `s4b1_map_set_test.zig:906` 因 `const mut = ...` 与 `mut` 关键字冲突报错（存量测试盲区），顺手改名并在 `verify_tier1.py` 分批补齐覆盖。

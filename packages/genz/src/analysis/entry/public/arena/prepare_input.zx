@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import { emitOrigin } from "@/analysis/lower_state/emit"
 import { placementStorageFree as storageFree } from "@/analysis/uniqueness/order"
 
@@ -7,7 +9,11 @@ export type Input = Arena
 
 export default function (in: Input): Output {
     const origin = emitOrigin(in.state)
-    const reclaim = storageFree([in.types, in.output_type])
+
+    const has_context =
+        in.state.lower.flags.uses_context || hasContextParameter(in.inner.parameters.name)
+
+    const reclaim = !has_context && storageFree([in.types, in.output_type])
 
     return {
         ...in.inner.pick("name", "parameters", "return_type"),
@@ -16,4 +22,15 @@ export default function (in: Input): Output {
         reclaim,
         shared_types: in.state.lower.flags.shared_types
     }
+}
+
+function hasContextParameter(names: u8[][]): bool {
+    return loop({ i: 0, found: false }, {
+        while: s => !s.found && s.i < names.length,
+        next: s => {
+            s.found = bytes.equals(names[s.i], "context".bytes)
+            s.i += 1
+        },
+        return: s => s.found
+    })
 }

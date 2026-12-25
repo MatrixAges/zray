@@ -1,0 +1,120 @@
+import encoding from "std:encoding"
+
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E
+} from "../model"
+import { comparison } from "../simplify"
+import binaryPrec from "./binary_prec"
+import operator from "./operator"
+
+import type { Ast, Expressions, Scope, Token } from "../model"
+
+export type Input = [
+    Ast[],
+    Scope[],
+    u32,
+    bool
+]
+
+export type Output = {
+    prec: u8,
+    flags: u8,
+    token: Token,
+    tight: bool
+}
+
+export default function (in: Input): Output {
+    const [
+        ast,
+        scopes,
+        row,
+        compact
+    ] = in
+
+    const tree = ast[0].expressions
+    const op = tree.binary_operator[row]
+    const p = binaryPrec(op)
+    const comparison_op = p == 30
+
+    const compact_symbol = compact && symbolic(op)
+    const left = tree.binary_left[row]
+    const right = tree.binary_right[row]
+
+    const tight = compact_symbol &&
+        safeCompactSide(tree, scopes, adjacent(tree, left, tree.binary_right)) &&
+        safeCompactSide(tree, scopes, adjacent(tree, right, tree.binary_left))
+
+    return {
+        prec: p,
+        flags: comparison_op ? comparison : 0,
+        token: operator(op),
+        tight
+    }
+}
+
+function symbolic(op: Op): bool {
+    return op != Op.LogicalAnd && op != Op.LogicalOr && op != Op.Coalesce
+}
+
+function adjacent(tree: Expressions, start: u32, edge: u32[]): u32 {
+    return loop({ id: start, depth: 0 }, {
+        while: s => s.depth < 4 && tree.tags[s.id] == E.Binary &&
+            symbolic(tree.binary_operator[tree.offsets[s.id]]),
+        next: s => {
+            s.id = edge[tree.offsets[s.id]]
+            s.depth += 1
+        },
+        return: s => s.id
+    })
+}
+
+function safeCompactSide(tree: Expressions, scopes: Scope[], id: u32): bool {
+    if (tree.tags[id] == E.Builtin) {
+        const row = tree.offsets[id]
+        const args = tree.builtin_arguments[row]
+
+        if (tree.builtin_name[row] == B.As && args.length == 2) {
+            return safeValue(tree, scopes, args[1])
+        }
+
+        return true
+    }
+
+    return safeValue(tree, scopes, id)
+}
+
+function safeValue(tree: Expressions, scopes: Scope[], id: u32): bool {
+    if (tree.tags[id] != E.Identifier) {
+        return match tree.tags[id] {
+            E.Integer => true,
+            E.Float => true,
+            E.Boolean => true,
+            E.EnumLiteral => true,
+            E.String => true,
+            E.Field => true,
+            E.Index => true,
+            E.Call => true,
+            _ => false
+        }
+    }
+
+    if (scopes.is_empty) {
+        return true
+    }
+
+    const raw = tree.identifier[tree.offsets[id]]
+
+    return loop({ i: scopes.length, safe: true }, {
+        while: s => s.i.is_not_zero && s.safe,
+        next: s => {
+            s.i -= 1
+            const { substitutions, aliases } = scopes[s.i]
+
+            s.safe = !substitutions.has(id) &&
+                (aliases.is_empty || !aliases.has(try! encoding.decodeUtf8(raw)))
+        },
+        return: s => s.safe
+    })
+}

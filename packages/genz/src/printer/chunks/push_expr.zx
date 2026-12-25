@@ -1,11 +1,16 @@
-import { binaryPrec, builtin, operator } from "../expression"
+import { builtin, compactBinary } from "../expression"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
-import { comparison } from "../simplify"
 import emptyFrame from "./empty_frame"
 
-import type { Ast, Frame } from "../model"
+import type { Ast, Frame, Scope } from "../model"
 
-export type Input = { ast: Ast[], stack: Frame[], id: u32 }
+export type Input = {
+    ast: Ast[],
+    stack: Frame[],
+    id: u32,
+    compact: bool,
+    scopes: Scope[]
+}
 
 export type Output = Frame[]
 
@@ -35,27 +40,40 @@ export default function (in: Input): Output {
     }
 
     if (ekind == ExpressionsKind.Binary) {
-        const op = tree.binary_operator[erow]
-        const p = binaryPrec(op)
+        const { prec, flags, token, tight } = compactBinary(
+            ast,
+            in.scopes,
+            eid,
+            in.compact
+        )
 
-        return in.stack.push({
-            ...base,
-            action: Action.Expression,
-            id: tree.binary_right[erow],
-            flags: p == 30 ? comparison : 0,
-            count: tree.binary_left[erow],
-            prec: p + 1
-        }).value.push({ ...base, token: Token.Space }).value.push({
-            ...base,
-            token: operator(op)
-        }).value.push({ ...base, token: Token.Space }).value.push({
-            ...base,
-            action: Action.Expression,
-            id: tree.binary_left[erow],
-            flags: p == 30 ? comparison : 0,
-            count: tree.binary_right[erow],
-            prec: p == 30 ? 31 : p
+        const left_id = tree.binary_left[erow]
+        const right_id = tree.binary_right[erow]
+        const operand = { ...base, action: Action.Expression, flags }
+
+        const left: Frame = {
+            ...operand,
+            id: left_id,
+            count: right_id,
+            prec: prec == 30 ? 31 : prec
+        }
+
+        const op = { ...base, token }
+
+        const right = in.stack.push({
+            ...operand,
+            id: right_id,
+            count: left_id,
+            prec: prec + 1
         }).value
+
+        if (tight) {
+            return right.push(op).value.push(left).value
+        }
+
+        const space = { ...base, token: Token.Space }
+
+        return right.push(space).value.push(op).value.push(space).value.push(left).value
     }
 
     const is_builtin = ekind == ExpressionsKind.Builtin

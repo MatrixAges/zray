@@ -317,6 +317,51 @@ def build_steps(
                         *archive_flags,
                     ],
                 ),
+                Step(
+                    name="packages/test State (ReleaseSmall)",
+                    cwd=test_dir,
+                    timeout=240,
+                    cmd=[
+                        "zig",
+                        "build",
+                        "test-state",
+                        "-Doptimize=ReleaseSmall",
+                        part_flag,
+                        f"-Dstage0={t_s0}",
+                        *archive_flags,
+                    ],
+                ),
+                Step(
+                    name="packages/test Batch C",
+                    cwd=test_dir,
+                    timeout=240,
+                    cmd=[
+                        "zig",
+                        "build",
+                        "test-cz1",
+                        "test-bt16",
+                        "test-map-set",
+                        "-Doptimize=ReleaseSmall",
+                        part_flag,
+                        f"-Dstage0={t_s0}",
+                        *archive_flags,
+                    ],
+                ),
+                Step(
+                    name="packages/test Batch D",
+                    cwd=test_dir,
+                    timeout=240,
+                    cmd=[
+                        "zig",
+                        "build",
+                        "test-integer-widening",
+                        "test-literals-patterns",
+                        "-Doptimize=ReleaseSmall",
+                        part_flag,
+                        f"-Dstage0={t_s0}",
+                        *archive_flags,
+                    ],
+                ),
             ]
         )
 

@@ -2,11 +2,22 @@ import bytes from "std:bytes"
 import {
     ascii_at,
     ascii_backslash,
+    ascii_dot,
     ascii_double_quote,
     ascii_line_feed,
-    ascii_single_quote
+    ascii_single_quote,
+    ascii_slash,
+    ascii_space
 } from "core/ascii/const"
-import { ascii_digit_first, ascii_digit_last } from "core/const"
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    ascii_lower_first,
+    ascii_lower_last,
+    ascii_underscore,
+    ascii_upper_first,
+    ascii_upper_last
+} from "core/const"
 
 import { Kind } from "./model"
 import wordEnd from "./word_end"
@@ -16,12 +27,21 @@ import type { Cursor as Input, Token as Output } from "./model"
 export default function (in: Input): Output {
     const { source } = in
 
-    const start = loop({ offset: in.start, ready: false }, {
+    const ready =
+        in.start < source.length &&
+        source[in.start] > ascii_space &&
+        source[in.start] != ascii_slash
+
+    const start = loop({ offset: in.start, ready }, {
         while: state => !state.ready && state.offset < source.length,
         next: state => {
             const offset = bytes.spanAsciiWhitespace(source, state.offset)
+            const line_comment =
+                offset + 1 < source.length &&
+                source[offset] == ascii_slash &&
+                source[offset + 1] == ascii_slash
 
-            if (bytes.startsWithText(source, offset, "//")) {
+            if (line_comment) {
                 const end = bytes.indexOfScalar(source, offset, ascii_line_feed)
                 state.offset = end ?? source.length
             } else {
@@ -37,7 +57,7 @@ export default function (in: Input): Output {
     }
 
     const byte = source[start]
-    const escaped = bytes.startsWithText(source, start, "@\"")
+    const escaped = byte == ascii_at && bytes.startsWithText(source, start, "@\"")
     const quote = escaped ? ascii_double_quote : byte
 
     if (quote == ascii_double_quote || quote == ascii_single_quote) {
@@ -71,7 +91,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (bytes.startsWithText(source, start, "\\\\")) {
+    if (byte == ascii_backslash && bytes.startsWithText(source, start, "\\\\")) {
         return {
             start,
             end: bytes.indexOfScalar(source, start, ascii_line_feed) ?? source.length,
@@ -79,19 +99,26 @@ export default function (in: Input): Output {
         }
     }
 
-    if (bytes.startsWithText(source, start, "..")) {
+    if (byte == ascii_dot && bytes.startsWithText(source, start, "..")) {
         const end = bytes.startsWithText(source, start, "...") ? start + 3 : start + 2
 
         return { start, end, kind: Kind.Other }
     }
 
-    const word = byte == ascii_at ? start + 1 : start
+    const lower = byte >= ascii_lower_first && byte <= ascii_lower_last
+    const upper = byte >= ascii_upper_first && byte <= ascii_upper_last
+    const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
+    const alnum = lower || upper || digit
+    const is_word_start = alnum || byte == ascii_underscore || byte == ascii_at
 
+    if (!is_word_start) {
+        return { start, end: start + 1, kind: Kind.Other }
+    }
+
+    const word = byte == ascii_at ? start + 1 : start
     const end = wordEnd({ source, start: word })
 
     if (end != word) {
-        const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
-
         return {
             start,
             end,

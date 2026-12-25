@@ -3,10 +3,7 @@
 
     <Args in={Shards.Input} out={Shards.Output} />
 
-    <Call
-        fn="root_files"
-        in={{ head: $in.head, functions: $in.functions, partitions: $in.partitions }}
-    />
+    <Call fn="root_files" in={$in.pick("head", "functions")} />
 
     <Call
         module="prepare"
