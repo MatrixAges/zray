@@ -1,13 +1,110 @@
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator,
+    CollectionKind,
+    ExpressionKind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Expressions } from "core/expression_table/model"
 import type { GrowthInput } from "../string_append"
 
-export type Input = { scan?: GrowthInput, has_stores: bool, needs_parallel_map: bool }
+export type Input = {
+    scan?: GrowthInput,
+    has_stores: bool,
+    needs_parallel_map: bool,
+    has_maps: bool,
+    has_growth_alloc: bool
+}
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.has_stores || in.needs_parallel_map) {
+    const scan = in.scan
+
+    const needs_runtime = (
+        - in.has_stores
+        - or in.needs_parallel_map
+        - or in.has_maps
+        - or in.has_growth_alloc
+    )
+
+    if (needs_runtime || scan.is_null) {
         return true
     }
 
-    return in.scan.is_not_null
+    const functions = scan.functions
+
+    if (functions.stores.some(store => store.paths.is_not_empty)) {
+        return true
+    }
+
+    const needs_storage = scan.types.kinds.some(tag => match kind(tag) {
+        Kind.Map => true,
+        Kind.Set => true,
+        Kind.Task => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        Kind.PageRegion => true,
+        _ => false
+    })
+
+    if (needs_storage) {
+        return true
+    }
+
+    const externals = functions.externals
+
+    if (needsArena(scan.body_expressions, externals, true)) {
+        return true
+    }
+
+    return functions.expressions.some(exprs => needsArena(exprs, externals, false))
+}
+
+function needsArena(exprs: Expressions, externals: u32?[], entry: bool): bool {
+    return exprs.kinds.some((tag, pos) => match tag {
+        ExpressionKind.Reference => false,
+        ExpressionKind.Integer => false,
+        ExpressionKind.Float => false,
+        ExpressionKind.Boolean => false,
+        ExpressionKind.String => false,
+        ExpressionKind.None => false,
+        ExpressionKind.Some => false,
+        ExpressionKind.Field => false,
+        ExpressionKind.TupleField => false,
+        ExpressionKind.Length => false,
+        ExpressionKind.Conditional => false,
+        ExpressionKind.Match => false,
+        ExpressionKind.Scope => false,
+        ExpressionKind.Object => false,
+        ExpressionKind.Tuple => false,
+        ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[pos]) {
+            UnaryOperator.Copy => true,
+            UnaryOperator.ArrayWithCapacity => true,
+            _ => false
+        },
+        ExpressionKind.Binary =>
+            decodeBinaryOperator(exprs.rhs[pos]) == BinaryOperator.ArrayFilled,
+        ExpressionKind.ListOperation => match decodeCollectionKind(
+            exprs.extra[exprs.lhs[pos]]
+        ) {
+            CollectionKind.Slice => false,
+            CollectionKind.MapGet => false,
+            CollectionKind.MapHas => false,
+            CollectionKind.SetHas => false,
+            _ => true
+        },
+        ExpressionKind.Call =>
+            entry || externalCall(exprs.extra[exprs.lhs[pos]], externals),
+        _ => true
+    })
+}
+
+function externalCall(callee: u32, externals: u32?[]): bool {
+    return callee >= externals.length || externals[callee].is_not_null
 }

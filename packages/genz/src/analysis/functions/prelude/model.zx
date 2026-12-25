@@ -98,12 +98,13 @@ export type Output = {
     fields: Fields,
     declarations: Declarations,
     uses_io: bool,
+    uses_allocator: bool,
     valid: bool
 }
 
 export type Request = Input.Omit("bases", "task_type") & { emit: EmitState }
 
-export type Published = Output.Pick("declarations", "uses_io") & {
+export type Published = Output.Pick("declarations", "uses_io", "uses_allocator") & {
     emit: EmitState,
     span: u64
 }

@@ -864,20 +864,20 @@ test "pipeline: generated Zig matches equivalent named const chain" {
     defer allocator.free(const_norm);
 
     // Confirm the flattened operation tokens match identically up to pipeline scope wrappers (only extra staging `const v : u64 = v` omitted/present if needed)
-    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "in * @as ( u64 , 2 )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, const_norm, "in * @as ( u64 , 2 )") != null);
+    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "in * 2") != null);
+    try std.testing.expect(std.mem.indexOf(u8, const_norm, "in * 2") != null);
     try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "v + @as ( u64 , 7 )") != null);
     try std.testing.expect(std.mem.indexOf(u8, const_norm, "v + @as ( u64 , 7 )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "v * @as ( u64 , 3 )") != null);
-    try std.testing.expect(std.mem.indexOf(u8, const_norm, "v * @as ( u64 , 3 )") != null);
+    try std.testing.expect(std.mem.indexOf(u8, pipeline_norm, "v * 3") != null);
+    try std.testing.expect(std.mem.indexOf(u8, const_norm, "v * 3") != null);
 
     // Verify exact order: step1 -> step2 -> step3
-    const p1 = std.mem.indexOf(u8, pipeline_norm, "in * @as ( u64 , 2 )").?;
+    const p1 = std.mem.indexOf(u8, pipeline_norm, "in * 2").?;
     const p2 = std.mem.indexOfPos(u8, pipeline_norm, p1, "v + @as ( u64 , 7 )").?;
-    const p3 = std.mem.indexOfPos(u8, pipeline_norm, p2, "v * @as ( u64 , 3 )").?;
-    const c1 = std.mem.indexOf(u8, const_norm, "in * @as ( u64 , 2 )").?;
+    const p3 = std.mem.indexOfPos(u8, pipeline_norm, p2, "v * 3").?;
+    const c1 = std.mem.indexOf(u8, const_norm, "in * 2").?;
     const c2 = std.mem.indexOfPos(u8, const_norm, c1, "v + @as ( u64 , 7 )").?;
-    const c3 = std.mem.indexOfPos(u8, const_norm, c2, "v * @as ( u64 , 3 )").?;
+    const c3 = std.mem.indexOfPos(u8, const_norm, c2, "v * 3").?;
 
     try std.testing.expect(p1 < p2 and p2 < p3);
     try std.testing.expect(c1 < c2 and c2 < c3);

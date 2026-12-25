@@ -193,7 +193,8 @@ fn profileBasis(value: *const Self, basis: *const Uniqueness.Basis, owned_arena:
         value.layout_types, value.heap_first, value.heap_flags, value.grows, value.io, value.process, value.tasks,
         value.callee_allocates, value.callee_drop_safe, value.opaque_types, value.internal_functions, value.return_allocations,
         value.identity_free, value.fresh_outputs, value.constructed_outputs, value.value.pure, value.value.local, value.value.values,
-        state.element_storage, state.state_elements, state.selected, state.borrowed, state.unboxed, state.keys, state.queries,
+        state.element_storage, state.state_elements, state.selected, state.borrowed, state.unboxed,
+        state.val_aliases_abi, state.view_aliases_abi, state.keys, state.queries,
     }) |slice| facts += std.mem.sliceAsBytes(slice).len;
 
     const mb = 1024 * 1024;

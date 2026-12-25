@@ -4,6 +4,8 @@ pub const Analysis = struct {
     selected: []const bool,
     borrowed: []const bool,
     unboxed: []const bool = &.{},
+    val_aliases_abi: []const bool = &.{},
+    view_aliases_abi: []const bool = &.{},
     keys: []const [32]u8,
     queries: []const Queries.Kind = &.{},
     pub const Queries = struct {

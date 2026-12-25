@@ -1123,3 +1123,206 @@ test "an entry returning an allocated slice uses the shared Arena allocator" {
     try testing.expect(std.mem.indexOf(u8, ast.source, ".Arena.stdAllocator(arena)") != null);
     try testing.expect(std.mem.indexOf(u8, ast.source, "fn zxArenaAlloc(") == null);
 }
+
+test "pure loop state uses the ABI type directly and keeps the public value alias" {
+    const source =
+        \\export type Input = { x: u64, y: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ x: in.x, y: in.y }, {
+        \\        while: s => s.x.is_not_zero,
+        \\        next: s => {
+        \\            s.y += s.x
+        \\            s.x -= 1
+        \\        },
+        \\        return: s => s.y
+        \\    })
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "sum.zx", .source = source }}, .{ .entry = "sum.zx" });
+
+    defer analysis.deinit();
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    const body = try executeInBody(bundle.entry.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "zx_abi.typ_") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "zx_abi.val_") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "zx_abi.viw_") == null);
+
+    var lines = std.mem.tokenizeScalar(u8, bundle.types, '\n');
+
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "pub const val_")) continue;
+
+        const target = std.mem.indexOf(u8, line, " = typ_") orelse continue;
+
+        try testing.expect(std.mem.endsWith(u8, line, ";"));
+
+        const name = line[target + " = ".len .. line.len - 1];
+
+        if (std.mem.indexOf(u8, body, name) != null) break;
+    } else return error.MissingValueAlias;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "accumulate a pure pair" {
+        \\    const sum = try gen.executeIn(std.testing.allocator, .{ .x = 4, .y = 3 });
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 13), sum);
+        \\}
+    );
+}
+
+test "a read-only entry forwards the standard allocator without an Arena wrapper" {
+    const source =
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.length
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "read.zx", .source = source }}, .{ .entry = "read.zx" });
+
+    defer analysis.deinit();
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "pub const Arena = struct") == null);
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    for ([_][]const u8{ bundle.entry.source, ast.source }) |entry| {
+        try testing.expect(std.mem.indexOf(u8, entry, "zx_exec_arena") == null);
+        try testing.expect(std.mem.indexOf(u8, entry, ".Arena.stdAllocator") == null);
+        try testing.expect(std.mem.indexOf(u8, entry, "arena.allocator()") != null);
+    }
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "read length through both entry points without allocating" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.failing_allocator);
+        \\
+        \\    defer arena.deinit();
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 4), try gen.execute(&arena, "read"));
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(std.testing.failing_allocator, ""));
+        \\}
+    );
+}
+
+test "compact operand names avoid parameters and preserve fields and readable output" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    var bundle = functionBundle("doubleField", 1, 2);
+    bundle.fields.name = &.{"o0"};
+    bundle.fields.value = &.{1};
+    bundle.fields.default_value = &.{null};
+    bundle.fields.comptime_parameter = &.{false};
+    bundle.fields.alignment = &.{0};
+    const stmts = &bundle.statements;
+    stmts.tags = &.{ .Constant, .Result };
+    stmts.offsets = &.{ 0, 0 };
+    stmts.constant_name = &.{"operand_1"};
+    stmts.constant_synthetic = &.{1};
+    stmts.constant_type_expr = &.{0};
+    stmts.constant_value = &.{3};
+    stmts.constant_exported = &.{false};
+    stmts.result = &.{5};
+
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Primitive, .Primitive, .Identifier, .Field, .Identifier, .Binary };
+    exprs.offsets = &.{ 0, 1, 0, 0, 1, 0 };
+    exprs.primitive = &.{ .U64, .Anytype };
+    exprs.identifier = &.{ "o0", "operand_1" };
+    exprs.field_target = &.{2};
+    exprs.field_name = &.{"operand_1"};
+    exprs.binary_operator = &.{.Add};
+    exprs.binary_left = &.{4};
+    exprs.binary_right = &.{4};
+
+    const extractWith = compiler.zig.file_ledger.tree.extractRawSourceWith;
+    const compact = (try extractWith(allocator, &bundle, true)).sources[0];
+    const readable = (try extractWith(allocator, &bundle, false)).sources[0];
+
+    for ([_]bool{ true, false }) |mode| {
+        const span = try Bundle.render.renderPureSpansWith(allocator, testing.allocator, &bundle, mode);
+
+        try testing.expectEqualStrings(if (mode) compact else readable, std.mem.trimEnd(u8, span, "\n"));
+    }
+
+    try testing.expectEqualStrings(compact, (try extract(allocator, &bundle)).sources[0]);
+    try testing.expect(std.mem.indexOf(u8, compact, "const o1: u64 = o0.operand_1;") != null);
+    try testing.expect(std.mem.indexOf(u8, compact, "return o1+o1;") != null);
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, compact, "operand_1"));
+    try testing.expect(std.mem.indexOf(u8, compact, "\n    ") == null);
+    try testing.expect(std.mem.indexOf(u8, readable, "\n    const operand_1: u64 = o0.operand_1;") != null);
+    try testing.expect(std.mem.indexOf(u8, readable, "return operand_1 + operand_1;") != null);
+
+    const user = try printBinding(allocator, "operand_1", 0, true);
+
+    try testing.expectEqual(@as(usize, 3), std.mem.count(u8, user, "operand_1"));
+
+    stmts.constant_name = &.{"operand_1x"};
+    exprs.identifier = &.{ "o0", "operand_1x" };
+
+    const non_numeric = (try extract(allocator, &bundle)).sources[0];
+
+    try testing.expectEqual(@as(usize, 3), std.mem.count(u8, non_numeric, "operand_1x"));
+
+    var ast = try compileZx(
+        \\export type Input = { raw: u8[], trim: u64 }
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const o0 = in.trim
+        \\
+        \\    return in.raw[o0 + 1]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "operand_") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "const o1 =") != null or std.mem.indexOf(u8, body, "const o2 =") != null);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "the checked subscript uses the same temporary for both reads" {
+        \\    const alloc = std.testing.allocator;
+        \\    const byte = try gen.executeIn(alloc, .{ .raw = "abc", .trim = 1 });
+        \\
+        \\    try std.testing.expectEqual(@as(u8, 'c'), byte);
+        \\    try std.testing.expectError(error.IndexOutOfBounds, gen.executeIn(alloc, .{ .raw = "abc", .trim = 2 }));
+        \\}
+    );
+}

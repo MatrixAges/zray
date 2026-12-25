@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const reclaim = !has_context && storageFree([in.types, in.output_type])
 
     return {
-        ...in.inner.pick("name", "parameters", "return_type"),
+        ...in.inner,
         bases: { ...origin, capture: null },
         declaration_base: in.state.log.decl_count,
         reclaim,

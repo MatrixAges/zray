@@ -1,0 +1,55 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { operand_prefix } from "../../ast/context"
+import { integer } from "../text"
+
+export type Input = {
+    candidates: string[],
+    bindings: Map<string, u32>,
+    jumps: Map<string, u32>,
+    complete: bool
+}
+
+export type Output = Map<string, u8[]>
+
+export default function (in: Input): Output {
+    const names: Output = Map.empty()
+
+    if (!in.complete || in.candidates.is_empty) {
+        return names
+    }
+
+    return loop({ names, i: 0, serial: 0 }, {
+        while: s => s.i < in.candidates.length,
+        next: s => {
+            const name = in.candidates[s.i]
+
+            if (isOperand(name) && in.bindings.get(name).or_zero == 1) {
+                const raw = integer({ output: ['o'], value: s.serial })
+                const key = try! encoding.decodeUtf8(raw)
+
+                s.serial += 1
+
+                if (!in.bindings.has(key) && !in.jumps.has(key)) {
+                    s.names = s.names.set(name, raw).value
+                    s.i += 1
+                }
+            } else {
+                s.i += 1
+            }
+        },
+        return: s => s.names
+    })
+}
+
+function isOperand(name: string): bool {
+    if (
+        name.length <= operand_prefix.length ||
+            !strings.startsWith(name, operand_prefix)
+    ) {
+        return false
+    }
+
+    return name.bytes.slice(operand_prefix.length, name.length).every(b => b.is_digit)
+}

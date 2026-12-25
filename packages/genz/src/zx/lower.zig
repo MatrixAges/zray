@@ -91,6 +91,8 @@ pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
         .type_names = names.types,
         .state_selected = facts.value.state.selected,
         .state_borrowed = facts.value.state.borrowed,
+        .val_aliases_abi = facts.value.state.val_aliases_abi,
+        .view_aliases_abi = facts.value.state.view_aliases_abi,
         .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
         .store_types = program.functions.stores[index].types,
         .pending_name = "zx_pending",
@@ -118,6 +120,8 @@ fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
         .type_names = if (names) |n| n.types else null,
         .state_selected = facts.value.state.selected,
         .state_borrowed = facts.value.state.borrowed,
+        .val_aliases_abi = facts.value.state.val_aliases_abi,
+        .view_aliases_abi = facts.value.state.view_aliases_abi,
         .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
         .constants = zx.facade.ref(@FieldType(Input, "constants"), &const_view),
         .exports = zx.facade.ref(@FieldType(Input, "exports"), &exp_view),
@@ -168,7 +172,19 @@ fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.
     const pub_exports: PublicExports = if (members.len != 0) pub_cols.bind(PublicExports, program, facts, names.?, members.len, program.type_only) else undefined;
     const entry_flags_val = zx.columns.view(zx.facade.DerefField(Program, "entry_flags"), facts.entry_flags);
     const StatePlan = zx.facade.DerefField(Program, "state_plan");
-    const state_plan_val: StatePlan = .{ .selected = facts.value.state.selected, .element_storage = facts.value.state.element_storage, .state_elements = facts.value.state.state_elements, .borrowed = facts.value.state.borrowed, .unboxed = facts.value.state.unboxed, .keys = std.mem.sliceAsBytes(facts.value.state.keys), .queries = zx.columns.slice(@FieldType(StatePlan, "queries"), facts.value.state.queries) };
+
+    const state_plan_val: StatePlan = .{
+        .selected = facts.value.state.selected,
+        .element_storage = facts.value.state.element_storage,
+        .state_elements = facts.value.state.state_elements,
+        .borrowed = facts.value.state.borrowed,
+        .unboxed = facts.value.state.unboxed,
+        .val_aliases_abi = facts.value.state.val_aliases_abi,
+        .view_aliases_abi = facts.value.state.view_aliases_abi,
+        .keys = std.mem.sliceAsBytes(facts.value.state.keys),
+        .queries = zx.columns.slice(@FieldType(StatePlan, "queries"), facts.value.state.queries),
+    };
+
     const EntryPlan = zx.facade.DerefField(Program, "entry_plan");
     const entry_renewals: zx.facade.DerefField(EntryPlan, "renewals") = .{ .keys = facts.uniqueness.entry.renewals.keys, .paths = facts.uniqueness.entry.renewals.paths };
     const entry_plan_val: EntryPlan = .{ .flags = std.mem.sliceAsBytes(facts.uniqueness.entry.flags), .slot_first = facts.uniqueness.entry.slot_first, .transfers = facts.uniqueness.entry.transfers, .renewals = zx.facade.ref(@FieldType(EntryPlan, "renewals"), &entry_renewals) };

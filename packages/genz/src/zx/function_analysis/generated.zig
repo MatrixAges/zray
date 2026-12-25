@@ -231,6 +231,8 @@ fn collectParts(allocator: std.mem.Allocator, input: Input) Error!Analysis {
         .selected = kept.selected,
         .borrowed = kept.borrowed,
         .unboxed = kept.unboxed,
+        .val_aliases_abi = kept.val_aliases_abi,
+        .view_aliases_abi = kept.view_aliases_abi,
         .keys = std.mem.bytesAsSlice([32]u8, kept.keys),
         .queries = columns.slice(@FieldType(State, "queries"), kept.state_queries),
     };

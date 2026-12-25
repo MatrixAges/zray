@@ -24,6 +24,11 @@
     />
 
     <Call
+        fn="../types/state.aliases"
+        in={{ types: $in.program.types, ...$ctx.select.omit("keys") }}
+    />
+
+    <Call
         fn="../state/queries/build"
         in={{
             types: $in.program.types,
@@ -47,6 +52,7 @@
         value={{
             ...$ctx.summary,
             ...$ctx.select,
+            ...$ctx.aliases.omit("changed"),
             grows: $ctx.evaluate,
             state_queries: $ctx.build
         }}

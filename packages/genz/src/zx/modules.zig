@@ -101,6 +101,8 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
         .type_names = names.types,
         .state_selected = facts.value.state.selected,
         .state_borrowed = facts.value.state.borrowed,
+        .val_aliases_abi = facts.value.state.val_aliases_abi,
+        .view_aliases_abi = facts.value.state.view_aliases_abi,
         .state_keys = std.mem.sliceAsBytes(facts.value.state.keys),
     };
 

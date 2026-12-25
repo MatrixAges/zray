@@ -18,7 +18,7 @@ pub const Schema = struct {
 
 pub const PureAstBundle = struct {
     const schema = Schema;
-
+    pub const render = Generated;
     expressions: schema.Expressions,
     statements: schema.Statements,
     declarations: schema.Declarations,
@@ -123,6 +123,9 @@ pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocat
 pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle) Error![]u8 {
     return Generated.renderPureSpans(allocator, workspace, bundle);
 }
+
+pub const renderPureSlicesWith = Generated.renderPureSlicesWith;
+pub const renderPureSpansWith = Generated.renderPureSpansWith;
 
 pub const Rendered = struct {
     source: []u8,
@@ -290,15 +293,25 @@ pub const Generated = struct {
         const start = output.buffer.items.len;
         errdefer output.buffer.items.len = start;
 
-        try appendSpan(output.allocator, &output.buffer, &arena, &ast, .{ .start = first, .len = length });
+        try appendSpan(output.allocator, &output.buffer, &arena, &ast, .{ .start = first, .len = length }, true);
     }
-    fn chunksForSpan(allocator: std.mem.Allocator, ast: *const schema.Ast, first: u32, count: u32) Error!@typeInfo(Batch).optional.child {
+    fn chunksForSpan(allocator: std.mem.Allocator, ast: *const schema.Ast, first: u32, count: u32, compact: bool) Error!@typeInfo(Batch).optional.child {
         const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = first, .count = count };
         const ast_item = zx.facade.ref(AstElem, ast);
 
-        return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null, .slices = null })) orelse return error.OutOfMemory;
+        return (try selectedChunks(allocator, &.{
+            .ast = &.{ast_item},
+            .compact = compact,
+            .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value),
+            .ranges = null,
+            .indices = null,
+            .slices = null,
+        })) orelse return error.OutOfMemory;
     }
     pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32) Error![]const []const u8 {
+        return Generated.renderPureSlicesWith(allocator, workspace, bundle, rows, true);
+    }
+    pub fn renderPureSlicesWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32, compact: bool) Error![]const []const u8 {
         if (rows.len == 0) return &.{};
 
         const ast = bundle.asPrinterAst();
@@ -323,6 +336,7 @@ pub const Generated = struct {
 
             const batch = (try selectedChunks(arena.allocator(), &.{
                 .ast = &.{ast_item},
+                .compact = compact,
                 .span = null,
                 .ranges = null,
                 .indices = null,
@@ -360,6 +374,9 @@ pub const Generated = struct {
         return sources;
     }
     pub fn renderPureSpans(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle) Error![]u8 {
+        return Generated.renderPureSpansWith(allocator, workspace, bundle, true);
+    }
+    pub fn renderPureSpansWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, compact: bool) Error![]u8 {
         const ast = bundle.asPrinterAst();
         var arena = zx.Arena.init(workspace);
 
@@ -370,17 +387,17 @@ pub const Generated = struct {
         errdefer output.deinit(allocator);
 
         for (bundle.range_starts, bundle.range_lens) |start, len| {
-            try appendSpan(allocator, &output, &arena, &ast, .{ .start = start, .len = len });
+            try appendSpan(allocator, &output, &arena, &ast, .{ .start = start, .len = len }, compact);
         }
 
         return output.toOwnedSlice(allocator);
     }
-    fn appendSpan(allocator: std.mem.Allocator, output: *std.ArrayList(u8), arena: *zx.Arena, ast: *const Ast, range: Range) Error!void {
+    fn appendSpan(allocator: std.mem.Allocator, output: *std.ArrayList(u8), arena: *zx.Arena, ast: *const Ast, range: Range, compact: bool) Error!void {
         var offset: u32 = 0;
 
         while (offset < range.len) {
             const step: u32 = @min(256, range.len - offset);
-            const batch = try chunksForSpan(arena.allocator(), ast, range.start + offset, step);
+            const batch = try chunksForSpan(arena.allocator(), ast, range.start + offset, step, compact);
             const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
 
             if (output.capacity == 0) {

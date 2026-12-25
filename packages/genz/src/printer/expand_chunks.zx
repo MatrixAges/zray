@@ -1,3 +1,4 @@
+import encoding from "std:encoding"
 import { ascii_line_feed } from "core/ascii/const"
 
 import block from "./block"
@@ -9,7 +10,7 @@ import {
     pushProjection
 } from "./chunks"
 import errorReturnFrames from "./error_return_frames"
-import { Action, ExpressionsKind, Token } from "./model"
+import { Action, ByteSource, ExpressionsKind, Token } from "./model"
 import { elideAs, scanFunction } from "./simplify"
 import { floatLiteral, indent, integer, quoted, source, token } from "./text"
 
@@ -107,7 +108,7 @@ export default function (in: Input): Output {
                 current.scopes.is_empty => empty,
                 _ => current.scopes[current.scopes.length - 1].breaks
             }
-            const frame = match {
+            const resolved = match {
                 expression && !projected => elideAs({
                     ast,
                     frame: raw,
@@ -116,6 +117,18 @@ export default function (in: Input): Output {
                     scopes: current.scopes
                 }),
                 _ => raw
+            }
+
+            const identifier = resolved.action == Action.Expression &&
+                expressions_tree.tags[resolved.id] == ExpressionsKind.Identifier
+            const frame = match {
+                identifier && !projected => {
+                    ...resolved,
+                    action: Action.Identifier,
+                    bytes: ByteSource.ExpressionIdentifier,
+                    id: expressions_tree.offsets[resolved.id]
+                },
+                _ => resolved
             }
 
             const active = current.functions.is_not_empty
@@ -147,9 +160,19 @@ export default function (in: Input): Output {
                     if (frame.action == Action.Quoted) {
                         current.output = quoted({ output: current.output, text: name })
                     } else {
+                        const local = frame.bytes == ByteSource.ExpressionIdentifier ||
+                            frame.bytes == ByteSource.StatementConstant
+                        const shorten = active && is_compact && local
+
+                        const printed = match {
+                            shorten =>
+                                printedName(name, current.functions[top].facts.short_names),
+                            _ => name
+                        }
+
                         current.output = emitName({
                             output: current.output,
-                            name,
+                            name: printed,
                             binding: frame.action == Action.BindingIdentifier
                         })
                     }
@@ -245,4 +268,18 @@ export default function (in: Input): Output {
     }
 
     return result.output
+}
+
+function printedName(name: u8[], names: Map<string, u8[]>): u8[] {
+    if (names.is_empty || name.length <= 8) {
+        return name
+    }
+
+    if (name[0] != 'o') {
+        return name
+    }
+
+    const key = try! encoding.decodeUtf8(name)
+
+    return names.get(key) ?? name
 }

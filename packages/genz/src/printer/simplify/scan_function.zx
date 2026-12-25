@@ -1,6 +1,7 @@
 import encoding from "std:encoding"
 
 import {
+    constant_temp,
     ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
@@ -8,6 +9,7 @@ import children from "./children"
 import expressionTraits from "./expression_traits"
 import mutationRoot from "./mutation_root"
 import scanStatement from "./scan_statement"
+import shortNames from "./short_names"
 
 import type { Ast, Range } from "../model"
 import type { Facts, Node, Use } from "./model"
@@ -39,6 +41,7 @@ export default function (in: Input): Output {
     const bindings: Map<string, u32> = Map.empty()
     const jumps: Map<string, u32> = Map.empty()
     const synthetics: Map<string, u8> = Map.empty()
+    const candidates: string[] = []
     const uses: Map<string, Use> = Map.empty()
     const pure: Map<u64, u64> = Map.empty()
     const stack: Node[] = []
@@ -55,12 +58,13 @@ export default function (in: Input): Output {
         return: p => p.bindings
     })
 
-    return loop({
+    const facts = loop({
         bindings: params,
         mutated,
         outside_discard_uses,
         jumps,
         synthetics,
+        candidates,
         uses,
         pure,
         ranges,
@@ -106,8 +110,13 @@ export default function (in: Input): Output {
 
                     if (kind == S.Constant && stmts.constant_synthetic[row].is_not_zero) {
                         const name = try! encoding.decodeUtf8(stmts.constant_name[row])
-                        s.synthetics =
-                            s.synthetics.set(name, stmts.constant_synthetic[row]).value
+                        const origin = stmts.constant_synthetic[row]
+
+                        s.synthetics = s.synthetics.set(name, origin).value
+
+                        if (in.compact && origin == constant_temp) {
+                            s.candidates = s.candidates.push(name).value
+                        }
                     }
 
                     if (stmt.mutable && stmt.name.is_not_null) {
@@ -180,6 +189,16 @@ export default function (in: Input): Output {
                             s.mutated = s.mutated.add(key).value
                         }
                     } else if (kind == E.Block) {
+                        const label = tree.block_label[row]
+
+                        if (in.compact && label.first.or_zero == 'o') {
+                            const key = try! encoding.decodeUtf8(label)
+
+                            if (!s.jumps.has(key)) {
+                                s.jumps = s.jumps.set(key, 0).value
+                            }
+                        }
+
                         s.ranges = s.ranges.push({
                             first: tree.block_statements_start[row],
                             count: tree.block_statements_len[row]
@@ -241,6 +260,7 @@ export default function (in: Input): Output {
             }
         },
         return: s => s.pick(
+            "candidates",
             "bindings",
             "mutated",
             "outside_discard_uses",
@@ -250,6 +270,16 @@ export default function (in: Input): Output {
             "complete"
         )
     })
+
+    return {
+        ...facts.omit("candidates"),
+        short_names: shortNames(facts.pick(
+            "candidates",
+            "bindings",
+            "jumps",
+            "complete"
+        ))
+    }
 }
 
 function register(names: Map<string, u32>, raw: u8[]?): Map<string, u32> {

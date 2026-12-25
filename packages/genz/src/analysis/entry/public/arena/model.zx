@@ -12,6 +12,7 @@ export type Input = {
     name: u8[],
     parameters: FieldRows,
     return_type: u32,
+    uses_allocator: bool,
     bases: Bases,
     declaration_base: u32,
     reclaim: bool,
@@ -20,7 +21,12 @@ export type Input = {
 
 export type Arena = {
     state: EmitState,
-    inner: Input.Pick("name", "parameters", "return_type"),
+    inner: Input.Pick(
+        "name",
+        "parameters",
+        "return_type",
+        "uses_allocator"
+    ),
     output_type: u32,
     types: Table
 }

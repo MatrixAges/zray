@@ -211,7 +211,8 @@ test "BT-17: zx.Arena graded small-block freelist and LargeNode rawFree/rawRemap
         \\export type Output = u64
         \\
         \\export default function (in: Input): Output {
-        \\  return 7
+        \\  const xs: u64[] = [7]
+        \\  return xs.length
         \\}
     ;
 

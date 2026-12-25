@@ -24,6 +24,14 @@ export default function (in: Input): Output {
     const target = kind(types.kinds[index])
     const first = types.first[index]
     const selected = in.source.selected[index]
+    const product = target == Kind.Object || target == Kind.Tuple
+
+    const val_aliases = in.source.val_aliases_abi
+    const view_aliases = in.source.view_aliases_abi
+    const val_alias = index < val_aliases.length && val_aliases[index]
+    const view_alias = index < view_aliases.length && view_aliases[index]
+    const alias_view = val_alias || view_alias
+    const named_view = selected && product && !alias_view
 
     const child_kind = match target {
         Kind.List => kind(types.kinds[first]),
@@ -83,14 +91,13 @@ export default function (in: Input): Output {
             })
         }
     } else if (request.mode == Mode.State) {
-        if (target != Kind.Optional && selected) {
+        const named_state = selected && !val_alias
+
+        if (target != Kind.Optional && named_state) {
             return { ...decision, action: Action.StateName }
         }
     } else {
-        const valid_selected =
-            selected && (target == Kind.Object || target == Kind.Tuple)
-
-        if (valid_selected) {
+        if (named_view) {
             return { ...decision, action: Action.ViewName }
         }
 
@@ -135,8 +142,7 @@ export default function (in: Input): Output {
 
     const valid_mode_2 = request.mode == Mode.View && inline_list
 
-    const product = target == Kind.Object || target == Kind.Tuple
-    const state_value = target == Kind.Optional || (selected && product)
+    const state_value = target == Kind.Optional || named_view
 
     const state_view = (
         - request.mode == Mode.View

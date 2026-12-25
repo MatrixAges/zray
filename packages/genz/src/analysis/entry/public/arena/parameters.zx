@@ -38,6 +38,30 @@ export default function (in: Input): Output {
         comptime_parameter: copy(parameters.comptime_parameter).with(0, false)
     }
 
+    if (!in.uses_allocator) {
+        const allocator = method({
+            state: arena_ptr.state,
+            target: arena.id,
+            path: [allocator_method],
+            arguments: []
+        })
+
+        const remaining = collectArgs({
+            context: allocator.state,
+            allocator_id: allocator.id,
+            parameters
+        })
+
+        return {
+            source: in,
+            context: remaining.context,
+            extra: { mutable_slice: [], many_pointer: [], optional_type: [] },
+            parameters: base_fields,
+            arguments: remaining.arguments,
+            arena_ptr: arena_ptr.id
+        }
+    }
+
     if (in.reclaim) {
         const child = field({
             state: arena_ptr.state,
