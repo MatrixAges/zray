@@ -1,13 +1,15 @@
 import encoding from "std:encoding"
-import strings from "std:string"
 
-import { operand_prefix } from "../../ast/context"
 import { integer } from "../text"
 
+import type { Candidate } from "./model"
+
 export type Input = {
-    candidates: string[],
+    candidates: Candidate[],
     bindings: Map<string, u32>,
     jumps: Map<string, u32>,
+    label_defs: Map<string, u32>,
+    fixed_labels: Set<string>,
     complete: bool
 }
 
@@ -20,18 +22,24 @@ export default function (in: Input): Output {
         return names
     }
 
-    return loop({ names, i: 0, serial: 0 }, {
+    const serials: FixedArray<u64, 26> = FixedArray.filled(0)
+
+    return loop({ names, i: 0, serials }, {
         while: s => s.i < in.candidates.length,
         next: s => {
-            const name = in.candidates[s.i]
+            const { name, prefix } = in.candidates[s.i]
 
-            if (isOperand(name) && in.bindings.get(name).or_zero == 1) {
-                const raw = integer({ output: ['o'], value: s.serial })
+            if (unique(in, name, prefix)) {
+                const slot = prefix - 'a'
+                const serial = s.serials[slot]
+                const raw = integer({ output: [prefix], value: serial })
                 const key = try! encoding.decodeUtf8(raw)
 
-                s.serial += 1
+                s.serials[slot] = serial + 1
 
-                if (!in.bindings.has(key) && !in.jumps.has(key)) {
+                const reserved = in.bindings.has(key) || in.jumps.has(key)
+
+                if (!reserved && !in.label_defs.has(key)) {
                     s.names = s.names.set(name, raw).value
                     s.i += 1
                 }
@@ -43,13 +51,12 @@ export default function (in: Input): Output {
     })
 }
 
-function isOperand(name: string): bool {
-    if (
-        name.length <= operand_prefix.length ||
-            !strings.startsWith(name, operand_prefix)
-    ) {
-        return false
+function unique(input: Input, name: string, prefix: u8): bool {
+    if (prefix == 'l') {
+        return input.label_defs.get(name).or_zero == 1 &&
+            !input.bindings.has(name) && !input.fixed_labels.has(name)
     }
 
-    return name.bytes.slice(operand_prefix.length, name.length).every(b => b.is_digit)
+    return input.bindings.get(name).or_zero == 1 &&
+        !input.label_defs.has(name) && !input.jumps.has(name)
 }

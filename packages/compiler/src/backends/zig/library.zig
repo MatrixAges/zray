@@ -51,6 +51,7 @@ pub const PublicModule = struct {
 pub const SourceRoot = struct { prefix: []const u8 = "", path: []const u8 };
 
 pub const Options = struct {
+    compact: bool = true,
     signatures: bool = false,
     type_names: bool = true,
     ownership_audit_io: ?std.Io = null,
@@ -77,7 +78,11 @@ pub const Bundle = struct {
 };
 
 pub fn createCached(allocator: std.mem.Allocator, library: *const model.Result, cache: ?*Cache) Error!Bundle {
-    return create(allocator, allocator, library, cache, false, false, .{});
+    return createCachedWith(allocator, library, cache, true);
+}
+
+pub fn createCachedWith(allocator: std.mem.Allocator, library: *const model.Result, cache: ?*Cache, compact: bool) Error!Bundle {
+    return create(allocator, allocator, library, cache, false, false, .{ .compact = compact });
 }
 
 /// A bundle of files that import each other, held in memory from `output`; what building it needs only meanwhile
@@ -145,8 +150,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         break :initialized result;
     };
 
+    batch.compact = options.compact;
     batch.borrow_cached = true;
-
     const identities = batch.names;
 
     defer batch.deinit();
@@ -185,7 +190,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
             const type_ast = try @import("genz").zx.modules.typeDeclarationNodes(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
 
-            type_decls = try @import("output.zig").tree.extractRawSource(owned, &type_ast);
+            type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &type_ast, options.compact);
         }
 
         break :blk &.{};
@@ -402,7 +407,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             if (sig_units.len <= chunk_size) {
                 const sig_ast = try lower(scratch, std.heap.page_allocator, program, identities, batch.analysis.value, sig_units, batch.thread_needed);
 
-                break :extract try tree.extractRawSource(owned, &sig_ast);
+                break :extract try tree.extractRawSourceWith(owned, &sig_ast, options.compact);
             }
 
             var merger: tree.RawSourceMerger = .{};
@@ -411,7 +416,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             while (start < sig_units.len) {
                 const end = @min(start + chunk_size, sig_units.len);
                 const sig_ast = try lower(scratch, std.heap.page_allocator, program, identities, batch.analysis.value, sig_units[start..end], batch.thread_needed);
-                const chunk = try tree.extractRawSource(scratch, &sig_ast);
+                const chunk = try tree.extractRawSourceWith(scratch, &sig_ast, options.compact);
 
                 try merger.append(workspace, owned, chunk);
 
@@ -659,10 +664,13 @@ pub const InitializerPublication = struct {
     file: modules.File,
     entry: modules.StoreInitializer,
     pub fn emit(output: std.mem.Allocator, backing: std.mem.Allocator, identity: []const u8, version: u32, program: *const ir.Program, names: Names, cache: ?*Cache) modules.Error!@This() {
+        return emitWith(output, backing, identity, version, program, names, cache, true);
+    }
+    pub fn emitWith(output: std.mem.Allocator, backing: std.mem.Allocator, identity: []const u8, version: u32, program: *const ir.Program, names: Names, cache: ?*Cache, compact: bool) modules.Error!@This() {
         const published = try Identity.create(output, .Store, identity);
         var view = program.*;
         view.file_name = published.module;
-        const rendered = try modules.emitBackedWithDeps(output, backing, view, names, .entry, cache);
+        const rendered = try modules.emitBackedRendered(output, backing, view, names, .entry, cache, compact);
 
         return .{
             .file = .{ .name = published.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendImportIfNeeded(output, &.{}, "zxc_standard", rendered.uses_standard) },
@@ -1049,7 +1057,7 @@ pub const store_initializers = struct {
         @memcpy(files[0..bundle.modules.len], bundle.modules);
 
         for (sources, 0..) |src, row| {
-            const published = try InitializerPublication.emit(owned, backing, src.identity, src.schema_version, src.program, .{ .types = expected, .functions = &.{} }, options.cache);
+            const published = try InitializerPublication.emitWith(owned, backing, src.identity, src.schema_version, src.program, .{ .types = expected, .functions = &.{} }, options.cache, bundle.compact);
 
             files[bundle.modules.len + row] = published.file;
             entries[row] = published.entry;

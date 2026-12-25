@@ -23,17 +23,36 @@ fn hasConstPointerParam(source: []const u8) bool {
     return std.mem.indexOf(u8, source, ": *const ") != null;
 }
 
+fn isNumberedPrefix(name: []const u8, prefix: []const u8) bool {
+    if (!std.mem.startsWith(u8, name, prefix) or name.len == prefix.len) return false;
+
+    for (name[prefix.len..]) |ch| {
+        if (!std.ascii.isDigit(ch)) return false;
+    }
+
+    return true;
+}
+
+fn isValueCopyRhs(rhs: []const u8) bool {
+    return isNumberedPrefix(rhs, "value_") or isNumberedPrefix(rhs, "v");
+}
+
 fn hasByValueAliasCopyInLoop(source: []const u8) bool {
     const while_pos = std.mem.indexOf(u8, source, "while (") orelse return false;
     const loop_src = source[while_pos..];
     var pos: usize = 0;
 
-    while (std.mem.indexOfPos(u8, loop_src, pos, ": (zx_abi).typ_")) |start| {
+    while (std.mem.indexOfPos(u8, loop_src, pos, ": ")) |start| {
+        pos = start + 2;
+
+        if (!std.mem.startsWith(u8, loop_src[pos..], "(zx_abi).typ_") and
+            !std.mem.startsWith(u8, loop_src[pos..], "zx_abi.typ_")) continue;
+
         const eq_rel = std.mem.indexOfPos(u8, loop_src, start, " = ") orelse break;
         const semi_rel = std.mem.indexOfPos(u8, loop_src, eq_rel, ";") orelse break;
         const rhs = std.mem.trim(u8, loop_src[eq_rel + 3 .. semi_rel], " \t\r\n");
 
-        if (std.mem.startsWith(u8, rhs, "value_") or std.mem.eql(u8, rhs, "(in).*")) {
+        if (isValueCopyRhs(rhs) or std.mem.eql(u8, rhs, "(in).*") or std.mem.eql(u8, rhs, "in.*")) {
             return true;
         }
 
@@ -355,16 +374,22 @@ test "ZC-2: escaping or loop-state large structs never borrow dangling stack slo
 fn hasUnusedLocalValue(source: []const u8) bool {
     var pos: usize = 0;
 
-    while (std.mem.indexOfPos(u8, source, pos, "const value_")) |start| {
+    while (std.mem.indexOfPos(u8, source, pos, "const ")) |start| {
         const name_start = start + "const ".len;
-        const colon = std.mem.indexOfPos(u8, source, name_start, ":") orelse break;
-        const name = std.mem.trim(u8, source[name_start..colon], " \t");
+        const end = std.mem.indexOfAnyPos(u8, source, name_start, ": \t\n") orelse break;
+        const name = source[name_start..end];
+        pos = end + 1;
 
-        if (std.mem.indexOfPos(u8, source, colon, name) == null) {
-            return true;
-        }
+        if (!std.mem.startsWith(u8, name, "value_") and !isNumberedPrefix(name, "v")) continue;
 
-        pos = colon + 1;
+        var use = pos;
+
+        while (std.mem.indexOfPos(u8, source, use, name)) |hit| {
+            use = hit + name.len;
+
+            if (std.ascii.isAlphanumeric(source[hit - 1]) or source[hit - 1] == '_') continue;
+            if (use == source.len or (!std.ascii.isAlphanumeric(source[use]) and source[use] != '_')) break;
+        } else return true;
     }
 
     return false;

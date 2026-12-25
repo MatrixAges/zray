@@ -57,6 +57,7 @@ pub fn borrowInitializers(rows: []const StoreInitializer) @import("zx").memory.R
 pub const Signature = struct { types: @import("zx").ir.TypeTable, input: @import("zx").ir.TypeId, output: @import("zx").ir.TypeId };
 
 pub const Bundle = struct {
+    compact: bool = true,
     arena: std.heap.ArenaAllocator,
     entry: File,
     types: []const u8,
@@ -115,6 +116,10 @@ const OpenedBatch = struct {
 };
 
 pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cache: ?*Cache) Error!Bundle {
+    return createCachedWith(allocator, analysis, cache, true);
+}
+
+pub fn createCachedWith(allocator: std.mem.Allocator, analysis: *const Analysis, cache: ?*Cache, compact: bool) Error!Bundle {
     if (analysis.value != .ir) return error.InvalidAnalysis;
 
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -123,6 +128,8 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
 
     const owned = arena.allocator();
     var opened = try OpenedBatch.open(owned, allocator, analysis, cache);
+
+    opened.batch.compact = compact;
 
     defer opened.deinit(allocator);
 
@@ -147,6 +154,7 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
         .requirements = .{ .io = flags.io, .process = flags.process },
         .arena = arena,
         .entry = entry,
+        .compact = compact,
         .types = type_source,
         .modules = modules,
         .type_names = type_names,
@@ -168,6 +176,10 @@ pub fn usesStandard(files: []const File) bool {
 }
 
 pub fn emitBackedWithDeps(output: std.mem.Allocator, backing: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache) Error!generating.Rendered {
+    return emitBackedRendered(output, backing, program, identities, unit, cache, true);
+}
+
+pub fn emitBackedRendered(output: std.mem.Allocator, backing: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache, compact: bool) Error!generating.Rendered {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
@@ -175,6 +187,8 @@ pub fn emitBackedWithDeps(output: std.mem.Allocator, backing: std.mem.Allocator,
     var batch = try Batch.create(backing, try @import("genz").zx.prepareWithWorkspace(scratch.allocator(), backing, program), identities, cache);
 
     defer batch.deinit();
+
+    batch.compact = compact;
 
     return batch.emitWithDeps(output, default_backing, unit);
 }
@@ -303,6 +317,7 @@ pub const Batch = struct {
     names: generating.Names,
     analysis: generating.Analysis.Owned,
     cache: ?*Cache,
+    compact: bool = true,
     borrow_cached: bool = false,
     public_members: []const generating.PublicMember = &.{},
     thread_needed: []const bool = &.{},
@@ -353,14 +368,20 @@ pub const Batch = struct {
     /// The cache name and key of a unit; pure, so threads may identify units of one batch together.
     pub fn identify(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         const identity = try fingerprint.identify(scratch, self.program, self.names, unit, self.analysis.value, self.public_members, self.needsThread(unit));
+        var key = RenderCache.key(identity.digest);
 
-        return .{ .name = identity.name.?, .key = RenderCache.key(identity.digest) };
+        if (!self.compact) key[0] ^= 0x52;
+
+        return .{ .name = identity.name.?, .key = key };
     }
 
     pub fn identifyWithScratch(self: *const Batch, owned: std.mem.Allocator, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         const identity = try fingerprint.identifyWithScratch(owned, scratch, self.program, self.names, unit, self.analysis.value, self.public_members, self.needsThread(unit));
+        var key = RenderCache.key(identity.digest);
 
-        return .{ .name = identity.name.?, .key = RenderCache.key(identity.digest) };
+        if (!self.compact) key[0] ^= 0x52;
+
+        return .{ .name = identity.name.?, .key = key };
     }
 
     /// Only cached jobs need a contiguous frame that outlives the worker scratch arena.
@@ -382,9 +403,9 @@ pub const Batch = struct {
     }
 
     pub fn generateRendered(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error!generating.Rendered {
-        if (unit == .entry and self.public_members.len != 0) return generating.entryRendered(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
+        if (unit == .entry and self.public_members.len != 0) return generating.entryRenderedWith(owned, backing, self.program, self.names, self.analysis.value, self.public_members, self.compact);
 
-        return generating.analyzedRendered(owned, backing, self.program, self.names, unit, self.analysis.value, self.thread_needed);
+        return generating.analyzedRenderedWith(owned, backing, self.program, self.names, unit, self.analysis.value, self.thread_needed, self.compact);
     }
     fn needsThread(self: *const Batch, unit: generating.Unit) ?bool {
         return switch (unit) {
@@ -1075,9 +1096,13 @@ pub const Backend = struct {
     }
 
     pub fn emitLibraryCached(allocator: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
+        return emitLibraryCachedWith(allocator, result, cache, true);
+    }
+
+    pub fn emitLibraryCachedWith(allocator: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache, compact: bool) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
         try trusted(allocator, result.program);
 
-        return library.createCached(allocator, result, cache);
+        return library.createCachedWith(allocator, result, cache, compact);
     }
     /// Analysis and memo allocators must be threadsafe, and no other call may use the memo until this returns.
     pub fn emitLibraryFilesCachedConcurrentWith(allocator: std.mem.Allocator, output: std.mem.Allocator, result: *const @import("../../library/root.zig").Result, cache: ?*GenerationCache, options: LibraryOptions) (library.Error || error{ InvalidIr, UnverifiedContracts })!LibraryBundle {
@@ -1091,10 +1116,14 @@ pub const Backend = struct {
     }
 
     pub fn emitModulesCached(allocator: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult, cache: ?*GenerationCache) (modules.Error || error{ InvalidIr, UnverifiedContracts })!ModuleBundle {
+        return emitModulesCachedWith(allocator, analysis, cache, true);
+    }
+
+    pub fn emitModulesCachedWith(allocator: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult, cache: ?*GenerationCache, compact: bool) (modules.Error || error{ InvalidIr, UnverifiedContracts })!ModuleBundle {
         if (analysis.value != .ir) return error.InvalidAnalysis;
         try trusted(allocator, analysis.value.ir);
 
-        return modules.createCached(allocator, analysis, cache);
+        return modules.createCachedWith(allocator, analysis, cache, compact);
     }
 
     pub fn identifyUnit(allocator: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult, unit: generating.Unit) (modules.Error || error{ InvalidIr, UnverifiedContracts })!fingerprint.Identity {
@@ -1114,19 +1143,25 @@ pub const Backend = struct {
         return fingerprint.identify(allocator, batch.program, batch.names, unit, batch.analysis.value, batch.public_members, batch.needsThread(unit));
     }
     pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle, InternalOverflow })![]u8 {
+        return emitWith(allocator, program, true);
+    }
+    pub fn emitWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle, InternalOverflow })![]u8 {
         try validate(allocator, program);
 
         if (program.native_modules.count() != 0) return error.NativeRequiresBundle;
 
-        return @import("genz").zx.emit(allocator, program);
+        return @import("genz").zx.emitWith(allocator, program, compact);
     }
 
     pub const Bundle = @import("genz").zx.Bundle;
 
     pub fn emitBundle(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!Backend.Bundle {
+        return emitBundleWith(allocator, program, true);
+    }
+    pub fn emitBundleWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!Backend.Bundle {
         try validate(allocator, program);
 
-        return @import("genz").zx.bundle(allocator, program);
+        return @import("genz").zx.bundleWith(allocator, program, compact);
     }
     fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!void {
         if (try @import("frontend").validateIr(allocator, program) != null) return error.InvalidIr;

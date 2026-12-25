@@ -1,4 +1,4 @@
-import { constant_user, StatementsKind } from "../../printer/model"
+import { constantOrigin, StatementsKind } from "../../printer/model"
 import header from "./header"
 
 import type { Columns, Result } from "./model"
@@ -37,7 +37,9 @@ export default function (in: Input): Output {
             offsets: result.offsets,
             constant_name: in.table.constant_name.push(in.name).value,
             constant_synthetic:
-                in.table.constant_synthetic.push(in.synthetic ?? constant_user).value,
+                in.table.constant_synthetic.push(
+                    in.synthetic ?? constantOrigin(in.name)
+                ).value,
             constant_type_expr: in.table.constant_type_expr.push(in.type_expr).value,
             constant_value: in.table.constant_value.push(in.value).value,
             constant_exported: in.table.constant_exported.push(false).value

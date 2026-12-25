@@ -1,4 +1,4 @@
-import { constant_user, StatementsKind } from "../../printer/model"
+import { constantOrigin, StatementsKind } from "../../printer/model"
 
 import type { BindingRows } from "ast_rows"
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         StatementsKind.Constant => {
             ...empty,
             constant_name: [in.name],
-            constant_synthetic: [in.synthetic ?? constant_user],
+            constant_synthetic: [in.synthetic ?? constantOrigin(in.name)],
             constant_type_expr: [in.type_expr],
             constant_value: [in.value],
             constant_exported: [false]

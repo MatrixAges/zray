@@ -1,11 +1,15 @@
+import bytes from "std:bytes"
+
 import { builtin, compactBinary } from "../expression"
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
 import emptyFrame from "./empty_frame"
+import unwrapFromSliceView from "./unwrap_from_slice_view"
 
-import type { Ast, Frame, Scope } from "../model"
+import type { Ast, Breaks, Frame, Scope } from "../model"
 
 export type Input = {
     ast: Ast[],
+    breaks: Breaks,
     stack: Frame[],
     id: u32,
     compact: bool,
@@ -26,6 +30,19 @@ export default function (in: Input): Output {
     const erow: u64 = eid
 
     if (ekind == ExpressionsKind.Field) {
+        const target = tree.field_target[erow]
+        const length = in.compact && bytes.equals(tree.field_name[erow], "len".bytes)
+
+        const receiver = match {
+            length => unwrapFromSliceView({
+                ast,
+                scopes: in.scopes,
+                breaks: in.breaks,
+                target
+            }),
+            _ => target
+        }
+
         return in.stack.push({
             ...base,
             action: Action.Identifier,
@@ -34,7 +51,7 @@ export default function (in: Input): Output {
         }).value.push({ ...base, token: Token.Field }).value.push({
             ...base,
             action: Action.Expression,
-            id: tree.field_target[erow],
+            id: receiver,
             prec: 90
         }).value
     }

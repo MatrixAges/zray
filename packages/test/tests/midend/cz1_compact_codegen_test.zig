@@ -52,6 +52,81 @@ fn executeInBody(source: []const u8) ![]const u8 {
     return user[0..tail];
 }
 
+fn numberedTail(text: []const u8, prefix: []const u8) ?[]const u8 {
+    if (!std.mem.startsWith(u8, text, prefix)) return null;
+
+    var end = prefix.len;
+
+    while (end < text.len and std.ascii.isDigit(text[end])) end += 1;
+
+    return if (end == prefix.len) null else text[end..];
+}
+
+fn hasNumbered(body: []const u8, prefix: []const u8, suffix: []const u8) bool {
+    var pos: usize = 0;
+
+    while (std.mem.indexOfPos(u8, body, pos, prefix)) |start| {
+        pos = start + prefix.len;
+
+        if (start > 0 and std.ascii.isAlphabetic(prefix[0]) and
+            (std.ascii.isAlphanumeric(body[start - 1]) or body[start - 1] == '_')) continue;
+
+        const tail = numberedTail(body[start..], prefix) orelse continue;
+
+        if (std.mem.startsWith(u8, tail, suffix)) return true;
+    }
+
+    return false;
+}
+
+fn hasNumberedLabel(body: []const u8, prefix: []const u8) bool {
+    return hasNumbered(body, prefix, ":");
+}
+
+fn hasAssignedLabel(body: []const u8, comptime prefix: []const u8) bool {
+    return hasNumberedLabel(body, "= " ++ prefix);
+}
+
+fn isNumberedDecl(line: []const u8, prefix: []const u8) bool {
+    const tail = numberedTail(line, prefix) orelse return false;
+
+    return std.mem.startsWith(u8, tail, ":") or std.mem.startsWith(u8, tail, " =");
+}
+
+fn hasNumberedDecl(body: []const u8, prefix: []const u8) bool {
+    var lines = std.mem.tokenizeScalar(u8, body, '\n');
+
+    while (lines.next()) |line| {
+        if (isNumberedDecl(std.mem.trimStart(u8, line, " \t"), prefix)) return true;
+    }
+
+    return false;
+}
+
+fn isTempValueConstLine(line: []const u8) bool {
+    return std.mem.startsWith(u8, line, "const value_") or isNumberedDecl(line, "const v");
+}
+
+fn findLoopStateLine(body: []const u8) !usize {
+    var lines = std.mem.splitScalar(u8, body, '\n');
+    var start: usize = 0;
+
+    while (lines.next()) |line| {
+        const trimmed = std.mem.trimStart(u8, line, " \t");
+
+        if (std.mem.startsWith(u8, trimmed, "var state_") or isNumberedDecl(trimmed, "var s")) return start;
+
+        start += line.len + 1;
+    }
+
+    return error.MissingLoopState;
+}
+
+fn expectDirectState(declaration: []const u8) !void {
+    try testing.expect(std.mem.indexOf(u8, declaration, " = value_") == null);
+    try testing.expect(!hasNumbered(declaration, " = v", ";"));
+}
+
 test "compact Zig omits redundant parentheses in calls, slices, indexing and control flow" {
     var ast = try compileZx(
         \\export type Input = { xs: u64[], start: u64, enabled: bool }
@@ -373,6 +448,7 @@ test "compact Zig flattens single-break and void-tuple blocks and preserves oper
 
     try testing.expect(std.mem.indexOf(u8, body, ".@\"0\"") == null);
     try testing.expect(std.mem.indexOf(u8, body, "block_") == null);
+    try testing.expect(!hasNumberedLabel(body, "l"));
     try expectGrouped(&ast, .mul, .left, .add);
 }
 
@@ -732,7 +808,7 @@ test "a sharded NamespaceType uses the nested zx_abi binding for large error ret
     try testing.expect(found);
 }
 
-fn runGeneratedLoop(source: []const u8, runner: []const u8) !void {
+fn runGeneratedLoop(source: []const u8, types: ?[]const u8, runner: []const u8) !void {
     var tmp = testing.tmpDir(.{});
 
     defer tmp.cleanup();
@@ -740,12 +816,20 @@ fn runGeneratedLoop(source: []const u8, runner: []const u8) !void {
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "gen.zig", .data = source });
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "runner.zig", .data = runner });
 
-    const path = try tmp.dir.realPathFileAlloc(testing.io, "runner.zig", testing.allocator);
+    if (types) |abi| {
+        try tmp.dir.writeFile(testing.io, .{ .sub_path = "types.zig", .data = abi });
+    }
+
+    const path = try tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
 
     defer testing.allocator.free(path);
 
     const proc = try std.process.run(testing.allocator, testing.io, .{
-        .argv = &.{ "zig", "test", path },
+        .cwd = .{ .path = path },
+        .argv = if (types != null)
+            &.{ "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=types.zig" }
+        else
+            &.{ "zig", "test", "runner.zig" },
         .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
     });
 
@@ -786,8 +870,8 @@ test "compact Zig flattens loop state assignments while preserving update order"
 
     try testing.expect(std.mem.indexOf(u8, body, "while (") != null);
     try testing.expect(std.mem.indexOf(u8, body, "= block_") == null);
-
-    try runGeneratedLoop(ast.source,
+    try testing.expect(!hasAssignedLabel(body, "l"));
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -819,11 +903,11 @@ test "compact Zig inlines a same-type temporary into the typed loop state initia
     defer freeZig(&ast);
 
     const body = try executeInBody(ast.source);
-    const state = std.mem.indexOf(u8, body, "var state_") orelse return error.MissingLoopState;
+    const state = try findLoopStateLine(body);
     var lines = std.mem.tokenizeScalar(u8, body[0..state], '\n');
 
     while (lines.next()) |line| {
-        if (std.mem.startsWith(u8, line, "const value_")) {
+        if (isTempValueConstLine(std.mem.trimStart(u8, line, " \t"))) {
             try testing.expect(std.mem.indexOf(u8, line, " = .{") == null);
         }
     }
@@ -831,9 +915,9 @@ test "compact Zig inlines a same-type temporary into the typed loop state initia
     const declaration = std.mem.sliceTo(body[state..], '\n');
 
     try testing.expect(std.mem.indexOf(u8, declaration, ": ") != null);
-    try testing.expect(std.mem.indexOf(u8, declaration, " = value_") == null);
+    try expectDirectState(declaration);
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -872,12 +956,13 @@ test "compact Zig omits discarded tuples of captures used by the loop" {
     try testing.expect(std.mem.indexOf(u8, body, "_ = @as(") == null);
     try testing.expect(std.mem.indexOf(u8, body, "_ = .{") == null);
 
-    const state = std.mem.indexOf(u8, body, "var state_") orelse return error.MissingLoopState;
+    const state = try findLoopStateLine(body);
     const declaration = std.mem.sliceTo(body[state..], '\n');
 
+    try expectDirectState(declaration);
     try testing.expect(std.mem.indexOf(u8, declaration, " = .{") != null);
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -913,15 +998,15 @@ test "compact Zig omits the synthetic capture tuple when a loop result feeds ano
     defer freeZig(&ast);
 
     const body = try executeInBody(ast.source);
-    const state = std.mem.indexOf(u8, body, "var state_") orelse return error.MissingLoopState;
+    const state = try findLoopStateLine(body);
     const declaration = std.mem.sliceTo(body[state..], '\n');
 
     try testing.expect(std.mem.indexOf(u8, body, "_ = @as(") == null);
     try testing.expect(std.mem.indexOf(u8, body, "_ = .{") == null);
-    try testing.expect(std.mem.indexOf(u8, declaration, " = value_") == null);
+    try expectDirectState(declaration);
     try testing.expect(std.mem.indexOf(u8, declaration, " = .{") != null);
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -954,7 +1039,7 @@ test "compact Zig keeps a required discard for a local unused by the loop" {
 
     defer freeZig(&ast);
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -990,11 +1075,12 @@ test "compact Zig rebuilds loop state with a direct borrow of the seed field" {
 
     const body = try executeInBody(ast.source);
 
-    try testing.expect(std.mem.indexOf(u8, body, "loop_seed_") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "loop_seed_") != null or hasNumberedDecl(body, "const d"));
     try testing.expect(std.mem.indexOf(u8, body, "_ = &state_") == null);
+    try testing.expect(!hasNumbered(body, "_ = &s", "."));
     try testing.expect(std.mem.indexOf(u8, body, ".field = block_") == null);
-
-    try runGeneratedLoop(ast.source,
+    try testing.expect(!hasNumberedLabel(body, ".field = l"));
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -1174,7 +1260,7 @@ test "pure loop state uses the ABI type directly and keeps the public value alia
 
     defer freeZig(&ast);
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -1217,7 +1303,7 @@ test "a read-only entry forwards the standard allocator without an Arena wrapper
         try testing.expect(std.mem.indexOf(u8, entry, "arena.allocator()") != null);
     }
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -1313,7 +1399,7 @@ test "compact operand names avoid parameters and preserve fields and readable ou
     try testing.expect(std.mem.indexOf(u8, body, "operand_") == null);
     try testing.expect(std.mem.indexOf(u8, body, "const o1 =") != null or std.mem.indexOf(u8, body, "const o2 =") != null);
 
-    try runGeneratedLoop(ast.source,
+    try runGeneratedLoop(ast.source, null,
         \\const std = @import("std");
         \\const gen = @import("gen.zig");
         \\
@@ -1323,6 +1409,211 @@ test "compact operand names avoid parameters and preserve fields and readable ou
         \\
         \\    try std.testing.expectEqual(@as(u8, 'c'), byte);
         \\    try std.testing.expectError(error.IndexOutOfBounds, gen.executeIn(alloc, .{ .raw = "abc", .trim = 2 }));
+        \\}
+    );
+}
+
+test "compact vs readable emitBundleWith switches formatting, spacing, and short names with identical execution" {
+    const source =
+        \\export type Input = { x: u64, data: u8[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Payload = { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const stride = in.x + 1
+        \\    const field: Payload = { a: stride, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 }
+        \\
+        \\    return stride + loop({ field, i: 0, total: 0 }, {
+        \\        while: s => s.i < in.data.length,
+        \\        next: s => {
+        \\            s.total += s.field.a + s.field.h
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    ;
+
+    const allocator = testing.allocator;
+    var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "sum.zx", .source = source }}, .{ .entry = "sum.zx" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected ZX diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    const compact = try compiler.zig.emitBundleWith(allocator, analysis.value.ir, true);
+
+    defer compact.deinit(allocator);
+
+    const readable = try compiler.zig.emitBundleWith(allocator, analysis.value.ir, false);
+
+    defer readable.deinit(allocator);
+
+    const tight = try executeInBody(compact.source);
+    const spaced = try executeInBody(readable.source);
+
+    errdefer std.debug.print("compact:\n{s}\nreadable:\n{s}\n", .{ tight, spaced });
+
+    for ([_][]const u8{ "operand_", "value_", "state_", "block_", "loop_seed_", "\n    " }) |needle| {
+        try testing.expect(std.mem.indexOf(u8, compact.source, needle) == null);
+    }
+
+    try testing.expect(hasNumberedDecl(tight, "var s"));
+    try testing.expect(hasNumberedDecl(tight, "const d"));
+    try testing.expect(hasNumberedDecl(tight, "const v"));
+    try testing.expect(hasNumberedLabel(tight, "l"));
+    try testing.expect(std.mem.indexOf(u8, tight, "s0.") != null);
+    try testing.expect(std.mem.indexOf(u8, tight, "const d0:") != null);
+    try testing.expect(std.mem.indexOf(u8, tight, "in.x+") != null);
+    try testing.expect(std.mem.indexOf(u8, spaced, "\n    ") != null);
+    try testing.expect(std.mem.indexOf(u8, spaced, " + ") != null);
+    try testing.expect(hasNumberedDecl(spaced, "const value_"));
+    try testing.expect(hasNumberedDecl(spaced, "var state_"));
+
+    const runner =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "same sum for empty and nonempty input" {
+        \\    const alloc = std.testing.allocator;
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 6), try gen.executeIn(alloc, .{ .x = 5, .data = "" }));
+        \\    try std.testing.expectEqual(@as(u64, 47), try gen.executeIn(alloc, .{ .x = 2, .data = "abcd" }));
+        \\}
+    ;
+
+    try runGeneratedLoop(compact.source, compact.types, runner);
+    try runGeneratedLoop(readable.source, readable.types, runner);
+}
+
+test "compact Zig inlines view().len and collapses fromSlice(s, 0).view().len in loop bounds" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    // Exercise the exact chain even when lowering already uses a plain slice.
+    var bundle = functionBundle("length", 2, 1);
+    bundle.fields.name = &.{ "T", "data" };
+    bundle.fields.value = &.{ 1, 1 };
+    bundle.fields.default_value = &.{ null, null };
+    bundle.fields.comptime_parameter = &.{ true, false };
+    bundle.fields.alignment = &.{ 0, 0 };
+    bundle.statements.tags = &.{.Result};
+    bundle.statements.offsets = &.{0};
+    bundle.statements.result = &.{9};
+    const exprs = &bundle.expressions;
+
+    exprs.tags = &.{ .Primitive, .Primitive, .Identifier, .Identifier, .Field, .Integer, .Call, .Field, .Call, .Field };
+    exprs.offsets = &.{ 0, 1, 0, 1, 0, 0, 0, 1, 1, 2 };
+    exprs.primitive = &.{ .U64, .Anytype };
+    exprs.identifier = &.{ "T", "data" };
+    exprs.field_target = &.{ 2, 6, 8 };
+    exprs.field_name = &.{ "fromSlice", "view", "len" };
+    exprs.integer = &.{0};
+    exprs.call_callee = &.{ 4, 7 };
+    exprs.call_arguments = &.{ &.{ 3, 5 }, &.{} };
+
+    const folded = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    try testing.expect(std.mem.indexOf(u8, folded, "return data.len;") != null);
+
+    exprs.integer = &.{1};
+    const retained = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    try testing.expect(std.mem.indexOf(u8, retained, ".fromSlice(") != null);
+    try testing.expect(std.mem.indexOf(u8, retained, ".view().len") != null);
+
+    var ast = try compileZx(
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const data = in
+        \\
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < data.length,
+        \\        next: s => {
+        \\            s.total += data[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+    const start = std.mem.indexOf(u8, body, "while (") orelse return error.MissingLoop;
+    const condition = std.mem.sliceTo(body[start..], '{');
+
+    try testing.expect(std.mem.indexOf(u8, condition, ".len") != null);
+    try testing.expect(std.mem.indexOf(u8, condition, ".fromSlice(") == null);
+
+    try testing.expect(std.mem.indexOf(u8, body, ".fromSlice(") == null or
+        std.mem.indexOf(u8, body, ".view().len") == null);
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "sum exactly the bytes in the slice" {
+        \\    const alloc = std.testing.allocator;
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(alloc, ""));
+        \\    try std.testing.expectEqual(@as(u64, 294), try gen.executeIn(alloc, "abc"));
+        \\}
+    );
+}
+
+test "short names avoid collisions with user locals and Zig primitive types" {
+    var ast = try compileZx(
+        \\export type Input = { x: u64, data: u8[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const v0 = in.x + 1
+        \\    const s0 = v0 + 1
+        \\    const o0 = s0 + 1
+        \\    const d0 = o0 + 1
+        \\    const k0 = d0 + 1
+        \\    const l0 = k0 + 1
+        \\
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < s0,
+        \\        next: s => {
+        \\            s.total += v0 + s0 + in.data[o0] + d0 + k0 + l0
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(hasNumberedDecl(body, "var s"));
+    try testing.expect(hasNumberedDecl(body, "const v"));
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "locals survive renaming and indexing" {
+        \\    const alloc = std.testing.allocator;
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 138), try gen.executeIn(alloc, .{ .x = 0, .data = "012345" }));
+        \\    try std.testing.expectEqual(@as(u64, 225), try gen.executeIn(alloc, .{ .x = 1, .data = "012345" }));
+        \\    try std.testing.expectError(error.IndexOutOfBounds, gen.executeIn(alloc, .{ .x = 1, .data = "0123" }));
         \\}
     );
 }

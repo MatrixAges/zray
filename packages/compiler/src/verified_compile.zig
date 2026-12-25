@@ -18,6 +18,7 @@ pub const Options = struct {
     /// Requires a threadsafe allocator and threadsafe parents for parallel source analysis.
     concurrent_analysis: bool = false,
     check_ownership: bool = true,
+    compact: bool = true,
 };
 
 pub fn compile(allocator: std.mem.Allocator, options: Options) !compiler.Result {
@@ -40,7 +41,11 @@ pub fn emit(allocator: std.mem.Allocator, options: Options, analyzed: *const com
 fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.Program) !compiler.Result {
     if (program.native_modules.count() != 0) {
         const writer = options.type_output orelse return .{ .diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "native modules require shared type output; use --out or build" } };
-        const bundle = if (options.concurrent_analysis) try genz.zx.bundleConcurrent(allocator, program) else try genz.zx.bundle(allocator, program);
+
+        const bundle = if (options.concurrent_analysis)
+            try genz.zx.bundleConcurrentWith(allocator, program, options.compact)
+        else
+            try genz.zx.bundleWith(allocator, program, options.compact);
 
         defer allocator.free(bundle.types);
         errdefer allocator.free(bundle.source);
@@ -50,7 +55,12 @@ fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.P
         return .{ .source = bundle.source };
     }
 
-    return .{ .source = if (options.concurrent_analysis) try genz.zx.emitConcurrent(allocator, program) else try genz.zx.emit(allocator, program) };
+    const source = if (options.concurrent_analysis)
+        try genz.zx.emitConcurrentWith(allocator, program, options.compact)
+    else
+        try genz.zx.emitWith(allocator, program, options.compact);
+
+    return .{ .source = source };
 }
 
 fn writeSourceTypes(allocator: std.mem.Allocator, writer: *std.Io.Writer, types: []const u8, modules: compiler.ir.NativeModuleTable, options: compiler.project.Options) !void {
@@ -148,7 +158,7 @@ pub fn emitLibrary(allocator: std.mem.Allocator, options: Options, library: *con
         if (try checkProgram(allocator, scoped, program)) |issue| return .{ .diagnostic = try takeDiagnostic(allocator, issue) };
     }
 
-    return .{ .bundle = try @import("backends/zig/library.zig").createCached(allocator, library, options.generation_cache) };
+    return .{ .bundle = try @import("backends/zig/library.zig").createCachedWith(allocator, library, options.generation_cache, options.compact) };
 }
 
 pub fn compileModules(allocator: std.mem.Allocator, options: Options) !ModuleResult {
@@ -158,7 +168,7 @@ pub fn compileModules(allocator: std.mem.Allocator, options: Options) !ModuleRes
 
     if (analyzed.value == .diagnostic) return .{ .diagnostic = try analyzed.value.diagnostic.clone(allocator) };
 
-    return .{ .bundle = try @import("backends/zig/modules.zig").createCached(allocator, &analyzed, options.generation_cache) };
+    return .{ .bundle = try @import("backends/zig/modules.zig").createCachedWith(allocator, &analyzed, options.generation_cache, options.compact) };
 }
 
 fn analyze(allocator: std.mem.Allocator, options: Options) !compiler.AnalysisResult {
@@ -185,7 +195,7 @@ pub fn emitModules(allocator: std.mem.Allocator, options: Options, analyzed: *co
     if (analyzed.value == .diagnostic) return .{ .diagnostic = try analyzed.value.diagnostic.clone(allocator) };
     if (try checkProgram(allocator, options, analyzed.value.ir)) |issue| return .{ .diagnostic = try takeDiagnostic(allocator, issue) };
 
-    return .{ .bundle = try @import("backends/zig/modules.zig").createCached(allocator, analyzed, options.generation_cache) };
+    return .{ .bundle = try @import("backends/zig/modules.zig").createCachedWith(allocator, analyzed, options.generation_cache, options.compact) };
 }
 
 fn takeDiagnostic(allocator: std.mem.Allocator, issue: compiler.Diagnostic) !compiler.Diagnostic {

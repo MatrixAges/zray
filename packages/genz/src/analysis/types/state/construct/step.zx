@@ -137,23 +137,23 @@ export default function (in: Input): Output {
         _ => state
     }
 
-    const reference = match {
-        borrowed =>
-            integers.narrow(source.base + constructed.tags.length),
-        _ => value
-    }
+    const effective_value = val_alias ? source.abi_types[index] : value
+    const effective_layout = val_alias ? source.abi_types[index] : layout
+    const effective_view = val_alias || view_alias ? source.abi_types[index] : view
 
     if (!borrowed) {
         return {
             ...constructed,
-            values: constructed.values.push(value).value,
-            layouts: constructed.layouts.push(layout).value,
-            views: constructed.views.push(view).value,
+            values: constructed.values.push(effective_value).value,
+            layouts: constructed.layouts.push(effective_layout).value,
+            views: constructed.views.push(effective_view).value,
             index: constructed.index + 1
         }
     }
 
-    const [const_pointer, cptr_off] = constructed.const_pointer.append(value)
+    const reference = integers.narrow(source.base + constructed.tags.length)
+
+    const [const_pointer, cptr_off] = constructed.const_pointer.append(effective_value)
 
     return {
         ...constructed,
@@ -161,8 +161,8 @@ export default function (in: Input): Output {
         offsets: constructed.offsets.push(cptr_off).value,
         const_pointer,
         values: constructed.values.push(reference).value,
-        layouts: constructed.layouts.push(layout).value,
-        views: constructed.views.push(view).value,
+        layouts: constructed.layouts.push(effective_layout).value,
+        views: constructed.views.push(effective_view).value,
         index: constructed.index + 1
     }
 }

@@ -50,14 +50,18 @@ pub fn entrySource(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
 }
 
 pub fn entryRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember) render.Error!render.Rendered {
-    if (program.type_only and program.c_exports.len == 0) return lowerTypeOnly(allocator, backing, program, names, facts, members);
+    return entryRenderedWith(allocator, backing, program, facts, names, shared_types, members, true);
+}
+
+pub fn entryRenderedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember, compact: bool) render.Error!render.Rendered {
+    if (program.type_only and program.c_exports.len == 0) return lowerTypeOnlyWith(allocator, backing, program, names, facts, members, compact);
 
     const op = zx.facade.Operation(facade_gen, "LowerEntryDeclarations", "lower_entry_declarations");
     var input_arena = std.heap.ArenaAllocator.init(backing);
 
     defer input_arena.deinit();
 
-    return lowerDriver(op, .entry, allocator, backing, input_arena.allocator(), program, facts, names, shared_types, members, .{});
+    return lowerDriver(op, .entry, allocator, backing, input_arena.allocator(), program, facts, names, shared_types, members, .{}, compact);
 }
 
 pub fn functionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) render.Error![]u8 {
@@ -65,12 +69,20 @@ pub fn functionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
 }
 
 pub fn functionRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) render.Error!render.Rendered {
+    return functionRenderedWith(allocator, backing, program, facts, names, id, regular, thread_needed, true);
+}
+
+pub fn functionRenderedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool, compact: bool) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerFunctionDeclarations", "lower_function_declarations");
 
-    return lowerDriver(op, .function, allocator, backing, null, program, facts, names, true, &.{}, .{ .id = @backingInt(id), .regular = regular, .thread_needed = thread_needed });
+    return lowerDriver(op, .function, allocator, backing, null, program, facts, names, true, &.{}, .{ .id = @backingInt(id), .regular = regular, .thread_needed = thread_needed }, compact);
 }
 
 pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, index: u32, ext: u32, names: Names, facts: Analysis) render.Error!render.Rendered {
+    return nativeFunctionWith(allocator, backing, program, index, ext, names, facts, true);
+}
+
+pub fn nativeFunctionWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, index: u32, ext: u32, names: Names, facts: Analysis, compact: bool) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerNativeFunction", "lower_native_function");
     const Input = zx.facade.DerefOne(op.Input);
     const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
@@ -98,10 +110,14 @@ pub fn nativeFunction(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
         .pending_name = "zx_pending",
     };
 
-    return render.renderPureOpRendered(allocator, backing, op, input);
+    return render.renderPureOpRenderedWith(allocator, backing, op, input, compact);
 }
 
 fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember) render.Error!render.Rendered {
+    return lowerTypeOnlyWith(allocator, backing, program, names, facts, members, true);
+}
+
+fn lowerTypeOnlyWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: ?Names, facts: Analysis, members: []const PublicMember, compact: bool) render.Error!render.Rendered {
     const op = zx.facade.Operation(facade_gen, "LowerTypeOnlyEntry", "lower_type_only_entry");
     const Input = zx.facade.DerefOne(op.Input);
     const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
@@ -130,10 +146,10 @@ fn lowerTypeOnly(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
         .public_exports = if (members.len != 0) zx.facade.ref(@FieldType(Input, "public_exports"), &pub_exports) else null,
     };
 
-    return render.renderPureOpRendered(allocator, backing, op, input);
+    return render.renderPureOpRenderedWith(allocator, backing, op, input, compact);
 }
 
-fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.Allocator, backing: std.mem.Allocator, scratch_opt: ?std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember, fn_args: FunctionDriverArgs) render.Error!render.Rendered {
+fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.Allocator, backing: std.mem.Allocator, scratch_opt: ?std.mem.Allocator, program: ir.Program, facts: Analysis, names: ?Names, shared_types: bool, members: []const PublicMember, fn_args: FunctionDriverArgs, compact: bool) render.Error!render.Rendered {
     const Input = zx.facade.DerefOne(op.Input);
     const Program = zx.facade.DerefField(Input, "program");
     const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Program, "types"), program.types);
@@ -229,5 +245,5 @@ fn lowerDriver(comptime op: type, comptime kind: DriverKind, allocator: std.mem.
         .function => .{ .program = zx.facade.ref(@FieldType(Input, "program"), &program_ctx), .id = fn_args.id, .regular = fn_args.regular, .thread_needed = fn_args.thread_needed },
     };
 
-    return render.renderPureOpRendered(allocator, backing, op, input);
+    return render.renderPureOpRenderedWith(allocator, backing, op, input, compact);
 }

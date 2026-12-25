@@ -15,7 +15,8 @@ export {
     ConfigKind,
     Host,
     Optimize,
-    ResultMode
+    ResultMode,
+    ZigFormat
 } from "./decode_options"
 
 import limit from "./limit"
@@ -36,7 +37,8 @@ import type {
     ConfigKind,
     Host,
     Optimize,
-    ResultMode
+    ResultMode,
+    ZigFormat
 } from "./decode_options"
 
 export type Options = {
@@ -66,6 +68,7 @@ export type Options = {
     target?: string,
     cpu?: string,
     backend?: Backend,
+    zig_format: ZigFormat,
     optimize: Optimize,
     solver?: string,
     cache: bool,
@@ -163,6 +166,7 @@ export default function (in: Input): Output {
             target: getString({ success: ok, name: "target" }),
             cpu: getString({ success: ok, name: "cpu" }),
             backend: decoded.backend,
+            zig_format: decoded.zig_format,
             optimize: decoded.optimize,
             solver: getString({ success: ok, name: "solver" }),
             cache: !getBool({ success: ok, name: "no-cache" }),

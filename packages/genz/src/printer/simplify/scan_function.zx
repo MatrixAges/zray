@@ -1,10 +1,14 @@
 import encoding from "std:encoding"
 
+import { block_prefix } from "../../ast/context"
 import {
+    constant_native_result,
     constant_temp,
+    numberedName,
     ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
+import candidateKind from "./candidate_kind"
 import children from "./children"
 import expressionTraits from "./expression_traits"
 import mutationRoot from "./mutation_root"
@@ -12,7 +16,7 @@ import scanStatement from "./scan_statement"
 import shortNames from "./short_names"
 
 import type { Ast, Range } from "../model"
-import type { Facts, Node, Use } from "./model"
+import type { Candidate, Facts, Node, Use } from "./model"
 
 export type Input = {
     ast: Ast[],
@@ -40,8 +44,10 @@ export default function (in: Input): Output {
 
     const bindings: Map<string, u32> = Map.empty()
     const jumps: Map<string, u32> = Map.empty()
+    const label_defs: Map<string, u32> = Map.empty()
+    const fixed_labels: Set<string> = Set.empty()
     const synthetics: Map<string, u8> = Map.empty()
-    const candidates: string[] = []
+    const candidates: Candidate[] = []
     const uses: Map<string, Use> = Map.empty()
     const pure: Map<u64, u64> = Map.empty()
     const stack: Node[] = []
@@ -63,6 +69,8 @@ export default function (in: Input): Output {
         mutated,
         outside_discard_uses,
         jumps,
+        label_defs,
+        fixed_labels,
         synthetics,
         candidates,
         uses,
@@ -112,16 +120,28 @@ export default function (in: Input): Output {
                         const name = try! encoding.decodeUtf8(stmts.constant_name[row])
                         const origin = stmts.constant_synthetic[row]
 
-                        s.synthetics = s.synthetics.set(name, origin).value
+                        if (origin == constant_temp || origin == constant_native_result) {
+                            s.synthetics = s.synthetics.set(name, origin).value
+                        }
 
-                        if (in.compact && origin == constant_temp) {
-                            s.candidates = s.candidates.push(name).value
+                        if (in.compact) {
+                            const prefix = candidateKind(stmts.constant_name[row], origin)
+
+                            if (prefix.is_not_null) {
+                                s.candidates = s.candidates.push({ name, prefix }).value
+                            }
                         }
                     }
 
                     if (stmt.mutable && stmt.name.is_not_null) {
-                        s.mutated =
-                            s.mutated.add(try! encoding.decodeUtf8(stmt.name)).value
+                        const name = try! encoding.decodeUtf8(stmt.name)
+                        s.mutated = s.mutated.add(name).value
+
+                        const variable = in.compact && kind == S.Variable
+
+                        if (variable && numberedName(stmt.name, "state_")) {
+                            s.candidates = s.candidates.push({ name, prefix: 's' }).value
+                        }
                     }
 
                     if (kind == S.BreakValue) {
@@ -191,11 +211,22 @@ export default function (in: Input): Output {
                     } else if (kind == E.Block) {
                         const label = tree.block_label[row]
 
-                        if (in.compact && label.first.or_zero == 'o') {
-                            const key = try! encoding.decodeUtf8(label)
+                        if (label.is_not_empty) {
+                            const name = try! encoding.decodeUtf8(label)
+                            const count = s.label_defs.get(name).or_zero
+                            const reserved = "ovsdkl".bytes.includes(label[0])
 
-                            if (!s.jumps.has(key)) {
-                                s.jumps = s.jumps.set(key, 0).value
+                            s.label_defs = s.label_defs.set(name, count + 1).value
+
+                            if (reserved && !s.jumps.has(name)) {
+                                s.jumps = s.jumps.set(name, 0).value
+                            }
+
+                            if (in.compact && numberedName(label, block_prefix)) {
+                                s.candidates = s.candidates.push({
+                                    name,
+                                    prefix: 'l'
+                                }).value
                             }
                         }
 
@@ -212,7 +243,13 @@ export default function (in: Input): Output {
                         }).value
                     } else if (kind == E.CatchValue) {
                         s.bindings = register(s.bindings, tree.catch_value_capture[row])
-                        s.jumps = register(s.jumps, tree.catch_value_label[row])
+                        const label = tree.catch_value_label[row]
+                        s.jumps = register(s.jumps, label)
+
+                        if (in.compact && numberedName(label, block_prefix)) {
+                            const name = try! encoding.decodeUtf8(label)
+                            s.fixed_labels = s.fixed_labels.add(name).value
+                        }
                     } else if (kind == E.Conditional) {
                         s.bindings = register(s.bindings, tree.conditional_capture[row])
                         s.bindings =
@@ -261,6 +298,8 @@ export default function (in: Input): Output {
         },
         return: s => s.pick(
             "candidates",
+            "label_defs",
+            "fixed_labels",
             "bindings",
             "mutated",
             "outside_discard_uses",
@@ -272,9 +311,11 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...facts.omit("candidates"),
+        ...facts.omit("candidates", "label_defs", "fixed_labels"),
         short_names: shortNames(facts.pick(
             "candidates",
+            "label_defs",
+            "fixed_labels",
             "bindings",
             "jumps",
             "complete"

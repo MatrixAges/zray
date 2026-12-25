@@ -12,7 +12,7 @@ import {
     variable
 } from "@/ast/context"
 import { packSpan } from "@/ast/log"
-import { constant_temp, constant_user } from "@/printer/model"
+import { constant_temp, constantOrigin } from "@/printer/model"
 
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
@@ -63,7 +63,7 @@ export default function (in: Input): Output {
     }
 
     const bound = binding({
-        synthetic: slice ? constant_temp : constant_user,
+        synthetic: slice ? constant_temp : constantOrigin(name),
         state: initialize(emitOrigin(resolved.state)),
         name: slice ? entry : name,
         type_expr: null,

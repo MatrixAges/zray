@@ -1,6 +1,6 @@
 import { header as expression } from "@/ast/expressions"
 import { header as statement } from "@/ast/statements"
-import { constant_user, ExpressionsKind, StatementsKind } from "@/printer/model"
+import { constantOrigin, ExpressionsKind, StatementsKind } from "@/printer/model"
 import { integer } from "@/printer/text"
 
 import type { Projection as Input, State as Output } from "./model"
@@ -36,6 +36,7 @@ export default function (in: Input): Output {
     }
 
     const name = integer({ output: [], value: in.index })
+    const local = state.source.names[in.symbol]
 
     return {
         ...state,
@@ -45,9 +46,8 @@ export default function (in: Input): Output {
         field_name: state.field_name.push(name).value,
         statement_tags: binding.tags,
         statement_offsets: binding.offsets,
-        constant_name:
-            state.constant_name.push(state.source.names[in.symbol]).value,
-        constant_synthetic: state.constant_synthetic.push(constant_user).value,
+        constant_name: state.constant_name.push(local).value,
+        constant_synthetic: state.constant_synthetic.push(constantOrigin(local)).value,
         constant_type_expr: state.constant_type_expr.push(null).value,
         constant_value: state.constant_value.push(field.id).value,
         constant_exported: state.constant_exported.push(false).value,

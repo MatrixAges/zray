@@ -30,6 +30,11 @@ export enum Backend {
     self_hosted
 }
 
+export enum ZigFormat {
+    compact,
+    readable
+}
+
 export enum Optimize {
     debug,
     safe,
@@ -45,6 +50,7 @@ export type Output = {
     host: Host,
     result: ResultMode,
     backend?: Backend,
+    zig_format: ZigFormat,
     optimize: Optimize
 }
 
@@ -57,6 +63,10 @@ export default function (in: Input): Output {
         host: decodeHost(getString({ success: in, name: "host" }).or_empty),
         result: decodeResult(getString({ success: in, name: "result" }).or_empty),
         backend: decodeBackend(getString({ success: in, name: "backend" }).or_empty),
+        zig_format: match getString({ success: in, name: "zig-format" }).or_empty {
+            "readable" => ZigFormat.readable,
+            _ => ZigFormat.compact
+        },
         optimize: decodeOptimize(opt_str)
     }
 }

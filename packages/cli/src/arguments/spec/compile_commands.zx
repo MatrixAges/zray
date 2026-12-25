@@ -1,12 +1,21 @@
 import { OptionKind, OptionRule } from "std:cli"
 
-import type { CommandSpec } from "std:cli"
+import type { CommandSpec, OptionSpec } from "std:cli"
 
 export type Input = u8
 
 export type Output = CommandSpec[]
 
 export default function (in: Input): Output {
+    const zig_format: OptionSpec = {
+        name: "zig-format",
+        kind: OptionKind.Enum,
+        value_name: "format",
+        choices: ["compact", "readable"],
+        default_value: "compact",
+        description: "Generated Zig output format (compact or readable)"
+    }
+
     return [
         {
             name: "zxc",
@@ -33,6 +42,7 @@ export default function (in: Input): Output {
                     value_name: "pkg.yaml",
                     description: "Package manifest path"
                 },
+                zig_format,
                 {
                     name: "solver",
                     kind: OptionKind.String,
@@ -184,6 +194,7 @@ export default function (in: Input): Output {
                     choices: ["llvm", "self-hosted"],
                     description: "Zig backend for process builds (llvm or self-hosted)"
                 },
+                zig_format,
                 {
                     name: "solver",
                     kind: OptionKind.String,

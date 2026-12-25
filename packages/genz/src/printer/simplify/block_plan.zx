@@ -3,6 +3,8 @@ import encoding from "std:encoding"
 
 import {
     constant_native_result,
+    constant_temp,
+    constant_user,
     ExpressionsBuiltinName,
     ExpressionsKind as E,
     ExpressionsPrimitive,
@@ -83,7 +85,9 @@ export default function (in: Input): Output {
                 const weight = in.facts.pure.get(item.owner)
                 const pure = constant && weight.is_not_null
                 const local = constant && !stmts.constant_exported[row]
-                const temporary = local && stmts.constant_synthetic[row].is_not_zero
+                const origin = constant ? stmts.constant_synthetic[row] : constant_user
+                const temporary =
+                    local && (origin == constant_temp || origin == constant_native_result)
                 const eligible =
                     temporary && item.field_id.is_null && i + 1 < items.length
                 const name = match {
@@ -132,12 +136,11 @@ export default function (in: Input): Output {
                         if (same_stmt && earlier) {
                             s.eager_order = use.order
                         }
-                    } else if (stmts.constant_synthetic[row] != constant_native_result &&
-                        trivial(in, item, use.count)) {
-                            s.omitted[i] = true
-                            s.aliases = s.aliases.set(name, rhs).value
-                            s.eager_active = false
-                        }
+                    } else if (origin == constant_temp && trivial(in, item, use.count)) {
+                        s.omitted[i] = true
+                        s.aliases = s.aliases.set(name, rhs).value
+                        s.eager_active = false
+                    }
                 }
 
                 if (!s.omitted[i]) {
@@ -233,6 +236,17 @@ function matchesType(input: Input, ty: u32, value: u32): bool {
     const tree = input.ast[0].expressions
     const rhs = unwrapExpr(tree, input.breaks, value)
     const offset = tree.offsets[rhs]
+
+    if (tree.tags[rhs] == E.Call && tree.tags[tree.call_callee[offset]] == E.Field) {
+        const row = tree.offsets[tree.call_callee[offset]]
+        const name = tree.field_name[row]
+
+        const factory =
+            bytes.equals(name, "fromSlice".bytes) || bytes.equals(name, "empty".bytes)
+
+        return factory &&
+            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, tree.field_target[row]))
+    }
 
     if (tree.tags[rhs] == E.Object) {
         const object = tree.object_type_expr[offset]

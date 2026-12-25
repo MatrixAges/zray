@@ -163,8 +163,18 @@ fn runGeneratedRunner(allocator: std.mem.Allocator, generated_code: []const u8, 
     }
 }
 
+fn isNumberedLabel(slice: []const u8, prefix: []const u8) bool {
+    if (!std.mem.startsWith(u8, slice, prefix) or slice.len == prefix.len) return false;
+
+    for (slice[prefix.len..]) |ch| {
+        if (!std.ascii.isDigit(ch)) return false;
+    }
+
+    return true;
+}
+
 fn isGeneratedBlockLabel(slice: []const u8) bool {
-    return std.mem.startsWith(u8, slice, "block_");
+    return isNumberedLabel(slice, "block_") or isNumberedLabel(slice, "l");
 }
 
 fn collectCoreOpsNormalized(allocator: std.mem.Allocator, code: [:0]const u8) ![]u8 {

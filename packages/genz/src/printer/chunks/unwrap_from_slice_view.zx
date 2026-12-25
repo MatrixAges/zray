@@ -1,0 +1,100 @@
+import bytes from "std:bytes"
+
+import { ExpressionsKind as E } from "../model"
+import { elideAs } from "../simplify"
+import emptyFrame from "./empty_frame"
+
+import type { Ast, Breaks, Expressions, Scope } from "../model"
+
+export type Input = {
+    ast: Ast[],
+    scopes: Scope[],
+    breaks: Breaks,
+    target: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const tree = in.ast[0].expressions
+    const view = resolve(in, in.target)
+    const method = methodField(tree, view, "view")
+
+    if (method.is_null || tree.call_arguments[tree.offsets[view]].is_not_empty) {
+        return in.target
+    }
+
+    const source = resolve(in, tree.field_target[method])
+
+    if (methodField(tree, source, "fromSlice").is_null) {
+        return in.target
+    }
+
+    const args = tree.call_arguments[tree.offsets[source]]
+
+    if (args.length != 2) {
+        return in.target
+    }
+
+    const capacity = resolve(in, args[1])
+
+    if (tree.tags[capacity] != E.Integer ||
+        tree.integer[tree.offsets[capacity]].is_not_zero) {
+            return in.target
+        }
+
+    const slice = resolve(in, args[0])
+
+    if (tree.tags[slice] == E.AddressOf) {
+        const inner = resolve(in, tree.address_of[tree.offsets[slice]])
+        const row = tree.offsets[inner]
+
+        const empty = match tree.tags[inner] {
+            E.Array => tree.array_values[row].is_empty,
+            E.Object => tree.object_fields_len[row].is_zero,
+            E.Tuple => tree.tuple[row].is_empty,
+            _ => false
+        }
+
+        if (empty) {
+            return in.target
+        }
+    }
+
+    return match tree.tags[slice] {
+        E.String => in.target,
+        E.Array => in.target,
+        E.Tuple => in.target,
+        E.Object => in.target,
+        E.Unit => in.target,
+        _ => args[0]
+    }
+}
+
+function resolve(input: Input, id: u32): u32 {
+    const frame = elideAs({
+        ast: input.ast,
+        scopes: input.scopes,
+        breaks: input.breaks,
+        compact: true,
+        frame: { ...emptyFrame({}), id }
+    })
+
+    return frame.id
+}
+
+function methodField(tree: Expressions, id: u32, name: string): u32? {
+    if (tree.tags[id] != E.Call) {
+        return null
+    }
+
+    const callee = tree.call_callee[tree.offsets[id]]
+
+    if (tree.tags[callee] != E.Field) {
+        return null
+    }
+
+    const row = tree.offsets[callee]
+
+    return bytes.equals(tree.field_name[row], name.bytes) ? row : null
+}

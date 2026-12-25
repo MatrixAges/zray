@@ -519,26 +519,42 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 }
 
 pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) Error![]u8 {
-    return (try render(allocator, program, false, false)).source;
+    return emitWith(allocator, program, true);
+}
+
+pub fn emitWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) Error![]u8 {
+    return (try render(allocator, program, false, false, compact)).source;
 }
 
 /// `allocator` and its parents must be threadsafe.
 pub fn emitConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) Error![]u8 {
-    return (try render(allocator, program, true, false)).source;
+    return emitConcurrentWith(allocator, program, true);
+}
+
+pub fn emitConcurrentWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) Error![]u8 {
+    return (try render(allocator, program, true, false, compact)).source;
 }
 
 pub fn bundle(allocator: std.mem.Allocator, program: zx.ir.Program) Error!Bundle {
-    return render(allocator, program, false, true);
+    return bundleWith(allocator, program, true);
+}
+
+pub fn bundleWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) Error!Bundle {
+    return render(allocator, program, false, true, compact);
 }
 
 /// `allocator` and its parents must be threadsafe.
 pub fn bundleConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) Error!Bundle {
-    return render(allocator, program, true, true);
+    return bundleConcurrentWith(allocator, program, true);
+}
+
+pub fn bundleConcurrentWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) Error!Bundle {
+    return render(allocator, program, true, true, compact);
 }
 
 const Analysis = @import("function_analysis.zig");
 
-fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool, comptime with_types: bool) Error!Bundle {
+fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool, comptime with_types: bool, compact: bool) Error!Bundle {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -553,11 +569,11 @@ fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurr
     else
         try Analysis.analyze(temporary, allocator, prepared_program, &.{}, basis, null);
 
-    const types = if (with_types) try modules.TypeBundle.renderPrepared(allocator, allocator, prepared_program, null, facts.value.state) else &.{};
+    const types = if (with_types) try modules.TypeBundle.renderPreparedWith(allocator, allocator, prepared_program, null, facts.value.state, compact) else &.{};
 
     errdefer if (with_types) allocator.free(types);
 
-    const source = modules.lowerEntrySource(allocator, allocator, prepared_program, facts, null, with_types, &.{}) catch |err| switch (err) {
+    const source = modules.lowerEntrySourceWith(allocator, allocator, prepared_program, facts, null, with_types, &.{}, compact) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InternalOverflow => return error.InternalOverflow,
         error.InvalidNames, error.InvalidFunction => unreachable,

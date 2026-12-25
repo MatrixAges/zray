@@ -55,6 +55,7 @@ export default function (in: Input): Output {
         E.Field => match tree.tags[tree.field_target[row]] {
             E.Identifier => true,
             E.Field => true,
+            E.Call => compact && isViewCall(tree, tree.offsets[tree.field_target[row]]),
             _ => false
         },
         E.Tuple => true,

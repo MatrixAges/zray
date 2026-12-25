@@ -160,13 +160,19 @@ export default function (in: Input): Output {
                     if (frame.action == Action.Quoted) {
                         current.output = quoted({ output: current.output, text: name })
                     } else {
-                        const local = frame.bytes == ByteSource.ExpressionIdentifier ||
-                            frame.bytes == ByteSource.StatementConstant
+                        const label = frame.bytes == ByteSource.BlockLabel ||
+                            frame.bytes == ByteSource.BreakLabel
+                        const local = match frame.bytes {
+                            ByteSource.ExpressionIdentifier => true,
+                            ByteSource.StatementConstant => true,
+                            ByteSource.StatementVariable => true,
+                            _ => label
+                        }
                         const shorten = active && is_compact && local
 
                         const printed = match {
                             shorten =>
-                                printedName(name, current.functions[top].facts.short_names),
+                                printedName(name, current.functions[top].facts.short_names, label),
                             _ => name
                         }
 
@@ -270,12 +276,14 @@ export default function (in: Input): Output {
     return result.output
 }
 
-function printedName(name: u8[], names: Map<string, u8[]>): u8[] {
-    if (names.is_empty || name.length <= 8) {
+function printedName(name: u8[], names: Map<string, u8[]>, label: bool): u8[] {
+    if (names.is_empty || name.length < 6) {
         return name
     }
 
-    if (name[0] != 'o') {
+    const candidate = label ? name[0] == 'b' : "ovslzitrd".bytes.includes(name[0])
+
+    if (!candidate) {
         return name
     }
 

@@ -159,6 +159,10 @@ pub fn renderPureOp(allocator: std.mem.Allocator, backing: std.mem.Allocator, co
 }
 
 pub fn renderPureOpRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, comptime op: type, input: anytype) Error!Rendered {
+    return renderPureOpRenderedWith(allocator, backing, op, input, true);
+}
+
+pub fn renderPureOpRenderedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, comptime op: type, input: anytype, compact: bool) Error!Rendered {
     var arena = zx.Arena.init(backing);
 
     defer arena.deinit();
@@ -169,7 +173,7 @@ pub fn renderPureOpRendered(allocator: std.mem.Allocator, backing: std.mem.Alloc
 
     const bundle = output.bundle orelse return error.OutOfMemory;
     const pure = PureAstBundle.fromSource(bundle.ast, bundle.range_starts, bundle.range_lens);
-    const source = try renderPureSpans(allocator, backing, &pure);
+    const source = try renderPureSpansWith(allocator, backing, &pure, compact);
 
     errdefer allocator.free(source);
 
