@@ -731,3 +731,195 @@ test "a sharded NamespaceType uses the nested zx_abi binding for large error ret
 
     try testing.expect(found);
 }
+
+fn runGeneratedLoop(source: []const u8, runner: []const u8) !void {
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "gen.zig", .data = source });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "runner.zig", .data = runner });
+
+    const path = try tmp.dir.realPathFileAlloc(testing.io, "runner.zig", testing.allocator);
+
+    defer testing.allocator.free(path);
+
+    const proc = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ "zig", "test", path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer testing.allocator.free(proc.stdout);
+    defer testing.allocator.free(proc.stderr);
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("{s}\n{s}\n{s}\n", .{ source, proc.stdout, proc.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+test "compact Zig flattens loop state assignments while preserving update order" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, a: 0, b: 1 }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            const sum = s.a + s.b
+        \\
+        \\            s.a = s.b
+        \\            s.b = sum
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.a
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "while (") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "= block_") == null);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "successive Fibonacci pairs" {
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(std.testing.allocator, 0));
+        \\    try std.testing.expectEqual(@as(u64, 55), try gen.executeIn(std.testing.allocator, 10));
+        \\}
+    );
+}
+
+test "compact Zig inlines a same-type temporary into the typed loop state initializer" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ remaining: in, total: 0 }, {
+        \\        while: s => s.remaining.is_not_zero,
+        \\        next: s => {
+        \\            s.total += s.remaining
+        \\            s.remaining -= 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+    const state = std.mem.indexOf(u8, body, "var state_") orelse return error.MissingLoopState;
+    var lines = std.mem.tokenizeScalar(u8, body[0..state], '\n');
+
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, line, "const value_")) {
+            try testing.expect(std.mem.indexOf(u8, line, " = .{") == null);
+        }
+    }
+
+    const declaration = std.mem.sliceTo(body[state..], '\n');
+
+    try testing.expect(std.mem.indexOf(u8, declaration, ": ") != null);
+    try testing.expect(std.mem.indexOf(u8, declaration, " = value_") == null);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "sum down from the initial state" {
+        \\    try std.testing.expectEqual(@as(u64, 21), try gen.executeIn(std.testing.allocator, 6));
+        \\}
+    );
+}
+
+test "compact Zig omits discarded tuples of captures used by the loop" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const stride = in + 1
+        \\    const bias = in + 2
+        \\
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            s.total += s.i * stride + bias
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "while (") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "_ = @as(") == null);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "both captures contribute to the result" {
+        \\    try std.testing.expectEqual(@as(u64, 27), try gen.executeIn(std.testing.allocator, 3));
+        \\}
+    );
+}
+
+test "read-only bytes keep Slice without growth or memory helpers in the ABI" {
+    const source =
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.length
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "read.zx", .source = source }}, .{ .entry = "read.zx" });
+
+    defer analysis.deinit();
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "pub fn Slice(") != null);
+
+    for ([_][]const u8{ "fn allocate(", "fn reserve(", "fn drop(", "fn copy(", "fn convert(", "pub const mem = struct" }) |helper| {
+        try testing.expect(std.mem.indexOf(u8, bundle.types, helper) == null);
+    }
+}
+
+test "an entry returning an allocated slice uses the shared Arena allocator" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return [in, in + 1]
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, ".Arena.stdAllocator(arena)") != null);
+    try testing.expect(std.mem.indexOf(u8, ast.source, "fn zxArenaAlloc(") == null);
+}

@@ -1,7 +1,18 @@
 import integers from "std:integer"
 
-import type { Input as Output } from "../../growth/declarations/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Input as Growth } from "../../growth/declarations/model"
 import type { GrowthLayout as Input } from "./bundle_model"
+
+export type Output = Growth.Omit("needs") & {
+    types: TypeTable.Pick(
+        "kinds",
+        "first",
+        "second",
+        "children",
+        "field_types"
+    )
+}
 
 export default function (in: Input): Output {
     const { origin, abi, state, exported } = in
@@ -12,6 +23,22 @@ export default function (in: Input): Output {
     const fields = abi.fields.name.length + state.fields.name.length
 
     return {
+        types: match {
+            in.growth_scan.is_not_null => in.growth_scan.types.pick(
+                "kinds",
+                "first",
+                "second",
+                "children",
+                "field_types"
+            ),
+            _ => {
+                kinds: [],
+                first: [],
+                second: [],
+                children: [],
+                field_types: []
+            }
+        },
         bases: {
             ...origin,
             expression_base: origin.expression_base + integers.narrow(expressions),

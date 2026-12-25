@@ -1,0 +1,31 @@
+<Module>
+    <Type from="model" as="Growth" />
+
+    <Args in={Growth.State} out={Growth.State} />
+
+    <If on={!$in.source.needs.mutate && !$in.source.needs.copy}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="copy_trace" in={$in} />
+
+    <If on={!$in.source.needs.mutate}>
+        <Return value={$ctx.copy_trace} />
+    </If>
+
+    <Call fn="allocate" in={$ctx.copy_trace} />
+
+    <Call fn="reserve" />
+    <Call fn="reserve_exclusive_raw" />
+    <Call fn="reserve_exclusive" />
+    <Call fn="push_exclusive" />
+    <Call fn="duplicate" />
+    <Call fn="renew_layout" />
+    <Call fn="renew_optional" />
+    <Call fn="renew_pointer" />
+    <Call fn="renew_fields" />
+    <Call fn="renew_wrapped" />
+    <Call fn="renew" />
+
+    <Return value={$ctx.renew} />
+</Module>

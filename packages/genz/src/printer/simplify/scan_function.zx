@@ -27,6 +27,7 @@ export default function (in: Input): Output {
     const stmts = ast[0].statements
     const tree = ast[0].expressions
     const mutated: Set<string> = Set.empty()
+    const used_outside_discard: Set<string> = Set.empty()
 
     const labels = stmts.pick(
         "tags",
@@ -57,6 +58,7 @@ export default function (in: Input): Output {
     return loop({
         bindings: params,
         mutated,
+        used_outside_discard,
         jumps,
         synthetics,
         uses,
@@ -140,6 +142,11 @@ export default function (in: Input): Output {
 
                     if (kind == E.Identifier) {
                         const name = try! encoding.decodeUtf8(tree.identifier[row])
+
+                        if (stmts.tags[s.stmt] != S.Discard) {
+                            s.used_outside_discard =
+                                s.used_outside_discard.add(name).value
+                        }
 
                         if (s.synthetics.has(name)) {
                             const previous = s.uses.get(name)
@@ -234,6 +241,7 @@ export default function (in: Input): Output {
         return: s => s.pick(
             "bindings",
             "mutated",
+            "used_outside_discard",
             "jumps",
             "uses",
             "pure",

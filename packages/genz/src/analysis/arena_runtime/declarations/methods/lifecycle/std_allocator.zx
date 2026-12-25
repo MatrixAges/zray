@@ -1,0 +1,298 @@
+import { addConst, addFn, objectValues, stdPath, stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    binding,
+    builtin,
+    comptime,
+    conditional,
+    expressionStatement,
+    identifier,
+    integer,
+    method,
+    pointer,
+    result,
+    unit
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import type { State as Ast } from "@/analysis/runtime_ast"
+import type { Node, State as Context } from "@/ast/context"
+import type { FieldSpec, State, Symbols } from "../../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const arena_type = stdPath({ state: in.ast, parts: ["heap", "ArenaAllocator"] })
+    const arena_ptr = pointer({ state: arena_type.state.context, value: arena_type.id })
+
+    const table = addVtable(
+        {
+            ...arena_type.state,
+            context: arena_ptr.state,
+            valid: arena_type.state.valid && arena_ptr.state.valid
+        },
+        in.symbols,
+        arena_ptr.id
+    )
+
+    const alloc_type = stdPath({ state: table, parts: ["mem", "Allocator"] })
+    const arena = identifier({ state: alloc_type.state.context, name: "arena" })
+    const vtable = identifier({ state: arena.state, name: "std_vtable" })
+    const reference = address({ state: vtable.state, value: vtable.id })
+
+    const allocator = objectValues({
+        state: {
+            ...alloc_type.state,
+            context: reference.state,
+            valid: alloc_type.state.valid && reference.state.valid
+        },
+        type_expr: alloc_type.id,
+        names: ["ptr", "vtable"],
+        values: [arena.id, reference.id]
+    })
+
+    const body_start = stmtPos(allocator.state)
+    const context = result({ state: allocator.state.context, value: allocator.id })
+
+    const ast = {
+        ...allocator.state,
+        context,
+        valid: allocator.state.valid && context.valid
+    }
+
+    return {
+        ...in,
+        ast: addFn({
+            state: ast,
+            name: "stdAllocator",
+            params: [{ name: "arena", value: arena_ptr.id }],
+            return_type: alloc_type.id,
+            body_start,
+            body_count: stmtPos(ast) - body_start,
+            exported: true,
+            inlined: true
+        })
+    }
+}
+
+function addVtable(ast: Ast, sym: Symbols, arena_ptr: u32): Ast {
+    const table_type = stdPath({ state: ast, parts: ["mem", "Allocator", "VTable"] })
+    const ctx = identifier({ state: table_type.state.context, name: "ctx" })
+    const aligned = builtin({ state: ctx.state, name: B.AlignCast, arguments: [ctx.id] })
+
+    const ptr = builtin({
+        state: aligned.state,
+        name: B.PtrCast,
+        arguments: [aligned.id]
+    })
+
+    const self = builtin({ state: ptr.state, name: B.As, arguments: [arena_ptr, ptr.id] })
+
+    const allocator = method({
+        state: self.state,
+        target: sym.self_id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const len = identifier({ state: allocator.state, name: "len" })
+    const memory = identifier({ state: len.state, name: "memory" })
+    const alignment = identifier({ state: memory.state, name: "alignment" })
+    const new_len = identifier({ state: alignment.state, name: "new_len" })
+    const ret = identifier({ state: new_len.state, name: "ret_addr" })
+
+    const effective = effectiveAlignment(
+        ret.state,
+        sym.align_type,
+        { len: len.id, alignment: alignment.id }
+    )
+
+    const context_param: FieldSpec = { name: "ctx", value: sym.anyopaque_ptr }
+    const memory_param: FieldSpec = { name: "memory", value: sym.u8_mut_slice }
+    const align_param: FieldSpec = { name: "alignment", value: sym.align_type }
+    const ret_param: FieldSpec = { name: "ret_addr", value: sym.usize_prim }
+
+    const resize_params: FieldSpec[] = [
+        context_param,
+        memory_param,
+        align_param,
+        { name: "new_len", value: sym.usize_prim },
+        ret_param
+    ]
+
+    const resize_args = [
+        memory.id,
+        alignment.id,
+        new_len.id,
+        ret.id
+    ]
+
+    const callbacks: {
+        name: string,
+        params: FieldSpec[],
+        return_type: u32,
+        method_name: string,
+        arguments: u32[]
+    }[] = [
+        {
+            name: "stdAlloc",
+            params: [
+                context_param,
+                { name: "len", value: sym.usize_prim },
+                align_param,
+                ret_param
+            ],
+            return_type: sym.opt_u8_many_ptr,
+            method_name: "rawAlloc",
+            arguments: [len.id, effective.id, ret.id]
+        },
+        {
+            name: "stdResize",
+            params: resize_params,
+            return_type: sym.bool_prim,
+            method_name: "rawResize",
+            arguments: resize_args
+        },
+        {
+            name: "stdRemap",
+            params: resize_params,
+            return_type: sym.opt_u8_many_ptr,
+            method_name: "rawRemap",
+            arguments: resize_args
+        },
+        {
+            name: "stdFree",
+            params: [
+                context_param,
+                memory_param,
+                align_param,
+                ret_param
+            ],
+            return_type: sym.void_prim,
+            method_name: "rawFree",
+            arguments: [memory.id, alignment.id, ret.id]
+        }
+    ]
+
+    const initial = {
+        ...table_type.state,
+        context: effective.state,
+        valid: table_type.state.valid && effective.state.valid
+    }
+
+    const values: u32[] = []
+
+    const table = loop({ state: initial, values, index: 0 }, {
+        while: s => s.index < callbacks.length,
+        next: s => {
+            const callback = callbacks[s.index]
+            const body_start = stmtPos(s.state)
+            const bound = binding({
+                state: s.state.context,
+                name: "self",
+                value: self.id
+            })
+
+            const call = method({
+                state: bound,
+                target: allocator.id,
+                path: [callback.method_name],
+                arguments: callback.arguments
+            })
+
+            const body = match {
+                callback.return_type == sym.void_prim => voidReturn(call),
+                _ => result({ state: call.state, value: call.id })
+            }
+
+            const fn_id = identifier({ state: body, name: callback.name.bytes })
+            const next_ast = {
+                ...s.state,
+                context: fn_id.state,
+                valid: s.state.valid && fn_id.state.valid
+            }
+
+            s.state = addFn({
+                state: next_ast,
+                name: callback.name,
+                params: callback.params,
+                return_type: callback.return_type,
+                body_start,
+                body_count: stmtPos(next_ast) - body_start,
+                exported: false
+            })
+            s.values = s.values.push(fn_id.id).value
+            s.index += 1
+        },
+        return: s => objectValues({
+            state: s.state,
+            names: [
+                "alloc",
+                "resize",
+                "remap",
+                "free"
+            ],
+            values: s.values
+        })
+    })
+
+    return addConst({
+        state: table.state,
+        name: "std_vtable",
+        type_expr: table_type.id,
+        value: table.id,
+        exported: false
+    })
+}
+
+function voidReturn(call: Node): Context {
+    const statement = expressionStatement({ state: call.state, value: call.id })
+    const empty = unit(statement)
+
+    return result({ state: empty.state, value: empty.id })
+}
+
+function effectiveAlignment(
+    state: Context,
+    align_type: u32,
+    args: { len: u32, alignment: u32 }
+): Node {
+    const threshold = integer({ state, value: 1024 })
+    const cache_line = integer({ state: threshold.state, value: 64 })
+
+    const large = binary({
+        state: cache_line.state,
+        operator: Op.GreaterEqual,
+        left: args.len,
+        right: threshold.id
+    })
+
+    const from_bytes = method({
+        state: large.state,
+        target: align_type,
+        path: ["fromByteUnits"],
+        arguments: [cache_line.id]
+    })
+
+    const minimum = comptime({ state: from_bytes.state, value: from_bytes.id })
+
+    const promoted = method({
+        state: minimum.state,
+        target: args.alignment,
+        path: ["max"],
+        arguments: [minimum.id]
+    })
+
+    return conditional({
+        state: promoted.state,
+        condition: large.id,
+        yes: promoted.id,
+        no: args.alignment
+    })
+}

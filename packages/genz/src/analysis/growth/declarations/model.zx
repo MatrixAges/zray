@@ -7,6 +7,7 @@ import type {
     ScopeColumns as Scopes,
     WhileLoopColumns as Whiles
 } from "@/ast/statements/builder"
+import type { GrowthNeeds } from "./program_needs_growth"
 
 export type Loops = Scopes & Whiles
 
@@ -38,7 +39,12 @@ export enum Method {
     CopyShallow
 }
 
-export type Input = { bases: Bases, exported: bool, declaration_base: u32 }
+export type Input = {
+    bases: Bases,
+    exported: bool,
+    declaration_base: u32,
+    needs: GrowthNeeds
+}
 
 export type Symbols = {
     element: u32,
@@ -101,6 +107,7 @@ export type Output = {
     extra: Extra,
     valid: bool,
     uses_allocator: bool,
+    needs_mem_copy: bool,
     declaration_start: u32
 }
 

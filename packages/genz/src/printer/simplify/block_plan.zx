@@ -8,6 +8,7 @@ import {
     ExpressionsPrimitive,
     StatementsKind as S
 } from "../model"
+import isDeadCaptureTupleDiscard from "./dead_discard"
 import exprEquals from "./expr_eq"
 import flatten from "./flatten"
 import returnOperand from "./return_operand"
@@ -27,9 +28,10 @@ export default function (in: Input): Output {
     const substitutions: Substitutions = Map.empty()
     const aliases: Map<string, u32> = Map.empty()
 
-    const skip = !in.facts.complete || in.facts.uses.is_empty || items.length < 2
+    const no_inline = in.facts.uses.is_empty || items.length < 2
+    const skip = no_inline && !items.some(item => stmts.tags[item.id] == S.Discard)
 
-    if (skip) {
+    if (!in.facts.complete || skip) {
         return { items, substitutions, aliases }
     }
 
@@ -41,6 +43,7 @@ export default function (in: Input): Output {
         i: items.length,
         positions,
         omitted,
+        any_omitted: false,
         substitutions,
         aliases,
         barrier: items.length,
@@ -54,7 +57,9 @@ export default function (in: Input): Output {
             s.i -= 1
             const i = s.i
             const item = items[i]
-            const constant = stmts.tags[item.id] == S.Constant
+            const kind = stmts.tags[item.id]
+            const constant = kind == S.Constant
+            const dead = kind == S.Discard && isDeadCaptureTupleDiscard(in, item)
             const row = stmts.offsets[item.id]
             const weight = in.facts.pure.get(item.owner)
             const pure = constant && weight.is_not_null
@@ -73,7 +78,10 @@ export default function (in: Input): Output {
                 _ => null
             }
 
-            if (use.is_not_null && !use.blocked) {
+            if (dead) {
+                s.omitted[i] = true
+                s.any_omitted = true
+            } else if (use.is_not_null && !use.blocked) {
                 const position = s.positions.get(use.stmt)
                 const ordered = use.ordered && !use.conditional
                 const reachable = match {
@@ -126,7 +134,7 @@ export default function (in: Input): Output {
                 s.positions = s.positions.set(item.owner, i).value
             }
 
-            if (!pure) {
+            if (!pure && !dead) {
                 s.barrier = i
             }
         }
@@ -134,7 +142,9 @@ export default function (in: Input): Output {
 
     const replacements = plan.pick("substitutions", "aliases")
 
-    if (plan.substitutions.is_empty && plan.aliases.is_empty) {
+    const unchanged = plan.substitutions.is_empty && plan.aliases.is_empty
+
+    if (!plan.any_omitted && unchanged) {
         return { items, ...replacements }
     }
 
@@ -268,15 +278,32 @@ function typeSafe(input: Input, item: Item, next: Item): bool {
     }
 
     const kind = stmts.tags[next.id]
+    const next_row = stmts.offsets[next.id]
+
+    if (kind == S.Constant || kind == S.Variable) {
+        const next_ty = match kind {
+            S.Constant => stmts.constant_type_expr[next_row],
+            _ => stmts.variable_type_expr[next_row]
+        }
+
+        if (
+            next_ty.is_null ||
+                !exprEquals(tree, ty, unwrapExpr(tree, input.breaks, next_ty))
+        ) {
+            return false
+        }
+    }
 
     const value: u32? = match kind {
+        S.Constant => next.value ?? stmts.constant_value[next_row],
+        S.Variable => next.value ?? stmts.variable_value[next_row],
         S.Result => match {
             next.value.is_not_null => next.value,
-            _ => stmts.result[stmts.offsets[next.id]]
+            _ => stmts.result[next_row]
         },
         S.Expression => match {
             next.value.is_not_null => next.value,
-            _ => returnOperand(input, stmts.expression[stmts.offsets[next.id]])
+            _ => returnOperand(input, stmts.expression[next_row])
         },
         _ => null
     }

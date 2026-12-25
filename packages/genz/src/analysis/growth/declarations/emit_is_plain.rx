@@ -1,0 +1,15 @@
+<Module>
+    <Type from="model" as="Growth" />
+
+    <Args in={Growth.State} out={Growth.State} />
+
+    <If on={!$in.source.needs.drop && !$in.source.needs.copy}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="is_plain_fields" in={$in} />
+
+    <Call fn="is_plain_data" />
+
+    <Return value={$ctx.is_plain_data} />
+</Module>

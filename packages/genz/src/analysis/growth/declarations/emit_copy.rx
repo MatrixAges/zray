@@ -1,0 +1,20 @@
+<Module>
+    <Type from="model" as="Growth" />
+
+    <Args in={Growth.State} out={Growth.State} />
+
+    <If on={!$in.source.needs.copy}>
+        <Return value={$in} />
+    </If>
+
+    <Call fn="copy_slice" in={$in} />
+
+    <Call fn="copy_slice_shallow" />
+    <Call fn="copy_fields" />
+    <Call fn="copy_union" />
+    <Call fn="copy_map" />
+    <Call fn="copy_value" />
+    <Call fn="copy_shallow" />
+
+    <Return value={$ctx.copy_shallow} />
+</Module>

@@ -84,7 +84,11 @@ export default function (in: Input): Output {
                 ...frame,
                 action: Action.Expression,
                 flags: typed_ctx,
-                id: tree.assignment_value[row]
+                index: in.frame.index,
+                id: match {
+                    in.frame.flags.is_not_zero => in.frame.count,
+                    _ => tree.assignment_value[row]
+                }
             },
             { ...frame, token: Token.StatementEnd }
         ]
