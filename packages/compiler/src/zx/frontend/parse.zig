@@ -24,7 +24,7 @@ pub const Result = struct {
 };
 
 pub const ModuleResult = @import("module_result.zig").Result;
-const Mode = enum { native, analysis, format };
+const Mode = enum { native, analysis, header, format };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) zx.HostError!Result {
     return (try parseWithMode(.native, false, allocator, allocator, null, source, file_name)).native;
@@ -48,7 +48,11 @@ pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: 
     return parseWithMode(.analysis, true, allocator, syntax_allocator, scratch, source, file_name);
 }
 
-const scratch_limit = 256 << 10;
+pub fn parseHeaderModuleSplit(allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
+    return parseWithMode(.header, true, allocator, syntax_allocator, scratch, source, file_name);
+}
+
+const scratch_limit = 512 << 10;
 
 fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) zx.HostError!ModuleResult {
     const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
@@ -59,8 +63,9 @@ fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: s
 
     const output = generated.executeValue(scratch.allocator(), .{
         .source = source,
-        .omit_tokens = mode == .analysis,
-        .omit_comments = false,
+        .omit_tokens = mode == .analysis or mode == .header,
+        .omit_comments = mode == .header,
+        .omit_bodies = mode == .header,
     }) catch |err| {
         var diag_arena = std.heap.ArenaAllocator.init(allocator);
 

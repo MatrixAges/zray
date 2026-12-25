@@ -1,0 +1,96 @@
+import readBool from "core/column_view/bool"
+import { readByte, readU32 } from "core/column_view/list"
+import memory from "memory"
+
+import { growthRow, level_modulus } from "@/analysis/uniqueness/replay/ordered"
+
+import { false_byte, true_byte } from "../../const"
+import { writeByte, writeDigest, writeU32Le, writeU64Le } from "../cursor"
+
+import type { ListColumn } from "memory"
+import type { Cursor, Demanded } from "../model"
+
+export type Input = Demanded & { cursor: Cursor }
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { table, rows } = in
+
+    const normalized = {
+        keys: table.normalized_keys,
+        wants: table.normalized_wants,
+        wide: false
+    }
+
+    const renewed = { keys: table.renewed_keys, wants: table.renewed_wants, wide: true }
+
+    return loop({ index: in.start, cursor: in.cursor }, {
+        while: s => s.index < in.end,
+        next: s => {
+            const row = s.index
+
+            if (readBool({ column: rows.used, row })) {
+                const count = memory.listLength(table.functions, row)
+                const digest = writeDigest(s.cursor, rows.keys, row)
+                const cursor = writeU32Le(digest, count)
+
+                const marks = loop({ cursor, member: 0 }, {
+                    while: m => m.member < count,
+                    next: m => {
+                        const member = m.member
+                        const output = readByte({ column: table.output, row, member })
+                        const callee = readU32({ column: table.functions, row, member })
+                        const slot = readU32({ column: table.slots, row, member })
+                        const want = readByte({ column: table.wants, row, member })
+                        const flag = output.is_not_zero ? true_byte : false_byte
+
+                        m.cursor = m.cursor
+                            -> writeByte(_, flag)
+                            -> writeU32Le(_, callee)
+                            -> writeU32Le(_, slot)
+                            -> writeByte(_, want % level_modulus)
+                        m.member += 1
+                    },
+                    return: m => m.cursor
+                })
+
+                const grew = readBool({ column: table.grew, row })
+
+                s.cursor = marks
+                    -> writeGrowth(_, normalized, row)
+                    -> writeGrowth(_, renewed, row)
+                    -> writeByte(_, grew ? true_byte : false_byte)
+                    -> writeByte(_, true_byte)
+            }
+
+            s.index += 1
+        },
+        return: s => s.cursor
+    })
+}
+
+function writeGrowth(
+    cursor: Cursor,
+    source: { keys: ListColumn, wants: ListColumn, wide: bool },
+    row: u64
+): Cursor {
+    const count = memory.listLength(source.keys, row)
+
+    return loop({ cursor: writeU32Le(cursor, count), index: 0 }, {
+        while: s => s.index < count,
+        next: s => {
+            const entry = growthRow({ source, row, index: s.index })
+
+            if (source.wide) {
+                s.cursor = writeU64Le(s.cursor, entry.key)
+            } else {
+                s.cursor = writeU32Le(s.cursor, entry.key)
+            }
+
+            s.cursor = writeByte(s.cursor, entry.want)
+            s.index += 1
+        },
+        return: s => s.cursor
+    })
+}

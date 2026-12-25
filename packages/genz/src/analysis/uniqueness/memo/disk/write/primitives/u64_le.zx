@@ -1,0 +1,26 @@
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u64]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, value] = in
+
+    const end = cursor.pos + 8
+
+    return loop(cursor, {
+        while: c => c.pos < end,
+        next: c => {
+            c.buf[c.pos] = value.trunc_u8
+            c.buf[c.pos + 1] = (value >> 8).trunc_u8
+            c.buf[c.pos + 2] = (value >> 16).trunc_u8
+            c.buf[c.pos + 3] = (value >> 24).trunc_u8
+            c.buf[c.pos + 4] = (value >> 32).trunc_u8
+            c.buf[c.pos + 5] = (value >> 40).trunc_u8
+            c.buf[c.pos + 6] = (value >> 48).trunc_u8
+            c.buf[c.pos + 7] = (value >> 56).trunc_u8
+            c.pos += 8
+        }
+    })
+}

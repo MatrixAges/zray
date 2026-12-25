@@ -534,11 +534,7 @@ pub fn saveMemoFor(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Mem
 
     if (!memo.stale()) return;
 
-    const bytes = try memo.save(allocator);
-
-    defer allocator.free(bytes);
-
-    _ = storage.write(allocator, key, bytes) catch |err| switch (@as(anyerror, err)) {
+    _ = storage.writeMemo(allocator, key, memo) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {},
     };
@@ -621,30 +617,33 @@ const Storage = struct {
 
         return source;
     }
+
+    const Frame = struct { path: []const u8, chunks: []const []const u8 };
+    const envelope = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheEnvelope", "generation_cache_envelope", .{ .wrap_out = true });
+
+    fn encodeFrame(allocator: std.mem.Allocator, input: envelope.ValueInput) !?Frame {
+        const encoded = (envelope.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
+            else => unreachable,
+        }) orelse return null;
+
+        return zx.columns.view(Frame, encoded);
+    }
     pub fn write(self: Storage, allocator: std.mem.Allocator, key: [32]u8, source: []const u8) !bool {
-        const Frame = struct { path: []const u8, chunks: []const []const u8 };
         var frame_buffer: [2048 + path_capacity]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(allocator);
         var scratch = std.heap.BufferFirstAllocator.init(&frame_buffer, arena.allocator());
 
         defer arena.deinit();
 
-        const frame: Frame = generated: {
-            const encode = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheEnvelope", "generation_cache_envelope", .{ .wrap_out = true });
-
-            const encoded = (encode.executeCanonical(scratch.allocator(), .{
-                .directory = self.directory,
-                .compiler = &self.compiler_hex,
-                .key = &key,
-                .source = source,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.IntegerOverflow, error.Overflow, error.TableFull => return error.InternalOverflow,
-                else => unreachable,
-            }) orelse return false;
-
-            break :generated zx.columns.view(Frame, encoded);
-        };
+        const frame = try encodeFrame(scratch.allocator(), .{
+            .directory = self.directory,
+            .compiler = &self.compiler_hex,
+            .key = &key,
+            .source = source,
+            .payload_size = null,
+        }) orelse return false;
 
         var file = try std.Io.Dir.cwd().createFileAtomic(self.io, frame.path, .{ .make_path = true, .replace = true });
 
@@ -654,6 +653,44 @@ const Storage = struct {
         var parts = frame.chunks[0..2].*;
 
         writer.interface.writeVecAll(&parts) catch return writer.err.?;
+
+        try file.replace(self.io);
+
+        self.empty_disk.store(false, .release);
+
+        return true;
+    }
+    fn writeMemo(self: Storage, allocator: std.mem.Allocator, key: [32]u8, memo: *const Memo) !bool {
+        const measured = try memo.measure();
+        var frame_buffer: [2048 + path_capacity]u8 = undefined;
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        var scratch = std.heap.BufferFirstAllocator.init(&frame_buffer, arena.allocator());
+
+        defer arena.deinit();
+
+        const frame = try encodeFrame(scratch.allocator(), .{
+            .directory = self.directory,
+            .compiler = &self.compiler_hex,
+            .key = &key,
+            .source = &.{},
+            .payload_size = measured.total_bytes,
+        }) orelse return false;
+
+        var file = try std.Io.Dir.cwd().createFileAtomic(self.io, frame.path, .{ .make_path = true, .replace = true });
+
+        defer file.deinit(self.io);
+
+        var write_buf: [64 << 10]u8 = undefined;
+        var writer = file.file.writerStreaming(self.io, &write_buf);
+
+        writer.interface.writeAll(frame.chunks[0]) catch return writer.err.?;
+
+        memo.writePayload(&writer.interface, measured) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.WriteFailed => return writer.err.?,
+        };
+
+        writer.interface.flush() catch return writer.err.?;
 
         try file.replace(self.io);
 

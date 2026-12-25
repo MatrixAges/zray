@@ -64,9 +64,9 @@ pub const loop_copy = struct {
         const worker_count: usize = @min(zx.parallel.width(), 12);
         var req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans, .written = analyzed.basis.flow.written, .include_non_loop = include_non_loop, .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(In, "slot_layout"), &slot_layout), .fn_start = null, .fn_end = null, .include_entry = null, .return_aliases = null, .function_files = program.functions.files };
         var single_buf: [1]@typeInfo(@typeInfo(@TypeOf(exports.loop_copy_analyze)).@"fn".return_type.?).error_union.payload = undefined;
-        var arenas_buf: [12]std.heap.ArenaAllocator = @splat(.init(std.heap.page_allocator));
+        var kept_arenas: [12]std.heap.ArenaAllocator = @splat(.init(std.heap.page_allocator));
 
-        defer for (&arenas_buf) |*a| a.deinit();
+        defer for (&kept_arenas) |*a| a.deinit();
 
         var results: []@TypeOf(single_buf[0]) = &single_buf;
         var ret_aliases: zx.facade.DerefOptionalField(In, "return_aliases") = undefined;
@@ -75,24 +75,50 @@ pub const loop_copy = struct {
             single_buf[0] = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return mapFacadeError(err);
         } else {
             if (include_non_loop) {
-                const RetParam = @typeInfo(@TypeOf(exports.loop_copy_return_aliases)).@"fn".param_types[1].?;
-                const r = exports.loop_copy_return_aliases(sa.allocator(), zx.facade.ref(RetParam, &zx.facade.DerefOne(RetParam){ .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "slot_layout"), &slot_layout), .functions = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "functions"), &fns), .function_symbols = fn_syms })) catch |err| return mapFacadeError(err);
+                var ret_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-                ret_aliases = .{ .any = r.any, .rows = r.rows };
+                defer ret_arena.deinit();
+
+                const RetParam = @typeInfo(@TypeOf(exports.loop_copy_return_aliases)).@"fn".param_types[1].?;
+                const r = exports.loop_copy_return_aliases(ret_arena.allocator(), zx.facade.ref(RetParam, &zx.facade.DerefOne(RetParam){ .slot_counts = analyzed.basis.slots.counts, .slot_layout = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "slot_layout"), &slot_layout), .functions = zx.facade.ref(@FieldType(zx.facade.DerefOne(RetParam), "functions"), &fns), .function_symbols = fn_syms })) catch |err| return mapFacadeError(err);
+                const out_rows = try sa.allocator().alloc(@TypeOf(r.rows[0]), r.rows.len);
+
+                for (out_rows, r.rows) |*dst, src| {
+                    dst.* = if (src.len == 0) &.{} else try sa.allocator().dupe(std.meta.Elem(@TypeOf(src)), src);
+                }
+
+                ret_aliases = .{ .any = r.any, .rows = out_rows };
                 req.return_aliases = zx.facade.ref(@FieldType(In, "return_aliases"), &ret_aliases);
             }
 
-            const chunk_size: usize = @max(16, (program.functions.roots.len + worker_count * 4 - 1) / (worker_count * 4));
-            results = try sa.allocator().alloc(@TypeOf(single_buf[0]), (program.functions.roots.len + chunk_size - 1) / chunk_size);
+            var work_arenas: [12]zx.Arena = @splat(zx.Arena.init(std.heap.page_allocator));
+
+            defer for (&work_arenas) |*a| a.deinit();
+
+            const ChunkWarnings = std.meta.Elem(@TypeOf(results));
+            const chunk_size: usize = 8;
+            results = try sa.allocator().alloc(ChunkWarnings, (program.functions.roots.len + chunk_size - 1) / chunk_size);
 
             const Job = struct {
                 base: In,
                 fn_count: usize,
                 chunk_size: usize,
-                results: []@TypeOf(single_buf[0]),
-                arenas: *[12]std.heap.ArenaAllocator,
+                results: []ChunkWarnings,
+                work_arenas: *[12]zx.Arena,
+                kept_arenas: *[12]std.heap.ArenaAllocator,
                 next: std.atomic.Value(usize) = .init(0),
                 failed: std.atomic.Value(u8) = .init(0),
+                fn keepWarnings(arena: std.mem.Allocator, warnings: ChunkWarnings) std.mem.Allocator.Error!ChunkWarnings {
+                    const kept = try arena.dupe(std.meta.Elem(ChunkWarnings), warnings);
+
+                    for (kept) |*w| {
+                        w.target_name = try arena.dupe(u8, w.target_name);
+
+                        if (w.alias_name) |alias| w.alias_name = try arena.dupe(u8, alias);
+                    }
+
+                    return kept;
+                }
                 fn run(self: *@This(), p: usize) void {
                     while (self.failed.load(.acquire) == 0) {
                         const c = self.next.fetchAdd(1, .monotonic);
@@ -105,8 +131,22 @@ pub const loop_copy = struct {
                         lr.fn_end = @min((c + 1) * self.chunk_size, self.fn_count);
                         lr.include_entry = c == 0;
 
-                        self.results[c] = exports.loop_copy_analyze(self.arenas[p].allocator(), zx.facade.ref(Param, &lr)) catch |err| {
+                        defer self.work_arenas[p].reset(256 << 10);
+
+                        const chunk_warnings = exports.loop_copy_analyze(self.work_arenas[p].allocator(), zx.facade.ref(Param, &lr)) catch |err| {
                             self.failed.store(if (err == error.InternalOverflow) 2 else 1, .release);
+
+                            return;
+                        };
+
+                        if (chunk_warnings.len == 0) {
+                            self.results[c] = &.{};
+
+                            continue;
+                        }
+
+                        self.results[c] = keepWarnings(self.kept_arenas[p].allocator(), chunk_warnings) catch {
+                            self.failed.store(1, .release);
 
                             return;
                         };
@@ -114,7 +154,7 @@ pub const loop_copy = struct {
                 }
             };
 
-            var job: Job = .{ .base = req, .fn_count = program.functions.roots.len, .chunk_size = chunk_size, .results = results, .arenas = &arenas_buf };
+            var job: Job = .{ .base = req, .fn_count = program.functions.roots.len, .chunk_size = chunk_size, .results = results, .work_arenas = &work_arenas, .kept_arenas = &kept_arenas };
 
             zx.parallel.spread(Job, &job, Job.run, @min(worker_count, results.len));
 
@@ -136,19 +176,27 @@ pub const loop_copy = struct {
         const out = try allocator.alloc(Warning, total);
         var built: usize = 0;
 
-        errdefer deinitWarnings(allocator, out[0..built]);
+        errdefer allocator.free(out);
+        errdefer freeWarningNames(allocator, out[0..built]);
 
         for (results) |slice| for (slice) |w| {
-            out[built] = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .reason = @fromBackingInt(@intCast(@backingInt(w.reason))), .in_loop = w.in_loop, .target_name = try allocator.dupe(u8, w.target_name), .span_start = w.span_start, .span_end = w.span_end, .alias_name = if (w.alias_name) |a| try allocator.dupe(u8, a) else null, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
+            const target_name = try allocator.dupe(u8, w.target_name);
+
+            errdefer allocator.free(target_name);
+
+            out[built] = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .reason = @fromBackingInt(@intCast(@backingInt(w.reason))), .in_loop = w.in_loop, .target_name = target_name, .span_start = w.span_start, .span_end = w.span_end, .alias_name = if (w.alias_name) |a| try allocator.dupe(u8, a) else null, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
             built += 1;
         };
 
         return out;
     }
-    pub fn deinitWarnings(allocator: std.mem.Allocator, warnings: []const Warning) void {
+    fn freeWarningNames(allocator: std.mem.Allocator, warnings: []const Warning) void {
         for (warnings) |w| allocator.free(w.target_name);
         for (warnings) |w| if (w.alias_name) |a| allocator.free(a);
+    }
 
+    pub fn deinitWarnings(allocator: std.mem.Allocator, warnings: []const Warning) void {
+        freeWarningNames(allocator, warnings);
         allocator.free(warnings);
     }
 

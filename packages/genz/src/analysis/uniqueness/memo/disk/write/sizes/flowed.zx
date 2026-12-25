@@ -1,0 +1,36 @@
+import readBool from "core/column_view/bool"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import { word_width } from "@/analysis/uniqueness/memo/encoding"
+
+import { byte_width } from "../../const"
+
+import type { Flowed as Input, Size as Output } from "../model"
+
+export default function (in: Input): Output {
+    const { table, rows } = in
+
+    const fixed = sha256_digest_width + 5 * word_width + byte_width
+
+    return loop({ index: in.start, count: 0, bytes: 0 }, {
+        while: s => s.index < in.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const held = memory.listLength(table.held, index)
+                const text = memory.listLength(table.text_held, index)
+                const written = memory.listLength(table.written, index)
+                const read = memory.listLength(table.read, index)
+                const out = memory.readColumnU32List(table.out_held, index)
+
+                s.bytes += fixed + held + text + written + read + out.length * word_width
+                s.count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => { count: s.count, bytes: s.bytes }
+    })
+}

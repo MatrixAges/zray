@@ -340,8 +340,8 @@ pub fn registerContextMetaPub(state: *State, destination: State.Finished.Destina
 
     const fn_id = destination.value.function.* orelse return;
 
-    try state.fn_contexts.put(state.allocator, fn_id, reqs);
-    try state.fn_context_meta.put(state.allocator, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
+    try state.fn_contexts.put(state.backing, fn_id, reqs);
+    try state.fn_context_meta.put(state.backing, fn_id, .{ .orig_input = orig_input_type, .wrap_kind = .struct_wrap });
 }
 
 pub const joinSourcePub = joinSource;

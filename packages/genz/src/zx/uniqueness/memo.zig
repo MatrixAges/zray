@@ -121,8 +121,48 @@ pub fn stale(self: *const Self) bool {
     return usage(scratch.allocator(), &input) catch unreachable;
 }
 
+pub const Measured = struct { total_bytes: u64, settled_count: u64, demanded_count: u64, planned_count: u64, flowed_count: u64 };
+
+pub fn measure(self: *const Self) std.mem.Allocator.Error!Measured {
+    var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+
+    defer scratch.deinit();
+
+    return self.serialize(scratch.allocator(), Measured, null);
+}
+
+pub fn writePayload(self: *const Self, writer: *std.Io.Writer, measured: Measured) (std.mem.Allocator.Error || std.Io.Writer.Error)!void {
+    var scratch = zx.Arena.init(std.heap.page_allocator);
+
+    defer scratch.deinit();
+
+    try writer.writeAll("zxc.uniqueness.memo.v26");
+
+    inline for (Disk.tables, 0..) |name, section| {
+        try writer.writeInt(u32, @intCast(@field(measured, name ++ "_count")), .little);
+
+        var row: u64 = 0;
+
+        while (row < @field(self, name).keys.items.len) : (row += 256) {
+            const encoded = try self.serialize(scratch.allocator(), []const u8, .{ .section = section, .start = row, .end = row + 256 });
+
+            if (encoded.len != 0) try writer.writeAll(encoded);
+
+            scratch.reset(512 << 10);
+        }
+    }
+}
+
 /// The records this run used or added, for `load` in a later run.
 pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
+    var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+
+    defer scratch.deinit();
+
+    return allocator.dupe(u8, try self.serialize(scratch.allocator(), []const u8, null));
+}
+
+fn serialize(self: *const Self, allocator: std.mem.Allocator, comptime Output: type, chunk: ?Disk.Chunk) std.mem.Allocator.Error!Output {
     const Writer = Trace.OrderedRows.Writer;
     var settled: Writer("settled", Disk.Write) = undefined;
     var demanded: Writer("demanded", Disk.Write) = undefined;
@@ -134,22 +174,21 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
     const flowed_v = flowed.bind(&self.flowed);
 
     const request: Disk.Write = .{
+        .chunk = if (chunk) |*part| zx.facade.ref(@FieldType(Disk.Write, "chunk"), part) else null,
         .settled = zx.facade.ref(@FieldType(Disk.Write, "settled"), &settled_v),
         .demanded = zx.facade.ref(@FieldType(Disk.Write, "demanded"), &demanded_v),
         .planned = zx.facade.ref(@FieldType(Disk.Write, "planned"), &planned_v),
         .flowed = zx.facade.ref(@FieldType(Disk.Write, "flowed"), &flowed_v),
     };
 
-    var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
+    const operation = if (Output == Measured) Disk.measure else Disk.write;
 
-    defer scratch.deinit();
-
-    const encoded = zx.columns.invoke(Disk.write, scratch.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
+    const result = zx.columns.invoke(operation, allocator, &request) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => std.debug.panic("memo disk write failed: {s}", .{@errorName(err)}),
     };
 
-    return allocator.dupe(u8, encoded);
+    return zx.columns.view(Output, result);
 }
 
 /// Takes the records of an earlier `save`; malformed data leaves the memo as it was.
@@ -183,10 +222,31 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
 const Disk = struct {
     const read = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessMemoDiskInspect", "uniqueness_memo_disk_inspect", .{ .wrap_out = true });
     const write = @import("generated_genz_exports").uniqueness_memo_write;
+    const measure = @import("generated_genz_exports").uniqueness_memo_measure;
     const Write = zx.facade.DerefOne(@typeInfo(@TypeOf(write)).@"fn".param_types[1].?);
+    const Chunk = zx.facade.DerefOptionalField(Write, "chunk");
     const Index = zx.facade.DerefField(read.Input, "settled");
     const tables = .{ "settled", "demanded", "planned", "flowed" };
 };
+
+test "streamed memo matches save across sparse chunks" {
+    var memo = init(std.testing.allocator, true);
+
+    defer memo.deinit();
+
+    for (0..513) |i| {
+        try memo.planned.keys.append(std.testing.allocator, @bitCast(@as(u256, i)));
+        try memo.planned.values.append(std.testing.allocator, .{ .flags = &.{}, .renewals = .{}, .transfers = &.{0x123456789abcdef0}, .used = i % 512 == 0 });
+    }
+
+    const saved = try memo.save(memo.arena.allocator());
+    const measured = try memo.measure();
+    var out = std.Io.Writer.fixed(try memo.arena.allocator().alloc(u8, @intCast(measured.total_bytes)));
+
+    try memo.writePayload(&out, measured);
+    try std.testing.expectEqual(measured.total_bytes, saved.len);
+    try std.testing.expectEqualSlices(u8, saved, out.buffered());
+}
 
 pub const BodyRows = struct {
     const Bodies = @import("program/bodies.zig");

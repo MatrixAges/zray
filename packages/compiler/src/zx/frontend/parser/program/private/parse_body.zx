@@ -1,17 +1,17 @@
 import { Symbol } from "@/zx/frontend/lexer"
 
 import { Phase, step } from "../../body"
-import { initial } from "../../body/state"
+import { appendBlock, initial } from "../../body/state"
 import { start as expression } from "../../expressions/state"
+import skipBraceBlock from "../skip_brace_block"
 import tokenAt from "./token"
 
 import type { Diagnostic } from "@/zx/frontend/lexer"
 import type { BlockTree } from "../../body"
-import type { PreparedInput } from "../../expressions/prepare"
 import type { ExprTree, TypeState } from "../../expressions/state"
+import type { Context } from "./model"
 
-export type Input = {
-    prepared: PreparedInput,
+export type Input = Context & {
     types: TypeState,
     expressions: ExprTree,
     blocks: BlockTree,
@@ -51,6 +51,32 @@ export default function (in: Input): Output {
                 start: tok.span.start,
                 end: tok.span.end,
                 message: "expected {"
+            }
+        }
+    }
+
+    if (in.omit_bodies) {
+        const skipped = skipBraceBlock({ prepared: in.prepared, start: in.start })
+
+        if (skipped.matched) {
+            const block_id = in.blocks.blocks.length
+
+            const blocks = appendBlock({
+                blocks: in.blocks.blocks,
+                start: tok.span.start,
+                end: skipped.end,
+                head: 0,
+                count: 0
+            })
+
+            return {
+                types: in.types,
+                expressions: in.expressions,
+                blocks: { ...in.blocks, blocks },
+                body: block_id,
+                end: skipped.end,
+                index: skipped.close_index + 1,
+                diagnostic: empty
             }
         }
     }

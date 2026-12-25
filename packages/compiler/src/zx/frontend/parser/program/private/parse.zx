@@ -7,13 +7,11 @@ import tokenAt from "./token"
 
 import type { Diagnostic } from "@/zx/frontend/lexer"
 import type { BlockTree } from "../../body"
-import type { PreparedInput } from "../../expressions/prepare"
 import type { ExprTree, TypeState } from "../../expressions/state"
 import type { PrivateFunction, PrivateParameter } from "../../syntax/model"
-import type { State } from "./model"
+import type { Context, State } from "./model"
 
-export type Input = {
-    prepared: PreparedInput,
+export type Input = Context & {
     types: TypeState,
     expressions: ExprTree,
     blocks: BlockTree,
@@ -56,6 +54,7 @@ export default function (in: Input): Output {
             if (tok.word == Keyword.Function) {
                 cur.state = parseOne({
                     prepared: in.prepared,
+                    omit_bodies: in.omit_bodies,
                     state: cur.state,
                     before_default: in.before_default,
                     fn_index: cur.state.index,
@@ -140,6 +139,7 @@ export default function (in: Input): Output {
                         } else {
                             cur.state = parseOne({
                                 prepared: in.prepared,
+                                omit_bodies: in.omit_bodies,
                                 state: cur.state,
                                 before_default: in.before_default,
                                 fn_index: cur.state.index + 3,

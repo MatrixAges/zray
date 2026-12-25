@@ -105,11 +105,14 @@ fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing
     const arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
     const zx_scratches = try allocator.alloc(zx.Arena, workers);
     const check_scratches = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const use_direct = backing.vtable == std.heap.smp_allocator.vtable or backing.vtable == std.heap.page_allocator.vtable;
 
-    self.arena_backing = .{ .child = backing };
+    if (!use_direct) self.arena_backing = .{ .child = backing };
+
+    const arena_alloc = if (use_direct) backing else self.arena_backing.allocator();
 
     for (arenas, zx_scratches, check_scratches) |*arena, *zx_scratch, *check_scratch| {
-        arena.* = .init(self.arena_backing.allocator());
+        arena.* = .init(arena_alloc);
         zx_scratch.* = zx.Arena.init(std.heap.page_allocator);
         check_scratch.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     }
@@ -129,6 +132,17 @@ pub fn deinit(self: *Self) void {
 
     self.bindings.deinit();
     self.collect_scratch.deinit();
+}
+
+pub fn releaseWindow(self: *Self) void {
+    self.clearResults();
+
+    for (self.arenas) |*arena| _ = arena.reset(.free_all);
+    for (self.check_scratches) |*scratch| _ = scratch.reset(.free_all);
+    for (self.zx_scratches) |*scratch| scratch.reset(0);
+
+    _ = self.bindings.reset(.free_all);
+    _ = self.collect_scratch.reset(.free_all);
 }
 
 fn clearResults(self: *Self) void {
@@ -592,14 +606,42 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
 
     const length = window.end - window.first;
 
-    if (length < 4) return length;
+    if (length < 2) return length;
+
+    const graph = &state.graph;
+
+    // The analysis scheduler omits windows below four. Prefetch only their ZX bodies.
+    if (length < 4) {
+        if (!frame.cache.bulk_syntax) return length;
+
+        var sources: [3]frontend.project.Source = undefined;
+        var paths: [3][]const u8 = undefined;
+        var count: usize = 0;
+
+        for (graph.order[window.first..window.end]) |index| {
+            if (index >= state.signature_indices.len or state.signature_indices[index] <= 0) continue;
+            if (graph.modules.items(.compiled_dependency)[index]) continue;
+
+            const source_tag = graph.sources.at(index);
+
+            if (source_tag != .zx) continue;
+
+            sources[count] = frame.sources[source_tag.zx];
+            paths[count] = graph.modules.items(.path)[index];
+            count += 1;
+        }
+
+        if (count >= 2 and zx.parallel.width() > 1) try frame.cache.prefetchSlice(sources[0..count], paths[0..count]);
+
+        return length;
+    }
+
     if (state.types.base_index.hashes.items.len == 0 and state.types.items.count() >= 64) return 1;
 
     const workers = if (ahead.arenas.len == 0) zx.parallel.width() else ahead.arenas.len;
 
     if (workers <= 1) return length;
 
-    const graph = &state.graph;
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
     const previous = if (reuse.aligned) reuse.prefix else null;
 
@@ -631,7 +673,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) @impo
                 if (candidate.zx) zx_count += 1;
             }
 
-            if (zx_count != 0) {
+            if (zx_count >= 2) {
                 const temp_alloc = temporary.allocator();
                 const sub_sources = try temp_alloc.alloc(frontend.project.Source, zx_count);
                 const sub_paths = try temp_alloc.alloc([]const u8, zx_count);

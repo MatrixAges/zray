@@ -103,8 +103,9 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
     const source = sources[state.graph.sources.at(index).zx].source;
     const sig = state.signature(index) orelse return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "source module signature is missing");
     const parsed = try cache.getModule(source, path);
+    const issue = if (checking) try parsed.check(bindings) else parsed.diagnostic();
 
-    if (checking) if (try parsed.check(bindings)) |issue| return diagnostic(state, source, issue);
+    if (issue) |finding| return diagnostic(state, source, finding);
 
     return .{
         .index = index,
@@ -990,7 +991,7 @@ pub const Callees = struct {
             const plan = try buildDispatchPlan(temp, .{ .kind = .ProviderIdentity, .fn_count = state.functions.count(), .void_type = void_id, .input_type = type_key });
             const fn_id = try linkIr(temp, state, plan.fn_name, ptype, ptype, .transaction, .{}, plan.ir);
 
-            try state.provider_identity_fns.put(alloc, type_key, fn_id);
+            try state.provider_identity_fns.put(state.backing, type_key, fn_id);
 
             return fn_id;
         }
@@ -1026,7 +1027,7 @@ pub const Callees = struct {
             const plan = try buildDispatchPlan(temp, .{ .kind = .EmitNoop, .fn_count = state.functions.count(), .void_type = void_id, .input_type = void_id });
             const fn_id = try linkIr(temp, state, plan.fn_name, void_type, void_type, .transaction, .{}, plan.ir);
 
-            try state.context_default_fns.put(alloc, "__zx_emit_noop", fn_id);
+            try state.context_default_fns.put(state.backing, "__zx_emit_noop", fn_id);
 
             return fn_id;
         }

@@ -1,0 +1,49 @@
+import readBool from "core/column_view/bool"
+import memory from "memory"
+
+import { true_byte } from "../../const"
+import { writeByte, writeDigest, writeMasked, writeU32Le, writeU32sLe } from "../cursor"
+
+import type { Cursor, Flowed } from "../model"
+
+export type Input = Flowed & { cursor: Cursor }
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { table, rows } = in
+
+    return loop({ index: in.start, cursor: in.cursor }, {
+        while: s => s.index < in.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const held = memory.borrowListBytes(table.held, index)
+                const text = memory.borrowListBytes(table.text_held, index)
+                const written = memory.borrowListBytes(table.written, index)
+                const read = memory.borrowListBytes(table.read, index)
+                const out = memory.readColumnU32List(table.out_held, index)
+
+                s.cursor = s.cursor
+                    -> writeDigest(_, rows.keys, index)
+                    -> writeFlags(_, held)
+                    -> writeFlags(_, text)
+                    -> writeFlags(_, written)
+                    -> writeFlags(_, read)
+                    -> writeU32Le(_, out.length)
+                    -> writeU32sLe(_, out)
+                    -> writeByte(_, true_byte)
+            }
+
+            s.index += 1
+        },
+        return: s => s.cursor
+    })
+}
+
+function writeFlags(cursor: Cursor, flags: u8[]): Cursor {
+    const header = writeU32Le(cursor, flags.length)
+
+    return writeMasked(header, flags, true_byte)
+}

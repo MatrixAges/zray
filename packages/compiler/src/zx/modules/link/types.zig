@@ -9,6 +9,7 @@ const Self = @This();
 pub const Error = zx.HostError || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
 allocator: std.mem.Allocator,
+index_allocator: ?std.mem.Allocator = null,
 items: ir.TypeStorage = .{},
 origins: Origins,
 base_index: ConstructionIndex = .{},
@@ -76,5 +77,6 @@ fn appendValues(self: *Self, mapping_allocator: std.mem.Allocator, temporary: st
         .checked = checked,
         .complete = !analyzed,
         .base_index = &self.base_index,
+        .index_allocator = self.index_allocator,
     });
 }

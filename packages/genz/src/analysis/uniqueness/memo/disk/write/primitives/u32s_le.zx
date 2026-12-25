@@ -1,0 +1,20 @@
+import writeU32Le from "./u32_le"
+
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u32[]]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, values] = in
+
+    return loop({ cursor, i: 0 }, {
+        while: s => s.i < values.length,
+        next: s => {
+            s.cursor = writeU32Le(s.cursor, values[s.i])
+            s.i += 1
+        },
+        return: s => s.cursor
+    })
+}

@@ -286,8 +286,11 @@ const InferencePhase = struct {
 
             const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPartitionProjectSources", "rx_partition_project_sources");
             const paths_col = zx.memory.borrowTextColumn("path", prepared);
+            var part_arena = std.heap.ArenaAllocator.init(self.backing);
 
-            const parted = rule.executeCanonical(self.allocator, .{
+            defer part_arena.deinit();
+
+            const parted = rule.executeCanonical(part_arena.allocator(), .{
                 .root_dir = self.options.project.root_dir,
                 .paths = zx.columns.pointer(@FieldType(rule.ValueInput, "paths"), &paths_col),
                 .count = prepared.len,
@@ -307,7 +310,7 @@ const InferencePhase = struct {
             for (parted.state_indices, parted.state_paths, parted.state_needs_rel, app_states) |idx, path, needs_rel, *dst| {
                 dst.* = prepared[@intCast(idx)];
 
-                dst.path = if (!needs_rel) path else blk: {
+                dst.path = if (!needs_rel) try self.allocator.dupe(u8, path) else blk: {
                     const rel = try std.fs.path.relative(self.allocator, self.options.project.root_dir, null, self.options.project.root_dir, dst.path);
 
                     if (@import("builtin").os.tag == .windows) std.mem.replaceScalar(u8, rel, '\\', '/');
@@ -750,6 +753,8 @@ pub const Derivation = struct {
         self.entries = &.{};
 
         self.prefetched.deinit(self.backing);
+
+        if (self.options.history == null and self.cache.bulk_syntax) self.cache.releaseHeaderSyntax();
 
         const values = &self.signatures_data.?;
 

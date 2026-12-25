@@ -2,22 +2,16 @@ import type { ListColumn, ReadColumn } from "memory"
 import type { Demand, Settlement } from "@/analysis/uniqueness/replay/ordered"
 import type { PlanReads } from "@/analysis/uniqueness/replay/shortcut/model"
 
+export type { Cursor } from "./primitives"
+
 export type Rows = { used: ReadColumn, keys: u8[] }
 
 export type Tables = {
-    settled: Settlements,
-    demanded: Demands,
-    planned: Plans,
-    flowed: Flows
+    settled: { rows: Rows, values: Settlement },
+    demanded: { rows: Rows, values: Demand },
+    planned: { rows: Rows, values: PlanReads },
+    flowed: { rows: Rows, values: FlowColumns }
 }
-
-export type Settlements = { rows: Rows, values: Settlement }
-
-export type Demands = { rows: Rows, values: Demand }
-
-export type Plans = { rows: Rows, values: PlanReads }
-
-export type Flows = { rows: Rows, values: FlowColumns }
 
 export type FlowColumns = {
     held: ListColumn,
@@ -27,12 +21,26 @@ export type FlowColumns = {
     out_held: ReadColumn
 }
 
-export type Record = { digest: u8[], index: u64 }
+export type Chunk = { section: u8, start: u64, end: u64 }
 
-export type Settled = Record & { table: Settlement }
+export type WriteInput = Tables & { chunk?: Chunk }
 
-export type Demanded = Record & { table: Demand }
+export type Measure = {
+    total_bytes: u64,
+    settled_count: u64,
+    demanded_count: u64,
+    planned_count: u64,
+    flowed_count: u64
+}
 
-export type Planned = Record & { table: PlanReads }
+export type Size = { count: u64, bytes: u64 }
 
-export type Flowed = Record & { table: FlowColumns }
+export type Range = { rows: Rows, start: u64, end: u64 }
+
+export type Settled = Range & { table: Settlement }
+
+export type Demanded = Range & { table: Demand }
+
+export type Planned = Range & { table: PlanReads }
+
+export type Flowed = Range & { table: FlowColumns }

@@ -135,8 +135,6 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         errdefer analysis.deinit();
         prof.mark("05_genz_analysis_done");
 
-        if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, options.source_roots, options.ownership_audit_writer, program, analysis.value);
-
         const identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
         var result = modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
 
@@ -158,6 +156,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
         loaded = null;
     }
+
+    if (options.ownership_audit_io) |audit_io| try auditOwnershipFromAnalysis(audit_io, options.source_roots, options.ownership_audit_writer, program, batch.analysis.value);
 
     var prepared_library = library.*;
     prepared_library.program = program;
@@ -224,7 +224,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
                 }
             }
             fn step(self: *@This(), index: usize, worker_output: std.mem.Allocator, scratch: *zx.Arena) modules.Error!void {
-                defer scratch.reset(8 << 20);
+                defer scratch.reset(4 << 20);
 
                 const entry_batch = &self.batches[index];
 
@@ -312,7 +312,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             facade.file.regular_calls = rendered.regular_calls;
             facade.file.imports = try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard);
 
-            entry_scratch.reset(8 << 20);
+            entry_scratch.reset(4 << 20);
         }
     }
 
@@ -696,7 +696,7 @@ pub const InitializerPublication = struct {
             file.* = .{ .name = identity.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendImportIfNeeded(allocator, imports, "zxc_standard", rendered.uses_standard) };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
 
-            emit_scratch.reset(8 << 20);
+            emit_scratch.reset(4 << 20);
         }
 
         return .{ .files = files, .entries = entries };

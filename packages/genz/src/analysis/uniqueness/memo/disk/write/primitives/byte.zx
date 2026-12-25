@@ -1,0 +1,19 @@
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u8]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, byte] = in
+
+    const end = cursor.pos + 1
+
+    return loop(cursor, {
+        while: c => c.pos < end,
+        next: c => {
+            c.buf[c.pos] = byte
+            c.pos += 1
+        }
+    })
+}

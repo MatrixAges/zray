@@ -1,0 +1,51 @@
+import { sha256_digest_width } from "core/const"
+
+import { word_width } from "../../encoding"
+import { magic } from "../const"
+import { measureRange as measureDemanded } from "./demanded"
+import { measureRange as measureFlowed } from "./flowed"
+import { measureRange as measurePlanned } from "./planned"
+import { measureRange as measureSettled } from "./settled"
+
+import type { Measure as Output, Tables as Input } from "./model"
+
+export default function (in: Input): Output {
+    const settled = measureSettled({
+        rows: in.settled.rows,
+        table: in.settled.values,
+        start: 0,
+        end: in.settled.rows.keys.length / sha256_digest_width
+    })
+
+    const demanded = measureDemanded({
+        rows: in.demanded.rows,
+        table: in.demanded.values,
+        start: 0,
+        end: in.demanded.rows.keys.length / sha256_digest_width
+    })
+
+    const planned = measurePlanned({
+        rows: in.planned.rows,
+        table: in.planned.values,
+        start: 0,
+        end: in.planned.rows.keys.length / sha256_digest_width
+    })
+
+    const flowed = measureFlowed({
+        rows: in.flowed.rows,
+        table: in.flowed.values,
+        start: 0,
+        end: in.flowed.rows.keys.length / sha256_digest_width
+    })
+
+    const header = magic.length + 4 * word_width
+    const data = settled.bytes + demanded.bytes + planned.bytes + flowed.bytes
+
+    return {
+        total_bytes: header + data,
+        settled_count: settled.count,
+        demanded_count: demanded.count,
+        planned_count: planned.count,
+        flowed_count: flowed.count
+    }
+}

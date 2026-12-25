@@ -13,10 +13,23 @@
 
     <Call module="program/declarations" />
 
-    <Call fn="program/pre_private" />
+    <Call
+        fn="program/pre_private"
+        in={{ ...$ctx.declarations, omit_bodies: $in.omit_bodies.or_false }}
+    />
+
     <Call fn="program/parse_header" />
-    <Call fn="program/parse_body" />
-    <Call fn="program/post_private" />
+
+    <Call
+        fn="program/parse_body"
+        in={{ ...$ctx.parse_header, omit_bodies: $in.omit_bodies.or_false }}
+    />
+
+    <Call
+        fn="program/post_private"
+        in={{ ...$ctx.parse_body, omit_bodies: $in.omit_bodies.or_false }}
+    />
+
     <Call fn="program/local_span" />
 
     <Call fn="program/diagnostic" in={$ctx.post_private} />

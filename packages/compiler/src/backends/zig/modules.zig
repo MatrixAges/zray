@@ -486,7 +486,7 @@ pub const Sources = struct {
         output: std.mem.Allocator,
         scratch: *zx.Arena,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
-            defer self.scratch.reset(4 << 20);
+            defer self.scratch.reset(2 << 20);
 
             self.task.results[row] = try job.batch.generate(self.output, self.scratch.allocator(), job.unit);
         }
@@ -621,7 +621,7 @@ pub const Sources = struct {
                 }
             }
         } else {
-            const batch_size: usize = 512;
+            const batch_size: usize = 2048;
             const batch_results = try temporary.alloc(Publication.Result, @min(count, batch_size));
             var start: usize = 0;
 

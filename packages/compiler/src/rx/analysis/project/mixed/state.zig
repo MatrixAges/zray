@@ -33,6 +33,7 @@ pub const ListenerDispatcher = struct {
 };
 
 allocator: std.mem.Allocator,
+backing: std.mem.Allocator,
 scratch: std.heap.ArenaAllocator,
 import_scratch: std.heap.ArenaAllocator,
 options: frontend.project.Options,
@@ -64,13 +65,14 @@ listeners_ready: bool = false,
 pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: SourceGraph, signatures: frontend.project.signature_project.Data, signature_indices: []const i64, types: ir.TypeTable, options: frontend.project.Options, definitions: []const @import("../../store.zig").Definition) Error!Self {
     var self = Self{
         .allocator = allocator,
+        .backing = backing,
         .scratch = std.heap.ArenaAllocator.init(backing),
         .import_scratch = .init(backing),
         .options = options,
         .graph = graph,
         .signatures = signatures,
         .definitions = definitions,
-        .types = .{ .allocator = allocator, .items = .{}, .origins = .{ .allocator = allocator } },
+        .types = .{ .allocator = allocator, .index_allocator = backing, .origins = .{ .allocator = allocator } },
         .finished = .{},
         .libraries = .{ .inherited = signatures.libraries },
         .signature_indices = signature_indices,
@@ -109,7 +111,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
 
     const functions = signatures.functions;
 
-    try self.functions.reserve(allocator, functions.count());
+    try self.functions.reserve(allocator, functions.count() + graph.sources.rx_end);
 
     inline for (ir.FunctionStorage.hot_fields) |name| {
         @field(self.functions, name).appendSliceAssumeCapacity(@field(functions, name));
@@ -118,6 +120,15 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
     try self.functions.external.appendTable(allocator, functions.external);
 
     return self;
+}
+
+pub fn deinitTransient(self: *Self, backing: std.mem.Allocator) void {
+    self.fn_contexts.deinit(backing);
+    self.fn_context_meta.deinit(backing);
+    self.provider_identity_fns.deinit(backing);
+    self.context_default_fns.deinit(backing);
+    self.listener_dispatchers.deinit(backing);
+    self.listener_keys.deinit(backing);
 }
 
 pub fn destination(self: *Self) frontend.project.artifact.program_link.Destination {
@@ -156,7 +167,7 @@ pub fn ensureContextDefaultFn(self: *Self, req: ContextReq) Error!ir.FunctionId 
     }});
 
     try self.functions.append(self.allocator, func);
-    try self.context_default_fns.put(self.allocator, req.identity, @intCast(fn_slot));
+    try self.context_default_fns.put(self.backing, req.identity, @intCast(fn_slot));
 
     return @fromBackingInt(@as(u32, @intCast(fn_slot)));
 }
@@ -270,8 +281,8 @@ pub fn appendClone(self: *Self, orig_id: u32, new_id: u32, tag: []const u8, expr
         .body = .{ .control = orig.body.control, .root = orig.body.root },
     });
 
-    if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.allocator, new_id, ctxs);
-    if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.allocator, new_id, meta);
+    if (self.fn_contexts.get(orig_id)) |ctxs| try self.fn_contexts.put(self.backing, new_id, ctxs);
+    if (self.fn_context_meta.get(orig_id)) |meta| try self.fn_context_meta.put(self.backing, new_id, meta);
 }
 
 pub fn ensureRootInitializer(self: *Self, base_id: []const u8, scoped_id: []const u8) std.mem.Allocator.Error!void {

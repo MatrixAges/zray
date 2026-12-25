@@ -305,11 +305,8 @@ fn copyGenConstants(allocator: std.mem.Allocator, scope: anytype) std.mem.Alloca
     if (scope.names.len == 0) return &.{};
 
     const rows = try allocator.alloc(ir.Constant, scope.names.len);
-    const input = @import("../../constants/input.zig");
 
-    for (scope.names, scope.values, rows) |name, row, *slot| {
-        slot.* = .{ .name = try allocator.dupe(u8, name), .type_id = @fromBackingInt(row.type_id), .value = try input.viewAlloc(allocator, row, true) };
-    }
+    for (scope.names, scope.values, rows) |name, row, *slot| slot.* = try Published.ownedConstant(allocator, name, row);
 
     return rows;
 }
@@ -319,6 +316,15 @@ pub const Published = struct {
 
     pub fn exportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const zx.ir.Export {
         return columns.bridge([]const ir.Export, allocator, rows);
+    }
+    pub fn exportRowsOwned(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.Export {
+        const result = try allocator.alloc(ir.Export, rows.len);
+
+        for (rows, result) |row, *slot| {
+            slot.* = .{ .name = try allocator.dupe(u8, row.name), .type_id = @fromBackingInt(row.type_id) };
+        }
+
+        return result;
     }
     pub fn cExportRows(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.CExport {
         if (rows.len == 0) return &.{};
@@ -360,6 +366,24 @@ pub const Published = struct {
                 .value = try input.viewAlloc(allocator, row, false),
             };
         }
+
+        return result;
+    }
+    pub fn ownedConstant(allocator: std.mem.Allocator, name: []const u8, row: anytype) std.mem.Allocator.Error!ir.Constant {
+        const input = @import("../../constants/input.zig");
+
+        return .{
+            .name = try allocator.dupe(u8, name),
+            .type_id = @fromBackingInt(row.type_id),
+            .value = try input.viewAlloc(allocator, row, true),
+        };
+    }
+    pub fn constantRowsOwned(allocator: std.mem.Allocator, output: anytype) std.mem.Allocator.Error![]const zx.ir.Constant {
+        if (!output.valid) unreachable;
+
+        const result = try allocator.alloc(ir.Constant, output.rows.len);
+
+        for (output.rows, result) |row, *slot| slot.* = try ownedConstant(allocator, row.name, row);
 
         return result;
     }

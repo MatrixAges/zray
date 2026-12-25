@@ -10,7 +10,7 @@ import type { PrivateFunction, PrivateParameter } from "../syntax/model"
 import type { DeclarationStage } from "./declarations/model"
 import type { State as PrivateState } from "./private"
 
-export type Input = DeclarationStage
+export type Input = DeclarationStage & { omit_bodies: bool }
 
 export type Output = { declarations: DeclarationStage, privates: PrivateState }
 
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            declarations: in,
+            declarations: in.omit("omit_bodies"),
             privates: {
                 types: copy(in.declarations.types),
                 expressions: emptyExprTree(),
@@ -79,6 +79,7 @@ export default function (in: Input): Output {
 
     const privates = parse({
         prepared: in.prefix.prepared,
+        omit_bodies: in.omit_bodies,
         types: copy(in.declarations.types),
         expressions: emptyExprTree(),
         blocks: emptyBlockTree(),
@@ -89,5 +90,5 @@ export default function (in: Input): Output {
         enabled
     })
 
-    return { declarations: in, privates }
+    return { declarations: in.omit("omit_bodies"), privates }
 }

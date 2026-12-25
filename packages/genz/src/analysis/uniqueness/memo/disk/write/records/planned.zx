@@ -1,0 +1,66 @@
+import readBool from "core/column_view/bool"
+
+import readPlan from "@/analysis/uniqueness/replay/record/read_plan"
+
+import { true_byte } from "../../const"
+import {
+    writeByte,
+    writeBytes,
+    writeDigest,
+    writeU32Le,
+    writeU32sLe,
+    writeU64sLe
+} from "../cursor"
+
+import type { Cursor, Planned } from "../model"
+
+export type Input = Planned & { cursor: Cursor }
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { table, rows } = in
+
+    return loop({ index: in.start, cursor: in.cursor }, {
+        while: s => s.index < in.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const plan = readPlan({ source: table, row: index })
+                const { flags, transfers, slot_first } = plan
+                const { keys, paths } = plan.renewals
+
+                const cursor = s.cursor
+                    -> writeDigest(_, rows.keys, index)
+                    -> writeU32Le(_, flags.length)
+                    -> writeBytes(_, flags)
+                    -> writeU32Le(_, keys.length)
+                    -> writeU64sLe(_, keys)
+                    -> writeU32Le(_, paths.length)
+
+                const with_paths = loop({ cursor, i: 0 }, {
+                    while: p => p.i < paths.length,
+                    next: p => {
+                        const path = paths[p.i]
+                        const header = writeU32Le(p.cursor, path.length)
+
+                        p.cursor = writeU32sLe(header, path)
+                        p.i += 1
+                    },
+                    return: p => p.cursor
+                })
+
+                s.cursor = with_paths
+                    -> writeU32Le(_, transfers.length)
+                    -> writeU64sLe(_, transfers)
+                    -> writeU32Le(_, slot_first.length)
+                    -> writeU32sLe(_, slot_first)
+                    -> writeByte(_, true_byte)
+            }
+
+            s.index += 1
+        },
+        return: s => s.cursor
+    })
+}

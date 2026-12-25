@@ -299,26 +299,62 @@ pub const Generated = struct {
         return (try selectedChunks(allocator, &.{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null, .slices = null })) orelse return error.OutOfMemory;
     }
     pub fn renderPureSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, bundle: *const PureAstBundle, rows: []const u32) Error![]const []const u8 {
+        if (rows.len == 0) return &.{};
+
         const ast = bundle.asPrinterAst();
         const ast_item = zx.facade.ref(AstElem, &ast);
         var arena = zx.Arena.init(workspace);
 
         defer arena.deinit();
 
-        const batch = (try selectedChunks(arena.allocator(), &.{ .ast = &.{ast_item}, .span = null, .ranges = null, .indices = null, .slices = rows })) orelse return error.OutOfMemory;
-        const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
-        const text = try allocator.alloc(u8, size);
+        const sources = try allocator.alloc([]const u8, rows.len);
 
-        errdefer allocator.free(text);
+        errdefer allocator.free(sources);
 
-        const sources = try allocator.alloc([]const u8, batch.chunks.len);
-        var cursor: usize = 0;
+        var batch_slabs: std.ArrayList([]u8) = .empty;
 
-        for (batch.chunks, sources) |chunk, *dst| {
-            @memcpy(text[cursor..][0..chunk.len], chunk);
+        defer batch_slabs.deinit(workspace);
+        errdefer for (batch_slabs.items) |slab| allocator.free(slab);
 
-            dst.* = if (chunk.len == 0) &.{} else text[cursor .. cursor + chunk.len];
-            cursor += chunk.len;
+        var offset: usize = 0;
+
+        while (offset < rows.len) : (offset += 256) {
+            const end = @min(offset + 256, rows.len);
+
+            const batch = (try selectedChunks(arena.allocator(), &.{
+                .ast = &.{ast_item},
+                .span = null,
+                .ranges = null,
+                .indices = null,
+                .slices = rows[offset..end],
+            })) orelse return error.OutOfMemory;
+
+            if (batch.chunks.len != end - offset) return error.OutOfMemory;
+
+            const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
+
+            if (size == 0) {
+                @memset(sources[offset..end], &.{});
+            } else {
+                const text = try allocator.alloc(u8, size);
+
+                batch_slabs.append(workspace, text) catch |err| {
+                    allocator.free(text);
+
+                    return err;
+                };
+
+                var cursor: usize = 0;
+
+                for (batch.chunks, 0..) |chunk, i| {
+                    @memcpy(text[cursor..][0..chunk.len], chunk);
+
+                    sources[offset + i] = if (chunk.len == 0) &.{} else text[cursor .. cursor + chunk.len];
+                    cursor += chunk.len;
+                }
+            }
+
+            arena.reset(512 << 10);
         }
 
         return sources;

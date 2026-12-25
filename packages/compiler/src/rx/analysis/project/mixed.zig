@@ -27,6 +27,8 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
 
     defer state.scratch.deinit();
     defer state.import_scratch.deinit();
+    defer state.deinitTransient(state.backing);
+    defer state.types.base_index.deinit(backing);
 
     var prefix: Reuse.Prefix = undefined;
     var output: Module.Contract = undefined;
@@ -169,6 +171,8 @@ const Transaction = struct {
             cursor.position = next_cursor.position;
             cursor.prepared_cursor = next_cursor.prepared_cursor;
         }
+
+        self.ahead.releaseWindow();
 
         if (self.cache.bulk_syntax) self.cache.releaseSyntax();
 
@@ -377,9 +381,9 @@ pub const Body = struct {
                 const orig_void = @backingInt(orig_in) == void_id;
                 const wrap_kind: State.ContextWrapKind = if (orig_void and options.required_contexts.len == 1) .direct_wrap else .tuple_wrap;
 
-                try state.fn_contexts.put(state.allocator, @backingInt(fn_id), options.required_contexts);
+                try state.fn_contexts.put(state.backing, @backingInt(fn_id), options.required_contexts);
 
-                try state.fn_context_meta.put(state.allocator, @backingInt(fn_id), .{
+                try state.fn_context_meta.put(state.backing, @backingInt(fn_id), .{
                     .orig_input = orig_in,
                     .wrap_kind = wrap_kind,
                 });

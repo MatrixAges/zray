@@ -129,7 +129,7 @@ pub const Scan = struct {
         self.parsed = try self.cache.?.initPrefetched(self.collector.backing, self.sources, paths[0..self.sources.len]);
     }
     pub fn prefetchRows(self: *Scan, rows: []const usize) rx.HostError!void {
-        try self.cache.?.prefetchSubset(&self.parsed, rows);
+        try self.cache.?.prefetchSubsetHeaders(&self.parsed, rows);
     }
 
     pub fn finish(self: *Scan, retain_parses: bool) void {

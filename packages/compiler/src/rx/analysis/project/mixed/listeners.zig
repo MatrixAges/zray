@@ -694,7 +694,7 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
 
     const owned_key = try alloc.dupe(u8, grp.key);
 
-    try state.listener_dispatchers.put(alloc, owned_key, .{
+    try state.listener_dispatchers.put(state.backing, owned_key, .{
         .dispatch_fn_id = @fromBackingInt(dispatch_fn_id),
         .defer_fn_id = @fromBackingInt(defer_fn_id),
         .payload_type = grp.payload_type,
@@ -702,7 +702,7 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
         .stores = defer_stores,
     });
 
-    try state.listener_keys.append(alloc, owned_key);
+    try state.listener_keys.append(state.backing, owned_key);
 }
 
 pub fn execOp(temp: std.mem.Allocator, comptime field: []const u8, value: @FieldType(op_rule.ValueInput, field)) State.Error!op_rule.ValueOutput {

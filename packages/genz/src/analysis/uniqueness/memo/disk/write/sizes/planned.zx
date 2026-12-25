@@ -1,0 +1,43 @@
+import readBool from "core/column_view/bool"
+import { sha256_digest_width } from "core/const"
+
+import { word_width } from "@/analysis/uniqueness/memo/encoding"
+import readPlan from "@/analysis/uniqueness/replay/record/read_plan"
+
+import { byte_width, wide_width } from "../../const"
+
+import type { Planned as Input, Size as Output } from "../model"
+
+export default function (in: Input): Output {
+    const { table, rows } = in
+
+    const fixed = sha256_digest_width + 5 * word_width + byte_width
+
+    return loop({ index: in.start, count: 0, bytes: 0 }, {
+        while: s => s.index < in.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const plan = readPlan({ source: table, row: index })
+                const { keys, paths } = plan.renewals
+                const words = loop({ i: 0, total: paths.length }, {
+                    while: p => p.i < paths.length,
+                    next: p => {
+                        p.total += paths[p.i].length
+                        p.i += 1
+                    },
+                    return: p => p.total
+                })
+
+                s.bytes += fixed + plan.flags.length
+                s.bytes += (keys.length + plan.transfers.length) * wide_width
+                s.bytes += (words + plan.slot_first.length) * word_width
+                s.count += 1
+            }
+
+            s.index += 1
+        },
+        return: s => { count: s.count, bytes: s.bytes }
+    })
+}

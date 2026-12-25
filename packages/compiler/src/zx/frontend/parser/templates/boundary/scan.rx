@@ -4,6 +4,22 @@
 
     <Args in={Storage.Input} out={Empty.Output} />
 
+    <Call fn="has_backtick" in={$in} />
+
+    <If on={!$ctx.has_backtick}>
+        <Call fn="@/zx/frontend/lexer/scan" in={$in.source} />
+
+        <Return
+            value={{
+                lexed: $ctx.scan,
+                templates: [],
+                parts: [],
+                events: [],
+                token_templates: []
+            }}
+        />
+    </If>
+
     <Call fn="@/zx/frontend/lexer/utf8/validate" in={$in.source} />
 
     <If on={$ctx.validate}>

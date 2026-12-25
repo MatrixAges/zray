@@ -147,7 +147,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
 
     type_rows.publish();
 
-    if (registered.index_update) |update| try destination.types.base_index.apply(destination.types.allocator, update.refreshed, update.rows);
+    if (registered.index_update) |update| try destination.types.base_index.apply(destination.types.index_allocator orelse destination.types.allocator, update.refreshed, update.rows);
 
     return .{
         .allocator = destination.allocator,

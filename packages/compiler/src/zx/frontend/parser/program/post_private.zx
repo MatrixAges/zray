@@ -3,7 +3,7 @@ import { parse } from "./private"
 
 import type { BodyStage } from "./body"
 
-export type Input = BodyStage
+export type Input = BodyStage & { omit_bodies: bool }
 
 export type Output = BodyStage
 
@@ -42,6 +42,7 @@ export default function (in: Input): Output {
 
     const parsed = parse({
         prepared: expression.prepared,
+        omit_bodies: in.omit_bodies,
         types: expression.types,
         expressions: expression.tree,
         blocks: in.body.tree,

@@ -6,11 +6,9 @@ import parseParams from "./parse_params"
 import parseType from "./parse_type"
 import tokenAt from "./token"
 
-import type { PreparedInput } from "../../expressions/prepare"
-import type { State } from "./model"
+import type { Context, State } from "./model"
 
-export type Input = {
-    prepared: PreparedInput,
+export type Input = Context & {
     state: State,
     before_default: bool,
     fn_index: u64,
@@ -199,6 +197,7 @@ export default function (in: Input): Output {
 
     const body = parseBody({
         prepared,
+        omit_bodies: in.omit_bodies,
         types: ret.types,
         expressions: state.expressions,
         blocks: state.blocks,

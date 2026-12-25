@@ -1,0 +1,68 @@
+import readBool from "core/column_view/bool"
+import { readU32 as readListWord } from "core/column_view/list"
+import memory from "memory"
+
+import {
+    level_modulus,
+    output_level_modulus
+} from "@/analysis/uniqueness/replay/ordered"
+
+import { true_byte } from "../../const"
+import { writeByte, writeDigest, writeMasked, writeU32Le } from "../cursor"
+
+import type { Cursor, Settled } from "../model"
+
+export type Input = Settled & { cursor: Cursor }
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const { table, rows } = in
+
+    const mask = level_modulus - true_byte
+    const output_mask = output_level_modulus - true_byte
+
+    return loop({ index: in.start, cursor: in.cursor }, {
+        while: s => s.index < in.end,
+        next: s => {
+            const index = s.index
+
+            if (readBool({ column: rows.used, row: index })) {
+                const count = memory.listLength(table.callees, index)
+                const digest = writeDigest(s.cursor, rows.keys, index)
+                const cursor = writeU32Le(digest, count)
+
+                const passed = loop({ cursor, member: 0 }, {
+                    while: p => p.member < count,
+                    next: p => {
+                        const member = p.member
+                        const callee = readListWord({
+                            column: table.callees,
+                            row: index,
+                            member
+                        })
+                        const data =
+                            memory.readListText(table.levels, index, member).bytes
+
+                        p.cursor = p.cursor
+                            -> writeU32Le(_, callee)
+                            -> writeU32Le(_, data.length)
+                            -> writeMasked(_, data, mask)
+                        p.member += 1
+                    },
+                    return: p => p.cursor
+                })
+
+                const output = memory.borrowListBytes(table.output, index)
+
+                s.cursor = passed
+                    -> writeU32Le(_, output.length)
+                    -> writeMasked(_, output, output_mask)
+                    -> writeByte(_, true_byte)
+            }
+
+            s.index += 1
+        },
+        return: s => s.cursor
+    })
+}
