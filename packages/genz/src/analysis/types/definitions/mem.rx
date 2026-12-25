@@ -4,35 +4,65 @@
 
     <Args in={Mem.Input} out={Rows.Output?} />
 
+    <Task
+        name="source"
+        out={{
+            origin: $ctx.mem_origin,
+            flags: {
+                ...$in.pick("kinds", "first"),
+                has_lists: $in.layout.abi.types.has_lists,
+                has_growth:
+                    $in.layout.growth.is_not_null && $in.layout.growth.needs_mem_copy,
+                has_maps: $in.layout.maps.is_not_null
+            }
+        }}
+    >
+        <Call fn="mem_origin" in={$in} />
+    </Task>
+
+    <If on={$in.layout.growth_scan.is_not_null}>
+        <Call
+            fn="../../mem_runtime/program_needs_mem"
+            in={{
+                ...$ctx.task.source.flags,
+                growth_scan: $in.layout.growth_scan.pick(
+                    "body_expressions",
+                    "functions"
+                )
+            }}
+        />
+
+        <If
+            on={(
+                - !$ctx.program_needs_mem.copy
+                - and !$ctx.program_needs_mem.eql
+                - and !$ctx.program_needs_mem.order
+                - and !$ctx.program_needs_mem.sort
+            )}
+        >
+            <Return value={null} />
+        </If>
+
+        <Call
+            module="../../mem_runtime/build"
+            in={{ ...$ctx.task.source.origin, needs: $ctx.program_needs_mem }}
+        />
+
+        <Return value={$ctx.build} />
+    </If>
+
     <Call
         fn="../../mem_runtime/program_needs_mem"
-        in={{
-            has_lists: $in.layout.abi.types.has_lists,
-            has_growth:
-                $in.layout.growth.is_not_null && $in.layout.growth.needs_mem_copy,
-            has_maps: $in.layout.maps.is_not_null,
-            kinds: $in.kinds,
-            first: $in.first,
-            growth_scan: $in.layout.growth_scan
-        }}
+        in={{ ...$ctx.task.source.flags, growth_scan: null }}
     />
 
-    <If
-        on={(
-            - !$ctx.program_needs_mem.copy
-            - and !$ctx.program_needs_mem.eql
-            - and !$ctx.program_needs_mem.order
-            - and !$ctx.program_needs_mem.sort
-        )}
-    >
+    <If on={!$ctx.program_needs_mem.copy}>
         <Return value={null} />
     </If>
 
-    <Call fn="mem_origin" in={$in} />
-
     <Call
         module="../../mem_runtime/build"
-        in={{ ...$ctx.mem_origin, needs: $ctx.program_needs_mem }}
+        in={{ ...$ctx.task.source.origin, needs: $ctx.program_needs_mem }}
     />
 
     <Return value={$ctx.build} />

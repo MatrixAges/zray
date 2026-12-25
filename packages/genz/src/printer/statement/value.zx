@@ -53,6 +53,7 @@ export default function (in: Input): Output {
 
     if (expression || kind == StatementsKind.Discard) {
         const value = match {
+            in.frame.flags.is_not_zero => in.frame.count,
             kind == StatementsKind.Expression => tree.expression[row],
             _ => tree.discard[row]
         }

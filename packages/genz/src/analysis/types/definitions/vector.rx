@@ -4,7 +4,10 @@
 
     <Args in={Vector.Input} out={Rows.Output?} />
 
-    <Call fn="../../vector_runtime/program_has_vectors" in={{ kinds: $in.kinds }} />
+    <Call
+        fn="../../vector_runtime/program_has_vectors"
+        in={{ kinds: $in.kinds, growth_scan: $in.layout.growth_scan }}
+    />
 
     <If on={!$ctx.program_has_vectors}>
         <Return value={null} />

@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>zray 性能看板 · W602</title>
+        <title>zray 性能看板 · W613</title>
         <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
         <style>
             html {
@@ -112,11 +112,11 @@
                 <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <h1 class="text-base sm:text-lg font-semibold tracking-tight text-zinc-100">
-                            zray 性能看板 · W602
+                            zray 性能看板 · W613
                         </h1>
                         <span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/15 border border-blue-500/40 text-blue-400"
-                            >本周期 12-24 16:05–17:05</span
+                            >本周期 12-25 11:06–13:06</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                             title="构建参数：-Doptimize=ReleaseSmall -Dgenerated-partitions=4"
@@ -124,7 +124,7 @@
                         >
                     </div>
                     <p class="text-xs text-zinc-400">
-                        生成于 12-24 17:05 · HEAD <code class="text-blue-300">29d6fe059</code> · 历史共 296 波 ·
+                        生成于 12-25 13:06 · HEAD <code class="text-blue-300">9bddc5a3a</code> · 历史共 307 波 ·
                         <span
                             title="docs/perf_rss_100x_diagnosis.md
 docs/自举执行计划/waves/wave-*.md"
@@ -164,55 +164,35 @@ docs/自举执行计划/waves/wave-*.md"
                             >✓ 正常</span
                         ><span class="text-[13px] text-zinc-400" title="11aa87e1"
                             >会话 <code class="text-blue-300">11aa87e1</code></span
-                        ><span class="text-[13px] text-zinc-400">巡检于 12-24 17:05</span>
+                        ><span class="text-[13px] text-zinc-400">巡检于 12-25 13:06</span>
                     </div>
                     <div class="text-[15px] leading-relaxed font-medium text-zinc-100">
-                        11aa87e1 刚完成紧凑打印与 AST 化简并进入下轮规划，进展健康，两项底层隐患已排入待办。
+                        11aa87e1 已完成 w613 并正在跑 w614 双自编一致验证，整体健康。
                     </div>
                 </div>
-                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
+                <div class="border-t border-[#1e212c] grid grid-cols-1 md:grid-cols-1 gap-4 pt-3">
                     <div class="space-y-1.5">
                         <div class="text-sm font-semibold text-zinc-100">需要注意</div>
                         <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                packages/test/.zig-cache 两小时由 33G 涨至 54G（+21G），其中 o/ 占 48G、2,181 目录。
+                                w614 实测 main block_N 22171→17997、discard_as 1299→22、借用弃置 4256→0。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                化简器 scan_function.zx 用名前缀猜临时变量，后续开短名会静默破坏内联并混同用户变量。
+                                w614-stage1 smoke 峰值降至 264MB（15 波新低，10.44s），类型别名已合并 1781 项。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                parser.zig 无条件拷贝 3 份 std 源码并建 4 份模块，只因 std 耦合了 zxc_abi.native。
+                                w613 漏传 ReleaseSmall/p4 触发 2 次 OOM_GUARD（最高 9426MB），补参后已过。
                             </li>
                             <li
                                 class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
                             >
-                                expand_chunks.zx 已达 360L 上限、scan_function.zx 为 351L；DX-44/45(1) 仍待清。
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="space-y-1.5">
-                        <div class="text-sm font-semibold text-zinc-100">已处理</div>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-1.5 text-sm leading-relaxed text-zinc-400">
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                已在 docs/todos_self_hosted.md 新增 DX-46（结构化临时标记与触顶文件拆分）。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                已将 parser.zig 三份拷贝实证补充进 BS-1，便于 BS-1a 一体根治。
-                            </li>
-                            <li
-                                class="relative pl-3.5 before:content-[''] before:absolute before:left-0 before:top-2 before:w-1.5 before:h-1.5 before:rounded-full before:bg-zinc-500"
-                            >
-                                已刷新行为健康诊断文档与 AGENTS.md 日期，标注无需中断当前任务。
+                                w614 的 test-standard-resources 超默认 300s 一次，放宽 900s 后 3m56s 通过。
                             </li>
                         </ul>
                     </div>
@@ -221,10 +201,10 @@ docs/自举执行计划/waves/wave-*.md"
             <section class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-3">
                 <div class="bg-[#111216] border border-[#1e212c] rounded-xl px-3.5 py-3 flex flex-col gap-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-zinc-400">编译到 .zig · W602</span
+                        <span class="text-xs font-semibold text-zinc-400">编译到 .zig · W613</span
                         ><span
                             class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
-                            >红线 12s / 1200MB</span
+                            >12s 红线 · RSS 看历史曲线 (~330MB 基线)</span
                         >
                     </div>
                     <ul class="list-none m-0 p-0 flex flex-col gap-1.5">
@@ -233,13 +213,28 @@ docs/自举执行计划/waves/wave-*.md"
                                 ><span class="w-1.5 h-1.5 rounded-full shrink-0 bg-purple-400"></span>耗时</span
                             >
                             <div class="pi">
-                                <span class="mv">10.53s</span
-                                ><span class="d-prev dp dp-d" title="W601 时为 10.76s"
+                                <span class="mv">10.39s</span
+                                ><span class="d-prev dp dp-d" title="W612 时为 10.47s"
                                     ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#ad" /></svg
-                                    ><span>2.1%</span></span
+                                    ><span>0.8%</span></span
                                 ><span class="d-base dp dp-u" title="W227 时为 6.52s"
                                     ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#au" /></svg
-                                    ><span>61.5%</span></span
+                                    ><span>59.4%</span></span
+                                >
+                            </div>
+                        </li>
+                        <li class="grid grid-cols-[max-content_minmax(max-content,1fr)] items-center gap-2.5 text-xs">
+                            <span class="mk"
+                                ><span class="w-1.5 h-1.5 rounded-full shrink-0 bg-sky-400"></span>内存峰值</span
+                            >
+                            <div class="pi">
+                                <span class="mv">266.3 MB</span
+                                ><span class="d-prev dp dp-d" title="W591 时为 426MB"
+                                    ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#ad" /></svg
+                                    ><span>37.5%</span></span
+                                ><span class="d-base dp dp-u" title="W227 时为 249 MB"
+                                    ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true"><use href="#au" /></svg
+                                    ><span>6.9%</span></span
                                 >
                             </div>
                         </li>
@@ -250,7 +245,7 @@ docs/自举执行计划/waves/wave-*.md"
                         <span class="text-xs font-semibold text-zinc-400">编译用户程序 calc.zx</span
                         ><span
                             class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-400/15 border border-amber-400/35 text-amber-400"
-                            >已 38 波没测 · 下为 W500</span
+                            >已 49 波没测 · 下为 W500</span
                         >
                     </div>
                     <ul class="list-none m-0 p-0 flex flex-col gap-1.5">
@@ -291,7 +286,7 @@ docs/自举执行计划/waves/wave-*.md"
                         <span class="text-xs font-semibold text-zinc-400">编译器自举</span
                         ><span
                             class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-400/15 border border-amber-400/35 text-amber-400"
-                            >已 38 波没测 · 下为 W500</span
+                            >已 49 波没测 · 下为 W500</span
                         >
                     </div>
                     <ul class="list-none m-0 p-0 flex flex-col gap-1.5">
@@ -332,7 +327,7 @@ docs/自举执行计划/waves/wave-*.md"
                         <span class="text-xs font-semibold text-zinc-400">产物体积</span
                         ><span
                             class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
-                            >Tier 1 PASS</span
+                            >stage2==3</span
                         >
                     </div>
                     <div class="flex">
@@ -359,26 +354,29 @@ docs/自举执行计划/waves/wave-*.md"
             <div id="waveList" class="flex flex-col gap-3">
                 <article
                     class="bg-[#111216] border border-[#1e212c] rounded-xl px-4 py-3.5 flex flex-col gap-3"
-                    data-id="602"
+                    data-id="613"
                     data-p0="0"
                     data-miss="1"
                     data-r5="1"
                 >
                     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                         <div class="flex flex-wrap items-center gap-2 min-w-0">
-                            <span class="font-mono font-bold text-[13px] text-zinc-100">W602</span
+                            <span class="font-mono font-bold text-[13px] text-zinc-100">W613</span
                             ><span
                                 class="inline-block px-2 py-0.5 rounded-full text-xs font-medium border border-[#262936] bg-[#181a22] text-zinc-400"
                                 >常规</span
-                            ><span class="text-xs text-zinc-500 font-mono">12-24 17:02</span
+                            ><span class="text-xs text-zinc-500 font-mono">12-25 11:57</span
                             ><span class="text-[13px] font-medium text-zinc-100"
-                                >CZ-2 收口、CZ-3 零拷贝 AST 化简与 DX-45 烟测/单分区加固</span
+                                >CZ-4 Arena.stdAllocator 外提与 growth IR 按需裁剪</span
+                            ><span
+                                class="inline-block px-2 py-px rounded-md text-xs text-zinc-400 bg-[#181a22] border border-[#1e212c]"
+                                >CZ-3 赋值拍平与死捕获省略</span
                             >
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <span
                                 class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-semibold bg-emerald-400/15 border border-emerald-400/35 text-emerald-400 whitespace-nowrap"
-                                >Tier 1 PASS</span
+                                >stage2==3</span
                             >
                         </div>
                     </div>
@@ -388,7 +386,7 @@ docs/自举执行计划/waves/wave-*.md"
                         >
                             <div
                                 class="flex items-center justify-between gap-2 text-xs font-semibold text-zinc-400"
-                                title="冒烟 = smoke_stage1，红线 12s / 1200MB"
+                                title="冒烟 = smoke_stage1，12s 红线 + RSS 历史曲线（稳态 ~330MB）"
                             >
                                 <span>编译到 .zig</span>
                             </div>
@@ -401,15 +399,27 @@ docs/自举执行计划/waves/wave-*.md"
                                         class="list-none m-0 p-0 flex flex-row flex-wrap justify-end gap-x-3.5 gap-y-0.5"
                                     >
                                         <li class="pi">
-                                            <span class="mv">10.53s</span
-                                            ><span class="d-prev dp dp-d" title="W601 时为 10.76s"
+                                            <span class="mv">10.39s</span
+                                            ><span class="d-prev dp dp-d" title="W612 时为 10.47s"
                                                 ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true">
                                                     <use href="#ad" /></svg
-                                                ><span>2.1%</span></span
+                                                ><span>0.8%</span></span
                                             ><span class="d-base dp dp-u" title="W227 时为 6.52s"
                                                 ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true">
                                                     <use href="#au" /></svg
-                                                ><span>61.5%</span></span
+                                                ><span>59.4%</span></span
+                                            >
+                                        </li>
+                                        <li class="pi">
+                                            <span class="mv">266.3 MB</span
+                                            ><span class="d-prev dp dp-d" title="W591 时为 426MB"
+                                                ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true">
+                                                    <use href="#ad" /></svg
+                                                ><span>37.5%</span></span
+                                            ><span class="d-base dp dp-u" title="W227 时为 249 MB"
+                                                ><svg class="w-2.5 h-2.5 shrink-0" aria-hidden="true">
+                                                    <use href="#au" /></svg
+                                                ><span>6.9%</span></span
                                             >
                                         </li>
                                     </ul>

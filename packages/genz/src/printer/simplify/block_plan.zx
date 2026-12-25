@@ -8,7 +8,7 @@ import {
     ExpressionsPrimitive,
     StatementsKind as S
 } from "../model"
-import isDeadCaptureTupleDiscard from "./dead_discard"
+import deadDiscard from "./dead_discard"
 import exprEquals from "./expr_eq"
 import flatten from "./flatten"
 import returnOperand from "./return_operand"
@@ -56,86 +56,104 @@ export default function (in: Input): Output {
         next: s => {
             s.i -= 1
             const i = s.i
-            const item = items[i]
-            const kind = stmts.tags[item.id]
-            const constant = kind == S.Constant
-            const dead = kind == S.Discard && isDeadCaptureTupleDiscard(in, item)
-            const row = stmts.offsets[item.id]
-            const weight = in.facts.pure.get(item.owner)
-            const pure = constant && weight.is_not_null
-            const local = constant && !stmts.constant_exported[row]
-            const temporary = local && stmts.constant_synthetic[row].is_not_zero
-            const eligible = temporary && item.field_id.is_null && i + 1 < items.length
-            const name = match {
-                eligible => try! encoding.decodeUtf8(stmts.constant_name[row]),
-                _ => ""
-            }
 
-            const use: Use? = match {
-                !eligible || in.facts.mutated.has(name) => null,
-                in.facts.bindings.get(name).or_zero == 1 =>
-                    in.facts.uses.get(name),
-                _ => null
-            }
+            if (!s.omitted[i] && stmts.tags[items[i].id] == S.Discard) {
+                const dead = deadDiscard({ plan: in, items, index: i })
 
-            if (dead) {
-                s.omitted[i] = true
-                s.any_omitted = true
-            } else if (use.is_not_null && !use.blocked) {
-                const position = s.positions.get(use.stmt)
-                const ordered = use.ordered && !use.conditional
-                const reachable = match {
-                    position.is_not_null =>
-                        position < s.barrier || (position == s.barrier && ordered),
-                    _ => false
-                }
-
-                const same_stmt = s.eager_active && s.eager_stmt == use.stmt
-                const earlier = use.order < s.eager_order
-                const immediate = same_stmt && ordered && earlier
-
-                const movable = match {
-                    use.count != 1 => false,
-                    weight.is_not_null => (reachable && weight <= 24) || immediate,
-                    _ => immediate
-                }
-
-                const rhs = item.value ?? stmts.constant_value[row]
-                const target = match {
-                    immediate => s.eager_item,
-                    position.is_not_null => items[position],
-                    _ => items[i + 1]
-                }
-
-                if (movable && typeSafe(in, item, target)) {
+                if (dead.dead) {
                     s.omitted[i] = true
-                    s.substitutions = s.substitutions.set(use.id, rhs).value
-                    s.eager_active = same_stmt
+                    s.any_omitted = true
 
-                    if (same_stmt && earlier) {
-                        s.eager_order = use.order
-                    }
-                } else if (stmts.constant_synthetic[row] != constant_native_result &&
-                    trivial(in, item, use.count)) {
-                        s.omitted[i] = true
-                        s.aliases = s.aliases.set(name, rhs).value
-                        s.eager_active = false
-                    }
+                    s.omitted = loop({ omitted: s.omitted, k: 0, defs: dead.def_indices }, {
+                        while: d => d.k < d.defs.length,
+                        next: d => {
+                            d.omitted[d.defs[d.k]] = true
+                            d.k += 1
+                        },
+                        return: d => d.omitted
+                    })
+                }
             }
 
             if (!s.omitted[i]) {
-                s.eager_active = true
-                s.eager_stmt = item.owner
-                s.eager_order = u64.max
-                s.eager_item = item
-            }
+                const item = items[i]
+                const kind = stmts.tags[item.id]
+                const constant = kind == S.Constant
+                const row = stmts.offsets[item.id]
+                const weight = in.facts.pure.get(item.owner)
+                const pure = constant && weight.is_not_null
+                const local = constant && !stmts.constant_exported[row]
+                const temporary = local && stmts.constant_synthetic[row].is_not_zero
+                const eligible =
+                    temporary && item.field_id.is_null && i + 1 < items.length
+                const name = match {
+                    eligible => try! encoding.decodeUtf8(stmts.constant_name[row]),
+                    _ => ""
+                }
 
-            if (!s.omitted[i] || !s.aliases.has(name)) {
-                s.positions = s.positions.set(item.owner, i).value
-            }
+                const use: Use? = match {
+                    !eligible || in.facts.mutated.has(name) => null,
+                    in.facts.bindings.get(name).or_zero == 1 =>
+                        in.facts.uses.get(name),
+                    _ => null
+                }
 
-            if (!pure && !dead) {
-                s.barrier = i
+                if (use.is_not_null && !use.blocked) {
+                    const position = s.positions.get(use.stmt)
+                    const ordered = use.ordered && !use.conditional
+                    const reachable = match {
+                        position.is_not_null =>
+                            position < s.barrier || (position == s.barrier && ordered),
+                        _ => false
+                    }
+
+                    const same_stmt = s.eager_active && s.eager_stmt == use.stmt
+                    const earlier = use.order < s.eager_order
+                    const immediate = same_stmt && ordered && earlier
+
+                    const movable = match {
+                        use.count != 1 => false,
+                        weight.is_not_null => (reachable && weight <= 24) || immediate,
+                        _ => immediate
+                    }
+
+                    const rhs = item.value ?? stmts.constant_value[row]
+                    const target = match {
+                        immediate => s.eager_item,
+                        position.is_not_null => items[position],
+                        _ => items[i + 1]
+                    }
+
+                    if (movable && typeSafe(in, item, target)) {
+                        s.omitted[i] = true
+                        s.substitutions = s.substitutions.set(use.id, rhs).value
+                        s.eager_active = same_stmt
+
+                        if (same_stmt && earlier) {
+                            s.eager_order = use.order
+                        }
+                    } else if (stmts.constant_synthetic[row] != constant_native_result &&
+                        trivial(in, item, use.count)) {
+                            s.omitted[i] = true
+                            s.aliases = s.aliases.set(name, rhs).value
+                            s.eager_active = false
+                        }
+                }
+
+                if (!s.omitted[i]) {
+                    s.eager_active = true
+                    s.eager_stmt = item.owner
+                    s.eager_order = u64.max
+                    s.eager_item = item
+                }
+
+                if (!s.omitted[i] || !s.aliases.has(name)) {
+                    s.positions = s.positions.set(item.owner, i).value
+                }
+
+                if (!pure) {
+                    s.barrier = i
+                }
             }
         }
     })

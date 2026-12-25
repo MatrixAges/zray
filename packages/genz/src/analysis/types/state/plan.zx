@@ -1,3 +1,9 @@
+import bytes from "std:bytes"
+import {
+    align_label_prefix,
+    align_label_separator,
+    c_abi_label_prefix
+} from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -33,7 +39,9 @@ export default function (in: Input): Output {
             const first: u64 = current.source.types.first[index]
             const count: u64 = current.source.types.second[index]
             const aggregate = target == Kind.Object || target == Kind.Tuple
-            const child = target == Kind.Optional ? current.changed[first] : false
+            const optional = target == Kind.Optional
+            const forward = optional && first >= current.changed.length
+            const child = optional && !forward && current.changed[first]
 
             const branch = match {
                 selected && aggregate && !unboxed => loop({
@@ -69,7 +77,7 @@ export default function (in: Input): Output {
                 _ => {
                     different: child || (selected && target == Kind.List),
                     changed: current.changed,
-                    forward: current.forward
+                    forward: current.forward || forward
                 }
             }
 
@@ -178,11 +186,111 @@ export default function (in: Input): Output {
         })
     }
 
+    const length = in.types.kinds.length
+    const val_same: bool[] = Array.filled(length, false)
+    const view_same: bool[] = Array.filled(length, false)
+
+    const same = loop({
+        val_same,
+        view_same,
+        index: 0,
+        updated: false,
+        more: true
+    }, {
+        while: s => s.more,
+        next: s => {
+            if (s.index == length) {
+                s.more = result.forward && s.updated
+                s.updated = false
+                s.index = 0
+            } else {
+                const i = s.index
+                const target = kind(in.types.kinds[i])
+                const first: u64 = in.types.first[i]
+                const aggregate = target == Kind.Object || target == Kind.Tuple
+                const selected = in.selected[i]
+                const previous_val = s.val_same[i]
+                const previous_view = s.view_same[i]
+
+                if (target == Kind.Optional) {
+                    s.val_same[i] = !final_changed[i] && s.val_same[first]
+                    s.view_same[i] = s.view_same[first]
+                } else if (aggregate && selected) {
+                    if (!in.unboxed[i] && !hasCustomLayout(in.types.labels[i].bytes)) {
+                        const items = match target {
+                            Kind.Object => in.types.field_types,
+                            _ => in.types.children
+                        }
+                        const children = items.slice(first, first + in.types.second[i])
+                        const val = !final_changed[i] &&
+                            children.every(child => s.val_same[child])
+                        const view = children.every(child => s.view_same[child])
+
+                        s.val_same[i] = val
+                        s.view_same[i] = view
+                    }
+                } else {
+                    const view = match target {
+                        Kind.List => !listViewDiffers(in, i),
+                        _ => !selected
+                    }
+
+                    s.val_same[i] = !selected
+                    s.view_same[i] = view
+                }
+
+                const updated =
+                    previous_val != s.val_same[i] || previous_view != s.view_same[i]
+
+                s.updated = s.updated || updated
+                s.index += 1
+            }
+        }
+    })
+
+    const aliases = loop({ i: 0, val: same.val_same, view: same.view_same }, {
+        while: s => s.i < length,
+        next: s => {
+            const i = s.i
+            const target = kind(in.types.kinds[i])
+            const aggregate = target == Kind.Object || target == Kind.Tuple
+            const eligible = in.selected[i] && !in.unboxed[i] && aggregate
+
+            s.val[i] = eligible && !final_changed[i] && s.val[i]
+            s.view[i] = eligible && final_changed[i] && s.view[i]
+            s.i += 1
+        }
+    })
+
     return {
         source: in,
         names: result.names,
         ordered: copy(result.names).sort().value,
         changed: final_changed,
+        val_aliases_abi: aliases.val,
+        view_aliases_abi: aliases.view,
         origins: result.origins
     }
+}
+
+function hasCustomLayout(label: u8[]): bool {
+    return bytes.startsWithText(label, 0, c_abi_label_prefix) ||
+        bytes.startsWithText(label, 0, align_label_prefix) ||
+        bytes.indexOfText(label, 0, align_label_separator).is_not_null
+}
+
+function listViewDiffers(source: Input, index: u64): bool {
+    const child = source.types.first[index]
+    const child_kind = kind(source.types.kinds[child])
+    const inline_child = source.selected[child] || child_kind == Kind.TaggedUnion
+
+    const inline_view = child_kind == Kind.Object ||
+        child_kind == Kind.Tuple ||
+        child_kind == Kind.TaggedUnion
+
+    const flags = source.state_elements
+    const state_stored = index < flags.length && flags[index] && source.selected[child]
+    const inline_rows = source.element_storage[index] && inline_child
+
+    return inline_rows && inline_view && !state_stored
 }

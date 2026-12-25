@@ -12,16 +12,8 @@ import { Kind } from "core/type_table/model"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as FunctionTable } from "core/function_table/model"
-import type { Symbols } from "core/symbol_table/model"
-import type { Table as TypeTable } from "core/type_table/model"
 
-export type GrowthScan = {
-    types: TypeTable,
-    body_symbols: Symbols,
-    body_expressions: Expressions,
-    functions: FunctionTable,
-    function_symbols: Symbols[]
-}
+export type GrowthScan = { body_expressions: Expressions, functions: FunctionTable }
 
 export type MemNeeds = {
     copy: bool,
@@ -66,7 +58,9 @@ export default function (in: Input): Output {
     }
 
     const body = scan.body_expressions
-    const entry_cases = has_string && !in.has_maps && possibleStringCase(body)
+
+    const entry_cases = has_string && !in.has_maps &&
+        possibleStringCase(in.pick("kinds", "first"), body)
 
     const needs = scanExpressions(types, body, {
         copy: in.has_growth,
@@ -95,11 +89,18 @@ export default function (in: Input): Output {
     })
 }
 
-function possibleStringCase(body: Expressions): bool {
+function possibleStringCase(
+    types: { kinds: u8[], first: u32[] },
+    body: Expressions
+): bool {
     return loop({ i: 0, strings: 0, literal: false }, {
         while: s => s.i < body.kinds.length && (!s.literal || s.strings < 2),
         next: s => {
-            if (body.types[s.i] == scalar_string) {
+            const ty: u64 = body.types[s.i]
+
+            const scalar = kind(types.kinds[ty]) == Kind.Scalar
+
+            if (scalar && types.first[ty] == scalar_string) {
                 s.strings += 1
                 s.literal = s.literal || body.kinds[s.i] == ExpressionKind.String
             }

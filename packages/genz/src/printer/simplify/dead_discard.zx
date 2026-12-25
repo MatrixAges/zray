@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import {
@@ -9,51 +10,237 @@ import unwrapExpr from "./unwrap"
 
 import type { Item, Plan } from "./model"
 
-export type Input = [Plan, Item]
+export type Input = { plan: Plan, items: Item[], index: u64 }
 
-export type Output = bool
+export type Output = { dead: bool, def_indices: u64[] }
 
 export default function (in: Input): Output {
-    const [input, item] = in
+    const { plan, items, index } = in
 
-    const stmts = input.ast[0].statements
+    const item = items[index]
+    const stmts = plan.ast[0].statements
 
     if (stmts.tags[item.id] != S.Discard || item.field_id.is_not_null) {
-        return false
+        return { dead: false, def_indices: [] }
     }
 
-    const tree = input.ast[0].expressions
+    const tree = plan.ast[0].expressions
     const raw = item.value ?? stmts.discard[stmts.offsets[item.id]]
-    const value = unwrapExpr(tree, input.breaks, raw)
-    const row = tree.offsets[value]
-    const cast = tree.tags[value] == E.Builtin && tree.builtin_name[row] == B.As
+    const value = unwrapExpr(tree, plan.breaks, raw)
+    const counted = stmts.tags[item.owner] != S.Discard || value != raw
 
-    const tuple = match {
-        cast && tree.builtin_arguments[row].length == 2 =>
-            unwrapExpr(tree, input.breaks, tree.builtin_arguments[row][1]),
-        _ => value
+    if (tree.tags[value] == E.AddressOf) {
+        const inner = tree.address_of[tree.offsets[value]]
+
+        return { dead: deadBorrow(plan, inner, counted), def_indices: [] }
     }
 
-    if (tree.tags[tuple] != E.Tuple) {
-        return false
+    const expr = stripAs(plan, value)
+
+    if (tree.tags[expr] == E.Identifier) {
+        return pairedDefinition(in, expr)
     }
 
-    const elems = tree.tuple[tree.offsets[tuple]]
-
-    return elems.every(el => canDiscard(input, el))
+    return deadTuple({
+        input: in,
+        expr,
+        counted,
+        initial_defs: []
+    })
 }
 
-function canDiscard(input: Plan, expr: u32): bool {
-    const tree = input.ast[0].expressions
-    const id = unwrapExpr(tree, input.breaks, expr)
+function stripAs(plan: Plan, value: u32): u32 {
+    const tree = plan.ast[0].expressions
+    const row = tree.offsets[value]
 
-    if (tree.tags[id] == E.Identifier) {
-        const name = try! encoding.decodeUtf8(tree.identifier[tree.offsets[id]])
-
-        return input.facts.used_outside_discard.has(name)
+    if (tree.tags[value] != E.Builtin || tree.builtin_name[row] != B.As) {
+        return value
     }
 
-    return match tree.tags[id] {
+    const args = tree.builtin_arguments[row]
+
+    return args.length == 2 ? unwrapExpr(tree, plan.breaks, args[1]) : value
+}
+
+function findSyntheticConstant(input: Input, id: u32): u64? {
+    const { plan, items, index } = input
+
+    const tree = plan.ast[0].expressions
+    const stmts = plan.ast[0].statements
+    const facts = plan.facts
+    const name = try! encoding.decodeUtf8(tree.identifier[tree.offsets[id]])
+    const use = facts.uses.get(name)
+
+    if (use.is_null || use.count != 1) {
+        return null
+    }
+
+    if (use.id != id || facts.bindings.get(name).or_zero != 1) {
+        return null
+    }
+
+    if (facts.mutated.has(name)) {
+        return null
+    }
+
+    const start: u64? = null
+
+    const found = loop({ k: index, found: start }, {
+        while: s => s.k.is_not_zero && s.found.is_null,
+        next: s => {
+            s.k -= 1
+            const item = items[s.k]
+
+            if (stmts.tags[item.id] == S.Constant && item.field_id.is_null) {
+                const row = stmts.offsets[item.id]
+
+                if (bytes.equals(stmts.constant_name[row], name.bytes)) {
+                    s.found = s.k
+                }
+            }
+        },
+        return: s => s.found
+    })
+
+    if (found.is_null) {
+        return null
+    }
+
+    const definition = items[found]
+    const offset = stmts.offsets[definition.id]
+
+    if (stmts.constant_exported[offset] || stmts.constant_synthetic[offset].is_zero) {
+        return null
+    }
+
+    if (facts.pure.get(definition.owner).is_null) {
+        return null
+    }
+
+    return found
+}
+
+function pairedDefinition(input: Input, id: u32): Output {
+    const found = findSyntheticConstant(input, id)
+
+    if (found.is_null) {
+        return { dead: false, def_indices: [] }
+    }
+
+    const { plan, items } = input
+
+    const tree = plan.ast[0].expressions
+    const stmts = plan.ast[0].statements
+    const definition = items[found]
+    const offset = stmts.offsets[definition.id]
+    const raw = definition.value ?? stmts.constant_value[offset]
+    const value = unwrapExpr(tree, plan.breaks, raw)
+    const tuple = stripAs(plan, value)
+
+    return deadTuple({
+        input,
+        expr: tuple,
+        counted: true,
+        initial_defs: [found]
+    })
+}
+
+function deadTuple(args: {
+    input: Input,
+    expr: u32,
+    counted: bool,
+    initial_defs: u64[]
+}): Output {
+    const { input, expr, counted, initial_defs } = args
+    const { plan, items } = input
+
+    const tree = plan.ast[0].expressions
+    const stmts = plan.ast[0].statements
+
+    if (tree.tags[expr] != E.Tuple) {
+        return { dead: false, def_indices: [] }
+    }
+
+    const elems = tree.tuple[tree.offsets[expr]]
+    const removed: Map<string, u32> = Map.empty()
+    const checked: string[] = []
+
+    const scanned = loop({
+        i: 0,
+        ok: true,
+        defs: initial_defs,
+        removed,
+        checked
+    }, {
+        while: s => s.i < elems.length && s.ok,
+        next: s => {
+            const id = unwrapExpr(tree, plan.breaks, elems[s.i])
+
+            if (tree.tags[id] == E.Identifier) {
+                const def = findSyntheticConstant(input, id)
+
+                if (def.is_not_null) {
+                    const item = items[def]
+                    const raw_def =
+                        item.value ?? stmts.constant_value[stmts.offsets[item.id]]
+                    const rhs = unwrapExpr(tree, plan.breaks, raw_def)
+
+                    if (tree.tags[rhs] == E.Identifier) {
+                        const target = try! encoding.decodeUtf8(
+                            tree.identifier[tree.offsets[rhs]]
+                        )
+
+                        s.defs = s.defs.push(def).value
+                        s.removed = addRemoved(s.removed, target)
+                        s.checked = s.checked.push(target).value
+                    } else if (isPureLiteral(tree.tags[rhs])) {
+                        s.defs = s.defs.push(def).value
+                    } else {
+                        s.ok = false
+                    }
+                } else {
+                    const name =
+                        try! encoding.decodeUtf8(tree.identifier[tree.offsets[id]])
+
+                    s.checked = s.checked.push(name).value
+
+                    if (counted) {
+                        s.removed = addRemoved(s.removed, name)
+                    }
+                }
+            } else {
+                s.ok = isPureLiteral(tree.tags[id])
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!scanned.ok) {
+        return { dead: false, def_indices: [] }
+    }
+
+    const all_used = scanned.checked.every(
+        name =>
+            plan.facts.outside_discard_uses.get(name).or_zero >
+            scanned.removed.get(name).or_zero
+    )
+
+    if (!all_used) {
+        return { dead: false, def_indices: [] }
+    }
+
+    return { dead: true, def_indices: scanned.defs }
+}
+
+function addRemoved(removed: Map<string, u32>, name: string): Map<string, u32> {
+    const count = removed.get(name).or_zero
+
+    return removed.set(name, count + 1).value
+}
+
+function isPureLiteral(tag: E): bool {
+    return match tag {
         E.Integer => true,
         E.Float => true,
         E.Boolean => true,
@@ -63,4 +250,40 @@ function canDiscard(input: Plan, expr: u32): bool {
         E.Unit => true,
         _ => false
     }
+}
+
+function deadBorrow(plan: Plan, inner: u32, counted: bool): bool {
+    const tree = plan.ast[0].expressions
+
+    if (tree.tags[inner] != E.Dereference) {
+        return false
+    }
+
+    const root = loop({ id: inner, depth: 0, done: false }, {
+        while: s => s.depth < 8 && !s.done,
+        next: s => {
+            const row = tree.offsets[s.id]
+            const child: u32? = match tree.tags[s.id] {
+                E.Dereference => tree.dereference[row],
+                E.Field => tree.field_target[row],
+                _ => null
+            }
+
+            if (child.is_null) {
+                s.done = true
+            } else {
+                s.id = child
+                s.depth += 1
+            }
+        },
+        return: s => s.id
+    })
+
+    if (tree.tags[root] != E.Identifier) {
+        return false
+    }
+
+    const name = try! encoding.decodeUtf8(tree.identifier[tree.offsets[root]])
+
+    return plan.facts.outside_discard_uses.get(name).or_zero > counted.to_u8
 }

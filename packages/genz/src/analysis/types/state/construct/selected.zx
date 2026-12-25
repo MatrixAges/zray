@@ -24,9 +24,12 @@ export default function (in: Input): Output {
     const unboxed = source.unboxed[index]
     const name = state.source.names[index]
     const fresh = in.fresh
+    const product = target == Kind.Object || target == Kind.Tuple
+    const val_alias = product && state.source.val_aliases_abi[index]
+    const view_alias = product && state.source.view_aliases_abi[index]
 
     const constructed = match {
-        unboxed => state,
+        unboxed || val_alias => state,
         target == Kind.List => list(in),
         _ => aggregate({ state, start: in.start, view: false })
     }
@@ -37,6 +40,7 @@ export default function (in: Input): Output {
     }
 
     const declaration_value = match {
+        val_alias => source.abi_types[index],
         child.is_not_null => source.abi_types[child],
         _ => in.value - 1
     }
@@ -65,7 +69,7 @@ export default function (in: Input): Output {
         identifier: ident1
     }
 
-    if (target != Kind.Object && target != Kind.Tuple) {
+    if (!product) {
         return named
     }
 
@@ -74,11 +78,21 @@ export default function (in: Input): Output {
     const view_name = viewName(name)
 
     const viewed = match {
-        changed => aggregate({ state: named, start: in.value + 1, view: true }),
+        changed && !view_alias => aggregate({
+            state: named,
+            start: in.value + 1,
+            view: true
+        }),
         _ => named
     }
 
     const fresh_view = in.fresh_view
+
+    const view_value = match {
+        !changed => in.value,
+        view_alias => source.abi_types[index],
+        _ => in.view - 1
+    }
 
     const view_declaration = match {
         fresh_view => appendDeclaration({
@@ -86,7 +100,7 @@ export default function (in: Input): Output {
             value: {
                 name: view_name.bytes,
                 type_expr: null,
-                value: changed ? in.view - 1 : in.value,
+                value: view_value,
                 exported: source.exported
             }
         }),

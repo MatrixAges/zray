@@ -870,6 +870,12 @@ test "compact Zig omits discarded tuples of captures used by the loop" {
 
     try testing.expect(std.mem.indexOf(u8, body, "while (") != null);
     try testing.expect(std.mem.indexOf(u8, body, "_ = @as(") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "_ = .{") == null);
+
+    const state = std.mem.indexOf(u8, body, "var state_") orelse return error.MissingLoopState;
+    const declaration = std.mem.sliceTo(body[state..], '\n');
+
+    try testing.expect(std.mem.indexOf(u8, declaration, " = .{") != null);
 
     try runGeneratedLoop(ast.source,
         \\const std = @import("std");
@@ -877,6 +883,124 @@ test "compact Zig omits discarded tuples of captures used by the loop" {
         \\
         \\test "both captures contribute to the result" {
         \\    try std.testing.expectEqual(@as(u64, 27), try gen.executeIn(std.testing.allocator, 3));
+        \\}
+    );
+}
+
+test "compact Zig omits the synthetic capture tuple when a loop result feeds another expression" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const step = in + 2
+        \\    const limit = in + 1
+        \\
+        \\    const out = loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < limit,
+        \\        next: s => {
+        \\            s.total += step
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\
+        \\    return out + 1
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+    const state = std.mem.indexOf(u8, body, "var state_") orelse return error.MissingLoopState;
+    const declaration = std.mem.sliceTo(body[state..], '\n');
+
+    try testing.expect(std.mem.indexOf(u8, body, "_ = @as(") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "_ = .{") == null);
+    try testing.expect(std.mem.indexOf(u8, declaration, " = value_") == null);
+    try testing.expect(std.mem.indexOf(u8, declaration, " = .{") != null);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "use the total after the loop" {
+        \\    try std.testing.expectEqual(@as(u64, 21), try gen.executeIn(std.testing.allocator, 3));
+        \\}
+    );
+}
+
+test "compact Zig keeps a required discard for a local unused by the loop" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const unused = in + 1
+        \\    const factor = in + 2
+        \\
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            s.total += factor
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "only the used capture contributes" {
+        \\    try std.testing.expectEqual(@as(u64, 15), try gen.executeIn(std.testing.allocator, 3));
+        \\}
+    );
+}
+
+test "compact Zig rebuilds loop state with a direct borrow of the seed field" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export type Payload = { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const field: Payload = { a: in, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 }
+        \\
+        \\    return loop({ field, i: 0, total: 0 }, {
+        \\        while: s => s.i < s.field.a,
+        \\        next: s => {
+        \\            s.total += s.field.h
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, "loop_seed_") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "_ = &state_") == null);
+    try testing.expect(std.mem.indexOf(u8, body, ".field = block_") == null);
+
+    try runGeneratedLoop(ast.source,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "read the borrowed field across iterations" {
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(std.testing.allocator, 0));
+        \\    try std.testing.expectEqual(@as(u64, 24), try gen.executeIn(std.testing.allocator, 3));
         \\}
     );
 }
@@ -905,6 +1029,82 @@ test "read-only bytes keep Slice without growth or memory helpers in the ABI" {
     for ([_][]const u8{ "fn allocate(", "fn reserve(", "fn drop(", "fn copy(", "fn convert(", "pub const mem = struct" }) |helper| {
         try testing.expect(std.mem.indexOf(u8, bundle.types, helper) == null);
     }
+}
+
+fn expectAbiAlias(source: []const u8, prefix: []const u8) !void {
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "record.zx", .source = source }}, .{ .entry = "record.zx" });
+
+    defer analysis.deinit();
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    var declarations = std.mem.tokenizeScalar(u8, bundle.types, '\n');
+    var found = false;
+
+    while (declarations.next()) |line| {
+        if (!std.mem.startsWith(u8, line, prefix)) continue;
+        try testing.expect(std.mem.indexOf(u8, line, " = struct {") == null);
+        if (std.mem.indexOf(u8, line, " = typ_") == null) continue;
+        try testing.expect(std.mem.endsWith(u8, line, ";"));
+
+        found = true;
+    }
+
+    try testing.expect(found);
+}
+
+test "pure value structs reuse the ABI type without a duplicate struct" {
+    try expectAbiAlias(
+        \\export type Input = { x: u64, y: u64 }
+        \\
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { x: in.y, y: in.x }
+        \\}
+    , "pub const val_");
+}
+
+test "views of slice-bearing structs reuse the ABI type" {
+    try expectAbiAlias(
+        \\export type Input = { items: u64[], count: u64 }
+        \\
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { items: in.items, count: in.items.length }
+        \\}
+    , "pub const viw_");
+}
+
+test "std:bytes without SIMD operations omits vector helpers from the ABI" {
+    const source =
+        \\import bytes from "std:bytes"
+        \\
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    return bytes.readU32Le(in, 0)
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "equal.zx", .source = source }}, .{ .entry = "equal.zx" });
+
+    defer analysis.deinit();
+
+    var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analysis }});
+
+    defer lib.deinit();
+
+    var files = try compiler.zig.emitLibraryFilesCachedConcurrentWith(testing.allocator, testing.allocator, &lib, null, .{});
+
+    defer files.deinit();
+
+    try testing.expect(std.mem.indexOf(u8, files.types, "pub const vec = struct") == null);
 }
 
 test "an entry returning an allocated slice uses the shared Arena allocator" {

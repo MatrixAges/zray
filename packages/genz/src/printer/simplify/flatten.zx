@@ -54,7 +54,11 @@ export default function (in: Input): Output {
                 const owner = first + n
                 const depth: u8 = item.depth + 1
 
-                if (stmts.tags[item.id] != S.Discard) {
+                const drop_unit =
+                    stmts.tags[item.id] == S.Discard &&
+                    tree.tags[unwrapExpr(tree, in.breaks, result.value)] == E.Unit
+
+                if (!drop_unit) {
                     s.pending = s.pending.push({
                         id: item.id,
                         owner,
@@ -158,8 +162,18 @@ function flattenBlockStmt(input: Input, item: Item): Flattened? {
         }
 
         const result = unwrapExpr(tree, input.breaks, value)
+        const result_row = tree.offsets[result]
 
-        if (tree.tags[result] != E.Unit) {
+        const cast = tree.tags[result] == E.Builtin &&
+            tree.builtin_name[result_row] == B.As
+
+        const unwrapped = match {
+            cast && tree.builtin_arguments[result_row].length == 2 =>
+                unwrapExpr(tree, input.breaks, tree.builtin_arguments[result_row][1]),
+            _ => result
+        }
+
+        if (tree.tags[unwrapped] != E.Unit && tree.tags[unwrapped] != E.Tuple) {
             return null
         }
     }

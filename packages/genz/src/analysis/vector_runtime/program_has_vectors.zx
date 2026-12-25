@@ -1,10 +1,94 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-export type Input = { kinds: u8[] }
+import { aggregate, children } from "../types/reachability"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as FunctionTable } from "core/function_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type VectorScan = {
+    types: TypeTable,
+    body_symbols: Symbols,
+    body_expressions: Expressions,
+    functions: FunctionTable,
+    function_symbols: Symbols[]
+}
+
+export type Input = { kinds: u8[], growth_scan?: VectorScan }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in.kinds.some(raw => kind(raw) == Kind.Vector)
+    const vectors = in.kinds.some(raw => kind(raw) == Kind.Vector)
+    const scan = in.growth_scan
+
+    if (!vectors || scan.is_null) {
+        return vectors
+    }
+
+    const has_vec = vectorTypes(scan.types)
+
+    const body = scan.body_expressions.types.some(ty => has_vec[ty]) ||
+        scan.body_symbols.types.some(ty => has_vec[ty])
+
+    if (body) {
+        return true
+    }
+
+    return scan.functions.expressions.some(exprs =>
+        exprs.types.some(ty => has_vec[ty])) ||
+        scan.function_symbols.some(symbols => symbols.types.some(ty => has_vec[ty]))
+}
+
+function vectorTypes(types: TypeTable): bool[] {
+    const has_vec: bool[] = Array.filled(types.kinds.length, false)
+
+    return loop({
+        has_vec,
+        i: 0,
+        updated: false,
+        more: true
+    }, {
+        while: s => s.more,
+        next: s => {
+            if (s.i == types.kinds.length) {
+                s.more = s.updated
+                s.updated = false
+                s.i = 0
+            } else {
+                if (!s.has_vec[s.i] && containsVector(types, s.i, s.has_vec)) {
+                    s.has_vec[s.i] = true
+                    s.updated = true
+                }
+
+                s.i += 1
+            }
+        },
+        return: s => s.has_vec
+    })
+}
+
+function containsVector(types: TypeTable, row: u64, has_vec: bool[]): bool {
+    const form = kind(types.kinds[row])
+
+    if (aggregate(form)) {
+        const range = children({ types, row, form })
+
+        return range.items.slice(range.first, range.end).some(ty => has_vec[ty])
+    }
+
+    const first = types.first[row]
+
+    return match form {
+        Kind.Vector => true,
+        Kind.Optional => has_vec[first],
+        Kind.List => has_vec[first],
+        Kind.FixedArray => has_vec[first],
+        Kind.Set => has_vec[first],
+        Kind.Task => has_vec[first],
+        Kind.Map => has_vec[first] || has_vec[types.second[row]],
+        _ => false
+    }
 }

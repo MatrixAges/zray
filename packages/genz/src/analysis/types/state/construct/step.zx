@@ -27,6 +27,9 @@ export default function (in: Input): Output {
     const borrowed = source.borrowed[index]
     const changed = state.source.changed[index]
     const aggregate = target == Kind.Object || target == Kind.Tuple
+    const boxed = selected_type && !unboxed && aggregate
+    const val_alias = boxed && state.source.val_aliases_abi[index]
+    const view_alias = boxed && changed && state.source.view_aliases_abi[index]
 
     const pruned =
         index < source.element_storage.length && source.element_storage[index]
@@ -44,13 +47,15 @@ export default function (in: Input): Output {
         !selected_type => 0,
         unboxed => 1,
         target == Kind.List => list_nodes,
+        val_alias => 1,
+        view_alias => state_nodes + 1,
         _ => state_nodes + (changed ? 2 : 0)
     }
 
     const field_count = match {
-        selected_type && !unboxed && target == Kind.Object =>
-            second * (changed ? 2 : 1) + (has_origin ? 1 : 0),
-        _ => 0
+        !boxed || target != Kind.Object || val_alias => 0,
+        view_alias => second + (has_origin ? 1 : 0),
+        _ => second * (changed ? 2 : 1) + (has_origin ? 1 : 0)
     }
 
     const start_wide = source.base + state.tags.length
@@ -66,7 +71,7 @@ export default function (in: Input): Output {
     const start = integers.narrow(start_wide)
 
     const value = match {
-        target == Kind.Optional => start,
+        target == Kind.Optional || val_alias => start,
         !selected_type => source.abi_types[index],
         aggregate && !unboxed => start + integers.narrow(state_nodes) - 1,
         _ => start + integers.narrow(count) - 1
