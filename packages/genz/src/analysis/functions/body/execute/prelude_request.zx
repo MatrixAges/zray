@@ -42,7 +42,14 @@ export default function (in: Input): Output {
         _ => receipt.used_input
     }
 
+    const lower = source.emit.lower
+    const params = lower.symbols.unpacked_params
+
+    const unused_params =
+        params.filter(sym => !lower.used[sym]).value.map(sym => lower.names[sym]).value
+
     return {
+        unused_params,
         shared_types: receipt.shared_types,
         uses_allocator,
         uses_scratch: receipt.uses_scratch,
@@ -50,7 +57,7 @@ export default function (in: Input): Output {
         uses_io,
         uses_process,
         uses_context,
-        used_input,
+        used_input: used_input || params.is_not_empty,
         auxiliary_base: receipt.auxiliary_base,
         ...source.pick(
             "emit",

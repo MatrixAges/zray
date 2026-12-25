@@ -1,9 +1,19 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
 import { planPath as plan, raw as allowsRaw } from "../../access/projection"
 
 import type { Projection } from "./model"
 import type { Source as Path } from "./path"
 
+export type MutSymbols = {
+    mut_pointer_symbols: bool[],
+    mut_entry_shadows: u8[][],
+    unpacked_params: u32[],
+    mutated_const_symbols: bool[]
+}
+
 export type Input = {
+    symbols: MutSymbols,
     projection: Projection,
     operand: u32,
     type_id: u32,
@@ -33,6 +43,16 @@ export default function (in: Input): Output {
         return null
     }
 
+    const anchor = path.anchor
+
+    if (projection.anchors.kinds[anchor] == ExpressionKind.Reference) {
+        const sym = projection.anchors.lhs[anchor]
+
+        if (isMutSymbol(in.symbols, sym)) {
+            return null
+        }
+    }
+
     return {
         ...path,
         anchors: projection.anchors,
@@ -40,4 +60,25 @@ export default function (in: Input): Output {
         proven_bounds: projection.proven_bounds,
         names: projection.names
     }
+}
+
+function isMutSymbol(symbols: MutSymbols, sym: u32): bool {
+    if (sym >= symbols.mut_pointer_symbols.length) {
+        return false
+    }
+
+    const ptr = symbols.mut_pointer_symbols[sym]
+    const shadow = symbols.mut_entry_shadows[sym].is_not_empty
+    const unpacked = symbols.unpacked_params.includes(sym)
+
+    if (ptr || shadow) {
+        return true
+    }
+
+    if (unpacked) {
+        return true
+    }
+
+    return sym < symbols.mutated_const_symbols.length &&
+        symbols.mutated_const_symbols[sym]
 }

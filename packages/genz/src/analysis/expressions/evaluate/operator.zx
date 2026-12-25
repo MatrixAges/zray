@@ -24,6 +24,7 @@ export type Input = {
     scratch?: bool,
     state_active: bool,
     element_storage: bool[],
+    state_elements: bool[],
     represented: bool[]
 }
 
@@ -59,6 +60,7 @@ export type MaterializeArrayInput = {
     type_id: u32,
     state_active: bool,
     element_storage: bool[],
+    state_elements: bool[],
     represented: bool[],
     scratch?: bool
 }
@@ -80,6 +82,7 @@ export default function (in: Input): Output {
         type_id,
         state_active: in.state_active,
         element_storage: in.element_storage,
+        state_elements: in.state_elements,
         represented: in.represented,
         scratch: in.scratch
     }, creates_array)
@@ -131,6 +134,7 @@ export default function (in: Input): Output {
             id,
             state_active: in.state_active,
             element_storage: in.element_storage,
+            state_elements: in.state_elements,
             represented: in.represented
         }),
         _ => false
@@ -178,7 +182,8 @@ function materializeArray(req: MaterializeArrayInput): MaterializedArray {
             types: req.types,
             active: req.state_active,
             selected: req.represented,
-            element_storage: req.element_storage
+            element_storage: req.element_storage,
+            state_elements: req.state_elements
         },
         list: req.type_id
     })

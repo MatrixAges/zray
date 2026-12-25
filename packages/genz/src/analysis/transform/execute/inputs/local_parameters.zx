@@ -7,7 +7,9 @@ export type Output = Parameters
 
 export default function (in: Input): Output {
     const [source, list] = in
-    const { active, types, selected, element_storage } = source.ast.elements
+
+    const { active, types, selected, element_storage, state_elements } =
+        source.ast.elements
 
     return {
         ...source.pick(
@@ -21,6 +23,7 @@ export default function (in: Input): Output {
             types,
             selected,
             element_storage,
+            state_elements,
             list
         }
     }

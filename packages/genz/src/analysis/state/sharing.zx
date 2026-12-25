@@ -8,6 +8,7 @@ export type Input = {
     records: bool[],
     visible: bool[],
     element_storage: bool[],
+    state_elements: bool[],
     tables: Expressions[],
     fresh_functions?: bool[]
 }
@@ -22,6 +23,7 @@ export default function (in: Input): Output {
         records: in.records,
         visible: in.visible,
         element_storage: in.element_storage,
+        state_elements: in.state_elements,
         tables: in.tables,
         fresh_functions: in.fresh_functions,
         roots,
@@ -34,6 +36,7 @@ export default function (in: Input): Output {
                 records: current.records,
                 visible: current.visible,
                 element_storage: current.element_storage,
+                state_elements: current.state_elements,
                 expressions: current.tables[current.index],
                 roots: current.roots,
                 fresh_functions: current.fresh_functions

@@ -1,0 +1,171 @@
+import { branchStmt, idents, stmtPos, whileLoop } from "@/analysis/runtime_ast"
+import { binary, binding, conditional, integer, variable } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import getOrPutCow from "./get_or_put_cow"
+import grow from "./get_or_put_grow"
+import insert from "./get_or_put_insert"
+import setSlowProbe from "./set_slow_probe"
+
+import type { State } from "../model"
+import type { Exprs } from "./get_or_put_exprs"
+
+export type Input = { state: State, exprs: Exprs }
+
+export type Output = { state: State, start: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const { exprs: e } = in
+    const { env } = e
+    const { symbols } = in.state
+
+    const cow = getOrPutCow({ ...env, state: in.state })
+    const base = cow.state.ast
+
+    const ids = idents({
+        state: base.context,
+        names: ["step", "first_tomb", "empty_bucket"]
+    })
+
+    const step = ids.ids[0]
+    const first_tomb = ids.ids[1]
+    const empty_bucket = ids.ids[2]
+
+    const sentinel = integer({ state: ids.state, value: 4294967295 })
+
+    const has_tomb = binary({
+        state: sentinel.state,
+        operator: O.NotEqual,
+        left: first_tomb,
+        right: sentinel.id
+    })
+
+    const bucket = conditional({
+        state: has_tomb.state,
+        condition: has_tomb.id,
+        yes: first_tomb,
+        no: empty_bucket
+    })
+
+    const growth = conditional({
+        state: bucket.state,
+        condition: has_tomb.id,
+        yes: env.self_growth_left,
+        no: e.next_growth
+    })
+
+    const can_insert = binary({
+        state: growth.state,
+        operator: O.LogicalAnd,
+        left: e.has_buckets,
+        right: e.has_room
+    })
+
+    const prepared = {
+        ...cow.state,
+        ast.context: can_insert.state,
+        ast.valid: base.valid && can_insert.state.valid
+    }
+
+    const probe = setSlowProbe({
+        env: { ...env, state: prepared },
+        tag_id: e.tag,
+        gmask_id: e.gmask,
+        g_id: e.g,
+        step_id: step,
+        first_tomb_id: first_tomb,
+        empty_bucket_id: empty_bucket
+    })
+
+    const probe_start = stmtPos(probe.state.ast)
+
+    const mask = binding({
+        state: probe.state.ast.context,
+        name: "gmask",
+        value: e.group_mask
+    })
+
+    const group = variable({
+        state: mask,
+        name: "g",
+        type_expr: symbols.u32_prim,
+        value: e.first_group
+    })
+
+    const stride = variable({
+        state: group,
+        name: "step",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const scan = whileLoop({
+        state: {
+            ...probe.state.ast,
+            context: stride,
+            valid: probe.state.ast.valid && stride.valid
+        },
+        condition: symbols.yes,
+        body_start: probe.start,
+        body_count: probe.count
+    })
+
+    const insert_start = stmtPos(scan)
+
+    const inserted = insert({
+        state: scan,
+        exprs: e,
+        bucket: bucket.id,
+        growth: growth.id
+    })
+
+    const start = stmtPos(inserted)
+
+    const owned = branchStmt({
+        state: inserted,
+        condition: cow.condition,
+        yes_start: cow.start,
+        yes_count: cow.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const hash = binding({ state: owned.context, name: "h", value: e.hash_call })
+    const tag = binding({ state: hash, name: "tag", value: e.tag_call })
+
+    const tomb = variable({
+        state: tag,
+        name: "first_tomb",
+        type_expr: symbols.u32_prim,
+        value: sentinel.id
+    })
+
+    const empty = variable({
+        state: tomb,
+        name: "empty_bucket",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const searched = branchStmt({
+        state: { ...owned, context: empty, valid: owned.valid && empty.valid },
+        condition: e.has_buckets,
+        yes_start: probe_start,
+        yes_count: insert_start - probe_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const checked = branchStmt({
+        state: searched,
+        condition: can_insert.id,
+        yes_start: insert_start,
+        yes_count: start - insert_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const state = grow({ state: { ...probe.state, ast: checked }, exprs: e })
+
+    return { state, start, count: stmtPos(state.ast) - start }
+}

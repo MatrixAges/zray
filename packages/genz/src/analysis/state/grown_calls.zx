@@ -90,7 +90,14 @@ function exprDirectMatches(expressions: Expressions, mut_mode: bool): bool {
         next: s => {
             const ek = expressions.kinds[s.row]
 
-            if (ek == ExpressionKind.ListUpdate) {
+            const mutable = match ek {
+                ExpressionKind.MutRef => true,
+                ExpressionKind.MutProject => true,
+                ExpressionKind.MutWrite => true,
+                _ => false
+            }
+
+            if (mutable || ek == ExpressionKind.ListUpdate) {
                 s.found = mut_mode
             } else if (ek == ExpressionKind.ListOperation) {
                 const first: u64 = expressions.lhs[s.row]

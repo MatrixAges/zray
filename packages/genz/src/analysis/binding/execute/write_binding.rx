@@ -3,6 +3,17 @@
 
     <Args in={Binding.Input} out={Binding.Output} />
 
+    <Call
+        fn="is_mutation"
+        in={{ symbols: $in.emit.lower.symbols, value: $in.value }}
+    />
+
+    <If on={$ctx.is_mutation}>
+        <Call fn="mutation" in={{ emit: $in.emit, value: $in.value }} />
+
+        <Return value={$ctx.mutation} />
+    </If>
+
     <Call fn="../after" in={$in.policy} />
 
     <Call

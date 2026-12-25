@@ -4,6 +4,7 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import aggregate from "./aggregate"
 import collection from "./collection"
+import { buffer_slot } from "./const"
 import invocation from "./invocation"
 import offset from "./offset"
 import push from "./push"
@@ -142,7 +143,7 @@ export default function (in: Input): Output {
             first: body.prepared.first,
             point: {
                 node: expressions.extra[pos],
-                slot
+                slot: expressions.rhs[node].is_zero ? slot : buffer_slot
             }
         })
 

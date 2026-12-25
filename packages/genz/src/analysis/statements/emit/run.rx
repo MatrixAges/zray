@@ -5,158 +5,25 @@
     <Args in={Emit.PreparedInput} out={Emit.Outcome} />
 
     <If on={$in.prepared.parallel}>
-        <If
-            on={$in.prepared.invocations.is_not_null &&
-                $in.prepared.receipt.is_not_null &&
-                $in.prepared.receipt.expression.is_not_null}
-        >
-            <Call
-                module="../../parallel/emit/execute/resume"
-                in={{
-                    emit: $in.emit,
-                    pending: $in.prepared.invocations,
-                    value: $in.prepared.receipt.expression
-                }}
-            />
+        <Call module="parallel" in={$in} />
 
-            <Call
-                module="publish_parallel"
-                in={{
-                    index: $in.prepared.statement.index,
-                    prefix: $in.prepared.prefix,
-                    outcome: $ctx.resume
-                }}
-            />
+        <Return value={$ctx.parallel} />
+    </If>
 
-            <Return value={$ctx.publish_parallel} />
-        </If>
+    <Call fn="is_mut_bind" in={$in.prepared.statement.route} />
 
-        <Call fn="parallel_calls" in={$in.prepared.statement} />
+    <If on={$ctx.is_mut_bind}>
+        <Call fn="mut_bind" in={$in} />
 
-        <Call
-            module="../../parallel/emit/execute/run"
-            in={{ ...$ctx.parallel_calls, emit: $in.emit }}
-        />
-
-        <Call
-            module="publish_parallel"
-            in={{
-                index: $in.prepared.statement.index,
-                prefix: $in.prepared.prefix,
-                outcome: $ctx.run
-            }}
-        />
-
-        <Return value={$ctx.publish_parallel} />
+        <Return value={$ctx.mut_bind} />
     </If>
 
     <Call fn="is_binding" in={$in.prepared.statement.route} />
 
     <If on={$ctx.is_binding}>
-        <Call fn="binding_task" in={$in.prepared.statement} />
+        <Call module="constant" in={$in} />
 
-        <If on={$ctx.binding_task.is_not_null}>
-            <If
-                on={$in.prepared.receipt.is_not_null &&
-                    $in.prepared.receipt.task.is_not_null}
-            >
-                <Call
-                    fn="publish"
-                    in={[
-                        $in.emit,
-                        $in.prepared.statement.index,
-                        $in.prepared.prefix,
-                        $in.prepared.receipt.task.span,
-                        false
-                    ]}
-                />
-
-                <Return
-                    value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
-                />
-            </If>
-
-            <Return
-                value={{ emit: $in.emit, work: { task: $ctx.binding_task } }}
-            />
-        </If>
-
-        <Call fn="skip_binding" in={$in.prepared.statement} />
-
-        <If on={$ctx.skip_binding}>
-            <Call
-                fn="publish"
-                in={[
-                    $in.emit,
-                    $in.prepared.statement.index,
-                    $in.prepared.prefix,
-                    0,
-                    false
-                ]}
-            />
-
-            <Return
-                value={{ emit: $ctx.publish.emit, emitted: $ctx.publish.committed }}
-            />
-        </If>
-
-        <Call fn="binding_input" in={$in.prepared.statement} />
-
-        <If on={$in.prepared.receipt.is_null}>
-            <Return
-                value={{ emit: $in.emit, work: { borrow: $ctx.binding_input.borrow } }}
-            />
-        </If>
-
-        <If
-            on={$in.prepared.receipt.is_not_null &&
-                $in.prepared.receipt.expression.is_not_null}
-        >
-            <Call
-                module="publish_binding"
-                in={{
-                    emit: $in.emit,
-                    prepared: $in.prepared,
-                    borrowed: {
-                        root: $in.prepared.receipt.expression,
-                        prepared: true,
-                        parts: [],
-                        last: 0
-                    }
-                }}
-            />
-
-            <Return value={$ctx.publish_binding} />
-        </If>
-
-        <If
-            on={$in.prepared.receipt.is_not_null &&
-                $in.prepared.receipt.borrowed.is_not_null}
-        >
-            <If on={!$in.prepared.receipt.borrowed.prepared}>
-                <Return
-                    value={{
-                        emit: $in.emit,
-                        work: { expression: $ctx.binding_input.child }
-                    }}
-                />
-            </If>
-
-            <Call
-                module="publish_binding"
-                in={{
-                    emit: $in.emit,
-                    prepared: $in.prepared,
-                    borrowed: $in.prepared.receipt.borrowed
-                }}
-            />
-
-            <Return value={$ctx.publish_binding} />
-        </If>
-
-        <Return
-            value={{ emit: $in.emit }}
-        />
+        <Return value={$ctx.constant} />
     </If>
 
     <Call fn="is_result" in={$in.prepared.statement.route} />

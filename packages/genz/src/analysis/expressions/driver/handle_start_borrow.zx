@@ -1,4 +1,4 @@
-import { snapshot as cacheSnapshot } from "@/analysis/lower_state"
+import { isMutation, snapshot as cacheSnapshot } from "@/analysis/lower_state"
 
 import { FrameKind, NextAction } from "./model"
 import { emptyGuard, emptyMode, pushGuardFrame } from "./modes"
@@ -14,6 +14,7 @@ export type Input = {
     lower: LowerState,
     frames: FrameStack,
     borrow?: BorrowRequest,
+    masks: u32[],
     body: ActiveBody
 }
 
@@ -24,6 +25,25 @@ export default function (in: Input): Output {
 
     if (b.is_null) {
         return { lower: in.lower, frames: in.frames, next: NextAction.Done }
+    }
+
+    const sym = b.bound
+    const roots = in.lower.symbols.mutated_const_symbols
+    const mutable = sym.is_not_null && sym < roots.length && roots[sym]
+
+    if (mutable || isMutation([in.body.expressions, in.masks, b.id])) {
+        return {
+            lower: in.lower,
+            frames: in.frames,
+            next: NextAction.ReturnReceipt({
+                borrowed: {
+                    root: 0,
+                    prepared: false,
+                    parts: [],
+                    last: 0
+                }
+            })
+        }
     }
 
     const plan = planBorrowCall(b)

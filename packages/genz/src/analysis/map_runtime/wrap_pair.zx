@@ -12,7 +12,7 @@ export type Input = {
     first_stmt?: u64
 }
 
-export type Output = Node
+export type Output = Node & { optional_type: u32[] }
 
 export default function (in: Input): Output {
     const blk_label = fresh({ serial: in.state.serial, prefix: "zx_map_op_" })
@@ -57,10 +57,12 @@ export default function (in: Input): Output {
         values: [first_elem.id, second_elem.id]
     })
 
-    return block({
+    const result = block({
         state: pair_val.state,
         label: blk_label.name,
         first: stmt_start,
         value: pair_val.id
     })
+
+    return { ...result, optional_type: second_elem.optional_type }
 }

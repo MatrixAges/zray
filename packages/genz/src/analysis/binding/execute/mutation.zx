@@ -1,0 +1,117 @@
+import integers from "std:integer"
+
+import { emitMaterialize, emitOrigin, publishContext } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+import {
+    binding,
+    expressionStatement,
+    field,
+    identifier,
+    initialize,
+    method,
+    variable
+} from "@/ast/context"
+import { packSpan } from "@/ast/log"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { State } from "@/ast/context"
+import type { Output as Binding } from "./model"
+
+export { default as isMutation } from "./is_mutation"
+
+export type Input = { emit: EmitState, value: u32 }
+
+export type Output = Binding
+
+export default function (in: Input): Output {
+    const { emit, value } = in
+
+    const lower = emit.lower
+    const symbols = lower.symbols
+    const projected = symbols.projected
+    const start = emit.log.stmt_count
+
+    if (symbols.void_mutation == value) {
+        const context = expressionStatement({
+            state: initialize(emitOrigin(emit)),
+            value
+        })
+
+        return {
+            emit: publishContext({ emit, context }),
+            span: packSpan({ start, len: 1 })
+        }
+    }
+
+    if (projected.is_null || projected.value != value) {
+        return { emit, span: packSpan({ start, len: 0 }) }
+    }
+
+    const sym = projected.symbol
+    const name = lower.names[sym]
+    const entry = symbols.mut_entry_shadows[sym]
+    const slice = entry.is_not_empty
+
+    const resolved = match {
+        slice => emitMaterialize({
+            state: emit,
+            type_id: projected.type_id,
+            representation: Representation.StateType
+        }),
+        _ => ({ state: emit, id: 0, valid: true })
+    }
+
+    const bound = binding({
+        state: initialize(emitOrigin(resolved.state)),
+        name: slice ? entry : name,
+        type_expr: null,
+        value
+    })
+
+    const context = match {
+        slice => bindSlice({
+            state: bound,
+            type_id: resolved.id,
+            entry,
+            name
+        }),
+        _ => bound
+    }
+
+    const published = publishContext({ emit: resolved.state, context })
+
+    return {
+        emit: {
+            ...published,
+            lower.symbols.projected: null,
+            lower.cache.count: 0,
+            lower.cache.current_gen: published.lower.cache.current_gen + 1
+        },
+        span: packSpan({ start, len: integers.narrow(context.statements.tags.length) })
+    }
+}
+
+function bindSlice(spec: {
+    state: State,
+    type_id: u32,
+    entry: u8[],
+    name: u8[]
+}): State {
+    const entry = identifier({ state: spec.state, name: spec.entry })
+    const val = field({ state: entry.state, target: entry.id, name: "val" })
+    const cap = field({ state: val.state, target: entry.id, name: "val_cap" })
+
+    const slice = method({
+        state: cap.state,
+        target: spec.type_id,
+        path: ["fromSlice"],
+        arguments: [val.id, cap.id]
+    })
+
+    return variable({
+        state: slice.state,
+        name: spec.name,
+        type_expr: spec.type_id,
+        value: slice.id
+    })
+}

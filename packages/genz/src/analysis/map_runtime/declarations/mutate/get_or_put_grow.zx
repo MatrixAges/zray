@@ -1,0 +1,232 @@
+import { callId, idents, methodCall } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    call,
+    dereference,
+    errdefer,
+    expressionStatement,
+    field,
+    integer,
+    optionalUnwrap,
+    slice,
+    tryValue
+} from "@/ast/context"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { allocBuckets } from "../ast"
+import insert from "./get_or_put_insert"
+import mapObject from "./map_object"
+
+import type { State } from "../model"
+import type { Exprs } from "./get_or_put_exprs"
+
+export type Input = { state: State, exprs: Exprs }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, exprs: e } = in
+    const { env } = e
+    const { ast, symbols } = state
+
+    const ids = idents({
+        state: ast.context,
+        names: [
+            "new_cap",
+            "new_bcount",
+            "new_entries",
+            "new_ctrl",
+            "new_slots"
+        ]
+    })
+
+    const cap = ids.ids[0]
+    const bcount = ids.ids[1]
+    const entries = ids.ids[2]
+    const ctrl = ids.ids[3]
+    const slots = ids.ids[4]
+
+    const eight = integer({ state: ids.state, value: 8 })
+
+    const doubled = binary({
+        state: eight.state,
+        operator: O.Multiply,
+        left: env.self_cap,
+        right: symbols.two
+    })
+
+    const capacity = builtin({
+        state: doubled.state,
+        name: B.Max,
+        arguments: [eight.id, doubled.id]
+    })
+
+    const buckets = callId({
+        state: {
+            ...ast,
+            context: capacity.state,
+            valid: ast.valid && capacity.state.valid
+        },
+        name: "capacityFor",
+        arguments: [cap]
+    })
+
+    const new_cap = binding({
+        state: buckets.state.context,
+        name: "new_cap",
+        type_expr: symbols.u32_prim,
+        value: capacity.id
+    })
+
+    const new_bcount = binding({ state: new_cap, name: "new_bcount", value: buckets.id })
+
+    const alloc = call({
+        state: new_bcount,
+        callee: env.alloc_fn,
+        arguments: [symbols.entry, cap],
+        fallible: false
+    })
+
+    const checked = tryValue({ state: alloc.state, value: alloc.id })
+
+    const allocated = binding({
+        state: checked.state,
+        name: "new_entries",
+        value: checked.id
+    })
+
+    const free = call({
+        state: allocated,
+        callee: env.free_fn,
+        arguments: [entries],
+        fallible: false
+    })
+
+    const cleanup = errdefer({ state: free.state, value: free.id })
+
+    const storage = allocBuckets({
+        state: {
+            ...state,
+            ast: {
+                ...buckets.state,
+                context: cleanup,
+                valid: buckets.state.valid && cleanup.valid
+            }
+        },
+        alloc_target: symbols.allocator,
+        bcount,
+        raw_name: "new_raw",
+        slots_name: "new_slots",
+        ctrl_name: "new_ctrl"
+    })
+
+    const dest = slice({
+        state: storage.ast.context,
+        target: entries,
+        start: symbols.zero,
+        end: env.self_len
+    })
+
+    const source = slice({
+        state: dest.state,
+        target: env.self_entries,
+        start: symbols.zero,
+        end: env.self_len
+    })
+
+    const memcpy = builtin({
+        state: source.state,
+        name: B.Memcpy,
+        arguments: [dest.id, source.id]
+    })
+
+    const mask = binary({
+        state: memcpy.state,
+        operator: O.Subtract,
+        left: bcount,
+        right: symbols.one
+    })
+
+    const target = dereference({ state: mask.state, value: symbols.self_id })
+    const ptr = field({ state: target.state, target: entries, name: "ptr" })
+
+    const rehash = callId({
+        state: {
+            ...storage.ast,
+            context: ptr.state,
+            valid: storage.ast.valid && ptr.state.valid
+        },
+        name: "rehashBuckets",
+        arguments: [
+            dest.id,
+            ctrl,
+            slots,
+            mask.id
+        ]
+    })
+
+    const free_old = callId({
+        state: rehash.state,
+        name: "freeOldBuffers",
+        arguments: [target.id, symbols.allocator, symbols.yes]
+    })
+
+    const load = callId({ state: free_old.state, name: "maxLoad", arguments: [bcount] })
+
+    const growth = binary({
+        state: load.state.context,
+        operator: O.Subtract,
+        left: load.id,
+        right: env.self_len
+    })
+
+    const grown = mapObject({
+        state: {
+            ...storage,
+            ast: {
+                ...load.state,
+                context: growth.state,
+                valid: load.state.valid && growth.state.valid
+            }
+        },
+        entries_ptr: ptr.id,
+        len: env.self_len,
+        cap,
+        ctrl_ptr: ctrl,
+        slots_ptr: slots,
+        bucket_mask: mask.id,
+        growth_left: growth.id
+    })
+
+    const find = methodCall({
+        state: grown.state.ast,
+        target: symbols.self_id,
+        member: "findBucket",
+        arguments: [env.key_id, e.h, symbols.yes]
+    })
+
+    const bucket = optionalUnwrap({ state: find.state.context, value: find.id })
+    const copied = expressionStatement({ state: bucket.state, value: memcpy.id })
+    const hashed = expressionStatement({ state: copied, value: rehash.id })
+    const released = expressionStatement({ state: hashed, value: free_old.id })
+    const updated = assignment({ state: released, target: target.id, value: grown.id })
+
+    const done = insert({
+        state: {
+            ...find.state,
+            context: updated,
+            valid: find.state.valid && updated.valid
+        },
+        exprs: e,
+        bucket: bucket.id,
+        growth: e.next_growth
+    })
+
+    return { ...grown.state, ast: done }
+}

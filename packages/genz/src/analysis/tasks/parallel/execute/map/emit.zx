@@ -5,6 +5,7 @@ import { sourceFlags } from "@/analysis/collections/workflow"
 import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { emitLiteral, emitOperation } from "@/analysis/map_runtime"
 import { isSetOwned } from "@/analysis/uniqueness/owned"
+import { emptyExtensions } from "@/ast/expressions"
 import { effects } from "@/ast/rows"
 
 import { MapOp } from "./model"
@@ -147,6 +148,15 @@ export default function (in: Input): Output {
             expression: {
                 source: out.expressions,
                 forms: out.forms,
+                details: match {
+                    out.optional_type.is_empty => null,
+                    _ => {
+                        extensions: {
+                            ...emptyExtensions({}),
+                            optional_type: out.optional_type
+                        }
+                    }
+                },
                 ownership: AstPayloadOwnership.Owned
             },
             statement: {

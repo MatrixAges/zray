@@ -1,5 +1,10 @@
+import integers from "std:integer"
+
+import { addStateSymbol } from "@/analysis/lower_state"
+
 import fillBools from "./fill_bools"
 import fillU64s from "./fill_u64s"
+import mutationSymbols from "./mutation_symbols"
 import saveSymbols from "./save_symbols"
 
 import type { ActiveBody, LowerState } from "@/analysis/lower_state"
@@ -46,9 +51,16 @@ export default function (in: Input): Output {
 
     const reads = fillU64s({ count: lower.cache_reads.length, value: prep.read_fill })
 
-    const next_lower: LowerState = {
-        ...lower,
+    const mutation = mutationSymbols({
+        body: in.body,
+        kinds: in.emit.cache.types.kinds,
         names: toBytesList(prep.names),
+        count: lower.used.length
+    })
+
+    const prepared: LowerState = {
+        ...lower,
+        names: mutation.names,
         used,
         cache_reads: reads,
         placement: {
@@ -59,11 +71,45 @@ export default function (in: Input): Output {
             proven_bounds: prep.proven_bounds,
             used: 0
         },
-        symbols.borrowed_symbols: borrowed,
-        symbols.mutable_symbols: mutable,
+        symbols: {
+            ...lower.symbols,
+            ...mutation.omit("names"),
+            projected: null,
+            void_mutation: null,
+            borrowed_symbols: borrowed,
+            mutable_symbols: mutable
+        },
         flags.borrow_input: prep.borrow_input,
         flags.allows_allocation: prep.allows_allocation
     }
+
+    const next_lower = loop({ i: 0, state: prepared }, {
+        while: s => s.i < mutation.mut_pointer_symbols.length,
+        next: s => {
+            const key = integers.narrow(s.i)
+
+            const has_ptr = mutation.mut_pointer_symbols[s.i]
+            const has_shadow = mutation.mut_entry_shadows[s.i].is_not_empty
+            const has_unpacked = mutation.unpacked_params.includes(key)
+            const has_const_mut =
+                s.i < mutation.mutated_const_symbols.length &&
+                mutation.mutated_const_symbols[s.i]
+
+            const is_state_sym = (
+                - has_ptr
+                - or has_shadow
+                - or has_unpacked
+                - or has_const_mut
+            )
+
+            if (is_state_sym) {
+                s.state = addStateSymbol({ state: s.state, key })
+            }
+
+            s.i += 1
+        },
+        return: s => s.state
+    })
 
     const next_body: ActiveBody = { ...in.body, effective_store_mode: prep.store_mode }
 

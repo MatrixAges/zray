@@ -9,6 +9,7 @@ import {
     destructure_operation,
     evaluate_operation,
     fuse_route,
+    mut_bind_operation,
     parallel_operation,
     return_operation,
     store_route,
@@ -85,7 +86,7 @@ export default function (in: Input): Output {
             const operation = match statement {
                 StatementKind.Evaluate => evaluate_operation,
                 StatementKind.Constant => bind_operation,
-                StatementKind.MutBind => 0,
+                StatementKind.MutBind => mut_bind_operation,
                 StatementKind.Parallel => parallel_operation,
                 StatementKind.Destructure => destructure_operation,
                 StatementKind.StoreSet => write_operation,

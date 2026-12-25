@@ -21,12 +21,9 @@ export default function (in: Input): Output {
     const worker_lower: LowerState = {
         ...parent,
         cache: emptyExpressionMap({}),
-        symbols: {
-            state_symbols: { count: b.count, keys: b.keys, buckets: b.buckets },
-            stack_symbols: { count: 0, keys: [], buckets: [] },
-            borrowed_symbols: fillBool(parent.used.length),
-            mutable_symbols: parent.symbols.mutable_symbols
-        },
+        symbols.state_symbols: { count: b.count, keys: b.keys, buckets: b.buckets },
+        symbols.stack_symbols: { count: 0, keys: [], buckets: [] },
+        symbols.borrowed_symbols: fillBool(parent.used.length),
         names: with_names,
         used: fillBool(parent.used.length),
         cache_reads: fillU64(parent.cache_reads.length),

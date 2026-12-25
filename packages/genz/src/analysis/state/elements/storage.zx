@@ -1,7 +1,7 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { inlineStored } from "../locals"
+import { inlineStored, stateStored } from "../locals"
 import { Resource } from "../resources/model"
 
 import type { Elements } from "../locals"
@@ -14,6 +14,7 @@ export type Output = {
     child: u32,
     kind: Kind,
     selected: bool,
+    state_stored: bool,
     table: Resource
 }
 
@@ -21,11 +22,13 @@ export default function (in: Input): Output {
     const child = in.types.first[in.list]
     const target = kind(in.types.kinds[child])
 
-    const selected = inlineStored(in.omit("active"))
+    const source = in.omit("active")
+    const selected = inlineStored(source)
+    const state_stored = stateStored(source)
 
     const table = match {
-        !in.active || !selected => Resource.AbiType,
-        target == Kind.List => Resource.StateType,
+        !in.active || (!selected && !state_stored) => Resource.AbiType,
+        state_stored || target == Kind.List => Resource.StateType,
         _ => Resource.AbiLayout
     }
 
@@ -33,6 +36,7 @@ export default function (in: Input): Output {
         child,
         kind: target,
         selected,
+        state_stored,
         table
     }
 }

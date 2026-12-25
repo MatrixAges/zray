@@ -10,8 +10,11 @@ export type Input = { source: Source, flags: u64[] }
 export type Output = bool[]
 
 export default function (in: Input): Output {
+    const targets = in.source.context.body.facts.mut_targets
+
     const selected = in.flags.map(
-        flag =>
+        (flag, index) =>
+            (targets.is_not_empty && targets[index]) ||
             integers.andBits(flag, normalize_flag + renew_flag).is_not_zero
     ).value
 

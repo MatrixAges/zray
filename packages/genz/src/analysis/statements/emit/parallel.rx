@@ -1,0 +1,49 @@
+<Module>
+    <Type from="model" as="Emit" />
+
+    <Args in={Emit.PreparedInput} out={Emit.Outcome} />
+
+    <If
+        on={$in.prepared.invocations.is_not_null &&
+            $in.prepared.receipt.is_not_null &&
+            $in.prepared.receipt.expression.is_not_null}
+    >
+        <Call
+            module="../../parallel/emit/execute/resume"
+            in={{
+                emit: $in.emit,
+                pending: $in.prepared.invocations,
+                value: $in.prepared.receipt.expression
+            }}
+        />
+
+        <Call
+            module="publish_parallel"
+            in={{
+                index: $in.prepared.statement.index,
+                prefix: $in.prepared.prefix,
+                outcome: $ctx.resume
+            }}
+        />
+
+        <Return value={$ctx.publish_parallel} />
+    </If>
+
+    <Call fn="parallel_calls" in={$in.prepared.statement} />
+
+    <Call
+        module="../../parallel/emit/execute/run"
+        in={{ ...$ctx.parallel_calls, emit: $in.emit }}
+    />
+
+    <Call
+        module="publish_parallel"
+        in={{
+            index: $in.prepared.statement.index,
+            prefix: $in.prepared.prefix,
+            outcome: $ctx.run
+        }}
+    />
+
+    <Return value={$ctx.publish_parallel} />
+</Module>

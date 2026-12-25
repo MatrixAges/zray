@@ -1,0 +1,101 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import placeRoot from "./mut_place"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, control: Control, mut_mask?: u32 }
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { expressions, control } = in
+
+    const mut_mask = in.mut_mask.or_zero
+
+    const multi: u32 = 0x80000000
+    const zero: u32 = 0
+
+    const bound = control.mut_bind_symbols
+
+    const initial: u32[] = match {
+        bound.is_empty => [],
+        _ => copy(bound)
+    }
+
+    const params = match {
+        (mut_mask & multi).is_not_zero => loop({
+            bits: mut_mask ^ multi,
+            index: zero,
+            symbols: initial
+        }, {
+            while: s => s.bits.is_not_zero,
+            next: s => {
+                if ((s.bits & 1).is_not_zero) {
+                    s.symbols = s.symbols.push(s.index + 1).value
+                }
+
+                s.index += 1
+                s.bits = s.bits >> 1
+            },
+            return: s => s.symbols
+        }),
+        mut_mask.is_not_zero => initial.push(zero).value,
+        _ => initial
+    }
+
+    const has_projection = expressions.kinds.includes(ExpressionKind.MutProject)
+
+    const infer_writes =
+        in.mut_mask.is_null && expressions.kinds.includes(ExpressionKind.MutWrite)
+
+    if (!has_projection && !infer_writes) {
+        return params
+    }
+
+    return loop({ index: 0, symbols: params }, {
+        while: s => s.index < expressions.kinds.length,
+        next: s => {
+            const kind = expressions.kinds[s.index]
+            const lhs = expressions.lhs[s.index]
+
+            if (infer_writes && kind == ExpressionKind.MutWrite) {
+                const root = placeRoot({ expressions, node: lhs })
+                const symbol = expressions.lhs[root]
+
+                const reference = expressions.kinds[root] == ExpressionKind.Reference
+
+                if (reference && !s.symbols.includes(symbol)) {
+                    s.symbols = s.symbols.push(symbol).value
+                }
+            } else if (has_projection && kind == ExpressionKind.Scope) {
+                const count: u64 = expressions.rhs[s.index]
+                const base: u64 = lhs
+
+                s.symbols = loop({ pos: 0, symbols: s.symbols }, {
+                    while: b => b.pos < count,
+                    next: b => {
+                        const offset = base + 1 + b.pos
+                        const value = expressions.extra[offset + count]
+
+                        if (expressions.kinds[value] == ExpressionKind.MutProject) {
+                            const id = decodeOptional(expressions.extra[offset])
+
+                            if (id.is_not_null) {
+                                b.symbols = b.symbols.push(id).value
+                            }
+                        }
+
+                        b.pos += 1
+                    },
+                    return: b => b.symbols
+                })
+            }
+
+            s.index += 1
+        },
+        return: s => s.symbols
+    })
+}

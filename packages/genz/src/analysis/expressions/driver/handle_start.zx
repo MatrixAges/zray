@@ -1,6 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Mode as LoopMode } from "@/analysis/iteration/layout/model"
+import { isMutation } from "@/analysis/lower_state"
 
 import handleStartBorrow from "./handle_start_borrow"
 import handleStartLoop from "./handle_start_loop"
@@ -33,7 +34,8 @@ export default function (in: Input): Output {
             return match in.next {
                 NextAction.StartExpr(ev) => startExpr(
                     { lower: in.lower, frames: in.frames, ev },
-                    in.body.expressions.kinds
+                    in.body,
+                    in.program.functions.mut_masks
                 ),
                 _ => ({ lower: in.lower, frames: in.frames, next: in.next })
             }
@@ -115,6 +117,7 @@ export default function (in: Input): Output {
                     lower: in.lower,
                     frames: in.frames,
                     borrow,
+                    masks: in.program.functions.mut_masks,
                     body: in.body
                 }),
                 _ => ({ lower: in.lower, frames: in.frames, next: in.next })
@@ -182,11 +185,27 @@ function pushKind(frames: FrameStack, kind: FrameKind, id: u32): FrameStack {
 
 function startExpr(
     req: { lower: LowerState, frames: FrameStack, ev: StartExprAction },
-    kinds: ExpressionKind[]
+    body: ActiveBody,
+    masks: u32[]
 ): Output {
     const id = req.ev.id
     const probe: Probe = req.ev.probe ?? { checked: false, value: null }
-    const is_sys = kinds[id] == ExpressionKind.SystemOp
+    const is_sys = body.expressions.kinds[id] == ExpressionKind.SystemOp
+
+    const local_scope = body.expressions.kinds[id] == ExpressionKind.Scope &&
+        req.lower.symbols.project_symbols.is_not_empty
+
+    if (local_scope || isMutation([body.expressions, masks, id])) {
+        return {
+            lower: req.lower,
+            frames: pushKind(req.frames, FrameKind.FinishTerm, id),
+            next: NextAction.StartRegular({
+                id,
+                mode: emptyMode({}),
+                has_transform: false
+            })
+        }
+    }
 
     if (req.lower.iteration_stack.is_not_empty && !is_sys) {
         return {

@@ -5,6 +5,7 @@ import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import fieldMasks from "../uniqueness/function/summary/field_masks"
+import { exclusivePlace } from "../uniqueness/order"
 import { locate } from "../uniqueness/slots"
 import callReturnAliased from "./call_return_aliased"
 import classifyReadonly from "./classify_readonly"
@@ -35,6 +36,7 @@ export type Input = {
     plan: PlanView,
     written: bool[][],
     bindings: BindingsState,
+    mut_symbols: u32[],
     has_return_aliases: bool,
     fn_return_aliases: Alias[][],
     root_block: u32,
@@ -139,6 +141,16 @@ function inspectSlot(
     if (
         source.expressions.kinds[off_i] == ExpressionKind.Unary &&
             decodeUnaryOperator(source.expressions.rhs[off_i]) == UnaryOperator.Copy
+    ) {
+        return null
+    }
+
+    if (
+        exclusivePlace({
+            expressions: source.expressions,
+            node: offender,
+            symbols: source.mut_symbols
+        })
     ) {
         return null
     }

@@ -83,6 +83,12 @@ export default function (in: Input): Output {
     const planned = match {
         cursor.path.is_not_null => cursor.path.source,
         allow_raw && projection.is_not_null => rawProjection({
+            symbols: emit.lower.symbols.pick(
+                "mut_pointer_symbols",
+                "mut_entry_shadows",
+                "unpacked_params",
+                "mutated_const_symbols"
+            ),
             operand: source.operand,
             projection,
             type_id: source.target_type,

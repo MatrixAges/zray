@@ -1,0 +1,39 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, node: u32 }
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    return loop({ node: in.node, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const kind = expressions.kinds[s.node]
+            const lhs = expressions.lhs[s.node]
+
+            const direct = match kind {
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                ExpressionKind.Index => true,
+                ExpressionKind.OptionalValue => true,
+                ExpressionKind.MutRef => true,
+                _ => false
+            }
+
+            if (direct) {
+                s.node = lhs
+            } else if (
+                kind == ExpressionKind.Scope || kind == ExpressionKind.MutProject
+            ) {
+                s.node = expressions.extra[lhs]
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.node
+    })
+}

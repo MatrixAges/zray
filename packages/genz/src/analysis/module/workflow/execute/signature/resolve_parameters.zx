@@ -1,0 +1,59 @@
+import { parameterTypes } from "@/analysis/lower_state"
+import { materializeType, Representation } from "@/ast/builder/types"
+
+import type { AstState } from "@/ast/builder/state"
+import type { TypeCache } from "@/ast/builder/types"
+
+export type Input = {
+    ast: AstState,
+    cache: TypeCache,
+    input_id: u32,
+    mut_mask: u32
+}
+
+export type Output = {
+    ast: AstState,
+    cache: TypeCache,
+    params: u32[],
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const ids: u32[] = match {
+        in.mut_mask.is_zero => [],
+        _ => parameterTypes([in.cache.types, in.input_id, in.mut_mask])
+    }
+
+    const init_params: u32[] = []
+
+    return loop({
+        ast: in.ast,
+        cache: in.cache,
+        params: init_params,
+        i: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.i < ids.length,
+        next: s => {
+            const item = materializeType({
+                ast: s.ast,
+                cache: s.cache,
+                type_id: ids[s.i],
+                representation: Representation.StateType,
+                state_active: true
+            })
+
+            s.ast = item.ast
+            s.cache = item.cache
+            s.params = s.params.push(item.id).value
+            s.valid = item.valid
+            s.i += 1
+        },
+        return: s => ({
+            ast: s.ast,
+            cache: s.cache,
+            params: s.params,
+            valid: s.valid
+        })
+    })
+}

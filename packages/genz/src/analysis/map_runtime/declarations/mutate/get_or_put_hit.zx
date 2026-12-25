@@ -1,0 +1,44 @@
+import { callId, stmtPos } from "@/analysis/runtime_ast"
+import { address, field, identifier, result, subscript } from "@/ast/context"
+
+import type { Env } from "./env"
+import type { Output as Hit } from "./set_slow_hit"
+
+export type Input = { env: Env, b_id: u32 }
+
+export type Output = Hit
+
+export default function (in: Input): Output {
+    const { env } = in
+    const { ast } = env.state
+
+    const slot = identifier({ state: ast.context, name: "slot_idx" })
+    const index = subscript({ state: slot.state, target: env.self_slots, index: in.b_id })
+
+    const entry = subscript({
+        state: index.state,
+        target: env.self_entries,
+        index: slot.id
+    })
+
+    const key = field({ state: entry.state, target: entry.id, name: "key" })
+    const ptr = address({ state: key.state, value: entry.id })
+
+    const eql = callId({
+        state: { ...ast, context: ptr.state, valid: ast.valid && ptr.state.valid },
+        name: "eqlKey",
+        arguments: [key.id, env.key_id]
+    })
+
+    const hit_start = stmtPos(eql.state)
+    const ret = result({ state: eql.state.context, value: ptr.id })
+    const done = { ...eql.state, context: ret, valid: eql.state.valid && ret.valid }
+
+    return {
+        state: { ...env.state, ast: done },
+        eql_call: eql.id,
+        self_slot: index.id,
+        hit_start,
+        hit_count: stmtPos(done) - hit_start
+    }
+}

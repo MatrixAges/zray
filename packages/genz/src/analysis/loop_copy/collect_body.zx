@@ -2,6 +2,7 @@ import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import children from "../ir/children"
+import { mutSymbols } from "../uniqueness/order"
 import appendWarnings from "./append_warnings"
 import inspectExpr from "./inspect_expr"
 import localBindings from "./local_bindings"
@@ -29,6 +30,7 @@ export type Input = {
     fn_return_aliases: Alias[][],
     root_block: u32,
     fn_index?: u32,
+    mut_mask?: u32,
     warnings: Warning[],
     include_non_loop: bool,
     function_files?: string[]
@@ -46,6 +48,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const visited: bool[] = Array.filled(count, false)
 
+    const mut_symbols = mutSymbols(in.pick("expressions", "control", "mut_mask"))
     const seed = seedFrames({ control: in.control, root_block: in.root_block })
 
     const empty_u32: u32[] = []
@@ -134,6 +137,7 @@ export default function (in: Input): Output {
                             plan: in.plan,
                             written: in.written,
                             bindings,
+                            mut_symbols,
                             has_return_aliases: scan.ret_alias,
                             fn_return_aliases: in.fn_return_aliases,
                             root_block: in.root_block,

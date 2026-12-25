@@ -39,8 +39,14 @@ export type Output = { emit: EmitState, value: u32 }
 export default function (in: Input): Output {
     const { emit, environment, symbol, type_id, iteration } = in
 
+    const symbols = emit.lower.symbols
+    const shadows = symbols.mut_entry_shadows
+
     const formed = reference({
+        shadow: symbol < shadows.length && shadows[symbol].is_not_empty,
+        unpacked: symbols.unpacked_params.includes(symbol),
         ...environment.omit("names"),
+        mut_pointer_symbols: emit.lower.symbols.mut_pointer_symbols,
         name: environment.names[symbol],
         symbol,
         iteration,

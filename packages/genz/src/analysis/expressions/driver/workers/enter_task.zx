@@ -33,12 +33,8 @@ export default function (in: Input): Output {
     const worker_lower: LowerState = {
         ...next_parent,
         cache: emptyExpressionMap({}),
-        symbols: {
-            state_symbols: next_parent.symbols.state_symbols,
-            stack_symbols: { count: 0, keys: [], buckets: [] },
-            borrowed_symbols: fillBool(next_parent.used.length),
-            mutable_symbols: next_parent.symbols.mutable_symbols
-        },
+        symbols.stack_symbols: { count: 0, keys: [], buckets: [] },
+        symbols.borrowed_symbols: fillBool(next_parent.used.length),
         names: with_names,
         used: fillBool(next_parent.used.length),
         cache_reads: fillU64(next_parent.cache_reads.length),

@@ -72,6 +72,7 @@ export default function (in: Input): Output {
         queries: state_plan.queries,
         selected: state_plan.selected,
         element_storage: state_plan.element_storage,
+        state_elements: state_plan.state_elements,
         referenced: state_plan.borrowed,
         unboxed: state_plan.unboxed,
         shared: in.program.shared_types
@@ -108,6 +109,7 @@ export default function (in: Input): Output {
         selected: state_plan.selected,
         unboxed: state_plan.unboxed,
         element_storage: state_plan.element_storage,
+        state_elements: state_plan.state_elements,
         value_functions: in.program.value_functions,
         flags: plan.flags,
         iteration: has_iter,
@@ -200,11 +202,20 @@ export default function (in: Input): Output {
         _ => empty_sa
     }
 
+    const plain_consts = in.lower.symbols.mutated_const_symbols.is_empty
+
+    const fields_allowed = (
+        - lf.is_null
+        - and !has_iter
+        - and in.lower.capture.is_null
+        - and plain_consts
+    )
+
     const loop_context: LoopContext = {
         scratch_loops: in.lower.placement.scratch_loops,
         slot_counts: in.program.slot_counts,
         symbol_count: in.body.symbols.names.length,
-        fields_allowed: lf.is_null && !has_iter && in.lower.capture.is_null,
+        fields_allowed,
         identity_free_functions: in.program.identity_free_functions
     }
 

@@ -1,0 +1,220 @@
+import integers from "std:integer"
+
+import { allocator_name } from "@/analysis/construction"
+import { reserve_exclusive_name } from "@/analysis/growth"
+import runtimeRef from "@/analysis/runtime/ref"
+import { fresh } from "@/ast"
+import {
+    address,
+    assignment,
+    binary,
+    binding,
+    block,
+    boolean,
+    branch,
+    builtin,
+    call,
+    dereference,
+    errorValue,
+    field,
+    identifier,
+    integer,
+    result,
+    subscript
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as Op, ExpressionsBuiltinName } from "@/printer/model"
+
+import sync from "./sync"
+
+import type { Node, State } from "@/ast/context"
+
+export type Input = {
+    state: State,
+    base: u32,
+    indirect: bool,
+    index: u32,
+    element?: u32,
+    entry: u8[],
+    shared: bool
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const tag = fresh({ serial: in.state.serial, prefix: "mut_index_" })
+    const idx = fresh({ serial: tag.serial, prefix: "mut_pos_" })
+    const ptr = fresh({ serial: idx.serial, prefix: "mut_base_" })
+    const initial = { ...in.state, serial: ptr.serial }
+
+    const local = identifier({ state: initial, name: ptr.name })
+
+    const base: Node = match {
+        in.indirect => dereference({ state: local.state, value: local.id }),
+        _ => ({ state: local.state, id: in.base })
+    }
+
+    const position = identifier({ state: base.state, name: idx.name })
+    const len = field({ state: position.state, target: base.id, name: "len" })
+
+    const start =
+        initial.source.statement_base + integers.narrow(initial.statements.tags.length)
+
+    const element = in.element
+
+    const guarded = match {
+        element.is_not_null => reserve({
+            state: len.state,
+            base: base.id,
+            len: len.id,
+            element,
+            entry: in.entry,
+            shared: in.shared
+        }),
+        _ => ({ state: len.state, condition: 0 })
+    }
+
+    const failure = errorValue({ state: guarded.state, value: "IndexOutOfBounds" })
+    const failed = result({ state: failure.state, value: failure.id })
+    const first = failed.statements.tags.length
+    const error_row = initial.source.statement_base + integers.narrow(first) - 1
+
+    const saved = match {
+        in.indirect => binding({
+            state: failed,
+            name: ptr.name,
+            value: in.base,
+            type_expr: null
+        }),
+        _ => failed
+    }
+
+    const bound = binding({
+        state: saved,
+        name: idx.name,
+        value: in.index,
+        type_expr: null
+    })
+
+    const writable = match {
+        element.is_not_null => branch({
+            state: bound,
+            condition: guarded.condition,
+            yes_start: start,
+            yes_count: error_row - start,
+            no_start: 0,
+            no_count: 0
+        }),
+        _ => bound
+    }
+
+    const invalid = binary({
+        state: writable,
+        operator: Op.GreaterEqual,
+        left: position.id,
+        right: len.id
+    })
+
+    const checked = branch({
+        state: invalid.state,
+        condition: invalid.id,
+        yes_start: error_row,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const buffer: Node = match {
+        element.is_not_null => field({ state: checked, target: base.id, name: "ptr" }),
+        _ => ({ state: checked, id: base.id })
+    }
+
+    const cast = builtin({
+        state: buffer.state,
+        name: ExpressionsBuiltinName.IntCast,
+        arguments: [position.id]
+    })
+
+    const item = subscript({ state: cast.state, target: buffer.id, index: cast.id })
+    const pointer = address({ state: item.state, value: item.id })
+
+    return block({
+        state: pointer.state,
+        label: tag.name,
+        first,
+        value: pointer.id
+    })
+}
+
+function reserve(spec: {
+    state: State,
+    base: u32,
+    len: u32,
+    element: u32,
+    entry: u8[],
+    shared: bool
+}): { state: State, condition: u32 } {
+    const cap = field({ state: spec.state, target: spec.base, name: "cap" })
+    const zero = integer({ state: cap.state, value: 0 })
+
+    const readonly = binary({
+        state: zero.state,
+        operator: Op.Equal,
+        left: cap.id,
+        right: zero.id
+    })
+
+    const nonempty = binary({
+        state: readonly.state,
+        operator: Op.Greater,
+        left: spec.len,
+        right: zero.id
+    })
+
+    const condition = binary({
+        state: nonempty.state,
+        operator: Op.LogicalAnd,
+        left: readonly.id,
+        right: nonempty.id
+    })
+
+    const callee = runtimeRef({
+        state: condition.state,
+        shared_types: spec.shared,
+        name: reserve_exclusive_name
+    })
+
+    const allocator = identifier({ state: callee.state, name: allocator_name.bytes })
+    const transfer = boolean({ state: allocator.state, value: true })
+
+    const grown = call({
+        state: transfer.state,
+        callee: callee.id,
+        arguments: [
+            spec.element,
+            allocator.id,
+            spec.base,
+            spec.len,
+            transfer.id,
+            spec.len
+        ],
+        fallible: true
+    })
+
+    const assigned = assignment({
+        state: grown.state,
+        target: spec.base,
+        value: grown.id
+    })
+
+    return {
+        state: match {
+            spec.entry.is_not_empty => sync({
+                state: assigned,
+                entry: spec.entry,
+                value: spec.base
+            }),
+            _ => assigned
+        },
+        condition: condition.id
+    }
+}

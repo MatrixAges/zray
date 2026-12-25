@@ -34,7 +34,12 @@ export default function (in: Input): Output {
     const source = in.source
 
     const element = storage({
-        ...source.pick("types", "selected", "element_storage"),
+        ...source.pick(
+            "types",
+            "selected",
+            "element_storage",
+            "state_elements"
+        ),
         list: source.root,
         active: in.active
     })
@@ -42,6 +47,10 @@ export default function (in: Input): Output {
     const { child, selected, table } = element
 
     if (in.operation == Operation.Type) {
+        return { ...initial, type_id: child, table }
+    }
+
+    if (element.state_stored && element.kind != Kind.List) {
         return { ...initial, type_id: child, table }
     }
 
@@ -60,7 +69,7 @@ export default function (in: Input): Output {
         passthrough: !represented && !selected,
         discard: false,
         discard_name: [],
-        stored: selected && element.kind == Kind.List,
+        stored: (selected || element.state_stored) && element.kind == Kind.List,
         capture,
         type_id: child,
         mode: match {

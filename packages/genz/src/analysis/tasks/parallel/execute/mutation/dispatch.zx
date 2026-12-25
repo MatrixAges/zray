@@ -1,0 +1,149 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_scalar, scalar_void } from "core/type_table/const"
+
+import { isParamMut } from "@/analysis/lower_state"
+
+import { PendingState } from "../model"
+import invoke from "./invoke"
+import operands from "./operands"
+import place from "./place"
+import project from "./project"
+import write from "./write"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Dispatch as Output, Evaluation as Input, Mutation } from "../model"
+
+export default function (in: Input): Output {
+    const resume = in.resume
+    const pending = resume.is_not_null ? resume.pending : null
+
+    const saved: Mutation? = match {
+        pending.is_not_null => match pending {
+            PendingState.Mutation(m) => m,
+            _ => null
+        },
+        _ => null
+    }
+
+    const plan: Mutation = match {
+        saved.is_not_null && resume.is_not_null => {
+            ...saved,
+            values: copy(saved.values).push(resume.receipt.expression.or_zero).value
+        },
+        _ => operands(in)
+    }
+
+    if (plan.values.length < plan.operands.length) {
+        const id = plan.operands[plan.values.length]
+
+        return {
+            emit: in.emit,
+            uses_context: false,
+            uses_io: false,
+            pending: PendingState.Mutation(plan),
+            work: { expression: { id, layout: false, allow_pointer: false } }
+        }
+    }
+
+    const table = in.core_expressions
+    const kind = table.kinds[in.id]
+    const base: u64 = table.lhs[in.id]
+    const empty: u32[] = []
+
+    const ready = loop({
+        emit: in.emit,
+        args: empty,
+        shadows: empty,
+        indirect: false,
+        i: 0,
+        offset: 0
+    }, {
+        while: s => s.i < plan.args.length,
+        next: s => {
+            if (isParamMut([plan.mask, s.i])) {
+                const addr = place({
+                    emit: s.emit,
+                    table,
+                    id: plan.args[s.i],
+                    values: plan.values,
+                    offset: s.offset,
+                    pointer: kind != ExpressionKind.MutWrite
+                })
+
+                s.emit = addr.emit
+                s.args = s.args.push(addr.value).value
+                s.offset = addr.offset
+                s.indirect = addr.indirect
+
+                if (addr.shadow.is_not_null) {
+                    s.shadows = s.shadows.push(addr.shadow).value
+                }
+            } else {
+                s.args = s.args.push(plan.values[s.offset]).value
+                s.offset += 1
+            }
+
+            s.i += 1
+        }
+    })
+
+    const result: { emit: EmitState, value: u32 } = match {
+        kind == ExpressionKind.Call => invoke({
+            emit: ready.emit,
+            function_id: table.extra[base],
+            call: in.call,
+            by_value: in.projection.value_functions[table.extra[base]],
+            args: ready.args,
+            shadows: ready.shadows
+        }),
+        kind == ExpressionKind.MutWrite => write({
+            emit: ready.emit,
+            target: ready.args[0],
+            indirect: ready.indirect,
+            shadow: ready.shadows.first,
+            value: plan.values[ready.offset]
+        }),
+        kind == ExpressionKind.MutProject && table.rhs[in.id].is_not_zero => project({
+            emit: ready.emit,
+            pointer: ready.args[0],
+            key: plan.values[ready.offset],
+            key_type: table.types[table.extra[base + 1]],
+            value: plan.values[ready.offset + 1],
+            value_type: table.types[in.id]
+        }),
+        _ => ({
+            emit: ready.emit,
+            value: ready.args[0]
+        })
+    }
+
+    const cache = result.emit.lower.cache
+    const changed = kind == ExpressionKind.Call || kind == ExpressionKind.MutWrite
+    const symbols = result.emit.lower.symbols
+    const type_id = table.types[in.id]
+
+    const is_void =
+        in.types.kinds[type_id] == kind_scalar && in.types.first[type_id] == scalar_void
+
+    return {
+        emit: {
+            ...result.emit,
+            lower.symbols.projected: match {
+                kind == ExpressionKind.MutProject => {
+                    value: result.value,
+                    symbol: symbols.project_symbols[in.id],
+                    type_id
+                },
+                _ => null
+            },
+            lower.symbols.void_mutation: changed && is_void ? result.value : null,
+            lower.cache: match {
+                changed => { ...cache, count: 0, current_gen: cache.current_gen + 1 },
+                _ => cache
+            }
+        },
+        uses_context: false,
+        uses_io: result.emit.lower.flags.uses_io,
+        expression: result.value
+    }
+}

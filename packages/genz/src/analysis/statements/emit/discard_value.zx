@@ -1,5 +1,7 @@
 import { discardOperand } from "@/analysis/lower_state/emit"
 
+import { isMutation } from "../../binding/execute/mutation"
+import mutation from "../../binding/execute/mutation"
 import discard from "../basic/discard"
 import { publishBasic } from "../rows"
 
@@ -9,6 +11,10 @@ import type { SpanOutput as Output } from "../rows"
 export type Input = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
+    if (isMutation({ symbols: in.emit.lower.symbols, value: in.value })) {
+        return mutation(in)
+    }
+
     const prepared = discardOperand({ emit: in.emit, value: in.value })
 
     return publishBasic({

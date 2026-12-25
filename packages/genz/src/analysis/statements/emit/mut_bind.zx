@@ -1,0 +1,39 @@
+import { requireAllocation } from "memory"
+
+import { isMutation } from "../../binding/execute/mutation"
+import bindMutation from "../../binding/execute/mutation"
+import publish from "./publish"
+
+import type { Outcome, PreparedInput as Input } from "./model"
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    const { statement, receipt, prefix } = in.prepared
+
+    if (receipt.is_not_null && receipt.expression.is_not_null) {
+        if (isMutation({ symbols: in.emit.lower.symbols, value: receipt.expression })) {
+            const bound = bindMutation({ emit: in.emit, value: receipt.expression })
+
+            const done = publish([
+                bound.emit,
+                statement.index,
+                prefix,
+                bound.span,
+                false
+            ])
+
+            return { emit: done.emit, emitted: done.committed }
+        }
+
+        requireAllocation(false)
+
+        return { emit: in.emit }
+    }
+
+    const control = statement.context.control
+    const payload = control.statement_payloads[statement.statement]
+    const id = control.mut_bind_values[payload]
+
+    return { emit: in.emit, work: { expression: { id, layout: false } } }
+}

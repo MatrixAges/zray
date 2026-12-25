@@ -108,11 +108,14 @@ export default function (in: Input): Output {
                             first_kind == Kind.TaggedUnion,
                         _ => false
                     }
+                    const flags = current.source.state_elements
+                    const idx = current.index
+                    const state_rows = idx < flags.length && flags[idx]
+                    const inline_rows = inline_kind && inline_child && !state_rows
+
                     const rows = match target {
                         Kind.List =>
-                            current.source.element_storage[current.index] &&
-                            inline_kind &&
-                            inline_child,
+                            current.source.element_storage[idx] && inline_rows,
                         Kind.Optional => read({
                             value: current.values[first],
                             property: Property.InlineRows
@@ -139,7 +142,6 @@ export default function (in: Input): Output {
     return loop({
         types: in.types,
         selected: in.selected,
-        element_storage: in.element_storage,
         values: pass1.values,
         index: 0,
         changed: false,

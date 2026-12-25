@@ -1,0 +1,26 @@
+import { assignment, field, identifier, method } from "@/ast/context"
+
+import type { State } from "@/ast/context"
+
+export type Input = { state: State, entry: u8[], value: u32 }
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const entry = identifier({ state: in.state, name: in.entry })
+    const val = field({ state: entry.state, target: entry.id, name: "val" })
+
+    const view = method({
+        state: val.state,
+        target: in.value,
+        path: ["view"],
+        arguments: []
+    })
+
+    const saved = assignment({ state: view.state, target: val.id, value: view.id })
+
+    const capacity = field({ state: saved, target: entry.id, name: "val_cap" })
+    const cap = field({ state: capacity.state, target: in.value, name: "cap" })
+
+    return assignment({ state: cap.state, target: capacity.id, value: cap.id })
+}

@@ -1,0 +1,19 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = [Expressions, u32[], u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [table, masks, id] = in
+
+    return match table.kinds[id] {
+        ExpressionKind.MutRef => true,
+        ExpressionKind.MutWrite => true,
+        ExpressionKind.MutProject => true,
+        ExpressionKind.Call => masks[table.extra[table.lhs[id]]].is_not_zero,
+        _ => false
+    }
+}

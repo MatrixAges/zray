@@ -18,6 +18,7 @@ export type Input = {
     records: bool[],
     visible: bool[],
     element_storage: bool[],
+    state_elements: bool[],
     expressions: Expressions,
     roots: u32[],
     fresh_functions?: bool[]
@@ -54,10 +55,13 @@ export default function (in: Input): Output {
 
                 const not_pop = operation != CollectionKind.Pop
 
+                const inline_rows =
+                    inlineRows(in.element_storage, in.state_elements, list)
+
                 const list_object = (
                     - is_list
                     - and not_pop
-                    - and in.element_storage[list]
+                    - and inline_rows
                     - and current.records[index]
                 )
 
@@ -107,7 +111,8 @@ export default function (in: Input): Output {
                 const index: u64 = child
 
                 const object_type = match {
-                    in.element_storage[list] && current.records[index] =>
+                    inlineRows(in.element_storage, in.state_elements, list) &&
+                        current.records[index] =>
                         kind(current.types.kinds[index]) == Kind.Object,
                     _ => false
                 }
@@ -162,7 +167,7 @@ export default function (in: Input): Output {
                 const index: u64 = child
 
                 const target_record =
-                    in.element_storage[output_list] &&
+                    inlineRows(in.element_storage, in.state_elements, output_list) &&
                     current.records[index] &&
                     kind(current.types.kinds[index]) == Kind.Object
 
@@ -203,7 +208,7 @@ export default function (in: Input): Output {
                 const child = in.types.first[list]
                 const index: u64 = child
                 const record =
-                    in.element_storage[list] &&
+                    inlineRows(in.element_storage, in.state_elements, list) &&
                     in.records[index] &&
                     kind(in.types.kinds[index]) == Kind.Object
 
@@ -234,4 +239,9 @@ export default function (in: Input): Output {
         },
         return: current => current.roots
     })
+}
+
+function inlineRows(element_storage: bool[], state_elements: bool[], list: u64): bool {
+    return element_storage[list] &&
+        !(list < state_elements.length && state_elements[list])
 }

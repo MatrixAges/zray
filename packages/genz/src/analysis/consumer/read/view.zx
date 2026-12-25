@@ -2,7 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { inlineStored as stored } from "../../state/locals"
+import { stateStored } from "../../state/locals"
 import { Property, read } from "../../state/queries"
 import { Representation } from "./model"
 
@@ -51,15 +51,14 @@ export default function (in: Input): Output {
     const target = kind(source.types.kinds[type_id])
 
     if (target == Kind.List) {
-        const child: u64 = source.types.first[type_id]
-
-        if (kind(source.types.kinds[child]) != Kind.List) {
-            return Representation.BorrowList
-        }
-
         if (
-            !stored({
-                ...source.pick("types", "selected", "element_storage"),
+            !stateStored({
+                ...source.pick(
+                    "types",
+                    "selected",
+                    "element_storage",
+                    "state_elements"
+                ),
                 list: type_id
             })
         ) {

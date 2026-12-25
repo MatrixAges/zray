@@ -1,0 +1,173 @@
+import { branchStmt, callId, idents, methodCall, stmtPos } from "@/analysis/runtime_ast"
+import { binary, binding, integer, result } from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { ctzU32 } from "../ast"
+import getOrPutHit from "./get_or_put_hit"
+import insert from "./get_or_put_insert"
+
+import type { State } from "../model"
+import type { Exprs } from "./get_or_put_exprs"
+
+export type Input = { state: State, exprs: Exprs }
+
+export type Output = { state: State, start: u32, count: u32 }
+
+export default function (in: Input): Output {
+    const { state, exprs: e } = in
+    const { env } = e
+    const { ast, symbols } = state
+
+    const ids = idents({ state: ast.context, names: ["ms", "em", "b"] })
+    const ms = ids.ids[0]
+    const em = ids.ids[1]
+    const b = ids.ids[2]
+    const empty = integer({ state: ids.state, value: 128 })
+
+    const matches = callId({
+        state: { ...ast, context: empty.state, valid: ast.valid && empty.state.valid },
+        name: "matchByte",
+        arguments: [env.self_ctrl, e.g, e.tag]
+    })
+
+    const empties = callId({
+        state: matches.state,
+        name: "matchByte",
+        arguments: [env.self_ctrl, e.g, empty.id]
+    })
+
+    const slow = methodCall({
+        state: empties.state,
+        target: symbols.self_id,
+        member: "getOrPutDefaultSlow",
+        arguments: [symbols.allocator, env.key_id, e.default_val]
+    })
+
+    const match_offset = ctzU32({ state: { ...state, ast: slow.state }, value: ms })
+    const empty_offset = ctzU32({ state: match_offset.state, value: em })
+    const base = empty_offset.state.ast
+
+    const first_match = binary({
+        state: base.context,
+        operator: O.Add,
+        left: e.g,
+        right: match_offset.id
+    })
+
+    const first_empty = binary({
+        state: first_match.state,
+        operator: O.Add,
+        left: e.g,
+        right: empty_offset.id
+    })
+
+    const has_match = binary({
+        state: first_empty.state,
+        operator: O.NotEqual,
+        left: ms,
+        right: symbols.zero
+    })
+
+    const has_empty = binary({
+        state: has_match.state,
+        operator: O.NotEqual,
+        left: em,
+        right: symbols.zero
+    })
+
+    const can_insert = binary({
+        state: has_empty.state,
+        operator: O.LogicalAnd,
+        left: has_empty.id,
+        right: e.has_room
+    })
+
+    const fast = binary({
+        state: can_insert.state,
+        operator: O.LogicalAnd,
+        left: e.owned,
+        right: e.has_buckets
+    })
+
+    const prepared = {
+        ...base,
+        context: fast.state,
+        valid: base.valid && fast.state.valid
+    }
+
+    const hit = getOrPutHit({
+        env: { ...env, state: { ...state, ast: prepared } },
+        b_id: b
+    })
+
+    const checked = hit.state.ast
+    const check_start = stmtPos(checked)
+    const bucket = binding({ state: checked.context, name: "b", value: first_match.id })
+    const slot = binding({ state: bucket, name: "slot_idx", value: hit.self_slot })
+
+    const check = branchStmt({
+        state: { ...checked, context: slot, valid: checked.valid && slot.valid },
+        condition: hit.eql_call,
+        yes_start: hit.hit_start,
+        yes_count: hit.hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const insert_start = stmtPos(check)
+
+    const inserted = insert({
+        state: check,
+        exprs: e,
+        bucket: first_empty.id,
+        growth: e.next_growth
+    })
+
+    const miss_start = stmtPos(inserted)
+    const empty_mask = binding({ state: inserted.context, name: "em", value: empties.id })
+
+    const miss = branchStmt({
+        state: {
+            ...inserted,
+            context: empty_mask,
+            valid: inserted.valid && empty_mask.valid
+        },
+        condition: can_insert.id,
+        yes_start: insert_start,
+        yes_count: miss_start - insert_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const fast_start = stmtPos(miss)
+    const hash = binding({ state: miss.context, name: "h", value: e.hash_call })
+    const tag = binding({ state: hash, name: "tag", value: e.tag_call })
+    const mask = binding({ state: tag, name: "gmask", value: e.group_mask })
+    const group = binding({ state: mask, name: "g", value: e.first_group })
+    const match_mask = binding({ state: group, name: "ms", value: matches.id })
+
+    const probe = branchStmt({
+        state: { ...miss, context: match_mask, valid: miss.valid && match_mask.valid },
+        condition: has_match.id,
+        yes_start: check_start,
+        yes_count: insert_start - check_start,
+        no_start: miss_start,
+        no_count: fast_start - miss_start
+    })
+
+    const start = stmtPos(probe)
+
+    const guarded = branchStmt({
+        state: probe,
+        condition: fast.id,
+        yes_start: fast_start,
+        yes_count: start - fast_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const ret = result({ state: guarded.context, value: slow.id })
+    const done = { ...guarded, context: ret, valid: guarded.valid && ret.valid }
+
+    return { state: { ...state, ast: done }, start, count: stmtPos(done) - start }
+}

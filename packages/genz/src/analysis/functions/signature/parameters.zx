@@ -1,4 +1,5 @@
-import { primitive } from "@/ast/context"
+import { isParamMut, multi_param, parameterName } from "@/analysis/lower_state"
+import { pointer, primitive } from "@/ast/context"
 import { append } from "@/ast/fields"
 import { ExpressionsPrimitive } from "@/printer/model"
 
@@ -20,16 +21,42 @@ import type { Input, Prepared as Output, State } from "./model"
 export default function (in: Input): Output {
     const allocator = resource(in)
 
-    const input: State = {
-        context: allocator.context,
-        fields: append({
-            table: allocator.fields,
-            name: input_name.bytes,
-            value: in.input_type,
-            default_value: null,
-            comptime_parameter: false
-        })
+    const mask = in.mut_mask.or_zero
+    const raw_params = in.mut_parameters.or_empty
+
+    const params = match {
+        raw_params.is_not_empty => raw_params,
+        _ => [in.input_type]
     }
+
+    const input = loop({ i: 0, state: allocator }, {
+        while: s => s.i < params.length,
+        next: s => {
+            const param: Node = match {
+                isParamMut([mask, s.i]) => pointer({
+                    state: s.state.context,
+                    value: params[s.i]
+                }),
+                _ => ({
+                    state: s.state.context,
+                    id: params[s.i]
+                })
+            }
+
+            s.state = {
+                context: param.state,
+                fields: append({
+                    table: s.state.fields,
+                    name: mask >= multi_param ? parameterName(s.i) : input_name.bytes,
+                    value: param.id,
+                    default_value: null,
+                    comptime_parameter: false
+                })
+            }
+            s.i += 1
+        },
+        return: s => s.state
+    })
 
     const context_type: Node = match {
         in.store_count.is_positive => primitive({

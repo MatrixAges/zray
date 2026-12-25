@@ -20,7 +20,13 @@
         <Return value={$ctx.resume} />
     </If>
 
-    <Call fn="uses_capacity" in={$in.source.placement.expressions} />
+    <Call
+        fn="uses_capacity"
+        in={{
+            expressions: $in.source.placement.expressions,
+            mut_mask: $in.source.mut_mask
+        }}
+    />
 
     <If on={$in.source.aggregate}>
         <Call
@@ -100,7 +106,7 @@
                     value: $ctx.plan.value_output,
                     state_active: true,
                     borrow_input: $ctx.borrow_check,
-                    abi_state: true,
+                    abi_state: $in.source.mut_mask.is_zero,
                     stmt: null,
                     effects: {
                         uses_context: false,
@@ -119,10 +125,10 @@
                 open_value: {
                     mode: {
                         enter: true,
-                        bind_input: false,
+                        bind_input: $in.source.mut_mask.is_not_zero,
                         value_output: $ctx.plan.value_output
                     },
-                    abi_state: true,
+                    abi_state: $in.source.mut_mask.is_zero,
                     reset: !$in.source.prototype_only,
                     borrow_input: $ctx.borrow_check
                 }

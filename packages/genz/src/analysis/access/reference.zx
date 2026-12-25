@@ -18,6 +18,9 @@ export type Input = {
     thread: bool,
     borrow_input: bool,
     borrowed_symbols: bool[],
+    mut_pointer_symbols: bool[],
+    shadow: bool,
+    unpacked: bool,
     allow_pointer: bool,
     expression_base: u32
 }
@@ -64,11 +67,15 @@ export default function (in: Input): Output {
     const raw_abi_input = in.abi_state && in.symbol.is_zero
     const borrowed_input = ptr_symbol && (!in.allow_pointer || raw_abi_input)
 
-    const deref_input = thread_input || borrowed_input
+    const pointers = in.mut_pointer_symbols
+    const mut_pointer = sym_index < pointers.length && pointers[sym_index]
+    const deref_input = thread_input || borrowed_input || mut_pointer
 
     const deref_result = match {
+        mut_pointer => Result.Direct,
         thread_input => Result.Direct,
         in.iteration => Result.Direct,
+        in.shadow || in.unpacked => Result.Direct,
         !in.active => Result.Direct,
         get({ index: in.state, key: in.symbol }).is_not_null => Result.Direct,
         in.public_value_output && in.symbol.is_zero => Result.ViewValue,
@@ -109,6 +116,7 @@ export default function (in: Input): Output {
     }
 
     const result = match {
+        in.shadow || in.unpacked => Result.Direct,
         !in.active => Result.Direct,
         ptr_symbol && in.allow_pointer && !raw_abi_input => Result.Direct,
         get({ index: in.state, key: in.symbol }).is_not_null => Result.Direct,

@@ -1,0 +1,180 @@
+import { kind_scalar, scalar_void } from "core/type_table/const"
+
+import { allocator_name } from "@/analysis/construction"
+import { Variant } from "@/analysis/functions/requests"
+import selectName from "@/analysis/functions/requests/reference/select_name"
+import { io_name, process_name } from "@/analysis/functions/signature"
+import { pushFunctionRequest } from "@/analysis/lower_state"
+import { emitOrigin, publishContext } from "@/analysis/lower_state/emit"
+import { fresh } from "@/ast"
+import {
+    binding,
+    block,
+    call,
+    expressionStatement,
+    field,
+    identifier,
+    importPath,
+    initialize,
+    unit
+} from "@/ast/context"
+
+import sync from "./sync"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Node, State } from "@/ast/context"
+import type { CallInput } from "../model"
+
+export type Input = {
+    emit: EmitState,
+    function_id: u32,
+    call: CallInput,
+    by_value: bool,
+    args: u32[],
+    shadows: u32[]
+}
+
+export type Output = { emit: EmitState, value: u32 }
+
+export default function (in: Input): Output {
+    const id = in.function_id
+    const env = in.call.environment
+    const variant = in.by_value ? Variant.Value : Variant.Regular
+
+    const callee = selectName({
+        id,
+        variant,
+        module: env.modules.is_not_null ? env.modules[id] : null,
+        recursive: env.self_function == id,
+        local_regular: env.local_regular
+    })
+
+    const initial = initialize(emitOrigin(in.emit))
+
+    const target = match {
+        callee.module.is_not_null => imported({
+            state: initial,
+            name: callee.text,
+            module: callee.module
+        }),
+        _ => identifier({ state: initial, name: callee.text })
+    }
+
+    const alloc = identifier({ state: target.state, name: allocator_name.bytes })
+    const args: u32[] = [alloc.id]
+    const needs_io = in.call.io_functions[id]
+    const needs_process = in.call.process_functions[id]
+    const needed = [needs_io, needs_process]
+    const names = [io_name, process_name]
+
+    const params = loop({ state: alloc.state, args: args.concat(in.args).value, i: 0 }, {
+        while: s => s.i < needed.length,
+        next: s => {
+            if (needed[s.i]) {
+                const arg = identifier({
+                    state: s.state,
+                    name: names[s.i].bytes
+                })
+
+                s.args = s.args.push(arg.id).value
+                s.state = arg.state
+            }
+
+            s.i += 1
+        }
+    })
+
+    const invoked = call({
+        state: params.state,
+        callee: target.id,
+        arguments: params.args,
+        fallible: true
+    })
+
+    const types = in.emit.cache.types
+    const output_id = in.call.output_types[id]
+
+    const empty =
+        types.kinds[output_id] == kind_scalar && types.first[output_id] == scalar_void
+
+    const result = match {
+        in.shadows.is_empty => invoked,
+        _ => saveEntries({ source: in, invoked, empty })
+    }
+
+    const emit = publishContext({ emit: in.emit, context: result.state })
+
+    const lower = match {
+        callee.request => pushFunctionRequest({ state: emit.lower, id, variant }),
+        _ => emit.lower
+    }
+
+    return {
+        emit: {
+            ...emit,
+            lower: {
+                ...lower,
+                flags.uses_allocator: true,
+                flags.uses_io: lower.flags.uses_io || needs_io,
+                flags.uses_process: lower.flags.uses_process || needs_process
+            }
+        },
+        value: result.id
+    }
+}
+
+function imported(spec: { state: State, module: string, name: u8[] }): Node {
+    const module = importPath({ state: spec.state, module: spec.module, path: [] })
+
+    return field({ state: module.state, target: module.id, name: spec.name })
+}
+
+function saveEntries(spec: { source: Input, invoked: Node, empty: bool }): Node {
+    const { invoked, source, empty } = spec
+
+    const lower = source.emit.lower
+    const tag = fresh({ serial: invoked.state.serial, prefix: "mut_call_" })
+    const result = fresh({ serial: tag.serial, prefix: "mut_result_" })
+    const state = { ...invoked.state, serial: result.serial }
+
+    const called = match {
+        empty => expressionStatement({ state, value: invoked.id }),
+        _ => binding({
+            state,
+            name: result.name,
+            value: invoked.id,
+            type_expr: null
+        })
+    }
+
+    const saved = loop({ state: called, i: 0 }, {
+        while: s => s.i < source.shadows.length,
+        next: s => {
+            const sym = source.shadows[s.i]
+            const local = identifier({
+                state: s.state,
+                name: lower.names[sym]
+            })
+
+            s.state = sync({
+                state: local.state,
+                entry: lower.symbols.mut_entry_shadows[sym],
+                value: local.id
+            })
+            s.i += 1
+        },
+        return: s => s.state
+    })
+
+    const value = match {
+        empty => unit(saved),
+        _ => identifier({ state: saved, name: result.name })
+    }
+
+    return block({
+        state: value.state,
+        label: tag.name,
+        first: 0,
+        value: value.id
+    })
+}

@@ -50,6 +50,12 @@ export default function (in: Input): Output {
         read_function: 0
     }
 
+    const targets = in.environment.context.body.facts.mut_targets
+
+    if (targets.is_not_empty && targets[node]) {
+        return { ...base, value: Knowledge.All }
+    }
+
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
             body: in.environment.context.body,

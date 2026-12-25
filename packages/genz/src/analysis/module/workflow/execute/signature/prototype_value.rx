@@ -23,6 +23,7 @@
         fn="@/analysis/state/borrowing/eligible_prototype"
         in={{
             types: $in.program.types,
+            mut_mask: $in.prepared.mut_mask,
             input_id: $in.prepared.input_id,
             state_active: $ctx.plan.enter,
             borrowed: $in.program.borrowed,
@@ -60,14 +61,37 @@
     </If>
 
     <Call
+        fn="resolve_parameters"
+        in={{
+            ast: $ctx.resolveSignatureTypes.ast,
+            cache: $ctx.resolveSignatureTypes.cache,
+            input_id: $in.prepared.input_id,
+            mut_mask: $in.prepared.mut_mask
+        }}
+    />
+
+    <If on={!$ctx.resolve_parameters.valid}>
+        <Return
+            value={{
+                ast: $ctx.resolve_parameters.ast,
+                cache: $ctx.resolve_parameters.cache,
+                prototype: null,
+                valid: false
+            }}
+        />
+    </If>
+
+    <Call
         fn="@/ast/builder/state.astOrigin"
-        in={$ctx.resolveSignatureTypes.ast}
+        in={$ctx.resolve_parameters.ast}
     />
 
     <Call
         module="@/analysis/functions/signature/build"
         in={{
             name: $in.prepared.name,
+            mut_mask: $in.prepared.mut_mask,
+            mut_parameters: $ctx.resolve_parameters.params,
             input_type: $ctx.resolveSignatureTypes.input_type,
             output_type: $ctx.resolveSignatureTypes.output_type,
             store_count: $in.prepared.store_count,
@@ -85,8 +109,8 @@
     <If on={!$ctx.build.valid}>
         <Return
             value={{
-                ast: $ctx.resolveSignatureTypes.ast,
-                cache: $ctx.resolveSignatureTypes.cache,
+                ast: $ctx.resolve_parameters.ast,
+                cache: $ctx.resolve_parameters.cache,
                 prototype: null,
                 valid: false
             }}
@@ -96,7 +120,7 @@
     <Call
         fn="@/ast/builder/commit.commitSignaturePrototypeExpressions"
         in={{
-            state: $ctx.resolveSignatureTypes.ast,
+            state: $ctx.resolve_parameters.ast,
             expressions: $ctx.build.expressions,
             forms: $ctx.build.forms,
             extra: $ctx.build.extra
@@ -106,7 +130,7 @@
     <Return
         value={{
             ast: $ctx.commitSignaturePrototypeExpressions,
-            cache: $ctx.resolveSignatureTypes.cache,
+            cache: $ctx.resolve_parameters.cache,
             prototype: {
                 columns: $ctx.build.parameters,
                 return_type: $ctx.build.return_type,

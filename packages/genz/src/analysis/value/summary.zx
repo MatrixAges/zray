@@ -1,3 +1,4 @@
+import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import scalar from "core/type_table/scalar"
@@ -69,7 +70,20 @@ export default function (in: Input): Output {
             const represented =
                 output_state || (input_represented && !readonly_slice_scalar)
             const native = functions.externals[index].is_not_null
-            const state = object || represented
+            const has_mut_param =
+                index < functions.mut_masks.length &&
+                functions.mut_masks[index].is_not_zero
+
+            const mutable =
+                has_mut_param ||
+                functions.expressions[index].kinds.some(tag => match tag {
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutWrite => true,
+                    ExpressionKind.MutProject => true,
+                    _ => false
+                })
+
+            const state = object || represented || mutable
 
             const enabled = !native && in.local[index] && state
 

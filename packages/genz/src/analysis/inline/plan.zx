@@ -48,11 +48,15 @@ export default function (in: Input): Output {
             const local = functions.externals[index].is_null
             const no_stores = functions.stores[index].paths.is_empty
 
+            const no_mut_params =
+                index >= functions.mut_masks.length || functions.mut_masks[index].is_zero
+
             const eligible = (
                 - current.pure[index]
                 - and !current.cyclic[index]
                 - and local
                 - and no_stores
+                - and no_mut_params
                 - and same_kinds
             )
 

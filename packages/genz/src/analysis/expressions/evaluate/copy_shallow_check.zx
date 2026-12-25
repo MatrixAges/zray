@@ -10,6 +10,7 @@ import {
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { stateStored } from "@/analysis/state/locals"
 import { aggregate, children, unary } from "@/analysis/types/reachability"
 
 import verifyLoopBody from "./copy_shallow_loop"
@@ -25,6 +26,7 @@ export type Input = {
     id: u32,
     state_active: bool,
     element_storage: bool[],
+    state_elements: bool[],
     represented: bool[]
 }
 
@@ -46,22 +48,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    const elem_is_list = types.kinds[elem_type] == kind_list
-
-    const has_storage =
-        type_id < in.element_storage.length && in.element_storage[type_id]
-
-    const has_repr =
-        elem_type < in.represented.length && in.represented[elem_type]
-
-    const nested_inline = (
-        - in.state_active
-        - and elem_is_list
-        - and has_storage
-        - and has_repr
-    )
-
-    if (nested_inline) {
+    if (in.state_active && stateStored({
+        types,
+        list: expressions.types[id],
+        selected: in.represented,
+        element_storage: in.element_storage,
+        state_elements: in.state_elements
+    })) {
         return false
     }
 

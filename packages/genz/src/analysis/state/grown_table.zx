@@ -15,6 +15,7 @@ export default function (in: Input): Output {
         grown: in.grown,
         index: 0,
         walking: false,
+        mut_place: false,
         walk_id: zero
     }, {
         while: state => state.walking || state.index < expressions.kinds.length,
@@ -23,27 +24,64 @@ export default function (in: Input): Output {
                 const row: u64 = state.walk_id
                 const node_kind = expressions.kinds[row]
 
-                if (
-                    node_kind == ExpressionKind.Field ||
-                        node_kind == ExpressionKind.TupleField
-                ) {
+                if (state.mut_place) {
+                    state.grown[expressions.types[row]] = true
+                }
+
+                const direct = match node_kind {
+                    ExpressionKind.Field => true,
+                    ExpressionKind.TupleField => true,
+                    ExpressionKind.Index => state.mut_place,
+                    ExpressionKind.OptionalValue => state.mut_place,
+                    ExpressionKind.MutRef => true,
+                    _ => false
+                }
+
+                if (direct) {
                     const owner = expressions.lhs[row]
                     const owner_type: u64 = expressions.types[owner]
 
                     state.grown[owner_type] = true
                     state.walk_id = owner
-                } else if (node_kind == ExpressionKind.Scope) {
+                } else if (
+                    node_kind == ExpressionKind.Scope ||
+                        node_kind == ExpressionKind.MutProject
+                ) {
                     state.walk_id = expressions
                         .extra[
                             expressions.lhs[row]
                         ]
                 } else {
                     state.walking = false
+                    state.mut_place = false
                 }
             } else {
                 const expr_kind = expressions.kinds[state.index]
 
-                if (in.include_iterations && expr_kind == ExpressionKind.Iteration) {
+                const mut_place = match expr_kind {
+                    ExpressionKind.MutRef => true,
+                    ExpressionKind.MutProject => true,
+                    ExpressionKind.MutWrite => true,
+                    _ => false
+                }
+
+                if (mut_place) {
+                    const lhs = expressions.lhs[state.index]
+
+                    state.walk_id = match expr_kind {
+                        ExpressionKind.MutProject => expressions.extra[lhs],
+                        _ => lhs
+                    }
+
+                    if (expr_kind == ExpressionKind.MutProject) {
+                        state.grown[expressions.types[state.index]] = true
+                    }
+
+                    state.mut_place = true
+                    state.walking = true
+                } else if (
+                    in.include_iterations && expr_kind == ExpressionKind.Iteration
+                ) {
                     state.grown[
                         expressions.types[state.index]
                     ] = true

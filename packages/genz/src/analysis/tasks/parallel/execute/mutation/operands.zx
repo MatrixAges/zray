@@ -1,0 +1,92 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { isParamMut, multi_param } from "@/analysis/lower_state"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Evaluation as Input, Mutation as Output } from "../model"
+
+export default function (in: Input): Output {
+    const table = in.core_expressions
+    const id = in.id
+    const base: u64 = table.lhs[id]
+    const kind = table.kinds[id]
+
+    if (kind == ExpressionKind.Call) {
+        const mask = in.call.mut_masks[table.extra[base]]
+        const arg = table.extra[base + 1]
+        const first: u64 = table.lhs[arg]
+
+        const args = match {
+            mask >= multi_param => table.extra.slice(first, first + table.rhs[arg]),
+            _ => [arg]
+        }
+
+        const empty: u32[] = []
+
+        const operands = loop({ i: 0, ids: empty }, {
+            while: s => s.i < args.length,
+            next: s => {
+                const child = args[s.i]
+
+                if (isParamMut([mask, s.i])) {
+                    s.ids = indices(table, child, s.ids)
+                } else {
+                    s.ids = s.ids.push(child).value
+                }
+
+                s.i += 1
+            },
+            return: s => s.ids
+        })
+
+        return {
+            operands,
+            values: [],
+            args,
+            mask
+        }
+    }
+
+    const project = kind == ExpressionKind.MutProject
+    const place = project ? table.extra[base] : table.lhs[id]
+    const ids = indices(table, place, [])
+
+    const operands = match {
+        kind == ExpressionKind.MutWrite => ids.push(table.rhs[id]).value,
+        project && table.rhs[id].is_not_zero =>
+            ids.push(table.extra[base + 1]).value.push(table.extra[base + 2]).value,
+        _ => ids
+    }
+
+    return {
+        operands,
+        values: [],
+        args: [place],
+        mask: 1
+    }
+}
+
+function indices(table: Expressions, id: u32, previous: u32[]): u32[] {
+    const path: u32[] = []
+
+    const reversed = loop({ id, path }, {
+        while: s => table.kinds[s.id] != ExpressionKind.Reference,
+        next: s => {
+            if (table.kinds[s.id] == ExpressionKind.Index) {
+                s.path = s.path.push(table.rhs[s.id]).value
+            }
+
+            s.id = table.lhs[s.id]
+        },
+        return: s => s.path
+    })
+
+    return loop({ i: reversed.length, ids: previous }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            s.ids = s.ids.push(reversed[s.i]).value
+        },
+        return: s => s.ids
+    })
+}

@@ -9,6 +9,7 @@ import {
     inline_layout_flag,
     reference_layout_flag,
     element_layout_flag,
+    state_element_layout_flag,
     unboxed_layout_flag
 } from "./const"
 import material from "./material"
@@ -19,6 +20,7 @@ import type { State } from "../model"
 export type Input = {
     types: Table,
     element_storage: bool[],
+    state_elements: bool[],
     boxed: bool[],
     borrowed: bool[],
     unboxed: bool[],
@@ -33,7 +35,6 @@ export default function (in: Input): Output {
 
     const processed = loop({
         types: in.types,
-        element_storage: in.element_storage,
         boxed: in.boxed,
         borrowed: in.borrowed,
         unboxed: in.unboxed,
@@ -63,13 +64,7 @@ export default function (in: Input): Output {
             const built = material({
                 types: current.types,
                 keys: current.keys,
-                bytes: copy(current.prefix).push(
-                    match {
-                        current.element_storage[current.index] =>
-                            flag + element_layout_flag,
-                        _ => flag
-                    }
-                ).value,
+                bytes: copy(current.prefix).push(layoutFlag(in, index, flag)).value,
                 index: current.index,
                 chosen
             })
@@ -99,12 +94,7 @@ export default function (in: Input): Output {
                 const built = material({
                     types: in.types,
                     keys: current.keys,
-                    bytes: copy(prefix).push(
-                        match {
-                            in.element_storage[index] => flag + element_layout_flag,
-                            _ => flag
-                        }
-                    ).value,
+                    bytes: copy(prefix).push(layoutFlag(in, index, flag)).value,
                     index,
                     chosen
                 })
@@ -127,9 +117,17 @@ export default function (in: Input): Output {
 
     return {
         element_storage: in.element_storage,
+        state_elements: in.state_elements,
         selected: processed.selected,
         borrowed: in.borrowed,
         unboxed: in.unboxed,
         keys: final_keys
     }
+}
+
+function layoutFlag(source: Input, index: u64, flag: u8): u8 {
+    const stored: u8 = source.element_storage[index] ? element_layout_flag : 0
+    const state: u8 = source.state_elements[index] ? state_element_layout_flag : 0
+
+    return flag + stored + state
 }

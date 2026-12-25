@@ -1,6 +1,7 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import { exclusivePlace } from "../uniqueness/order"
 import aliasWitness from "./alias_witness"
 import callReturnAliased from "./call_return_aliased"
 import classifyExpr from "./classify_expr"
@@ -32,6 +33,7 @@ export type Input = {
     plan: PlanView,
     written: bool[][],
     bindings: BindingsState,
+    mut_symbols: u32[],
     has_return_aliases: bool,
     fn_return_aliases: Alias[][],
     root_block: u32,
@@ -64,6 +66,7 @@ export default function (in: Input): Output {
             "plan",
             "written",
             "bindings",
+            "mut_symbols",
             "has_return_aliases",
             "fn_return_aliases",
             "root_block",
@@ -142,6 +145,17 @@ export default function (in: Input): Output {
     }
 
     const unsafe_append = capacity.empty || capacity.exhausted
+
+    if (
+        !unsafe_append && exclusivePlace({
+            expressions: in.expressions,
+            node: classified.target,
+            symbols: in.mut_symbols
+        })
+    ) {
+        return null
+    }
+
     const skip_in_place = classified.in_place && transferred && !unsafe_append
 
     if (in.include_non_loop && !classified.requires_unique) {

@@ -1,7 +1,7 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { inlineStored } from "../../locals"
+import { stateStored } from "../../locals"
 import { Property, read } from "../../queries"
 import { Mode, Operation } from "../model"
 
@@ -22,18 +22,18 @@ export default function (in: Input): Output {
 
     const abi_view_pair = in.mode == Mode.AbiView || in.mode == Mode.ViewAbi
 
-    const list_child = match target {
-        Kind.List => kind(in.types.kinds[in.types.first[index]]),
-        _ => Kind.Scalar
-    }
-
     return match target {
         Kind.Optional => Operation.Optional,
         Kind.Object => Operation.Object,
         Kind.Tuple => Operation.Tuple,
         _ => match {
-            list_child == Kind.List && inlineStored({
-                ...in.pick("types", "selected", "element_storage"),
+            stateStored({
+                ...in.pick(
+                    "types",
+                    "selected",
+                    "element_storage",
+                    "state_elements"
+                ),
                 list: in.root
             }) => Operation.Rows,
             abi_view_pair => Operation.Value,

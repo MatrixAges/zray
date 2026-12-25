@@ -1,5 +1,6 @@
 pub const Analysis = struct {
     element_storage: []const bool = &.{},
+    state_elements: []const bool = &.{},
     selected: []const bool,
     borrowed: []const bool,
     unboxed: []const bool = &.{},

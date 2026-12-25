@@ -1,0 +1,199 @@
+import { callId, idents, objectValues } from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    conditional,
+    integer,
+    subscript
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { probeInit } from "../ast"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = Env
+
+export type Output = { state: State, exprs: Exprs }
+
+export type Exprs = {
+    env: Env.Omit("state"),
+    default_val: u32,
+    h: u32,
+    tag: u32,
+    gmask: u32,
+    g: u32,
+    slot: u32,
+    hash_call: u32,
+    tag_call: u32,
+    group_mask: u32,
+    first_group: u32,
+    has_buckets: u32,
+    owned: u32,
+    has_room: u32,
+    entry: u32,
+    entry_at: u32,
+    entry_ptr: u32,
+    ctrl_at: u32,
+    slot_at: u32,
+    next_len: u32,
+    next_growth: u32
+}
+
+export default function (in: Input): Output {
+    const { ast, symbols } = in.state
+
+    const ids = idents({
+        state: ast.context,
+        names: [
+            "default_val",
+            "h",
+            "tag",
+            "gmask",
+            "g",
+            "slot",
+            "eb"
+        ]
+    })
+
+    const default_val = ids.ids[0]
+    const h = ids.ids[1]
+    const tag = ids.ids[2]
+    const gmask = ids.ids[3]
+    const g = ids.ids[4]
+    const slot = ids.ids[5]
+    const eb = ids.ids[6]
+
+    const val_cap = conditional({
+        state: ids.state,
+        condition: in.has_slice_val_id,
+        yes: symbols.zero,
+        no: symbols.unit_val
+    })
+
+    const entry = objectValues({
+        state: {
+            ...ast,
+            context: val_cap.state,
+            valid: ast.valid && val_cap.state.valid
+        },
+        names: ["key", "val", "val_cap"],
+        values: [in.key_id, default_val, val_cap.id]
+    })
+
+    const hash_call = callId({
+        state: entry.state,
+        name: "hashKey",
+        arguments: [in.key_id]
+    })
+
+    const tag_call = callId({ state: hash_call.state, name: "h2", arguments: [h] })
+
+    const first_group = probeInit({
+        state: { ...in.state, ast: tag_call.state },
+        h,
+        mask: gmask
+    })
+
+    const base = first_group.state.ast
+    const n15 = integer({ state: base.context, value: 15 })
+
+    const group_mask = binary({
+        state: n15.state,
+        operator: O.Subtract,
+        left: in.self_mask,
+        right: n15.id
+    })
+
+    const has_buckets = binary({
+        state: group_mask.state,
+        operator: O.NotEqual,
+        left: in.self_mask,
+        right: symbols.zero
+    })
+
+    const owned = binary({
+        state: has_buckets.state,
+        operator: O.NotEqual,
+        left: in.self_cap,
+        right: symbols.zero
+    })
+
+    const free_slot = binary({
+        state: owned.state,
+        operator: O.Less,
+        left: in.self_len,
+        right: in.self_cap
+    })
+
+    const can_grow = binary({
+        state: free_slot.state,
+        operator: O.NotEqual,
+        left: in.self_growth_left,
+        right: symbols.zero
+    })
+
+    const has_room = binary({
+        state: can_grow.state,
+        operator: O.LogicalAnd,
+        left: free_slot.id,
+        right: can_grow.id
+    })
+
+    const entry_at = subscript({
+        state: has_room.state,
+        target: in.self_entries,
+        index: slot
+    })
+
+    const entry_ptr = address({ state: entry_at.state, value: entry_at.id })
+    const ctrl_at = subscript({ state: entry_ptr.state, target: in.self_ctrl, index: eb })
+    const slot_at = subscript({ state: ctrl_at.state, target: in.self_slots, index: eb })
+
+    const next_len = binary({
+        state: slot_at.state,
+        operator: O.Add,
+        left: slot,
+        right: symbols.one
+    })
+
+    const next_growth = binary({
+        state: next_len.state,
+        operator: O.Subtract,
+        left: in.self_growth_left,
+        right: symbols.one
+    })
+
+    const state = {
+        ...first_group.state,
+        ast.context: next_growth.state,
+        ast.valid: base.valid && next_growth.state.valid
+    }
+
+    const exprs = {
+        env: in.omit("state"),
+        default_val,
+        h,
+        tag,
+        gmask,
+        g,
+        slot,
+        hash_call: hash_call.id,
+        tag_call: tag_call.id,
+        group_mask: group_mask.id,
+        first_group: first_group.id,
+        has_buckets: has_buckets.id,
+        owned: owned.id,
+        has_room: has_room.id,
+        entry: entry.id,
+        entry_at: entry_at.id,
+        entry_ptr: entry_ptr.id,
+        ctrl_at: ctrl_at.id,
+        slot_at: slot_at.id,
+        next_len: next_len.id,
+        next_growth: next_growth.id
+    }
+
+    return { state, exprs }
+}

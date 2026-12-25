@@ -18,7 +18,8 @@ export type Input = {
     program: Program,
     records: bool[],
     visible: bool[],
-    element_storage: bool[]
+    element_storage: bool[],
+    state_elements: bool[]
 }
 
 export type Output = u32[]
@@ -78,6 +79,7 @@ export default function (in: Input): Output {
         records: in.records,
         visible: in.visible,
         element_storage: in.element_storage,
+        state_elements: in.state_elements,
         tables: [in.program.expressions].concat(in.program.contracts.expressions).value,
         fresh_functions
     })).value
@@ -88,6 +90,7 @@ export default function (in: Input): Output {
         records: in.records,
         visible: in.visible,
         element_storage: in.element_storage,
+        state_elements: in.state_elements,
         fresh_functions,
         index: 0,
         roots: shared_roots
@@ -119,6 +122,7 @@ export default function (in: Input): Output {
                 records: current.records,
                 visible: current.visible,
                 element_storage: current.element_storage,
+                state_elements: current.state_elements,
                 tables: [current.functions.expressions[position]].concat(
                     current.functions.contracts[position].expressions
                 ).value,

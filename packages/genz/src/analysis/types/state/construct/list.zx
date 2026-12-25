@@ -27,7 +27,17 @@ export default function (in: Input): Output {
     const inline_aggregate =
         child_kind == Kind.Object || child_kind == Kind.Tuple || inline_union
 
+    const flags = source.state_elements
+
+    const state_stored = (
+        - index < flags.length
+        - and flags[index]
+        - and source.selected[child]
+        - and child < state.values.length
+    )
+
     const element = match {
+        state_stored => state.values[child],
         stored && child_kind == Kind.List =>
             state.values[child],
         stored && inline_aggregate =>

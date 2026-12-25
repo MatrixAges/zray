@@ -10,6 +10,7 @@ import {
     assignment,
     binary,
     binding,
+    conditional,
     field,
     integer,
     result,
@@ -18,7 +19,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
 
-import { probeBit, probeInit, probeNext } from "../ast"
+import { ctzU32, probeBit, probeInit, probeNext } from "../ast"
 import makeIdents from "./make_idents"
 
 import type { State } from "../model"
@@ -45,7 +46,9 @@ export default function (in: Input): Output {
             "step",
             "ms",
             "b",
-            "slot"
+            "slot",
+            "for_insert",
+            "em"
         ]
     })
 
@@ -58,16 +61,16 @@ export default function (in: Input): Output {
     const ms_id = ids.ids[6]
     const b_id = ids.ids[7]
     const slot_id = ids.ids[8]
+    const for_insert = ids.ids[9]
+    const em_id = ids.ids[10]
 
     const { symbols } = ids.state
 
     const n15 = integer({ state: ids.state.ast.context, value: 15 })
     const n128 = integer({ state: n15.state, value: 128 })
 
-    const self_len = field({ state: n128.state, target: symbols.self_id, name: "len" })
-
     const self_mask = field({
-        state: self_len.state,
+        state: n128.state,
         target: symbols.self_id,
         name: "bucket_mask"
     })
@@ -90,29 +93,15 @@ export default function (in: Input): Output {
         name: "entries"
     })
 
-    const len_zero = binary({
-        state: self_entries.state,
-        operator: O.Equal,
-        left: self_len.id,
-        right: symbols.zero
-    })
-
     const mask_zero = binary({
-        state: len_zero.state,
+        state: self_entries.state,
         operator: O.Equal,
         left: self_mask.id,
         right: symbols.zero
     })
 
-    const empty_cond = binary({
-        state: mask_zero.state,
-        operator: O.LogicalOr,
-        left: len_zero.id,
-        right: mask_zero.id
-    })
-
     const gmask_expr = binary({
-        state: empty_cond.state,
+        state: mask_zero.state,
         operator: O.Subtract,
         left: self_mask.id,
         right: n15.id
@@ -144,8 +133,38 @@ export default function (in: Input): Output {
         arguments: [self_ctrl.id, g_id, n128.id]
     })
 
-    const pbit = probeBit({
+    const empty_offset = ctzU32({
         state: { ...init_g.state, ast: match_em.state },
+        value: em_id
+    })
+
+    const empty_bucket = binary({
+        state: empty_offset.state.ast.context,
+        operator: O.Add,
+        left: g_id,
+        right: empty_offset.id
+    })
+
+    const miss = conditional({
+        state: empty_bucket.state,
+        condition: for_insert,
+        yes: empty_bucket.id,
+        no: symbols.null_val
+    })
+
+    const candidates = conditional({
+        state: miss.state,
+        condition: for_insert,
+        yes: symbols.zero,
+        no: match_tag.id
+    })
+
+    const pbit = probeBit({
+        state: {
+            ...empty_offset.state,
+            ast.context: candidates.state,
+            ast.valid: empty_offset.state.ast.valid && candidates.state.valid
+        },
         g: g_id,
         ms: ms_id
     })
@@ -174,7 +193,7 @@ export default function (in: Input): Output {
     const em_nz = binary({
         state: ms_nz.state,
         operator: O.NotEqual,
-        left: match_em.id,
+        left: em_id,
         right: symbols.zero
     })
 
@@ -202,9 +221,14 @@ export default function (in: Input): Output {
     const a_rn = { ...a_pre, context: rn, valid: a_pre.valid && rn.valid }
     const ret_null_count = stmtPos(a_rn) - ret_null_start
 
-    const ret_b_start = stmtPos(a_rn)
-    const rb = result({ state: a_rn.context, value: b_id })
-    const a_rb = { ...a_rn, context: rb, valid: a_rn.valid && rb.valid }
+    const miss_start = stmtPos(a_rn)
+    const rm = result({ state: a_rn.context, value: miss.id })
+    const a_miss = { ...a_rn, context: rm, valid: a_rn.valid && rm.valid }
+    const miss_count = stmtPos(a_miss) - miss_start
+
+    const ret_b_start = stmtPos(a_miss)
+    const rb = result({ state: a_miss.context, value: b_id })
+    const a_rb = { ...a_miss, context: rb, valid: a_miss.valid && rb.valid }
     const ret_b_count = stmtPos(a_rb) - ret_b_start
 
     const inner_start = stmtPos(a_rb)
@@ -230,7 +254,7 @@ export default function (in: Input): Output {
         state: a_inner.context,
         name: "ms",
         type_expr: symbols.u64_prim,
-        value: match_tag.id
+        value: candidates.id
     })
 
     const a_w1 = whileLoop({
@@ -240,11 +264,13 @@ export default function (in: Input): Output {
         body_count: inner_count
     })
 
+    const em = binding({ state: a_w1.context, name: "em", value: match_em.id })
+
     const a_em = branchStmt({
-        state: a_w1,
+        state: { ...a_w1, context: em, valid: a_w1.valid && em.valid },
         condition: em_nz.id,
-        yes_start: ret_null_start,
-        yes_count: ret_null_count,
+        yes_start: miss_start,
+        yes_count: miss_count,
         no_start: next_probe.start,
         no_count: next_probe.count
     })
@@ -255,7 +281,7 @@ export default function (in: Input): Output {
 
     const a_b0 = branchStmt({
         state: a_em,
-        condition: empty_cond.id,
+        condition: mask_zero.id,
         yes_start: ret_null_start,
         yes_count: ret_null_count,
         no_start: 0,
@@ -300,7 +326,12 @@ export default function (in: Input): Output {
             params: [
                 { name: "self", value: symbols.this_type },
                 { name: "key", value: symbols.k },
-                { name: "h", value: symbols.u64_prim }
+                { name: "h", value: symbols.u64_prim },
+                {
+                    name: "for_insert",
+                    value: symbols.bool_prim,
+                    comptime_parameter: true
+                }
             ],
             return_type: opt_u32.id,
             body_start,

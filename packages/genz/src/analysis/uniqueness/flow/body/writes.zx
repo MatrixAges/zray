@@ -10,6 +10,7 @@ import {
 } from "core/expression_table/kinds"
 
 import { buffer_slot } from "./const"
+import readsPush from "./reads_push"
 
 import type { Input as FlowInput, Point } from "./model"
 
@@ -30,7 +31,22 @@ export default function (in: Input): Output {
                 const payload = index
                 const kind = expressions.kinds[index]
 
-                if (kind == ExpressionKind.ListUpdate) {
+                const map_project = kind == ExpressionKind.MutProject &&
+                    expressions.rhs[index].is_not_zero
+
+                if (kind == ExpressionKind.MutWrite) {
+                    state.roots = readsPush({
+                        roots: state.roots,
+                        first: in.body.prepared.first,
+                        node: expressions.lhs[index],
+                        whole: true
+                    })
+                } else if (map_project) {
+                    state.roots = state.roots.push({
+                        node: expressions.extra[expressions.lhs[index]],
+                        slot: buffer_slot
+                    }).value
+                } else if (kind == ExpressionKind.ListUpdate) {
                     const target = expressions.rhs[index]
 
                     if (in.body.counts[expressions.types[target]].is_not_zero) {

@@ -2,6 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { placeRoot } from "../../uniqueness/order"
 import collectEmbedded from "./collect_embedded"
 import { multi_site_constructions, repeated_constructions } from "./const"
 
@@ -176,6 +177,23 @@ export default function (in: Input): Output {
                         state.constructed = state.constructed.push(
                             expressions.types[state.index]
                         ).value
+                    }
+
+                    const lhs = expressions.lhs[state.index]
+
+                    const place: u32? = match expr_kind {
+                        ExpressionKind.MutRef => lhs,
+                        ExpressionKind.MutWrite => lhs,
+                        ExpressionKind.MutProject => expressions.extra[lhs],
+                        _ => null
+                    }
+
+                    if (place.is_not_null) {
+                        const root = placeRoot({ expressions, node: place })
+                        const id = expressions.types[root]
+
+                        state.roots = state.roots.push(id).value
+                        state.hard_roots = state.hard_roots.push(id).value
                     }
 
                     if (expr_kind == ExpressionKind.Scope) {

@@ -44,6 +44,7 @@ export default function (in: Input): Output {
 
     const child_body: ActiveBody = {
         ...in.parent_body,
+        mut_mask: 0,
         symbols: pred_syms,
         expressions: pred_exprs
     }
@@ -58,7 +59,12 @@ export default function (in: Input): Output {
                 state_symbols: { count: 0, keys: [], buckets: [] },
                 stack_symbols: { count: 0, keys: [], buckets: [] },
                 borrowed_symbols: empty_bools,
-                mutable_symbols: empty_bools
+                mutable_symbols: empty_bools,
+                mut_pointer_symbols: [],
+                mut_entry_shadows: [],
+                mutated_const_symbols: [],
+                unpacked_params: [],
+                project_symbols: []
             },
             iteration_stack: [],
             loop_fields: null,

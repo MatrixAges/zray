@@ -1,3 +1,5 @@
+import { hasMutation } from "@/analysis/lower_state"
+
 import type { Input as EntryInput } from "@/analysis/entry/model"
 import type { Flags as EntryFlags } from "@/analysis/entry/model"
 import type { Input as ErrorInput } from "@/analysis/functions/errors/query"
@@ -7,10 +9,12 @@ import type { AstState } from "@/ast/builder/state"
 import type { TypeCache } from "@/ast/builder/types"
 import type { Cursor, Program } from "./workflow"
 
-export type Input = Cursor
+export type Input = Cursor.Pick("program", "rows", "index")
 
 export type Output = {
     entry: EntryInput,
+    mut_mask: u32,
+    mutation: bool,
     errors: ErrorInput,
     value_mode: ValueMode,
     input_id: u32,
@@ -52,8 +56,12 @@ export default function (in: Input): Output {
     const contracts = functions.contracts[id]
     const control = functions.control[id]
     const root = functions.roots[id]
+    const mut_mask = functions.mut_masks[id]
+    const mutation = mut_mask.is_not_zero || hasMutation(expressions.kinds)
 
     return {
+        mut_mask,
+        mutation,
         entry: {
             types: program.types,
             stores,
@@ -90,7 +98,7 @@ export default function (in: Input): Output {
             kinds: program.types.kinds,
             first: program.types.first,
             output_type: output_id,
-            force_state: false,
+            force_state: mutation,
             state_active: false,
             public_value: false
         },

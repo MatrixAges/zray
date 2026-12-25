@@ -6,6 +6,7 @@ import row from "core/type_table/row"
 import { text } from "@/zx/analysis/semantic/resolving/source"
 
 import { annotation } from "../../types"
+import { mut_limit_message, mut_multi_param_bit } from "./const"
 
 import type { PrivateParameter } from "@/zx/frontend/parser/syntax/model"
 import type { Prepared } from "../../model"
@@ -58,6 +59,8 @@ export default function (in: Input): Output {
 
             const duplicate = cur.params.some(item => item.name == param)
 
+            const has_mut = raw.is_mut || cur.mut_mask.is_not_zero
+
             if (reserved) {
                 const reserved_msg = match param {
                     "in" =>
@@ -87,12 +90,12 @@ export default function (in: Input): Output {
                         end: raw.name.end
                     }
                 }
-            } else if (raw.is_mut && cur.pos >= 32) {
+            } else if (cur.pos >= 31 && has_mut) {
                 cur.state = {
                     ...cur.state,
                     diagnostic: {
                         code: "type_mismatch",
-                        message: "functions support at most 32 parameters with 'mut'",
+                        message: mut_limit_message,
                         start: raw.name.start,
                         end: raw.name.end
                     }
@@ -161,7 +164,11 @@ export default function (in: Input): Output {
             params: cur.params,
             type_ids: cur.type_ids,
             is_mut: cur.is_mut,
-            mut_mask: cur.mut_mask
+            mut_mask: match {
+                in.count > 1 && cur.mut_mask.is_not_zero =>
+                    cur.mut_mask | mut_multi_param_bit,
+                _ => cur.mut_mask
+            }
         })
     })
 }

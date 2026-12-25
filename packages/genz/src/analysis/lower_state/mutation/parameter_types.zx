@@ -1,0 +1,25 @@
+import { kind_tuple } from "core/type_table/const"
+
+import type { Table } from "core/type_table/model"
+
+export const multi_param: u32 = 0x80000000
+
+export type Input = [Table, u32, u32]
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const [types, id, mask] = in
+
+    if (mask.is_zero) {
+        return []
+    }
+
+    if (mask < multi_param || types.kinds[id] != kind_tuple) {
+        return [id]
+    }
+
+    const start: u64 = types.first[id]
+
+    return types.children.slice(start, start + types.second[id])
+}

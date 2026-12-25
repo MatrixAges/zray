@@ -32,7 +32,21 @@ export default function (in: Input): Output {
         resultOwner(false)
     ]
 
-    return loop({ state: in, index: 0 }, {
+    const params = in.source.unused_params
+
+    const initial = loop({ state: in, index: 0 }, {
+        while: current => current.index < params.length,
+        next: current => {
+            current.state = discard({
+                state: current.state,
+                name: params[current.index]
+            })
+            current.index += 1
+        },
+        return: current => current.state
+    })
+
+    return loop({ state: initial, index: 0 }, {
         while: current => current.index < names.length,
         next: current => {
             if (needed[current.index]) {

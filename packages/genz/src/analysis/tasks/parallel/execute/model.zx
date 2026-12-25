@@ -211,7 +211,15 @@ export type Pending = { source: SourceInput, cursor: Branch, name: u8[] }
 
 export type Resume = { emit: EmitState, pending: Pending, span: u64 }
 
+export type Mutation = {
+    operands: u32[],
+    values: u32[],
+    args: u32[],
+    mask: u32
+}
+
 export enum PendingState {
+    Mutation(Mutation),
     Capture(Capture),
     Future(Future),
     Conditional(Conditional),

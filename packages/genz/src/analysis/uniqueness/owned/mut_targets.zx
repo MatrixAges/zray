@@ -1,0 +1,97 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import { exclusivePlace, mutSymbols } from "../order"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = { expressions: Expressions, control: Control, operations: u32[] }
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { expressions, control, operations } = in
+
+    const mutable = expressions.kinds.some(kind => match kind {
+        ExpressionKind.MutRef => true,
+        ExpressionKind.MutWrite => true,
+        ExpressionKind.MutProject => true,
+        _ => false
+    })
+
+    if (!mutable) {
+        return []
+    }
+
+    const symbols = mutSymbols({ expressions, control, mut_mask: null })
+    const initial: bool[] = Array.filled(expressions.kinds.length, false)
+
+    const targets = loop({ pos: 0, items: initial }, {
+        while: s => s.pos < operations.length,
+        next: s => {
+            const op = operations[s.pos]
+            const lhs: u64 = expressions.lhs[op]
+
+            const receiver: u32? = match expressions.kinds[op] {
+                ExpressionKind.ListUpdate => expressions.rhs[op],
+                ExpressionKind.ListOperation => match decodeCollectionKind(
+                    expressions.extra[lhs]
+                ) {
+                    CollectionKind.Slice => null,
+                    _ => expressions.extra[lhs + 1]
+                },
+                ExpressionKind.Transform => expressions.extra[lhs + 1],
+                _ => null
+            }
+
+            if (
+                receiver.is_not_null && exclusivePlace({
+                    expressions,
+                    symbols,
+                    node: receiver
+                })
+            ) {
+                s.items[receiver] = true
+            }
+
+            s.pos += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({ pos: 0, items: targets }, {
+        while: s => s.pos < expressions.kinds.length,
+        next: s => {
+            const kind = expressions.kinds[s.pos]
+
+            if (kind == ExpressionKind.MutRef || kind == ExpressionKind.MutProject) {
+                s.items[s.pos] = true
+            } else if (kind == ExpressionKind.MutWrite) {
+                const value = expressions.rhs[s.pos]
+
+                if (updatedValue(expressions, value, s.items)) {
+                    s.items[value] = true
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.items
+    })
+}
+
+function updatedValue(expressions: Expressions, value: u32, targets: bool[]): bool {
+    const pair = expressions.kinds[value] == ExpressionKind.TupleField &&
+        expressions.rhs[value].is_zero
+
+    const node = pair ? expressions.lhs[value] : value
+    const lhs: u64 = expressions.lhs[node]
+
+    return match expressions.kinds[node] {
+        ExpressionKind.ListUpdate => targets[expressions.rhs[node]],
+        ExpressionKind.ListOperation => targets[expressions.extra[lhs + 1]],
+        ExpressionKind.Transform => targets[expressions.extra[lhs + 1]],
+        _ => false
+    }
+}

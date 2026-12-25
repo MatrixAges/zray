@@ -1,0 +1,195 @@
+import {
+    addFn,
+    branchStmt,
+    errorUnion,
+    methodCall,
+    stmtPos,
+    wrapper
+} from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    field,
+    pointer,
+    result,
+    tryValue
+} from "@/ast/context"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+
+import makeEnv from "./env"
+import getOrPutExprs from "./get_or_put_exprs"
+import getOrPutFast from "./get_or_put_fast"
+import getOrPutSlow from "./get_or_put_slow"
+
+import type { FieldSpec, State } from "../model"
+import type { Output as Prepared } from "./get_or_put_exprs"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const self_ptr = pointer({ state: in.ast.context, value: symbols.this_type })
+    const value_ptr = pointer({ state: self_ptr.state, value: symbols.v })
+    const entry_ptr = pointer({ state: value_ptr.state, value: symbols.entry })
+
+    const optional = wrapper({
+        state: {
+            ...in.ast,
+            context: entry_ptr.state,
+            valid: in.ast.valid && entry_ptr.state.valid
+        },
+        kind: K.OptionalType,
+        value: value_ptr.id
+    })
+
+    const entry_result = errorUnion({
+        state: optional.state,
+        payload: entry_ptr.id,
+        inferred: true
+    })
+
+    const value_result = errorUnion({
+        state: entry_result.state,
+        payload: value_ptr.id,
+        inferred: true
+    })
+
+    const prepared = getOrPutExprs(makeEnv({ ...in, ast: value_result.state }))
+
+    const e = prepared.exprs
+
+    const params: FieldSpec[] = [
+        { name: "self", value: self_ptr.id },
+        { name: "allocator", value: e.env.alloc_type },
+        { name: "key", value: symbols.k },
+        { name: "default_val", value: symbols.v }
+    ]
+
+    const lookup = getPtr(prepared, self_ptr.id, optional.id)
+    const slow = getOrPutSlow({ state: lookup, exprs: e })
+
+    const after_slow = addFn({
+        state: slow.state.ast,
+        name: "getOrPutDefaultSlow",
+        params,
+        return_type: entry_result.id,
+        body_start: slow.start,
+        body_count: slow.count,
+        exported: false
+    })
+
+    const fast = getOrPutFast({ state: { ...slow.state, ast: after_slow }, exprs: e })
+
+    const after_fast = addFn({
+        state: fast.state.ast,
+        name: "getOrPutDefaultEntry",
+        params,
+        return_type: entry_result.id,
+        body_start: fast.start,
+        body_count: fast.count,
+        inlined: true,
+        exported: true
+    })
+
+    const entry = methodCall({
+        state: after_fast,
+        target: symbols.self_id,
+        member: "getOrPutDefaultEntry",
+        arguments: [symbols.allocator, e.env.key_id, e.default_val]
+    })
+
+    const checked = tryValue({ state: entry.state.context, value: entry.id })
+    const val = field({ state: checked.state, target: checked.id, name: "val" })
+    const ptr = address({ state: val.state, value: val.id })
+
+    const body_start = stmtPos(entry.state)
+    const ret = result({ state: ptr.state, value: ptr.id })
+    const done = { ...entry.state, context: ret, valid: entry.state.valid && ret.valid }
+
+    return {
+        ...fast.state,
+        ast: addFn({
+            state: done,
+            name: "getOrPutDefaultPtr",
+            params,
+            return_type: value_result.id,
+            body_start,
+            body_count: stmtPos(done) - body_start,
+            inlined: true,
+            exported: true
+        })
+    }
+}
+
+function getPtr(prepared: Prepared, self_ptr: u32, optional: u32): State {
+    const { state, exprs: e } = prepared
+    const { env } = e
+    const { ast, symbols } = state
+
+    const empty = binary({
+        state: ast.context,
+        operator: O.Equal,
+        left: env.self_len,
+        right: symbols.zero
+    })
+
+    const val = field({ state: empty.state, target: e.entry_at, name: "val" })
+    const ptr = address({ state: val.state, value: val.id })
+
+    const find = methodCall({
+        state: { ...ast, context: ptr.state, valid: ast.valid && ptr.state.valid },
+        target: symbols.self_id,
+        member: "findEntry",
+        arguments: [env.key_id]
+    })
+
+    const miss_start = stmtPos(find.state)
+    const miss = result({ state: find.state.context, value: symbols.null_val })
+    const hit_start = stmtPos({ ...find.state, context: miss })
+    const hit = result({ state: miss, value: ptr.id })
+    const ready = { ...find.state, context: hit, valid: find.state.valid && hit.valid }
+
+    const body_start = stmtPos(ready)
+
+    const guard = branchStmt({
+        state: ready,
+        condition: empty.id,
+        yes_start: miss_start,
+        yes_count: hit_start - miss_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const found = branchStmt({
+        state: guard,
+        condition: find.id,
+        capture: "slot",
+        yes_start: hit_start,
+        yes_count: body_start - hit_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const ret = result({ state: found.context, value: symbols.null_val })
+    const done = { ...found, context: ret, valid: found.valid && ret.valid }
+
+    return {
+        ...state,
+        ast: addFn({
+            state: done,
+            name: "getPtr",
+            params: [
+                { name: "self", value: self_ptr },
+                { name: "key", value: symbols.k }
+            ],
+            return_type: optional,
+            body_start,
+            body_count: stmtPos(done) - body_start,
+            inlined: true,
+            exported: true
+        })
+    }
+}

@@ -291,6 +291,7 @@ pub const TypeBundle = struct {
             .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
             .selected = state_plan.selected,
             .element_storage = state_plan.element_storage,
+            .state_elements = state_plan.state_elements,
             .borrowed = state_plan.borrowed,
             .unboxed = state_plan.unboxed,
             .keys = std.mem.sliceAsBytes(state_plan.keys),

@@ -1,0 +1,29 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Elements as Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const list: u64 = in.list
+    const kinds = in.types.kinds
+
+    if (list >= kinds.length || kind(kinds[list]) != Kind.List) {
+        return false
+    }
+
+    const child = in.types.first[list]
+
+    if (!in.selected[child]) {
+        return false
+    }
+
+    if (list < in.state_elements.length && in.state_elements[list]) {
+        return true
+    }
+
+    return kind(kinds[child]) == Kind.List &&
+        list < in.element_storage.length &&
+        in.element_storage[list]
+}

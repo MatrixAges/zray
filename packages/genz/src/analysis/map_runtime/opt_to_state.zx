@@ -1,5 +1,14 @@
 import { fresh } from "../../ast"
-import { call, conditional, identifier, method, nullValue } from "../../ast/context"
+import {
+    builtin,
+    call,
+    conditional,
+    identifier,
+    method,
+    nullValue,
+    optionalType
+} from "../../ast/context"
+import { ExpressionsBuiltinName } from "../../printer/model"
 import runtimeRef from "../runtime/ref"
 import { slice_type } from "../types/state"
 
@@ -12,11 +21,11 @@ export type Input = {
     elem_type_expr?: u32
 }
 
-export type Output = Node
+export type Output = Node & { optional_type: u32[] }
 
 export default function (in: Input): Output {
     if (in.elem_type_expr.is_null) {
-        return { state: in.state, id: in.opt_expr }
+        return { state: in.state, id: in.opt_expr, optional_type: [] }
     }
 
     const slice_ref = runtimeRef({
@@ -50,11 +59,27 @@ export default function (in: Input): Output {
 
     const null_else = nullValue(converted.state)
 
-    return conditional({
-        state: null_else.state,
+    const opt_slice = optionalType({ state: null_else.state, value: slice_ctor.id })
+
+    const typed_yes = builtin({
+        state: opt_slice.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [opt_slice.id, converted.id]
+    })
+
+    const typed_null = builtin({
+        state: typed_yes.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [opt_slice.id, null_else.id]
+    })
+
+    const result = conditional({
+        state: typed_null.state,
         condition: in.opt_expr,
-        yes: converted.id,
-        no: null_else.id,
+        yes: typed_yes.id,
+        no: typed_null.id,
         capture: cap.name
     })
+
+    return { ...result, optional_type: opt_slice.optional_type }
 }

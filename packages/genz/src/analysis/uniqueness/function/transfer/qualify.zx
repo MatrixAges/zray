@@ -71,7 +71,11 @@ export default function qualify(in: Input): Output {
             }
             const cache_ok = cache_hit.hit && (cur_check || cache_hit.value)
 
-            if (cache_ok) {
+            const targets = body.facts.mut_targets
+
+            if (targets.is_not_empty && targets[cur_node]) {
+                state.valid = true
+            } else if (cache_ok) {
                 state.valid = cache_hit.value
             } else {
                 const kind = expressions.kinds[node]

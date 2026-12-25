@@ -1,0 +1,163 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_list } from "core/type_table/const"
+
+import { name as memberName } from "@/analysis/access/projection/read"
+import { emitOrigin, publishContext } from "@/analysis/lower_state/emit"
+import { materializeType } from "@/analysis/state/elements"
+import { address, dereference, field, identifier, initialize } from "@/ast/context"
+
+import indexAddress from "./index_address"
+
+import type { Expressions } from "core/expression_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Node } from "@/ast/context"
+
+export type Input = {
+    emit: EmitState,
+    table: Expressions,
+    id: u32,
+    values: u32[],
+    offset: u64,
+    pointer: bool
+}
+
+export type Output = {
+    emit: EmitState,
+    value: u32,
+    offset: u64,
+    indirect: bool,
+    shadow?: u32
+}
+
+export default function (in: Input): Output {
+    const { table, emit } = in
+
+    const path: u32[] = []
+
+    const root = loop({ id: in.id, path }, {
+        while: s => table.kinds[s.id] != ExpressionKind.Reference,
+        next: s => {
+            if (table.kinds[s.id] != ExpressionKind.MutRef) {
+                s.path = s.path.push(s.id).value
+            }
+
+            s.id = table.lhs[s.id]
+        }
+    })
+
+    const sym = table.lhs[root.id]
+    const lower = emit.lower
+    const indirect = lower.symbols.mut_pointer_symbols[sym]
+    const shadow = lower.symbols.mut_entry_shadows[sym]
+    const name = lower.names[sym]
+    const first = identifier({ state: initialize(emitOrigin(emit)), name })
+
+    const used = match {
+        lower.used[sym] => lower.used,
+        _ => copy(lower.used).with(sym, true)
+    }
+
+    const base = publishContext({
+        emit: { ...emit, lower.used: used },
+        context: first.state
+    })
+
+    const target = loop({
+        emit: base,
+        value: first.id,
+        indirect,
+        has_index: false,
+        offset: in.offset,
+        i: root.path.length
+    }, {
+        while: s => s.i.is_positive,
+        next: s => {
+            s.i -= 1
+            const step = root.path[s.i]
+            const parent = table.lhs[step]
+            const types = s.emit.cache.types
+            const type_id = table.types[parent]
+            const start = types.first[type_id]
+
+            if (table.kinds[step] == ExpressionKind.Index) {
+                s.has_index = true
+
+                const list = types.kinds[type_id] == kind_list
+                const item = match {
+                    list => materializeType({
+                        state: s.emit,
+                        list: type_id,
+                        source: {
+                            types,
+                            selected: s.emit.cache.selected,
+                            element_storage: s.emit.cache.element_storage,
+                            state_elements: s.emit.cache.state_elements,
+                            active: s.emit.lower.flags.state_active
+                        }
+                    }),
+                    _ => ({ state: s.emit, id: 0 })
+                }
+
+                const context = initialize(emitOrigin(item.state))
+                const nested = s.offset > in.offset && !s.indirect
+
+                const parent_ptr: Node = match {
+                    nested => address({ state: context, value: s.value }),
+                    _ => ({ state: context, id: s.value })
+                }
+
+                const elem = indexAddress({
+                    state: parent_ptr.state,
+                    base: parent_ptr.id,
+                    indirect: s.indirect || nested,
+                    index: in.values[s.offset],
+                    element: list ? item.id : null,
+                    entry: match { parent == root.id => shadow, _ => [] },
+                    shared: item.state.lower.flags.shared_types
+                })
+
+                s.emit = publishContext({ emit: item.state, context: elem.state })
+                s.emit.lower.flags.uses_allocator =
+                    s.emit.lower.flags.uses_allocator || list
+                s.value = elem.id
+                s.indirect = true
+                s.offset += 1
+            } else {
+                const member = memberName({
+                    names: types.field_names,
+                    first: start,
+                    position: table.rhs[step],
+                    tuple: table.kinds[step] == ExpressionKind.TupleField
+                })
+
+                const projected = field({
+                    state: initialize(emitOrigin(s.emit)),
+                    target: s.value,
+                    name: member
+                })
+
+                s.emit = publishContext({ emit: s.emit, context: projected.state })
+                s.value = projected.id
+                s.indirect = false
+            }
+        }
+    })
+
+    const state = initialize(emitOrigin(target.emit))
+
+    const pointer = in.pointer || target.has_index
+
+    const result: Node = match {
+        pointer == target.indirect => ({ state, id: target.value }),
+        pointer => address({ state, value: target.value }),
+        _ => dereference({ state, value: target.value })
+    }
+
+    return {
+        emit: publishContext({ emit: target.emit, context: result.state }),
+        value: result.id,
+        offset: target.offset,
+        indirect: !in.pointer && target.has_index,
+        shadow: match { root.path.is_empty && shadow.is_not_empty => sym, _ => null }
+    }
+}

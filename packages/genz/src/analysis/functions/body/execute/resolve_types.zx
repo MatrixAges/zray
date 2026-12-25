@@ -1,5 +1,6 @@
 import { AstPayloadOwnership } from "ast_rows"
 
+import { parameterTypes } from "@/analysis/lower_state"
 import { emitMaterialize, emitPublish } from "@/analysis/lower_state/emit"
 import lowerType from "@/analysis/types/lowering/type_expression"
 import { Representation as StoredType } from "@/ast/builder/types"
@@ -17,6 +18,7 @@ import type { Input as Function } from "./model"
 export type Input = Function.Pick(
     "emit",
     "input_id",
+    "mut_mask",
     "output_id",
     "value",
     "public_value",
@@ -28,10 +30,48 @@ export type Input = Function.Pick(
     has_atomic?: bool
 }
 
-export type Output = { emit: EmitState, input_type: u32, output_type: u32 }
+export type Output = {
+    emit: EmitState,
+    input_type: u32,
+    output_type: u32,
+    mut_parameters?: u32[]
+}
 
 export default function (in: Input): Output {
     const active = in.state_active == true
+
+    if (in.mut_mask.is_not_zero) {
+        const ids = parameterTypes([in.emit.cache.types, in.input_id, in.mut_mask])
+        const values: u32[] = []
+
+        const params = loop({ emit: in.emit, i: 0, values }, {
+            while: s => s.i < ids.length,
+            next: s => {
+                const param = emitMaterialize({
+                    state: s.emit,
+                    type_id: ids[s.i],
+                    representation: StoredType.StateType
+                })
+
+                s.emit = param.state
+                s.values = s.values.push(param.id).value
+                s.i += 1
+            }
+        })
+
+        const output = emitMaterialize({
+            state: params.emit,
+            type_id: in.output_id,
+            representation: in.value ? StoredType.StateLayout : StoredType.StateType
+        })
+
+        return {
+            emit: output.state,
+            input_type: params.values[0],
+            mut_parameters: params.values,
+            output_type: output.id
+        }
+    }
 
     if (in.thread) {
         const layout = emitMaterialize({

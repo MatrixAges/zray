@@ -1,0 +1,36 @@
+import { assignment, binding, result } from "@/ast/context"
+
+import type { State } from "@/analysis/runtime_ast"
+import type { Exprs } from "./get_or_put_exprs"
+
+export type Input = {
+    state: State,
+    exprs: Exprs,
+    bucket: u32,
+    growth: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, exprs: e } = in
+    const { env } = e
+
+    const slot = binding({ state: state.context, name: "slot", value: env.self_len })
+    const bucket = binding({ state: slot, name: "eb", value: in.bucket })
+
+    const entry = assignment({ state: bucket, target: e.entry_at, value: e.entry })
+    const ctrl = assignment({ state: entry, target: e.ctrl_at, value: e.tag })
+    const index = assignment({ state: ctrl, target: e.slot_at, value: e.slot })
+    const len = assignment({ state: index, target: env.self_len, value: e.next_len })
+
+    const growth = assignment({
+        state: len,
+        target: env.self_growth_left,
+        value: in.growth
+    })
+
+    const ret = result({ state: growth, value: e.entry_ptr })
+
+    return { ...state, context: ret, valid: state.valid && ret.valid }
+}

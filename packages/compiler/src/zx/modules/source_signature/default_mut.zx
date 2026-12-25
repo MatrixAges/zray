@@ -2,6 +2,10 @@ import integers from "std:integer"
 import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 
+import {
+    mut_limit_message,
+    mut_multi_param_bit
+} from "../../analysis/analyzer/module/privates"
 import checkCapability from "../../analysis/analyzer/signature/check_capability"
 import { update } from "../../analysis/semantic/constructing"
 import { initial, run } from "../../analysis/semantic/resolving"
@@ -65,7 +69,16 @@ export default function (in: Input): Output {
             if (res.diagnostic.message.is_empty) {
                 cur.ids = cur.ids.push(res.id).value
 
-                if (param.is_mut && cur.index < 32) {
+                const has_mut = param.is_mut || cur.mut_mask.is_not_zero
+
+                if (has_mut && cur.index >= 31) {
+                    cur.diagnostic = {
+                        code: "type_mismatch",
+                        message: mut_limit_message,
+                        start: param.name.start,
+                        end: param.name.end
+                    }
+                } else if (param.is_mut && cur.index < 31) {
                     const bit: u32 = 1
 
                     cur.mut_mask =
@@ -86,6 +99,12 @@ export default function (in: Input): Output {
             mut_mask: 0,
             diagnostic: resolved_params.diagnostic
         }
+    }
+
+    const mut_mask = match {
+        resolved_params.ids.length > 1 && resolved_params.mut_mask.is_not_zero =>
+            resolved_params.mut_mask | mut_multi_param_bit,
+        _ => resolved_params.mut_mask
     }
 
     const input_res = buildInputType(resolved_params.types, resolved_params.ids, span)
@@ -116,7 +135,7 @@ export default function (in: Input): Output {
             span,
             input_type: input_res.id,
             output_type: 0,
-            mut_mask: resolved_params.mut_mask,
+            mut_mask,
             diagnostic: output_res.diagnostic
         }
     }
@@ -134,7 +153,7 @@ export default function (in: Input): Output {
         span,
         input_type: input_res.id,
         output_type: output_res.id,
-        mut_mask: resolved_params.mut_mask,
+        mut_mask,
         diagnostic: cap_diag
     }
 }

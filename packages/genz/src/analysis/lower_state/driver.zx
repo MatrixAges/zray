@@ -29,6 +29,7 @@ export type UniquenessPlan = {
 export type StatePlan = {
     selected: bool[],
     element_storage: bool[],
+    state_elements: bool[],
     borrowed: bool[],
     unboxed: bool[],
     keys: u8[],
@@ -43,6 +44,7 @@ export type ProgramContext = {
     function_store_modes: StoreMode[],
     native_modules: NativeModules,
     native_signatures: NativeSignatures,
+    entry_mut_mask: u32,
     entry_input_type: u32,
     entry_output_type: u32,
     entry_symbols: Symbols,
@@ -89,6 +91,7 @@ export type ProgramContext = {
 }
 
 export type ActiveBody = {
+    mut_mask: u32,
     self_function?: u32,
     input_type: u32,
     output_type: u32,

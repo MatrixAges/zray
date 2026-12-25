@@ -1,0 +1,109 @@
+import { kind_list, kind_optional } from "core/type_table/const"
+
+import { allocator_name } from "@/analysis/construction"
+import { emitOrigin, publishContext } from "@/analysis/lower_state/emit"
+import { fresh } from "@/ast"
+import {
+    checked,
+    conditional,
+    identifier,
+    initialize,
+    method,
+    nullValue
+} from "@/ast/context"
+
+import type { Table } from "core/type_table/model"
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Node, State } from "@/ast/context"
+
+export type Input = {
+    emit: EmitState,
+    pointer: u32,
+    key: u32,
+    key_type: u32,
+    value: u32,
+    value_type: u32
+}
+
+export type Output = { emit: EmitState, value: u32 }
+
+export default function (in: Input): Output {
+    const types = in.emit.cache.types
+    const state = initialize(emitOrigin(in.emit))
+    const allocator = identifier({ state, name: allocator_name.bytes })
+
+    const key = abi({
+        state: allocator.state,
+        types,
+        id: in.key_type,
+        value: in.key
+    })
+
+    const value = abi({
+        state: key.state,
+        types,
+        id: in.value_type,
+        value: in.value
+    })
+
+    const list = types.kinds[in.value_type] == kind_list
+    const name = list ? "getOrPutDefaultEntry" : "getOrPutDefaultPtr"
+
+    const ptr = checked(method({
+        state: value.state,
+        target: in.pointer,
+        path: [name],
+        arguments: [allocator.id, key.id, value.id]
+    }))
+
+    const emit = publishContext({ emit: in.emit, context: ptr.state })
+
+    return { emit: { ...emit, lower.flags.uses_allocator: true }, value: ptr.id }
+}
+
+function abi(spec: {
+    state: State,
+    types: Table,
+    id: u32,
+    value: u32
+}): Node {
+    const kind = spec.types.kinds[spec.id]
+
+    if (kind == kind_list) {
+        return method({
+            state: spec.state,
+            target: spec.value,
+            path: ["view"],
+            arguments: []
+        })
+    }
+
+    if (kind == kind_optional &&
+        spec.types.kinds[spec.types.first[spec.id]] == kind_list) {
+            const cap = fresh({ serial: spec.state.serial, prefix: "mut_opt_" })
+
+            const local = identifier({
+                state: { ...spec.state, serial: cap.serial },
+                name: cap.name
+            })
+
+            const view = method({
+                state: local.state,
+                target: local.id,
+                path: ["view"],
+                arguments: []
+            })
+
+            const empty = nullValue(view.state)
+
+            return conditional({
+                state: empty.state,
+                condition: spec.value,
+                yes: view.id,
+                no: empty.id,
+                capture: cap.name
+            })
+        }
+
+    return { state: spec.state, id: spec.value }
+}

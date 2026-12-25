@@ -23,6 +23,17 @@
         <Return value={$ctx.dispatch_override} />
     </If>
 
+    <Call
+        fn="@/analysis/lower_state.isMutation"
+        in={[$in.core_expressions, $in.call.mut_masks, $in.id]}
+    />
+
+    <If on={$ctx.isMutation}>
+        <Call fn="mutation/dispatch" in={$in} />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
     <If on={$in.resume.is_not_null}>
         <Call module="dispatch_resume" in={$in} />
 

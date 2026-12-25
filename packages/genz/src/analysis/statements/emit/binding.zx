@@ -25,7 +25,9 @@ export default function (in: Input): Output {
     const row: u64 = symbol
     const used = context.used[row]
     const type_id = used ? context.symbol_types[row] : 0
-    const mutable = used && hasAtomic({ types: context.types, id: type_id })
+    const roots = emit.lower.symbols.mutated_const_symbols
+    const mutated = row < roots.length && roots[row]
+    const mutable = mutated || (used && hasAtomic({ types: context.types, id: type_id }))
 
     return {
         emit,

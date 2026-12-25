@@ -95,6 +95,15 @@ export default function (in: Input): Output {
         - and inline_child
     )
 
+    const flags = source.state_elements
+
+    const state_stored = (
+        - target == Kind.List
+        - and index < flags.length
+        - and flags[index]
+        - and source.selected[child]
+    )
+
     const inline_view =
         child_kind == Kind.Object ||
         child_kind == Kind.Tuple ||
@@ -102,7 +111,7 @@ export default function (in: Input): Output {
 
     const view = match {
         target == Kind.Optional => changed ? start + 1 : value,
-        inline_rows && inline_view => start,
+        inline_rows && inline_view && !state_stored => start,
         selected_type && aggregate => match {
             changed => start + integers.narrow(count) - 1,
             _ => value

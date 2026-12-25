@@ -2,6 +2,8 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { closure } from "../types"
+import { exclusivePlace, mutSymbols, placeRoot } from "../uniqueness/order"
 import nestedAppend from "./nested_append"
 
 import type { Program } from "../model"
@@ -13,7 +15,7 @@ export type Input = {
     built: bool[]
 }
 
-export type Output = bool[]
+export type Output = { values: bool[], state_elements: bool[] }
 
 export default function (in: Input): Output {
     const { program } = in
@@ -21,18 +23,56 @@ export default function (in: Input): Output {
     const tables = [program.expressions].concat(program.functions.expressions).value
     const initial_values: bool[] = Array.filled(program.types.kinds.length, false)
 
-    const values = loop({ index: 0, values: initial_values }, {
+    const empty: u32[] = []
+
+    const scanned = loop({ index: 0, values: initial_values, roots: empty }, {
         while: state => state.index < tables.length,
         next: state => {
             const expressions = tables[state.index]
 
-            state.values = loop({ node: 0, values: state.values }, {
+            const control = match state.index {
+                0 => program.control,
+                _ => program.functions.control[state.index - 1]
+            }
+
+            const symbols = mutSymbols({ expressions, control, mut_mask: null })
+
+            const table = loop({ node: 0, values: state.values, roots: state.roots }, {
                 while: row => row.node < expressions.kinds.length,
                 next: row => {
-                    if (
-                        expressions.kinds[row.node] == ExpressionKind.ListUpdate
-                    ) {
-                        const lhs_base: u64 = expressions.lhs[row.node]
+                    const tag = expressions.kinds[row.node]
+                    const lhs = expressions.lhs[row.node]
+
+                    const place: u32? = match tag {
+                        ExpressionKind.MutRef => lhs,
+                        ExpressionKind.MutWrite => lhs,
+                        ExpressionKind.MutProject => expressions.extra[lhs],
+                        _ => null
+                    }
+
+                    if (place.is_not_null) {
+                        const root = placeRoot({ expressions, node: place })
+
+                        row.roots = row.roots.push(expressions.types[root]).value
+                    }
+
+                    const operation = tag == ExpressionKind.ListOperation ||
+                        tag == ExpressionKind.ListUpdate
+
+                    if (operation && symbols.is_not_empty) {
+                        const base: u64 = lhs
+                        const receiver = match tag {
+                            ExpressionKind.ListOperation => expressions.extra[base + 1],
+                            _ => expressions.rhs[row.node]
+                        }
+
+                        if (exclusivePlace({ expressions, symbols, node: receiver })) {
+                            row.roots = row.roots.push(expressions.types[receiver]).value
+                        }
+                    }
+
+                    if (tag == ExpressionKind.ListUpdate) {
+                        const lhs_base: u64 = lhs
 
                         if (nestedAppend({
                             expressions,
@@ -46,17 +86,30 @@ export default function (in: Input): Output {
 
                     row.node += 1
                 },
-                return: row => row.values
+                return: row => row.pick("values", "roots")
             })
 
+            state.values = table.values
+            state.roots = table.roots
             state.index += 1
         },
-        return: state => state.values
+        return: state => state.pick("values", "roots")
     })
 
     const readonly_types = program.types
 
-    return loop({ index: 0, values }, {
+    const mutable: bool[] = match {
+        scanned.roots.is_empty => [],
+        _ => closure({
+            types: readonly_types,
+            boxed: Array.filled(readonly_types.kinds.length, false),
+            roots: scanned.roots
+        })
+    }
+
+    const state_elements: bool[] = Array.filled(program.types.kinds.length, false)
+
+    return loop({ index: 0, values: scanned.values, state_elements }, {
         while: state => state.index < readonly_types.kinds.length,
         next: state => {
             if (kind(readonly_types.kinds[state.index]) == Kind.List) {
@@ -76,13 +129,28 @@ export default function (in: Input): Output {
                 const nested_list =
                     child_kind == Kind.List && state.values[child]
 
-                if (nested_list || inline_rows) {
+                const mutable_list = mutable.is_not_empty && mutable[state.index]
+                const use_storage = mutable_list || nested_list || inline_rows
+
+                const state_child =
+                    child_kind == Kind.List ||
+                    child_kind == Kind.Object ||
+                    child_kind == Kind.Tuple
+
+                const mutable_child = mutable_list && state_child && child < state.index
+                const state_elem = nested_list || mutable_child
+
+                if (state_elem) {
+                    state.state_elements[state.index] = true
+                }
+
+                if (use_storage) {
                     state.values[state.index] = true
                 }
             }
 
             state.index += 1
         },
-        return: state => state.values
+        return: state => state.pick("values", "state_elements")
     })
 }

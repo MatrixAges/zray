@@ -21,6 +21,7 @@ export default function (in: Input): Output {
     return {
         ...source.pick(
             "name",
+            "mut_mask",
             "store_count",
             "tasks",
             "io",
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
             "inlined",
             "thread"
         ),
-        ...types.pick("input_type", "output_type"),
+        ...types.pick("input_type", "output_type", "mut_parameters"),
         errors,
         bases: { ...bases, capture: null }
     }

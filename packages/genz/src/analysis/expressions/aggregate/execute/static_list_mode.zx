@@ -1,7 +1,7 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { inlineStored } from "@/analysis/state/locals"
+import { stateStored } from "@/analysis/state/locals"
 import staticCandidate from "@/analysis/static_list/candidate"
 
 import type { Source as Conversion } from "@/analysis/state/conversion/prepare/model"
@@ -31,22 +31,20 @@ export default function (in: Input): Output {
         return { static_list: false, raw_bytes_element: false }
     }
 
-    const element = src.types.first[src.type_id]
-
-    if (kind(src.types.kinds[element]) == Kind.List) {
-        const stored = inlineStored({
-            types: in.conversion.types,
-            selected: in.conversion.selected,
-            element_storage: in.conversion.element_storage,
-            list: src.type_id
-        })
-
-        if (src.state_active && stored) {
-            return { static_list: false, raw_bytes_element: false }
-        }
-
-        return { static_list: true, raw_bytes_element: true }
+    if (src.state_active && stateStored({
+        ...in.conversion.pick(
+            "types",
+            "selected",
+            "element_storage",
+            "state_elements"
+        ),
+        list: src.type_id
+    })) {
+        return { static_list: false, raw_bytes_element: false }
     }
 
-    return { static_list: true, raw_bytes_element: false }
+    const element = src.types.first[src.type_id]
+    const raw_bytes_element = kind(src.types.kinds[element]) == Kind.List
+
+    return { static_list: true, raw_bytes_element }
 }

@@ -16,14 +16,17 @@ import {
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { ctzU32, probeBit, probeNext } from "../ast"
+import getOrPutHit from "./get_or_put_hit"
 import setSlowHit from "./set_slow_hit"
 
+import type { Node as RuntimeNode } from "@/analysis/runtime_ast"
 import type { State } from "../model"
 import type { Env } from "./env"
+import type { Output as Hit } from "./set_slow_hit"
 
 export type Input = {
     env: Env,
-    val_id: u32,
+    val_id?: u32,
     tag_id: u32,
     gmask_id: u32,
     g_id: u32,
@@ -52,11 +55,7 @@ export default function (in: Input): Output {
         ast.valid: env.state.ast.valid && tomb_sent.state.valid
     }
 
-    const hit = setSlowHit({
-        env: { ...env, state: s_hit_in },
-        val_id: in.val_id,
-        b_id: b_id.id
-    })
+    const hit = probeHit({ ...env, state: s_hit_in }, b_id.id, in.val_id)
 
     const match_tag = callId({
         state: hit.state.ast,
@@ -64,11 +63,13 @@ export default function (in: Input): Output {
         arguments: [env.self_ctrl, in.g_id, in.tag_id]
     })
 
-    const match_tm = callId({
+    const deleted = callId({
         state: match_tag.state,
         name: "matchByte",
         arguments: [env.self_ctrl, in.g_id, n254.id]
     })
+
+    const match_tm = tombMask(in, deleted)
 
     const match_em = callId({
         state: match_tm.state,
@@ -240,5 +241,47 @@ export default function (in: Input): Output {
         state: { ...next_probe.state, ast: a_l5 },
         start: loop_start,
         count: stmtPos(a_l5) - loop_start
+    }
+}
+
+function probeHit(env: Env, b_id: u32, val_id: u32?): Hit {
+    if (val_id.is_not_null) {
+        return setSlowHit({ env, b_id, val_id })
+    }
+
+    return getOrPutHit({ env, b_id })
+}
+
+function tombMask(input: Input, deleted: RuntimeNode): RuntimeNode {
+    if (input.val_id.is_not_null) {
+        return deleted
+    }
+
+    const tomb = integer({ state: deleted.state.context, value: 129 })
+
+    const other = callId({
+        state: {
+            ...deleted.state,
+            context: tomb.state,
+            valid: deleted.state.valid && tomb.state.valid
+        },
+        name: "matchByte",
+        arguments: [input.env.self_ctrl, input.g_id, tomb.id]
+    })
+
+    const both = binary({
+        state: other.state.context,
+        operator: O.BitOr,
+        left: deleted.id,
+        right: other.id
+    })
+
+    return {
+        id: both.id,
+        state: {
+            ...other.state,
+            context: both.state,
+            valid: other.state.valid && both.state.valid
+        }
     }
 }
