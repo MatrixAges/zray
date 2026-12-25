@@ -3,7 +3,7 @@ import memory from "memory"
 import batchPublish from "./batch_publish"
 import runLayer from "./run_layer"
 
-import type { LayeredWork, MemoWrite, Rows, Visit } from "./model"
+import type { Input as FlowInput, LayeredWork, MemoWrite, Rows, Visit } from "./model"
 
 export type Input = LayeredWork
 
@@ -39,11 +39,11 @@ export default function (in: Input): Output {
     const initial_rows = applyVisits(in.rows, visits)
 
     const final_rows = match {
-        any_cyclic_changed => convergeScc({
-            work: in,
-            rows: initial_rows,
-            layer_indices
-        }),
+        any_cyclic_changed => convergeScc(
+            in.input,
+            initial_rows,
+            collectCyclic(layer_indices, in.schedule.in_scc)
+        ),
         _ => initial_rows
     }
 
@@ -131,30 +131,29 @@ function applyVisits(rows: Rows, visits: Visit[]): Rows {
     })
 }
 
-function convergeScc(
-    args: { work: LayeredWork, rows: Rows, layer_indices: u32[] }
-): Rows {
-    const cyclic = collectCyclic(args.layer_indices, args.work.schedule.in_scc)
-
-    return loop({ rows: args.rows, changed: true }, {
+function convergeScc(input: FlowInput, rows: Rows, cyclic: u32[]): Rows {
+    return loop({ rows, changed: true }, {
         while: s => s.changed,
         next: s => {
             const next_visits = runLayer({
-                input: args.work.input,
+                input,
                 rows: s.rows,
                 indices: cyclic,
                 use_memo: false
             })
 
-            s.rows = applyVisits(s.rows, next_visits)
             s.changed = next_visits.some(v => v.rows.changed)
+
+            if (s.changed) {
+                s.rows = applyVisits(s.rows, next_visits)
+            }
         },
         return: s => s.rows
     })
 }
 
 function collectCyclic(indices: u32[], in_scc: bool[]): u32[] {
-    const out: u32[] = []
+    const out: u32[] = Array.withCapacity(indices.length)
 
     return loop({ i: 0, out }, {
         while: s => s.i < indices.length,
@@ -162,7 +161,7 @@ function collectCyclic(indices: u32[], in_scc: bool[]): u32[] {
             const idx = indices[s.i]
 
             if (in_scc[idx]) {
-                s.out = s.out.push(idx).value
+                s.out = s.out.appendAssumeCapacity(idx)
             }
 
             s.i += 1

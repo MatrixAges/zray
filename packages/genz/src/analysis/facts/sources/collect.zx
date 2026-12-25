@@ -6,6 +6,7 @@ import walk from "core/error_effects/walk"
 import prove from "../../bounds/prove"
 
 import type { Control } from "core/control_table/model"
+import type { Own as Row } from "core/error_effects/collect/model"
 import type { Sources } from "core/error_effects/functions/model"
 import type { Context } from "core/error_effects/model"
 import type { Expressions } from "core/expression_table/model"
@@ -22,13 +23,9 @@ export type Input = {
 
 export type Output = Sources
 
-export type Cursor = {
-    index: u64,
-    bits: u64[],
-    names: string[][],
-    unknown: bool[],
-    callees: u32[][]
-}
+export type Cursor = Sources & { index: u64 }
+
+export type Collector = Input.Omit("types", "functions") & { context: Context }
 
 export default function (in: Input): Output {
     const fn_count = in.functions.input_types.length
@@ -53,7 +50,24 @@ export default function (in: Input): Output {
         names: []
     }
 
-    const context: Context = { types: { base: in.types, delta }, functions: in.functions }
+    const source: Collector = {
+        ...in.omit("types", "functions"),
+        context: { types: { base: in.types, delta }, functions: in.functions }
+    }
+
+    const rows: Row[] = match {
+        fn_count >= 64 => indices(fn_count).parallelMap(idx => {
+            const row = collectRow(source, idx)
+
+            return {
+                bits: row.bits,
+                names: match { row.names.is_empty => [], _ => copy(row.names) },
+                unknown: row.unknown,
+                callees: match { row.callees.is_empty => [], _ => copy(row.callees) }
+            }
+        }),
+        _ => []
+    }
 
     const initial_sources: Cursor = {
         index: 0,
@@ -66,39 +80,70 @@ export default function (in: Input): Output {
     return loop(initial_sources, {
         while: state => state.index < fn_count,
         next: state => {
-            const proven = match {
-                in.functions.externals[state.index].is_null => prove({
-                    expressions: in.functions.expressions[state.index],
-                    control: in.functions.control[state.index],
-                    root: in.functions.roots[state.index],
-                    functions: in.functions,
-                    entry_expressions: in.entry_expressions,
-                    entry_control: in.entry_control,
-                    function_index: integers.narrow(state.index),
-                    internal_functions: in.internal_functions
-                }),
-                _ => []
+            if (rows.is_empty) {
+                const raw = collectRow(source, integers.narrow(state.index))
+
+                const names: string[] = match {
+                    raw.names.is_empty => [],
+                    _ => copy(raw.names)
+                }
+
+                const callees: u32[] = match {
+                    raw.callees.is_empty => [],
+                    _ => copy(raw.callees)
+                }
+
+                state.bits = state.bits.appendAssumeCapacity(raw.bits)
+                state.names = state.names.appendAssumeCapacity(names)
+                state.unknown = state.unknown.appendAssumeCapacity(raw.unknown)
+                state.callees = state.callees.appendAssumeCapacity(callees)
+            } else {
+                const row = rows[state.index]
+
+                state.bits = state.bits.appendAssumeCapacity(row.bits)
+                state.names = state.names.appendAssumeCapacity(row.names)
+                state.unknown = state.unknown.appendAssumeCapacity(row.unknown)
+                state.callees = state.callees.appendAssumeCapacity(row.callees)
             }
 
-            const started = initial({
-                context,
-                index: state.index,
-                proven_bounds: proven
-            })
-
-            const row = finish(walk(started))
-
-            state.bits = state.bits.appendAssumeCapacity(row.bits)
-            state.names = state.names.appendAssumeCapacity(row.names)
-            state.unknown = state.unknown.appendAssumeCapacity(row.unknown)
-            state.callees = state.callees.appendAssumeCapacity(row.callees)
             state.index += 1
         },
-        return: state => ({
-            bits: state.bits,
-            names: state.names,
-            unknown: state.unknown,
-            callees: state.callees
-        })
+        return: state => state.omit("index")
     })
+}
+
+function indices(count: u64): u32[] {
+    const out: u32[] = Array.withCapacity(count)
+
+    return loop({ out, i: 0 }, {
+        while: s => s.i < count,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(integers.narrow(s.i))
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function collectRow(source: Collector, index: u32): Row {
+    const { context } = source
+    const { functions } = context
+
+    const proven = match {
+        functions.externals[index].is_null => prove({
+            expressions: functions.expressions[index],
+            control: functions.control[index],
+            root: functions.roots[index],
+            functions,
+            entry_expressions: source.entry_expressions,
+            entry_control: source.entry_control,
+            function_index: index,
+            internal_functions: source.internal_functions
+        }),
+        _ => []
+    }
+
+    const started = initial({ context, index, proven_bounds: proven })
+
+    return finish(walk(started))
 }

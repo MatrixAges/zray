@@ -2,10 +2,10 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const columns = zx.columns;
-const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionFacts", "function_facts");
-const part_op = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionFactsPart", "function_facts_part");
+const facade_mod = @import("generated_genz_analysis_facade");
+const generated = zx.facade.Operation(facade_mod, "FunctionFacts", "function_facts");
+const part_op = zx.facade.Operation(facade_mod, "FunctionFactsPart", "function_facts_part");
 const Input = zx.facade.DerefOne(generated.Input);
-const Collected = zx.facade.DerefOne(generated.Output);
 const retain = @import("generated_genz_exports").function_facts_retain;
 const failure = @import("../render.zig").mapFacadeError;
 const Program = zx.facade.DerefField(Input, "program");
@@ -43,47 +43,11 @@ pub const ProgramView = struct {
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) Error!Analysis {
     _ = workspace;
 
-    const retained = if (@import("builtin").single_threaded or zx.parallel.width() <= 1)
-        try runFacts(allocator, std.heap.page_allocator, &program, exported, retain)
-
-    else blk: {
-        var parts: [7]Part = @splat(.{});
-
-        defer for (&parts) |*part| part.arena.deinit();
-
-        const collected = try collect(parts[5].arena.allocator(), &program, exported, &parts);
-
-        break :blk columns.invoke(retain, allocator, &collected) catch |err| return failure(err);
-    };
-
-    return .{
-        .value = toSummary(retained),
-        .entry_flags = columns.view(Analysis.Entry.Flags, retained.entry_flags),
-        .io = retained.io,
-        .process = retained.process,
-        .tasks = retained.tasks,
-        .callee_allocates = retained.callee_allocates,
-        .callee_drop_safe = retained.callee_drop_safe,
-        .opaque_types = retained.opaque_types,
-        .internal_functions = retained.internal_functions,
-        .errors = retained.errors,
-        .return_allocations = retained.return_allocations,
-        .layout_types = columns.slice(@FieldType(Analysis, "layout_types"), retained.layout_types),
-        .identity_free = retained.identity_free,
-        .fresh_outputs = retained.fresh_outputs,
-        .constructed_outputs = retained.constructed_outputs,
-        .heap_first = retained.heap_first,
-        .heap_flags = retained.heap_flags,
-        .grows = retained.grows,
-        .uniqueness = undefined,
-        .basis = undefined,
-    };
+    return runFacts(Analysis, allocator, &program, exported);
 }
 
 pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) Error!Summary {
-    const backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
-
-    return toSummary(try runFacts(allocator, backing, &program, &.{}, @import("generated_genz_exports").function_facts_summarize));
+    return runFacts(Summary, allocator, &program, &.{});
 }
 
 fn join(comptime Target: type, sources: anytype) Target {
@@ -113,17 +77,12 @@ fn toSummary(retained: anytype) Summary {
     return .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = state };
 }
 
-fn runFacts(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId, comptime func: anytype) Error!@typeInfo(@typeInfo(@TypeOf(func)).@"fn".return_type.?).error_union.payload {
-    var scratch = std.heap.ArenaAllocator.init(backing);
+fn runFacts(comptime Result: type, allocator: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) Error!Result {
+    var scratch = zx.Arena.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
-    const collected = try collect(scratch.allocator(), program, exported, null);
-
-    return zx.columns.invoke(func, allocator, &collected) catch |err| return failure(err);
-}
-
-fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId, parts: ?*[7]Part) Error!generated.Output {
+    const temporary = scratch.allocator();
     var program_view: ProgramView = .{};
     const view = program_view.bind(program);
     const ErrorFunctions = zx.facade.DerefField(Input, "error_functions");
@@ -155,13 +114,41 @@ fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: [
         .boundaries = zx.facade.ref(@FieldType(Input, "boundaries"), &boundaries),
     };
 
-    if (!@import("builtin").single_threaded and parts != null) return collectParts(parts.?, input);
+    if (Result == Analysis and !@import("builtin").single_threaded and zx.parallel.width() > 1)
+        return collectParts(allocator, input);
 
-    return generated.executeValue(temporary, input) catch |err| return failure(err);
+    const collected = generated.executeValue(temporary, input) catch |err| return failure(err);
+    const func = if (Result == Summary) @import("generated_genz_exports").function_facts_summarize else retain;
+    const retained = columns.invoke(func, allocator, &collected) catch |err| return failure(err);
+
+    if (Result == Summary) return toSummary(retained);
+
+    return .{
+        .value = toSummary(retained),
+        .entry_flags = columns.view(Analysis.Entry.Flags, retained.entry_flags),
+        .io = retained.io,
+        .process = retained.process,
+        .tasks = retained.tasks,
+        .callee_allocates = retained.callee_allocates,
+        .callee_drop_safe = retained.callee_drop_safe,
+        .opaque_types = retained.opaque_types,
+        .internal_functions = retained.internal_functions,
+        .errors = retained.errors,
+        .return_allocations = retained.return_allocations,
+        .layout_types = columns.slice(@FieldType(Analysis, "layout_types"), retained.layout_types),
+        .identity_free = retained.identity_free,
+        .fresh_outputs = retained.fresh_outputs,
+        .constructed_outputs = retained.constructed_outputs,
+        .heap_first = retained.heap_first,
+        .heap_flags = retained.heap_flags,
+        .grows = retained.grows,
+        .uniqueness = undefined,
+        .basis = undefined,
+    };
 }
 
 const Part = struct {
-    arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
+    arena: zx.Arena = .init(std.heap.page_allocator),
     out: Error!part_op.Output = undefined,
     fn run(self: *Part, req: part_op.Input) void {
         self.out = part_op.executeValue(self.arena.allocator(), req) catch |err| failure(err);
@@ -184,11 +171,18 @@ const Part = struct {
     }
 };
 
-fn collectParts(parts: *[7]Part, input: Input) Error!Collected {
-    {
+fn collectParts(allocator: std.mem.Allocator, input: Input) Error!Analysis {
+    var parts: [7]Part = @splat(.{});
+
+    defer parts[0].arena.deinit();
+    defer parts[5].arena.deinit();
+    defer parts[6].arena.deinit();
+
+    const static, const early = batch: {
         const err_thread = std.Thread.spawn(.{}, Part.run, .{ &parts[6], part_op.Input{ .Errors = input } }) catch null;
 
         defer if (err_thread) |t| t.join();
+        defer for (parts[1..5]) |*part| part.arena.deinit();
 
         if (err_thread == null) parts[6].run(.{ .Errors = input });
 
@@ -196,12 +190,64 @@ fn collectParts(parts: *[7]Part, input: Input) Error!Collected {
 
         const base = .{ input, (try parts[0].out).Core, (try parts[1].out).Static };
 
-        try Part.runBatch(parts[2..5], &.{ .{ .EntryHeap = join(@FieldType(part_op.Input, "EntryHeap"), base) }, .{ .DropSafe = join(@FieldType(part_op.Input, "DropSafe"), base) }, .{ .Identity = join(@FieldType(part_op.Input, "Identity"), base) } });
-    }
+        try Part.runBatch(parts[2..5], &.{
+            .{ .EntryHeap = join(@FieldType(part_op.Input, "EntryHeap"), base) },
+            .{ .DropSafe = join(@FieldType(part_op.Input, "DropSafe"), base) },
+            .{ .Identity = join(@FieldType(part_op.Input, "Identity"), base) },
+        });
 
-    const core, const errs, const static = .{ (try parts[0].out).Core, (try parts[6].out).Errors, (try parts[1].out).Static };
+        const heap = (try parts[2].out).EntryHeap;
+
+        const rows = .{
+            .entry_flags = columns.view(Analysis.Entry.Flags, heap.entry_flags),
+            .heap_first = heap.heap_first,
+            .heap_flags = heap.heap_flags,
+            .callee_drop_safe = (try parts[3].out).DropSafe,
+            .identity_free = (try parts[4].out).Identity,
+        };
+
+        break :batch .{
+            try columns.own(allocator, (try parts[1].out).Static, .{}),
+            try columns.own(allocator, rows, .{}),
+        };
+    };
+
+    const core = (try parts[0].out).Core;
+    const errs = (try parts[6].out).Errors;
 
     parts[5].run(.{ .Allocates = join(@FieldType(part_op.Input, "Allocates"), .{ input, core, errs }) });
 
-    return join(Collected, .{ core, errs, static, (try parts[2].out).EntryHeap, .{ .callee_allocates = (try parts[5].out).Allocates, .callee_drop_safe = (try parts[3].out).DropSafe, .identity_free = (try parts[4].out).Identity } });
+    const late = try columns.own(allocator, .{
+        .callee_allocates = (try parts[5].out).Allocates,
+        .internal_functions = errs.internal_functions,
+        .return_allocations = errs.return_allocations,
+    }, .{});
+
+    const kept = try columns.own(allocator, core, .{});
+
+    const state: State = .{
+        .element_storage = kept.element_storage,
+        .state_elements = kept.state_elements,
+        .selected = kept.selected,
+        .borrowed = kept.borrowed,
+        .unboxed = kept.unboxed,
+        .keys = std.mem.bytesAsSlice([32]u8, kept.keys),
+        .queries = columns.slice(@FieldType(State, "queries"), kept.state_queries),
+    };
+
+    const groups = try parts[6].arena.allocator().alloc([]const []const u8, errs.groups.len);
+
+    for (groups, errs.groups) |*dst, group| dst.* = (try columns.own(allocator, .{ .items = group }, .{})).items;
+
+    const errors = try allocator.alloc(?[]const []const u8, errs.error_groups.len);
+
+    for (errors, errs.error_groups) |*dst, id| dst.* = if (id) |index| groups[index] else null;
+
+    return join(Analysis, .{ static, early, late, .{
+        .value = Summary{ .pure = kept.pure, .local = kept.local, .values = kept.values, .state = state },
+        .grows = kept.grows,
+        .errors = @as(@FieldType(Analysis, "errors"), errors),
+        .uniqueness = @as(@FieldType(Analysis, "uniqueness"), undefined),
+        .basis = @as(@FieldType(Analysis, "basis"), undefined),
+    } });
 }

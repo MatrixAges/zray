@@ -28,7 +28,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
     const kept = if (memo) |value| if (value.persistent) value else null else null;
     const contents = if (kept != null) try bodyHashes(allocator, &program, null, null, &.{}) else &.{};
     const digest: [32]u8 = if (kept != null) hashTypes(program.types) else @splat(0);
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = zx.Arena.init(std.heap.page_allocator);
 
     defer arena.deinit();
 

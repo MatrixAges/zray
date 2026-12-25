@@ -353,3 +353,4 @@ Codex 执行者配置为 gpt-6.3-astra、high 思考强度、常规速度 defaul
 Codex 执行者切换为 high/fast 高速档（CODEX_SPEED_TIER=fast，对应 Codex priority/Fast 2x 档位，保持 gpt-6.3-astra 与 high 思考强度）
 移除 smoke_stage1 的 1200 MB 固定峰值内存上限，峰值内存改看 RSS 历史曲线监控（历史稳态约三百多 MB，若曲线持续上升说明存在内存退化或驻留问题，必须及时排查压回）
 拟定独立的编译器峰值内存两阶段最优压降执行计划 docs/zx_rss_optimal_execution_plan.md 并安排进待办事项清单（第一阶段整图架构不变削平四大瞬时洪峰并清零一次性模式通用堆扣留空壳页压至 165–190 MB，第二阶段无环图拓扑波前流式即编即放加单函数摘要常驻与固定运行时预编译剥离压至 85–110 MB；硬约束：严禁通过缩小多核并发度或过窄并发批次窗口换内存，任何导致编译时间变慢的方案均不适用）
+支持模块路径四种层级与前缀简化语法（数字回退层级 ..N/、祖先目录名锚点 ^目录/、文件内局部前缀声明 import prefix / <Prefix>、以及 pkg.yaml prefixes 保持 @名字/ 前缀）并将作用域包由 @scope/pkg 统一改为 ~scope/pkg 从根源消除与 @ 路径前缀的冲突，拟定完整的特性实现计划与全仓存量代码改造计划 docs/zx_module_path_prefixes_plan.md 并安排到待办事项列表中

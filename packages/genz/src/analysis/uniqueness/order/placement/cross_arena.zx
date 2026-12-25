@@ -228,7 +228,7 @@ function isOwnedSeed(expressions: Expressions, definitions: Definitions, row: u6
         ExpressionKind.Call => true,
         ExpressionKind.Transform => true,
         ExpressionKind.ListOperation => true,
-        ExpressionKind.List => true,
+        ExpressionKind.List => expressions.rhs[row].is_not_zero,
         ExpressionKind.Template => true,
         ExpressionKind.Iteration => true,
         ExpressionKind.Unary => match decodeUnaryOperator(expressions.rhs[row]) {

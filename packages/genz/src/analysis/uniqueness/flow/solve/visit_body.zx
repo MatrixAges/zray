@@ -14,7 +14,6 @@ import {
 } from "../body"
 import compatible from "../memo/compatible"
 import bodySource from "./body_source"
-import fixpointDetach from "./fixpoint_detach"
 import memoLookup from "./memo_lookup"
 import visitInput from "./visit_input"
 
@@ -207,14 +206,10 @@ function lookupMemo(use_memo: bool, body: VisitBody, memo: Memo?): MemoLookup? {
 
 function finishVisit(index: u32, rows: Visited, memo_res: MemoLookup?): Visit {
     if (memo_res.is_null) {
-        return fixpointDetach({ index, rows })
+        return { index, rows }
     }
 
-    return fixpointDetach({
-        index,
-        rows,
-        memo: { key: memo_res.key, hit: rows.hit, row: memo_res.row }
-    })
+    return { index, rows, memo: { key: memo_res.key, hit: rows.hit, row: memo_res.row } }
 }
 
 function solveText(args: {

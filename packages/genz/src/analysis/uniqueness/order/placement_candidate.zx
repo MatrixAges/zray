@@ -189,10 +189,15 @@ export default function (in: Input): Output {
     const region: u64 = target_region
     const owner: u64 = repeats.owner[region]
 
-    if (
-        repeats.concurrent[region] ||
-            expressions.kinds[owner] != ExpressionKind.Iteration
-    ) {
+    const { kinds, extra, lhs } = expressions
+
+    const is_pm =
+        kinds[owner] == ExpressionKind.Transform &&
+        decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap
+
+    const unsupported = kinds[owner] != ExpressionKind.Iteration && !is_pm
+
+    if (repeats.concurrent[region] || unsupported) {
         return null
     }
 

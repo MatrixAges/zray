@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import backing from "../backing"
 import callEligible from "../placement_call"
@@ -46,9 +47,34 @@ export default function (in: Input): Output {
         _ => threadLoops(in)
     }
 
-    const parents = order.graph.repeated.parent
+    const { parent: parents, owner: owners } = order.graph.repeated
+    const { kinds, extra, lhs } = expressions
 
-    const base_nested = nestedScopes({ targets, parents })
+    const pm_regions: bool[] = owners.map(owner =>
+        kinds[owner] == ExpressionKind.Transform &&
+        decodeTransformKind(extra[lhs[owner]]) == TransformKind.ParallelMap
+    ).value
+
+    const iter_targets = match {
+        !pm_regions.some(flag => flag) => targets,
+        _ => loop({ items: Array.filled(targets.length, no_target), row: 0 }, {
+            while: s => s.row < targets.length,
+            next: s => {
+                const t = targets[s.row]
+
+                if (t.is_not_null) {
+                    if (t == max_u32 || !pm_regions[t]) {
+                        s.items[s.row] = t
+                    }
+                }
+
+                s.row += 1
+            },
+            return: s => s.items
+        })
+    }
+
+    const base_nested = nestedScopes({ targets: iter_targets, parents })
 
     const nested = loop({ nested: base_nested, rep: 0 }, {
         while: state => state.rep < thread_reps.length,
@@ -85,14 +111,16 @@ export default function (in: Input): Output {
 
             if (target.is_not_null) {
                 const in_loop = target != max_u32
-                const suspended = in_loop && nested[target]
+                const in_pm = in_loop && pm_regions[target]
 
-                if (!suspended) {
+                if (in_pm) {
+                    current.sites[current.row] = false
+                } else if (!in_loop || !nested[target]) {
                     current.sites[current.row] = in_loop
 
                     if (in_loop) {
                         const region: u64 = target
-                        const owner = order.graph.repeated.owner[region]
+                        const owner = owners[region]
 
                         if (!current.iterations.some(iteration => iteration == owner)) {
                             current.iterations = current.iterations.push(owner).value
@@ -109,7 +137,7 @@ export default function (in: Input): Output {
         while: current => current.rep < thread_reps.length,
         next: current => {
             if (thread_reps[current.rep] && !nested[current.rep]) {
-                const owner = order.graph.repeated.owner[current.rep]
+                const owner = owners[current.rep]
 
                 if (!current.iterations.some(iteration => iteration == owner)) {
                     current.iterations = current.iterations.push(owner).value

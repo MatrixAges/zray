@@ -1,5 +1,6 @@
 import visitBody from "./visit_body"
 
+import type { Visited } from "../body"
 import type { Input as FlowInput, Rows, Visit } from "./model"
 
 export type Input = {
@@ -20,6 +21,16 @@ export default function (in: Input): Output {
 
     const { input, rows, use_memo } = in
 
+    const empty_rows: Visited = {
+        held: [],
+        text_held: [],
+        written: [],
+        read: [],
+        out_held: [],
+        changed: false,
+        hit: false
+    }
+
     if (in.indices.length < parallel_threshold) {
         const out: Visit[] = Array.withCapacity(in.indices.length)
 
@@ -33,19 +44,62 @@ export default function (in: Input): Output {
                     use_memo
                 })
 
-                s.out = s.out.appendAssumeCapacity(visit)
+                const unchanged = !visit.rows.changed && !visit.rows.hit
+
+                const detached: Visit = match {
+                    unchanged && visit.memo.is_null => {
+                        index: visit.index,
+                        rows: empty_rows
+                    },
+                    _ => {
+                        index: visit.index,
+                        rows: {
+                            held: copy(visit.rows.held),
+                            text_held: copy(visit.rows.text_held),
+                            written: copy(visit.rows.written),
+                            read: copy(visit.rows.read),
+                            out_held: copy(visit.rows.out_held),
+                            changed: visit.rows.changed,
+                            hit: visit.rows.hit
+                        },
+                        memo: visit.memo.is_null ? null : copy(visit.memo)
+                    }
+                }
+
+                s.out = s.out.appendAssumeCapacity(detached)
                 s.i += 1
             },
             return: s => s.out
         })
     }
 
-    return in.indices.parallelMap(
-        index => visitBody({
+    return in.indices.parallelMap(index => {
+        const visit = visitBody({
             index,
             input,
             rows,
             use_memo
         })
-    )
+
+        const unchanged = !visit.rows.changed && !visit.rows.hit
+
+        const detached: Visit = match {
+            unchanged && visit.memo.is_null => { index: visit.index, rows: empty_rows },
+            _ => {
+                index: visit.index,
+                rows: {
+                    held: copy(visit.rows.held),
+                    text_held: copy(visit.rows.text_held),
+                    written: copy(visit.rows.written),
+                    read: copy(visit.rows.read),
+                    out_held: copy(visit.rows.out_held),
+                    changed: visit.rows.changed,
+                    hit: visit.rows.hit
+                },
+                memo: visit.memo.is_null ? null : copy(visit.memo)
+            }
+        }
+
+        return detached
+    })
 }

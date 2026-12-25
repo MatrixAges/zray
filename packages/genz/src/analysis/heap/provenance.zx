@@ -1,21 +1,24 @@
 import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
 
 import collectAllocTypes from "./alloc_types"
 import collectProgramDefs from "./defs"
 import buildCallIndex from "./index_calls"
 import pushTypeSlots from "./push_slots"
+import scanCalls from "./scan_calls"
 import isHeapExpr from "./slot"
 import buildSlotCounts from "./slot_count"
 
+import type { Control } from "core/control_table/model"
 import type {
     CallSites,
     ExprQuery,
     HeapProvenance,
-    ProgramDefs,
     ProvenanceInput,
     RejectedInput,
     SlotCounts
 } from "./model"
+import type { Output as CallFlags } from "./scan_calls"
 
 export type Input = ProvenanceInput
 
@@ -40,24 +43,25 @@ export default function (in: Input): Output {
         "entry_value"
     )
 
-    const program_defs = collectProgramDefs(source)
-
-    const initial = buildSlots(in, program_defs, { alloc_types, slot_counts })
-
-    if (initial.heap_flags.is_empty) {
-        return initial
-    }
-
-    const { root_defs, fn_defs } = program_defs
-
-    const tables = program.functions.expressions
+    const initial = buildSlots(in, scanCalls(source), { alloc_types, slot_counts })
 
     const { heap_first } = initial
 
+    if (initial.heap_flags.is_empty) {
+        return { heap_first: copy(heap_first), heap_flags: [] }
+    }
+
+    const tables = program.functions.expressions
     const calls = buildCallIndex({ ...source, heap_first })
 
     const dirty = copy(calls.has_work)
     const root_dirty = in.entry_value && calls.root_call_targets.is_not_empty
+
+    const { root_defs, active_defs } = collectProgramDefs({
+        program,
+        root_active: root_dirty,
+        active_fns: calls.active_fns
+    })
 
     return loop({
         flags: initial.heap_flags,
@@ -88,7 +92,7 @@ export default function (in: Input): Output {
                             u.dirty[f] = false
                         }
 
-                        const defs = root ? root_defs : fn_defs[f]
+                        const defs = root ? root_defs : active_defs[u.i - 1]
                         const table = root ? program.expressions : tables[f]
                         const current_fn: u32? = root ? null : integers.narrow(f)
                         const query: ExprQuery.Omit("target", "slot") = {
@@ -182,14 +186,21 @@ export default function (in: Input): Output {
         },
         return: s => match {
             s.changed => ({ heap_first: [], heap_flags: [] }),
-            _ => ({ heap_first, heap_flags: s.flags })
+            _ => ({ heap_first: copy(heap_first), heap_flags: copy(s.flags) })
         }
     })
 }
 
+function hasResult(control: Control): bool {
+    return control.statement_kinds.some(
+        (kind, i) => kind == StatementKind.Result &&
+            control.results[control.statement_payloads[i]].is_not_null
+    )
+}
+
 function buildSlots(
     arg: Input,
-    defs: ProgramDefs,
+    calls: CallFlags,
     storage: { alloc_types: bool[], slot_counts: SlotCounts }
 ): HeapProvenance {
     const { program, boundaries, local, values, selected } = arg
@@ -227,10 +238,10 @@ function buildSlots(
                     const fn_ok = !external && local[f] && values[f]
                     const extra_ok = match {
                         !fn_ok => false,
-                        is_output => defs.fn_defs[f].returns.is_not_empty,
+                        is_output => hasResult(program.functions.control[f]),
                         _ => !exported_flags[f] &&
-                            defs.called[f] &&
-                            !defs.poisoned[f]
+                            calls.called[f] &&
+                            !calls.poisoned[f]
                     }
                     const row_ok = fn_ok && extra_ok
 

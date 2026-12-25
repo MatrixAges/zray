@@ -152,7 +152,7 @@ test "M2-b(1): parallelMap numeric small (0, 1) and large (10,000) slices with c
     defer allocator.free(code);
 
     try std.testing.expect(std.mem.indexOf(u8, code, "parallelMap") != null);
-    try std.testing.expect(std.mem.indexOf(u8, code, "Thread).spawn") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "Thread.spawn") != null);
     try std.testing.expect(std.mem.indexOf(u8, code, "SyncedAllocator") != null);
 
     const verified = try compileVerified(allocator, src);
@@ -615,7 +615,7 @@ test "M2-b(7): indirect helper calls to Atomic.init, PageRegion.write/intoAligne
         \\export default function (in: Input): Output {
         \\    return in.parallelMap(x => helper(x))
         \\}
-    ,
+        ,
     );
 
     // 2. helper maps PageRegion, calls region.write / region.intoAlignedSlice, returns u8
@@ -645,7 +645,7 @@ test "M2-b(7): indirect helper calls to Atomic.init, PageRegion.write/intoAligne
         \\export default function (in: Input): Output {
         \\    return in.parallelMap(x => helper(x))
         \\}
-    ,
+        ,
     );
 
     // 3. helper calls PageRegion.asAlignedSlice and returns u8
@@ -677,7 +677,7 @@ test "M2-b(7): indirect helper calls to Atomic.init, PageRegion.write/intoAligne
         \\export default function (in: Input): Output {
         \\    return in.parallelMap(x => helper(x))
         \\}
-    ,
+        ,
     );
 
     // 4. helper uses async/await (task) and returns u64
@@ -702,7 +702,7 @@ test "M2-b(7): indirect helper calls to Atomic.init, PageRegion.write/intoAligne
         \\export default function (in: Input): Output {
         \\    return in.parallelMap(x => helper(x))
         \\}
-    ,
+        ,
     );
 }
 
@@ -812,7 +812,7 @@ test "M2-b(8): AlignedSlice mutations are rejected directly and indirectly insid
         \\export default function (in: Input): Output {
         \\    return in.parallelMap(x => helper(x))
         \\}
-    ,
+        ,
     );
 
     // 6. Read-only access (indexing and .length) on a captured AlignedSlice succeeds
@@ -863,6 +863,90 @@ test "M2-b(8): AlignedSlice mutations are rejected directly and indirectly insid
         \\            else => 7,
         \\        };
         \\        try std.testing.expectEqual(expected, byte);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified.source, runner_code);
+}
+
+test "M2-b(9): parallelMap block lambda copying from pure helper uses zx_scratch_allocator" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = { items: u64[], bias: u64 }
+        \\
+        \\export type Row = { total: u64, values: u64[] }
+        \\
+        \\export type Output = Row[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items.parallelMap(x => {
+        \\        const r = buildRow(x, in.bias)
+        \\
+        \\        return {
+        \\            total: r.total,
+        \\            values: match { r.values.is_empty => [], _ => copy(r.values) }
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function buildRow(x: u64, bias: u64): Row {
+        \\    const values: u64[] = Array.filled(4 + (x % 5), x)
+        \\
+        \\    return loop({ values, total: 0, i: 0 }, {
+        \\        while: s => s.i < s.values.length,
+        \\        next: s => {
+        \\            const value = s.values[s.i] + bias + s.i
+        \\
+        \\            s.values[s.i] = value
+        \\            s.total += value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.pick("total", "values")
+        \\    })
+        \\}
+    ;
+
+    const code = try compileZx(allocator, src);
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "zx_scratch_allocator") != null);
+    try std.testing.expect(std.mem.indexOf(u8, code, "_ = zx_scratch_allocator;") == null);
+
+    const verified = try compileVerified(allocator, src);
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "copied rows match sequential results after scratch reuse" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const bias: u64 = 11;
+        \\    var items: [512]u64 = undefined;
+        \\    for (&items, 0..) |*item, i| item.* = i * 3 + 1;
+        \\
+        \\    const rows = try gen.executeIn(arena.allocator(), .{ .items = &items, .bias = bias });
+        \\    try std.testing.expectEqual(items.len, rows.len);
+        \\
+        \\    for (items, rows) |x, row| {
+        \\        try std.testing.expectEqual(4 + x % 5, row.values.len);
+        \\
+        \\        var total: u64 = 0;
+        \\        for (row.values, 0..) |value, i| {
+        \\            const expected = x + bias + i;
+        \\            try std.testing.expectEqual(expected, value);
+        \\            total += expected;
+        \\        }
+        \\
+        \\        try std.testing.expectEqual(total, row.total);
         \\    }
         \\}
     ;

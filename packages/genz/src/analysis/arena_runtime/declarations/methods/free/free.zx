@@ -9,7 +9,6 @@ import {
 
 import { scrubBytes } from "../debug/hooks"
 import { nodeFromPayload } from "../large_node"
-import directGuard from "./direct_guard"
 import freeExprs from "./exprs"
 import inlineFast from "./inline_fast"
 import smallFree from "./small_free"
@@ -29,19 +28,10 @@ export default function (in: Input): Output {
     const lg = largeFree({ state: sm.state, free: e })
     const inl = inlineFast({ state: lg.state, mem_len: e.mem_len })
 
-    const dg = directGuard({
-        state: inl.state,
-        mem_int: e.mem_int,
-        lg_start: lg.start,
-        lg_count: lg.count,
-        sm_start: sm.start,
-        sm_count: sm.count
-    })
-
-    const no_start = stmtPos(dg.state.ast)
+    const no_start = stmtPos(inl.state.ast)
 
     const b_align = binding({
-        state: dg.state.ast.context,
+        state: inl.state.ast.context,
         name: "align_bytes",
         type_expr: sym.usize_prim,
         value: e.align_bytes_expr
@@ -51,20 +41,20 @@ export default function (in: Input): Output {
         state: b_align,
         name: "flags",
         type_expr: sym.u8_prim,
-        value: dg.state.debug.flags
+        value: inl.state.debug.flags
     })
 
     const a_no = branchStmt({
         state: {
-            ...dg.state.ast,
+            ...inl.state.ast,
             context: b_flags,
-            valid: dg.state.ast.valid && b_flags.valid
+            valid: inl.state.ast.valid && b_flags.valid
         },
         condition: e.is_large,
         yes_start: lg.start,
         yes_count: lg.count,
-        no_start: dg.start,
-        no_count: dg.count
+        no_start: sm.start,
+        no_count: sm.count
     })
 
     const no_count = stmtPos(a_no) - no_start
@@ -120,7 +110,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...dg.state,
+        ...inl.state,
         ast: addFn({
             state: a_fn,
             name: "free",

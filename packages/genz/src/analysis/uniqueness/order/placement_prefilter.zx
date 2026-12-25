@@ -117,7 +117,9 @@ export default function (in: Input): Output {
                         .extra[state.expressions.lhs[state.row]]
                 )
 
-                if (
+                if (transform_kind == TransformKind.ParallelMap) {
+                    state.has_scope = true
+                } else if (
                     transform_kind == TransformKind.Map ||
                         transform_kind == TransformKind.Filter
                 ) {

@@ -6,29 +6,18 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { Definition } from "../uniqueness/order"
 
 import type { Program } from "../model"
-import type {
-    Defs,
-    ProgramDefs,
-    ScanCallsInput,
-    UnitDefsInput
-} from "./model"
+import type { Defs, ProgramDefs, UnitDefsInput } from "./model"
 
-export type Input = {
-    program: Program,
-    local: bool[],
-    values: bool[],
-    entry_value: bool
-}
+export type Input = { program: Program, root_active: bool, active_fns: u32[] }
 
 export type Output = ProgramDefs
 
 export default function (in: Input): Output {
-    const { program, local, values } = in
-
-    const n = program.functions.expressions.length
+    const { program } = in
+    const { functions } = program
 
     const root_defs = match {
-        !in.entry_value => emptyDefs(),
+        !in.root_active => emptyDefs(),
         _ => collectUnitDefs({
             control: program.control,
             expressions: program.expressions,
@@ -36,124 +25,15 @@ export default function (in: Input): Output {
         })
     }
 
-    const fn_defs = program.functions.expressions.map((exprs, f) => match {
-        program.functions.externals[f].is_not_null => emptyDefs(),
-        !local[f] || !values[f] => emptyDefs(),
-        _ => collectUnitDefs({
-            control: program.functions.control[f],
-            expressions: exprs,
-            sym_count: program.functions.symbols[f].names.length
+    const active_defs = in.active_fns.map(
+        f => collectUnitDefs({
+            control: functions.control[f],
+            expressions: functions.expressions[f],
+            sym_count: functions.symbols[f].names.length
         })
-    }).value
+    ).value
 
-    const init_called: bool[] = Array.filled(n, false)
-    const init_poisoned: bool[] = Array.filled(n, false)
-
-    const root_scan = scanExprCalls({
-        exprs: program.expressions,
-        n,
-        poison: !in.entry_value,
-        called: init_called,
-        poisoned: init_poisoned
-    })
-
-    const root_contracts = loop({
-        called: root_scan.called,
-        poisoned: root_scan.poisoned,
-        c: 0
-    }, {
-        while: s => s.c < program.contracts.expressions.length,
-        next: s => {
-            const next = scanExprCalls({
-                exprs: program.contracts.expressions[s.c],
-                n,
-                poison: true,
-                called: s.called,
-                poisoned: s.poisoned
-            })
-
-            s.called = next.called
-            s.poisoned = next.poisoned
-            s.c += 1
-        }
-    })
-
-    const fn_scan = loop({
-        called: root_contracts.called,
-        poisoned: root_contracts.poisoned,
-        f: 0
-    }, {
-        while: s => s.f < n,
-        next: s => {
-            const f = s.f
-            const external = program.functions.externals[f].is_not_null
-            const caller_ok = local[f] && values[f] && !external
-
-            const body_scan = scanExprCalls({
-                exprs: program.functions.expressions[f],
-                n,
-                poison: !caller_ok,
-                called: s.called,
-                poisoned: s.poisoned
-            })
-
-            const c_exprs = program.functions.contracts[f].expressions
-
-            const c_scan = loop({
-                called: body_scan.called,
-                poisoned: body_scan.poisoned,
-                c: 0
-            }, {
-                while: cs => cs.c < c_exprs.length,
-                next: cs => {
-                    const next = scanExprCalls({
-                        exprs: c_exprs[cs.c],
-                        n,
-                        poison: true,
-                        called: cs.called,
-                        poisoned: cs.poisoned
-                    })
-
-                    cs.called = next.called
-                    cs.poisoned = next.poisoned
-                    cs.c += 1
-                }
-            })
-
-            s.called = c_scan.called
-            s.poisoned = c_scan.poisoned
-            s.f += 1
-        }
-    })
-
-    return {
-        root_defs,
-        fn_defs,
-        called: fn_scan.called,
-        poisoned: fn_scan.poisoned
-    }
-}
-
-function scanExprCalls(arg: ScanCallsInput): { called: bool[], poisoned: bool[] } {
-    return loop({ called: arg.called, poisoned: arg.poisoned, r: 0 }, {
-        while: s => s.r < arg.exprs.kinds.length,
-        next: s => {
-            if (arg.exprs.kinds[s.r] == ExpressionKind.Call) {
-                const callee: u64 = arg.exprs.extra[arg.exprs.lhs[s.r]]
-
-                if (callee < arg.n) {
-                    s.called[callee] = true
-
-                    if (arg.poison) {
-                        s.poisoned[callee] = true
-                    }
-                }
-            }
-
-            s.r += 1
-        },
-        return: s => ({ called: s.called, poisoned: s.poisoned })
-    })
+    return { root_defs, active_defs }
 }
 
 function emptyDefs(): Defs {
