@@ -6,6 +6,8 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import staticList from "@/analysis/static_list/candidate"
 
@@ -147,6 +149,22 @@ export default function (in: Input): Output {
         const op = decodeUnaryOperator(table.rhs[idx])
 
         if (op == UnaryOperator.Copy) {
+            const ty: u64 = table.types[idx]
+
+            const flat_list_copy =
+                ty < types.kinds.length &&
+                kind(types.kinds[ty]) == Kind.List &&
+                storageFree(
+                    StorageQuery.StorageFree({
+                        types,
+                        root: types.first[ty]
+                    })
+                )
+
+            if (flat_list_copy) {
+                return { ok: true, work, iter_work }
+            }
+
             return {
                 ok: true,
                 work: work.push(table.lhs[idx]).value,
@@ -216,6 +234,14 @@ export default function (in: Input): Output {
         const rhs = irLookup(LookupQuery.ScopeBindingRhs({ table, sym })).expr
 
         if (rhs.is_not_null) {
+            if (
+                dropOriginHelper(
+                    OriginHelperQuery.HeapEmpty({ table, control, expr: rhs })
+                )
+            ) {
+                return { ok: true, work, iter_work }
+            }
+
             const safe = scopeSymHeapSafe({
                 table,
                 types,

@@ -8,7 +8,7 @@ import type { Expressions } from "core/expression_table/model"
 export type TreeLinks = { parents: u32[], slots: u32[] }
 
 export enum Query {
-    BuildLinks({ table: Expressions }),
+    BuildLinks({ table: Expressions, live?: bool[] }),
     BuildIterLinks({ table: Expressions, cond_expr: u32, body_expr: u32 }),
     CollectReachable({ table: Expressions, root: u32 }),
     Reaches({
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
     return match in {
         Query.BuildLinks(q) => {
             ok: true,
-            links: buildLinks(q.table),
+            links: buildLinks(q.table, q.live),
             nodes: empty_nodes,
             cond_nodes: empty_nodes
         },
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
     }
 }
 
-function buildLinks(table: Expressions): TreeLinks {
+function buildLinks(table: Expressions, live: bool[]?): TreeLinks {
     const len = table.kinds.length
     const zero_u32: u32 = 0
 
@@ -71,36 +71,41 @@ function buildLinks(table: Expressions): TreeLinks {
     }, {
         while: s => s.row < len,
         next: s => {
-            const parent_id = integers.narrow(s.row)
+            const is_live = live.is_null || (s.row < live.length && live[s.row])
 
-            const built = loop({
-                idx: 0,
-                parents: s.parents,
-                slots: s.slots,
-                done: false
-            }, {
-                while: c => !c.done,
-                next: c => {
-                    const item = child({ table, id: s.row, index: c.idx })
+            if (is_live) {
+                const parent_id = integers.narrow(s.row)
 
-                    if (item.is_null) {
-                        c.done = true
-                    } else {
-                        const c_idx: u64 = item
+                const built = loop({
+                    idx: 0,
+                    parents: s.parents,
+                    slots: s.slots,
+                    done: false
+                }, {
+                    while: c => !c.done,
+                    next: c => {
+                        const item = child({ table, id: s.row, index: c.idx })
 
-                        if (c_idx < len && c.parents[c_idx] == max_u32) {
-                            c.parents[c_idx] = parent_id
-                            c.slots[c_idx] = integers.narrow(c.idx)
+                        if (item.is_null) {
+                            c.done = true
+                        } else {
+                            const c_idx: u64 = item
+
+                            if (c_idx < len && c.parents[c_idx] == max_u32) {
+                                c.parents[c_idx] = parent_id
+                                c.slots[c_idx] = integers.narrow(c.idx)
+                            }
+
+                            c.idx += 1
                         }
+                    },
+                    return: c => ({ parents: c.parents, slots: c.slots })
+                })
 
-                        c.idx += 1
-                    }
-                },
-                return: c => ({ parents: c.parents, slots: c.slots })
-            })
+                s.parents = built.parents
+                s.slots = built.slots
+            }
 
-            s.parents = built.parents
-            s.slots = built.slots
             s.row += 1
         },
         return: s => ({ parents: s.parents, slots: s.slots })

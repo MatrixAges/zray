@@ -1285,3 +1285,105 @@ test "EX-3: multiline-binary-expression exempts expression lists, single-line op
 
     try std.testing.expectEqual(@as(usize, 0), issues.len);
 }
+
+test "null_check exempts mut bind fallback rhs while keeping ordinary coalesce checks" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const alloc = arena.allocator();
+
+    const clean = try collectZxSyntax(alloc,
+        \\export type Input = {
+        \\    keys: string[],
+        \\    lists: Map<string, u64[]>,
+        \\    counts: Map<string, u64>,
+        \\    labels: Map<string, string>,
+        \\    flags: Map<string, bool>
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = loop({ i: 0, m: in.lists }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut bucket = s.m.get(k) ?? []
+        \\            bucket = bucket.push(s.i).value
+        \\            s.m = s.m.set(k, bucket).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    const b = loop({ i: 0, m: in.counts }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut count = s.m.get(k) ?? 0
+        \\            count += 1
+        \\            s.m = s.m.set(k, count).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    const c = loop({ i: 0, m: in.labels }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut label = s.m.get(k) ?? ""
+        \\            label = k
+        \\            s.m = s.m.set(k, label).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    const d = loop({ i: 0, m: in.flags }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            const k = in.keys[s.i]
+        \\            mut seen = s.m.get(k) ?? false
+        \\            seen = true
+        \\            s.m = s.m.set(k, seen).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m.length
+        \\    })
+        \\
+        \\    return a + b + c + d
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 0), clean.len);
+
+    const dirty = try collectZxSyntax(alloc,
+        \\export type Input = {
+        \\    k: string,
+        \\    m: Map<string, u64>,
+        \\    lists: Map<string, u64[]>
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const k = in.k
+        \\    const m = in.m
+        \\    const c = m.get(k) ?? 0
+        \\
+        \\    return c + pickBucket(in.lists, k).length
+        \\}
+        \\
+        \\function pickBucket(m: Map<string, u64[]>, k: string): u64[] {
+        \\    const b = m.get(k) ?? []
+        \\
+        \\    return b
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 2), dirty.len);
+    try expectHasMessage(dirty, "use .or_zero");
+    try expectHasMessage(dirty, "use .or_empty");
+}

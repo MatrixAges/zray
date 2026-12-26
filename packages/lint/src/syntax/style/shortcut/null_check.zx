@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 
+import { StatementKind } from "../../../../zx/frontend/parser/body/model"
 import { Operator } from "../../../../zx/frontend/parser/expressions/prepare/model"
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import {
@@ -39,6 +40,14 @@ export default function (in: Input): Output {
     }
 
     if (node.operator != Operator.Coalesce) {
+        return null
+    }
+
+    const is_mut_bind_rhs = in.body.blocks.statements.some(
+        stmt => stmt.kind == StatementKind.MutBind && stmt.first == in.row
+    )
+
+    if (is_mut_bind_rhs) {
         return null
     }
 

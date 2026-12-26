@@ -170,6 +170,14 @@ function isHeapEmptyExpr(table: Expressions, control: Control?, expr: u32): bool
                         )
                     } else if (k == ExpressionKind.Scope) {
                         s.work = s.work.push(table.extra[table.lhs[top]]).value
+                    } else if (k == ExpressionKind.TupleField) {
+                        const field_val = resolveTupleField(table, control, top)
+
+                        if (field_val.is_not_null) {
+                            s.work = s.work.push(field_val).value
+                        } else {
+                            s.ok = false
+                        }
                     } else if (k == ExpressionKind.Reference) {
                         const rhs = irLookup(
                             LookupQuery.ScopeBindingRhs({
@@ -192,6 +200,56 @@ function isHeapEmptyExpr(table: Expressions, control: Control?, expr: u32): bool
         },
         return: s => s.ok && s.work.is_empty
     })
+}
+
+function resolveTupleField(table: Expressions, control: Control?, idx: u64): u32? {
+    const slot: u64 = table.rhs[idx]
+
+    const base = loop({
+        cur: table.lhs[idx],
+        depth: 0
+    }, {
+        while: s => s.depth < 8 && s.cur < table.kinds.length,
+        next: s => {
+            const bk = table.kinds[s.cur]
+
+            if (bk == ExpressionKind.Scope) {
+                s.cur = table.extra[table.lhs[s.cur]]
+                s.depth += 1
+            } else if (bk == ExpressionKind.Reference) {
+                const rhs = irLookup(
+                    LookupQuery.ScopeBindingRhs({
+                        table,
+                        control,
+                        sym: table.lhs[s.cur]
+                    })
+                ).expr
+
+                if (rhs.is_not_null) {
+                    s.cur = rhs
+                    s.depth += 1
+                } else {
+                    s.depth = 8
+                }
+            } else {
+                s.depth = 8
+            }
+        },
+        return: s => s.cur
+    })
+
+    if (base >= table.kinds.length || table.kinds[base] != ExpressionKind.Tuple) {
+        return null
+    }
+
+    const count: u64 = table.rhs[base]
+    const first: u64 = table.lhs[base]
+
+    if (slot >= count || first + slot >= table.extra.length) {
+        return null
+    }
+
+    return table.extra[first + slot]
 }
 
 function pushRange(

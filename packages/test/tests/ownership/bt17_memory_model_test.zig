@@ -1073,3 +1073,155 @@ test "MVS-6: Map.set and getOrPutDefaultPtr fast-path survive heavy SwissTable t
         \\}
     );
 }
+
+fn checkAnyModuleTransferDrop(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer {
+        std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+        for (bundle.modules) |mod| {
+            std.debug.print("--- module {s} ---\n{s}\n", .{ mod.name, mod.source });
+        }
+    }
+
+    if (std.mem.indexOf(u8, bundle.entry.source, "zx.drop(") != null) {
+        return;
+    }
+
+    for (bundle.modules) |mod| {
+        if (std.mem.indexOf(u8, mod.source, "zx.drop(") != null) {
+            return;
+        }
+    }
+
+    return error.TestExpectedEqual;
+}
+
+test "MVS-6: copy(in.backing.slice(...)) LruNode eviction with scalar MutProject emits zx.drop" {
+    const lru_src =
+        \\export type Input = { backing: u8[] }
+        \\export type Output = u64
+        \\export type LruNode = { key: u64, next: u64, payload: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_u8: u8[] = []
+        \\  const empty_nodes: LruNode[] = []
+        \\
+        \\  return loop({ i: 0, nodes: empty_nodes, acc: 0 }, {
+        \\    while: s => s.i < 320,
+        \\    next: s => {
+        \\      const plen: u64 = 2048
+        \\      const off: u64 = (s.i * 13) % 2048
+        \\      const payload = copy(in.backing.slice(off, off + plen))
+        \\      const p0: u64 = payload[0]
+        \\      const p_last: u64 = payload[plen - 1]
+        \\      const node: LruNode = { key: s.i, next: s.i, payload }
+        \\
+        \\      if (s.i >= 16) {
+        \\        const prev = s.i - 1
+        \\        const ev_slot = s.i - 16
+        \\        mut p = s.nodes[prev]
+        \\        p.next = s.i
+        \\        s.nodes[ev_slot] = { key: 0, next: 0, payload: empty_u8 }
+        \\        s.acc += s.nodes[prev].next
+        \\      }
+        \\
+        \\      s.nodes = s.nodes.push(node).value
+        \\      s.acc += p0 + p_last
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.nodes[0].payload.length + s.nodes[319].payload.length + s.nodes[319].key
+        \\  })
+        \\}
+    ;
+
+    const main_src =
+        \\import lru from "./lru"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const buf0: u8[] = Array.withCapacity(4096)
+        \\
+        \\  const backing = loop({ k: 0, buf: buf0 }, {
+        \\    while: r => r.k < 4096,
+        \\    next: r => {
+        \\      r.buf = r.buf.appendAssumeCapacity((r.k * 7 + 3).trunc_u8)
+        \\      r.k += 1
+        \\    },
+        \\    return: r => r.buf
+        \\  })
+        \\
+        \\  return lru({ backing })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "lru.zx", .source = lru_src },
+        .{ .path = "main.zx", .source = main_src },
+    }, checkAnyModuleTransferDrop, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "copy(in.backing.slice(...)) LruNode eviction preserves zx.drop and bounds peak memory" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 134695), out);
+        \\        try std.testing.expect(counting.peak_live_bytes < 128 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+test "MVS-6 soundness: Scope-bound MutProject aliasing non-scalar field blocks unsafe zx.drop" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\export type LruNode = { key: u64, next: u64, payload: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_u8: u8[] = []
+        \\  const nodes0: LruNode[] = [
+        \\    { key: 0, next: 1, payload: empty_u8 },
+        \\    { key: 1, next: 0, payload: empty_u8 }
+        \\  ]
+        \\
+        \\  return loop({ step: 0, nodes: nodes0, acc: 0 }, {
+        \\    while: s => s.step < 20,
+        \\    next: s => {
+        \\      const p0: u8[] = [s.step.trunc_u8, (s.step + 1).trunc_u8, (s.step + 2).trunc_u8]
+        \\      const p1: u8[] = [(s.step + 10).trunc_u8, (s.step + 11).trunc_u8, (s.step + 12).trunc_u8]
+        \\      s.nodes[0] = { key: s.step, next: 1, payload: p0 }
+        \\      s.nodes[1] = { key: s.step + 1, next: 0, payload: p1 }
+        \\
+        \\      mut a = s.nodes[0]
+        \\      const leaked = a.payload
+        \\      s.nodes[1] = { ...s.nodes[1], payload: leaked }
+        \\      s.nodes[0] = { key: 0, next: 0, payload: empty_u8 }
+        \\
+        \\      const v0: u64 = s.nodes[1].payload[0]
+        \\      const v2: u64 = s.nodes[1].payload[2]
+        \\      s.acc += v0 + v2
+        \\      s.step += 1
+        \\    },
+        \\    return: s => s.acc + s.nodes[0].payload.length + s.nodes[1].payload[1]
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNoDropOnAliasedBinding, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "Scope-bound MutProject aliasing non-scalar field blocks unsafe zx.drop without double-free" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 440), out);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}

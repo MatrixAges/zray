@@ -1,22 +1,21 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-26 03:05`
-- **当前状态**：**轻度偏移（周期内曾挂起 86 分钟，已自行恢复；无需打断或止损）**（目标会话 `11aa87e1` 正在收口 `w626`，`stage2 == stage3` 逐字节一致且 `cz1-tests 65/65` 通过，正在跑 `packages/compiler` `-p0` 测试。请按下方纠偏提醒执行收口，完成后按用户最新要求推进下一项）。
-- **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
+- **最新更新时间**：`2026-12-26 07:08`
+- **当前状态**：**健康（无止损项；含 1 项在途 `fail-closed` 健全性提醒与缓存清理提示）**（此前 `03:05` 关于 `11aa87e1` 的挂起告警已随四次连续提交全部解除；当前活跃会话 `6c62c18b` 遵循 `AR-31` 隔离推进编译器与 Lint 修复，可继续当前验证并在提交前顺带处理下方提醒）。
+- **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
 
-## 1. 本周期核查概况（01:03–03:05）
+## 1. 本周期核查概况（05:06–07:08）
 
-- **用户最新指令**：
-    1. `02:51` 指示**关闭 Codex 执行者**（`AGENTS.md` 已切 `CODEX_DELEGATION=off`，切回内置子代理并发编排）。
-    2. `02:53` 指示**已经尝试很久且没有提升空间的优化任务可直接标记完成**，不再原地打转（已记录至 `docs/user_request.log`；按当前实测如实写明 `main p0` 实际终值再勾选 `CZ-1..6`）。
-- **异常事件（已解除）**：`01:27:09`–`02:52:55`（约 **85.8 分钟**），核对 `cz1-tests` 时未经 `scripts/run_bounded.py` 且对测试二进制误传 `--listen=-`（`find .zig-cache/o -name "cz1-tests" -exec {} --listen=- \;`），导致进程阻塞等 stdin 握手，直至 `02:51` 用户发言唤醒才取消；随后改用 `run_bounded.py --timeout 60` 直跑通过（`65/65`）。
-- **性能与缓存**：
-    - `w626-stage2 == w626-stage3`（`17,534,624 B` / `16.72 MiB`，`+96 B` vs `w625`，SHA-256 `cf8e6799...`）；3× 空载 `smoke_stage1.py`：`emit 7521/7465/7493ms`（均值 **`7493ms`**，`+84ms / +1.1%` vs `w625` `7409ms`，微超 `plan-626.md` 自设 `<= 7450ms`），`wall 10.67/10.64/10.67s`（均值 **`10.66s`**，`+0.09s`，微超自设 `<= 10.60s`，距 `12s` 硬红线余 `1.34s`），`max_rss 267/270/270 MB`（均值 `269 MB`，平稳）。
-    - `packages/test/.zig-cache` 由 `01:08` 的 `19G` 回涨至 **`29G`（`+10G`）**（`compiler` `5.6G`、`cli` `4.5G`、根 `2.2G`，全仓约 `41.3G`，磁盘剩余 `634 GiB`）。
-- **在途变更与卫生**：本周期 3 个 `w626` 子代理完成后已即时清理（`non_idle=0`），`packages/genz/src/` 改动均为结构化 AST 化简（零生产 Zig 改动、零模板/越界）。
+- **进展与性能**：`03:15`–`06:43` 连续完成四项完整提交（均 `PROD_ZIG: +0 -0`），`smoke_stage1.py` 墙钟稳在 `10.63–10.73s`（距 `12s` 红线余 `1.27–1.37s`），峰 RSS 稳在 `267–269 MB`（低于历史 `320–335 MB` 基线），引导产物降至 `16.61 MiB`；`forest_lru_64x64` RSS 由 `52.00` 降至 `23.33 MiB`，`map_insert_u64` 由 `15.680` 降至 `14.576ms`。
+- **并发与卫生**：`6c62c18b` 派发的 `6` 个子代理均按 `Gemini Hydrogen (High)` + `Workspace="inherit"` 执行且完成后已全部清理（活跃 `0`），无 worktree 与残留进程；当前在途 `w630-stage1` 冒烟探活已通过，正在重编根 `zxc` 与 `cli`。
+- **异常与源码深挖（`(g)`）**：
+    1. **`drop_mut_safe.zx:108-111` 缺失 `none_id` `fail-closed` 守卫**：对照 `packages/core/src/expression_table/append/scope.zx:22` 与 `encode/optional.zx:8`，`Scope` 符号槽位使用 `encodeOptional`（`null -> none_id = max_u32`）。在途改动保留了正确的 `first + 1 + b.j` 偏移，但移除了 `decodeOptional` 判空；若匿名绑定（`none_id`）持有 `MutProject`，`b.hit` 会被赋为 `none_id`，绕过 `proj_sym.is_null` 并在零命中 `Reference` 时误判安全。
+    2. **`owned/` 逼近 360 行上限**：`drop_iter.zx`（`357L`）、`drop_scope_safe.zx`（`351L`）、`drop_target_origin.zx`（`348L`）、`drop_target_step.zx`（`345L`）均紧贴 `360L` 硬上限。
+    3. **缓存回涨**：`packages/test/.zig-cache` 由 `19G`（`05:06`）升至 **`38G`（`+19G`）**，`packages/cli/.zig-cache` 由 `7.6G` 升至 **`12G`（`+4.4G`）**，`packages/compiler/.zig-cache` `5.4G`、根 `.zig-cache` `4.1G`（合计约 **`59.5G`**，余盘 `615Gi`）。
+    4. **看板解析器盲区**：`artifacts/metrics/perf-analysis/scripts/parse_docs.ts` 仅解析旧汇总表行，导致巡检看板停留在 `W621`，未解析近期单文件英文 `- **Metrics**:` 记录。
 
-## 2. 纠偏与后续提醒（不打断当前收口）
+## 2. 后续提醒（不打断当前验证）
 
-1. **严禁裸跑测试二进制与手传 `--listen=-`**：所有直接执行的测试二进制或验证命令一律包裹 `scripts/run_bounded.py --timeout ...`，禁止传 Zig 内部 IPC 参数 `--listen=-`，避免再次静默挂起。
-2. **如实记录 `w626` 指标与 `CZ` 终值**：`wave-626.md` 中须如实记载 `emit 7493ms avg` / `wall 10.66s avg`（相对于 `plan-626.md` 自设 `7450ms`/`10.60s` 的小幅波动），及按用户授权收口 `CZ-1..6` 时的 `main p0` 实际终值（不再为旧 `<= 18 MB` 目标原地打转）。
-3. **收口顺带清缓存并排期 `DX-62`**：`w626` 提交收口时按 `--min-age-hours 2 --apply` 清理 `packages/test/.zig-cache`（`29G`）；下一轮请将 [docs/todos_self_hosted.md](todos_self_hosted.md) 已登记的 `DX-62`（`test-m2a(2)` 误发无用 `zx_scratch_allocator`、`test-native-generation` 冷构建 `4` vs `3` 份）纳入排查清零。
+1. **提交前补回 `none_id` 判空**：在 `packages/genz/src/analysis/uniqueness/owned/drop_mut_safe.zx:108-111` 恢复 `decodeOptional` 判空（`sym.is_null => b.count = 2`），确保匿名绑定严格 `fail-closed`；后续按已登记的 [docs/todos_self_hosted.md](todos_self_hosted.md) `DX-64` 收敛至 `ir_lookup.zx` 统一反查、拆分逼近 `360L` 的 4 个文件并消除 `null_check.zx` `O(N*S)` 线性重扫。
+2. **收口时清理缓存**：本次提交前按 `--min-age-hours 2 --apply` 清理 `packages/test/.zig-cache`（`38G`）与 `packages/cli/.zig-cache`（`12G`），并移除不再需要的旧阶段目录。
+3. **继续维持 `AR-31` 与确认边界**：修复完编译器与 Lint 后再恢复基准补丁验证 `MVS-6` 指标；`DX-63`（公开 `T? ?? T?` 类型规则）继续保持待用户确认状态。

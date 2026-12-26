@@ -1,8 +1,11 @@
+import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import dropLive from "./drop_live"
 import { LiveQuery } from "./drop_live"
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
 import irLookup from "./ir_lookup"
 import { LookupQuery } from "./ir_lookup"
 import irObject from "./ir_object"
@@ -70,6 +73,18 @@ export default function (in: Input): Output {
             work: work.push(table.extra[table.lhs[src] + slot_idx]).value,
             iter_work
         }
+    }
+
+    if (
+        dropOriginHelper(
+            OriginHelperQuery.HeapEmpty({
+                table,
+                control,
+                expr: integers.narrow(idx)
+            })
+        )
+    ) {
+        return { ok: true, work, iter_work }
     }
 
     if (table.kinds[src] != ExpressionKind.ListOperation) {

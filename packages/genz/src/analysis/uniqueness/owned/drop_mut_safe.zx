@@ -32,7 +32,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const proj_sym = findUniqueScopeBinding(table, proj)
+    const proj_sym = findUniqueScopeBinding(table, live, proj)
 
     if (proj_sym.is_null) {
         return false
@@ -92,13 +92,18 @@ function findMutProject(table: Expressions, links: TreeLinks, u: u32): u32? {
     })
 }
 
-function findUniqueScopeBinding(table: Expressions, proj: u32): u32? {
+function findUniqueScopeBinding(table: Expressions, live: bool[], proj: u32): u32? {
     const empty: u32? = null
 
     return loop({ row: 0, count: 0, hit: empty }, {
         while: s => s.count < 2 && s.row < table.kinds.length,
         next: s => {
-            if (table.kinds[s.row] == ExpressionKind.Scope) {
+            const is_live_scope =
+                s.row < live.length &&
+                live[s.row] &&
+                table.kinds[s.row] == ExpressionKind.Scope
+
+            if (is_live_scope) {
                 const first: u64 = table.lhs[s.row]
                 const count: u64 = table.rhs[s.row]
 

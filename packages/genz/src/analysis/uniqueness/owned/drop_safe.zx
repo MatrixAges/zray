@@ -91,7 +91,7 @@ export default function (in: Input): Output {
     const table: FullExpressions = { ...emptyExpressions(), ...in.table }
 
     const live = dropLive(LiveQuery.CollectLive({ table, control: in.control })).live
-    const links = irIndex(IndexQuery.BuildLinks({ table })).links
+    const links = irIndex(IndexQuery.BuildLinks({ table, live })).links
 
     const traced = traceFreshTarget({
         table,
