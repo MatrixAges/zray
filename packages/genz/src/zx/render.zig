@@ -569,7 +569,11 @@ fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurr
     else
         try Analysis.analyze(temporary, allocator, prepared_program, &.{}, basis, null);
 
-    const types = if (with_types) try modules.TypeBundle.renderPreparedWith(allocator, allocator, prepared_program, null, facts.value.state, compact) else &.{};
+    const types = if (with_types) blk: {
+        const graph = try references.plan(temporary, allocator, prepared_program.functions, &.{&prepared_program}, &.{});
+
+        break :blk try modules.TypeBundle.renderPreparedWith(allocator, allocator, prepared_program, null, facts.value.state, compact, graph.needed, true);
+    } else &.{};
 
     errdefer if (with_types) allocator.free(types);
 

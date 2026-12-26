@@ -30,10 +30,13 @@
         />
     </If>
 
+    <Call fn="reachable_types" in={$in.pick("types", "root_types")} />
+
     <Call
         fn="keys"
         in={{
             ...$in.pick("types", "names", "exported"),
+            reachable_types: $ctx.reachable_types,
             base: $in.origin.expression_base,
             field_base: $in.origin.field_base
         }}
@@ -52,7 +55,7 @@
 
     <Call
         fn="state_layout"
-        in={{ source: $in, abi: $ctx.fields }}
+        in={{ source: $in, abi: $ctx.fields, reachable_types: $ctx.reachable_types }}
     />
 
     <Call module="../state/build" />

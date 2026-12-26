@@ -1,16 +1,20 @@
 import encoding from "std:encoding"
 
 import {
+    constant_local,
     constant_native_result,
     constant_temp,
     constant_temp_operand,
     constant_user,
+    ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
 import deadDiscard from "./dead_discard"
 import flatten from "./flatten"
 import trivial from "./trivial_binding"
 import typeSafe from "./type_safe"
+import unwrapExpr from "./unwrap"
+import viewReceiver from "./view_receiver"
 
 import type { Plan as Input, Item, Substitutions, Use } from "./model"
 
@@ -21,7 +25,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const items = flatten(in)
+    const flattened = flatten(in)
+
+    const items = match {
+        in.facts.dead.is_empty => flattened,
+        _ => flattened.filter(item => !in.facts.dead.has(item.id)).value
+    }
+
     const stmts = in.ast[0].statements
     const substitutions: Substitutions = Map.empty()
     const aliases: Map<string, u32> = Map.empty()
@@ -83,9 +93,15 @@ export default function (in: Input): Output {
                 const local = constant && !stmts.constant_exported[row]
                 const origin = constant ? stmts.constant_synthetic[row] : constant_user
                 const temp = origin == constant_temp || origin >= constant_temp_operand
-                const temporary = local && (temp || origin == constant_native_result)
-                const eligible =
-                    temporary && item.field_id.is_null && i + 1 < items.length
+                const named = origin == constant_local
+                const aliasable = temp || named
+                const tracked = aliasable || origin == constant_native_result
+                const eligible = (
+                    - local
+                    - and tracked
+                    - and item.field_id.is_null
+                    - and i + 1 < items.length
+                )
                 const name = match {
                     eligible => try! encoding.decodeUtf8(stmts.constant_name[row]),
                     _ => ""
@@ -111,13 +127,19 @@ export default function (in: Input): Output {
                     const earlier = use.order < s.eager_order
                     const immediate = same_stmt && ordered && earlier
 
+                    const rhs = item.value ?? stmts.constant_value[row]
+                    const tree = in.ast[0].expressions
+                    const view = viewReceiver(tree, unwrapExpr(tree, in.breaks, rhs))
+                    const simple_view =
+                        view.is_not_null && tree.tags[view] == E.Identifier
+
                     const movable = match {
+                        named || simple_view => false,
                         use.count != 1 => false,
                         weight.is_not_null => (reachable && weight <= 24) || immediate,
                         _ => immediate
                     }
 
-                    const rhs = item.value ?? stmts.constant_value[row]
                     const target = match {
                         immediate => s.eager_item,
                         position.is_not_null => items[position],
@@ -132,7 +154,7 @@ export default function (in: Input): Output {
                         if (same_stmt && earlier) {
                             s.eager_order = use.order
                         }
-                    } else if (temp && trivial(in, item, use.count)) {
+                    } else if (aliasable && trivial(in, item, use.count)) {
                         s.omitted[i] = true
                         s.aliases = s.aliases.set(name, rhs).value
                         s.eager_active = false

@@ -111,9 +111,11 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (
-                        current.source.names.is_null || !current.claimed[slot]
-                    ) {
+                    const mask = current.source.reachable_types
+                    const reachable = mask.is_null || mask[index]
+                    const fresh = current.source.names.is_null || !current.claimed[slot]
+
+                    if (reachable && fresh) {
                         const declaration = appendDeclaration({
                             table: current.declarations,
                             value: {

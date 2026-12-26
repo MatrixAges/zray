@@ -17,7 +17,9 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.build.index
             const source = current.build.source.source
-            const selected_type = source.selected[index]
+            const mask = source.reachable_types
+            const reachable = mask.is_null || mask[index]
+            const selected_type = source.selected[index] && reachable
             const target = kind(source.types.kinds[index])
             const slot = match {
                 selected_type => position({

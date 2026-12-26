@@ -240,3 +240,64 @@ test "DX-58: .types cache invalidates when helper body edit introduces new runti
     try std.testing.expect(std.mem.indexOf(u8, first.types, "eqlBytes") == null);
     try std.testing.expect(std.mem.indexOf(u8, second.types, "eqlBytes") != null);
 }
+
+test "CZ-4: .types cache regenerates a pruned record when its helper becomes reachable" {
+    const main =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+    ;
+    const helper =
+        \\export type Input = void
+        \\export type Output = { deferred_count: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { deferred_count: 42 }
+        \\}
+    ;
+
+    var sources = [_]f.compiler.project.Source{
+        .{ .path = "main.zx", .source = main ++ "\n    return 0\n}\n" },
+        .{ .path = "helper.zx", .source = helper },
+    };
+
+    var original = try f.compiler.project.analyze(std.testing.allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer original.deinit();
+
+    sources[0].source = main ++ "\n    return helper().deferred_count\n}\n";
+
+    var changed = try f.compiler.project.analyze(std.testing.allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer changed.deinit();
+
+    try std.testing.expect(original.value == .ir);
+    try std.testing.expect(changed.value == .ir);
+    try std.testing.expectEqual(try f.helperFunctionId(original), try f.helperFunctionId(changed));
+
+    var cache = f.compiler.zig.GenerationCache.init(std.testing.allocator);
+
+    defer cache.deinit();
+
+    var first = try f.compiler.zig.emitModulesCached(std.testing.allocator, &original, &cache);
+
+    defer first.deinit();
+
+    var second = try f.compiler.zig.emitModulesCached(std.testing.allocator, &changed, &cache);
+
+    defer second.deinit();
+
+    var uncached = try f.compiler.zig.emitModules(std.testing.allocator, &changed);
+
+    defer uncached.deinit();
+
+    try std.testing.expectEqual(@as(usize, 0), first.modules.len);
+    try std.testing.expectEqual(@as(usize, 1), second.modules.len);
+    try std.testing.expectEqual(@as(usize, 5), cache.generated);
+    try std.testing.expect(std.mem.indexOf(u8, first.types, "deferred_count:") == null);
+    try std.testing.expect(std.mem.indexOf(u8, second.types, "deferred_count:") != null);
+    try f.same(second, uncached);
+}

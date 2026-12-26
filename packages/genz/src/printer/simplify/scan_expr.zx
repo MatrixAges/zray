@@ -1,6 +1,11 @@
 import encoding from "std:encoding"
 
-import { ExpressionsKind as E, StatementsKind as S } from "../model"
+import {
+    call_regular,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "../model"
 import children from "./children"
 import expressionTraits from "./expression_traits"
 import mutationRoot from "./mutation_root"
@@ -47,7 +52,9 @@ export default function (in: Input): Output {
                 if (kind == E.Identifier) {
                     const name = try! encoding.decodeUtf8(tree.identifier[row])
 
-                    if (tag != S.Discard) {
+                    if (tag == S.Discard) {
+                        s.discarded = s.discarded.add(name).value
+                    } else {
                         const count = s.outside_discard_uses.get(name).or_zero
 
                         s.outside_discard_uses =
@@ -73,12 +80,26 @@ export default function (in: Input): Output {
                             conditional
                         }).value
                     }
-                } else if (kind == E.AddressOf) {
-                    const breaks = { ...labels, jumps: s.jumps }
-                    const key = mutationRoot(tree, breaks, tree.address_of[row])
+                } else if (kind == E.AddressOf || kind == E.Call) {
+                    const target: u32? = match {
+                        kind == E.AddressOf => tree.address_of[row],
+                        tree.call_kind[row] != call_regular => null,
+                        tree.tags[tree.call_callee[row]] == E.Field =>
+                            tree.field_target[tree.offsets[tree.call_callee[row]]],
+                        _ => null
+                    }
 
-                    if (key.is_not_null) {
-                        s.mutated = s.mutated.add(key).value
+                    if (target.is_not_null) {
+                        const breaks = { ...labels, jumps: s.jumps }
+                        const key = mutationRoot(tree, breaks, target)
+
+                        const local = key.is_not_null && s.bindings.has(key)
+                        const borrow = kind == E.AddressOf || local
+
+                        if (key.is_not_null && borrow) {
+                            s.mutated = s.mutated.add(key).value
+                            s.written = s.written.add(key).value
+                        }
                     }
                 } else if (kind == E.Block) {
                     const label = tree.block_label[row]
@@ -129,6 +150,21 @@ export default function (in: Input): Output {
                 }
 
                 const traits = expressionTraits(tree, id)
+
+                if (s.read_only && !traits.leaf) {
+                    s.read_only = match kind {
+                        E.Field => true,
+                        E.Binary => true,
+                        E.Unary => true,
+                        E.Index => true,
+                        E.Tuple => true,
+                        E.Object => true,
+                        E.NullValue => true,
+                        E.ErrorValue => true,
+                        E.Builtin => tree.builtin_name[row] == B.As,
+                        _ => false
+                    }
+                }
 
                 s.complete = s.complete && !traits.container
                 s.clean = s.clean && traits.simple

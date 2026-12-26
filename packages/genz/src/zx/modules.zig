@@ -120,14 +120,13 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
 }
 
 pub fn typeDeclarationNodes(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!PureAstBundle {
-    return typeDeclarationNodesReachable(allocator, backing, program, names, facts, null);
+    return typeDeclarationNodesReachable(allocator, backing, program, names, facts, null, false);
 }
 
-pub fn typeDeclarationNodesReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, reachable_functions: ?[]const bool) Error!PureAstBundle {
+pub fn typeDeclarationNodesReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, reachable_functions: ?[]const bool, prune_types: bool) Error!PureAstBundle {
     if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
-    if (reachable_functions != null) return TypeBundle.buildWithReachable(allocator, backing, program, names.types, facts.value.state, reachable_functions);
 
-    return TypeBundle.build(allocator, backing, program, names.types, facts.value.state);
+    return TypeBundle.buildWithReachable(allocator, backing, program, names.types, facts.value.state, reachable_functions, prune_types);
 }
 
 pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
@@ -180,7 +179,7 @@ pub fn analyzedRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator
 pub fn analyzedRenderedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, thread_needed_list: []const bool, compact: bool) Error!Rendered {
     return switch (unit) {
         .entry => entryRenderedWith(allocator, backing, program, names, facts, &.{}, compact),
-        .types => typesPrepared(allocator, backing, program, names, facts, compact),
+        .types => TypeBundle.renderWithDepsWithReachable(allocator, backing, program, names, facts, compact, null, false),
         .function => |id| functionRenderedWith(allocator, backing, program, id, names, facts, false, thread_needed_list, compact),
         .regular => |id| functionRenderedWith(allocator, backing, program, id, names, facts, true, thread_needed_list, compact),
     };
@@ -219,12 +218,6 @@ pub fn lowerEntrySourceWith(allocator: std.mem.Allocator, backing: std.mem.Alloc
 
 pub fn lowerFunctionSource(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, facts: Analysis, names: Names, id: ir.FunctionId, regular: bool, thread_needed: []const bool) Error![]u8 {
     return (try @import("lower.zig").functionRendered(allocator, backing, program, facts, names, id, regular, thread_needed)).takeSource(allocator);
-}
-
-fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, compact: bool) Error!Rendered {
-    if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
-
-    return TypeBundle.renderWithDepsWith(allocator, backing, program, names.types, facts.value.state, compact);
 }
 
 pub fn functionRendered(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, thread_needed: []const bool) Error!Rendered {
@@ -267,51 +260,105 @@ const AbiView = struct {
     }
 };
 
+fn collectRootTypes(allocator: std.mem.Allocator, program: ir.Program, reachable_functions: ?[]const bool) ![]const u32 {
+    const Roots = struct {
+        seen: []bool,
+        ids: std.ArrayList(u32),
+        fn add(self: *@This(), id: u32) void {
+            if (id >= self.seen.len or self.seen[id]) return;
+
+            self.seen[id] = true;
+
+            self.ids.appendAssumeCapacity(id);
+        }
+        fn body(self: *@This(), symbols: ir.SymbolTable, expressions: ir.ExpressionTable, contracts: ir.ContractTable, stores: ir.StoreTable) void {
+            for (symbols.types) |id| self.add(id);
+            for (expressions.types) |id| self.add(id);
+            for (stores.types) |id| self.add(id);
+
+            for (contracts.symbols, contracts.expressions) |locals, predicates| {
+                for (locals.types) |id| self.add(id);
+                for (predicates.types) |id| self.add(id);
+            }
+        }
+    };
+
+    const count = program.types.count();
+    var roots = Roots{ .ids = try .initCapacity(allocator, count), .seen = try allocator.alloc(bool, count) };
+
+    defer allocator.free(roots.seen);
+    @memset(roots.seen, false);
+    roots.add(@backingInt(program.input_type));
+    roots.add(@backingInt(program.output_type));
+    roots.body(program.symbols, program.expressions, program.contracts, program.stores);
+
+    for (program.exports) |item| roots.add(@backingInt(item.type_id));
+    for (program.constant_exports) |item| roots.add(@backingInt(item.type_id));
+
+    for (program.c_exports) |item| {
+        roots.add(@backingInt(item.return_type));
+        for (item.param_types) |param| roots.add(@backingInt(param));
+    }
+
+    // Native namespaces publish type bindings independently of function calls.
+    for (program.native_modules.type_ids) |bindings| {
+        for (bindings) |id| roots.add(id);
+    }
+
+    const functions = &program.functions;
+
+    for (0..functions.count()) |i| {
+        if (reachable_functions) |needed| if (!needed[i]) continue;
+
+        roots.add(functions.input_types[i]);
+        roots.add(functions.output_types[i]);
+        roots.body(functions.symbols[i], functions.expressions[i], functions.contracts[i], functions.stores[i]);
+    }
+
+    return roots.ids.items;
+}
+
 pub const TypeBundle = struct {
     const printer = @import("../render.zig");
 
     pub fn renderPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error![]u8 {
-        return renderPreparedWith(allocator, backing, program, type_names, state_plan, true);
+        return renderPreparedWith(allocator, backing, program, type_names, state_plan, true, null, false);
     }
-    pub fn renderPreparedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, compact: bool) render_host.Error![]u8 {
-        return (try renderWithDepsWith(allocator, backing, program, type_names, state_plan, compact)).source;
+    pub fn renderPreparedWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, compact: bool, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error![]u8 {
+        return (try renderWithDepsWith(allocator, backing, program, type_names, state_plan, compact, reachable_functions, prune_types)).source;
     }
-    fn renderWithDeps(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!Rendered {
-        return renderWithDepsWith(allocator, backing, program, type_names, state_plan, true);
+    pub fn renderWithDepsWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, compact: bool, reachable_functions: ?[]const bool, prune_types: bool) Error!Rendered {
+        if (names.types.len != program.types.count() or names.functions.len != program.functions.count()) return error.InvalidNames;
+
+        return renderWithDepsWith(allocator, backing, program, names.types, facts.value.state, compact, reachable_functions, prune_types);
     }
-    pub fn renderWithDepsWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, compact: bool, reachable_functions: ?[]const bool) Error!Rendered {
+    fn renderWithDepsWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, compact: bool, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!Rendered {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
 
-        const bundle = try typeDeclarationNodesReachable(arena.allocator(), backing, program, names, facts, reachable_functions);
-
-        return .{ .source = try printer.renderPureSpansWith(allocator, backing, &bundle, compact), .uses_standard = bundle.referencesImport("zxc_standard"), .regular_calls = &.{} };
-    }
-    fn renderWithDepsWith(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, compact: bool) render_host.Error!Rendered {
-        var arena = std.heap.ArenaAllocator.init(backing);
-
-        defer arena.deinit();
-
-        const bundle = try build(arena.allocator(), backing, program, type_names, state_plan);
+        const bundle = try buildWithReachable(arena.allocator(), backing, program, type_names, state_plan, reachable_functions, prune_types);
 
         return .{ .source = try printer.renderPureSpansWith(allocator, backing, &bundle, compact), .uses_standard = bundle.referencesImport("zxc_standard"), .regular_calls = &.{} };
     }
     pub fn build(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis) render_host.Error!PureAstBundle {
-        return buildWithReachable(allocator, backing, program, type_names, state_plan, null);
+        return buildWithReachable(allocator, backing, program, type_names, state_plan, null, false);
     }
 
     const Definitions = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
     const RuntimeNeeds = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiRuntimeNeeds", "abi_runtime_needs");
+    pub const RuntimeNeedsSummary = struct { bits: u32, types_hash: u64 };
 
-    pub fn runtimeNeeds(backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool) render_host.Error!u32 {
+    pub fn runtimeNeeds(backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!RuntimeNeedsSummary {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
 
-        return invoke(RuntimeNeeds, arena.allocator(), arena.allocator(), &program, type_names, state_plan, reachable_functions);
+        const result = try invoke(RuntimeNeeds, arena.allocator(), arena.allocator(), &program, type_names, state_plan, reachable_functions, prune_types);
+
+        return .{ .bits = result.bits, .types_hash = result.types_hash };
     }
-    fn invoke(comptime generated: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: *const ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool) render_host.Error!generated.Output {
+    fn invoke(comptime generated: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: *const ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!generated.Output {
         const Input = zx.facade.DerefOne(generated.Input);
         const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
         const GrowthScan = zx.facade.DerefOptionalField(Input, "growth_scan");
@@ -347,6 +394,7 @@ pub const TypeBundle = struct {
         };
 
         const origin: zx.facade.DerefField(Definitions.Input, "origin") = .{ .expression_base = 0, .statement_base = 0, .field_base = 0, .serial = 0, .capture = null };
+        const root_types = if (prune_types) try collectRootTypes(scratch, program.*, reachable_functions) else null;
 
         const input: Input = if (generated == RuntimeNeeds) .{
             .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
@@ -355,6 +403,7 @@ pub const TypeBundle = struct {
             .state_elements = state_plan.state_elements,
             .names_present = type_names != null,
             .reachable_functions = reachable_functions,
+            .root_types = root_types,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),
@@ -374,6 +423,7 @@ pub const TypeBundle = struct {
             .reuse_workspace = false,
             .force_growth = false,
             .reachable_functions = reachable_functions,
+            .root_types = root_types,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),
@@ -381,12 +431,12 @@ pub const TypeBundle = struct {
 
         return zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return mapFacadeError(err);
     }
-    fn buildWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool) render_host.Error!PureAstBundle {
+    fn buildWithReachable(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!PureAstBundle {
         var input_scratch = std.heap.ArenaAllocator.init(backing);
 
         defer input_scratch.deinit();
 
-        const result = (try invoke(Definitions, allocator, input_scratch.allocator(), &program, type_names, state_plan, reachable_functions)) orelse return error.OutOfMemory;
+        const result = (try invoke(Definitions, allocator, input_scratch.allocator(), &program, type_names, state_plan, reachable_functions, prune_types)) orelse return error.OutOfMemory;
         const bundle = result.bundle orelse return error.OutOfMemory;
         const range_starts = try allocator.alloc(u32, bundle.root_spans.len);
         const range_lens = try allocator.alloc(u32, bundle.root_spans.len);

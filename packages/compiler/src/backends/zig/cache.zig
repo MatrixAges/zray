@@ -733,11 +733,11 @@ pub const Fingerprint = struct {
         body_digest: [32]u8 = @splat(0),
     };
 
-    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool) std.mem.Allocator.Error!Identity {
-        return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed, reachable_functions);
+    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool, prune_types: bool) std.mem.Allocator.Error!Identity {
+        return Source.identify(scratch, null, &program, names, unit, &facts, public_members, thread_needed, reachable_functions, prune_types);
     }
-    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool) std.mem.Allocator.Error!Identity {
-        return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members, thread_needed, reachable_functions);
+    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool, prune_types: bool) std.mem.Allocator.Error!Identity {
+        return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members, thread_needed, reachable_functions, prune_types);
     }
     pub const Source = struct {
         fn plan(comptime Target: type, value: Uniqueness.Plan) Target {
@@ -761,7 +761,7 @@ pub const Fingerprint = struct {
 
             return result;
         }
-        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool) std.mem.Allocator.Error!Identity {
+        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember, thread_needed: ?bool, reachable_functions: ?[]const bool, prune_types: bool) std.mem.Allocator.Error!Identity {
             var arena = if (scratch_backing == null) std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator) else undefined;
 
             defer if (scratch_backing == null) arena.deinit();
@@ -828,7 +828,7 @@ pub const Fingerprint = struct {
             } else undefined;
 
             const types_state_val: TypesState = if (unit == .types) blk: {
-                const runtime_needs = @import("genz").zx.modules.TypeBundle.runtimeNeeds(scratch, program.*, names.types, facts.value.state, reachable_functions) catch |err| switch (err) {
+                const runtime_needs = @import("genz").zx.modules.TypeBundle.runtimeNeeds(scratch, program.*, names.types, facts.value.state, reachable_functions, prune_types) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => std.debug.panic("type bundle runtime analysis failed: {s}", .{@errorName(err)}),
                 };
@@ -840,7 +840,8 @@ pub const Fingerprint = struct {
                     .borrowed = facts.value.state.borrowed,
                     .unboxed = facts.value.state.unboxed,
                     .reachable_functions = reachable_functions,
-                    .runtime_needs = runtime_needs,
+                    .runtime_needs = runtime_needs.bits,
+                    .types_hash = runtime_needs.types_hash,
                 };
             } else undefined;
 

@@ -1,0 +1,44 @@
+import { walkValue as walk } from "../reachability"
+
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = { types: TypeTable, root_types?: u32[] }
+
+export type Output = bool[]?
+
+export default function (in: Input): Output {
+    const roots = in.root_types
+
+    if (roots.is_null) {
+        return null
+    }
+
+    const count = in.types.kinds.length
+    const mask: bool[] = Array.filled(count, false)
+    const start = roots.find(id => id < count)
+
+    if (start.is_null) {
+        return mask
+    }
+
+    const visited = walk({
+        types: in.types,
+        start,
+        declaration_roots: roots,
+        other: []
+    })
+
+    return loop({ mask, i: 0 }, {
+        while: s => s.i < visited.slots.length,
+        next: s => {
+            const id = visited.slots[s.i]
+
+            if (id < count) {
+                s.mask[id] = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.mask
+    })
+}

@@ -211,7 +211,7 @@ export default function (in: Input): Output {
                     }
                 } else {
                     const view = match target {
-                        Kind.List => !listViewDiffers(in, i),
+                        Kind.List => true,
                         _ => !selected
                     }
 
@@ -253,20 +253,4 @@ function hasCustomLayout(label: u8[]): bool {
     return bytes.startsWithText(label, 0, c_abi_label_prefix) ||
         bytes.startsWithText(label, 0, align_label_prefix) ||
         bytes.indexOfText(label, 0, align_label_separator).is_not_null
-}
-
-function listViewDiffers(source: Input, index: u64): bool {
-    const child = source.types.first[index]
-    const child_kind = kind(source.types.kinds[child])
-    const inline_child = source.selected[child] || child_kind == Kind.TaggedUnion
-
-    const inline_view = child_kind == Kind.Object ||
-        child_kind == Kind.Tuple ||
-        child_kind == Kind.TaggedUnion
-
-    const flags = source.state_elements
-    const state_stored = index < flags.length && flags[index] && source.selected[child]
-    const inline_rows = source.element_storage[index] && inline_child
-
-    return inline_rows && inline_view && !state_stored
 }

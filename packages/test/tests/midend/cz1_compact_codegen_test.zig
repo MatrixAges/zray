@@ -1208,6 +1208,52 @@ test "views of slice-bearing structs reuse the ABI type" {
     , "pub const viw_");
 }
 
+test "CZ-4: a single library entry keeps only the live record and reuses its list view" {
+    const record =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = { items: u32[] }
+        \\
+        \\export type Output = Input
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { items: in.items }
+        \\}
+    ;
+    const helper =
+        \\export type Input = void
+        \\
+        \\export type Output = { payload: string[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { payload: [] }
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{
+        .{ .path = "record.zx", .source = record },
+        .{ .path = "helper.zx", .source = helper },
+    }, .{ .entry = "record.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try testing.expect(analysis.value == .ir);
+
+    var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analysis }});
+
+    defer lib.deinit();
+
+    var bundle = try compiler.zig.emitLibrary(testing.allocator, &lib);
+
+    defer bundle.deinit();
+
+    try testing.expectEqual(@as(usize, 1), std.mem.count(u8, bundle.types, "pub const typ_"));
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "items:") != null);
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "[]const u32") != null);
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "payload:") == null);
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "pub const viw_") == null);
+}
+
 test "std:bytes without SIMD operations omits vector helpers from the ABI" {
     const source =
         \\import bytes from "std:bytes"
@@ -1732,6 +1778,139 @@ test "both Zig modes preserve user value_0 and simplify the same loop bounds" {
 
     try runGeneratedLoop(compact.source, compact.types, runner);
     try runGeneratedLoop(readable.source, readable.types, runner);
+}
+
+test "CZ-3: compact Zig reads list length and elements directly and inlines literal casts" {
+    var ast = try compileZx(
+        \\export type Input = { items: u32[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, total: 0 }, {
+        \\        while: s => s.i < in.items.length,
+        \\        next: s => {
+        \\            s.total += in.items[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    try testing.expect(std.mem.indexOf(u8, body, ".len") != null);
+    try testing.expect(std.mem.indexOf(u8, body, ".ptr[") != null);
+    try testing.expect(std.mem.indexOf(u8, body, ".view().len") == null);
+    try testing.expect(std.mem.indexOf(u8, body, ".view().ptr[") == null);
+
+    for (0..ast.nodes.len) |i| {
+        const decl = ast.fullVarDecl(@fromBackingInt(@intCast(i))) orelse continue;
+        const name = ast.tokenSlice(decl.ast.mut_token + 1);
+        const tail = numberedTail(name, "v") orelse continue;
+
+        if (tail.len != 0 or ast.tokenTag(decl.ast.mut_token) != .keyword_const) continue;
+
+        const init = decl.ast.init_node.unwrap() orelse continue;
+        var buffer: [2]Ast.Node.Index = undefined;
+        const args = ast.builtinCallParams(&buffer, init) orelse continue;
+
+        if (std.mem.eql(u8, ast.tokenSlice(ast.nodeMainToken(init)), "@as")) {
+            try testing.expect(ast.nodeTag(args[1]) != .number_literal);
+        }
+    }
+}
+
+test "CZ-3: compact Zig skips unchanged loop fields but retains genuine updates" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const allocator = arena.allocator();
+    var bundle = functionBundle("updateField", 1, 6);
+    bundle.fields.name = &.{"init"};
+    bundle.fields.value = &.{1};
+    bundle.fields.default_value = &.{null};
+    bundle.fields.comptime_parameter = &.{false};
+    bundle.fields.alignment = &.{0};
+    const stmts = &bundle.statements;
+    stmts.tags = &.{ .Variable, .Constant, .Constant, .Assignment, .Assignment, .Result };
+    stmts.offsets = &.{ 0, 0, 1, 0, 1, 0 };
+    stmts.variable_name = &.{"s"};
+    stmts.variable_synthetic = &.{0};
+    stmts.variable_type_expr = &.{null};
+    stmts.variable_value = &.{2};
+    stmts.variable_exported = &.{false};
+    stmts.constant_name = &.{ "copy", "next" };
+    stmts.constant_synthetic = &.{ 0, 0 };
+    stmts.constant_type_expr = &.{ null, null };
+    stmts.constant_value = &.{ 4, 7 };
+    stmts.constant_exported = &.{ false, false };
+    stmts.assignment_target = &.{ 4, 9 };
+    stmts.assignment_value = &.{ 5, 8 };
+    stmts.result = &.{3};
+
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Primitive, .Primitive, .Identifier, .Identifier, .Field, .Identifier, .Integer, .Binary, .Identifier, .Field };
+    exprs.offsets = &.{ 0, 1, 0, 1, 0, 2, 0, 0, 3, 1 };
+    exprs.primitive = &.{ .U64, .Anytype };
+    exprs.identifier = &.{ "init", "s", "copy", "next" };
+    exprs.field_target = &.{ 3, 3 };
+    exprs.field_name = &.{ "field", "total" };
+    exprs.integer = &.{1};
+    exprs.binary_operator = &.{.Add};
+    exprs.binary_left = &.{5};
+    exprs.binary_right = &.{6};
+
+    const generated = (try extract(allocator, &bundle)).sources[0];
+
+    try testing.expect(std.mem.indexOf(u8, generated, "s.field =") == null);
+    try testing.expect(std.mem.indexOf(u8, generated, "s.total = next;") != null);
+
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ field: in, i: 0, total: 0 }, {
+        \\        while: s => s.i < s.field,
+        \\        next: s => {
+        \\            s.total += s.field
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    var ast_updates: usize = 0;
+
+    for (ast.nodes.items(.tag), ast.nodes.items(.data)) |tag, data| {
+        if (tag != .assign) continue;
+
+        const target = ast.getNodeSource(data.node_and_node[0]);
+
+        try testing.expect(!hasNumbered(target, "s", ".field"));
+        if (hasNumbered(target, "s", ".total") or hasNumbered(target, "s", "")) ast_updates += 1;
+    }
+
+    try testing.expect(ast_updates >= 1);
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "each iteration adds the unchanged field" {
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(std.testing.allocator, 0));
+        \\    try std.testing.expectEqual(@as(u64, 16), try gen.executeIn(std.testing.allocator, 4));
+        \\}
+    );
 }
 
 test "compact Zig shortens synthetic loop variables and block labels while updating a slice" {

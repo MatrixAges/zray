@@ -9,26 +9,27 @@ import programNeedsParallelMap from "../../parallel_map_runtime/program_needs_pa
 import { programNeedsGrowth as stringAppendNeedsGrowth } from "../../string_append"
 import { programHasVectors } from "../../vector_runtime"
 import reachableFunctions from "./reachable_functions"
+import reachableTypes from "./reachable_types"
 
 import type { GrowthNeeds } from "../../growth/declarations/program_needs_growth"
 import type { GrowthInput } from "../../string_append"
-import type { RuntimeNeedsInput } from "./bundle_model"
+import type { RuntimeNeedsInput, RuntimeNeedsOutput } from "./bundle_model"
 
 export type Input = RuntimeNeedsInput
 
-export type Output = u32
+export type Output = RuntimeNeedsOutput
 
 export default function (in: Input): Output {
     const scan = in.growth_scan
 
-    const reachable = reachableFunctions({
+    const functions = reachableFunctions({
         scan,
         names_present: in.names_present,
         provided: in.reachable_functions
     })
 
     const resolved_scan: GrowthInput? = match {
-        scan.is_not_null => { ...scan, reachable_functions: reachable },
+        scan.is_not_null => { ...scan, reachable_functions: functions },
         _ => null
     }
 
@@ -136,7 +137,7 @@ export default function (in: Input): Output {
     const mask: u32 = 1
     const bits: u32 = 0
 
-    return loop({ i: 0, mask, bits }, {
+    const runtime = loop({ i: 0, mask, bits }, {
         while: s => s.i < flags.length,
         next: s => {
             if (flags[s.i]) {
@@ -147,5 +148,27 @@ export default function (in: Input): Output {
             s.i += 1
         },
         return: s => s.bits
+    })
+
+    const reachable = reachableTypes(in.pick("types", "root_types"))
+
+    return { bits: runtime, types_hash: typesHash(reachable) }
+}
+
+function typesHash(reachable: bool[]?): u64 {
+    if (reachable.is_null) {
+        return 0
+    }
+
+    const basis: u64 = 0xcbf29ce484222325
+    const prime: u64 = 0x100000001b3
+
+    return loop({ i: 0, hash: basis }, {
+        while: s => s.i < reachable.length,
+        next: s => {
+            s.hash = (s.hash ^ reachable[s.i].to_u64) *% prime
+            s.i += 1
+        },
+        return: s => s.hash.is_zero ? basis : s.hash
     })
 }

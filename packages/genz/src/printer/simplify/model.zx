@@ -35,7 +35,9 @@ export type Analysis = {
     complete: bool
 }
 
-export type Facts = ShortNames & Analysis
+export type Assignment = { id: u32, root: string, binding?: u32 }
+
+export type Facts = ShortNames & Analysis & { dead: Set<u64>, readonly: Set<string> }
 
 export type Item = {
     id: u32,
@@ -55,6 +57,9 @@ export type Node = {
 export type Substitutions = Map<u64, u64>
 
 export type Scan = Analysis & {
+    read_only: bool,
+    written: Set<string>,
+    discarded: Set<string>,
     ranges: Range[],
     stack: Node[],
     label_defs: Map<string, u32>,

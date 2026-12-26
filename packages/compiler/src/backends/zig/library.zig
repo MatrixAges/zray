@@ -174,8 +174,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     const entries = try publishEntries(owned, entries_arena.allocator(), &prepared_library, &batch, publication, file_imports);
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
-
     batch.reachable_functions = graph.needed;
+    batch.prune_unreachable_types = !file_imports and entries.roots.len <= 1;
     batch.thread_needed = try references.thread(workspace, allocator, program, entries.roots, identities.functions, graph.needed, batch.analysis.value.value.values);
 
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
@@ -190,8 +190,12 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
             defer type_arena.deinit();
 
-            if (graph.count < graph.needed.len) {
-                const filtered = try @import("genz").zx.modules.typeDeclarationNodesReachable(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, graph.needed);
+            const prune_types = entries.roots.len == 1;
+            const type_program = if (prune_types) entries.roots[0].* else program;
+            const needed: ?[]const bool = if (prune_types or graph.count < graph.needed.len) graph.needed else null;
+
+            if (needed) |reachable| {
+                const filtered = try @import("genz").zx.modules.typeDeclarationNodesReachable(type_arena.allocator(), std.heap.page_allocator, type_program, identities, batch.analysis.value, reachable, prune_types);
                 type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &filtered, options.compact);
 
                 break :blk &.{};
@@ -203,7 +207,13 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         }
 
         break :blk &.{};
-    } else try batch.emit(owned, .types);
+    } else blk: {
+        var type_batch = batch;
+
+        if (entries.roots.len == 1) type_batch.program = entries.roots[0].*;
+
+        break :blk try type_batch.emit(owned, .types);
+    };
 
     prof.mark("06_types_done");
 

@@ -1,6 +1,7 @@
 import encoding from "std:encoding"
 
 import {
+    call_list_view,
     constant_local,
     constant_native_result,
     constant_temp,
@@ -12,8 +13,12 @@ import {
     variable_operand,
     variable_seed,
     variable_aux,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
+import assignmentPlan from "./assignment_plan"
+import deadAssign from "./dead_assign"
 import mutationRoot from "./mutation_root"
 import register from "./register"
 import scanExpr from "./scan_expr"
@@ -21,7 +26,7 @@ import scanStatement from "./scan_statement"
 import shortNames from "./short_names"
 
 import type { Ast, Range } from "../model"
-import type { Facts, Scan, Use } from "./model"
+import type { Assignment, Facts, Scan, Use } from "./model"
 
 export type Input = {
     ast: Ast[],
@@ -58,6 +63,9 @@ export default function (in: Input): Output {
     })
 
     const mutated: Set<string> = Set.empty()
+    const written: Set<string> = Set.empty()
+    const assignments: Assignment[] = []
+    const discarded: Set<string> = Set.empty()
     const outside_discard_uses: Map<string, u32> = Map.empty()
     const jumps: Map<string, u32> = Map.empty()
     const label_defs: Map<string, u32> = Map.empty()
@@ -69,6 +77,9 @@ export default function (in: Input): Output {
     const scan: Scan = {
         bindings: params,
         mutated,
+        read_only: false,
+        written,
+        discarded,
         outside_discard_uses,
         jumps,
         label_defs,
@@ -82,7 +93,7 @@ export default function (in: Input): Output {
         complete: true
     }
 
-    const facts = loop({ scan }, {
+    const result = loop({ scan, preceding: zero, assignments }, {
         while: s => s.scan.ranges.is_not_empty,
         next: s => {
             const last = s.scan.ranges.length - 1
@@ -116,7 +127,18 @@ export default function (in: Input): Output {
                         origin == constant_temp || origin >= constant_temp_operand
                     const name = try! encoding.decodeUtf8(stmts.constant_name[row])
 
-                    if (temp || origin == constant_native_result) {
+                    const value = stmts.constant_value[row]
+                    const offset = tree.offsets[value]
+                    const candidate = match tree.tags[value] {
+                        E.Call => tree.call_kind[offset] == call_list_view,
+                        E.Builtin => tree.builtin_name[offset] == B.As,
+                        _ => false
+                    }
+
+                    const local = origin == constant_local && candidate
+                    const track = temp || local || origin == constant_native_result
+
+                    if (track) {
                         s.scan.synthetics = s.scan.synthetics.set(name, origin).value
                     }
 
@@ -169,7 +191,26 @@ export default function (in: Input): Output {
 
                     if (key.is_not_null) {
                         s.scan.mutated = s.scan.mutated.add(key).value
+
+                        const redundant = deadAssign(ast, id, s.preceding)
+
+                        if (redundant.is_null) {
+                            s.scan.written = s.scan.written.add(key).value
+                        } else {
+                            s.assignments = s.assignments.push({
+                                id,
+                                root: key,
+                                binding: redundant.binding
+                            }).value
+                        }
                     }
+                }
+
+                s.scan.read_only = match kind {
+                    S.Constant => true,
+                    S.Variable => true,
+                    S.Discard => true,
+                    _ => false
                 }
 
                 if (s.scan.stack.is_not_empty) {
@@ -182,9 +223,15 @@ export default function (in: Input): Output {
                     })
                 }
             }
+
+            const extend = span.count > 1 && s.scan.read_only
+            s.preceding = extend ? s.preceding + 1 : zero
         },
-        return: s => s.scan
+        return: s => ({ facts: s.scan, assignments: s.assignments })
     })
+
+    const facts = result.facts
+    const plan = assignmentPlan({ ast, scan: facts, assignments: result.assignments })
 
     const names = shortNames(facts.pick(
         "candidates",
@@ -197,6 +244,10 @@ export default function (in: Input): Output {
 
     return {
         ...facts.omit(
+            "read_only",
+            "written",
+            "discarded",
+            "outside_discard_uses",
             "ranges",
             "stack",
             "synthetics",
@@ -204,6 +255,7 @@ export default function (in: Input): Output {
             "label_defs",
             "fixed_labels"
         ),
-        ...names
+        ...names,
+        ...plan
     }
 }

@@ -121,9 +121,19 @@ export default function (in: Input): Output {
             s.i -= 1
             const item = items[s.i]
 
+            const variable = tags[item.id] == StatementsKind.Variable
+            const readonly = match {
+                variable && facts.readonly.is_not_empty => facts.readonly.has(
+                    try! encoding.decodeUtf8(ast[0].statements
+                        .variable_name[breaks.offsets[item.id]])
+                ),
+                _ => false
+            }
+
             s.stack = s.stack.push({
                 ...frame,
                 action: Action.Statement,
+                number: readonly.to_u64,
                 id: item.id,
                 flags: item.value.is_not_null.to_u8,
                 count: item.value.or_zero,

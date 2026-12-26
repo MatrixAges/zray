@@ -45,10 +45,20 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
         .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
     };
 
+    var exported: std.ArrayList(ir.FunctionId) = .empty;
+
+    for (roots) |root| {
+        for (root.c_exports) |item| try exported.append(scratch.allocator(), item.function_id);
+    }
+
+    if (exported.items.len != 0) try exported.appendSlice(scratch.allocator(), members);
+
+    const seeds = if (exported.items.len == 0) members else exported.items;
+
     const input = Input{
         .functions = zx.facade.ref(@FieldType(Input, "functions"), &table),
         .roots = zx.facade.ref(@FieldType(Input, "roots"), &root_rows),
-        .members = @as([]const u32, @ptrCast(members)),
+        .members = @as([]const u32, @ptrCast(seeds)),
     };
 
     const result = (graph_op.executeCanonical(scratch.allocator(), .{ .graph = zx.facade.ref(@FieldType(Req, "graph"), &input), .thread = null }) catch |err| return failure(err)).state.?;

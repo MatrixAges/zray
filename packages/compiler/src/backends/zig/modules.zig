@@ -104,6 +104,7 @@ const OpenedBatch = struct {
         errdefer allocator.free(graph.needed);
 
         batch.reachable_functions = graph.needed;
+        batch.prune_unreachable_types = true;
         batch.thread_needed = try references.thread(allocator, allocator, program, &.{&program}, batch.names.functions, graph.needed, batch.analysis.value.value.values);
 
         return .{ .prepared = prepared, .batch = batch, .graph = graph };
@@ -323,6 +324,7 @@ pub const Batch = struct {
     public_members: []const generating.PublicMember = &.{},
     thread_needed: []const bool = &.{},
     reachable_functions: ?[]const bool = null,
+    prune_unreachable_types: bool = false,
     pub fn create(backing: std.mem.Allocator, program: ir.Program, identities: generating.Names, cache: ?*Cache) (std.mem.Allocator.Error || error{InternalOverflow})!Batch {
         return fromAnalysis(backing, program, identities, cache, try generating.Analysis.create(backing, program));
     }
@@ -369,7 +371,7 @@ pub const Batch = struct {
     }
     /// The cache name and key of a unit; pure, so threads may identify units of one batch together.
     pub fn identify(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
-        const identity = try fingerprint.identify(scratch, self.program, self.names, unit, self.analysis.value, self.public_members, self.needsThread(unit), if (unit == .types) self.reachable_functions else null);
+        const identity = try fingerprint.identify(scratch, self.program, self.names, unit, self.analysis.value, self.public_members, self.needsThread(unit), if (unit == .types) self.reachable_functions else null, self.prune_unreachable_types);
         var key = RenderCache.key(identity.digest);
 
         if (!self.compact) key[0] ^= 0x52;
@@ -378,7 +380,7 @@ pub const Batch = struct {
     }
 
     pub fn identifyWithScratch(self: *const Batch, owned: std.mem.Allocator, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
-        const identity = try fingerprint.identifyWithScratch(owned, scratch, self.program, self.names, unit, self.analysis.value, self.public_members, self.needsThread(unit), if (unit == .types) self.reachable_functions else null);
+        const identity = try fingerprint.identifyWithScratch(owned, scratch, self.program, self.names, unit, self.analysis.value, self.public_members, self.needsThread(unit), if (unit == .types) self.reachable_functions else null, self.prune_unreachable_types);
         var key = RenderCache.key(identity.digest);
 
         if (!self.compact) key[0] ^= 0x52;
@@ -405,7 +407,7 @@ pub const Batch = struct {
     }
 
     pub fn generateRendered(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit) generating.Error!generating.Rendered {
-        if (unit == .types and self.reachable_functions != null) return generating.TypeBundle.renderWithDepsWithReachable(owned, backing, self.program, self.names, self.analysis.value, self.compact, self.reachable_functions);
+        if (unit == .types) return generating.TypeBundle.renderWithDepsWithReachable(owned, backing, self.program, self.names, self.analysis.value, self.compact, self.reachable_functions, self.prune_unreachable_types);
         if (unit == .entry and self.public_members.len != 0) return generating.entryRenderedWith(owned, backing, self.program, self.names, self.analysis.value, self.public_members, self.compact);
 
         return generating.analyzedRenderedWith(owned, backing, self.program, self.names, unit, self.analysis.value, self.thread_needed, self.compact);
@@ -1143,7 +1145,7 @@ pub const Backend = struct {
 
         const batch = &opened.batch;
 
-        return fingerprint.identify(allocator, batch.program, batch.names, unit, batch.analysis.value, batch.public_members, batch.needsThread(unit), if (unit == .types) batch.reachable_functions else null);
+        return fingerprint.identify(allocator, batch.program, batch.names, unit, batch.analysis.value, batch.public_members, batch.needsThread(unit), if (unit == .types) batch.reachable_functions else null, batch.prune_unreachable_types);
     }
     pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, NativeRequiresBundle, InternalOverflow })![]u8 {
         return emitWith(allocator, program, true);

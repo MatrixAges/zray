@@ -1,4 +1,7 @@
+import bytes from "std:bytes"
+
 import { Action, ByteSource, ExpressionsKind, Token } from "../model"
+import { elideAs, viewReceiver } from "../simplify"
 import compactBinary from "./compact_binary"
 
 import type { Step, Frame } from "../model"
@@ -134,6 +137,42 @@ export default function (in: Input): Output {
         ExpressionsKind.FixedArrayType => tree.fixed_array_type_element[row],
         ExpressionsKind.Index => tree.index_index[row],
         _ => tree.range_end[row],
+    }
+
+    if (kind == ExpressionsKind.Index && tree.tags[left] == ExpressionsKind.Field) {
+        const field = tree.offsets[left]
+
+        if (bytes.equals(tree.field_name[field], "ptr".bytes)) {
+            const target = tree.field_target[field]
+
+            const view = elideAs({
+                ...in.pick("ast", "scopes", "breaks"),
+                frame: { ...frame, id: target }
+            })
+
+            const receiver = viewReceiver(tree, view.id)
+
+            if (receiver.is_not_null) {
+                return [
+                    {
+                        ...frame,
+                        action: Action.Expression,
+                        id: receiver,
+                        prec: 90
+                    },
+                    { ...frame, token: Token.Field },
+                    {
+                        ...frame,
+                        action: Action.Identifier,
+                        bytes: ByteSource.FieldName,
+                        id: field
+                    },
+                    { ...frame, token: Token.Index },
+                    { ...frame, action: Action.Expression, id: right },
+                    { ...frame, token: Token.ArrayClose }
+                ]
+            }
+        }
     }
 
     const prefix: Frame[] = match {

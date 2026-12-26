@@ -17,24 +17,26 @@ import type {
     Output
 } from "./model"
 
-export type Input = Definitions.Omit("base", "field_base") & State.Pick(
-    "selected",
-    "element_storage",
-    "state_elements",
-    "borrowed",
-    "unboxed",
-    "keys"
-) & {
-    origin: Origin,
-    declaration_base: u32,
-    shared_types: bool,
-    reuse_workspace: bool,
-    force_growth: bool,
-    growth_scan?: GrowthInput,
-    reachable_functions?: bool[],
-    has_stores: bool,
-    native_namespaces?: NativeNamespaceSource
-}
+export type Input =
+    Definitions.Pick("types", "names", "exported") & State.Pick(
+        "selected",
+        "element_storage",
+        "state_elements",
+        "borrowed",
+        "unboxed",
+        "keys"
+    ) & {
+        origin: Origin,
+        declaration_base: u32,
+        shared_types: bool,
+        reuse_workspace: bool,
+        force_growth: bool,
+        growth_scan?: GrowthInput,
+        reachable_functions?: bool[],
+        root_types?: u32[],
+        has_stores: bool,
+        native_namespaces?: NativeNamespaceSource
+    }
 
 export type RuntimeNeedsInput = {
     types: TypeTable,
@@ -44,9 +46,12 @@ export type RuntimeNeedsInput = {
     names_present: bool,
     growth_scan?: GrowthInput,
     reachable_functions?: bool[],
+    root_types?: u32[],
     has_stores: bool,
     native_namespaces?: NativeNamespaceSource
 }
+
+export type RuntimeNeedsOutput = { bits: u32, types_hash: u64 }
 
 export type RuntimeOutputs = {
     arena?: ArenaDecls,
@@ -62,7 +67,7 @@ export type Rows = {
     uses_allocator: bool
 }
 
-export type Layouts = { source: Input, abi: Output }
+export type Layouts = { source: Input, abi: Output, reachable_types?: bool[] }
 
 export type GrowthLayout = Input.Pick("selected", "element_storage", "state_elements") & {
     origin: Origin,

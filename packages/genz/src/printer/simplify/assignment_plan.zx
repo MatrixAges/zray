@@ -1,0 +1,77 @@
+import encoding from "std:encoding"
+
+import type { Ast } from "../model"
+import type { Assignment, Scan } from "./model"
+
+export type Input = { ast: Ast[], scan: Scan, assignments: Assignment[] }
+
+export type Output = {
+    dead: Set<u64>,
+    readonly: Set<string>,
+    outside_discard_uses: Map<string, u32>
+}
+
+export default function (in: Input): Output {
+    const { scan, assignments } = in
+
+    const stmts = in.ast[0].statements
+    const dead: Set<u64> = Set.empty()
+    const readonly: Set<string> = Set.empty()
+    const outside_discard_uses = scan.outside_discard_uses
+
+    if (!scan.complete || assignments.is_empty) {
+        return { dead, readonly, outside_discard_uses }
+    }
+
+    return loop({
+        i: 0,
+        dead,
+        readonly,
+        outside_discard_uses,
+        written: scan.written
+    }, {
+        while: s => s.i < assignments.length,
+        next: s => {
+            const { id, root, binding } = assignments[s.i]
+            const name = match {
+                binding.is_null => "",
+                _ => try! encoding.decodeUtf8(stmts.constant_name[stmts.offsets[binding]])
+            }
+
+            const unique = scan.bindings.get(root).or_zero <= 1
+            const single = scan.bindings.get(name).or_zero == 1
+            const eligible = binding.is_null || (single && !scan.mutated.has(name))
+            const copies = s.outside_discard_uses.get(name).or_zero
+            const unused = copies == 1 && !scan.discarded.has(name)
+            const drop_copy = binding.is_not_null && unused
+            const removed: u32 = binding.is_null || drop_copy ? 2 : 1
+            const reads = s.outside_discard_uses.get(root).or_zero
+            const safe = unique && eligible && reads > removed
+
+            if (safe) {
+                s.dead = s.dead.add(id).value
+                s.outside_discard_uses =
+                    s.outside_discard_uses.set(root, reads - removed).value
+
+                if (binding.is_not_null) {
+                    s.outside_discard_uses =
+                        s.outside_discard_uses.set(name, copies - 1).value
+
+                    if (drop_copy) {
+                        s.dead = s.dead.add(binding).value
+                    }
+                }
+
+                if (!s.written.has(root)) {
+                    s.readonly = s.readonly.add(root).value
+                }
+            } else {
+                s.written = s.written.add(root).value
+                s.readonly = s.readonly.delete(root).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.omit("i", "written")
+    })
+}
