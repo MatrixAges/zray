@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                             s.outside_discard_uses.set(name, count + 1).value
                     }
 
-                    if (s.synthetics.has(name)) {
+                    if (s.synthetics.is_not_empty && s.synthetics.has(name)) {
                         const prev = s.uses.get(name)
                         const count: u32 = prev.is_null ? 1 : prev.count + 1
                         const order = prev.is_null ? s.weight : prev.order

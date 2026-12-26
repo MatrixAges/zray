@@ -67,7 +67,7 @@ export default function (in: Input): Output {
     const jumps: Map<string, u32> = Map.empty()
     const label_defs: Map<string, u32> = Map.empty()
     const fixed_labels: Set<string> = Set.empty()
-    const synthetics: Map<string, u8> = Map.empty()
+    const synthetics: Set<string> = Set.empty()
     const uses: Map<string, Use> = Map.empty()
     const pure: Map<u64, u64> = Map.empty()
 
@@ -122,28 +122,31 @@ export default function (in: Input): Output {
                     const origin = stmts.constant_synthetic[row]
                     const temp =
                         origin == constant_temp || origin >= constant_temp_operand
-                    const name = try! encoding.decodeUtf8(stmts.constant_name[row])
 
                     const track =
                         temp ||
                         origin == constant_local ||
                         origin == constant_native_result
 
-                    if (track) {
-                        s.scan.synthetics = s.scan.synthetics.set(name, origin).value
+                    const prefix: u8? = match origin {
+                        constant_local => 'v',
+                        constant_temp_value => 'v',
+                        constant_temp_operand => 'o',
+                        constant_temp_seed => 'd',
+                        constant_temp_aux => 'k',
+                        _ => null
                     }
 
-                    if (compact) {
-                        const prefix: u8? = match origin {
-                            constant_local => 'v',
-                            constant_temp_value => 'v',
-                            constant_temp_operand => 'o',
-                            constant_temp_seed => 'd',
-                            constant_temp_aux => 'k',
-                            _ => null
+                    const shorten = compact && prefix.is_not_null
+
+                    if (track || shorten) {
+                        const name = try! encoding.decodeUtf8(stmts.constant_name[row])
+
+                        if (track) {
+                            s.scan.synthetics = s.scan.synthetics.add(name).value
                         }
 
-                        if (prefix.is_not_null) {
+                        if (compact && prefix.is_not_null) {
                             s.scan.candidates = s.scan.candidates.push({
                                 name,
                                 prefix

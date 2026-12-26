@@ -260,44 +260,6 @@ const AbiView = struct {
     }
 };
 
-fn extraRootTypes(allocator: std.mem.Allocator, program: ir.Program) ![]const u32 {
-    const Roots = struct {
-        seen: []bool,
-        ids: std.ArrayList(u32),
-        fn add(self: *@This(), id: u32) void {
-            if (id >= self.seen.len or self.seen[id]) return;
-
-            self.seen[id] = true;
-
-            self.ids.appendAssumeCapacity(id);
-        }
-    };
-
-    const count = program.types.count();
-    var roots = Roots{ .ids = try .initCapacity(allocator, count), .seen = try allocator.alloc(bool, count) };
-
-    defer allocator.free(roots.seen);
-    @memset(roots.seen, false);
-    roots.add(@backingInt(program.input_type));
-    roots.add(@backingInt(program.output_type));
-
-    for (program.stores.types) |id| roots.add(id);
-
-    for (program.contracts.symbols) |locals| {
-        for (locals.types) |id| roots.add(id);
-    }
-
-    for (program.exports) |item| roots.add(@backingInt(item.type_id));
-    for (program.constant_exports) |item| roots.add(@backingInt(item.type_id));
-
-    for (program.c_exports) |item| {
-        roots.add(@backingInt(item.return_type));
-        for (item.param_types) |param| roots.add(@backingInt(param));
-    }
-
-    return roots.ids.items;
-}
-
 pub const TypeBundle = struct {
     const printer = @import("../render.zig");
 
@@ -375,7 +337,25 @@ pub const TypeBundle = struct {
         };
 
         const origin: zx.facade.DerefField(Definitions.Input, "origin") = .{ .expression_base = 0, .statement_base = 0, .field_base = 0, .serial = 0, .capture = null };
-        const extra_root_types = if (prune_types) try extraRootTypes(scratch, program.*) else null;
+        const ExtraRoots = zx.facade.DerefOptionalField(Input, "extra_root_types");
+        const CExports = zx.facade.DerefOptionalField(ExtraRoots, "c_exports");
+        const has_c_exports = prune_types and program.c_exports.len != 0;
+        const exports = if (prune_types) zx.memory.borrowReadFields(.{ .types = "type_id" }, program.exports) else undefined;
+        const constants = if (prune_types) zx.memory.borrowReadFields(.{ .types = "type_id" }, program.constant_exports) else undefined;
+        const c_exports = if (has_c_exports) zx.memory.borrowReadFields(.{ .return_types = "return_type", .param_types = "param_types" }, program.c_exports) else undefined;
+        const exports_view = if (prune_types) exports.bind(zx.facade.DerefField(ExtraRoots, "exports")) else undefined;
+        const constants_view = if (prune_types) constants.bind(zx.facade.DerefField(ExtraRoots, "constants")) else undefined;
+        const c_exports_view = if (has_c_exports) c_exports.bind(CExports) else undefined;
+
+        const extra_roots_val: ExtraRoots = if (prune_types) .{
+            .input_type = @backingInt(program.input_type),
+            .output_type = @backingInt(program.output_type),
+            .store_types = program.stores.types,
+            .contracts = zx.columns.borrow(@FieldType(ExtraRoots, "contracts"), &program.contracts),
+            .exports = zx.facade.ref(@FieldType(ExtraRoots, "exports"), &exports_view),
+            .constants = zx.facade.ref(@FieldType(ExtraRoots, "constants"), &constants_view),
+            .c_exports = if (has_c_exports) zx.facade.ref(@FieldType(ExtraRoots, "c_exports"), &c_exports_view) else null,
+        } else undefined;
 
         const input: Input = if (generated == RuntimeNeeds) .{
             .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
@@ -384,7 +364,7 @@ pub const TypeBundle = struct {
             .state_elements = state_plan.state_elements,
             .names_present = type_names != null,
             .reachable_functions = reachable_functions,
-            .extra_root_types = extra_root_types,
+            .extra_root_types = if (prune_types) zx.facade.ref(@FieldType(Input, "extra_root_types"), &extra_roots_val) else null,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),
@@ -404,7 +384,7 @@ pub const TypeBundle = struct {
             .reuse_workspace = false,
             .force_growth = false,
             .reachable_functions = reachable_functions,
-            .extra_root_types = extra_root_types,
+            .extra_root_types = if (prune_types) zx.facade.ref(@FieldType(Input, "extra_root_types"), &extra_roots_val) else null,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),

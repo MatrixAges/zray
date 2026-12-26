@@ -1,11 +1,14 @@
 import integers from "std:integer"
+import readU32 from "core/column_view/u32"
+import memory from "memory"
 
 import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
 import type { GrowthInput } from "../../string_append"
+import type { ColumnRootTypes, ExtraRootSources } from "./bundle_model"
 
 export type Input = {
     type_count: u64,
-    extra_roots: u32[],
+    extra_roots: ExtraRootSources,
     growth_scan?: GrowthInput,
     native_namespaces?: NativeNamespaceSource
 }
@@ -14,7 +17,7 @@ export type Output = u32[]
 
 export default function (in: Input): Output {
     const seen: bool[] = Array.filled(in.type_count, false)
-    const extra = markIds(seen, in.extra_roots)
+    const extra = markExtraRoots(seen, in.extra_roots)
     const scan = in.growth_scan
 
     const native = match {
@@ -52,6 +55,58 @@ function markIds(seen: bool[], ids: u32[]): bool[] {
         next: s => {
             s.seen = markId(s.seen, ids[s.i])
             s.i += 1
+        },
+        return: s => s.seen
+    })
+}
+
+function markExtraRoots(seen: bool[], extra: ExtraRootSources): bool[] {
+    const entry = seen
+        -> markId(_, extra.input_type)
+        -> markId(_, extra.output_type)
+        -> markIds(_, extra.store_types)
+
+    const symbols = extra.contracts.symbols
+
+    const contracts = loop({ i: 0, seen: entry }, {
+        while: s => s.i < symbols.length,
+        next: s => {
+            s.seen = markIds(s.seen, symbols[s.i].types)
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+
+    const exports = markColumn(contracts, extra.exports)
+    const constants = markColumn(exports, extra.constants)
+    const c_exports = extra.c_exports
+
+    if (c_exports.is_null) {
+        return constants
+    }
+
+    return loop({ row: 0, seen: constants }, {
+        while: s => s.row < c_exports.count,
+        next: s => {
+            const id = readU32({ ...c_exports.return_types, row: s.row })
+            const params = memory.readColumnU32List(c_exports.param_types, s.row)
+
+            s.seen = markId(s.seen, id)
+            s.seen = markIds(s.seen, params)
+            s.row += 1
+        },
+        return: s => s.seen
+    })
+}
+
+function markColumn(seen: bool[], col: ColumnRootTypes): bool[] {
+    return loop({ row: 0, seen }, {
+        while: s => s.row < col.count,
+        next: s => {
+            const id = readU32({ ...col.types, row: s.row })
+
+            s.seen = markId(s.seen, id)
+            s.row += 1
         },
         return: s => s.seen
     })

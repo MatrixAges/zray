@@ -1,3 +1,4 @@
+import { kind_tagged_union } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -20,63 +21,139 @@ export default function (in: Input): Output {
         return true
     }
 
-    const seen: bool[] = Array.filled(types.kinds.length, false)
+    if (root < borrowed.length && borrowed[root]) {
+        return true
+    }
 
-    return loop({ stack: [id], seen, found: false }, {
+    const root_cls = classify(types.kinds[root])
+
+    if (root_cls.is_zero) {
+        return false
+    }
+
+    if (root_cls == 2) {
+        return true
+    }
+
+    const empty_bool: bool[] = []
+
+    return loop({
+        stack: [id],
+        visited: [id],
+        seen: empty_bool,
+        found: false
+    }, {
         while: s => !s.found && s.stack.is_not_empty,
         next: s => {
             const cur: u64 = s.stack[s.stack.length - 1]
 
             s.stack = s.stack.pop().value
 
-            if (cur >= types.kinds.length) {
-                s.found = true
-            } else if (!s.seen[cur]) {
-                s.seen[cur] = true
-
-                if (cur < borrowed.length && borrowed[cur]) {
-                    s.found = true
-                } else {
-                    const nested = childTypes(types, cur)
-
-                    if (nested.is_null) {
-                        s.found = true
-                    } else if (nested.is_not_empty) {
-                        s.stack = s.stack.concat(nested).value
-                    }
-                }
+            const tag = kind(types.kinds[cur])
+            const first: u64 = types.first[cur]
+            const count: u64? = match tag {
+                Kind.Optional => 1,
+                Kind.List => 1,
+                Kind.Set => 1,
+                Kind.FixedArray => 1,
+                Kind.Map => 2,
+                Kind.Tuple => types.second[cur],
+                Kind.Object => types.second[cur],
+                Kind.TaggedUnion => types.second[cur],
+                _ => null
             }
+
+            s.found = count.is_null
+
+            s = loop({ ...s, i: 0 }, {
+                while: t => !t.found && t.i < count.or_zero,
+                next: t => {
+                    const child_id = match tag {
+                        Kind.Map => t.i.is_zero ? types.first[cur] : types.second[cur],
+                        Kind.Tuple => types.children[first + t.i],
+                        Kind.Object => types.field_types[first + t.i],
+                        Kind.TaggedUnion => types.field_types[first + t.i],
+                        _ => types.first[cur]
+                    }
+
+                    const cid: u64 = child_id
+                    const cls = childClass(types, borrowed, cid)
+
+                    if (cls == 2) {
+                        t.found = true
+                    } else if (!cls.is_zero) {
+                        const known = match {
+                            t.seen.is_not_empty => t.seen[cid],
+                            _ => t.visited.some(v => v == child_id)
+                        }
+
+                        if (!known) {
+                            if (t.seen.is_not_empty) {
+                                t.seen[cid] = true
+                            } else if (t.visited.length < 32) {
+                                t.visited = t.visited.push(child_id).value
+                            } else {
+                                t.seen = buildSeen(t.visited, types.kinds.length)
+                                t.seen[cid] = true
+                            }
+
+                            t.stack = t.stack.push(child_id).value
+                        }
+                    }
+
+                    t.i += 1
+                },
+                return: t => t.omit("i")
+            })
         },
         return: s => s.found
     })
 }
 
-function childTypes(types: Table, cur: u64): u32[]? {
-    const leaf: u32[] = []
-    const first: u64 = types.first[cur]
-    const end = first + types.second[cur]
-
-    return match kind(types.kinds[cur]) {
-        Kind.Scalar => leaf,
-        Kind.ErrorSet => leaf,
-        Kind.Enumeration => leaf,
-        Kind.Vector => leaf,
-        Kind.Atomic => leaf,
-        Kind.AlignedSlice => leaf,
-        Kind.PageRegion => leaf,
-        Kind.Task => null,
-        Kind.NativeReference => null,
-        Kind.Optional => types.first.slice(cur, cur + 1),
-        Kind.List => types.first.slice(cur, cur + 1),
-        Kind.Set => types.first.slice(cur, cur + 1),
-        Kind.FixedArray => types.first.slice(cur, cur + 1),
-        Kind.Map => [
-            types.first[cur],
-            types.second[cur]
-        ],
-        Kind.Tuple => types.children.slice(first, end),
-        Kind.Object => types.field_types.slice(first, end),
-        Kind.TaggedUnion => types.field_types.slice(first, end),
-        _ => null
+function classify(raw: u8): u8 {
+    return match kind(raw) {
+        Kind.Scalar => 0,
+        Kind.ErrorSet => 0,
+        Kind.Enumeration => 0,
+        Kind.Vector => 0,
+        Kind.Atomic => 0,
+        Kind.AlignedSlice => 0,
+        Kind.PageRegion => 0,
+        Kind.Optional => 1,
+        Kind.List => 1,
+        Kind.Set => 1,
+        Kind.FixedArray => 1,
+        Kind.Map => 1,
+        Kind.Tuple => 1,
+        Kind.Object => 1,
+        Kind.TaggedUnion => raw == kind_tagged_union ? 1 : 2,
+        Kind.Task => 2,
+        Kind.NativeReference => 2,
+        _ => 2
     }
+}
+
+function childClass(types: Table, borrowed: bool[], cid: u64): u8 {
+    if (cid >= types.kinds.length) {
+        return 2
+    }
+
+    if (cid < borrowed.length && borrowed[cid]) {
+        return 2
+    }
+
+    return classify(types.kinds[cid])
+}
+
+function buildSeen(visited: u32[], length: u64): bool[] {
+    const seen: bool[] = Array.filled(length, false)
+
+    return loop({ seen, i: 0 }, {
+        while: s => s.i < visited.length,
+        next: s => {
+            s.seen[visited[s.i]] = true
+            s.i += 1
+        },
+        return: s => s.seen
+    })
 }

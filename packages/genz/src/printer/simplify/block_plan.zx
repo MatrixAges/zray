@@ -87,19 +87,22 @@ export default function (in: Input): Output {
                 }
             }
 
-            if (!s.omitted[i]) {
+            if (!s.omitted[i] && !no_inline) {
                 const item = items[i]
                 const kind = stmts.tags[item.id]
                 const constant = kind == S.Constant
                 const row = stmts.offsets[item.id]
-                const weight = in.facts.pure.get(item.owner)
-                const pure = constant && weight.is_not_null
+                const weight: u64? = match {
+                    constant && in.facts.pure.is_not_empty =>
+                        in.facts.pure.get(item.owner),
+                    _ => null
+                }
+                const pure = weight.is_not_null
                 const local = constant && !stmts.constant_exported[row]
                 const origin = constant ? stmts.constant_synthetic[row] : constant_user
                 const temp = origin == constant_temp || origin >= constant_temp_operand
                 const named = origin == constant_local
-                const aliasable = temp || named
-                const tracked = aliasable || origin == constant_native_result
+                const tracked = temp || named || origin == constant_native_result
                 const eligible = (
                     - local
                     - and tracked
@@ -119,8 +122,14 @@ export default function (in: Input): Output {
                 }
 
                 if (use.is_not_null && !use.blocked) {
-                    const position = s.positions.get(use.stmt)
-                    const forward = s.forwarded.get(use.stmt)
+                    const position: u64? = match {
+                        s.positions.is_not_empty => s.positions.get(use.stmt),
+                        _ => null
+                    }
+                    const forward: Item? = match {
+                        s.forwarded.is_not_empty => s.forwarded.get(use.stmt),
+                        _ => null
+                    }
                     const ordered = use.ordered && !use.conditional
                     const reachable = match {
                         position.is_not_null =>
@@ -183,7 +192,9 @@ export default function (in: Input): Output {
                             stmts.tags[target.id] == S.Assignment &&
                             tree.tags[unwrapped] == E.Identifier
 
-                        if (identity && position.is_not_null) {
+                        const forward_identity = identity && i.is_not_zero
+
+                        if (forward_identity && position.is_not_null) {
                             s.forwarded = s.forwarded.set(
                                 item.owner,
                                 { ...target, value: unwrapped }
@@ -213,12 +224,15 @@ export default function (in: Input): Output {
                     s.eager_item = item
                 }
 
-                const track_position =
-                    !s.forwarded.has(item.owner) &&
-                    (!s.omitted[i] || !s.aliases.has(name))
+                if (i.is_not_zero) {
+                    const forwarded_owner =
+                        s.forwarded.is_not_empty && s.forwarded.has(item.owner)
+                    const aliased =
+                        s.omitted[i] && s.aliases.is_not_empty && s.aliases.has(name)
 
-                if (track_position) {
-                    s.positions = s.positions.set(item.owner, i).value
+                    if (!forwarded_owner && !aliased) {
+                        s.positions = s.positions.set(item.owner, i).value
+                    }
                 }
 
                 if (!pure) {

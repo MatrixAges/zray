@@ -5,6 +5,7 @@ import { Kind } from "core/type_table/model"
 import { placeRoot } from "../../uniqueness/order"
 import collectEmbedded from "./collect_embedded"
 import { multi_site_constructions, repeated_constructions } from "./const"
+import regularOutputs from "./regular_outputs"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Boundaries, Program } from "../../model"
@@ -12,6 +13,8 @@ import type { Boundaries, Program } from "../../model"
 export type Input = {
     program: Program,
     boundaries: Boundaries,
+    local: bool[],
+    grows: bool[],
     boxed: bool[],
     frozen: bool[]
 }
@@ -98,7 +101,12 @@ export default function (in: Input): Output {
     const roots = initial.concat(container_roots).value
 
     const hard_roots = exported_outputs
-        .concat(program.functions.output_types).value
+        .concat(regularOutputs({
+            program,
+            exported: in.boundaries.exported,
+            local: in.local,
+            grows: in.grows
+        })).value
         .concat(store_roots).value
         .concat(container_roots).value
 

@@ -1,0 +1,151 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import growthBody from "../../capability/growth/body"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Program } from "../../model"
+
+export type Input = {
+    program: Program,
+    exported: u32[],
+    local: bool[],
+    grows: bool[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { program, exported, local, grows } = in
+    const { functions } = program
+
+    const fn_count = functions.output_types.length
+    const regular_caller: bool[] = Array.filled(fn_count, false)
+    const work: u32[] = []
+
+    const entry_grows = growthBody({
+        expressions: program.expressions,
+        grows,
+        limit: fn_count
+    }) || program.contracts.expressions.some(
+        expressions =>
+            growthBody({ expressions, grows, limit: fn_count })
+    )
+
+    const entry = match {
+        entry_grows => { regular_caller, work },
+        _ => scanCalls(
+            program.expressions,
+            program.contracts.expressions,
+            { regular_caller, work, grows }
+        )
+    }
+
+    const exports = loop({ ...entry, i: 0 }, {
+        while: s => s.i < exported.length,
+        next: s => {
+            const exp_fn = exported[s.i]
+            const index: u64 = exp_fn
+            const regular = index < fn_count && !grows[index]
+
+            if (regular && !s.regular_caller[index]) {
+                s.regular_caller[index] = true
+                s.work = s.work.push(exp_fn).value
+            }
+
+            s.i += 1
+        }
+    })
+
+    const seeds = loop({ ...exports, i: 0 }, {
+        while: s => s.i < fn_count,
+        next: s => {
+            const i = s.i
+            const boundary = !local[i] || functions.externals[i].is_not_null
+
+            if (boundary && !s.regular_caller[i]) {
+                s.regular_caller[i] = true
+
+                if (!grows[i]) {
+                    s.work = s.work.push(integers.narrow(i)).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.pick("regular_caller", "work")
+    })
+
+    const reachable = loop(seeds, {
+        while: s => s.work.is_not_empty,
+        next: s => {
+            const u: u64 = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+
+            s = scanCalls(
+                functions.expressions[u],
+                functions.contracts[u].expressions,
+                { ...s, grows }
+            )
+        },
+        return: s => s.regular_caller
+    })
+
+    const outputs: u32[] = []
+
+    return loop({ outputs, i: 0 }, {
+        while: s => s.i < fn_count,
+        next: s => {
+            if (reachable[s.i]) {
+                s.outputs = s.outputs.push(functions.output_types[s.i]).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.outputs
+    })
+}
+
+function scanCalls(
+    body: Expressions,
+    contracts: Expressions[],
+    state: {
+        regular_caller: bool[],
+        work: u32[],
+        grows: bool[]
+    }
+): { regular_caller: bool[], work: u32[] } {
+    const fn_count = state.regular_caller.length
+
+    return loop({ regular_caller: state.regular_caller, work: state.work, table: 0 }, {
+        while: s => s.table <= contracts.length,
+        next: s => {
+            const expr = s.table.is_zero ? body : contracts[s.table - 1]
+
+            s = loop({ ...s, row: 0 }, {
+                while: t => t.row < expr.kinds.length,
+                next: t => {
+                    if (expr.kinds[t.row] == ExpressionKind.Call) {
+                        const callee = expr.extra[expr.lhs[t.row]]
+                        const index: u64 = callee
+
+                        if (index < fn_count && !t.regular_caller[index]) {
+                            t.regular_caller[index] = true
+
+                            if (!state.grows[index]) {
+                                t.work = t.work.push(callee).value
+                            }
+                        }
+                    }
+
+                    t.row += 1
+                },
+                return: t => t.omit("row")
+            })
+
+            s.table += 1
+        },
+        return: s => s.pick("regular_caller", "work")
+    })
+}

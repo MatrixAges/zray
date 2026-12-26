@@ -811,3 +811,82 @@ test "DX-51: an internal helper returns a read-only Big in a wrapper without bor
 
     try runBorrowingModulesTest(std.testing.allocator, source, checkReturnedBig, runner);
 }
+
+fn checkGrowingStateBorrowing(bundle: *const compiler.zig.ModuleBundle) !void {
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ctx: *const ") != null);
+    try std.testing.expect(bundle.modules.len != 0);
+
+    if (std.mem.indexOf(u8, bundle.entry.source, "while (")) |loop_pos| {
+        try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source[loop_pos..], "state_reference_") == null);
+    }
+
+    for (bundle.modules) |module| {
+        try std.testing.expect(std.mem.indexOf(u8, module.source, "state_reference_") == null);
+    }
+}
+
+test "DX-61: growing state driver helpers returning an entry-readonly ProgramCtx keep *const borrowing" {
+    const source =
+        \\export type ProgramCtx = {
+        \\    items: u64[],
+        \\    weights: u64[],
+        \\    a: u64,
+        \\    b: u64,
+        \\    c: u64,
+        \\    d: u64,
+        \\    e: u64,
+        \\    f: u64
+        \\}
+        \\export type StepState = { ctx: ProgramCtx, out: u64[], idx: u64, acc: u64 }
+        \\export type Input = { ctx: ProgramCtx, limit: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out: u64[] = []
+        \\
+        \\    return loop({ ctx: in.ctx, out, idx: 0, acc: 0 }, {
+        \\        while: s => s.idx < in.limit,
+        \\        next: s => {
+        \\            s = step(s)
+        \\        },
+        \\        return: s => s.acc + s.out.length + s.out[0]
+        \\    })
+        \\}
+        \\
+        \\function step(s: StepState): StepState {
+        \\    const total = s.ctx.items[s.idx] + s.ctx.weights[s.idx] + s.ctx.a + s.ctx.f
+        \\    const next_out = s.out.push(total).value
+        \\
+        \\    return { ctx: s.ctx, out: next_out, idx: s.idx + 1, acc: s.acc + total }
+        \\}
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "the growing state keeps the entry context and the first output" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const alloc = arena.allocator();
+        \\    const out = try app.executeValue(alloc, .{
+        \\        .ctx = .{
+        \\            .items = &.{ 10, 20 },
+        \\            .weights = &.{ 1, 2 },
+        \\            .a = 3,
+        \\            .b = 4,
+        \\            .c = 5,
+        \\            .d = 6,
+        \\            .e = 7,
+        \\            .f = 8,
+        \\        },
+        \\        .limit = 2,
+        \\    });
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 79), out);
+        \\}
+    ;
+
+    try runBorrowingModulesTest(std.testing.allocator, source, checkGrowingStateBorrowing, runner);
+}

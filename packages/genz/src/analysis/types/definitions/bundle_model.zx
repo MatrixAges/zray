@@ -1,4 +1,6 @@
+import type { Contracts } from "core/contract_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { ReadColumn } from "memory"
 import type { MergedAst } from "@/ast/builder"
 import type { Input as Origin } from "@/ast/context"
 import type { Output as ArenaDecls } from "../../arena_runtime/declarations/model"
@@ -17,6 +19,24 @@ import type {
     Output
 } from "./model"
 
+export type ColumnRootTypes = { types: ReadColumn, count: u64 }
+
+export type CExportRootTypes = {
+    return_types: ReadColumn,
+    param_types: ReadColumn,
+    count: u64
+}
+
+export type ExtraRootSources = {
+    input_type: u32,
+    output_type: u32,
+    store_types: u32[],
+    contracts: Contracts,
+    exports: ColumnRootTypes,
+    constants: ColumnRootTypes,
+    c_exports?: CExportRootTypes
+}
+
 export type Input =
     Definitions.Pick("types", "names", "exported") & State.Pick(
         "selected",
@@ -33,7 +53,7 @@ export type Input =
         force_growth: bool,
         growth_scan?: GrowthInput,
         reachable_functions?: bool[],
-        extra_root_types?: u32[],
+        extra_root_types?: ExtraRootSources,
         has_stores: bool,
         native_namespaces?: NativeNamespaceSource
     }
@@ -46,7 +66,7 @@ export type RuntimeNeedsInput = {
     names_present: bool,
     growth_scan?: GrowthInput,
     reachable_functions?: bool[],
-    extra_root_types?: u32[],
+    extra_root_types?: ExtraRootSources,
     has_stores: bool,
     native_namespaces?: NativeNamespaceSource
 }
