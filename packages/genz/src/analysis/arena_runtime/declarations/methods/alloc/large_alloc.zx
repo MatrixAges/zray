@@ -270,9 +270,19 @@ function takeSlab(
         shift
     )
 
-    const cache = field(s.context, sym.self_id, "large_cache")
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const owner = binary(
+        s.context,
+        O.Coalesce,
+        pool,
+        sym.self_id
+    )
+
+    const cache_owner = identifier(s.context, "cache_owner")
+    const cache = field(s.context, cache_owner, "large_cache")
     const head = subscript(s.context, cache, cls)
-    const bytes = field(s.context, sym.self_id, "large_cached_bytes")
+    const bytes = field(s.context, cache_owner, "large_cached_bytes")
     const cached = identifier(s.context, "cached")
     const next = field(s.context, cached, "next")
     const raw = field(s.context, cached, "alloc_ptr")
@@ -314,6 +324,7 @@ function takeSlab(
     const hit_count = stmtPos(s) - hit_start
     const start = stmtPos(s)
 
+    binding(s.context, { name: "cache_owner", value: owner })
     binding(s.context, { name: "lcls", value: class_expr })
 
     branch(s.context, {

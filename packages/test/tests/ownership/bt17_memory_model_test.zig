@@ -1536,3 +1536,62 @@ test "MVS-6: zx.Arena large_cache reuses 32KiB..4MiB 64B-aligned slabs and bound
         \\}
     );
 }
+
+test "BT-17: nested zx.Arena unwraps root child and shares large_cache without double-rounding" {
+    const main_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [7]
+        \\
+        \\    return xs.length
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null, "const std = @import(\"std\");\nconst zxc_abi = @import(\"zxc_abi\");\n" ++ counting_allocator_src ++
+        \\test "sibling arenas reuse root slabs and reset zero frees directly" {
+        \\    const alignment = comptime std.mem.Alignment.fromByteUnits(64);
+        \\    const slab_bytes: usize = 5 * 1024 * 1024;
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\
+        \\    {
+        \\        var outer = zxc_abi.zx.Arena.init(counting.allocator());
+        \\        defer outer.deinit();
+        \\
+        \\        var inner1 = zxc_abi.zx.Arena.init(outer.allocator());
+        \\        _ = try inner1.allocator().alignedAlloc(u8, alignment, 2_752_512);
+        \\        _ = try inner1.allocator().alignedAlloc(u8, alignment, 655_360);
+        \\        try std.testing.expectEqual(@as(usize, 2), counting.alloc_count);
+        \\        try std.testing.expectEqual(slab_bytes, counting.live_bytes);
+        \\
+        \\        inner1.rewindRetainingCapacity();
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.free_count);
+        \\        try std.testing.expectEqual(slab_bytes, counting.live_bytes);
+        \\
+        \\        var inner2 = zxc_abi.zx.Arena.init(outer.allocator());
+        \\        _ = try inner2.allocator().alignedAlloc(u8, alignment, 2_752_512);
+        \\        _ = try inner2.allocator().alignedAlloc(u8, alignment, 655_360);
+        \\        try std.testing.expectEqual(@as(usize, 2), counting.alloc_count);
+        \\
+        \\        inner1.deinit();
+        \\        inner2.deinit();
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.free_count);
+        \\        try std.testing.expectEqual(slab_bytes, counting.live_bytes);
+        \\
+        \\        var inner3 = zxc_abi.zx.Arena.init(outer.allocator());
+        \\        _ = try inner3.allocator().alignedAlloc(u8, alignment, 128 * 1024);
+        \\        try std.testing.expectEqual(@as(usize, 3), counting.alloc_count);
+        \\
+        \\        inner3.reset(0);
+        \\        inner3.deinit();
+        \\        try std.testing.expect(counting.free_count >= 1);
+        \\    }
+        \\
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}

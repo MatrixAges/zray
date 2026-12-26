@@ -85,6 +85,7 @@ export default function prepare(mut s: RuntimeState): Env {
     const self_id = identifier(s.context, "self")
     const this_type = builtin(s.context, ExpressionsBuiltinName.This, [])
     const this_ptr = pointer(s.context, this_type)
+    const opt_this_ptr = wrapper(s, ExpressionsKind.OptionalType, this_ptr)
     const debug = conditions(s.context, zero)
 
     const u8_many_ptr = wrapper(s, ExpressionsKind.ManyPointer, u8_prim)
@@ -146,7 +147,8 @@ export default function prepare(mut s: RuntimeState): Env {
             opt_large_node_ptr,
             self_id,
             this_type,
-            this_ptr
+            this_ptr,
+            opt_this_ptr
         },
         arena_decls_start:
             s.source.declaration_base + integers.narrow(s.declarations.tags.length)

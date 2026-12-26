@@ -1,27 +1,25 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, methodCall } from "@/analysis/runtime_ast/mut"
 import {
-    assignment,
     binary,
     binding,
     branch,
     expressionStatement,
     field,
     identifier,
-    invoke,
-    result,
-    slice,
-    subscript
+    slice
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { scrubBytes } from "../debug/hooks"
 import { largeRange, nodeFromPayload } from "../large_node"
+import cacheOrFree from "../slab_cache"
 import freeExprs from "./exprs"
 import inlineFast from "./inline_fast"
 import smallFree from "./small_free"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
 import type { Env } from "../../model"
 import type { FreeExprs } from "./exprs"
 
@@ -138,7 +136,14 @@ function largeFree(
     )
 
     const node_expr = nodeFromPayload(s.context, sym, e.mem_ptr)
-    const cache = cacheSlab(s, env, { node_id, alloc_len_id, alloc_align_id })
+
+    const cache = cacheSlab(s, env, {
+        node_id,
+        alloc_len_id,
+        alloc_align_id,
+        raw_free_call
+    })
+
     const start = stmtPos(s)
 
     binding(s.context, { name: "node", type_expr: sym.large_node_ptr, value: node_expr })
@@ -155,15 +160,7 @@ function largeFree(
         "rtScrubSlice"
     )
 
-    branch(s.context, {
-        condition: cache.condition,
-        yes_start: cache.start,
-        yes_count: cache.count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    expressionStatement(s.context, raw_free_call)
+    branch(s.context, cache)
 
     return { start, count: stmtPos(s) - start }
 }
@@ -174,9 +171,10 @@ function cacheSlab(
     ids: {
         node_id: u32,
         alloc_len_id: u32,
-        alloc_align_id: u32
+        alloc_align_id: u32,
+        raw_free_call: u32
     }
-): { condition: u32, start: u32, count: u32 } {
+): BranchSpec {
     const sym = env.symbols
     const total = ids.alloc_len_id
 
@@ -196,86 +194,21 @@ function cacheSlab(
         in_range
     )
 
-    const mask = binary(
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const owner = binary(
         s.context,
-        O.Subtract,
-        total,
-        sym.one
+        O.Coalesce,
+        pool,
+        sym.self_id
     )
 
-    const low_bits = binary(
-        s.context,
-        O.BitAnd,
-        total,
-        mask
-    )
-
-    const full_slab = binary(
-        s.context,
-        O.Equal,
-        low_bits,
-        sym.zero
-    )
-
-    const bytes = field(s.context, sym.self_id, "large_cached_bytes")
-
-    const available = binary(
-        s.context,
-        O.Subtract,
-        sym.large_limit,
-        bytes
-    )
-
-    const fits = binary(
-        s.context,
-        O.LessEqual,
-        total,
-        available
-    )
-
-    const reusable = binary(
-        s.context,
-        O.LogicalAnd,
-        full_slab,
-        fits
-    )
-
-    const condition = binary(
-        s.context,
-        O.LogicalAnd,
+    return cacheOrFree(s, sym, {
         enabled,
-        reusable
-    )
-
-    const cls = identifier(s.context, "lcls")
-
-    const class_expr = invoke(
-        s.context,
-        ["largeClass"],
-        [total],
-        false
-    )
-
-    const cache = field(s.context, sym.self_id, "large_cache")
-    const head = subscript(s.context, cache, cls)
-    const prev = field(s.context, ids.node_id, "prev")
-    const next = field(s.context, ids.node_id, "next")
-
-    const updated = binary(
-        s.context,
-        O.Add,
-        bytes,
-        total
-    )
-
-    const start = stmtPos(s)
-
-    binding(s.context, { name: "lcls", value: class_expr })
-    assignment(s.context, prev, sym.null_val)
-    assignment(s.context, next, head)
-    assignment(s.context, head, ids.node_id)
-    assignment(s.context, bytes, updated)
-    result(s.context, null)
-
-    return { condition, start, count: stmtPos(s) - start }
+        owner: { name: "cache_owner", value: owner },
+        class_name: "lcls",
+        node: ids.node_id,
+        total,
+        free_call: ids.raw_free_call
+    })
 }

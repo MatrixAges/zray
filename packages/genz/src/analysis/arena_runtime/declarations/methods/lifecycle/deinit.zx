@@ -2,11 +2,14 @@ import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, methodCall } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
+    binary,
     binding,
     expressionStatement,
+    field,
     variable,
     whileLoop
 } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { releaseChunk, scrubInline } from "../debug/hooks"
 import deinitExprs from "./deinit_exprs"
@@ -47,11 +50,20 @@ export default function deinit(mut s: RuntimeState, env: Env): void {
         { condition: e.next_ne_null, body_start: loop_start, body_count: loop_count }
     )
 
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const nested = binary(
+        s.context,
+        O.NotEqual,
+        pool,
+        sym.null_val
+    )
+
     const clear_call = methodCall(
         s.context,
         sym.self_id,
         "clearDirect",
-        []
+        [nested]
     )
 
     const clear_cache = methodCall(

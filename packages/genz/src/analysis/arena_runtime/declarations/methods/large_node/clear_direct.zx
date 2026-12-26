@@ -4,7 +4,7 @@ import {
     assignment,
     binary,
     binding,
-    expressionStatement,
+    branch,
     field,
     identifier,
     optionalUnwrap,
@@ -15,6 +15,8 @@ import {
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { scrubBytes } from "../debug/hooks"
+import cacheOrFree from "../slab_cache"
+import largeRange from "./large_range"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Env } from "../../model"
@@ -66,6 +68,50 @@ export default function clearDirect(mut s: RuntimeState, env: Env): void {
         [raw_slice, dalign_id, sym.zero]
     )
 
+    const recycle = identifier(s.context, "recycle")
+    const self_pool = field(s.context, sym.self_id, "pool")
+
+    const nested = binary(
+        s.context,
+        O.NotEqual,
+        self_pool,
+        sym.null_val
+    )
+
+    const recycling = binary(
+        s.context,
+        O.LogicalAnd,
+        recycle,
+        env.debug.cache
+    )
+
+    const use_pool = binary(
+        s.context,
+        O.LogicalAnd,
+        recycling,
+        nested
+    )
+
+    const in_range = largeRange(s.context, sym, { total: dlen_id, align_bytes: hdr_off })
+
+    const enabled = binary(
+        s.context,
+        O.LogicalAnd,
+        use_pool,
+        in_range
+    )
+
+    const pool = optionalUnwrap(s.context, self_pool)
+
+    const cache = cacheOrFree(s, sym, {
+        enabled,
+        owner: { name: "pool", value: pool },
+        class_name: "dcls",
+        node: dnode_id,
+        total: dlen_id,
+        free_call
+    })
+
     const loop_start = stmtPos(s)
 
     binding(s.context, { name: "dnode", value: unwrap_direct })
@@ -81,7 +127,7 @@ export default function clearDirect(mut s: RuntimeState, env: Env): void {
         "rtScrubSlice"
     )
 
-    expressionStatement(s.context, free_call)
+    branch(s.context, cache)
 
     const loop_count = stmtPos(s) - loop_start
     const fn_start = stmtPos(s)
@@ -102,7 +148,10 @@ export default function clearDirect(mut s: RuntimeState, env: Env): void {
 
     addFn(s, {
         name: "clearDirect",
-        params: [{ name: "self", value: sym.this_ptr }],
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "recycle", value: sym.bool_prim }
+        ],
         return_type: sym.void_prim,
         body_start: fn_start,
         body_count: body_count,

@@ -6,7 +6,20 @@ import {
     stdPath,
     structType
 } from "@/analysis/runtime_ast/mut"
-import { identifier, result } from "@/ast/emit"
+import {
+    address,
+    binary,
+    binding,
+    branch,
+    builtin,
+    field,
+    identifier,
+    result
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Env } from "../../model"
@@ -36,7 +49,51 @@ export default function chunkInit(mut s: RuntimeState, env: Env): void {
 
     const alloc_type = stdPath(s.context, ["mem", "Allocator"])
     const child_id = identifier(s.context, "child")
+    const child_vtable = field(s.context, child_id, "vtable")
+    const vtable = identifier(s.context, "vtable")
+    const vtable_ref = address(s.context, vtable)
+
+    const nested = binary(
+        s.context,
+        O.Equal,
+        child_vtable,
+        vtable_ref
+    )
+
+    const child_ptr = field(s.context, child_id, "ptr")
+    const aligned = builtin(s.context, B.AlignCast, [child_ptr])
+    const parent = builtin(s.context, B.PtrCast, [aligned])
+    const parent_id = identifier(s.context, "parent")
+    const parent_child = field(s.context, parent_id, "child")
+    const parent_pool = field(s.context, parent_id, "pool")
+
+    const pool = binary(
+        s.context,
+        O.Coalesce,
+        parent_pool,
+        parent_id
+    )
+
+    const nested_obj = objectValues(
+        s,
+        { names: ["child", "pool"], values: [parent_child, pool] }
+    )
+
+    const nested_start = stmtPos(s)
+
+    binding(s.context, { name: "parent", type_expr: sym.this_ptr, value: parent })
+    result(s.context, nested_obj)
+
+    const nested_count = stmtPos(s) - nested_start
     const init_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: nested,
+        yes_start: nested_start,
+        yes_count: nested_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     const init_obj = objectValues(s, { names: ["child"], values: [child_id] })
 

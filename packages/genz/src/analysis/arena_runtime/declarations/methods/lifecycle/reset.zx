@@ -7,6 +7,7 @@ import {
     binding,
     branch,
     expressionStatement,
+    field,
     identifier,
     variable,
     whileLoop
@@ -141,11 +142,34 @@ export default function reset(mut s: RuntimeState, env: Env): void {
 
     scrubInline(s.context, env)
 
+    const pool = field(s.context, sym.self_id, "pool")
+
+    const nested = binary(
+        s.context,
+        O.NotEqual,
+        pool,
+        sym.null_val
+    )
+
+    const retain = binary(
+        s.context,
+        O.Greater,
+        limit,
+        sym.zero
+    )
+
+    const recycle = binary(
+        s.context,
+        O.LogicalAnd,
+        nested,
+        retain
+    )
+
     const clear_call = methodCall(
         s.context,
         sym.self_id,
         "clearDirect",
-        []
+        [recycle]
     )
 
     expressionStatement(s.context, clear_call)
