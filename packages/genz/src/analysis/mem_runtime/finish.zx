@@ -1,41 +1,34 @@
 import integers from "std:integer"
 
-import { addConst, containerType } from "@/analysis/runtime_ast"
+import { addConst, containerType } from "@/analysis/runtime_ast/mut"
 import { publish as makePublish } from "@/ast/statements/builder"
 
-import type { Output, State as Input } from "./model"
+import type { MemState, Output } from "./model"
 
-export default function (in: Input): Output {
-    const declaration_start = integers.narrow(in.ast.declarations.tags.length)
-    const decls_start = in.ast.source.declaration_base
+export default function finish(mut s: MemState): Output {
+    const declaration_start = integers.narrow(s.ast.declarations.tags.length)
+    const decls_start = s.ast.source.declaration_base
 
-    const container = containerType({
-        state: in.ast,
-        fields: [],
-        decls_start,
-        decls_count: declaration_start
-    })
+    const container = containerType(
+        s.ast,
+        { fields: [], decls_start, decls_count: declaration_start }
+    )
 
-    const done = addConst({
-        state: container.state,
-        name: "mem",
-        value: container.id,
-        exported: true
-    })
+    addConst(s.ast, { name: "mem", value: container, exported: true })
 
-    const body = makePublish(in.statements)
+    const body = makePublish(s.statements)
 
     return {
-        ...done.pick(
+        ...s.ast.pick(
             "context",
             "fields",
             "declarations",
             "extra"
         ),
-        statements: { ...body.statements, ...in.whiles },
+        statements: { ...body.statements, ...s.whiles },
         variables: body.variables,
         declaration_start,
         uses_allocator: false,
-        valid: done.valid && done.context.valid && body.valid
+        valid: s.ast.valid && s.ast.context.valid && body.valid
     }
 }

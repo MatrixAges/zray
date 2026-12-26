@@ -1,44 +1,36 @@
-import { addFn } from "@/analysis/runtime_ast"
-import { close, open } from "@/ast/statements/builder"
+import { addFn } from "@/analysis/runtime_ast/mut"
 
 import {
     count as emitCount,
     scatter as emitScatter,
     setup as emitSetup
 } from "./stack_msd_parts"
+import { closeScope, openScope } from "./stmt"
 
-import type { State } from "./model"
+import type { MemState, Symbols } from "./model"
 
-export type Input = State
+export default function tryStackMsd(mut s: MemState, syms: Symbols): void {
+    const fn_scope = openScope(s)
+    const setup_out = emitSetup(s, syms)
+    const count_out = emitCount(s, syms, setup_out)
 
-export type Output = State
+    emitScatter(s, syms, count_out)
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const fn_scope = open(in.statements)
-    const setup = emitSetup({ ...in, statements: fn_scope.state })
-    const counted = emitCount(setup)
-    const after_scat = emitScatter(counted)
-    const fn_closed = close(after_scat.statements)
+    const fn_closed = closeScope(s)
 
-    return {
-        ...after_scat,
-        ast: addFn({
-            state: after_scat.ast,
-            name: "tryStackMsd",
-            params: [
-                { name: "T", value: syms.type_prim, comptime_parameter: true },
-                { name: "NB", value: syms.usize_prim, comptime_parameter: true },
-                { name: "BITS", value: syms.u6_prim, comptime_parameter: true },
-                { name: "items", value: syms.t_slice },
-                { name: "varies", value: syms.u64_prim },
-                { name: "tmp_buf", value: syms.t_4k_ptr }
-            ],
-            return_type: syms.bool_prim,
-            body_start: fn_closed.first,
-            body_count: fn_closed.count,
-            exported: false
-        }),
-        statements: fn_closed.state
-    }
+    addFn(s.ast, {
+        name: "tryStackMsd",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "NB", value: syms.usize_prim, comptime_parameter: true },
+            { name: "BITS", value: syms.u6_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "varies", value: syms.u64_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
+    })
 }

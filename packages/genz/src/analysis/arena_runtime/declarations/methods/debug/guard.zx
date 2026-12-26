@@ -1,4 +1,5 @@
-import { addFn, discardStmt, objectValues, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, objectValues } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     binding,
@@ -7,6 +8,7 @@ import {
     branch,
     builtin,
     conditional,
+    discard,
     emptyObject,
     expressionStatement,
     field,
@@ -15,7 +17,7 @@ import {
     result,
     text,
     unary
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
@@ -26,223 +28,163 @@ import {
 import mapping from "./mapping"
 import stdCall from "./std_call"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
+export default function guard(mut s: RuntimeState, env: Env): void {
+    const start = stmtPos(s)
+    const sym = env.symbols
+    const debug = env.debug
 
-export type Output = State
+    const size = identifier(s.context, "size")
 
-export default function (in: Input): Output {
-    const start = stmtPos(in.ast)
-    const sym = in.symbols
-    const debug = in.debug
-
-    const size = identifier({ state: in.ast.context, name: "size" })
-
-    const m = mapping({
-        state: size.state,
-        size: size.id,
+    const m = mapping(s.context, {
+        size,
         header: debug.header,
         page_size: debug.page,
         guard: debug.guard,
         usize_prim: sym.usize_prim
     })
 
-    const three = integer({ state: m.state, value: 3 })
+    const three = integer(s.context, 3)
 
-    const padding = binary({
-        state: three.state,
-        operator: O.Multiply,
-        left: m.page,
-        right: three.id
-    })
+    const padding = binary(
+        s.context,
+        O.Multiply,
+        m.page,
+        three
+    )
 
-    const overhead = binary({
-        state: padding.state,
-        operator: O.Add,
-        left: debug.header,
-        right: padding.id
-    })
+    const overhead = binary(
+        s.context,
+        O.Add,
+        debug.header,
+        padding
+    )
 
-    const max = stdCall({
-        state: overhead.state,
-        path: ["math", "maxInt"],
-        arguments: [sym.usize_prim]
-    })
+    const max = stdCall(s.context, ["math", "maxInt"], [sym.usize_prim])
 
-    const limit = binary({
-        state: max.state,
-        operator: O.Subtract,
-        left: max.id,
-        right: overhead.id
-    })
+    const limit = binary(
+        s.context,
+        O.Subtract,
+        max,
+        overhead
+    )
 
-    const overflow = binary({
-        state: limit.state,
-        operator: O.Greater,
-        left: size.id,
-        right: limit.id
-    })
+    const overflow = binary(
+        s.context,
+        O.Greater,
+        size,
+        limit
+    )
 
-    const none = emptyObject(overflow.state)
+    const none = emptyObject(s.context)
+    const private_mode = text(s.context, K.EnumLiteral, "PRIVATE")
+    const yes = boolean(s.context, true)
 
-    const private_mode = text({
-        state: none.state,
-        kind: K.EnumLiteral,
-        value: "PRIVATE"
-    })
+    const options = objectValues(
+        s,
+        { names: ["TYPE", "ANONYMOUS"], values: [private_mode, yes] }
+    )
 
-    const yes = boolean({ state: private_mode.state, value: true })
+    const rw = objectValues(s, { names: ["READ", "WRITE"], values: [yes, yes] })
 
-    const options = objectValues({
-        state: { ...in.ast, context: yes.state },
-        names: ["TYPE", "ANONYMOUS"],
-        values: [private_mode.id, yes.id]
-    })
+    const one = integer(s.context, 1)
+    const fd = unary(s.context, U.Negate, one)
 
-    const rw = objectValues({
-        state: options.state,
-        names: ["READ", "WRITE"],
-        values: [yes.id, yes.id]
-    })
+    const mmap = stdCall(s.context, ["posix", "mmap"], [
+        sym.null_val,
+        m.total,
+        none,
+        options,
+        fd,
+        sym.zero
+    ])
 
-    const one = integer({ state: rw.state.context, value: 1 })
-    const fd = unary({ state: one.state, operator: U.Negate, operand: one.id })
+    const err_id = identifier(s.context, "err")
+    const err_name = builtin(s.context, B.ErrorName, [err_id])
 
-    const mmap = stdCall({
-        state: fd.state,
-        path: ["posix", "mmap"],
-        arguments: [
-            sym.null_val,
-            m.total,
-            none.id,
-            options.id,
-            fd.id,
-            sym.zero
-        ]
-    })
+    discard(s.context, err_name)
+    result(s.context, sym.null_val)
 
-    const err_id = identifier({ state: mmap.state, name: "err" })
+    const failure = blockScope(s.context, { label: "", start, count: 2 })
 
-    const err_name = builtin({
-        state: err_id.state,
-        name: B.ErrorName,
-        arguments: [err_id.id]
-    })
+    const memory = identifier(s.context, "memory")
 
-    const discarded = discardStmt({
-        state: { ...rw.state, context: err_name.state },
-        value: err_name.id
-    })
-
-    const oom = result({ state: discarded.context, value: sym.null_val })
-
-    const failure = blockScope({
-        state: oom,
-        label: "",
-        start,
-        count: 2
-    })
-
-    const memory = identifier({ state: failure.state, name: "memory" })
-
-    const mapped = conditional({
-        state: memory.state,
-        condition: mmap.id,
+    const mapped = conditional(s.context, {
+        condition: mmap,
         capture: "memory",
-        yes: memory.id,
+        yes: memory,
         error_capture: "err",
-        no: failure.id
+        no: failure
     })
 
-    const region = identifier({ state: mapped.state, name: "mapped" })
-    const ptr = field({ state: region.state, target: region.id, name: "ptr" })
+    const region = identifier(s.context, "mapped")
+    const ptr = field(s.context, region, "ptr")
 
-    const middle = binary({
-        state: ptr.state,
-        operator: O.Add,
-        left: ptr.id,
-        right: m.page
-    })
+    const middle = binary(
+        s.context,
+        O.Add,
+        ptr,
+        m.page
+    )
 
-    const aligned = builtin({
-        state: middle.state,
-        name: B.AlignCast,
-        arguments: [middle.id]
-    })
+    const aligned = builtin(s.context, B.AlignCast, [middle])
+    const pointer = builtin(s.context, B.PtrCast, [aligned])
 
-    const pointer = builtin({
-        state: aligned.state,
-        name: B.PtrCast,
-        arguments: [aligned.id]
-    })
+    const protect = stdCall(
+        s.context,
+        ["posix", "system", "mprotect"],
+        [pointer, m.usable, rw]
+    )
 
-    const protect = stdCall({
-        state: pointer.state,
-        path: ["posix", "system", "mprotect"],
-        arguments: [pointer.id, m.usable, rw.id]
-    })
+    const failed = binary(
+        s.context,
+        O.NotEqual,
+        protect,
+        sym.zero
+    )
 
-    const failed = binary({
-        state: protect.state,
-        operator: O.NotEqual,
-        left: protect.id,
-        right: sym.zero
-    })
+    const unmap = stdCall(s.context, ["posix", "munmap"], [region])
 
-    const unmap = stdCall({
-        state: failed.state,
-        path: ["posix", "munmap"],
-        arguments: [region.id]
-    })
+    expressionStatement(s.context, unmap)
+    result(s.context, sym.null_val)
+    binding(s.context, { name: "page", value: debug.page })
 
-    const release = expressionStatement({ state: unmap.state, value: unmap.id })
-    const abort = result({ state: release, value: sym.null_val })
-
-    const page = binding({ state: abort, name: "page", value: debug.page })
-
-    const checked = branch({
-        state: page,
-        condition: overflow.id,
+    branch(s.context, {
+        condition: overflow,
         yes_start: start + 1,
         yes_count: 1,
         no_start: 0,
         no_count: 0
     })
 
-    const usable = binding({ state: checked, name: "usable", value: m.aligned })
-    const total = binding({ state: usable, name: "total_map", value: m.length })
-    const allocation = binding({ state: total, name: "mapped", value: mapped.id })
+    binding(s.context, { name: "usable", value: m.aligned })
+    binding(s.context, { name: "total_map", value: m.length })
+    binding(s.context, { name: "mapped", value: mapped })
 
-    const protected = branch({
-        state: allocation,
-        condition: failed.id,
+    branch(s.context, {
+        condition: failed,
         yes_start: start + 2,
         yes_count: 2,
         no_start: 0,
         no_count: 0
     })
 
-    const done = result({ state: protected, value: middle.id })
-
-    const ast = { ...discarded, context: done, valid: discarded.valid && done.valid }
+    result(s.context, middle)
 
     const body_start = start + 4
-    const body_count = stmtPos(ast) - body_start
+    const body_count = stmtPos(s) - body_start
 
-    return {
-        ...in,
-        ast: addFn({
-            state: ast,
-            name: "rtAllocGuarded",
-            params: [
-                { name: "header", value: sym.usize_prim },
-                { name: "size", value: sym.usize_prim }
-            ],
-            return_type: sym.opt_u8_many_ptr,
-            body_start,
-            body_count,
-            exported: false
-        })
-    }
+    addFn(s, {
+        name: "rtAllocGuarded",
+        params: [
+            { name: "header", value: sym.usize_prim },
+            { name: "size", value: sym.usize_prim }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start,
+        body_count,
+        exported: false
+    })
 }

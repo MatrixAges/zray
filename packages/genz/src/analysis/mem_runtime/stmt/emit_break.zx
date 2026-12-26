@@ -1,0 +1,12 @@
+import { header } from "@/ast/statements/builder"
+import { StatementsKind } from "@/printer/model"
+
+import type { MemState } from "../model"
+
+export default function emitBreak(mut s: MemState): void {
+    s.statements = header({
+        state: s.statements,
+        kind: StatementsKind.BreakLoop,
+        offset: 0
+    })
+}

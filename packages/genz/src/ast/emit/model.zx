@@ -25,6 +25,15 @@ export type WhileSpec = {
     capture?: u8[]
 }
 
+export type ForLoopSpec = {
+    iterable: u32,
+    capture: u8[],
+    start: u32,
+    count: u32,
+    index?: u8[],
+    capture_reference?: bool
+}
+
 export type BindingSpec = {
     name: u8[],
     synthetic?: u8,
@@ -37,6 +46,13 @@ export type BlockSpec = {
     label: u8[],
     first: u64,
     value?: u32
+}
+
+export type BlockScopeSpec = {
+    label: u8[],
+    synthetic?: bool,
+    start: u32,
+    count: u32
 }
 
 export type SliceSpec = { target: u32, start?: u32, end?: u32 }

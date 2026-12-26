@@ -1,208 +1,152 @@
-import { addFn, callId } from "@/analysis/runtime_ast"
-import { binary, field, subscript } from "@/ast/context"
-import { binding, branch, close, guard, open, result } from "@/ast/statements/builder"
+import { addFn, callId } from "@/analysis/runtime_ast/mut"
+import { binary, field, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { bindPtrs, eql17To32Result, eqlWordPairResult } from "./ast"
+import {
+    closeBranch,
+    closeScope,
+    emitBind,
+    emitGuard,
+    emitResult,
+    openScope
+} from "./stmt"
 
-import type { State } from "./model"
+import type { MemState, Symbols } from "./model"
 
-export type Input = State
+export default function eqlBytes(mut s: MemState, syms: Symbols): void {
+    const a_len = field(s.ast.context, syms.a, "len".bytes)
+    const b_len = field(s.ast.context, syms.b, "len".bytes)
 
-export type Output = State
+    const len_neq = binary(
+        s.ast.context,
+        Op.NotEqual,
+        a_len,
+        b_len
+    )
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const c0 = in.ast.context
+    const ptr_eq = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.ap,
+        syms.bp
+    )
 
-    const a_len = field({ state: c0, target: syms.a, name: "len" })
-    const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
+    const n_zero = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.n,
+        syms.zero
+    )
 
-    const len_neq = binary({
-        state: b_len.state,
-        operator: Op.NotEqual,
-        left: a_len.id,
-        right: b_len.id
-    })
+    const gt_32 = binary(
+        s.ast.context,
+        Op.Greater,
+        syms.n,
+        syms.thirty_two
+    )
 
-    const ptr_eq = binary({
-        state: len_neq.state,
-        operator: Op.Equal,
-        left: syms.ap,
-        right: syms.bp
-    })
+    const ge_16 = binary(
+        s.ast.context,
+        Op.GreaterEqual,
+        syms.n,
+        syms.sixteen
+    )
 
-    const n_zero = binary({
-        state: ptr_eq.state,
-        operator: Op.Equal,
-        left: syms.n,
-        right: syms.zero
-    })
+    const ge_8 = binary(
+        s.ast.context,
+        Op.GreaterEqual,
+        syms.n,
+        syms.eight
+    )
 
-    const gt_32 = binary({
-        state: n_zero.state,
-        operator: Op.Greater,
-        left: syms.n,
-        right: syms.thirty_two
-    })
+    const ge_4 = binary(
+        s.ast.context,
+        Op.GreaterEqual,
+        syms.n,
+        syms.four
+    )
 
-    const ge_16 = binary({
-        state: gt_32.state,
-        operator: Op.GreaterEqual,
-        left: syms.n,
-        right: syms.sixteen
-    })
+    const ge_2 = binary(
+        s.ast.context,
+        Op.GreaterEqual,
+        syms.n,
+        syms.two
+    )
 
-    const ge_8 = binary({
-        state: ge_16.state,
-        operator: Op.GreaterEqual,
-        left: syms.n,
-        right: syms.eight
-    })
+    const a0 = subscript(s.ast.context, syms.ap, syms.zero)
+    const b0 = subscript(s.ast.context, syms.bp, syms.zero)
 
-    const ge_4 = binary({
-        state: ge_8.state,
-        operator: Op.GreaterEqual,
-        left: syms.n,
-        right: syms.four
-    })
+    const eq1 = binary(
+        s.ast.context,
+        Op.Equal,
+        a0,
+        b0
+    )
 
-    const ge_2 = binary({
-        state: ge_4.state,
-        operator: Op.GreaterEqual,
-        left: syms.n,
-        right: syms.two
-    })
+    const large = callId(s.ast.context, "eqlBytesLarge", [syms.a, syms.b])
 
-    const a0 = subscript({ state: ge_2.state, target: syms.ap, index: syms.zero })
-    const b0 = subscript({ state: a0.state, target: syms.bp, index: syms.zero })
+    const fn_scope = openScope(s)
 
-    const eq1 = binary({
-        state: b0.state,
-        operator: Op.Equal,
-        left: a0.id,
-        right: b0.id
-    })
+    emitGuard(s, len_neq, syms.no)
+    emitBind(s, { name: "n".bytes, value: a_len, mutable: false })
+    emitGuard(s, n_zero, syms.yes)
 
-    const large = callId({
-        state: { ...in.ast, context: eq1.state, valid: in.ast.valid && eq1.state.valid },
-        name: "eqlBytesLarge",
-        arguments: [syms.a, syms.b]
-    })
-
-    const fn_scope = open(in.statements)
-
-    const g_len = guard({ state: fn_scope.state, condition: len_neq.id, value: syms.no })
-
-    const b_n = binding({
-        state: g_len,
-        name: "n",
-        value: a_len.id,
-        mutable: false
-    })
-
-    const g_zero = guard({ state: b_n, condition: n_zero.id, value: syms.yes })
-
-    const s_ptrs = bindPtrs({
-        state: { ...in, ast: large.state, statements: g_zero },
+    bindPtrs(s, {
         left_slice: syms.a,
         right_slice: syms.b,
         left_name: "ap",
         right_name: "bp"
     })
 
-    const g_ptr = guard({
-        state: s_ptrs.statements,
-        condition: ptr_eq.id,
-        value: syms.yes
+    emitGuard(s, ptr_eq, syms.yes)
+    emitGuard(s, gt_32, large)
+
+    const sc_16 = openScope(s)
+
+    eql17To32Result(s, syms, syms.n)
+    closeBranch(s, sc_16, ge_16)
+
+    pairBranch(s, syms, { cond: ge_8, type_expr: syms.u64_prim, len: syms.eight })
+    pairBranch(s, syms, { cond: ge_4, type_expr: syms.u32_prim, len: syms.four })
+    pairBranch(s, syms, { cond: ge_2, type_expr: syms.u16_prim, len: syms.two })
+
+    emitResult(s, eq1)
+
+    const fn_closed = closeScope(s)
+
+    addFn(s.ast, {
+        name: "eqlBytes",
+        params: [
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
     })
-
-    const g_large = guard({ state: g_ptr, condition: gt_32.id, value: large.id })
-
-    const sc_16 = open(g_large)
-
-    const s_16 = eql17To32Result({
-        state: { ...s_ptrs, statements: sc_16.state },
-        len_expr: syms.n
-    })
-
-    const br_16 = branch({
-        scope: { ...sc_16, state: s_16.statements },
-        condition: ge_16.id
-    })
-
-    const s_8 = pairBranch({
-        state: { ...s_16, statements: br_16 },
-        cond: ge_8.id,
-        type_expr: syms.u64_prim,
-        len: syms.eight
-    })
-
-    const s_4 = pairBranch({
-        state: s_8,
-        cond: ge_4.id,
-        type_expr: syms.u32_prim,
-        len: syms.four
-    })
-
-    const s_2 = pairBranch({
-        state: s_4,
-        cond: ge_2.id,
-        type_expr: syms.u16_prim,
-        len: syms.two
-    })
-
-    const fn_ret = result({ state: s_2.statements, value: eq1.id })
-    const fn_closed = close(fn_ret)
-
-    return {
-        ...s_2,
-        ast: addFn({
-            state: s_2.ast,
-            name: "eqlBytes",
-            params: [
-                { name: "a", value: syms.u8_const_slice },
-                { name: "b", value: syms.u8_const_slice }
-            ],
-            return_type: syms.bool_prim,
-            body_start: fn_closed.first,
-            body_count: fn_closed.count,
-            exported: true
-        }),
-        statements: fn_closed.state
-    }
 }
 
-function pairBranch(req: {
-    state: State,
-    cond: u32,
-    type_expr: u32,
-    len: u32
-}): State {
-    const syms = req.state.symbols
+function pairBranch(
+    mut s: MemState,
+    syms: Symbols,
+    spec: { cond: u32, type_expr: u32, len: u32 }
+): void {
+    const back = binary(
+        s.ast.context,
+        Op.Subtract,
+        syms.n,
+        spec.len
+    )
 
-    const back = binary({
-        state: req.state.ast.context,
-        operator: Op.Subtract,
-        left: syms.n,
-        right: req.len
-    })
+    const sc = openScope(s)
 
-    const sc = open(req.state.statements)
+    eqlWordPairResult(
+        s,
+        syms,
+        { type_expr: spec.type_expr, len: spec.len, off_back: back }
+    )
 
-    const res = eqlWordPairResult({
-        state: {
-            ...req.state,
-            ast.context: back.state,
-            ast.valid: req.state.ast.valid && back.state.valid,
-            statements: sc.state
-        },
-        type_expr: req.type_expr,
-        len: req.len,
-        off_back: back.id
-    })
-
-    const done = branch({ scope: { ...sc, state: res.statements }, condition: req.cond })
-
-    return { ...res, statements: done }
+    closeBranch(s, sc, spec.cond)
 }

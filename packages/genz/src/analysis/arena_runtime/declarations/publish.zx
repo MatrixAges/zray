@@ -1,32 +1,24 @@
 import integers from "std:integer"
 
-import { addConst } from "@/analysis/runtime_ast"
+import { addConst } from "@/analysis/runtime_ast/mut"
 
 import { arena_type_name } from "../const"
 
-import type { Output as Result, State } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Output } from "./model"
 
-export type Input = State
+export default function publish(mut s: RuntimeState, arena_container: u32): Output {
+    const declaration_start = integers.narrow(s.declarations.tags.length)
 
-export type Output = Result
-
-export default function (in: Input): Output {
-    const declaration_start = integers.narrow(in.ast.declarations.tags.length)
-
-    const after_const = addConst({
-        state: in.ast,
-        name: arena_type_name,
-        value: in.arena_container,
-        exported: true
-    })
+    addConst(s, { name: arena_type_name, value: arena_container, exported: true })
 
     return {
-        context: after_const.context,
-        statements: after_const.context.statements,
-        variables: after_const.context.variables,
-        fields: after_const.fields,
-        declarations: after_const.declarations,
-        extra: after_const.extra.pick(
+        context: s.context,
+        statements: s.context.statements,
+        variables: s.context.variables,
+        fields: s.fields,
+        declarations: s.declarations,
+        extra: s.extra.pick(
             "optional_type",
             "mutable_slice",
             "many_pointer",
@@ -38,7 +30,7 @@ export default function (in: Input): Output {
             "container_type_declarations_start",
             "container_type_declarations_len"
         ),
-        valid: after_const.valid && after_const.context.valid,
+        valid: s.valid && s.context.valid,
         uses_allocator: false,
         declaration_start
     }

@@ -1,63 +1,59 @@
 import integers from "std:integer"
 
-import { containerType, stdPath } from "@/analysis/runtime_ast"
+import { containerType, stdPath } from "@/analysis/runtime_ast/mut"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../model"
 
-export type Input = State
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const alloc_type = stdPath({ state: in.ast, parts: ["mem", "Allocator"] })
-
-    const a = alloc_type.state
+export default function finish(mut s: RuntimeState, env: Env): u32 {
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
 
     const decls_count = (
-        - a.source.declaration_base
-        - add integers.narrow(a.declarations.tags.length)
-        - sub in.arena_decls_start
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub env.arena_decls_start
     )
 
-    const container = containerType({
-        state: a,
+    return containerType(s, {
         fields: [
-            { name: "child", value: alloc_type.id },
+            { name: "child", value: alloc_type },
             {
                 name: "first",
-                value: in.symbols.opt_chunk_ptr,
-                default_value: in.symbols.null_val
+                value: env.symbols.opt_chunk_ptr,
+                default_value: env.symbols.null_val
             },
             {
                 name: "current",
-                value: in.symbols.opt_chunk_ptr,
-                default_value: in.symbols.null_val
+                value: env.symbols.opt_chunk_ptr,
+                default_value: env.symbols.null_val
             },
-            { name: "end", value: in.symbols.usize_prim, default_value: in.symbols.zero },
+            {
+                name: "end",
+                value: env.symbols.usize_prim,
+                default_value: env.symbols.zero
+            },
             {
                 name: "inline_end",
-                value: in.symbols.usize_prim,
-                default_value: in.symbols.zero
+                value: env.symbols.usize_prim,
+                default_value: env.symbols.zero
             },
             {
                 name: "inline_buf",
-                value: in.symbols.inline_buf_type,
-                default_value: in.symbols.undef_val
+                value: env.symbols.inline_buf_type,
+                default_value: env.symbols.undef_val
             },
             {
                 name: "free_heads",
-                value: in.symbols.free_heads_type,
-                default_value: in.symbols.free_heads_default
+                value: env.symbols.free_heads_type,
+                default_value: env.symbols.free_heads_default
             },
             {
                 name: "direct_head",
-                value: in.symbols.opt_large_node_ptr,
-                default_value: in.symbols.null_val
+                value: env.symbols.opt_large_node_ptr,
+                default_value: env.symbols.null_val
             }
         ],
-        decls_start: in.arena_decls_start,
+        decls_start: env.arena_decls_start,
         decls_count
     })
-
-    return { ...in, ast: container.state, arena_container: container.id }
 }

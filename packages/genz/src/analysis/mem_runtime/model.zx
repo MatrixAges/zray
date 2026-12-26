@@ -1,18 +1,19 @@
-import type {
-    Extra,
-    FieldSpec,
-    Input,
-    Output,
-    State as RuntimeState
-} from "@/analysis/runtime_ast"
+import type { Input, Output, State as RuntimeState } from "@/analysis/runtime_ast"
 import type { State as Statements, WhileLoopColumns } from "@/ast/statements/builder"
 import type { MemNeeds } from "./program_needs_mem"
 
-export type { Extra, FieldSpec, Input, Output } from "@/analysis/runtime_ast"
+export type { Input, Output } from "@/analysis/runtime_ast"
 
 export type BuildInput = Input & { needs: MemNeeds }
 
+export type MemState = {
+    ast: RuntimeState,
+    statements: Statements,
+    whiles: WhileLoopColumns
+}
+
 export type Symbols = {
+    needs: MemNeeds,
     u8_prim: u32,
     u16_prim: u32,
     u32_prim: u32,
@@ -85,13 +86,3 @@ export type Symbols = {
     max_b: u32,
     idx: u32
 }
-
-export type State = {
-    needs: MemNeeds,
-    ast: RuntimeState,
-    statements: Statements,
-    whiles: WhileLoopColumns,
-    symbols: Symbols
-}
-
-export type Node = { state: State, id: u32 }

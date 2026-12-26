@@ -1,0 +1,7 @@
+import { evaluate } from "@/ast/statements/builder"
+
+import type { MemState } from "../model"
+
+export default function emitEval(mut s: MemState, value: u32): void {
+    s.statements = evaluate({ state: s.statements, value, discard: false })
+}

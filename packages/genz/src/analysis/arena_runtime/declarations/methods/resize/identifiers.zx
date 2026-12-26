@@ -1,11 +1,8 @@
-import { idents } from "@/analysis/runtime_ast"
+import { idents } from "@/analysis/runtime_ast/mut"
 
-import type { State } from "../../model"
+import type { Context } from "@/ast/emit"
 
-export type Input = State
-
-export type Output = {
-    state: State,
+export type ResizeIds = {
     ctx_id: u32,
     mem_id: u32,
     align_id: u32,
@@ -21,44 +18,36 @@ export type Output = {
     new_total_id: u32
 }
 
-export default function (in: Input): Output {
-    const ids = idents({
-        state: in.ast.context,
-        names: [
-            "context",
-            "memory",
-            "alignment",
-            "new_len",
-            "ret_addr",
-            "align_bytes",
-            "node",
-            "alloc_ptr",
-            "alloc_len",
-            "alloc_align",
-            "hdr_off",
-            "max_usize",
-            "new_total"
-        ]
-    })
+export default function resizeIdentifiers(mut ctx: Context): ResizeIds {
+    const ids = idents(ctx, [
+        "context",
+        "memory",
+        "alignment",
+        "new_len",
+        "ret_addr",
+        "align_bytes",
+        "node",
+        "alloc_ptr",
+        "alloc_len",
+        "alloc_align",
+        "hdr_off",
+        "max_usize",
+        "new_total"
+    ])
 
     return {
-        state: {
-            ...in,
-            ast.context: ids.state,
-            ast.valid: in.ast.valid && ids.state.valid
-        },
-        ctx_id: ids.ids[0],
-        mem_id: ids.ids[1],
-        align_id: ids.ids[2],
-        new_len_id: ids.ids[3],
-        ret_addr_id: ids.ids[4],
-        align_bytes_id: ids.ids[5],
-        node_id: ids.ids[6],
-        alloc_ptr_id: ids.ids[7],
-        alloc_len_id: ids.ids[8],
-        alloc_align_id: ids.ids[9],
-        hdr_off_id: ids.ids[10],
-        max_usize_id: ids.ids[11],
-        new_total_id: ids.ids[12]
+        ctx_id: ids[0],
+        mem_id: ids[1],
+        align_id: ids[2],
+        new_len_id: ids[3],
+        ret_addr_id: ids[4],
+        align_bytes_id: ids[5],
+        node_id: ids[6],
+        alloc_ptr_id: ids[7],
+        alloc_len_id: ids[8],
+        alloc_align_id: ids[9],
+        hdr_off_id: ids[10],
+        max_usize_id: ids[11],
+        new_total_id: ids[12]
     }
 }

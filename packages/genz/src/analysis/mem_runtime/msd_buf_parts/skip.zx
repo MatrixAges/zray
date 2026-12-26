@@ -1,302 +1,224 @@
-import { callId } from "@/analysis/runtime_ast"
-import {
-    binary,
-    builtin,
-    conditional,
-    identifier,
-    subscript
-} from "@/ast/context"
-import {
-    assignment,
-    binding,
-    branch,
-    continueLoop,
-    header,
-    open,
-    result,
-    whileLoop
-} from "@/ast/statements/builder"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, conditional, identifier, subscript } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
-    ExpressionsBuiltinName as Fn,
-    StatementsKind
+    ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr, countBytes, memsetZero, orderDigit } from "../ast"
+import {
+    closeBranch,
+    closeWhile,
+    emitAssign,
+    emitBind,
+    emitBreak,
+    emitContinue,
+    emitResult,
+    openScope
+} from "../stmt"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
 
-export type Input = {
-    state: State,
+export type MsdLoopIds = {
     items_len: u32,
     idx_lt_len: u32,
     item_idx: u32,
     idx_p1: u32
 }
 
-export type Output = State
+export default function skip(mut s: MemState, syms: Symbols, ids: MsdLoopIds): void {
+    const rem_in = identifier(s.ast.context, "rem_bits_in".bytes)
+    const k0_id = identifier(s.ast.context, "k0".bytes)
+    const d0_id = identifier(s.ast.context, "d0".bytes)
+    const diff_id = identifier(s.ast.context, "diff".bytes)
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-    const rem_in = identifier({ state: in.state.ast.context, name: "rem_bits_in" })
-    const k0_id = identifier({ state: rem_in.state, name: "k0" })
-    const d0_id = identifier({ state: k0_id.state, name: "d0" })
-    const diff_id = identifier({ state: d0_id.state, name: "diff" })
+    const rb_eq_0 = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.rb,
+        syms.zero
+    )
 
-    const rb_eq_0 = binary({
-        state: diff_id.state,
-        operator: Op.Equal,
-        left: syms.rb,
-        right: syms.zero
-    })
+    const rb_ge_8 = binary(
+        s.ast.context,
+        Op.GreaterEqual,
+        syms.rb,
+        syms.eight
+    )
 
-    const rb_ge_8 = binary({
-        state: rb_eq_0.state,
-        operator: Op.GreaterEqual,
-        left: syms.rb,
-        right: syms.eight
-    })
+    const rb_m8 = binary(
+        s.ast.context,
+        Op.Subtract,
+        syms.rb,
+        syms.eight
+    )
 
-    const rb_m8 = binary({
-        state: rb_ge_8.state,
-        operator: Op.Subtract,
-        left: syms.rb,
-        right: syms.eight
-    })
+    const rb_u6 = castExpr(
+        s.ast.context,
+        syms.u6_prim,
+        rb_m8,
+        true
+    )
 
-    const rb_u6 = castExpr({
-        state: {
-            ...in.state,
-            ast.context: rb_m8.state,
-            ast.valid: in.state.ast.valid && rb_m8.state.valid
-        },
-        target: syms.u6_prim,
-        value: rb_m8.id,
-        truncate: true
-    })
+    const s_val = conditional(
+        s.ast.context,
+        { condition: rb_ge_8, yes: rb_u6, no: syms.zero }
+    )
 
-    const s_val = conditional({
-        state: rb_u6.state.ast.context,
-        condition: rb_ge_8.id,
-        yes: rb_u6.id,
-        no: syms.zero
-    })
+    const item_0 = subscript(s.ast.context, syms.items, syms.zero)
+    const k0_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_0])
 
-    const item_0 = subscript({ state: s_val.state, target: syms.items, index: syms.zero })
+    const d0_digit = orderDigit(
+        s.ast,
+        syms,
+        { item: item_0, shift: syms.s, mask: syms.two_fifty_five }
+    )
 
-    const k0_call = callId({
-        state: {
-            ...rb_u6.state.ast,
-            context: item_0.state,
-            valid: rb_u6.state.ast.valid && item_0.state.valid
-        },
-        name: "radixOrderKey",
-        arguments: [syms.t, item_0.id]
-    })
+    const cnt_d0 = subscript(s.ast.context, syms.counts, d0_id)
 
-    const d0_digit = orderDigit({
-        state: { ...rb_u6.state, ast: k0_call.state },
-        item: item_0.id,
-        shift: syms.s,
-        mask: syms.two_fifty_five
-    })
+    const cnt_d0_us = castExpr(
+        s.ast.context,
+        syms.usize_prim,
+        cnt_d0,
+        false
+    )
 
-    const cnt_d0 = subscript({
-        state: d0_digit.state.ast.context,
-        target: syms.counts,
-        index: d0_id.id
-    })
+    const all_same = binary(
+        s.ast.context,
+        Op.Equal,
+        cnt_d0_us,
+        ids.items_len
+    )
 
-    const cnt_d0_us = castExpr({
-        state: { ...d0_digit.state, ast.context: cnt_d0.state },
-        target: syms.usize_prim,
-        value: cnt_d0.id
-    })
+    const s_eq_0 = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.s,
+        syms.zero
+    )
 
-    const all_same = binary({
-        state: cnt_d0_us.state.ast.context,
-        operator: Op.Equal,
-        left: cnt_d0_us.id,
-        right: in.items_len
-    })
+    const ki_call = callId(s.ast.context, "radixOrderKey", [syms.t, ids.item_idx])
 
-    const s_eq_0 = binary({
-        state: all_same.state,
-        operator: Op.Equal,
-        left: syms.s,
-        right: syms.zero
-    })
+    const ki_xor = binary(
+        s.ast.context,
+        Op.BitXor,
+        ki_call,
+        k0_id
+    )
 
-    const ki_call = callId({
-        state: {
-            ...cnt_d0_us.state.ast,
-            context: s_eq_0.state,
-            valid: cnt_d0_us.state.ast.valid && s_eq_0.state.valid
-        },
-        name: "radixOrderKey",
-        arguments: [syms.t, in.item_idx]
-    })
+    const diff_or = binary(
+        s.ast.context,
+        Op.BitOr,
+        diff_id,
+        ki_xor
+    )
 
-    const ki_xor = binary({
-        state: ki_call.state.context,
-        operator: Op.BitXor,
-        left: ki_call.id,
-        right: k0_id.id
-    })
+    const diff_eq_0 = binary(
+        s.ast.context,
+        Op.Equal,
+        diff_id,
+        syms.zero
+    )
 
-    const diff_or = binary({
-        state: ki_xor.state,
-        operator: Op.BitOr,
-        left: diff_id.id,
-        right: ki_xor.id
-    })
+    const clz_diff = builtin(s.ast.context, Fn.Clz, [diff_id])
 
-    const diff_eq_0 = binary({
-        state: diff_or.state,
-        operator: Op.Equal,
-        left: diff_id.id,
-        right: syms.zero
-    })
+    const next_rb_raw = binary(
+        s.ast.context,
+        Op.Subtract,
+        syms.sixty_four,
+        clz_diff
+    )
 
-    const clz_diff = builtin({
-        state: diff_eq_0.state,
-        name: Fn.Clz,
-        arguments: [diff_id.id]
-    })
+    const next_rb = castExpr(
+        s.ast.context,
+        syms.u8_prim,
+        next_rb_raw,
+        true
+    )
 
-    const next_rb_raw = binary({
-        state: clz_diff.state,
-        operator: Op.Subtract,
-        left: syms.sixty_four,
-        right: clz_diff.id
-    })
-
-    const ast_nrb = {
-        ...ki_call.state,
-        context: next_rb_raw.state,
-        valid: ki_call.state.valid && next_rb_raw.state.valid
-    }
-
-    const next_rb = castExpr({
-        state: { ...cnt_d0_us.state, ast: ast_nrb },
-        target: syms.u8_prim,
-        value: next_rb_raw.id,
-        truncate: true
-    })
-
-    const b_rb = binding({
-        state: next_rb.state.statements,
-        name: "rb",
+    emitBind(s, {
+        name: "rb".bytes,
         type_expr: syms.u8_prim,
-        value: rem_in.id,
+        value: rem_in,
         mutable: true
     })
 
-    const b_s = binding({
-        state: b_rb,
-        name: "s",
+    emitBind(s, {
+        name: "s".bytes,
         type_expr: syms.u6_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const b_cnt = binding({
-        state: b_s,
-        name: "counts",
+    emitBind(s, {
+        name: "counts".bytes,
         type_expr: syms.u16_256,
         value: syms.undef_val,
         mutable: true
     })
 
-    const b_idx = binding({
-        state: b_cnt,
-        name: "idx",
+    emitBind(s, {
+        name: "idx".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const w_skip = open(b_idx)
-    const sc_rb0 = open(w_skip.state)
-    const ret_rb0 = result({ state: sc_rb0.state })
-    const br_rb0 = branch({ scope: { ...sc_rb0, state: ret_rb0 }, condition: rb_eq_0.id })
-    const set_s = assignment({ state: br_rb0, target: syms.s, value: s_val.id })
+    const w_skip = openScope(s)
+    const sc_rb0 = openScope(s)
 
-    const s_zero = memsetZero({
-        state: { ...next_rb.state, statements: set_s },
-        target: syms.counts,
-        val: syms.zero
-    })
+    emitResult(s, null)
+    closeBranch(s, sc_rb0, rb_eq_0)
 
-    const s_cnt = countBytes({
-        state: s_zero,
-        shift: syms.s,
-        mask: syms.two_fifty_five,
-        reset_idx: true
-    })
+    emitAssign(s, syms.s, s_val)
+    memsetZero(s, syms.counts, syms.zero)
 
-    const b_k0 = binding({
-        state: s_cnt.statements,
-        name: "k0",
+    countBytes(s, syms, { shift: syms.s, mask: syms.two_fifty_five, reset_idx: true })
+
+    emitBind(s, {
+        name: "k0".bytes,
         type_expr: syms.u64_prim,
-        value: k0_call.id,
+        value: k0_call,
         mutable: false
     })
 
-    const b_d0 = binding({
-        state: b_k0,
-        name: "d0",
+    emitBind(s, {
+        name: "d0".bytes,
         type_expr: syms.usize_prim,
-        value: d0_digit.id,
+        value: d0_digit,
         mutable: false
     })
 
-    const sc_same = open(b_d0)
-    const sc_s0 = open(sc_same.state)
-    const ret_s0 = result({ state: sc_s0.state })
-    const br_s0 = branch({ scope: { ...sc_s0, state: ret_s0 }, condition: s_eq_0.id })
+    const sc_same = openScope(s)
+    const sc_s0 = openScope(s)
 
-    const b_diff = binding({
-        state: br_s0,
-        name: "diff",
+    emitResult(s, null)
+    closeBranch(s, sc_s0, s_eq_0)
+
+    emitBind(s, {
+        name: "diff".bytes,
         type_expr: syms.u64_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const set_i1 = assignment({ state: b_diff, target: syms.idx, value: syms.one })
-    const w_diff = open(set_i1)
+    emitAssign(s, syms.idx, syms.one)
 
-    const or_diff = assignment({
-        state: w_diff.state,
-        target: diff_id.id,
-        value: diff_or.id
-    })
+    const w_diff = openScope(s)
 
-    const inc_id = assignment({ state: or_diff, target: syms.idx, value: in.idx_p1 })
+    emitAssign(s, diff_id, diff_or)
+    emitAssign(s, syms.idx, ids.idx_p1)
+    closeWhile(s, w_diff, ids.idx_lt_len)
 
-    const done_diff = whileLoop({
-        scope: { ...w_diff, state: inc_id },
-        columns: s_cnt.whiles,
-        condition: in.idx_lt_len
-    })
+    const sc_d0 = openScope(s)
 
-    const sc_d0 = open(done_diff.state)
-    const ret_d0 = result({ state: sc_d0.state })
+    emitResult(s, null)
+    closeBranch(s, sc_d0, diff_eq_0)
 
-    const br_d0 = branch({ scope: { ...sc_d0, state: ret_d0 }, condition: diff_eq_0.id })
+    emitAssign(s, syms.rb, next_rb)
+    emitContinue(s)
+    closeBranch(s, sc_same, all_same)
 
-    const set_rb = assignment({ state: br_d0, target: syms.rb, value: next_rb.id })
-    const cont = continueLoop(set_rb)
-    const br_same = branch({ scope: { ...sc_same, state: cont }, condition: all_same.id })
-
-    const brk_skip = header({ state: br_same, kind: StatementsKind.BreakLoop, offset: 0 })
-
-    const done_skip = whileLoop({
-        scope: { ...w_skip, state: brk_skip },
-        columns: done_diff.columns,
-        condition: syms.yes
-    })
-
-    return { ...s_cnt, statements: done_skip.state, whiles: done_skip.columns }
+    emitBreak(s)
+    closeWhile(s, w_skip, syms.yes)
 }

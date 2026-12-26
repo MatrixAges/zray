@@ -1,4 +1,4 @@
-import { addFn, callId } from "@/analysis/runtime_ast"
+import { addFn, callId } from "@/analysis/runtime_ast/mut"
 import {
     address,
     binary,
@@ -9,340 +9,275 @@ import {
     identifier,
     slice,
     subscript
-} from "@/ast/context"
-import {
-    assignment,
-    binding,
-    branch,
-    close,
-    elseBranch,
-    evaluate,
-    open,
-    result,
-    whileLoop
-} from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr, countBytes, memsetZero } from "./ast"
+import {
+    closeBranch,
+    closeElseBranch,
+    closeScope,
+    closeWhile,
+    emitAssign,
+    emitBind,
+    emitEval,
+    emitResult,
+    openScope
+} from "./stmt"
 
-import type { Node as CtxNode, State as Context } from "@/ast/context"
-import type { Node, State } from "./model"
+import type { MemState, Symbols } from "./model"
 
-export type Input = State
+export default function radixSortInt(mut s: MemState, syms: Symbols): void {
+    const offset_id = identifier(s.ast.context, "offset".bytes)
+    const c_id = identifier(s.ast.context, "c".bytes)
+    const raw_b_id = identifier(s.ast.context, "raw_b".bytes)
+    const val_id = identifier(s.ast.context, "val".bytes)
+    const items_len = field(s.ast.context, syms.items, "len".bytes)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const offset_id = identifier({ state: in.ast.context, name: "offset" })
-    const c_id = identifier({ state: offset_id.state, name: "c" })
-    const raw_b_id = identifier({ state: c_id.state, name: "raw_b" })
-    const val_id = identifier({ state: raw_b_id.state, name: "val" })
-
-    const items_len = field({ state: val_id.state, target: syms.items, name: "len" })
-
-    const le_1 = binOp(
-        items_len.state,
+    const le_1 = binary(
+        s.ast.context,
         Op.LessEqual,
-        { left: items_len.id, right: syms.one }
+        items_len,
+        syms.one
     )
 
-    const le_32 = binOp(
-        le_1.state,
+    const le_32 = binary(
+        s.ast.context,
         Op.LessEqual,
-        { left: items_len.id, right: syms.thirty_two }
+        items_len,
+        syms.thirty_two
     )
 
-    const call_ins = callId({
-        state: {
-            ...in.ast,
-            context: le_32.state,
-            valid: in.ast.valid && le_32.state.valid
-        },
-        name: "insertionSort",
-        arguments: [syms.t, syms.items]
-    })
+    const call_ins = callId(s.ast.context, "insertionSort", [syms.t, syms.items])
+    const sz_t = builtin(s.ast.context, Fn.SizeOf, [syms.t])
 
-    const sz_t = builtin({
-        state: call_ins.state.context,
-        name: Fn.SizeOf,
-        arguments: [syms.t]
-    })
-
-    const sz_eq_1 = binOp(sz_t.state, Op.Equal, { left: sz_t.id, right: syms.one })
-
-    const is_byte_int = comptime({ state: sz_eq_1.state, value: sz_eq_1.id })
-
-    const b_lt_256 = binOp(
-        is_byte_int.state,
-        Op.Less,
-        { left: syms.b, right: syms.two_fifty_six }
-    )
-
-    const cnt_b = subscript({ state: b_lt_256.state, target: syms.counts, index: syms.b })
-
-    const c_gt_0 = binOp(cnt_b.state, Op.Greater, { left: c_id.id, right: syms.zero })
-
-    const b_cast = castWith(
-        { ...in, ast: call_ins.state },
-        c_gt_0.state,
-        { target: syms.u8_prim, value: syms.b, truncate: true }
-    )
-
-    const is_u8_eq = binOp(
-        b_cast.state.ast.context,
+    const sz_eq_1 = binary(
+        s.ast.context,
         Op.Equal,
-        { left: syms.t, right: syms.u8_prim }
+        sz_t,
+        syms.one
     )
 
-    const is_u8 = comptime({ state: is_u8_eq.state, value: is_u8_eq.id })
+    const is_byte_int = comptime(s.ast.context, sz_eq_1)
 
-    const mask_u8 = castWith(
-        b_cast.state,
-        is_u8.state,
-        { target: syms.u8_prim, value: syms.one_twenty_eight }
+    const b_lt_256 = binary(
+        s.ast.context,
+        Op.Less,
+        syms.b,
+        syms.two_fifty_six
     )
 
-    const flipped = binOp(
-        mask_u8.state.ast.context,
+    const cnt_b = subscript(s.ast.context, syms.counts, syms.b)
+
+    const c_gt_0 = binary(
+        s.ast.context,
+        Op.Greater,
+        c_id,
+        syms.zero
+    )
+
+    const b_cast = castExpr(
+        s.ast.context,
+        syms.u8_prim,
+        syms.b,
+        true
+    )
+
+    const is_u8_eq = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.t,
+        syms.u8_prim
+    )
+
+    const is_u8 = comptime(s.ast.context, is_u8_eq)
+
+    const mask_u8 = castExpr(
+        s.ast.context,
+        syms.u8_prim,
+        syms.one_twenty_eight,
+        false
+    )
+
+    const flipped = binary(
+        s.ast.context,
         Op.BitXor,
-        { left: raw_b_id.id, right: mask_u8.id }
+        raw_b_id,
+        mask_u8
     )
 
-    const signed_val = builtin({
-        state: flipped.state,
-        name: Fn.BitCast,
-        arguments: [flipped.id]
-    })
+    const signed_val = builtin(s.ast.context, Fn.BitCast, [flipped])
 
-    const chosen_val = conditional({
-        state: signed_val.state,
-        condition: is_u8.id,
-        yes: raw_b_id.id,
-        no: signed_val.id
-    })
+    const chosen_val = conditional(
+        s.ast.context,
+        { condition: is_u8, yes: raw_b_id, no: signed_val }
+    )
 
-    const off_plus_c = binOp(
-        chosen_val.state,
+    const off_plus_c = binary(
+        s.ast.context,
         Op.Add,
-        { left: offset_id.id, right: c_id.id }
+        offset_id,
+        c_id
     )
 
-    const fill_slice = slice({
-        state: off_plus_c.state,
-        target: syms.items,
-        start: offset_id.id,
-        end: off_plus_c.id
-    })
+    const fill_slice = slice(
+        s.ast.context,
+        { target: syms.items, start: offset_id, end: off_plus_c }
+    )
 
-    const memset_fill = builtin({
-        state: fill_slice.state,
-        name: Fn.Memset,
-        arguments: [fill_slice.id, val_id.id]
-    })
+    const memset_fill = builtin(s.ast.context, Fn.Memset, [fill_slice, val_id])
 
-    const b_next = binOp(memset_fill.state, Op.Add, { left: syms.b, right: syms.one })
+    const b_next = binary(
+        s.ast.context,
+        Op.Add,
+        syms.b,
+        syms.one
+    )
 
-    const le_4k = binOp(
-        b_next.state,
+    const le_4k = binary(
+        s.ast.context,
         Op.LessEqual,
-        { left: items_len.id, right: syms.four_k }
+        items_len,
+        syms.four_k
     )
 
-    const tmp_addr = address({ state: le_4k.state, value: syms.tmp_buf })
+    const tmp_addr = address(s.ast.context, syms.tmp_buf)
 
-    const call_small = callId({
-        state: {
-            ...mask_u8.state.ast,
-            context: tmp_addr.state,
-            valid: mask_u8.state.ast.valid && tmp_addr.state.valid
-        },
-        name: "radixSortSmallBuf",
-        arguments: [syms.t, syms.items, tmp_addr.id]
-    })
+    const call_small = callId(
+        s.ast.context,
+        "radixSortSmallBuf",
+        [syms.t, syms.items, tmp_addr]
+    )
 
-    const bit_sz = binOp(
-        call_small.state.context,
+    const bit_sz = binary(
+        s.ast.context,
         Op.Multiply,
-        { left: sz_t.id, right: syms.eight }
+        sz_t,
+        syms.eight
     )
 
-    const bit_sz_u8 = castWith(
-        { ...mask_u8.state, ast: call_small.state },
-        bit_sz.state,
-        { target: syms.u8_prim, value: bit_sz.id }
+    const bit_sz_u8 = castExpr(
+        s.ast.context,
+        syms.u8_prim,
+        bit_sz,
+        false
     )
 
-    const call_inplace = callId({
-        state: bit_sz_u8.state.ast,
-        name: "radixSortMsdInplace",
-        arguments: [
-            syms.t,
-            syms.items,
-            bit_sz_u8.id,
-            tmp_addr.id
-        ]
-    })
+    const call_inplace = callId(s.ast.context, "radixSortMsdInplace", [
+        syms.t,
+        syms.items,
+        bit_sz_u8,
+        tmp_addr
+    ])
 
-    const fn_scope = open(bit_sz_u8.state.statements)
-    const sc_1 = open(fn_scope.state)
-    const ret_1 = result({ state: sc_1.state })
-    const br_1 = branch({ scope: { ...sc_1, state: ret_1 }, condition: le_1.id })
+    const fn_scope = openScope(s)
+    const sc_1 = openScope(s)
 
-    const sc_32 = open(br_1)
-    const ev_ins = evaluate({ state: sc_32.state, value: call_ins.id, discard: false })
-    const ret_32 = result({ state: ev_ins })
-    const br_32 = branch({ scope: { ...sc_32, state: ret_32 }, condition: le_32.id })
+    emitResult(s, null)
+    closeBranch(s, sc_1, le_1)
 
-    const sc_byte = open(br_32)
+    const sc_32 = openScope(s)
 
-    const b_counts = binding({
-        state: sc_byte.state,
-        name: "counts",
+    emitEval(s, call_ins)
+    emitResult(s, null)
+    closeBranch(s, sc_32, le_32)
+
+    const sc_byte = openScope(s)
+
+    emitBind(s, {
+        name: "counts".bytes,
         type_expr: syms.usize_256,
         value: syms.undef_val,
         mutable: true
     })
 
-    const s_zero = memsetZero({
-        state: { ...bit_sz_u8.state, ast: call_inplace.state, statements: b_counts },
-        target: syms.counts,
-        val: syms.zero
-    })
+    memsetZero(s, syms.counts, syms.zero)
+    countBytes(s, syms, {})
 
-    const s_cnt = countBytes({ state: s_zero })
-
-    const b_off = binding({
-        state: s_cnt.statements,
-        name: "offset",
+    emitBind(s, {
+        name: "offset".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const b_b = binding({
-        state: b_off,
-        name: "b",
+    emitBind(s, {
+        name: "b".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const w_fill = open(b_b)
+    const w_fill = openScope(s)
 
-    const b_c = binding({
-        state: w_fill.state,
-        name: "c",
-        value: cnt_b.id,
-        mutable: false
-    })
+    emitBind(s, { name: "c".bytes, value: cnt_b, mutable: false })
 
-    const sc_c = open(b_c)
+    const sc_c = openScope(s)
 
-    const b_raw = binding({
-        state: sc_c.state,
-        name: "raw_b",
+    emitBind(s, {
+        name: "raw_b".bytes,
         type_expr: syms.u8_prim,
-        value: b_cast.id,
+        value: b_cast,
         mutable: false
     })
 
-    const b_val = binding({
-        state: b_raw,
-        name: "val",
+    emitBind(s, {
+        name: "val".bytes,
         type_expr: syms.t,
-        value: chosen_val.id,
+        value: chosen_val,
         mutable: false
     })
 
-    const ev_fill = evaluate({ state: b_val, value: memset_fill.id, discard: false })
+    emitEval(s, memset_fill)
+    emitAssign(s, offset_id, off_plus_c)
+    closeBranch(s, sc_c, c_gt_0)
 
-    const inc_off = assignment({
-        state: ev_fill,
-        target: offset_id.id,
-        value: off_plus_c.id
-    })
+    emitAssign(s, syms.b, b_next)
+    closeWhile(s, w_fill, b_lt_256)
 
-    const br_c = branch({ scope: { ...sc_c, state: inc_off }, condition: c_gt_0.id })
-    const inc_b = assignment({ state: br_c, target: syms.b, value: b_next.id })
+    const cl_byte = closeScope(s)
 
-    const done_fill = whileLoop({
-        scope: { ...w_fill, state: inc_b },
-        columns: s_cnt.whiles,
-        condition: b_lt_256.id
-    })
-
-    const cl_byte = close(done_fill.state)
-
-    const b_tmp = binding({
-        state: cl_byte.state,
-        name: "tmp_buf",
+    emitBind(s, {
+        name: "tmp_buf".bytes,
         type_expr: syms.t_4k,
         value: syms.undef_val,
         mutable: true
     })
 
-    const sc_sm = open(b_tmp)
-    const ev_sm = evaluate({ state: sc_sm.state, value: call_small.id, discard: false })
-    const cl_sm = close(ev_sm)
-    const ev_in = evaluate({ state: cl_sm.state, value: call_inplace.id, discard: false })
+    const sc_sm = openScope(s)
 
-    const br_sm = elseBranch({
-        scope: { ...sc_sm, state: ev_in },
-        condition: le_4k.id,
-        yes_first: cl_sm.first,
-        yes_count: cl_sm.count
-    })
+    emitEval(s, call_small)
 
-    const br_byte = elseBranch({
-        scope: { ...sc_byte, state: br_sm },
-        condition: is_byte_int.id,
-        yes_first: cl_byte.first,
-        yes_count: cl_byte.count
-    })
+    const cl_sm = closeScope(s)
 
-    const fn_closed = close(br_byte)
+    emitEval(s, call_inplace)
 
-    return {
-        ...s_cnt,
-        ast: addFn({
-            state: s_cnt.ast,
-            name: "radixSortInt",
-            params: [
-                { name: "T", value: syms.type_prim, comptime_parameter: true },
-                { name: "items", value: syms.t_slice }
-            ],
-            return_type: syms.void_prim,
-            body_start: fn_closed.first,
-            body_count: fn_closed.count,
-            exported: false
-        }),
-        statements: fn_closed.state,
-        whiles: done_fill.columns
-    }
-}
+    closeElseBranch(
+        s,
+        sc_sm,
+        { condition: le_4k, yes_first: cl_sm.first, yes_count: cl_sm.count }
+    )
 
-function binOp(context: Context, operator: Op, pair: { left: u32, right: u32 }): CtxNode {
-    return binary({
-        state: context,
-        operator,
-        left: pair.left,
-        right: pair.right
-    })
-}
+    closeElseBranch(
+        s,
+        sc_byte,
+        { condition: is_byte_int, yes_first: cl_byte.first, yes_count: cl_byte.count }
+    )
 
-function castWith(
-    state: State,
-    ctx: Context,
-    spec: { target: u32, value: u32, truncate?: bool }
-): Node {
-    return castExpr({
-        state: { ...state, ast.context: ctx, ast.valid: state.ast.valid && ctx.valid },
-        target: spec.target,
-        value: spec.value,
-        truncate: spec.truncate
+    const fn_closed = closeScope(s)
+
+    addFn(s.ast, {
+        name: "radixSortInt",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice }
+        ],
+        return_type: syms.void_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
     })
 }

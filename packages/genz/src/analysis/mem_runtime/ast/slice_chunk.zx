@@ -1,31 +1,24 @@
-import { dereference, slice } from "@/ast/context"
+import { dereference, slice } from "@/ast/emit"
 
-import type { Node as Output, State as Context } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 
-export type Input = {
-    context: Context,
+export type SliceChunkSpec = {
     zero: u32,
     target: u32,
     offset?: u32,
     len: u32
 }
 
-export default function (in: Input): Output {
+export default function sliceChunk(mut ctx: Context, spec: SliceChunkSpec): u32 {
     const base = match {
-        in.offset.is_not_null => slice({
-            state: in.context,
-            target: in.target,
-            start: in.offset
-        }),
-        _ => { state: in.context, id: in.target }
+        spec.offset.is_not_null => slice(
+            ctx,
+            { target: spec.target, start: spec.offset }
+        ),
+        _ => spec.target
     }
 
-    const bounded = slice({
-        state: base.state,
-        target: base.id,
-        start: in.zero,
-        end: in.len
-    })
+    const bounded = slice(ctx, { target: base, start: spec.zero, end: spec.len })
 
-    return dereference({ state: bounded.state, value: bounded.id })
+    return dereference(ctx, bounded)
 }

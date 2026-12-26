@@ -1,99 +1,279 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import buildDebugFlags from "@/analysis/rt_debug_flags"
-import { addFn, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn } from "@/analysis/runtime_ast/mut"
 import {
-    assignment,
     binding,
     branch,
     expressionStatement,
     result,
     variable as local
-} from "@/ast/context"
+} from "@/ast/emit"
+import { StatementsKind } from "@/printer/model"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const sym = in.symbols
-    const exits = stmtPos(in.ast)
-    const base = in.ast.context.source.statement_base
+export default function flags(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const exits = stmtPos(s)
+    const base = s.context.source.statement_base
 
     const prepared = buildDebugFlags({
-        context: in.ast.context,
-        declarations: in.ast.declarations,
-        declaration_base: in.arena_decls_start,
+        context: s.context,
+        declarations: s.declarations,
+        declaration_base: env.arena_decls_start,
         cache_name: "rt_debug_cache",
         include_guard: true
     })
 
-    const off = result({ state: prepared.context, value: sym.zero })
-    const hit = result({ state: off, value: prepared.decoded })
+    s.context.expressions = prepared.context.expressions
+    s.context.forms = prepared.context.forms
+    s.context.statements = prepared.context.statements
+    s.context.variables = prepared.context.variables
+    s.context.undefined_count = prepared.context.undefined_count
+    s.context.null_count = prepared.context.null_count
+    s.context.serial = prepared.context.serial
+    s.context.valid = s.context.valid && prepared.context.valid
+    s.declarations = prepared.declarations
+    s.valid = s.valid && prepared.valid
 
-    const inner = loop({ ctx: hit, idx: 0, starts: [] }, {
+    result(s.context, sym.zero)
+    result(s.context, prepared.decoded)
+
+    const start_tags = integers.narrow(s.context.statements.tags.length)
+    const start_assigns = integers.narrow(s.context.statements.assignment_target.length)
+    const start_branches = integers.narrow(s.context.statements.branch_condition.length)
+    const empty_tags: StatementsKind[] = []
+    const empty_u32: u32[] = []
+    const empty_cap: u8[]?[] = []
+    const empty_bool: bool[] = []
+
+    const inner = loop({
+        idx: 0,
+        valid: s.context.valid,
+        starts: empty_u32,
+        tags: empty_tags,
+        offsets: empty_u32,
+        assignment_target: empty_u32,
+        assignment_value: empty_u32,
+        branch_condition: empty_u32,
+        branch_yes_start: empty_u32,
+        branch_yes_len: empty_u32,
+        branch_no_start: empty_u32,
+        branch_no_len: empty_u32,
+        branch_capture: empty_cap,
+        branch_capture_reference: empty_bool,
+        branch_error_capture: empty_cap
+    }, {
         while: cur => cur.idx < prepared.checks.length,
         next: cur => {
             const check = prepared.checks[cur.idx]
-            const pos = base + integers.narrow(cur.ctx.statements.tags.length)
+            const tag_count: u32 = integers.narrow(cur.tags.length)
+            const pos = base + start_tags + tag_count
 
-            const update = assignment({
-                state: cur.ctx,
-                target: prepared.mask,
-                value: check.merged
-            })
+            if (!cur.valid || pos >= max_u32) {
+                cur.valid = false
+            } else {
+                const a_off: u32 =
+                    start_assigns + integers.narrow(cur.assignment_target.length)
 
-            cur.ctx = branch({
-                state: update,
-                condition: check.active,
-                yes_start: pos,
-                yes_count: 1,
-                no_start: 0,
-                no_count: 0
-            })
+                cur.tags = cur.tags.push(StatementsKind.Assignment).value
+                cur.offsets = cur.offsets.push(a_off).value
+                cur.assignment_target = cur.assignment_target.push(prepared.mask).value
+                cur.assignment_value = cur.assignment_value.push(check.merged).value
+
+                const b_pos = base + start_tags + integers.narrow(cur.tags.length)
+
+                if (b_pos >= max_u32) {
+                    cur.valid = false
+                } else {
+                    const b_off: u32 =
+                        start_branches + integers.narrow(cur.branch_condition.length)
+
+                    cur.tags = cur.tags.push(StatementsKind.Branch).value
+                    cur.offsets = cur.offsets.push(b_off).value
+                    cur.branch_condition = cur.branch_condition.push(check.active).value
+                    cur.branch_yes_start = cur.branch_yes_start.push(pos).value
+                    cur.branch_yes_len = cur.branch_yes_len.push(1).value
+                    cur.branch_no_start = cur.branch_no_start.push(0).value
+                    cur.branch_no_len = cur.branch_no_len.push(0).value
+                    cur.branch_capture = cur.branch_capture.push(null).value
+                    cur.branch_capture_reference =
+                        cur.branch_capture_reference.push(false).value
+                    cur.branch_error_capture = cur.branch_error_capture.push(null).value
+                }
+            }
 
             cur.starts = cur.starts.push(pos + 1).value
             cur.idx += 1
-        }
+        },
+        return: cur => cur.pick(
+            "valid",
+            "starts",
+            "tags",
+            "offsets",
+            "assignment_target",
+            "assignment_value",
+            "branch_condition",
+            "branch_yes_start",
+            "branch_yes_len",
+            "branch_no_start",
+            "branch_no_len",
+            "branch_capture",
+            "branch_capture_reference",
+            "branch_error_capture"
+        )
     })
 
-    const checks_start = base + integers.narrow(inner.ctx.statements.tags.length)
+    const checks_start = base + start_tags + integers.narrow(inner.tags.length)
 
-    const outer = loop({ ctx: inner.ctx, idx: 0 }, {
+    const outer_base_branches =
+        start_branches + integers.narrow(inner.branch_condition.length)
+
+    const outer = loop({
+        idx: 0,
+        valid: inner.valid,
+        tags: empty_tags,
+        offsets: empty_u32,
+        branch_condition: empty_u32,
+        branch_yes_start: empty_u32,
+        branch_yes_len: empty_u32,
+        branch_no_start: empty_u32,
+        branch_no_len: empty_u32,
+        branch_capture: empty_cap,
+        branch_capture_reference: empty_bool,
+        branch_error_capture: empty_cap
+    }, {
         while: cur => cur.idx < prepared.checks.length,
         next: cur => {
-            cur.ctx = branch({
-                state: cur.ctx,
-                capture: "val",
-                condition: prepared.checks[cur.idx].env_lookup,
-                yes_start: inner.starts[cur.idx],
-                yes_count: 1,
-                no_start: 0,
-                no_count: 0
-            })
+            const b_pos = checks_start + integers.narrow(cur.tags.length)
+
+            if (!cur.valid || b_pos >= max_u32) {
+                cur.valid = false
+            } else {
+                const b_off: u32 =
+                    outer_base_branches + integers.narrow(cur.branch_condition.length)
+
+                cur.tags = cur.tags.push(StatementsKind.Branch).value
+                cur.offsets = cur.offsets.push(b_off).value
+                cur.branch_condition =
+                    cur.branch_condition.push(prepared.checks[cur.idx].env_lookup).value
+                cur.branch_yes_start =
+                    cur.branch_yes_start.push(inner.starts[cur.idx]).value
+                cur.branch_yes_len = cur.branch_yes_len.push(1).value
+                cur.branch_no_start = cur.branch_no_start.push(0).value
+                cur.branch_no_len = cur.branch_no_len.push(0).value
+                cur.branch_capture = cur.branch_capture.push("val").value
+                cur.branch_capture_reference =
+                    cur.branch_capture_reference.push(false).value
+                cur.branch_error_capture = cur.branch_error_capture.push(null).value
+            }
 
             cur.idx += 1
         },
-        return: cur => cur.ctx
+        return: cur => cur.pick(
+            "valid",
+            "tags",
+            "offsets",
+            "branch_condition",
+            "branch_yes_start",
+            "branch_yes_len",
+            "branch_no_start",
+            "branch_no_len",
+            "branch_capture",
+            "branch_capture_reference",
+            "branch_error_capture"
+        )
     })
 
-    const start = base + integers.narrow(outer.statements.tags.length)
+    s.context.valid = s.context.valid && outer.valid
 
-    const disabled = branch({
-        state: outer,
-        condition: in.debug.disabled,
+    s.context.statements.tags =
+        s.context.statements.tags.concat(inner.tags).value.concat(outer.tags).value
+
+    s.context.statements.offsets =
+        s.context.statements.offsets.concat(inner.offsets).value.concat(
+            outer.offsets
+        ).value
+
+    s.context.statements.assignment_target =
+        s.context.statements.assignment_target.concat(inner.assignment_target).value
+
+    s.context.statements.assignment_value =
+        s.context.statements.assignment_value.concat(inner.assignment_value).value
+
+    s.context.statements.branch_condition =
+        s.context.statements.branch_condition
+        .concat(inner.branch_condition)
+        .value
+        .concat(outer.branch_condition)
+        .value
+
+    s.context.statements.branch_yes_start =
+        s.context.statements.branch_yes_start
+        .concat(inner.branch_yes_start)
+        .value
+        .concat(outer.branch_yes_start)
+        .value
+
+    s.context.statements.branch_yes_len =
+        s.context.statements.branch_yes_len
+        .concat(inner.branch_yes_len)
+        .value
+        .concat(outer.branch_yes_len)
+        .value
+
+    s.context.statements.branch_no_start =
+        s.context.statements.branch_no_start
+        .concat(inner.branch_no_start)
+        .value
+        .concat(outer.branch_no_start)
+        .value
+
+    s.context.statements.branch_no_len =
+        s.context.statements.branch_no_len
+        .concat(inner.branch_no_len)
+        .value
+        .concat(outer.branch_no_len)
+        .value
+
+    s.context.statements.branch_capture =
+        s.context.statements.branch_capture
+        .concat(inner.branch_capture)
+        .value
+        .concat(outer.branch_capture)
+        .value
+
+    s.context.statements.branch_capture_reference =
+        s.context.statements.branch_capture_reference
+        .concat(inner.branch_capture_reference)
+        .value
+        .concat(outer.branch_capture_reference)
+        .value
+
+    s.context.statements.branch_error_capture =
+        s.context.statements.branch_error_capture
+        .concat(inner.branch_error_capture)
+        .value
+        .concat(outer.branch_error_capture)
+        .value
+
+    const start = stmtPos(s)
+
+    branch(s.context, {
+        condition: env.debug.disabled,
         yes_start: exits,
         yes_count: 1,
         no_start: 0,
         no_count: 0
     })
 
-    const read = binding({ state: disabled, name: "cached", value: prepared.load })
+    binding(s.context, { name: "cached", value: prepared.load })
 
-    const fast = branch({
-        state: read,
+    branch(s.context, {
         condition: prepared.ready,
         yes_start: exits + 1,
         yes_count: 1,
@@ -101,15 +281,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const empty = local({
-        state: fast,
-        name: "mask",
-        type_expr: sym.u8_prim,
-        value: sym.zero
-    })
+    local(s.context, { name: "mask", type_expr: sym.u8_prim, value: sym.zero })
 
-    const checked = branch({
-        state: empty,
+    branch(s.context, {
         condition: prepared.env_supported,
         yes_start: checks_start,
         yes_count: integers.narrow(prepared.checks.length),
@@ -117,26 +291,17 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const saved = expressionStatement({ state: checked, value: prepared.store })
-    const done = result({ state: saved, value: prepared.mask })
+    expressionStatement(s.context, prepared.store)
+    result(s.context, prepared.mask)
 
-    const ast = {
-        ...in.ast,
-        declarations: prepared.declarations,
-        context: done,
-        valid: in.ast.valid && prepared.valid && done.valid
-    }
+    const body_count = stmtPos(s) - start
 
-    return {
-        ...in,
-        ast: addFn({
-            state: ast,
-            name: "rtDebugFlags",
-            params: [],
-            return_type: sym.u8_prim,
-            body_start: start,
-            body_count: stmtPos(ast) - start,
-            exported: false
-        })
-    }
+    addFn(s, {
+        name: "rtDebugFlags",
+        params: [],
+        return_type: sym.u8_prim,
+        body_start: start,
+        body_count: body_count,
+        exported: false
+    })
 }

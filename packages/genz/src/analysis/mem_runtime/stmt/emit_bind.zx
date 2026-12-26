@@ -1,0 +1,8 @@
+import { binding } from "@/ast/statements/builder"
+
+import type { MemState } from "../model"
+import type { BindSpec } from "./model"
+
+export default function emitBind(mut s: MemState, spec: BindSpec): void {
+    s.statements = binding({ state: s.statements, ...spec })
+}

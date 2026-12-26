@@ -1,354 +1,293 @@
-import { binary, field, identifier, subscript } from "@/ast/context"
-import {
-    assignment,
-    binding,
-    close,
-    elseBranch,
-    open,
-    whileLoop
-} from "@/ast/statements/builder"
+import { binary, field, identifier, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { castExpr, memcpyStmt, memsetZero, orderDigit } from "../ast"
+import {
+    closeElseBranch,
+    closeScope,
+    closeWhile,
+    emitAssign,
+    emitBind,
+    openScope
+} from "../stmt"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
 
-export type Input = State
+export default function phase1(mut s: MemState, syms: Symbols): void {
+    const fill_id = identifier(s.ast.context, "fill".bytes)
+    const cur_id = identifier(s.ast.context, "cur".bytes)
+    const wblk_id = identifier(s.ast.context, "wblk".bytes)
+    const f_id = identifier(s.ast.context, "f".bytes)
+    const nf_id = identifier(s.ast.context, "nf".bytes)
+    const wstart_id = identifier(s.ast.context, "wstart".bytes)
+    const bstart_id = identifier(s.ast.context, "bstart".bytes)
+    const total_blk = identifier(s.ast.context, "total_blk".bytes)
+    const c_id = identifier(s.ast.context, "c".bytes)
+    const bend_id = identifier(s.ast.context, "bend".bytes)
+    const items_len = field(s.ast.context, syms.items, "len".bytes)
 
-export type Output = State
+    const i_lt_len = binary(
+        s.ast.context,
+        Op.Less,
+        syms.i,
+        items_len
+    )
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const fill_id = identifier({ state: in.ast.context, name: "fill" })
-    const cur_id = identifier({ state: fill_id.state, name: "cur" })
-    const wblk_id = identifier({ state: cur_id.state, name: "wblk" })
-    const f_id = identifier({ state: wblk_id.state, name: "f" })
-    const nf_id = identifier({ state: f_id.state, name: "nf" })
-    const wstart_id = identifier({ state: nf_id.state, name: "wstart" })
-    const bstart_id = identifier({ state: wstart_id.state, name: "bstart" })
-    const total_blk = identifier({ state: bstart_id.state, name: "total_blk" })
-    const c_id = identifier({ state: total_blk.state, name: "c" })
-    const bend_id = identifier({ state: c_id.state, name: "bend" })
-    const items_len = field({ state: bend_id.state, target: syms.items, name: "len" })
+    const item_i = subscript(s.ast.context, syms.items, syms.i)
 
-    const i_lt_len = binary({
-        state: items_len.state,
-        operator: Op.Less,
-        left: syms.i,
-        right: items_len.id
-    })
+    const b_digit = orderDigit(
+        s.ast,
+        syms,
+        { item: syms.v, shift: syms.shift, mask: syms.sixty_three }
+    )
 
-    const item_i = subscript({ state: i_lt_len.state, target: syms.items, index: syms.i })
+    const fill_b = subscript(s.ast.context, fill_id, syms.b)
 
-    const b_digit = orderDigit({
-        state: { ...in, ast.context: item_i.state },
-        item: syms.v,
-        shift: syms.shift,
-        mask: syms.sixty_three
-    })
+    const f_us = castExpr(
+        s.ast.context,
+        syms.usize_prim,
+        fill_b,
+        false
+    )
 
-    const fill_b = subscript({
-        state: b_digit.state.ast.context,
-        target: fill_id.id,
-        index: syms.b
-    })
+    const b_mul_64 = binary(
+        s.ast.context,
+        Op.Multiply,
+        syms.b,
+        syms.sixty_four
+    )
 
-    const f_us = castExpr({
-        state: { ...b_digit.state, ast.context: fill_b.state },
-        target: syms.usize_prim,
-        value: fill_b.id
-    })
+    const tmp_slot = binary(
+        s.ast.context,
+        Op.Add,
+        b_mul_64,
+        f_id
+    )
 
-    const b_mul_64 = binary({
-        state: f_us.state.ast.context,
-        operator: Op.Multiply,
-        left: syms.b,
-        right: syms.sixty_four
-    })
+    const tmp_at = subscript(s.ast.context, syms.tmp_buf, tmp_slot)
 
-    const tmp_slot = binary({
-        state: b_mul_64.state,
-        operator: Op.Add,
-        left: b_mul_64.id,
-        right: f_id.id
-    })
+    const nf_val = binary(
+        s.ast.context,
+        Op.Add,
+        f_id,
+        syms.one
+    )
 
-    const tmp_at = subscript({
-        state: tmp_slot.state,
-        target: syms.tmp_buf,
-        index: tmp_slot.id
-    })
+    const nf_eq_64 = binary(
+        s.ast.context,
+        Op.Equal,
+        nf_id,
+        syms.sixty_four
+    )
 
-    const nf_val = binary({
-        state: tmp_at.state,
-        operator: Op.Add,
-        left: f_id.id,
-        right: syms.one
-    })
+    const wstart_val = binary(
+        s.ast.context,
+        Op.Multiply,
+        wblk_id,
+        syms.sixty_four
+    )
 
-    const nf_eq_64 = binary({
-        state: nf_val.state,
-        operator: Op.Equal,
-        left: nf_id.id,
-        right: syms.sixty_four
-    })
+    const wend_val = binary(
+        s.ast.context,
+        Op.Add,
+        wstart_id,
+        syms.sixty_four
+    )
 
-    const wstart_val = binary({
-        state: nf_eq_64.state,
-        operator: Op.Multiply,
-        left: wblk_id.id,
-        right: syms.sixty_four
-    })
+    const bend_val = binary(
+        s.ast.context,
+        Op.Add,
+        bstart_id,
+        syms.sixty_four
+    )
 
-    const wend_val = binary({
-        state: wstart_val.state,
-        operator: Op.Add,
-        left: wstart_id.id,
-        right: syms.sixty_four
-    })
+    const wblk_p1 = binary(
+        s.ast.context,
+        Op.Add,
+        wblk_id,
+        syms.one
+    )
 
-    const bend_val = binary({
-        state: wend_val.state,
-        operator: Op.Add,
-        left: bstart_id.id,
-        right: syms.sixty_four
-    })
+    const cur_b = subscript(s.ast.context, cur_id, syms.b)
 
-    const wblk_p1 = binary({
-        state: bend_val.state,
-        operator: Op.Add,
-        left: wblk_id.id,
-        right: syms.one
-    })
+    const curb_p1 = binary(
+        s.ast.context,
+        Op.Add,
+        cur_b,
+        syms.one
+    )
 
-    const cur_b = subscript({ state: wblk_p1.state, target: cur_id.id, index: syms.b })
+    const nf_u8 = castExpr(
+        s.ast.context,
+        syms.u8_prim,
+        nf_id,
+        true
+    )
 
-    const curb_p1 = binary({
-        state: cur_b.state,
-        operator: Op.Add,
-        left: cur_b.id,
-        right: syms.one
-    })
+    const i_p1 = binary(
+        s.ast.context,
+        Op.Add,
+        syms.i,
+        syms.one
+    )
 
-    const nf_u8 = castExpr({
-        state: { ...f_us.state, ast.context: curb_p1.state },
-        target: syms.u8_prim,
-        value: nf_id.id,
-        truncate: true
-    })
+    const b_lt_64 = binary(
+        s.ast.context,
+        Op.Less,
+        syms.b,
+        syms.sixty_four
+    )
 
-    const i_p1 = binary({
-        state: nf_u8.state.ast.context,
-        operator: Op.Add,
-        left: syms.i,
-        right: syms.one
-    })
+    const tot_next = binary(
+        s.ast.context,
+        Op.Add,
+        total_blk,
+        c_id
+    )
 
-    const b_lt_64 = binary({
-        state: i_p1.state,
-        operator: Op.Less,
-        left: syms.b,
-        right: syms.sixty_four
-    })
+    const bend_b = subscript(s.ast.context, bend_id, syms.b)
 
-    const tot_next = binary({
-        state: b_lt_64.state,
-        operator: Op.Add,
-        left: total_blk.id,
-        right: c_id.id
-    })
+    const b_p1 = binary(
+        s.ast.context,
+        Op.Add,
+        syms.b,
+        syms.one
+    )
 
-    const bend_b = subscript({ state: tot_next.state, target: bend_id.id, index: syms.b })
-
-    const b_p1 = binary({
-        state: bend_b.state,
-        operator: Op.Add,
-        left: syms.b,
-        right: syms.one
-    })
-
-    const b_fill = binding({
-        state: nf_u8.state.statements,
-        name: "fill",
+    emitBind(s, {
+        name: "fill".bytes,
         type_expr: syms.u8_64,
         value: syms.undef_val,
         mutable: true
     })
 
-    const s_z1 = memsetZero({
-        state: { ...nf_u8.state, ast.context: b_p1.state, statements: b_fill },
-        target: fill_id.id,
-        val: syms.zero
-    })
+    memsetZero(s, fill_id, syms.zero)
 
-    const b_cur = binding({
-        state: s_z1.statements,
-        name: "cur",
+    emitBind(s, {
+        name: "cur".bytes,
         type_expr: syms.usize_64,
         value: syms.undef_val,
         mutable: true
     })
 
-    const s_z2 = memsetZero({
-        state: { ...s_z1, statements: b_cur },
-        target: cur_id.id,
-        val: syms.zero
-    })
+    memsetZero(s, cur_id, syms.zero)
 
-    const b_wblk = binding({
-        state: s_z2.statements,
-        name: "wblk",
+    emitBind(s, {
+        name: "wblk".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const b_i = binding({
-        state: b_wblk,
-        name: "i",
+    emitBind(s, {
+        name: "i".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const w_cls = open(b_i)
+    const w_cls = openScope(s)
 
-    const b_v = binding({
-        state: w_cls.state,
-        name: "v",
-        value: item_i.id,
-        mutable: false
-    })
+    emitBind(s, { name: "v".bytes, value: item_i, mutable: false })
 
-    const b_b = binding({
-        state: b_v,
-        name: "b",
+    emitBind(s, {
+        name: "b".bytes,
         type_expr: syms.usize_prim,
-        value: b_digit.id,
+        value: b_digit,
         mutable: false
     })
 
-    const b_f = binding({
-        state: b_b,
-        name: "f",
+    emitBind(s, {
+        name: "f".bytes,
         type_expr: syms.usize_prim,
-        value: f_us.id,
+        value: f_us,
         mutable: false
     })
 
-    const wr_tmp = assignment({ state: b_f, target: tmp_at.id, value: syms.v })
+    emitAssign(s, tmp_at, syms.v)
 
-    const b_nf = binding({
-        state: wr_tmp,
-        name: "nf",
+    emitBind(s, {
+        name: "nf".bytes,
         type_expr: syms.usize_prim,
-        value: nf_val.id,
+        value: nf_val,
         mutable: false
     })
 
-    const sc_nf = open(b_nf)
+    const sc_nf = openScope(s)
 
-    const b_ws = binding({
-        state: sc_nf.state,
-        name: "wstart",
+    emitBind(s, {
+        name: "wstart".bytes,
         type_expr: syms.usize_prim,
-        value: wstart_val.id,
+        value: wstart_val,
         mutable: false
     })
 
-    const b_bs = binding({
-        state: b_ws,
-        name: "bstart",
+    emitBind(s, {
+        name: "bstart".bytes,
         type_expr: syms.usize_prim,
-        value: b_mul_64.id,
+        value: b_mul_64,
         mutable: false
     })
 
-    const s_cp = memcpyStmt({
-        state: { ...s_z2, statements: b_bs },
+    memcpyStmt(s, {
         dst: syms.items,
-        dst_start: wstart_id.id,
-        dst_end: wend_val.id,
+        dst_start: wstart_id,
+        dst_end: wend_val,
         src: syms.tmp_buf,
-        src_start: bstart_id.id,
-        src_end: bend_val.id
+        src_start: bstart_id,
+        src_end: bend_val
     })
 
-    const inc_wb = assignment({
-        state: s_cp.statements,
-        target: wblk_id.id,
-        value: wblk_p1.id
-    })
+    emitAssign(s, wblk_id, wblk_p1)
+    emitAssign(s, cur_b, curb_p1)
+    emitAssign(s, fill_b, syms.zero)
 
-    const inc_cb = assignment({ state: inc_wb, target: cur_b.id, value: curb_p1.id })
-    const clr_fb = assignment({ state: inc_cb, target: fill_b.id, value: syms.zero })
-    const cl_nf = close(clr_fb)
-    const set_fb = assignment({ state: cl_nf.state, target: fill_b.id, value: nf_u8.id })
+    const cl_nf = closeScope(s)
 
-    const br_nf = elseBranch({
-        scope: { ...sc_nf, state: set_fb },
-        condition: nf_eq_64.id,
-        yes_first: cl_nf.first,
-        yes_count: cl_nf.count
-    })
+    emitAssign(s, fill_b, nf_u8)
 
-    const inc_i = assignment({ state: br_nf, target: syms.i, value: i_p1.id })
+    closeElseBranch(
+        s,
+        sc_nf,
+        { condition: nf_eq_64, yes_first: cl_nf.first, yes_count: cl_nf.count }
+    )
 
-    const done_cls = whileLoop({
-        scope: { ...w_cls, state: inc_i },
-        columns: s_cp.whiles,
-        condition: i_lt_len.id
-    })
+    emitAssign(s, syms.i, i_p1)
+    closeWhile(s, w_cls, i_lt_len)
 
-    const b_bend = binding({
-        state: done_cls.state,
-        name: "bend",
+    emitBind(s, {
+        name: "bend".bytes,
         type_expr: syms.usize_64,
         value: syms.undef_val,
         mutable: true
     })
 
-    const b_tot = binding({
-        state: b_bend,
-        name: "total_blk",
+    emitBind(s, {
+        name: "total_blk".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const b_b2 = binding({
-        state: b_tot,
-        name: "b",
+    emitBind(s, {
+        name: "b".bytes,
         type_expr: syms.usize_prim,
         value: syms.zero,
         mutable: true
     })
 
-    const w_pref = open(b_b2)
+    const w_pref = openScope(s)
 
-    const b_c = binding({
-        state: w_pref.state,
-        name: "c",
+    emitBind(s, {
+        name: "c".bytes,
         type_expr: syms.usize_prim,
-        value: cur_b.id,
+        value: cur_b,
         mutable: false
     })
 
-    const set_cb = assignment({ state: b_c, target: cur_b.id, value: total_blk.id })
-    const add_tb = assignment({ state: set_cb, target: total_blk.id, value: tot_next.id })
-    const set_bb = assignment({ state: add_tb, target: bend_b.id, value: total_blk.id })
-    const inc_b2 = assignment({ state: set_bb, target: syms.b, value: b_p1.id })
-
-    const done_pref = whileLoop({
-        scope: { ...w_pref, state: inc_b2 },
-        columns: done_cls.columns,
-        condition: b_lt_64.id
-    })
-
-    return {
-        ...s_cp,
-        ast.valid: s_cp.ast.valid && b_p1.state.valid,
-        statements: done_pref.state,
-        whiles: done_pref.columns
-    }
+    emitAssign(s, cur_b, total_blk)
+    emitAssign(s, total_blk, tot_next)
+    emitAssign(s, bend_b, total_blk)
+    emitAssign(s, syms.b, b_p1)
+    closeWhile(s, w_pref, b_lt_64)
 }

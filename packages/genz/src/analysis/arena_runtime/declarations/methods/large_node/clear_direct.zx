@@ -1,4 +1,5 @@
-import { addFn, methodCall, stmtPos, whileLoop } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, methodCall } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
@@ -8,180 +9,103 @@ import {
     identifier,
     optionalUnwrap,
     slice,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { scrubBytes } from "../debug/hooks"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
+export default function clearDirect(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
 
-export type Output = State
+    const self_direct = field(s.context, sym.self_id, "direct_head")
+    const self_free_heads = field(s.context, sym.self_id, "free_heads")
+    const self_child = field(s.context, sym.self_id, "child")
 
-export default function (in: Input): Output {
-    const sym = in.symbols
+    const direct_id = identifier(s.context, "direct")
+    const dnode_id = identifier(s.context, "dnode")
+    const dptr_id = identifier(s.context, "dptr")
+    const dlen_id = identifier(s.context, "dlen")
+    const dalign_id = identifier(s.context, "dalign")
 
-    const self_direct = field({
-        state: in.ast.context,
-        target: sym.self_id,
-        name: "direct_head"
+    const direct_ne_null = binary(
+        s.context,
+        O.NotEqual,
+        direct_id,
+        sym.null_val
+    )
+
+    const unwrap_direct = optionalUnwrap(s.context, direct_id)
+    const dnode_next = field(s.context, dnode_id, "next")
+    const dnode_ptr = field(s.context, dnode_id, "alloc_ptr")
+    const dnode_len = field(s.context, dnode_id, "alloc_len")
+    const dnode_align = field(s.context, dnode_id, "alloc_align")
+
+    const hdr_off = methodCall(
+        s.context,
+        dalign_id,
+        "toByteUnits",
+        []
+    )
+
+    const payload_slice = slice(
+        s.context,
+        { target: dptr_id, start: hdr_off, end: dlen_id }
+    )
+
+    const raw_slice = slice(s.context, { target: dptr_id, start: sym.zero, end: dlen_id })
+
+    const free_call = methodCall(
+        s.context,
+        self_child,
+        "rawFree",
+        [raw_slice, dalign_id, sym.zero]
+    )
+
+    const loop_start = stmtPos(s)
+
+    binding(s.context, { name: "dnode", value: unwrap_direct })
+    assignment(s.context, direct_id, dnode_next)
+    binding(s.context, { name: "dptr", value: dnode_ptr })
+    binding(s.context, { name: "dlen", value: dnode_len })
+    binding(s.context, { name: "dalign", value: dnode_align })
+
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        payload_slice,
+        "rtScrubSlice"
+    )
+
+    expressionStatement(s.context, free_call)
+
+    const loop_count = stmtPos(s) - loop_start
+    const fn_start = stmtPos(s)
+
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
+
+    variable(s.context, { name: "direct", value: self_direct })
+
+    whileLoop(
+        s.context,
+        { condition: direct_ne_null, body_start: loop_start, body_count: loop_count }
+    )
+
+    assignment(s.context, self_direct, sym.null_val)
+    assignment(s.context, self_free_heads, sym.free_heads_default)
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
+        name: "clearDirect",
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.void_prim,
+        body_start: fn_start,
+        body_count: body_count,
+        exported: false
     })
-
-    const self_free_heads = field({
-        state: self_direct.state,
-        target: sym.self_id,
-        name: "free_heads"
-    })
-
-    const self_child = field({
-        state: self_free_heads.state,
-        target: sym.self_id,
-        name: "child"
-    })
-
-    const direct_id = identifier({ state: self_child.state, name: "direct" })
-    const dnode_id = identifier({ state: direct_id.state, name: "dnode" })
-    const dptr_id = identifier({ state: dnode_id.state, name: "dptr" })
-    const dlen_id = identifier({ state: dptr_id.state, name: "dlen" })
-    const dalign_id = identifier({ state: dlen_id.state, name: "dalign" })
-
-    const direct_ne_null = binary({
-        state: dalign_id.state,
-        operator: O.NotEqual,
-        left: direct_id.id,
-        right: sym.null_val
-    })
-
-    const unwrap_direct = optionalUnwrap({
-        state: direct_ne_null.state,
-        value: direct_id.id
-    })
-
-    const dnode_next = field({
-        state: unwrap_direct.state,
-        target: dnode_id.id,
-        name: "next"
-    })
-
-    const dnode_ptr = field({
-        state: dnode_next.state,
-        target: dnode_id.id,
-        name: "alloc_ptr"
-    })
-
-    const dnode_len = field({
-        state: dnode_ptr.state,
-        target: dnode_id.id,
-        name: "alloc_len"
-    })
-
-    const dnode_align = field({
-        state: dnode_len.state,
-        target: dnode_id.id,
-        name: "alloc_align"
-    })
-
-    const hdr_off = methodCall({
-        state: {
-            ...in.ast,
-            context: dnode_align.state,
-            valid: in.ast.valid && dnode_align.state.valid
-        },
-        target: dalign_id.id,
-        member: "toByteUnits",
-        arguments: []
-    })
-
-    const payload_slice = slice({
-        state: hdr_off.state.context,
-        target: dptr_id.id,
-        start: hdr_off.id,
-        end: dlen_id.id
-    })
-
-    const raw_slice = slice({
-        state: payload_slice.state,
-        target: dptr_id.id,
-        start: sym.zero,
-        end: dlen_id.id
-    })
-
-    const free_call = methodCall({
-        state: {
-            ...hdr_off.state,
-            context: raw_slice.state,
-            valid: hdr_off.state.valid && raw_slice.state.valid
-        },
-        target: self_child.id,
-        member: "rawFree",
-        arguments: [raw_slice.id, dalign_id.id, sym.zero]
-    })
-
-    const a_prep = free_call.state
-    const loop_start = stmtPos(a_prep)
-
-    const b0 = binding({ state: a_prep.context, name: "dnode", value: unwrap_direct.id })
-
-    const b1 = assignment({ state: b0, target: direct_id.id, value: dnode_next.id })
-    const b2 = binding({ state: b1, name: "dptr", value: dnode_ptr.id })
-    const b3 = binding({ state: b2, name: "dlen", value: dnode_len.id })
-    const b4 = binding({ state: b3, name: "dalign", value: dnode_align.id })
-
-    const scrubbed = scrubBytes({
-        state: b4,
-        condition: in.debug.scrub,
-        bytes: payload_slice.id,
-        name: "rtScrubSlice"
-    })
-
-    const b5 = expressionStatement({ state: scrubbed, value: free_call.id })
-
-    const a_body = { ...a_prep, context: b5, valid: a_prep.valid && b5.valid }
-    const loop_count = stmtPos(a_body) - loop_start
-    const fn_start = stmtPos(a_body)
-
-    const f0 = binding({
-        state: a_body.context,
-        name: "flags",
-        type_expr: sym.u8_prim,
-        value: in.debug.flags
-    })
-
-    const v0 = variable({ state: f0, name: "direct", value: self_direct.id })
-
-    const a_loop = whileLoop({
-        state: { ...a_body, context: v0, valid: a_body.valid && v0.valid },
-        condition: direct_ne_null.id,
-        body_start: loop_start,
-        body_count: loop_count
-    })
-
-    const c0 = assignment({
-        state: a_loop.context,
-        target: self_direct.id,
-        value: sym.null_val
-    })
-
-    const c1 = assignment({
-        state: c0,
-        target: self_free_heads.id,
-        value: sym.free_heads_default
-    })
-
-    const a_done = { ...a_loop, context: c1, valid: a_loop.valid && c1.valid }
-
-    return {
-        ...in,
-        ast: addFn({
-            state: a_done,
-            name: "clearDirect",
-            params: [{ name: "self", value: sym.this_ptr }],
-            return_type: sym.void_prim,
-            body_start: fn_start,
-            body_count: stmtPos(a_done) - fn_start,
-            exported: false
-        })
-    }
 }

@@ -1,14 +1,12 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { assignment, result } from "@/ast/context"
+import { assignment, result } from "@/ast/emit"
 
-import type { State } from "../../model"
-import type { Output as GrowExprs } from "./grow_exprs"
-import type { Output as GrowLink } from "./grow_link_exprs"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../../model"
+import type { GrowExprs } from "./grow_exprs"
+import type { GrowLink } from "./grow_link_exprs"
 
-export type Input = { grow: GrowExprs, link: GrowLink }
-
-export type Output = {
-    state: State,
+export type GrowSpans = {
     oom_start: u32,
     oom_count: u32,
     link_yes: u32,
@@ -17,48 +15,31 @@ export type Output = {
     link_no_count: u32
 }
 
-export default function (in: Input): Output {
-    const s_prep = in.link.state
-    const sym = s_prep.symbols
-    const oom_start = stmtPos(s_prep.ast)
+export default function growSpans(
+    mut s: RuntimeState,
+    sym: Symbols,
+    spec: { grow: GrowExprs, link: GrowLink }
+): GrowSpans {
+    const oom_start = stmtPos(s)
 
-    const oom_ret = result({ state: s_prep.ast.context, value: sym.null_val })
+    result(s.context, sym.null_val)
 
-    const a_oom = {
-        ...s_prep.ast,
-        context: oom_ret,
-        valid: s_prep.ast.valid && oom_ret.valid
-    }
+    const oom_count = stmtPos(s) - oom_start
+    const link_yes = stmtPos(s)
 
-    const oom_count = stmtPos(a_oom) - oom_start
-    const link_yes = stmtPos(a_oom)
+    assignment(s.context, spec.link.tail_next, spec.grow.chunk_id)
 
-    const ly_ctx = assignment({
-        state: a_oom.context,
-        target: in.link.tail_next,
-        value: in.grow.chunk_id
-    })
+    const link_yes_count = stmtPos(s) - link_yes
+    const link_no = stmtPos(s)
 
-    const a_ly = { ...a_oom, context: ly_ctx, valid: a_oom.valid && ly_ctx.valid }
-
-    const link_yes_count = stmtPos(a_ly) - link_yes
-    const link_no = stmtPos(a_ly)
-
-    const ln_ctx = assignment({
-        state: a_ly.context,
-        target: in.link.self_first,
-        value: in.grow.chunk_id
-    })
-
-    const a_ln = { ...a_ly, context: ln_ctx, valid: a_ly.valid && ln_ctx.valid }
+    assignment(s.context, spec.link.self_first, spec.grow.chunk_id)
 
     return {
-        state: { ...s_prep, ast: a_ln },
         oom_start,
         oom_count,
         link_yes,
         link_yes_count,
         link_no,
-        link_no_count: stmtPos(a_ln) - link_no
+        link_no_count: stmtPos(s) - link_no
     }
 }

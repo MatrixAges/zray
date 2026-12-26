@@ -1,34 +1,31 @@
-import { binary, identifier } from "@/ast/context"
-import { binding, result } from "@/ast/statements/builder"
+import { binary, identifier } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
+import { emitBind, emitResult } from "../stmt"
 import wordOp from "./word_op"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
 
-export type Input = { state: State, len_expr: u32 }
+export default function eql17To32Result(
+    mut s: MemState,
+    syms: Symbols,
+    len_expr: u32
+): void {
+    const off_b0 = binary(
+        s.ast.context,
+        Op.Subtract,
+        len_expr,
+        syms.sixteen
+    )
 
-export type Output = State
+    const off_b1 = binary(
+        s.ast.context,
+        Op.Subtract,
+        len_expr,
+        syms.eight
+    )
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-
-    const off_b0 = binary({
-        state: in.state.ast.context,
-        operator: Op.Subtract,
-        left: in.len_expr,
-        right: syms.sixteen
-    })
-
-    const off_b1 = binary({
-        state: off_b0.state,
-        operator: Op.Subtract,
-        left: in.len_expr,
-        right: syms.eight
-    })
-
-    const x0 = wordOp({
-        context: off_b1.state,
+    const x0 = wordOp(s.ast.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -37,8 +34,7 @@ export default function (in: Input): Output {
         type_expr: syms.u64_prim
     })
 
-    const x1 = wordOp({
-        context: x0.state,
+    const x1 = wordOp(s.ast.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -48,95 +44,62 @@ export default function (in: Input): Output {
         type_expr: syms.u64_prim
     })
 
-    const x2 = wordOp({
-        context: x1.state,
+    const x2 = wordOp(s.ast.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
         b: syms.bp,
-        offset: off_b0.id,
+        offset: off_b0,
         len: syms.eight,
         type_expr: syms.u64_prim
     })
 
-    const x3 = wordOp({
-        context: x2.state,
+    const x3 = wordOp(s.ast.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
         b: syms.bp,
-        offset: off_b1.id,
+        offset: off_b1,
         len: syms.eight,
         type_expr: syms.u64_prim
     })
 
-    const a0 = identifier({ state: x3.state, name: "a0" })
-    const a1 = identifier({ state: a0.state, name: "a1" })
-    const b0 = identifier({ state: a1.state, name: "b0" })
-    const b1 = identifier({ state: b0.state, name: "b1" })
+    const a0 = identifier(s.ast.context, "a0".bytes)
+    const a1 = identifier(s.ast.context, "a1".bytes)
+    const b0 = identifier(s.ast.context, "b0".bytes)
+    const b1 = identifier(s.ast.context, "b1".bytes)
 
-    const or_a = binary({
-        state: b1.state,
-        operator: Op.BitOr,
-        left: a0.id,
-        right: a1.id
-    })
+    const or_a = binary(
+        s.ast.context,
+        Op.BitOr,
+        a0,
+        a1
+    )
 
-    const or_b = binary({
-        state: or_a.state,
-        operator: Op.BitOr,
-        left: b0.id,
-        right: b1.id
-    })
+    const or_b = binary(
+        s.ast.context,
+        Op.BitOr,
+        b0,
+        b1
+    )
 
-    const or_all = binary({
-        state: or_b.state,
-        operator: Op.BitOr,
-        left: or_a.id,
-        right: or_b.id
-    })
+    const or_all = binary(
+        s.ast.context,
+        Op.BitOr,
+        or_a,
+        or_b
+    )
 
-    const eq_zero = binary({
-        state: or_all.state,
-        operator: Op.Equal,
-        left: or_all.id,
-        right: syms.zero
-    })
+    const eq_zero = binary(
+        s.ast.context,
+        Op.Equal,
+        or_all,
+        syms.zero
+    )
 
-    const s_a0 = binding({
-        state: in.state.statements,
-        name: "a0",
-        value: x0.id,
-        mutable: false
-    })
-
-    const s_a1 = binding({
-        state: s_a0,
-        name: "a1",
-        value: x1.id,
-        mutable: false
-    })
-
-    const s_b0 = binding({
-        state: s_a1,
-        name: "b0",
-        value: x2.id,
-        mutable: false
-    })
-
-    const s_b1 = binding({
-        state: s_b0,
-        name: "b1",
-        value: x3.id,
-        mutable: false
-    })
-
-    const ret = result({ state: s_b1, value: eq_zero.id })
-
-    return {
-        ...in.state,
-        ast.context: eq_zero.state,
-        ast.valid: in.state.ast.valid && eq_zero.state.valid,
-        statements: ret
-    }
+    emitBind(s, { name: "a0".bytes, value: x0, mutable: false })
+    emitBind(s, { name: "a1".bytes, value: x1, mutable: false })
+    emitBind(s, { name: "b0".bytes, value: x2, mutable: false })
+    emitBind(s, { name: "b1".bytes, value: x3, mutable: false })
+    emitResult(s, eq_zero)
 }

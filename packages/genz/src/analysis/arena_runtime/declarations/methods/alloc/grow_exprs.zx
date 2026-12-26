@@ -1,4 +1,4 @@
-import { methodCall, stdPath } from "@/analysis/runtime_ast"
+import { methodCall, stdPath } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     builtin,
@@ -7,25 +7,16 @@ import {
     identifier,
     invoke,
     optionalUnwrap
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import type { State } from "../../model"
-import type { Output as SearchLoop } from "./search"
+import type { Context } from "@/ast/emit"
+import type { Env } from "../../model"
 
-export type Input = {
-    search: SearchLoop,
-    header_id: u32,
-    len_id: u32,
-    ret_addr_id: u32,
-    align_bytes_id: u32
-}
-
-export type Output = {
-    state: State,
+export type GrowExprs = {
     tail_id: u32,
     maybe_id: u32,
     mem_id: u32,
@@ -43,191 +34,149 @@ export type Output = {
     raw_alloc: u32
 }
 
-export default function (in: Input): Output {
-    const s0 = in.search.state
-    const sym = s0.symbols
+export default function growExprs(
+    mut ctx: Context,
+    env: Env,
+    spec: {
+        header_id: u32,
+        len_id: u32,
+        ret_addr_id: u32,
+        align_bytes_id: u32
+    }
+): GrowExprs {
+    const sym = env.symbols
+    const debug = env.debug
 
-    const tail_id = identifier({ state: s0.ast.context, name: "tail" })
-    const prev_id = identifier({ state: tail_id.state, name: "prev_size" })
-    const needed_id = identifier({ state: prev_id.state, name: "needed" })
-    const grown_id = identifier({ state: needed_id.state, name: "grown" })
-    const size_id = identifier({ state: grown_id.state, name: "size" })
-    const total_id = identifier({ state: size_id.state, name: "total" })
-    const maybe_id = identifier({ state: total_id.state, name: "maybe_mem" })
-    const mem_id = identifier({ state: maybe_id.state, name: "chunk_mem" })
-    const chunk_id = identifier({ state: mem_id.state, name: "chunk" })
-    const aligned_id = identifier({ state: chunk_id.state, name: "aligned_addr" })
-    const offset_id = identifier({ state: aligned_id.state, name: "offset" })
+    const tail_id = identifier(ctx, "tail")
+    const prev_id = identifier(ctx, "prev_size")
+    const needed_id = identifier(ctx, "needed")
+    const grown_id = identifier(ctx, "grown")
+    const size_id = identifier(ctx, "size")
+    const total_id = identifier(ctx, "total")
+    const maybe_id = identifier(ctx, "maybe_mem")
+    const mem_id = identifier(ctx, "chunk_mem")
+    const chunk_id = identifier(ctx, "chunk")
+    const aligned_id = identifier(ctx, "aligned_addr")
+    const offset_id = identifier(ctx, "offset")
 
-    const tail_ne_null = binary({
-        state: offset_id.state,
-        operator: O.NotEqual,
-        left: tail_id.id,
-        right: sym.null_val
-    })
+    const tail_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        tail_id,
+        sym.null_val
+    )
 
-    const unwrap_tail = optionalUnwrap({ state: tail_ne_null.state, value: tail_id.id })
+    const unwrap_tail = optionalUnwrap(ctx, tail_id)
+    const tail_size = field(ctx, unwrap_tail, "size")
 
-    const tail_size = field({
-        state: unwrap_tail.state,
-        target: unwrap_tail.id,
-        name: "size"
-    })
+    const prev_expr = conditional(
+        ctx,
+        { condition: tail_ne_null, yes: tail_size, no: sym.min_chunk }
+    )
 
-    const prev_expr = conditional({
-        state: tail_size.state,
-        condition: tail_ne_null.id,
-        yes: tail_size.id,
-        no: sym.min_chunk
-    })
+    const needed_expr = binary(
+        ctx,
+        O.SaturatingAdd,
+        spec.len_id,
+        spec.align_bytes_id
+    )
 
-    const needed_expr = binary({
-        state: prev_expr.state,
-        operator: O.SaturatingAdd,
-        left: in.len_id,
-        right: in.align_bytes_id
-    })
+    const half_prev = builtin(ctx, B.DivTrunc, [prev_id, sym.two])
 
-    const half_prev = builtin({
-        state: needed_expr.state,
-        name: B.DivTrunc,
-        arguments: [prev_id.id, sym.two]
-    })
+    const grown_raw = binary(
+        ctx,
+        O.SaturatingAdd,
+        prev_id,
+        half_prev
+    )
 
-    const grown_raw = binary({
-        state: half_prev.state,
-        operator: O.SaturatingAdd,
-        left: prev_id.id,
-        right: half_prev.id
-    })
+    const lt_cap = binary(
+        ctx,
+        O.Less,
+        grown_raw,
+        sym.chunk_cap
+    )
 
-    const lt_cap = binary({
-        state: grown_raw.state,
-        operator: O.Less,
-        left: grown_raw.id,
-        right: sym.chunk_cap
-    })
+    const grown_expr = conditional(
+        ctx,
+        { condition: lt_cap, yes: grown_raw, no: sym.chunk_cap }
+    )
 
-    const grown_expr = conditional({
-        state: lt_cap.state,
-        condition: lt_cap.id,
-        yes: grown_raw.id,
-        no: sym.chunk_cap
-    })
+    const size_expr = builtin(ctx, B.Max, [needed_id, grown_id])
 
-    const size_expr = builtin({
-        state: grown_expr.state,
-        name: B.Max,
-        arguments: [needed_id.id, grown_id.id]
-    })
+    const total_expr = binary(
+        ctx,
+        O.SaturatingAdd,
+        spec.header_id,
+        size_id
+    )
 
-    const total_expr = binary({
-        state: size_expr.state,
-        operator: O.SaturatingAdd,
-        left: in.header_id,
-        right: size_id.id
-    })
+    const align_type = stdPath(ctx, ["mem", "Alignment"])
 
-    const align_type = stdPath({
-        state: {
-            ...s0.ast,
-            context: total_expr.state,
-            valid: s0.ast.valid && total_expr.state.valid
-        },
-        parts: ["mem", "Alignment"]
-    })
+    const chunk_align = methodCall(
+        ctx,
+        align_type,
+        "fromByteUnits",
+        [sym.chunk_align]
+    )
 
-    const chunk_align = methodCall({
-        state: align_type.state,
-        target: align_type.id,
-        member: "fromByteUnits",
-        arguments: [sym.chunk_align]
-    })
+    const self_child = field(ctx, sym.self_id, "child")
 
-    const self_child = field({
-        state: chunk_align.state.context,
-        target: sym.self_id,
-        name: "child"
-    })
+    const raw_alloc = methodCall(
+        ctx,
+        self_child,
+        "rawAlloc",
+        [total_id, chunk_align, spec.ret_addr_id]
+    )
 
-    const raw_alloc = methodCall({
-        state: {
-            ...chunk_align.state,
-            context: self_child.state,
-            valid: chunk_align.state.valid && self_child.state.valid
-        },
-        target: self_child.id,
-        member: "rawAlloc",
-        arguments: [total_id.id, chunk_align.id, in.ret_addr_id]
-    })
+    const size = conditional(
+        ctx,
+        { condition: debug.cache, yes: size_expr, no: needed_id }
+    )
 
-    const debug = s0.debug
+    const large = binary(
+        ctx,
+        O.GreaterEqual,
+        size_id,
+        debug.page
+    )
 
-    const size = conditional({
-        state: raw_alloc.state.context,
-        condition: debug.cache,
-        yes: size_expr.id,
-        no: needed_id.id
-    })
+    const guard = binary(
+        ctx,
+        O.LogicalAnd,
+        debug.guard,
+        large
+    )
 
-    const large = binary({
-        state: size.state,
-        operator: O.GreaterEqual,
-        left: size_id.id,
-        right: debug.page
-    })
+    const guarded = invoke(
+        ctx,
+        ["rtAllocGuarded"],
+        [spec.header_id, size_id],
+        false
+    )
 
-    const guard = binary({
-        state: large.state,
-        operator: O.LogicalAnd,
-        left: debug.guard,
-        right: large.id
-    })
+    const choose = conditional(ctx, { condition: guard, yes: guarded, no: raw_alloc })
 
-    const guarded = invoke({
-        state: guard.state,
-        path: ["rtAllocGuarded"],
-        arguments: [in.header_id, size_id.id],
-        fallible: false
-    })
-
-    const choose = conditional({
-        state: guarded.state,
-        condition: guard.id,
-        yes: guarded.id,
-        no: raw_alloc.id
-    })
-
-    const allocate = conditional({
-        state: choose.state,
-        condition: debug.guard_supported,
-        yes: choose.id,
-        no: raw_alloc.id
-    })
+    const allocate = conditional(
+        ctx,
+        { condition: debug.guard_supported, yes: choose, no: raw_alloc }
+    )
 
     return {
-        state: {
-            ...s0,
-            ast: {
-                ...raw_alloc.state,
-                context: allocate.state,
-                valid: raw_alloc.state.valid && allocate.state.valid
-            }
-        },
-        tail_id: tail_id.id,
-        maybe_id: maybe_id.id,
-        mem_id: mem_id.id,
-        chunk_id: chunk_id.id,
-        aligned_id: aligned_id.id,
-        offset_id: offset_id.id,
-        size_id: size_id.id,
-        tail_ne_null: tail_ne_null.id,
-        unwrap_tail: unwrap_tail.id,
-        prev_expr: prev_expr.id,
-        needed_expr: needed_expr.id,
-        grown_expr: grown_expr.id,
-        size_expr: size.id,
-        total_expr: total_expr.id,
-        raw_alloc: allocate.id
+        tail_id,
+        maybe_id,
+        mem_id,
+        chunk_id,
+        aligned_id,
+        offset_id,
+        size_id,
+        tail_ne_null,
+        unwrap_tail,
+        prev_expr,
+        needed_expr,
+        grown_expr,
+        size_expr: size,
+        total_expr,
+        raw_alloc: allocate
     }
 }

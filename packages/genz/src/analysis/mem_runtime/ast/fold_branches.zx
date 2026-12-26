@@ -1,69 +1,162 @@
-import { close, open, selection } from "@/ast/statements/builder"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
 
-import type { State } from "../model"
+import { StatementsKind } from "@/printer/model"
+
+import type { MemState } from "../model"
 
 export type BranchArm = { cond: u32, first: u32, count: u32 }
 
-export type Input = {
-    state: State,
+export default function foldBranches(
+    mut s: MemState,
     arms: BranchArm[],
     else_first: u32,
     else_count: u32
-}
-
-export type Output = State
-
-export default function (in: Input): Output {
-    if (in.arms.is_empty) {
-        return in.state
+): void {
+    if (arms.is_empty) {
+        return
     }
 
-    const saved = open(in.state.statements)
+    const base = s.statements.base
+    const start_tags = integers.narrow(s.statements.tags.length)
+    const start_conds = integers.narrow(s.statements.branch_condition.length)
+    const empty_tags: StatementsKind[] = []
+    const empty_u32: u32[] = []
+    const empty_cap: u8[]?[] = []
+    const empty_bool: bool[] = []
 
-    return loop({
-        stmts: saved.state,
-        pos: in.arms.length,
-        no_first: in.else_first,
-        no_count: in.else_count
+    const res = loop({
+        pos: arms.length,
+        valid: s.statements.valid,
+        no_first: else_first,
+        no_count: else_count,
+        tags: empty_tags,
+        offsets: empty_u32,
+        branch_condition: empty_u32,
+        branch_yes_start: empty_u32,
+        branch_yes_len: empty_u32,
+        branch_no_start: empty_u32,
+        branch_no_len: empty_u32,
+        branch_capture: empty_cap,
+        branch_capture_reference: empty_bool,
+        branch_error_capture: empty_cap
     }, {
         while: cur => cur.pos > 1,
         next: cur => {
             cur.pos -= 1
-            const arm = in.arms[cur.pos]
-            const sc = open(cur.stmts)
+            const arm = arms[cur.pos]
+            const tag_count: u32 = integers.narrow(cur.tags.length)
+            const total = base + start_tags + tag_count
+            const first = base + start_tags + tag_count
+            const count: u32 = match {
+                !cur.valid || total >= max_u32 => 0,
+                _ => 1
+            }
 
-            const sel = selection({
-                state: sc.state,
-                condition: arm.cond,
-                yes_first: arm.first,
-                yes_count: arm.count,
-                no_first: cur.no_first,
-                no_count: cur.no_count
-            })
+            if (count.is_zero) {
+                cur.valid = false
+            } else {
+                const offset: u32 =
+                    start_conds + integers.narrow(cur.branch_condition.length)
 
-            const cl = close(sel)
+                cur.tags = cur.tags.push(StatementsKind.Branch).value
+                cur.offsets = cur.offsets.push(offset).value
+            }
 
-            cur.stmts = cl.state
-            cur.no_first = cl.first
-            cur.no_count = cl.count
+            cur.branch_condition = cur.branch_condition.push(arm.cond).value
+            cur.branch_yes_start = cur.branch_yes_start.push(arm.first).value
+            cur.branch_yes_len = cur.branch_yes_len.push(arm.count).value
+            cur.branch_no_start = cur.branch_no_start.push(cur.no_first).value
+            cur.branch_no_len = cur.branch_no_len.push(cur.no_count).value
+            cur.branch_capture = cur.branch_capture.push(null).value
+            cur.branch_capture_reference =
+                cur.branch_capture_reference.push(false).value
+            cur.branch_error_capture = cur.branch_error_capture.push(null).value
+            cur.no_first = first
+            cur.no_count = count
         },
-        return: cur => {
-            const first_arm = in.arms[0]
-
-            const done = selection({
-                state: {
-                    ...cur.stmts,
-                    root_tags: saved.parent_tags,
-                    root_offsets: saved.parent_offsets
-                },
-                condition: first_arm.cond,
-                yes_first: first_arm.first,
-                yes_count: first_arm.count,
-                no_first: cur.no_first,
-                no_count: cur.no_count
-            })
-
-            return { ...in.state, statements: done }
-        }
+        return: cur => cur.pick(
+            "valid",
+            "no_first",
+            "no_count",
+            "tags",
+            "offsets",
+            "branch_condition",
+            "branch_yes_start",
+            "branch_yes_len",
+            "branch_no_start",
+            "branch_no_len",
+            "branch_capture",
+            "branch_capture_reference",
+            "branch_error_capture"
+        )
     })
+
+    s.statements.valid = res.valid
+    s.statements.tags = s.statements.tags.concat(res.tags).value
+    s.statements.offsets = s.statements.offsets.concat(res.offsets).value
+
+    s.statements.branch_condition =
+        s.statements.branch_condition.concat(res.branch_condition).value
+
+    s.statements.branch_yes_start =
+        s.statements.branch_yes_start.concat(res.branch_yes_start).value
+
+    s.statements.branch_yes_len =
+        s.statements.branch_yes_len.concat(res.branch_yes_len).value
+
+    s.statements.branch_no_start =
+        s.statements.branch_no_start.concat(res.branch_no_start).value
+
+    s.statements.branch_no_len =
+        s.statements.branch_no_len.concat(res.branch_no_len).value
+
+    s.statements.branch_capture =
+        s.statements.branch_capture.concat(res.branch_capture).value
+
+    s.statements.branch_capture_reference =
+        s.statements.branch_capture_reference.concat(res.branch_capture_reference).value
+
+    s.statements.branch_error_capture =
+        s.statements.branch_error_capture.concat(res.branch_error_capture).value
+
+    const first_arm = arms[0]
+
+    const length =
+        s.statements.base + s.statements.tags.length + s.statements.root_tags.length
+
+    if (!s.statements.valid || length >= max_u32) {
+        s.statements.valid = false
+    } else {
+        const offset = integers.narrow(s.statements.branch_condition.length)
+
+        s.statements.root_tags =
+            s.statements.root_tags.push(StatementsKind.Branch).value
+
+        s.statements.root_offsets = s.statements.root_offsets.push(offset).value
+    }
+
+    s.statements.branch_condition =
+        s.statements.branch_condition.push(first_arm.cond).value
+
+    s.statements.branch_yes_start =
+        s.statements.branch_yes_start.push(first_arm.first).value
+
+    s.statements.branch_yes_len =
+        s.statements.branch_yes_len.push(first_arm.count).value
+
+    s.statements.branch_no_start =
+        s.statements.branch_no_start.push(res.no_first).value
+
+    s.statements.branch_no_len =
+        s.statements.branch_no_len.push(res.no_count).value
+
+    s.statements.branch_capture =
+        s.statements.branch_capture.push(null).value
+
+    s.statements.branch_capture_reference =
+        s.statements.branch_capture_reference.push(false).value
+
+    s.statements.branch_error_capture =
+        s.statements.branch_error_capture.push(null).value
 }

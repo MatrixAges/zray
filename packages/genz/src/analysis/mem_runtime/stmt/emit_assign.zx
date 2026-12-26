@@ -1,0 +1,7 @@
+import { assignment } from "@/ast/statements/builder"
+
+import type { MemState } from "../model"
+
+export default function emitAssign(mut s: MemState, target: u32, value: u32): void {
+    s.statements = assignment({ state: s.statements, target, value })
+}

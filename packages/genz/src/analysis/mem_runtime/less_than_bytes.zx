@@ -1,122 +1,91 @@
-import { addFn, callId } from "@/analysis/runtime_ast"
-import { binary, conditional, field } from "@/ast/context"
-import { binding, close, guard, open, result } from "@/ast/statements/builder"
+import { addFn, callId } from "@/analysis/runtime_ast/mut"
+import { binary, conditional, field } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import type { State } from "./model"
+import {
+    closeScope,
+    emitBind,
+    emitGuard,
+    emitResult,
+    openScope
+} from "./stmt"
 
-export type Input = State
+import type { MemState, Symbols } from "./model"
 
-export type Output = State
+export default function lessThanBytes(mut s: MemState, syms: Symbols): void {
+    const a_len = field(s.ast.context, syms.a, "len".bytes)
+    const b_len = field(s.ast.context, syms.b, "len".bytes)
+    const a_ptr = field(s.ast.context, syms.a, "ptr".bytes)
+    const b_ptr = field(s.ast.context, syms.b, "ptr".bytes)
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const c0 = in.ast.context
+    const ptr_eq = binary(
+        s.ast.context,
+        Op.Equal,
+        a_ptr,
+        b_ptr
+    )
 
-    const a_len = field({ state: c0, target: syms.a, name: "len" })
-    const b_len = field({ state: a_len.state, target: syms.b, name: "len" })
-    const a_ptr = field({ state: b_len.state, target: syms.a, name: "ptr" })
-    const b_ptr = field({ state: a_ptr.state, target: syms.b, name: "ptr" })
+    const lt_expr = binary(
+        s.ast.context,
+        Op.Less,
+        a_len,
+        b_len
+    )
 
-    const ptr_eq = binary({
-        state: b_ptr.state,
-        operator: Op.Equal,
-        left: a_ptr.id,
-        right: b_ptr.id
+    const n_val = conditional(
+        s.ast.context,
+        { condition: syms.len_lt, yes: a_len, no: b_len }
+    )
+
+    const n_zero = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.n,
+        syms.zero
+    )
+
+    const n_le16 = binary(
+        s.ast.context,
+        Op.LessEqual,
+        syms.n,
+        syms.sixteen
+    )
+
+    const call_16 = callId(s.ast.context, "lessThanBytes16", [
+        syms.a,
+        syms.b,
+        syms.zero,
+        syms.n,
+        syms.len_lt
+    ])
+
+    const call_large = callId(s.ast.context, "lessThanBytesLarge", [
+        syms.a,
+        syms.b,
+        syms.n,
+        syms.len_lt
+    ])
+
+    const fn_scope = openScope(s)
+
+    emitBind(s, { name: "len_lt".bytes, value: lt_expr, mutable: false })
+    emitGuard(s, ptr_eq, syms.len_lt)
+    emitBind(s, { name: "n".bytes, value: n_val, mutable: false })
+    emitGuard(s, n_zero, syms.len_lt)
+    emitGuard(s, n_le16, call_16)
+    emitResult(s, call_large)
+
+    const fn_closed = closeScope(s)
+
+    addFn(s.ast, {
+        name: "lessThanBytes",
+        params: [
+            { name: "a", value: syms.u8_const_slice },
+            { name: "b", value: syms.u8_const_slice }
+        ],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: true
     })
-
-    const lt_expr = binary({
-        state: ptr_eq.state,
-        operator: Op.Less,
-        left: a_len.id,
-        right: b_len.id
-    })
-
-    const n_val = conditional({
-        state: lt_expr.state,
-        condition: syms.len_lt,
-        yes: a_len.id,
-        no: b_len.id
-    })
-
-    const n_zero = binary({
-        state: n_val.state,
-        operator: Op.Equal,
-        left: syms.n,
-        right: syms.zero
-    })
-
-    const n_le16 = binary({
-        state: n_zero.state,
-        operator: Op.LessEqual,
-        left: syms.n,
-        right: syms.sixteen
-    })
-
-    const call_16 = callId({
-        state: {
-            ...in.ast,
-            context: n_le16.state,
-            valid: in.ast.valid && n_le16.state.valid
-        },
-        name: "lessThanBytes16",
-        arguments: [
-            syms.a,
-            syms.b,
-            syms.zero,
-            syms.n,
-            syms.len_lt
-        ]
-    })
-
-    const call_large = callId({
-        state: call_16.state,
-        name: "lessThanBytesLarge",
-        arguments: [
-            syms.a,
-            syms.b,
-            syms.n,
-            syms.len_lt
-        ]
-    })
-
-    const fn_scope = open(in.statements)
-
-    const b_lt = binding({
-        state: fn_scope.state,
-        name: "len_lt",
-        value: lt_expr.id,
-        mutable: false
-    })
-
-    const g_ptr = guard({ state: b_lt, condition: ptr_eq.id, value: syms.len_lt })
-
-    const b_n = binding({
-        state: g_ptr,
-        name: "n",
-        value: n_val.id,
-        mutable: false
-    })
-
-    const g_zero = guard({ state: b_n, condition: n_zero.id, value: syms.len_lt })
-    const g_16 = guard({ state: g_zero, condition: n_le16.id, value: call_16.id })
-    const fn_ret = result({ state: g_16, value: call_large.id })
-    const fn_closed = close(fn_ret)
-
-    return {
-        ...in,
-        ast: addFn({
-            state: call_large.state,
-            name: "lessThanBytes",
-            params: [
-                { name: "a", value: syms.u8_const_slice },
-                { name: "b", value: syms.u8_const_slice }
-            ],
-            return_type: syms.bool_prim,
-            body_start: fn_closed.first,
-            body_count: fn_closed.count,
-            exported: true
-        }),
-        statements: fn_closed.state
-    }
 }

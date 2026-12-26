@@ -1,84 +1,79 @@
-import { binary, subscript } from "@/ast/context"
-import { assignment, open, whileLoop } from "@/ast/statements/builder"
+import { binary, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import type { State } from "../model"
+import { closeWhile, emitAssign, openScope } from "../stmt"
 
-export type Input = {
-    state: State,
+import type { MemState, Symbols } from "../model"
+
+export type FixupSpec = {
     starts: u32[],
     ends: u32[],
     adds: u32[],
     d_p1: u32
 }
 
-export type Output = State
+export default function prefixFixup(
+    mut s: MemState,
+    syms: Symbols,
+    spec: FixupSpec
+): void {
+    const cnt_d = subscript(s.ast.context, syms.counts, syms.d)
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-
-    const cnt_d = subscript({
-        state: in.state.ast.context,
-        target: syms.counts,
-        index: syms.d
+    emitFixupPart(s, syms, {
+        cnt_d,
+        start: spec.starts[0],
+        end: spec.ends[0],
+        add: spec.adds[0],
+        d_p1: spec.d_p1
     })
 
-    const fixup = loop({
-        state: cnt_d.state,
-        stmts: in.state.statements,
-        whiles: in.state.whiles,
-        part: 0
-    }, {
-        while: s => s.part < 3,
-        next: s => {
-            const cond = binary({
-                state: s.state,
-                operator: Op.Less,
-                left: syms.d,
-                right: in.ends[s.part]
-            })
-
-            const sum = binary({
-                state: cond.state,
-                operator: Op.Add,
-                left: cnt_d.id,
-                right: in.adds[s.part]
-            })
-
-            const set_d = assignment({
-                state: s.stmts,
-                target: syms.d,
-                value: in.starts[s.part]
-            })
-
-            const w_fix = open(set_d)
-
-            const add_c = assignment({
-                state: w_fix.state,
-                target: cnt_d.id,
-                value: sum.id
-            })
-
-            const inc_d = assignment({ state: add_c, target: syms.d, value: in.d_p1 })
-
-            const done_fix = whileLoop({
-                scope: { ...w_fix, state: inc_d },
-                columns: s.whiles,
-                condition: cond.id
-            })
-
-            s.state = sum.state
-            s.stmts = done_fix.state
-            s.whiles = done_fix.columns
-            s.part += 1
-        }
+    emitFixupPart(s, syms, {
+        cnt_d,
+        start: spec.starts[1],
+        end: spec.ends[1],
+        add: spec.adds[1],
+        d_p1: spec.d_p1
     })
 
-    return {
-        ...in.state,
-        ast.context: fixup.state,
-        ast.valid: in.state.ast.valid && fixup.state.valid,
-        statements: fixup.stmts,
-        whiles: fixup.whiles
+    emitFixupPart(s, syms, {
+        cnt_d,
+        start: spec.starts[2],
+        end: spec.ends[2],
+        add: spec.adds[2],
+        d_p1: spec.d_p1
+    })
+}
+
+function emitFixupPart(
+    mut s: MemState,
+    syms: Symbols,
+    part: {
+        cnt_d: u32,
+        start: u32,
+        end: u32,
+        add: u32,
+        d_p1: u32
     }
+): void {
+    const cond = binary(
+        s.ast.context,
+        Op.Less,
+        syms.d,
+        part.end
+    )
+
+    const sum = binary(
+        s.ast.context,
+        Op.Add,
+        part.cnt_d,
+        part.add
+    )
+
+    emitAssign(s, syms.d, part.start)
+
+    const w_fix = openScope(s)
+
+    emitAssign(s, part.cnt_d, sum)
+    emitAssign(s, syms.d, part.d_p1)
+    closeWhile(s, w_fix, cond)
 }

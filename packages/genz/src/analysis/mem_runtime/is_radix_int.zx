@@ -1,101 +1,105 @@
-import { addFn } from "@/analysis/runtime_ast"
-import { binary, builtin, text } from "@/ast/context"
-import { close, open, result } from "@/ast/statements/builder"
+import { addFn } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
     ExpressionsKind
 } from "@/printer/model"
 
-import type { State } from "./model"
+import { closeScope, emitResult, openScope } from "./stmt"
 
-export type Input = State
+import type { Context } from "@/ast/emit"
+import type { MemState, Symbols } from "./model"
 
-export type Output = State
+export default function isRadixInt(mut s: MemState, syms: Symbols): void {
+    const signed_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "signed".bytes)
+    const i8_ty = builtin(s.ast.context, Fn.Int, [signed_tag, syms.eight])
+    const i16_ty = builtin(s.ast.context, Fn.Int, [signed_tag, syms.sixteen])
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const c0 = in.ast.context
-
-    const signed_tag = text({
-        state: c0,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "signed"
-    })
-
-    const i8_ty = builtin({
-        state: signed_tag.state,
-        name: Fn.Int,
-        arguments: [signed_tag.id, syms.eight]
-    })
-
-    const i16_ty = builtin({
-        state: i8_ty.state,
-        name: Fn.Int,
-        arguments: [signed_tag.id, syms.sixteen]
-    })
-
-    const types = [
+    const unsigned_or = orGroup(s.ast.context, syms.t, [
         syms.u8_prim,
         syms.u16_prim,
         syms.u32_prim,
-        syms.u64_prim,
-        i8_ty.id,
-        i16_ty.id,
+        syms.u64_prim
+    ])
+
+    const signed_or = orGroup(s.ast.context, syms.t, [
+        i8_ty,
+        i16_ty,
         syms.i32_prim,
         syms.i64_prim
-    ]
+    ])
 
-    const zero: u32 = 0
+    const combined = binary(
+        s.ast.context,
+        Op.LogicalOr,
+        unsigned_or,
+        signed_or
+    )
 
-    const combined = loop({ state: i16_ty.state, index: 0, expr: zero }, {
-        while: s => s.index < types.length,
-        next: s => {
-            const eq = binary({
-                state: s.state,
-                operator: Op.Equal,
-                left: syms.t,
-                right: types[s.index]
-            })
+    const fn_scope = openScope(s)
 
-            if (s.index.is_zero) {
-                s.state = eq.state
-                s.expr = eq.id
-            } else {
-                const or_expr = binary({
-                    state: eq.state,
-                    operator: Op.LogicalOr,
-                    left: s.expr,
-                    right: eq.id
-                })
+    emitResult(s, combined)
 
-                s.state = or_expr.state
-                s.expr = or_expr.id
-            }
+    const fn_closed = closeScope(s)
 
-            s.index += 1
-        }
+    addFn(s.ast, {
+        name: "isRadixInt",
+        params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
+        return_type: syms.bool_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
     })
+}
 
-    const fn_scope = open(in.statements)
-    const fn_ret = result({ state: fn_scope.state, value: combined.expr })
-    const fn_closed = close(fn_ret)
+function orGroup(mut ctx: Context, t_id: u32, types: u32[]): u32 {
+    const eq0 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[0]
+    )
 
-    return {
-        ...in,
-        ast: addFn({
-            state: {
-                ...in.ast,
-                context: combined.state,
-                valid: in.ast.valid && combined.state.valid
-            },
-            name: "isRadixInt",
-            params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
-            return_type: syms.bool_prim,
-            body_start: fn_closed.first,
-            body_count: fn_closed.count,
-            exported: false
-        }),
-        statements: fn_closed.state
-    }
+    const eq1 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[1]
+    )
+
+    const eq2 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[2]
+    )
+
+    const eq3 = binary(
+        ctx,
+        Op.Equal,
+        t_id,
+        types[3]
+    )
+
+    const or01 = binary(
+        ctx,
+        Op.LogicalOr,
+        eq0,
+        eq1
+    )
+
+    const or23 = binary(
+        ctx,
+        Op.LogicalOr,
+        eq2,
+        eq3
+    )
+
+    return binary(
+        ctx,
+        Op.LogicalOr,
+        or01,
+        or23
+    )
 }

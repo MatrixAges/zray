@@ -1,184 +1,146 @@
-import { callId } from "@/analysis/runtime_ast"
-import { binary, builtin, identifier, integer } from "@/ast/context"
-import {
-    binding,
-    branch,
-    close,
-    elseBranch,
-    evaluate,
-    open,
-    result
-} from "@/ast/statements/builder"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, identifier, integer } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr } from "../ast"
+import {
+    closeBranch,
+    closeElseBranch,
+    closeScope,
+    emitBind,
+    emitEval,
+    emitResult,
+    openScope
+} from "../stmt"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
 
-export type Input = { state: State, items_len: u32 }
+export default function msdDispatch(
+    mut s: MemState,
+    syms: Symbols,
+    items_len: u32
+): void {
+    const top_rb_id = identifier(s.ast.context, "top_rb".bytes)
+    const n_10 = integer(s.ast.context, 10)
+    const n_12 = integer(s.ast.context, 12)
+    const n_1024 = integer(s.ast.context, 1024)
 
-export type Output = State
+    const varies_eq_0 = binary(
+        s.ast.context,
+        Op.Equal,
+        syms.varies,
+        syms.zero
+    )
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-    const top_rb_id = identifier({ state: in.state.ast.context, name: "top_rb" })
-    const n_10 = integer({ state: top_rb_id.state, value: 10 })
-    const n_12 = integer({ state: n_10.state, value: 12 })
-    const n_1024 = integer({ state: n_12.state, value: 1024 })
+    const le_256 = binary(
+        s.ast.context,
+        Op.LessEqual,
+        items_len,
+        syms.two_fifty_six
+    )
 
-    const varies_eq_0 = binary({
-        state: n_1024.state,
-        operator: Op.Equal,
-        left: syms.varies,
-        right: syms.zero
-    })
+    const le_1024 = binary(
+        s.ast.context,
+        Op.LessEqual,
+        items_len,
+        n_1024
+    )
 
-    const le_256 = binary({
-        state: varies_eq_0.state,
-        operator: Op.LessEqual,
-        left: in.items_len,
-        right: syms.two_fifty_six
-    })
+    const try_256 = callId(s.ast.context, "tryStackMsd", [
+        syms.t,
+        syms.two_fifty_six,
+        syms.eight,
+        syms.items,
+        syms.varies,
+        syms.tmp_buf
+    ])
 
-    const le_1024 = binary({
-        state: le_256.state,
-        operator: Op.LessEqual,
-        left: in.items_len,
-        right: n_1024.id
-    })
+    const try_1024 = callId(s.ast.context, "tryStackMsd", [
+        syms.t,
+        n_1024,
+        n_10,
+        syms.items,
+        syms.varies,
+        syms.tmp_buf
+    ])
 
-    const try_256 = callId({
-        state: {
-            ...in.state.ast,
-            context: le_1024.state,
-            valid: in.state.ast.valid && le_1024.state.valid
-        },
-        name: "tryStackMsd",
-        arguments: [
-            syms.t,
-            syms.two_fifty_six,
-            syms.eight,
-            syms.items,
-            syms.varies,
-            syms.tmp_buf
-        ]
-    })
+    const try_4096 = callId(s.ast.context, "tryStackMsd", [
+        syms.t,
+        syms.four_k,
+        n_12,
+        syms.items,
+        syms.varies,
+        syms.tmp_buf
+    ])
 
-    const try_1024 = callId({
-        state: try_256.state,
-        name: "tryStackMsd",
-        arguments: [
-            syms.t,
-            n_1024.id,
-            n_10.id,
-            syms.items,
-            syms.varies,
-            syms.tmp_buf
-        ]
-    })
+    const clz_v = builtin(s.ast.context, Fn.Clz, [syms.varies])
 
-    const try_4096 = callId({
-        state: try_1024.state,
-        name: "tryStackMsd",
-        arguments: [
-            syms.t,
-            syms.four_k,
-            n_12.id,
-            syms.items,
-            syms.varies,
-            syms.tmp_buf
-        ]
-    })
+    const top_raw = binary(
+        s.ast.context,
+        Op.Subtract,
+        syms.sixty_four,
+        clz_v
+    )
 
-    const clz_v = builtin({
-        state: try_4096.state.context,
-        name: Fn.Clz,
-        arguments: [syms.varies]
-    })
+    const top_val = castExpr(
+        s.ast.context,
+        syms.u8_prim,
+        top_raw,
+        true
+    )
 
-    const top_raw = binary({
-        state: clz_v.state,
-        operator: Op.Subtract,
-        left: syms.sixty_four,
-        right: clz_v.id
-    })
+    const call_msd = callId(s.ast.context, "radixSortMsdBuf", [
+        syms.t,
+        syms.items,
+        top_rb_id,
+        syms.tmp_buf
+    ])
 
-    const ast_top = {
-        ...try_4096.state,
-        context: top_raw.state,
-        valid: try_4096.state.valid && top_raw.state.valid
-    }
+    const sc_v0 = openScope(s)
 
-    const top_val = castExpr({
-        state: { ...in.state, ast: ast_top },
-        target: syms.u8_prim,
-        value: top_raw.id,
-        truncate: true
-    })
+    emitResult(s, null)
+    closeBranch(s, sc_v0, varies_eq_0)
 
-    const call_msd = callId({
-        state: top_val.state.ast,
-        name: "radixSortMsdBuf",
-        arguments: [
-            syms.t,
-            syms.items,
-            top_rb_id.id,
-            syms.tmp_buf
-        ]
-    })
+    const sc_256 = openScope(s)
+    const sc_t1 = openScope(s)
 
-    const sc_v0 = open(top_val.state.statements)
-    const ret_v0 = result({ state: sc_v0.state })
+    emitResult(s, null)
+    closeBranch(s, sc_t1, try_256)
 
-    const br_v0 = branch({
-        scope: { ...sc_v0, state: ret_v0 },
-        condition: varies_eq_0.id
-    })
+    const cl_256 = closeScope(s)
+    const sc_1024 = openScope(s)
+    const sc_t2 = openScope(s)
 
-    const sc_256 = open(br_v0)
-    const sc_t1 = open(sc_256.state)
-    const ret_t1 = result({ state: sc_t1.state })
-    const br_t1 = branch({ scope: { ...sc_t1, state: ret_t1 }, condition: try_256.id })
-    const cl_256 = close(br_t1)
+    emitResult(s, null)
+    closeBranch(s, sc_t2, try_1024)
 
-    const sc_1024 = open(cl_256.state)
-    const sc_t2 = open(sc_1024.state)
-    const ret_t2 = result({ state: sc_t2.state })
-    const br_t2 = branch({ scope: { ...sc_t2, state: ret_t2 }, condition: try_1024.id })
-    const cl_1024 = close(br_t2)
+    const cl_1024 = closeScope(s)
+    const sc_t3 = openScope(s)
 
-    const sc_t3 = open(cl_1024.state)
-    const ret_t3 = result({ state: sc_t3.state })
-    const br_t3 = branch({ scope: { ...sc_t3, state: ret_t3 }, condition: try_4096.id })
+    emitResult(s, null)
+    closeBranch(s, sc_t3, try_4096)
 
-    const br_1024 = elseBranch({
-        scope: { ...sc_1024, state: br_t3 },
-        condition: le_1024.id,
-        yes_first: cl_1024.first,
-        yes_count: cl_1024.count
-    })
+    closeElseBranch(
+        s,
+        sc_1024,
+        { condition: le_1024, yes_first: cl_1024.first, yes_count: cl_1024.count }
+    )
 
-    const br_256 = elseBranch({
-        scope: { ...sc_256, state: br_1024 },
-        condition: le_256.id,
-        yes_first: cl_256.first,
-        yes_count: cl_256.count
-    })
+    closeElseBranch(
+        s,
+        sc_256,
+        { condition: le_256, yes_first: cl_256.first, yes_count: cl_256.count }
+    )
 
-    const b_top = binding({
-        state: br_256,
-        name: "top_rb",
+    emitBind(s, {
+        name: "top_rb".bytes,
         type_expr: syms.u8_prim,
-        value: top_val.id,
+        value: top_val,
         mutable: false
     })
 
-    return {
-        ...top_val.state,
-        ast: call_msd.state,
-        statements: evaluate({ state: b_top, value: call_msd.id, discard: false })
-    }
+    emitEval(s, call_msd)
 }

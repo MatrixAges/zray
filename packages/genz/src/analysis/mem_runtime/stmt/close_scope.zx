@@ -1,0 +1,12 @@
+import { close } from "@/ast/statements/builder"
+
+import type { MemState } from "../model"
+import type { ScopeRange } from "./model"
+
+export default function closeScope(mut s: MemState): ScopeRange {
+    const cl = close(s.statements)
+
+    s.statements = cl.state
+
+    return cl.pick("first", "count")
+}

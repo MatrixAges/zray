@@ -1,38 +1,25 @@
-import { binding, field, slice } from "@/ast/context"
+import { binding, field, slice } from "@/ast/emit"
 
 import scrubBytes from "./scrub_bytes"
 
-import type { State } from "@/analysis/arena_runtime/declarations/model"
-import type { State as Context } from "@/ast/context"
+import type { Env } from "@/analysis/arena_runtime/declarations/model"
+import type { Context } from "@/ast/emit"
 
-export type Input = { state: State, context: Context }
+export default function scrubInline(mut ctx: Context, env: Env): void {
+    binding(
+        ctx,
+        { name: "flags", type_expr: env.symbols.u8_prim, value: env.debug.flags }
+    )
 
-export type Output = Context
+    const buf = field(ctx, env.symbols.self_id, "inline_buf")
+    const end = field(ctx, env.symbols.self_id, "inline_end")
 
-export default function (in: Input): Output {
-    const s = in.state
+    const bytes = slice(ctx, { target: buf, start: env.symbols.zero, end })
 
-    const flags = binding({
-        state: in.context,
-        name: "flags",
-        type_expr: s.symbols.u8_prim,
-        value: s.debug.flags
-    })
-
-    const buf = field({ state: flags, target: s.symbols.self_id, name: "inline_buf" })
-    const end = field({ state: buf.state, target: s.symbols.self_id, name: "inline_end" })
-
-    const bytes = slice({
-        state: end.state,
-        target: buf.id,
-        start: s.symbols.zero,
-        end: end.id
-    })
-
-    return scrubBytes({
-        state: bytes.state,
-        condition: s.debug.scrub,
-        bytes: bytes.id,
-        name: "rtScrubSlice"
-    })
+    scrubBytes(
+        ctx,
+        env.debug.scrub,
+        bytes,
+        "rtScrubSlice"
+    )
 }

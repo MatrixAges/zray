@@ -1,57 +1,45 @@
-import { callId } from "@/analysis/runtime_ast"
-import { binary } from "@/ast/context"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { binary } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import castExpr from "./cast_expr"
 
-import type { Node as Output, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = {
-    state: State,
-    item: u32,
-    shift?: u32,
-    mask?: u32
-}
+export type OrderDigitSpec = { item: u32, shift?: u32, mask?: u32 }
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-
-    const key = callId({
-        state: in.state.ast,
-        name: "radixOrderKey",
-        arguments: [syms.t, in.item]
-    })
+export default function orderDigit(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: OrderDigitSpec
+): u32 {
+    const key = callId(s.context, "radixOrderKey", [syms.t, spec.item])
 
     const shifted = match {
-        in.shift.is_not_null => binary({
-            state: key.state.context,
-            operator: Op.ShiftRight,
-            left: key.id,
-            right: in.shift
-        }),
-        _ => { state: key.state.context, id: key.id }
+        spec.shift.is_not_null => binary(
+            s.context,
+            Op.ShiftRight,
+            key,
+            spec.shift
+        ),
+        _ => key
     }
 
     const masked = match {
-        in.mask.is_not_null => binary({
-            state: shifted.state,
-            operator: Op.BitAnd,
-            left: shifted.id,
-            right: in.mask
-        }),
+        spec.mask.is_not_null => binary(
+            s.context,
+            Op.BitAnd,
+            shifted,
+            spec.mask
+        ),
         _ => shifted
     }
 
-    const next_ast = {
-        ...key.state,
-        context: masked.state,
-        valid: key.state.valid && masked.state.valid
-    }
-
-    return castExpr({
-        state: { ...in.state, ast: next_ast },
-        target: syms.usize_prim,
-        value: masked.id,
-        truncate: true
-    })
+    return castExpr(
+        s.context,
+        syms.usize_prim,
+        masked,
+        true
+    )
 }

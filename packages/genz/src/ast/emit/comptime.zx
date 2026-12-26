@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function comptime(mut ctx: Context, value: u32): u32 {
+    const offset = ctx.expressions.comptime_value.length
+    const id = exprHeader(ctx, ExpressionsKind.ComptimeValue, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.comptime_value = ctx.expressions.comptime_value.push(value).value
+
+    return id
+}

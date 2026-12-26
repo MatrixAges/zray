@@ -1,18 +1,15 @@
-import { call, importPath, standard_name } from "@/ast/context"
+import { stdPath } from "@/analysis/runtime_ast/mut"
+import { call } from "@/ast/emit"
 
-import type { Node, State } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 
-export type Input = { state: State, path: string[], arguments: u32[] }
+export default function stdCall(mut ctx: Context, path: string[], arguments: u32[]): u32 {
+    const callee = stdPath(ctx, path)
 
-export type Output = Node
-
-export default function (in: Input): Output {
-    const callee = importPath({ state: in.state, module: standard_name, path: in.path })
-
-    return call({
-        state: callee.state,
-        callee: callee.id,
-        arguments: in.arguments,
-        fallible: false
-    })
+    return call(
+        ctx,
+        callee,
+        arguments,
+        false
+    )
 }

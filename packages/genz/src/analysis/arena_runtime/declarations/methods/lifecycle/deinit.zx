@@ -1,121 +1,75 @@
-import { addFn, methodCall, stmtPos, whileLoop } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, methodCall } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binding,
     expressionStatement,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 
 import { releaseChunk, scrubInline } from "../debug/hooks"
 import deinitExprs from "./deinit_exprs"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
+export default function deinit(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const e = deinitExprs(s.context, sym)
+    const loop_start = stmtPos(s)
 
-export type Output = State
+    binding(s.context, { name: "chunk", value: e.unwrap_next })
+    assignment(s.context, e.next_id, e.chunk_next)
 
-export default function (in: Input): Output {
-    const e = deinitExprs(in)
-    const sym = e.state.symbols
-    const loop_start = stmtPos(e.state.ast)
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: e.cast_raw })
 
-    const w_ctx0 = binding({
-        state: e.state.ast.context,
-        name: "chunk",
-        value: e.unwrap_next
+    releaseChunk(
+        s.context,
+        env,
+        "chunk",
+        e.free_call
+    )
+
+    const loop_count = stmtPos(s) - loop_start
+    const deinit_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "header", type_expr: sym.usize_prim, value: e.header_expr }
+    )
+
+    scrubInline(s.context, env)
+    variable(s.context, { name: "next", value: e.self_first })
+
+    whileLoop(
+        s.context,
+        { condition: e.next_ne_null, body_start: loop_start, body_count: loop_count }
+    )
+
+    const clear_call = methodCall(
+        s.context,
+        sym.self_id,
+        "clearDirect",
+        []
+    )
+
+    expressionStatement(s.context, clear_call)
+    assignment(s.context, e.self_first, sym.null_val)
+    assignment(s.context, e.self_cur, sym.null_val)
+    assignment(s.context, e.self_end, sym.zero)
+    assignment(s.context, e.self_inline_end, sym.zero)
+
+    const body_count = stmtPos(s) - deinit_start
+
+    const exported = s.source.exported
+
+    addFn(s, {
+        name: "deinit",
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.void_prim,
+        body_start: deinit_start,
+        body_count: body_count,
+        exported
     })
-
-    const w_ctx1 = assignment({ state: w_ctx0, target: e.next_id, value: e.chunk_next })
-
-    const w_ctx2 = binding({
-        state: w_ctx1,
-        name: "raw",
-        type_expr: sym.u8_many_ptr,
-        value: e.cast_raw
-    })
-
-    const w_ctx3 = releaseChunk({
-        state: e.state,
-        context: w_ctx2,
-        name: "chunk",
-        normal: e.free_call
-    })
-
-    const a_d1 = {
-        ...e.state.ast,
-        context: w_ctx3,
-        valid: e.state.ast.valid && w_ctx3.valid
-    }
-
-    const loop_count = stmtPos(a_d1) - loop_start
-    const deinit_start = stmtPos(a_d1)
-
-    const d_ctx0 = binding({
-        state: a_d1.context,
-        name: "header",
-        type_expr: sym.usize_prim,
-        value: e.header_expr
-    })
-
-    const cleaned = scrubInline({ state: e.state, context: d_ctx0 })
-
-    const d_ctx1 = variable({ state: cleaned, name: "next", value: e.self_first })
-
-    const a_d0 = { ...a_d1, context: d_ctx1, valid: a_d1.valid && d_ctx1.valid }
-
-    const a_d2 = whileLoop({
-        state: a_d0,
-        condition: e.next_ne_null,
-        body_start: loop_start,
-        body_count: loop_count
-    })
-
-    const clear_call = methodCall({
-        state: a_d2,
-        target: sym.self_id,
-        member: "clearDirect",
-        arguments: []
-    })
-
-    const clear_stmt = expressionStatement({
-        state: clear_call.state.context,
-        value: clear_call.id
-    })
-
-    const a_d3 = {
-        ...clear_call.state,
-        context: clear_stmt,
-        valid: clear_call.state.valid && clear_stmt.valid
-    }
-
-    const r_ctx0 = assignment({
-        state: a_d3.context,
-        target: e.self_first,
-        value: sym.null_val
-    })
-
-    const r_ctx1 = assignment({ state: r_ctx0, target: e.self_cur, value: sym.null_val })
-    const r_ctx2 = assignment({ state: r_ctx1, target: e.self_end, value: sym.zero })
-
-    const r_ctx3 = assignment({
-        state: r_ctx2,
-        target: e.self_inline_end,
-        value: sym.zero
-    })
-
-    const a_deinit = { ...a_d3, context: r_ctx3, valid: a_d3.valid && r_ctx3.valid }
-
-    return {
-        ...e.state,
-        ast: addFn({
-            state: a_deinit,
-            name: "deinit",
-            params: [{ name: "self", value: sym.this_ptr }],
-            return_type: sym.void_prim,
-            body_start: deinit_start,
-            body_count: stmtPos(a_deinit) - deinit_start,
-            exported: a_deinit.source.exported
-        })
-    }
 }

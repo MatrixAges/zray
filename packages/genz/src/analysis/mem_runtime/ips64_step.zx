@@ -1,51 +1,36 @@
-import { addFn } from "@/analysis/runtime_ast"
-import { integer } from "@/ast/context"
-import { close, open, result } from "@/ast/statements/builder"
+import { addFn } from "@/analysis/runtime_ast/mut"
+import { integer } from "@/ast/emit"
 
 import { phase1, phase2, phase3, probe } from "./ips64_parts"
+import { closeScope, emitResult, openScope } from "./stmt"
 
-import type { State } from "./model"
+import type { MemState, Symbols } from "./model"
 
-export type Input = State
+export default function ips64Step(mut s: MemState, syms: Symbols): void {
+    const n_65 = integer(s.ast.context, 65)
+    const fn_scope = openScope(s)
 
-export type Output = State
+    probe(s, syms)
+    phase1(s, syms)
+    phase2(s, syms)
+    phase3(s, syms)
 
-export default function (in: Input): Output {
-    const syms = in.symbols
-    const n_65 = integer({ state: in.ast.context, value: 65 })
-    const fn_scope = open(in.statements)
+    emitResult(s, n_65)
 
-    const s_probe = probe({
-        ...in,
-        ast.context: n_65.state,
-        ast.valid: in.ast.valid && n_65.state.valid,
-        statements: fn_scope.state
+    const fn_closed = closeScope(s)
+
+    addFn(s.ast, {
+        name: "ips64Step",
+        params: [
+            { name: "T", value: syms.type_prim, comptime_parameter: true },
+            { name: "items", value: syms.t_slice },
+            { name: "shift", value: syms.u6_prim },
+            { name: "tmp_buf", value: syms.t_4k_ptr },
+            { name: "out_end", value: syms.usize_64_ptr }
+        ],
+        return_type: syms.u8_prim,
+        body_start: fn_closed.first,
+        body_count: fn_closed.count,
+        exported: false
     })
-
-    const s_p1 = phase1(s_probe)
-    const s_p2 = phase2(s_p1)
-    const s_p3 = phase3(s_p2)
-
-    const ret_65 = result({ state: s_p3.statements, value: n_65.id })
-    const fn_closed = close(ret_65)
-
-    return {
-        ...s_p3,
-        ast: addFn({
-            state: s_p3.ast,
-            name: "ips64Step",
-            params: [
-                { name: "T", value: syms.type_prim, comptime_parameter: true },
-                { name: "items", value: syms.t_slice },
-                { name: "shift", value: syms.u6_prim },
-                { name: "tmp_buf", value: syms.t_4k_ptr },
-                { name: "out_end", value: syms.usize_64_ptr }
-            ],
-            return_type: syms.u8_prim,
-            body_start: fn_closed.first,
-            body_count: fn_closed.count,
-            exported: false
-        }),
-        statements: fn_closed.state
-    }
 }

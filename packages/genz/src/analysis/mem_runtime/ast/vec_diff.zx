@@ -1,27 +1,21 @@
-import { binary, builtin, text } from "@/ast/context"
+import { binary, builtin, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
     ExpressionsKind
 } from "@/printer/model"
 
-import type { Node as Output, State as Context } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 
-export type Input = { context: Context, left: u32, right: u32 }
+export default function vecDiff(mut ctx: Context, left: u32, right: u32): u32 {
+    const tag = text(ctx, ExpressionsKind.EnumLiteral, "Or".bytes)
 
-export default function (in: Input): Output {
-    const tag = text({
-        state: in.context,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "Or"
-    })
+    const cmp = binary(
+        ctx,
+        Op.NotEqual,
+        left,
+        right
+    )
 
-    const cmp = binary({
-        state: tag.state,
-        operator: Op.NotEqual,
-        left: in.left,
-        right: in.right
-    })
-
-    return builtin({ state: cmp.state, name: Fn.Reduce, arguments: [tag.id, cmp.id] })
+    return builtin(ctx, Fn.Reduce, [tag, cmp])
 }

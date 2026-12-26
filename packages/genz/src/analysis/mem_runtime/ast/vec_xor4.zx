@@ -1,4 +1,4 @@
-import { binary, builtin, integer, text } from "@/ast/context"
+import { binary, builtin, integer, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -7,10 +7,9 @@ import {
 
 import sliceChunk from "./slice_chunk"
 
-import type { Node as Output, State as Context } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 
-export type Input = {
-    context: Context,
+export type VecXor4Spec = {
     zero: u32,
     sixteen: u32,
     thirty_two: u32,
@@ -20,109 +19,96 @@ export type Input = {
     index: u32
 }
 
-export default function (in: Input): Output {
-    const k48 = integer({ state: in.context, value: 48 })
+export default function vecXor4(mut ctx: Context, spec: VecXor4Spec): u32 {
+    const k48 = integer(ctx, 48)
 
-    const off1 = binary({
-        state: k48.state,
-        operator: Op.Add,
-        left: in.index,
-        right: in.sixteen
-    })
+    const off1 = binary(
+        ctx,
+        Op.Add,
+        spec.index,
+        spec.sixteen
+    )
 
-    const off2 = binary({
-        state: off1.state,
-        operator: Op.Add,
-        left: in.index,
-        right: in.thirty_two
-    })
+    const off2 = binary(
+        ctx,
+        Op.Add,
+        spec.index,
+        spec.thirty_two
+    )
 
-    const off3 = binary({
-        state: off2.state,
-        operator: Op.Add,
-        left: in.index,
-        right: k48.id
-    })
+    const off3 = binary(
+        ctx,
+        Op.Add,
+        spec.index,
+        k48
+    )
 
-    const x0 = xorVec(off3.state, in, in.index)
-    const x1 = xorVec(x0.state, in, off1.id)
-    const x2 = xorVec(x1.state, in, off2.id)
-    const x3 = xorVec(x2.state, in, off3.id)
+    const x0 = xorVec(ctx, spec, spec.index)
+    const x1 = xorVec(ctx, spec, off1)
+    const x2 = xorVec(ctx, spec, off2)
+    const x3 = xorVec(ctx, spec, off3)
 
-    const or01 = binary({
-        state: x3.state,
-        operator: Op.BitOr,
-        left: x0.id,
-        right: x1.id
-    })
+    const or01 = binary(
+        ctx,
+        Op.BitOr,
+        x0,
+        x1
+    )
 
-    const or23 = binary({
-        state: or01.state,
-        operator: Op.BitOr,
-        left: x2.id,
-        right: x3.id
-    })
+    const or23 = binary(
+        ctx,
+        Op.BitOr,
+        x2,
+        x3
+    )
 
-    const or_all = binary({
-        state: or23.state,
-        operator: Op.BitOr,
-        left: or01.id,
-        right: or23.id
-    })
+    const or_all = binary(
+        ctx,
+        Op.BitOr,
+        or01,
+        or23
+    )
 
-    const tag = text({
-        state: or_all.state,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "Or"
-    })
+    const tag = text(ctx, ExpressionsKind.EnumLiteral, "Or".bytes)
+    const reduced = builtin(ctx, Fn.Reduce, [tag, or_all])
 
-    const reduced = builtin({
-        state: tag.state,
-        name: Fn.Reduce,
-        arguments: [tag.id, or_all.id]
-    })
-
-    return binary({
-        state: reduced.state,
-        operator: Op.NotEqual,
-        left: reduced.id,
-        right: in.zero
-    })
+    return binary(
+        ctx,
+        Op.NotEqual,
+        reduced,
+        spec.zero
+    )
 }
 
-function xorVec(context: Context, req: Input, offset: u32): Output {
-    const a_chunk = sliceChunk({
-        context,
-        zero: req.zero,
-        target: req.ap,
-        offset,
-        len: req.sixteen
-    })
+function xorVec(mut ctx: Context, spec: VecXor4Spec, offset: u32): u32 {
+    const a_chunk = sliceChunk(
+        ctx,
+        {
+            zero: spec.zero,
+            target: spec.ap,
+            offset,
+            len: spec.sixteen
+        }
+    )
 
-    const a_vec = builtin({
-        state: a_chunk.state,
-        name: Fn.As,
-        arguments: [req.vec16_id, a_chunk.id]
-    })
+    const a_vec = builtin(ctx, Fn.As, [spec.vec16_id, a_chunk])
 
-    const b_chunk = sliceChunk({
-        context: a_vec.state,
-        zero: req.zero,
-        target: req.bp,
-        offset,
-        len: req.sixteen
-    })
+    const b_chunk = sliceChunk(
+        ctx,
+        {
+            zero: spec.zero,
+            target: spec.bp,
+            offset,
+            len: spec.sixteen
+        }
+    )
 
-    const b_vec = builtin({
-        state: b_chunk.state,
-        name: Fn.As,
-        arguments: [req.vec16_id, b_chunk.id]
-    })
+    const b_vec = builtin(ctx, Fn.As, [spec.vec16_id, b_chunk])
 
-    return binary({
-        state: b_vec.state,
-        operator: Op.BitXor,
-        left: a_vec.id,
-        right: b_vec.id
-    })
+    return binary(
+        ctx,
+        Op.BitXor,
+        a_vec,
+        b_vec
+    )
 }

@@ -1,22 +1,14 @@
-import { methodCall, stmtPos } from "@/analysis/runtime_ast"
-import {
-    assignment,
-    binary,
-    field,
-    identifier,
-    result,
-    slice
-} from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { methodCall } from "@/analysis/runtime_ast/mut"
+import { assignment, binary, field, identifier, result, slice } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import inlineRange from "../inline_range"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../../model"
 
-export type Input = { state: State, align_id: u32, len_id: u32 }
-
-export type Output = {
-    state: State,
+export type InlineFast = {
     inline_buf_addr: u32,
     inline_base_expr: u32,
     inline_aligned_expr: u32,
@@ -26,114 +18,90 @@ export type Output = {
     yes_count: u32
 }
 
-export default function (in: Input): Output {
-    const r = inlineRange({ state: in.state, with_bounds: false })
+export default function inlineFast(
+    mut s: RuntimeState,
+    sym: Symbols,
+    spec: { align_id: u32, len_id: u32 }
+): InlineFast {
+    const r = inlineRange(s.context, sym, false)
 
-    const inline_aligned_id = identifier({
-        state: r.state.ast.context,
-        name: "inline_aligned"
-    })
+    const inline_aligned_id = identifier(s.context, "inline_aligned")
+    const inline_offset_id = identifier(s.context, "inline_offset")
 
-    const inline_offset_id = identifier({
-        state: inline_aligned_id.state,
-        name: "inline_offset"
-    })
+    const inline_cursor = binary(
+        s.context,
+        O.Add,
+        r.inline_base_id,
+        r.self_inline_end
+    )
 
-    const inline_cursor = binary({
-        state: inline_offset_id.state,
-        operator: O.Add,
-        left: r.inline_base_id,
-        right: r.self_inline_end
-    })
+    const inline_aligned_expr = methodCall(
+        s.context,
+        spec.align_id,
+        "forward",
+        [inline_cursor]
+    )
 
-    const inline_aligned_expr = methodCall({
-        state: {
-            ...r.state.ast,
-            context: inline_cursor.state,
-            valid: r.state.ast.valid && inline_cursor.state.valid
-        },
-        target: in.align_id,
-        member: "forward",
-        arguments: [inline_cursor.id]
-    })
+    const inline_offset_expr = binary(
+        s.context,
+        O.Subtract,
+        inline_aligned_id,
+        r.inline_base_id
+    )
 
-    const inline_offset_expr = binary({
-        state: inline_aligned_expr.state.context,
-        operator: O.Subtract,
-        left: inline_aligned_id.id,
-        right: r.inline_base_id
-    })
+    const off_le_cap = binary(
+        s.context,
+        O.LessEqual,
+        inline_offset_id,
+        r.inline_len
+    )
 
-    const off_le_cap = binary({
-        state: inline_offset_expr.state,
-        operator: O.LessEqual,
-        left: inline_offset_id.id,
-        right: r.inline_len
-    })
+    const avail = binary(
+        s.context,
+        O.Subtract,
+        r.inline_len,
+        inline_offset_id
+    )
 
-    const avail = binary({
-        state: off_le_cap.state,
-        operator: O.Subtract,
-        left: r.inline_len,
-        right: inline_offset_id.id
-    })
+    const len_le_avail = binary(
+        s.context,
+        O.LessEqual,
+        spec.len_id,
+        avail
+    )
 
-    const len_le_avail = binary({
-        state: avail.state,
-        operator: O.LessEqual,
-        left: in.len_id,
-        right: avail.id
-    })
+    const inline_fits = binary(
+        s.context,
+        O.LogicalAnd,
+        off_le_cap,
+        len_le_avail
+    )
 
-    const inline_fits = binary({
-        state: len_le_avail.state,
-        operator: O.LogicalAnd,
-        left: off_le_cap.id,
-        right: len_le_avail.id
-    })
+    const inline_new_end = binary(
+        s.context,
+        O.Add,
+        inline_offset_id,
+        spec.len_id
+    )
 
-    const inline_new_end = binary({
-        state: inline_fits.state,
-        operator: O.Add,
-        left: inline_offset_id.id,
-        right: in.len_id
-    })
+    const ret_slice = slice(
+        s.context,
+        { target: r.inline_slice_id, start: inline_offset_id, end: inline_new_end }
+    )
 
-    const ret_slice = slice({
-        state: inline_new_end.state,
-        target: r.inline_slice_id,
-        start: inline_offset_id.id,
-        end: inline_new_end.id
-    })
+    const ret_ptr = field(s.context, ret_slice, "ptr")
+    const yes_start = stmtPos(s)
 
-    const ret_ptr = field({ state: ret_slice.state, target: ret_slice.id, name: "ptr" })
-
-    const a_prep = {
-        ...inline_aligned_expr.state,
-        context: ret_ptr.state,
-        valid: inline_aligned_expr.state.valid && ret_ptr.state.valid
-    }
-
-    const yes_start = stmtPos(a_prep)
-
-    const y0 = assignment({
-        state: a_prep.context,
-        target: r.self_inline_end,
-        value: inline_new_end.id
-    })
-
-    const y1 = result({ state: y0, value: ret_ptr.id })
-
-    const a_yes = { ...a_prep, context: y1, valid: a_prep.valid && y1.valid }
+    assignment(s.context, r.self_inline_end, inline_new_end)
+    result(s.context, ret_ptr)
 
     return {
-        state: { ...r.state, ast: a_yes },
         inline_buf_addr: r.inline_buf_addr,
         inline_base_expr: r.inline_base_expr,
-        inline_aligned_expr: inline_aligned_expr.id,
-        inline_offset_expr: inline_offset_expr.id,
-        inline_fits: inline_fits.id,
+        inline_aligned_expr,
+        inline_offset_expr,
+        inline_fits,
         yes_start,
-        yes_count: stmtPos(a_yes) - yes_start
+        yes_count: stmtPos(s) - yes_start
     }
 }

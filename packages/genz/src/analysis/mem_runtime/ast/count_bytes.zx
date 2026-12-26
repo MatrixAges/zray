@@ -1,108 +1,72 @@
-import { binary, field, subscript } from "@/ast/context"
-import { assignment, binding, open, whileLoop } from "@/ast/statements/builder"
+import { binary, field, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
+import { closeWhile, emitAssign, emitBind, openScope } from "../stmt"
 import orderDigit from "./order_digit"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
 
-export type Input = {
-    state: State,
-    shift?: u32,
-    mask?: u32,
-    reset_idx?: bool
-}
+export type CountBytesSpec = { shift?: u32, mask?: u32, reset_idx?: bool }
 
-export type Output = State
+export default function countBytes(
+    mut s: MemState,
+    syms: Symbols,
+    spec: CountBytesSpec
+): void {
+    const items_len = field(s.ast.context, syms.items, "len".bytes)
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
+    const loop_cond = binary(
+        s.ast.context,
+        Op.Less,
+        syms.idx,
+        items_len
+    )
 
-    const items_len = field({
-        state: in.state.ast.context,
-        target: syms.items,
-        name: "len"
-    })
+    const item_at = subscript(s.ast.context, syms.items, syms.idx)
 
-    const loop_cond = binary({
-        state: items_len.state,
-        operator: Op.Less,
-        left: syms.idx,
-        right: items_len.id
-    })
+    const digit = orderDigit(
+        s.ast,
+        syms,
+        { item: item_at, shift: spec.shift, mask: spec.mask }
+    )
 
-    const item_at = subscript({
-        state: loop_cond.state,
-        target: syms.items,
-        index: syms.idx
-    })
+    const cnt_d = subscript(s.ast.context, syms.counts, syms.d)
 
-    const digit = orderDigit({
-        state: { ...in.state, ast.context: item_at.state },
-        item: item_at.id,
-        shift: in.shift,
-        mask: in.mask
-    })
+    const cnt_plus_1 = binary(
+        s.ast.context,
+        Op.Add,
+        cnt_d,
+        syms.one
+    )
 
-    const cnt_d = subscript({
-        state: digit.state.ast.context,
-        target: syms.counts,
-        index: syms.d
-    })
+    const idx_plus_1 = binary(
+        s.ast.context,
+        Op.Add,
+        syms.idx,
+        syms.one
+    )
 
-    const cnt_plus_1 = binary({
-        state: cnt_d.state,
-        operator: Op.Add,
-        left: cnt_d.id,
-        right: syms.one
-    })
-
-    const idx_plus_1 = binary({
-        state: cnt_plus_1.state,
-        operator: Op.Add,
-        left: syms.idx,
-        right: syms.one
-    })
-
-    const st_init = match {
-        in.reset_idx == true => assignment({
-            state: digit.state.statements,
-            target: syms.idx,
-            value: syms.zero
-        }),
-        _ => binding({
-            state: digit.state.statements,
-            name: "idx",
+    if (spec.reset_idx == true) {
+        emitAssign(s, syms.idx, syms.zero)
+    } else {
+        emitBind(s, {
+            name: "idx".bytes,
             type_expr: syms.usize_prim,
             value: syms.zero,
             mutable: true
         })
     }
 
-    const w_cnt = open(st_init)
+    const w_cnt = openScope(s)
 
-    const b_digit = binding({
-        state: w_cnt.state,
-        name: "d",
+    emitBind(s, {
+        name: "d".bytes,
         type_expr: syms.usize_prim,
-        value: digit.id,
+        value: digit,
         mutable: false
     })
 
-    const inc_cnt = assignment({ state: b_digit, target: cnt_d.id, value: cnt_plus_1.id })
-    const inc_idx = assignment({ state: inc_cnt, target: syms.idx, value: idx_plus_1.id })
-
-    const done_loop = whileLoop({
-        scope: { ...w_cnt, state: inc_idx },
-        columns: digit.state.whiles,
-        condition: loop_cond.id
-    })
-
-    return {
-        ...digit.state,
-        ast.context: idx_plus_1.state,
-        ast.valid: digit.state.ast.valid && idx_plus_1.state.valid,
-        statements: done_loop.state,
-        whiles: done_loop.columns
-    }
+    emitAssign(s, cnt_d, cnt_plus_1)
+    emitAssign(s, syms.idx, idx_plus_1)
+    closeWhile(s, w_cnt, loop_cond)
 }

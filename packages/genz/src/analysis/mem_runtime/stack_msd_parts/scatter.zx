@@ -1,322 +1,218 @@
-import { callId } from "@/analysis/runtime_ast"
-import {
-    binary,
-    conditional,
-    identifier,
-    slice,
-    subscript
-} from "@/ast/context"
-import {
-    assignment,
-    binding,
-    evaluate,
-    open,
-    result,
-    whileLoop
-} from "@/ast/statements/builder"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { binary, conditional, identifier, slice, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { castExpr, orderDigit } from "../ast"
+import {
+    closeWhile,
+    emitAssign,
+    emitBind,
+    emitEval,
+    emitResult,
+    openScope
+} from "../stmt"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
+import type { CountResult } from "./count"
 
-export type Input = {
-    state: State,
-    items_len: u32,
-    idx_lt_len: u32,
-    item_idx: u32,
-    idx_p1: u32,
-    mask_id: u32,
-    exact_id: u32
+export default function scatter(mut s: MemState, syms: Symbols, spec: CountResult): void {
+    const b_idx_id = identifier(s.ast.context, "b_idx".bytes)
+    const dst_id = identifier(s.ast.context, "dst".bytes)
+
+    const idx_p4 = binary(
+        s.ast.context,
+        Op.Add,
+        syms.idx,
+        syms.four
+    )
+
+    const idx_p4_le_len = binary(
+        s.ast.context,
+        Op.LessEqual,
+        idx_p4,
+        spec.items_len
+    )
+
+    const scat_digit = orderDigit(
+        s.ast,
+        syms,
+        { item: syms.v, shift: syms.shift, mask: spec.mask_id }
+    )
+
+    const cnt_bidx = subscript(s.ast.context, syms.counts, b_idx_id)
+
+    const dst_p1 = binary(
+        s.ast.context,
+        Op.Add,
+        dst_id,
+        syms.one
+    )
+
+    const dst_usize = castExpr(
+        s.ast.context,
+        syms.usize_prim,
+        dst_id,
+        false
+    )
+
+    const tmp_dst = subscript(s.ast.context, syms.tmp_buf, dst_usize)
+
+    const tmp_sl = slice(
+        s.ast.context,
+        { target: syms.tmp_buf, start: syms.zero, end: spec.items_len }
+    )
+
+    const one_u16 = castExpr(
+        s.ast.context,
+        syms.u16_prim,
+        syms.one,
+        false
+    )
+
+    const fin_max = conditional(
+        s.ast.context,
+        { condition: spec.exact_id, yes: one_u16, no: syms.max_b }
+    )
+
+    const call_fin = callId(s.ast.context, "finishWindow", [
+        syms.t,
+        tmp_sl,
+        syms.items,
+        fin_max
+    ])
+
+    emitAssign(s, syms.idx, syms.zero)
+
+    const w_unroll = openScope(s)
+
+    emitScatterLane(s, syms, {
+        mask_id: spec.mask_id,
+        v_name: "v0",
+        b_name: "b_idx0",
+        d_name: "dst0",
+        offset: null
+    })
+
+    emitScatterLane(s, syms, {
+        mask_id: spec.mask_id,
+        v_name: "v1",
+        b_name: "b_idx1",
+        d_name: "dst1",
+        offset: syms.one
+    })
+
+    emitScatterLane(s, syms, {
+        mask_id: spec.mask_id,
+        v_name: "v2",
+        b_name: "b_idx2",
+        d_name: "dst2",
+        offset: syms.two
+    })
+
+    emitScatterLane(s, syms, {
+        mask_id: spec.mask_id,
+        v_name: "v3",
+        b_name: "b_idx3",
+        d_name: "dst3",
+        offset: syms.three
+    })
+
+    emitAssign(s, syms.idx, idx_p4)
+    closeWhile(s, w_unroll, idx_p4_le_len)
+
+    const w_scat = openScope(s)
+
+    emitBind(s, { name: "v".bytes, value: spec.item_idx, mutable: false })
+
+    emitBind(s, {
+        name: "b_idx".bytes,
+        type_expr: syms.usize_prim,
+        value: scat_digit,
+        mutable: false
+    })
+
+    emitBind(s, {
+        name: "dst".bytes,
+        type_expr: syms.u16_prim,
+        value: cnt_bidx,
+        mutable: false
+    })
+
+    emitAssign(s, cnt_bidx, dst_p1)
+    emitAssign(s, tmp_dst, syms.v)
+    emitAssign(s, syms.idx, spec.idx_p1)
+    closeWhile(s, w_scat, spec.idx_lt_len)
+
+    emitEval(s, call_fin)
+    emitResult(s, syms.yes)
 }
 
-export type Output = State
+function emitScatterLane(
+    mut s: MemState,
+    syms: Symbols,
+    lane: {
+        mask_id: u32,
+        v_name: string,
+        b_name: string,
+        d_name: string,
+        offset: u32?
+    }
+): void {
+    const idx_expr = match {
+        lane.offset.is_not_null => binary(
+            s.ast.context,
+            Op.Add,
+            syms.idx,
+            lane.offset
+        ),
+        _ => syms.idx
+    }
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-    const b_idx_id = identifier({ state: in.state.ast.context, name: "b_idx" })
-    const dst_id = identifier({ state: b_idx_id.state, name: "dst" })
+    const item_k = subscript(s.ast.context, syms.items, idx_expr)
+    const vk_ref = identifier(s.ast.context, lane.v_name.bytes)
+    const bk_ref = identifier(s.ast.context, lane.b_name.bytes)
+    const dk_ref = identifier(s.ast.context, lane.d_name.bytes)
 
-    const idx_p4 = binary({
-        state: dst_id.state,
-        operator: Op.Add,
-        left: syms.idx,
-        right: syms.four
-    })
+    const digit = orderDigit(
+        s.ast,
+        syms,
+        { item: vk_ref, shift: syms.shift, mask: lane.mask_id }
+    )
 
-    const idx_p4_le_len = binary({
-        state: idx_p4.state,
-        operator: Op.LessEqual,
-        left: idx_p4.id,
-        right: in.items_len
-    })
+    const cnt_bk = subscript(s.ast.context, syms.counts, bk_ref)
 
-    const scat_digit = orderDigit({
-        state: { ...in.state, ast.context: idx_p4_le_len.state },
-        item: syms.v,
-        shift: syms.shift,
-        mask: in.mask_id
-    })
+    const dk_p1 = binary(
+        s.ast.context,
+        Op.Add,
+        dk_ref,
+        syms.one
+    )
 
-    const cnt_bidx = subscript({
-        state: scat_digit.state.ast.context,
-        target: syms.counts,
-        index: b_idx_id.id
-    })
+    const dk_us = castExpr(
+        s.ast.context,
+        syms.usize_prim,
+        dk_ref,
+        false
+    )
 
-    const dst_p1 = binary({
-        state: cnt_bidx.state,
-        operator: Op.Add,
-        left: dst_id.id,
-        right: syms.one
-    })
+    const tmp_dk = subscript(s.ast.context, syms.tmp_buf, dk_us)
 
-    const dst_usize = castExpr({
-        state: { ...scat_digit.state, ast.context: dst_p1.state },
-        target: syms.usize_prim,
-        value: dst_id.id
-    })
+    emitBind(s, { name: lane.v_name.bytes, value: item_k, mutable: false })
 
-    const tmp_dst = subscript({
-        state: dst_usize.state.ast.context,
-        target: syms.tmp_buf,
-        index: dst_usize.id
-    })
-
-    const tmp_sl = slice({
-        state: tmp_dst.state,
-        target: syms.tmp_buf,
-        start: syms.zero,
-        end: in.items_len
-    })
-
-    const one_u16 = castExpr({
-        state: { ...dst_usize.state, ast.context: tmp_sl.state },
-        target: syms.u16_prim,
-        value: syms.one
-    })
-
-    const fin_max = conditional({
-        state: one_u16.state.ast.context,
-        condition: in.exact_id,
-        yes: one_u16.id,
-        no: syms.max_b
-    })
-
-    const call_fin = callId({
-        state: {
-            ...one_u16.state.ast,
-            context: fin_max.state,
-            valid: one_u16.state.ast.valid && fin_max.state.valid
-        },
-        name: "finishWindow",
-        arguments: [
-            syms.t,
-            tmp_sl.id,
-            syms.items,
-            fin_max.id
-        ]
-    })
-
-    const rst_idx = assignment({
-        state: one_u16.state.statements,
-        target: syms.idx,
-        value: syms.zero
-    })
-
-    const w_unroll = open(rst_idx)
-
-    const v_names = [
-        "v0",
-        "v1",
-        "v2",
-        "v3"
-    ]
-
-    const b_names = [
-        "b_idx0",
-        "b_idx1",
-        "b_idx2",
-        "b_idx3"
-    ]
-
-    const d_names = [
-        "dst0",
-        "dst1",
-        "dst2",
-        "dst3"
-    ]
-
-    const offsets = [
-        syms.zero,
-        syms.one,
-        syms.two,
-        syms.three
-    ]
-
-    const unroll_res = loop({
-        state: { ...one_u16.state, ast: call_fin.state, statements: w_unroll.state },
-        lane: 0
-    }, {
-        while: s => s.lane < 4,
-        next: s => {
-            const idx_expr = match {
-                s.lane.is_zero => { state: s.state.ast.context, id: syms.idx },
-                _ => binary({
-                    state: s.state.ast.context,
-                    operator: Op.Add,
-                    left: syms.idx,
-                    right: offsets[s.lane]
-                })
-            }
-
-            const item_k = subscript({
-                state: idx_expr.state,
-                target: syms.items,
-                index: idx_expr.id
-            })
-
-            const vk_ref = identifier({
-                state: item_k.state,
-                name: v_names[s.lane].bytes
-            })
-
-            const bk_ref = identifier({
-                state: vk_ref.state,
-                name: b_names[s.lane].bytes
-            })
-
-            const dk_ref = identifier({
-                state: bk_ref.state,
-                name: d_names[s.lane].bytes
-            })
-
-            const digit = orderDigit({
-                state: { ...s.state, ast.context: dk_ref.state },
-                item: vk_ref.id,
-                shift: syms.shift,
-                mask: in.mask_id
-            })
-
-            const cnt_bk = subscript({
-                state: digit.state.ast.context,
-                target: syms.counts,
-                index: bk_ref.id
-            })
-
-            const dk_p1 = binary({
-                state: cnt_bk.state,
-                operator: Op.Add,
-                left: dk_ref.id,
-                right: syms.one
-            })
-
-            const dk_us = castExpr({
-                state: { ...digit.state, ast.context: dk_p1.state },
-                target: syms.usize_prim,
-                value: dk_ref.id
-            })
-
-            const tmp_dk = subscript({
-                state: dk_us.state.ast.context,
-                target: syms.tmp_buf,
-                index: dk_us.id
-            })
-
-            const bv = binding({
-                state: dk_us.state.statements,
-                name: v_names[s.lane].bytes,
-                value: item_k.id,
-                mutable: false
-            })
-
-            const bb = binding({
-                state: bv,
-                name: b_names[s.lane].bytes,
-                type_expr: syms.usize_prim,
-                value: digit.id,
-                mutable: false
-            })
-
-            const bd = binding({
-                state: bb,
-                name: d_names[s.lane].bytes,
-                type_expr: syms.u16_prim,
-                value: cnt_bk.id,
-                mutable: false
-            })
-
-            const inc_cbk = assignment({ state: bd, target: cnt_bk.id, value: dk_p1.id })
-            const wr_k = assignment({
-                state: inc_cbk,
-                target: tmp_dk.id,
-                value: vk_ref.id
-            })
-
-            s.state = {
-                ...dk_us.state,
-                ast.context: tmp_dk.state,
-                ast.valid: dk_us.state.ast.valid && tmp_dk.state.valid,
-                statements: wr_k
-            }
-            s.lane += 1
-        }
-    })
-
-    const inc_i4 = assignment({
-        state: unroll_res.state.statements,
-        target: syms.idx,
-        value: idx_p4.id
-    })
-
-    const done_unroll = whileLoop({
-        scope: { ...w_unroll, state: inc_i4 },
-        columns: unroll_res.state.whiles,
-        condition: idx_p4_le_len.id
-    })
-
-    const w_scat = open(done_unroll.state)
-
-    const b_v = binding({
-        state: w_scat.state,
-        name: "v",
-        value: in.item_idx,
-        mutable: false
-    })
-
-    const b_bi = binding({
-        state: b_v,
-        name: "b_idx",
+    emitBind(s, {
+        name: lane.b_name.bytes,
         type_expr: syms.usize_prim,
-        value: scat_digit.id,
+        value: digit,
         mutable: false
     })
 
-    const b_dst = binding({
-        state: b_bi,
-        name: "dst",
+    emitBind(s, {
+        name: lane.d_name.bytes,
         type_expr: syms.u16_prim,
-        value: cnt_bidx.id,
+        value: cnt_bk,
         mutable: false
     })
 
-    const inc_cb = assignment({ state: b_dst, target: cnt_bidx.id, value: dst_p1.id })
-    const wr_tmp = assignment({ state: inc_cb, target: tmp_dst.id, value: syms.v })
-    const inc_i2 = assignment({ state: wr_tmp, target: syms.idx, value: in.idx_p1 })
-
-    const done_scat = whileLoop({
-        scope: { ...w_scat, state: inc_i2 },
-        columns: done_unroll.columns,
-        condition: in.idx_lt_len
-    })
-
-    const ev_fin = evaluate({
-        state: done_scat.state,
-        value: call_fin.id,
-        discard: false
-    })
-
-    const ret_t = result({ state: ev_fin, value: syms.yes })
-
-    return { ...unroll_res.state, statements: ret_t, whiles: done_scat.columns }
+    emitAssign(s, cnt_bk, dk_p1)
+    emitAssign(s, tmp_dk, vk_ref)
 }

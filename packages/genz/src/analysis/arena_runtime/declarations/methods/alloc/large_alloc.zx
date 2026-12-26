@@ -1,278 +1,198 @@
-import {
-    addFn,
-    branchStmt,
-    methodCall,
-    stdPath,
-    stmtPos
-} from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, methodCall, stdPath } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     binding,
+    branch,
     expressionStatement,
     field,
     identifier,
     optionalUnwrap,
     result
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { nodeFromPayload } from "../large_node"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
+export default function allocLarge(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
 
-export type Output = State
+    const len_id = identifier(s.context, "len")
+    const align_id = identifier(s.context, "alignment")
+    const ret_addr_id = identifier(s.context, "ret_addr")
 
-export default function (in: Input): Output {
-    const sym = in.symbols
+    const align_64 = methodCall(
+        s.context,
+        sym.align_type,
+        "fromByteUnits",
+        [sym.chunk_align]
+    )
 
-    const len_id = identifier({ state: in.ast.context, name: "len" })
-    const align_id = identifier({ state: len_id.state, name: "alignment" })
-    const ret_addr_id = identifier({ state: align_id.state, name: "ret_addr" })
+    const eff_align_expr = methodCall(
+        s.context,
+        align_id,
+        "max",
+        [align_64]
+    )
 
-    const align_64 = methodCall({
-        state: {
-            ...in.ast,
-            context: ret_addr_id.state,
-            valid: in.ast.valid && ret_addr_id.state.valid
-        },
-        target: sym.align_type,
-        member: "fromByteUnits",
-        arguments: [sym.chunk_align]
-    })
+    const eff_align_id = identifier(s.context, "eff_align")
+    const hdr_off_id = identifier(s.context, "hdr_off")
+    const max_usize_id = identifier(s.context, "max_usize")
+    const total_id = identifier(s.context, "large_total")
+    const maybe_raw_id = identifier(s.context, "maybe_raw")
+    const raw_id = identifier(s.context, "raw")
+    const payload_id = identifier(s.context, "payload")
+    const node_id = identifier(s.context, "node")
 
-    const eff_align_expr = methodCall({
-        state: align_64.state,
-        target: align_id.id,
-        member: "max",
-        arguments: [align_64.id]
-    })
+    const hdr_off_expr = methodCall(
+        s.context,
+        eff_align_id,
+        "toByteUnits",
+        []
+    )
 
-    const eff_align_id = identifier({
-        state: eff_align_expr.state.context,
-        name: "eff_align"
-    })
+    const std_math = stdPath(s.context, ["math"])
 
-    const hdr_off_id = identifier({ state: eff_align_id.state, name: "hdr_off" })
-    const max_usize_id = identifier({ state: hdr_off_id.state, name: "max_usize" })
-    const total_id = identifier({ state: max_usize_id.state, name: "large_total" })
-    const maybe_raw_id = identifier({ state: total_id.state, name: "maybe_raw" })
-    const raw_id = identifier({ state: maybe_raw_id.state, name: "raw" })
-    const payload_id = identifier({ state: raw_id.state, name: "payload" })
-    const node_id = identifier({ state: payload_id.state, name: "node" })
+    const max_usize_expr = methodCall(
+        s.context,
+        std_math,
+        "maxInt",
+        [sym.usize_prim]
+    )
 
-    const hdr_off_expr = methodCall({
-        state: {
-            ...eff_align_expr.state,
-            context: node_id.state,
-            valid: eff_align_expr.state.valid && node_id.state.valid
-        },
-        target: eff_align_id.id,
-        member: "toByteUnits",
-        arguments: []
-    })
+    const max_rem = binary(
+        s.context,
+        O.Subtract,
+        max_usize_id,
+        hdr_off_id
+    )
 
-    const std_math = stdPath({ state: hdr_off_expr.state, parts: ["math"] })
+    const overflow_cond = binary(
+        s.context,
+        O.Greater,
+        len_id,
+        max_rem
+    )
 
-    const max_usize_expr = methodCall({
-        state: std_math.state,
-        target: std_math.id,
-        member: "maxInt",
-        arguments: [sym.usize_prim]
-    })
+    const total_expr = binary(
+        s.context,
+        O.Add,
+        len_id,
+        hdr_off_id
+    )
 
-    const max_rem = binary({
-        state: max_usize_expr.state.context,
-        operator: O.Subtract,
-        left: max_usize_id.id,
-        right: hdr_off_id.id
-    })
+    const self_child = field(s.context, sym.self_id, "child")
 
-    const overflow_cond = binary({
-        state: max_rem.state,
-        operator: O.Greater,
-        left: len_id.id,
-        right: max_rem.id
-    })
+    const raw_alloc = methodCall(
+        s.context,
+        self_child,
+        "rawAlloc",
+        [total_id, eff_align_id, ret_addr_id]
+    )
 
-    const total_expr = binary({
-        state: overflow_cond.state,
-        operator: O.Add,
-        left: len_id.id,
-        right: hdr_off_id.id
-    })
+    const maybe_eq_null = binary(
+        s.context,
+        O.Equal,
+        maybe_raw_id,
+        sym.null_val
+    )
 
-    const self_child = field({
-        state: total_expr.state,
-        target: sym.self_id,
-        name: "child"
-    })
+    const unwrap_raw = optionalUnwrap(s.context, maybe_raw_id)
 
-    const raw_alloc = methodCall({
-        state: {
-            ...max_usize_expr.state,
-            context: self_child.state,
-            valid: max_usize_expr.state.valid && self_child.state.valid
-        },
-        target: self_child.id,
-        member: "rawAlloc",
-        arguments: [total_id.id, eff_align_id.id, ret_addr_id.id]
-    })
+    const payload_expr = binary(
+        s.context,
+        O.Add,
+        raw_id,
+        hdr_off_id
+    )
 
-    const maybe_eq_null = binary({
-        state: raw_alloc.state.context,
-        operator: O.Equal,
-        left: maybe_raw_id.id,
-        right: sym.null_val
-    })
+    const node_expr = nodeFromPayload(s.context, sym, payload_id)
 
-    const unwrap_raw = optionalUnwrap({
-        state: maybe_eq_null.state,
-        value: maybe_raw_id.id
-    })
-
-    const payload_expr = binary({
-        state: unwrap_raw.state,
-        operator: O.Add,
-        left: raw_id.id,
-        right: hdr_off_id.id
-    })
-
-    const np = nodeFromPayload({
-        state: {
-            ...in,
-            ast: {
-                ...raw_alloc.state,
-                context: payload_expr.state,
-                valid: raw_alloc.state.valid && payload_expr.state.valid
-            }
-        },
-        ptr_expr: payload_id.id
-    })
-
-    const prepend_call = methodCall({
-        state: np.state.ast,
-        target: sym.self_id,
-        member: "prependNode",
-        arguments: [
-            node_id.id,
-            raw_id.id,
-            total_id.id,
-            eff_align_id.id
+    const prepend_call = methodCall(
+        s.context,
+        sym.self_id,
+        "prependNode",
+        [
+            node_id,
+            raw_id,
+            total_id,
+            eff_align_id
         ]
-    })
+    )
 
-    const a_prep = prepend_call.state
-    const oom_start = stmtPos(a_prep)
-    const oom_ret = result({ state: a_prep.context, value: sym.null_val })
+    const oom_start = stmtPos(s)
 
-    const a_oom = { ...a_prep, context: oom_ret, valid: a_prep.valid && oom_ret.valid }
+    result(s.context, sym.null_val)
 
-    const oom_count = stmtPos(a_oom) - oom_start
-    const fn_start = stmtPos(a_oom)
+    const oom_count = stmtPos(s) - oom_start
+    const fn_start = stmtPos(s)
 
-    const l0 = binding({
-        state: a_oom.context,
-        name: "eff_align",
-        value: eff_align_expr.id
-    })
+    binding(s.context, { name: "eff_align", value: eff_align_expr })
 
-    const l1 = binding({
-        state: l0,
-        name: "hdr_off",
-        type_expr: sym.usize_prim,
-        value: hdr_off_expr.id
-    })
+    binding(
+        s.context,
+        { name: "hdr_off", type_expr: sym.usize_prim, value: hdr_off_expr }
+    )
 
-    const l2 = binding({
-        state: l1,
-        name: "max_usize",
-        type_expr: sym.usize_prim,
-        value: max_usize_expr.id
-    })
+    binding(
+        s.context,
+        { name: "max_usize", type_expr: sym.usize_prim, value: max_usize_expr }
+    )
 
-    const a_l2 = { ...a_oom, context: l2, valid: a_oom.valid && l2.valid }
-
-    const a_after_ov = branchStmt({
-        state: a_l2,
-        condition: overflow_cond.id,
+    branch(s.context, {
+        condition: overflow_cond,
         yes_start: oom_start,
         yes_count: oom_count,
         no_start: 0,
         no_count: 0
     })
 
-    const l3 = binding({
-        state: a_after_ov.context,
-        name: "large_total",
-        type_expr: sym.usize_prim,
-        value: total_expr.id
-    })
+    binding(
+        s.context,
+        { name: "large_total", type_expr: sym.usize_prim, value: total_expr }
+    )
 
-    const l4 = binding({
-        state: l3,
-        name: "maybe_raw",
-        type_expr: sym.opt_u8_many_ptr,
-        value: raw_alloc.id
-    })
+    binding(
+        s.context,
+        { name: "maybe_raw", type_expr: sym.opt_u8_many_ptr, value: raw_alloc }
+    )
 
-    const a_l4 = { ...a_after_ov, context: l4, valid: a_after_ov.valid && l4.valid }
-
-    const a_after_oom = branchStmt({
-        state: a_l4,
-        condition: maybe_eq_null.id,
+    branch(s.context, {
+        condition: maybe_eq_null,
         yes_start: oom_start,
         yes_count: oom_count,
         no_start: 0,
         no_count: 0
     })
 
-    const l5 = binding({
-        state: a_after_oom.context,
-        name: "raw",
-        type_expr: sym.u8_many_ptr,
-        value: unwrap_raw.id
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: unwrap_raw })
+
+    binding(
+        s.context,
+        { name: "payload", type_expr: sym.u8_many_ptr, value: payload_expr }
+    )
+
+    binding(s.context, { name: "node", type_expr: sym.large_node_ptr, value: node_expr })
+
+    expressionStatement(s.context, prepend_call)
+    result(s.context, payload_id)
+
+    const body_count = stmtPos(s) - fn_start
+
+    addFn(s, {
+        name: "allocLarge",
+        params: [
+            { name: "self", value: sym.this_ptr },
+            { name: "len", value: sym.usize_prim },
+            { name: "alignment", value: sym.align_type },
+            { name: "ret_addr", value: sym.usize_prim }
+        ],
+        return_type: sym.opt_u8_many_ptr,
+        body_start: fn_start,
+        body_count: body_count,
+        exported: false
     })
-
-    const l6 = binding({
-        state: l5,
-        name: "payload",
-        type_expr: sym.u8_many_ptr,
-        value: payload_expr.id
-    })
-
-    const l7 = binding({
-        state: l6,
-        name: "node",
-        type_expr: sym.large_node_ptr,
-        value: np.node_expr
-    })
-
-    const l8 = expressionStatement({ state: l7, value: prepend_call.id })
-    const ret_payload = result({ state: l8, value: payload_id.id })
-
-    const a_done = {
-        ...a_after_oom,
-        context: ret_payload,
-        valid: a_after_oom.valid && ret_payload.valid
-    }
-
-    return {
-        ...np.state,
-        ast: addFn({
-            state: a_done,
-            name: "allocLarge",
-            params: [
-                { name: "self", value: sym.this_ptr },
-                { name: "len", value: sym.usize_prim },
-                { name: "alignment", value: sym.align_type },
-                { name: "ret_addr", value: sym.usize_prim }
-            ],
-            return_type: sym.opt_u8_many_ptr,
-            body_start: fn_start,
-            body_count: stmtPos(a_done) - fn_start,
-            exported: false
-        })
-    }
 }

@@ -1,34 +1,23 @@
-import { conditional, expressionStatement, invoke, unit } from "@/ast/context"
+import { conditional, expressionStatement, invoke, unit } from "@/ast/emit"
 
-import type { State as Context } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 
-export type Input = {
-    state: Context,
+export default function scrubBytes(
+    mut ctx: Context,
     condition: u32,
     bytes: u32,
     name: string
-}
+): void {
+    const call = invoke(
+        ctx,
+        [name],
+        [bytes],
+        false
+    )
 
-export type Output = Context
+    const skip = unit(ctx)
 
-export default function (in: Input): Output {
-    const { state, condition, bytes, name } = in
+    const action = conditional(ctx, { condition, yes: call, no: skip })
 
-    const call = invoke({
-        state,
-        path: [name],
-        arguments: [bytes],
-        fallible: false
-    })
-
-    const skip = unit(call.state)
-
-    const action = conditional({
-        state: skip.state,
-        condition,
-        yes: call.id,
-        no: skip.id
-    })
-
-    return expressionStatement({ state: action.state, value: action.id })
+    expressionStatement(ctx, action)
 }

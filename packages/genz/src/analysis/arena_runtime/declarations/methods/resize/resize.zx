@@ -2,15 +2,12 @@ import baseExprs from "./base_exprs"
 import emitRemap from "./emit_remap"
 import emitResize from "./emit_resize"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = State
+export default function resize(mut s: RuntimeState, env: Env): void {
+    const base = baseExprs(s.context, env.symbols)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const base = baseExprs(in)
-    const s_resize = emitResize(base)
-
-    return emitRemap({ state: s_resize, base })
+    emitResize(s, env.symbols, base)
+    emitRemap(s, env.symbols, base)
 }

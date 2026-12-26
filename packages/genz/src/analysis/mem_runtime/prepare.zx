@@ -1,14 +1,13 @@
-import { addConst, emptyState, wrapper } from "@/analysis/runtime_ast"
+import { addConst, idents, wrapper } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     boolean,
     builtin,
     conditional,
     constSlice,
+    field,
     fixedArray,
-    identifier,
     importPath,
-    initialize,
     integer,
     method,
     nullValue,
@@ -16,8 +15,7 @@ import {
     primitive,
     text,
     undefined
-} from "@/ast/context"
-import { initialize as makeStatements } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -25,304 +23,219 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import type { BuildInput as Input, State } from "./model"
+import type { MemState, Symbols } from "./model"
+import type { MemNeeds } from "./program_needs_mem"
 
-export type Output = State
+export default function prepare(mut s: MemState, needs: MemNeeds): Symbols {
+    const u8_prim = primitive(s.ast.context, P.U8)
+    const u16_prim = primitive(s.ast.context, P.U16)
+    const u32_prim = primitive(s.ast.context, P.U32)
+    const u64_prim = primitive(s.ast.context, P.U64)
+    const i32_prim = primitive(s.ast.context, P.I32)
+    const i64_prim = primitive(s.ast.context, P.I64)
+    const u6_prim = primitive(s.ast.context, P.U6)
+    const usize_prim = primitive(s.ast.context, P.Usize)
+    const bool_prim = primitive(s.ast.context, P.Bool)
+    const type_prim = primitive(s.ast.context, P.Type)
+    const void_prim = primitive(s.ast.context, P.Void)
+    const anytype_prim = primitive(s.ast.context, P.Anytype)
 
-export default function (in: Input): Output {
-    const start_ctx = initialize(in.bases)
+    const zero = integer(s.ast.context, 0)
+    const one = integer(s.ast.context, 1)
+    const two = integer(s.ast.context, 2)
+    const three = integer(s.ast.context, 3)
+    const four = integer(s.ast.context, 4)
+    const six = integer(s.ast.context, 6)
+    const eight = integer(s.ast.context, 8)
+    const sixteen = integer(s.ast.context, 16)
+    const thirty_two = integer(s.ast.context, 32)
+    const sixty_three = integer(s.ast.context, 63)
+    const sixty_four = integer(s.ast.context, 64)
+    const one_twenty_eight = integer(s.ast.context, 128)
+    const two_fifty_five = integer(s.ast.context, 255)
+    const two_fifty_six = integer(s.ast.context, 256)
+    const four_k = integer(s.ast.context, 4096)
+    const yes = boolean(s.ast.context, true)
+    const no = boolean(s.ast.context, false)
+    const null_val = nullValue(s.ast.context)
+    const undef_val = undefined(s.ast.context)
 
-    const u8_prim = primitive({ state: start_ctx, value: P.U8 })
-    const u16_prim = primitive({ state: u8_prim.state, value: P.U16 })
-    const u32_prim = primitive({ state: u16_prim.state, value: P.U32 })
-    const u64_prim = primitive({ state: u32_prim.state, value: P.U64 })
-    const i32_prim = primitive({ state: u64_prim.state, value: P.I32 })
-    const i64_prim = primitive({ state: i32_prim.state, value: P.I64 })
-    const u6_prim = primitive({ state: i64_prim.state, value: P.U6 })
-    const usize_prim = primitive({ state: u6_prim.state, value: P.Usize })
-    const bool_prim = primitive({ state: usize_prim.state, value: P.Bool })
-    const type_prim = primitive({ state: bool_prim.state, value: P.Type })
-    const void_prim = primitive({ state: type_prim.state, value: P.Void })
-    const anytype_prim = primitive({ state: void_prim.state, value: P.Anytype })
+    const u8_const_slice = constSlice(s.ast.context, u8_prim)
 
-    const zero = integer({ state: anytype_prim.state, value: 0 })
-    const one = integer({ state: zero.state, value: 1 })
-    const two = integer({ state: one.state, value: 2 })
-    const three = integer({ state: two.state, value: 3 })
-    const four = integer({ state: three.state, value: 4 })
-    const six = integer({ state: four.state, value: 6 })
-    const eight = integer({ state: six.state, value: 8 })
-    const sixteen = integer({ state: eight.state, value: 16 })
-    const thirty_two = integer({ state: sixteen.state, value: 32 })
-    const sixty_three = integer({ state: thirty_two.state, value: 63 })
-    const sixty_four = integer({ state: sixty_three.state, value: 64 })
-    const one_twenty_eight = integer({ state: sixty_four.state, value: 128 })
-    const two_fifty_five = integer({ state: one_twenty_eight.state, value: 255 })
-    const two_fifty_six = integer({ state: two_fifty_five.state, value: 256 })
-    const four_k = integer({ state: two_fifty_six.state, value: 4096 })
-    const yes = boolean({ state: four_k.state, value: true })
-    const no = boolean({ state: yes.state, value: false })
-    const null_val = nullValue(no.state)
-    const undef_val = undefined(null_val.state)
+    const ids = idents(s.ast.context, [
+        "use_simd",
+        "Vec16",
+        "dst",
+        "src",
+        "a",
+        "b",
+        "n",
+        "T",
+        "Elem",
+        "start",
+        "len_lt",
+        "i",
+        "d",
+        "s",
+        "ap",
+        "bp",
+        "items",
+        "shift",
+        "counts",
+        "lessThan",
+        "v",
+        "tmp",
+        "tmp_buf",
+        "out_end",
+        "varies",
+        "rb",
+        "max_b",
+        "idx"
+    ])
 
-    const u8_const_slice = constSlice({ state: undef_val.state, value: u8_prim.id })
+    const use_simd_id = ids[0]
+    const vec16_id = ids[1]
+    const t = ids[7]
 
-    const use_simd_id = identifier({ state: u8_const_slice.state, name: "use_simd" })
-    const vec16_id = identifier({ state: use_simd_id.state, name: "Vec16" })
-    const dst = identifier({ state: vec16_id.state, name: "dst" })
-    const src = identifier({ state: dst.state, name: "src" })
-    const a = identifier({ state: src.state, name: "a" })
-    const b = identifier({ state: a.state, name: "b" })
-    const n = identifier({ state: b.state, name: "n" })
-    const t = identifier({ state: n.state, name: "T" })
-    const elem = identifier({ state: t.state, name: "Elem" })
-    const start = identifier({ state: elem.state, name: "start" })
-    const len_lt = identifier({ state: start.state, name: "len_lt" })
-    const i = identifier({ state: len_lt.state, name: "i" })
-    const d = identifier({ state: i.state, name: "d" })
-    const s = identifier({ state: d.state, name: "s" })
-    const ap = identifier({ state: s.state, name: "ap" })
-    const bp = identifier({ state: ap.state, name: "bp" })
-    const items = identifier({ state: bp.state, name: "items" })
-    const shift = identifier({ state: items.state, name: "shift" })
-    const counts = identifier({ state: shift.state, name: "counts" })
-    const less_than = identifier({ state: counts.state, name: "lessThan" })
-    const v = identifier({ state: less_than.state, name: "v" })
-    const tmp = identifier({ state: v.state, name: "tmp" })
-    const tmp_buf = identifier({ state: tmp.state, name: "tmp_buf" })
-    const out_end = identifier({ state: tmp_buf.state, name: "out_end" })
-    const varies = identifier({ state: out_end.state, name: "varies" })
-    const rb = identifier({ state: varies.state, name: "rb" })
-    const max_b = identifier({ state: rb.state, name: "max_b" })
-    const idx = identifier({ state: max_b.state, name: "idx" })
+    const t_const_slice = constSlice(s.ast.context, t)
+    const t_4k = fixedArray(s.ast.context, four_k, t)
+    const t_4k_ptr = pointer(s.ast.context, t_4k)
+    const t_64 = fixedArray(s.ast.context, sixty_four, t)
+    const u8_64 = fixedArray(s.ast.context, sixty_four, u8_prim)
+    const u16_256 = fixedArray(s.ast.context, two_fifty_six, u16_prim)
+    const usize_64 = fixedArray(s.ast.context, sixty_four, usize_prim)
+    const usize_64_ptr = pointer(s.ast.context, usize_64)
+    const usize_256 = fixedArray(s.ast.context, two_fifty_six, usize_prim)
 
-    const t_const_slice = constSlice({ state: idx.state, value: t.id })
+    const builtin_mod = importPath(s.ast.context, "builtin".bytes)
+    const backend = field(s.ast.context, builtin_mod, "zig_backend".bytes)
+    const llvm_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "stage2_llvm".bytes)
 
-    const t_4k = fixedArray({
-        state: t_const_slice.state,
-        length: four_k.id,
-        element: t.id
-    })
+    const is_llvm = binary(
+        s.ast.context,
+        Op.Equal,
+        backend,
+        llvm_tag
+    )
 
-    const t_4k_ptr = pointer({ state: t_4k.state, value: t_4k.id })
+    const cpu = field(s.ast.context, builtin_mod, "cpu".bytes)
+    const arch = field(s.ast.context, cpu, "arch".bytes)
 
-    const t_64 = fixedArray({
-        state: t_4k_ptr.state,
-        length: sixty_four.id,
-        element: t.id
-    })
+    const endian_call = method(
+        s.ast.context,
+        arch,
+        ["endian"],
+        []
+    )
 
-    const u8_64 = fixedArray({
-        state: t_64.state,
-        length: sixty_four.id,
-        element: u8_prim.id
-    })
+    const little_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "little".bytes)
 
-    const u16_256 = fixedArray({
-        state: u8_64.state,
-        length: two_fifty_six.id,
-        element: u16_prim.id
-    })
+    const is_little = binary(
+        s.ast.context,
+        Op.Equal,
+        endian_call,
+        little_tag
+    )
 
-    const usize_64 = fixedArray({
-        state: u16_256.state,
-        length: sixty_four.id,
-        element: usize_prim.id
-    })
+    const use_simd_val = binary(
+        s.ast.context,
+        Op.LogicalAnd,
+        is_llvm,
+        is_little
+    )
 
-    const usize_64_ptr = pointer({ state: usize_64.state, value: usize_64.id })
+    const vec_ty = builtin(s.ast.context, Fn.Vector, [sixteen, u8_prim])
+    const arr_ty = fixedArray(s.ast.context, sixteen, u8_prim)
 
-    const usize_256 = fixedArray({
-        state: usize_64_ptr.state,
-        length: two_fifty_six.id,
-        element: usize_prim.id
-    })
+    const vec16_val = conditional(
+        s.ast.context,
+        { condition: use_simd_id, yes: vec_ty, no: arr_ty }
+    )
 
-    const backend = importPath({
-        state: usize_256.state,
-        module: "builtin",
-        path: ["zig_backend"]
-    })
+    const u8_slice = wrapper(s.ast, ExpressionsKind.MutableSlice, u8_prim)
+    const t_slice = wrapper(s.ast, ExpressionsKind.MutableSlice, t)
 
-    const llvm_tag = text({
-        state: backend.state,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "stage2_llvm"
-    })
+    const byte_copy = needs.copy_bytes || needs.copy_fixed
+    const emit_simd = byte_copy || needs.eql || needs.order
 
-    const is_llvm = binary({
-        state: llvm_tag.state,
-        operator: Op.Equal,
-        left: backend.id,
-        right: llvm_tag.id
-    })
+    if (emit_simd) {
+        addConst(s.ast, { name: "use_simd", value: use_simd_val, exported: false })
 
-    const arch = importPath({
-        state: is_llvm.state,
-        module: "builtin",
-        path: ["cpu", "arch"]
-    })
-
-    const endian_call = method({
-        state: arch.state,
-        target: arch.id,
-        path: ["endian"],
-        arguments: []
-    })
-
-    const little_tag = text({
-        state: endian_call.state,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "little"
-    })
-
-    const is_little = binary({
-        state: little_tag.state,
-        operator: Op.Equal,
-        left: endian_call.id,
-        right: little_tag.id
-    })
-
-    const use_simd_val = binary({
-        state: is_little.state,
-        operator: Op.LogicalAnd,
-        left: is_llvm.id,
-        right: is_little.id
-    })
-
-    const vec_ty = builtin({
-        state: use_simd_val.state,
-        name: Fn.Vector,
-        arguments: [sixteen.id, u8_prim.id]
-    })
-
-    const arr_ty = fixedArray({
-        state: vec_ty.state,
-        length: sixteen.id,
-        element: u8_prim.id
-    })
-
-    const vec16_val = conditional({
-        state: arr_ty.state,
-        condition: use_simd_id.id,
-        yes: vec_ty.id,
-        no: arr_ty.id
-    })
-
-    const base_ast = emptyState({ source: in.omit("needs"), context: vec16_val.state })
-
-    const u8_slice = wrapper({
-        state: base_ast,
-        kind: ExpressionsKind.MutableSlice,
-        value: u8_prim.id
-    })
-
-    const t_slice = wrapper({
-        state: u8_slice.state,
-        kind: ExpressionsKind.MutableSlice,
-        value: t.id
-    })
-
-    const byte_copy = in.needs.copy_bytes || in.needs.copy_fixed
-    const emit_simd = byte_copy || in.needs.eql || in.needs.order
-
-    const ast = match {
-        emit_simd => addConst({
-            state: addConst({
-                state: t_slice.state,
-                name: "use_simd",
-                value: use_simd_val.id,
-                exported: false
-            }),
-            name: "Vec16",
-            value: vec16_val.id,
-            exported: false
-        }),
-        _ => t_slice.state
+        addConst(s.ast, { name: "Vec16", value: vec16_val, exported: false })
     }
 
     return {
-        needs: in.needs,
-        ast,
-        statements: makeStatements(in.bases.statement_base),
-        whiles: {
-            while_loop_condition: [],
-            while_loop_body_start: [],
-            while_loop_body_len: [],
-            while_loop_capture: []
-        },
-        symbols: {
-            u8_prim: u8_prim.id,
-            u16_prim: u16_prim.id,
-            u32_prim: u32_prim.id,
-            u64_prim: u64_prim.id,
-            i32_prim: i32_prim.id,
-            i64_prim: i64_prim.id,
-            u6_prim: u6_prim.id,
-            usize_prim: usize_prim.id,
-            bool_prim: bool_prim.id,
-            type_prim: type_prim.id,
-            void_prim: void_prim.id,
-            anytype_prim: anytype_prim.id,
-            zero: zero.id,
-            one: one.id,
-            two: two.id,
-            three: three.id,
-            four: four.id,
-            six: six.id,
-            eight: eight.id,
-            sixteen: sixteen.id,
-            thirty_two: thirty_two.id,
-            sixty_three: sixty_three.id,
-            sixty_four: sixty_four.id,
-            one_twenty_eight: one_twenty_eight.id,
-            two_fifty_five: two_fifty_five.id,
-            two_fifty_six: two_fifty_six.id,
-            four_k: four_k.id,
-            yes: yes.id,
-            no: no.id,
-            null_val: null_val.id,
-            undef_val: undef_val.id,
-            u8_slice: u8_slice.id,
-            u8_const_slice: u8_const_slice.id,
-            t_slice: t_slice.id,
-            t_const_slice: t_const_slice.id,
-            t_4k: t_4k.id,
-            t_4k_ptr: t_4k_ptr.id,
-            t_64: t_64.id,
-            u8_64: u8_64.id,
-            u16_256: u16_256.id,
-            usize_64: usize_64.id,
-            usize_64_ptr: usize_64_ptr.id,
-            usize_256: usize_256.id,
-            use_simd_id: use_simd_id.id,
-            vec16_id: vec16_id.id,
-            dst: dst.id,
-            src: src.id,
-            a: a.id,
-            b: b.id,
-            n: n.id,
-            t: t.id,
-            elem: elem.id,
-            start: start.id,
-            len_lt: len_lt.id,
-            i: i.id,
-            d: d.id,
-            s: s.id,
-            ap: ap.id,
-            bp: bp.id,
-            items: items.id,
-            shift: shift.id,
-            counts: counts.id,
-            less_than: less_than.id,
-            v: v.id,
-            tmp: tmp.id,
-            tmp_buf: tmp_buf.id,
-            out_end: out_end.id,
-            varies: varies.id,
-            rb: rb.id,
-            max_b: max_b.id,
-            idx: idx.id
-        }
+        needs,
+        u8_prim,
+        u16_prim,
+        u32_prim,
+        u64_prim,
+        i32_prim,
+        i64_prim,
+        u6_prim,
+        usize_prim,
+        bool_prim,
+        type_prim,
+        void_prim,
+        anytype_prim,
+        zero,
+        one,
+        two,
+        three,
+        four,
+        six,
+        eight,
+        sixteen,
+        thirty_two,
+        sixty_three,
+        sixty_four,
+        one_twenty_eight,
+        two_fifty_five,
+        two_fifty_six,
+        four_k,
+        yes,
+        no,
+        null_val,
+        undef_val,
+        u8_slice,
+        u8_const_slice,
+        t_slice,
+        t_const_slice,
+        t_4k,
+        t_4k_ptr,
+        t_64,
+        u8_64,
+        u16_256,
+        usize_64,
+        usize_64_ptr,
+        usize_256,
+        use_simd_id,
+        vec16_id,
+        dst: ids[2],
+        src: ids[3],
+        a: ids[4],
+        b: ids[5],
+        n: ids[6],
+        t,
+        elem: ids[8],
+        start: ids[9],
+        len_lt: ids[10],
+        i: ids[11],
+        d: ids[12],
+        s: ids[13],
+        ap: ids[14],
+        bp: ids[15],
+        items: ids[16],
+        shift: ids[17],
+        counts: ids[18],
+        less_than: ids[19],
+        v: ids[20],
+        tmp: ids[21],
+        tmp_buf: ids[22],
+        out_end: ids[23],
+        varies: ids[24],
+        rb: ids[25],
+        max_b: ids[26],
+        idx: ids[27]
     }
 }

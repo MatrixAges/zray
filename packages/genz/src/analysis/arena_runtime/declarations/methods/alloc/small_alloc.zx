@@ -1,7 +1,8 @@
-import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
+    branch,
     builtin,
     dereference,
     field,
@@ -9,7 +10,7 @@ import {
     result,
     slice,
     subscript
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
 import { scrubBytes } from "../debug/hooks"
@@ -20,10 +21,10 @@ import growSpans from "./grow_spans"
 import inlineFast from "./inline_fast"
 import allocSearch from "./search"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = {
-    state: State,
+export type SmallAllocSpec = {
     header_expr: u32,
     self_cur: u32,
     self_end: u32,
@@ -41,45 +42,46 @@ export type Input = {
     slot_align_expr: u32
 }
 
-export type Output = { state: State, start: u32, count: u32 }
+export type Span = { start: u32, count: u32 }
 
-export default function (in: Input): Output {
-    const sym = in.state.symbols
+export default function smallAlloc(
+    mut s: RuntimeState,
+    env: Env,
+    spec: SmallAllocSpec
+): Span {
+    const sym = env.symbols
+    const inl = inlineFast(s, sym, { align_id: spec.align_id, len_id: spec.len_id })
+    const inline_start = stmtPos(s)
 
-    const inl = inlineFast({ state: in.state, align_id: in.align_id, len_id: in.len_id })
+    binding(
+        s.context,
+        { name: "inline_slice", type_expr: sym.u8_mut_slice, value: inl.inline_buf_addr }
+    )
 
-    const inline_start = stmtPos(inl.state.ast)
+    binding(
+        s.context,
+        { name: "inline_base", type_expr: sym.usize_prim, value: inl.inline_base_expr }
+    )
 
-    const i0 = binding({
-        state: inl.state.ast.context,
-        name: "inline_slice",
-        type_expr: sym.u8_mut_slice,
-        value: inl.inline_buf_addr
-    })
+    binding(
+        s.context,
+        {
+            name: "inline_aligned",
+            type_expr: sym.usize_prim,
+            value: inl.inline_aligned_expr
+        }
+    )
 
-    const i1 = binding({
-        state: i0,
-        name: "inline_base",
-        type_expr: sym.usize_prim,
-        value: inl.inline_base_expr
-    })
+    binding(
+        s.context,
+        {
+            name: "inline_offset",
+            type_expr: sym.usize_prim,
+            value: inl.inline_offset_expr
+        }
+    )
 
-    const i2 = binding({
-        state: i1,
-        name: "inline_aligned",
-        type_expr: sym.usize_prim,
-        value: inl.inline_aligned_expr
-    })
-
-    const i3 = binding({
-        state: i2,
-        name: "inline_offset",
-        type_expr: sym.usize_prim,
-        value: inl.inline_offset_expr
-    })
-
-    const a_after_inl = branchStmt({
-        state: { ...inl.state.ast, context: i3, valid: inl.state.ast.valid && i3.valid },
+    branch(s.context, {
         condition: inl.inline_fits,
         yes_start: inl.yes_start,
         yes_count: inl.yes_count,
@@ -87,193 +89,128 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const inline_count = stmtPos(a_after_inl) - inline_start
+    const inline_count = stmtPos(s) - inline_start
 
-    const fp = freelistPop({
-        state: { ...inl.state, ast: a_after_inl },
-        cls_id: in.cls_id,
-        slot_size_id: in.slot_size_id
+    const fp = freelistPop(
+        s,
+        env,
+        { cls_id: spec.cls_id, slot_size_id: spec.slot_size_id }
+    )
+
+    const s_loop = allocSearch(
+        s,
+        env,
+        {
+            header_id: spec.hdr_id,
+            align_id: spec.slot_align_id,
+            len_id: spec.slot_size_id
+        }
+    )
+
+    const ge = growExprs(s.context, env, {
+        header_id: spec.hdr_id,
+        len_id: spec.slot_size_id,
+        ret_addr_id: spec.ret_addr_id,
+        align_bytes_id: spec.slot_align_bytes_id
     })
 
-    const s_loop = allocSearch({
-        state: fp.state,
-        header_id: in.hdr_id,
-        align_id: in.slot_align_id,
-        len_id: in.slot_size_id
-    })
-
-    const ge = growExprs({
-        search: s_loop,
-        header_id: in.hdr_id,
-        len_id: in.slot_size_id,
-        ret_addr_id: in.ret_addr_id,
-        align_bytes_id: in.slot_align_bytes_id
-    })
-
-    const le = growLinkExprs({
+    const le = growLinkExprs(s, sym, {
         exprs: ge,
-        header_id: in.hdr_id,
-        align_id: in.slot_align_id,
-        len_id: in.slot_size_id
+        header_id: spec.hdr_id,
+        align_id: spec.slot_align_id,
+        len_id: spec.slot_size_id
     })
 
-    const sp = growSpans({ grow: ge, link: le })
-    const start = stmtPos(sp.state.ast)
+    const sp = growSpans(s, sym, { grow: ge, link: le })
+    const start = stmtPos(s)
 
-    const flags = binding({
-        state: sp.state.ast.context,
-        name: "flags",
-        type_expr: sym.u8_prim,
-        value: sp.state.debug.flags
-    })
+    binding(s.context, { name: "flags", type_expr: sym.u8_prim, value: env.debug.flags })
 
-    const a_cached = branchStmt({
-        state: {
-            ...sp.state.ast,
-            context: flags,
-            valid: sp.state.ast.valid && flags.valid
-        },
-        condition: sp.state.debug.cache,
+    branch(s.context, {
+        condition: env.debug.cache,
         yes_start: inline_start,
         yes_count: inline_count,
         no_start: 0,
         no_count: 0
     })
 
-    const b_cls = binding({
-        state: a_cached.context,
-        name: "cls",
-        type_expr: sym.usize_prim,
-        value: in.cls_expr
-    })
+    binding(s.context, { name: "cls", type_expr: sym.usize_prim, value: spec.cls_expr })
 
-    const b_slot_size = binding({
-        state: b_cls,
-        name: "slot_size",
-        type_expr: sym.usize_prim,
-        value: in.slot_size_expr
-    })
+    binding(
+        s.context,
+        { name: "slot_size", type_expr: sym.usize_prim, value: spec.slot_size_expr }
+    )
 
-    const a_pop = branchStmt({
-        state: {
-            ...a_cached,
-            context: b_slot_size,
-            valid: a_cached.valid && b_slot_size.valid
-        },
-        condition: sp.state.debug.cache,
+    branch(s.context, {
+        condition: env.debug.cache,
         yes_start: fp.start,
         yes_count: fp.count,
         no_start: 0,
         no_count: 0
     })
 
-    const b_sab = binding({
-        state: a_pop.context,
-        name: "slot_align_bytes",
-        type_expr: sym.usize_prim,
-        value: in.slot_align_bytes_expr
-    })
+    binding(
+        s.context,
+        {
+            name: "slot_align_bytes",
+            type_expr: sym.usize_prim,
+            value: spec.slot_align_bytes_expr
+        }
+    )
 
-    const b_sa = binding({ state: b_sab, name: "slot_align", value: in.slot_align_expr })
+    binding(s.context, { name: "slot_align", value: spec.slot_align_expr })
 
-    const s_small_done = allocGrow({
-        state: {
-            ...sp.state,
-            ast: { ...a_pop, context: b_sa, valid: a_pop.valid && b_sa.valid }
-        },
+    allocGrow(s, env, {
         search: s_loop,
         ge,
         le,
         sp,
-        header_expr: in.header_expr,
-        self_cur: in.self_cur,
-        self_end: in.self_end
+        header_expr: spec.header_expr,
+        self_cur: spec.self_cur,
+        self_end: spec.self_end
     })
 
-    return { state: s_small_done, start, count: stmtPos(s_small_done.ast) - start }
+    return { start, count: stmtPos(s) - start }
 }
 
-function freelistPop(arg: { state: State, cls_id: u32, slot_size_id: u32 }): Output {
-    const sym = arg.state.symbols
+function freelistPop(
+    mut s: RuntimeState,
+    env: Env,
+    spec: { cls_id: u32, slot_size_id: u32 }
+): Span {
+    const sym = env.symbols
+    const p_id = identifier(s.context, "p")
+    const self_free_heads = field(s.context, sym.self_id, "free_heads")
+    const head_slot = subscript(s.context, self_free_heads, spec.cls_id)
+    const align_p = builtin(s.context, B.AlignCast, [p_id])
+    const ptr_p = builtin(s.context, B.PtrCast, [align_p])
+    const as_p = builtin(s.context, B.As, [sym.opt_u8_many_ptr_ptr, ptr_p])
+    const next_ptr = dereference(s.context, as_p)
+    const ptr_size = builtin(s.context, B.SizeOf, [sym.opt_u8_many_ptr])
 
-    const p_id = identifier({ state: arg.state.ast.context, name: "p" })
+    const verify_slice = slice(
+        s.context,
+        { target: p_id, start: ptr_size, end: spec.slot_size_id }
+    )
 
-    const self_free_heads = field({
-        state: p_id.state,
-        target: sym.self_id,
-        name: "free_heads"
-    })
+    const pop_start = stmtPos(s)
 
-    const head_slot = subscript({
-        state: self_free_heads.state,
-        target: self_free_heads.id,
-        index: arg.cls_id
-    })
+    assignment(s.context, head_slot, next_ptr)
 
-    const align_p = builtin({
-        state: head_slot.state,
-        name: B.AlignCast,
-        arguments: [p_id.id]
-    })
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        verify_slice,
+        "rtVerifyScrubbed"
+    )
 
-    const ptr_p = builtin({
-        state: align_p.state,
-        name: B.PtrCast,
-        arguments: [align_p.id]
-    })
+    result(s.context, p_id)
 
-    const as_p = builtin({
-        state: ptr_p.state,
-        name: B.As,
-        arguments: [sym.opt_u8_many_ptr_ptr, ptr_p.id]
-    })
+    const pop_count = stmtPos(s) - pop_start
+    const cache_start = stmtPos(s)
 
-    const next_ptr = dereference({ state: as_p.state, value: as_p.id })
-
-    const ptr_size = builtin({
-        state: next_ptr.state,
-        name: B.SizeOf,
-        arguments: [sym.opt_u8_many_ptr]
-    })
-
-    const verify_slice = slice({
-        state: ptr_size.state,
-        target: p_id.id,
-        start: ptr_size.id,
-        end: arg.slot_size_id
-    })
-
-    const a_prep = {
-        ...arg.state.ast,
-        context: verify_slice.state,
-        valid: arg.state.ast.valid && verify_slice.state.valid
-    }
-
-    const pop_start = stmtPos(a_prep)
-
-    const p0 = assignment({
-        state: a_prep.context,
-        target: head_slot.id,
-        value: next_ptr.id
-    })
-
-    const verified = scrubBytes({
-        state: p0,
-        condition: arg.state.debug.scrub,
-        bytes: verify_slice.id,
-        name: "rtVerifyScrubbed"
-    })
-
-    const p1 = result({ state: verified, value: p_id.id })
-
-    const a_pop = { ...a_prep, context: p1, valid: a_prep.valid && p1.valid }
-    const pop_count = stmtPos(a_pop) - pop_start
-
-    const cache_start = stmtPos(a_pop)
-
-    const a_pop_if = branchStmt({
-        state: a_pop,
-        condition: head_slot.id,
+    branch(s.context, {
+        condition: head_slot,
         yes_start: pop_start,
         yes_count: pop_count,
         no_start: 0,
@@ -281,9 +218,5 @@ function freelistPop(arg: { state: State, cls_id: u32, slot_size_id: u32 }): Out
         capture: "p".bytes
     })
 
-    return {
-        state: { ...arg.state, ast: a_pop_if },
-        start: cache_start,
-        count: stmtPos(a_pop_if) - cache_start
-    }
+    return { start: cache_start, count: stmtPos(s) - cache_start }
 }

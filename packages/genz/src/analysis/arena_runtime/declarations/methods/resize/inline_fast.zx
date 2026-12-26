@@ -1,14 +1,15 @@
-import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
     binary,
     binding,
     boolean,
+    branch,
     builtin,
     field,
     identifier,
     result
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -16,13 +17,11 @@ import {
 
 import inlineRange from "../inline_range"
 
-import type { State } from "../../model"
-import type { Output as BaseExprs } from "./base_exprs"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../../model"
+import type { BaseExprs } from "./base_exprs"
 
-export type Input = { state: State, base: BaseExprs }
-
-export type Output = {
-    state: State,
+export type InlineFast = {
     inline_buf_addr: u32,
     inline_base_expr: u32,
     mem_addr_expr: u32,
@@ -31,177 +30,130 @@ export type Output = {
     yes_count: u32
 }
 
-export default function (in: Input): Output {
-    const b = in.base
+export default function inlineFast(
+    mut s: RuntimeState,
+    sym: Symbols,
+    b: BaseExprs
+): InlineFast {
+    const r = inlineRange(s.context, sym, true)
 
-    const r = inlineRange({ state: in.state, with_bounds: true })
+    const inline_is_last_id = identifier(s.context, "inline_is_last")
+    const mem_ptr = field(s.context, b.mem_id, "ptr")
+    const mem_len = field(s.context, b.mem_id, "len")
+    const mem_addr_expr = builtin(s.context, B.IntFromPtr, [mem_ptr])
 
-    const sym = r.state.symbols
+    const inline_alloc_end = binary(
+        s.context,
+        O.Add,
+        r.inline_start_id,
+        mem_len
+    )
 
-    const inline_is_last_id = identifier({
-        state: r.state.ast.context,
-        name: "inline_is_last"
-    })
+    const inline_is_last_expr = binary(
+        s.context,
+        O.Equal,
+        inline_alloc_end,
+        r.self_inline_end
+    )
 
-    const mem_ptr = field({
-        state: inline_is_last_id.state,
-        target: b.mem_id,
-        name: "ptr"
-    })
+    const shrink_cond = binary(
+        s.context,
+        O.LessEqual,
+        b.new_len_id,
+        mem_len
+    )
 
-    const mem_len = field({ state: mem_ptr.state, target: b.mem_id, name: "len" })
+    const bool_true = boolean(s.context, true)
+    const bool_false = boolean(s.context, false)
 
-    const mem_addr_expr = builtin({
-        state: mem_len.state,
-        name: B.IntFromPtr,
-        arguments: [mem_ptr.id]
-    })
+    const inline_new_end = binary(
+        s.context,
+        O.Add,
+        r.inline_start_id,
+        b.new_len_id
+    )
 
-    const inline_alloc_end = binary({
-        state: mem_addr_expr.state,
-        operator: O.Add,
-        left: r.inline_start_id,
-        right: mem_len.id
-    })
+    const inline_rem = binary(
+        s.context,
+        O.Subtract,
+        r.inline_len,
+        r.inline_start_id
+    )
 
-    const inline_is_last_expr = binary({
-        state: inline_alloc_end.state,
-        operator: O.Equal,
-        left: inline_alloc_end.id,
-        right: r.self_inline_end
-    })
+    const fits_inline = binary(
+        s.context,
+        O.LessEqual,
+        b.new_len_id,
+        inline_rem
+    )
 
-    const shrink_cond = binary({
-        state: inline_is_last_expr.state,
-        operator: O.LessEqual,
-        left: b.new_len_id,
-        right: mem_len.id
-    })
+    const grow_cond = binary(
+        s.context,
+        O.LogicalAnd,
+        inline_is_last_id,
+        fits_inline
+    )
 
-    const bool_true = boolean({ state: shrink_cond.state, value: true })
-    const bool_false = boolean({ state: bool_true.state, value: false })
+    const sr_start = stmtPos(s)
 
-    const inline_new_end = binary({
-        state: bool_false.state,
-        operator: O.Add,
-        left: r.inline_start_id,
-        right: b.new_len_id
-    })
+    assignment(s.context, r.self_inline_end, inline_new_end)
 
-    const inline_rem = binary({
-        state: inline_new_end.state,
-        operator: O.Subtract,
-        left: r.inline_len,
-        right: r.inline_start_id
-    })
+    const sr_count = stmtPos(s) - sr_start
+    const sh_start = stmtPos(s)
 
-    const fits_inline = binary({
-        state: inline_rem.state,
-        operator: O.LessEqual,
-        left: b.new_len_id,
-        right: inline_rem.id
-    })
-
-    const grow_cond = binary({
-        state: fits_inline.state,
-        operator: O.LogicalAnd,
-        left: inline_is_last_id.id,
-        right: fits_inline.id
-    })
-
-    const a_prep = {
-        ...r.state.ast,
-        context: grow_cond.state,
-        valid: r.state.ast.valid && grow_cond.state.valid
-    }
-
-    const sr_start = stmtPos(a_prep)
-
-    const sr0 = assignment({
-        state: a_prep.context,
-        target: r.self_inline_end,
-        value: inline_new_end.id
-    })
-
-    const a_sr = { ...a_prep, context: sr0, valid: a_prep.valid && sr0.valid }
-
-    const sr_count = stmtPos(a_sr) - sr_start
-    const sh_start = stmtPos(a_sr)
-
-    const a_sh0 = branchStmt({
-        state: a_sr,
-        condition: inline_is_last_id.id,
+    branch(s.context, {
+        condition: inline_is_last_id,
         yes_start: sr_start,
         yes_count: sr_count,
         no_start: 0,
         no_count: 0
     })
 
-    const sh1 = result({ state: a_sh0.context, value: bool_true.id })
+    result(s.context, bool_true)
 
-    const a_sh = { ...a_sh0, context: sh1, valid: a_sh0.valid && sh1.valid }
+    const sh_count = stmtPos(s) - sh_start
+    const gr_start = stmtPos(s)
 
-    const sh_count = stmtPos(a_sh) - sh_start
-    const gr_start = stmtPos(a_sh)
+    assignment(s.context, r.self_inline_end, inline_new_end)
+    result(s.context, bool_true)
 
-    const gr0 = assignment({
-        state: a_sh.context,
-        target: r.self_inline_end,
-        value: inline_new_end.id
-    })
+    const gr_count = stmtPos(s) - gr_start
+    const yes_start = stmtPos(s)
 
-    const gr1 = result({ state: gr0, value: bool_true.id })
+    binding(
+        s.context,
+        { name: "inline_start", type_expr: sym.usize_prim, value: r.inline_start_expr }
+    )
 
-    const a_gr = { ...a_sh, context: gr1, valid: a_sh.valid && gr1.valid }
+    binding(
+        s.context,
+        { name: "inline_is_last", type_expr: sym.bool_prim, value: inline_is_last_expr }
+    )
 
-    const gr_count = stmtPos(a_gr) - gr_start
-    const yes_start = stmtPos(a_gr)
-
-    const y0 = binding({
-        state: a_gr.context,
-        name: "inline_start",
-        type_expr: sym.usize_prim,
-        value: r.inline_start_expr
-    })
-
-    const y1 = binding({
-        state: y0,
-        name: "inline_is_last",
-        type_expr: sym.bool_prim,
-        value: inline_is_last_expr.id
-    })
-
-    const a_y0 = { ...a_gr, context: y1, valid: a_gr.valid && y1.valid }
-
-    const a_y1 = branchStmt({
-        state: a_y0,
-        condition: shrink_cond.id,
+    branch(s.context, {
+        condition: shrink_cond,
         yes_start: sh_start,
         yes_count: sh_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a_y2 = branchStmt({
-        state: a_y1,
-        condition: grow_cond.id,
+    branch(s.context, {
+        condition: grow_cond,
         yes_start: gr_start,
         yes_count: gr_count,
         no_start: 0,
         no_count: 0
     })
 
-    const y_false = result({ state: a_y2.context, value: bool_false.id })
-
-    const a_yes = { ...a_y2, context: y_false, valid: a_y2.valid && y_false.valid }
+    result(s.context, bool_false)
 
     return {
-        state: { ...r.state, ast: a_yes },
         inline_buf_addr: r.inline_buf_addr,
         inline_base_expr: r.inline_base_expr,
-        mem_addr_expr: mem_addr_expr.id,
+        mem_addr_expr,
         in_inline: r.in_inline,
         yes_start,
-        yes_count: stmtPos(a_yes) - yes_start
+        yes_count: stmtPos(s) - yes_start
     }
 }

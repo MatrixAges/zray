@@ -1,116 +1,76 @@
-import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
-import { assignment, binary, binding, field, result, slice } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, branch, field, result, slice } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { scrubBytes } from "../debug/hooks"
 import searchExprs from "./search_exprs"
 
-import type { State } from "../../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
 
-export type Input = {
-    state: State,
-    header_id: u32,
-    align_id: u32,
-    len_id: u32
-}
+export type SearchLoop = { condition: u32, loop_start: u32, loop_count: u32 }
 
-export type Output = {
-    state: State,
-    condition: u32,
-    loop_start: u32,
-    loop_count: u32
-}
+export default function allocSearch(
+    mut s: RuntimeState,
+    env: Env,
+    spec: { header_id: u32, align_id: u32, len_id: u32 }
+): SearchLoop {
+    const sym = env.symbols
+    const e = searchExprs(s.context, sym, spec)
 
-export default function (in: Input): Output {
-    const e = searchExprs(in)
-    const s0 = e.state
-    const sym = s0.symbols
+    const off_plus_len = binary(
+        s.context,
+        O.Add,
+        e.offset_id,
+        spec.len_id
+    )
 
-    const off_plus_len = binary({
-        state: s0.ast.context,
-        operator: O.Add,
-        left: e.offset_id,
-        right: in.len_id
-    })
+    const new_end = binary(
+        s.context,
+        O.Subtract,
+        off_plus_len,
+        spec.header_id
+    )
 
-    const new_end = binary({
-        state: off_plus_len.state,
-        operator: O.Subtract,
-        left: off_plus_len.id,
-        right: in.header_id
-    })
+    const ret_slice = slice(
+        s.context,
+        { target: e.raw_id, start: e.offset_id, end: off_plus_len }
+    )
 
-    const ret_slice = slice({
-        state: new_end.state,
-        target: e.raw_id,
-        start: e.offset_id,
-        end: off_plus_len.id
-    })
+    const ret_ptr = field(s.context, ret_slice, "ptr")
+    const self_cur = field(s.context, sym.self_id, "current")
+    const self_end = field(s.context, sym.self_id, "end")
+    const chunk_next = field(s.context, e.chunk_id, "next")
+    const yes_start = stmtPos(s)
 
-    const ret_ptr = field({ state: ret_slice.state, target: ret_slice.id, name: "ptr" })
-    const self_cur = field({ state: ret_ptr.state, target: sym.self_id, name: "current" })
-    const self_end = field({ state: self_cur.state, target: sym.self_id, name: "end" })
-    const chunk_next = field({ state: self_end.state, target: e.chunk_id, name: "next" })
+    scrubBytes(
+        s.context,
+        env.debug.scrub,
+        ret_slice,
+        "rtVerifyScrubbed"
+    )
 
-    const a_prep = {
-        ...s0.ast,
-        context: chunk_next.state,
-        valid: s0.ast.valid && chunk_next.state.valid
-    }
+    assignment(s.context, self_cur, e.chunk_id)
+    assignment(s.context, self_end, new_end)
+    result(s.context, ret_ptr)
 
-    const yes_start = stmtPos(a_prep)
+    const yes_count = stmtPos(s) - yes_start
+    const loop_start = stmtPos(s)
 
-    const verified = scrubBytes({
-        state: a_prep.context,
-        condition: s0.debug.scrub,
-        bytes: ret_slice.id,
-        name: "rtVerifyScrubbed"
-    })
+    binding(s.context, { name: "chunk", value: e.unwrap_cur })
 
-    const y0 = assignment({ state: verified, target: self_cur.id, value: e.chunk_id })
-    const y1 = assignment({ state: y0, target: self_end.id, value: new_end.id })
+    binding(s.context, { name: "raw", type_expr: sym.u8_many_ptr, value: e.cast_raw })
 
-    const y2 = result({ state: y1, value: ret_ptr.id })
+    binding(
+        s.context,
+        { name: "aligned_addr", type_expr: sym.usize_prim, value: e.fwd_call }
+    )
 
-    const a_y = { ...a_prep, context: y2, valid: a_prep.valid && y2.valid }
+    binding(s.context, { name: "offset", type_expr: sym.usize_prim, value: e.off_expr })
 
-    const yes_count = stmtPos(a_y) - yes_start
-    const loop_start = stmtPos(a_y)
+    binding(s.context, { name: "cap", type_expr: sym.usize_prim, value: e.cap_expr })
 
-    const b0 = binding({ state: a_y.context, name: "chunk", value: e.unwrap_cur })
-
-    const b1 = binding({
-        state: b0,
-        name: "raw",
-        type_expr: sym.u8_many_ptr,
-        value: e.cast_raw
-    })
-
-    const b2 = binding({
-        state: b1,
-        name: "aligned_addr",
-        type_expr: sym.usize_prim,
-        value: e.fwd_call
-    })
-
-    const b3 = binding({
-        state: b2,
-        name: "offset",
-        type_expr: sym.usize_prim,
-        value: e.off_expr
-    })
-
-    const b4 = binding({
-        state: b3,
-        name: "cap",
-        type_expr: sym.usize_prim,
-        value: e.cap_expr
-    })
-
-    const a_b = { ...a_y, context: b4, valid: a_y.valid && b4.valid }
-
-    const a_if = branchStmt({
-        state: a_b,
+    branch(s.context, {
         condition: e.fits,
         yes_start,
         yes_count,
@@ -118,17 +78,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const a0 = assignment({ state: a_if.context, target: e.tail_id, value: e.chunk_id })
+    assignment(s.context, e.tail_id, e.chunk_id)
+    assignment(s.context, e.cur_id, chunk_next)
+    assignment(s.context, e.end_id, sym.zero)
 
-    const a1 = assignment({ state: a0, target: e.cur_id, value: chunk_next.id })
-    const a2 = assignment({ state: a1, target: e.end_id, value: sym.zero })
-
-    const a_body = { ...a_if, context: a2, valid: a_if.valid && a2.valid }
-
-    return {
-        state: { ...s0, ast: a_body },
-        condition: e.cur_ne_null,
-        loop_start,
-        loop_count: stmtPos(a_body) - loop_start
-    }
+    return { condition: e.cur_ne_null, loop_start, loop_count: stmtPos(s) - loop_start }
 }

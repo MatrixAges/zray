@@ -1,0 +1,7 @@
+import { guard } from "@/ast/statements/builder"
+
+import type { MemState } from "../model"
+
+export default function emitGuard(mut s: MemState, condition: u32, value: u32?): void {
+    s.statements = guard({ state: s.statements, condition, value })
+}

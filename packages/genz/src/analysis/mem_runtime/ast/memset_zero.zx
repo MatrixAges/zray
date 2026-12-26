@@ -1,28 +1,13 @@
-import { address, builtin } from "@/ast/context"
-import { evaluate } from "@/ast/statements/builder"
+import { address, builtin } from "@/ast/emit"
 import { ExpressionsBuiltinName as Fn } from "@/printer/model"
 
-import type { State } from "../model"
+import { emitEval } from "../stmt"
 
-export type Input = { state: State, target: u32, val: u32 }
+import type { MemState } from "../model"
 
-export type Output = State
+export default function memsetZero(mut s: MemState, target: u32, val: u32): void {
+    const ptr = address(s.ast.context, target)
+    const call = builtin(s.ast.context, Fn.Memset, [ptr, val])
 
-export default function (in: Input): Output {
-    const ptr = address({ state: in.state.ast.context, value: in.target })
-
-    const call = builtin({
-        state: ptr.state,
-        name: Fn.Memset,
-        arguments: [ptr.id, in.val]
-    })
-
-    const stmts = evaluate({ state: in.state.statements, value: call.id, discard: false })
-
-    return {
-        ...in.state,
-        ast.context: call.state,
-        ast.valid: in.state.ast.valid && call.state.valid,
-        statements: stmts
-    }
+    emitEval(s, call)
 }

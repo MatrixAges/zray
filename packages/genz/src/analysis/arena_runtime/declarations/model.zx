@@ -1,13 +1,8 @@
-import type {
-    FieldSpec as RuntimeFieldSpec,
-    Input as RuntimeInput,
-    State as RuntimeState
-} from "@/analysis/runtime_ast"
+import type { Input as RuntimeInput } from "@/analysis/runtime_ast"
 import type { State as Context, Variables } from "@/ast/context"
 import type { Table as Declarations } from "@/ast/declarations/table"
 import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
-import type { Conditions } from "./methods/debug/conditions"
 
 export type Input = RuntimeInput
 
@@ -52,11 +47,7 @@ export type Symbols = {
     rewind_limit: u32,
     null_val: u32,
     undef_val: u32,
-    alloc_type: u32,
     align_type: u32,
-    align_mod: u32,
-    align_16: u32,
-    header_expr: u32,
     chunk_id: u32,
     chunk_ptr: u32,
     opt_chunk_ptr: u32,
@@ -68,17 +59,21 @@ export type Symbols = {
     this_ptr: u32
 }
 
-export type State = {
-    debug: Conditions,
-    ast: RuntimeState,
-    symbols: Symbols,
-    arena_decls_start: u32,
-    arena_container: u32
+export type Conditions = {
+    disabled: u32,
+    posix: u32,
+    guard_supported: u32,
+    flags: u32,
+    flags_id: u32,
+    active: u32,
+    scrub: u32,
+    cache: u32,
+    guard: u32,
+    page: u32,
+    header: u32
 }
 
-export type Node = { state: State, id: u32 }
-
-export type FieldSpec = RuntimeFieldSpec
+export type Env = { debug: Conditions, symbols: Symbols, arena_decls_start: u32 }
 
 export type Output = {
     context: Context,

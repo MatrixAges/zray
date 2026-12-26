@@ -1,22 +1,18 @@
-import { branch, header, open } from "@/ast/statements/builder"
+import { header } from "@/ast/statements/builder"
 import { StatementsKind } from "@/printer/model"
 
-import type { State } from "../model"
+import { closeBranch, openScope } from "../stmt"
 
-export type Input = { state: State, condition: u32 }
+import type { MemState } from "../model"
 
-export type Output = State
+export default function ifUnreachable(mut s: MemState, condition: u32): void {
+    const scope = openScope(s)
 
-export default function (in: Input): Output {
-    const scope = open(in.state.statements)
-
-    const stmt = header({
-        state: scope.state,
+    s.statements = header({
+        state: s.statements,
         kind: StatementsKind.UnreachableStmt,
         offset: 0
     })
 
-    const done = branch({ scope: { ...scope, state: stmt }, condition: in.condition })
-
-    return { ...in.state, statements: done }
+    closeBranch(s, scope, condition)
 }

@@ -1,5 +1,5 @@
-import { methodCall, stdPath } from "@/analysis/runtime_ast"
-import { binary, builtin, field, identifier, optionalUnwrap, slice } from "@/ast/context"
+import { methodCall, stdPath } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, field, identifier, optionalUnwrap, slice } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -7,12 +7,10 @@ import {
 
 import headerConst from "../header_const"
 
-import type { State } from "../../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../../model"
 
-export type Input = State
-
-export type Output = {
-    state: State,
+export type DeinitExprs = {
     header_expr: u32,
     self_first: u32,
     self_cur: u32,
@@ -26,118 +24,68 @@ export type Output = {
     free_call: u32
 }
 
-export default function (in: Input): Output {
-    const header_expr = headerConst(in)
+export default function deinitExprs(mut ctx: Context, sym: Symbols): DeinitExprs {
+    const header_expr = headerConst(ctx, sym)
+    const align_type = stdPath(ctx, ["mem", "Alignment"])
 
-    const align_type = stdPath({
-        state: header_expr.state.ast,
-        parts: ["mem", "Alignment"]
-    })
+    const chunk_align = methodCall(
+        ctx,
+        align_type,
+        "fromByteUnits",
+        [sym.chunk_align]
+    )
 
-    const chunk_align = methodCall({
-        state: align_type.state,
-        target: align_type.id,
-        member: "fromByteUnits",
-        arguments: [in.symbols.chunk_align]
-    })
+    const self_first = field(ctx, sym.self_id, "first")
+    const self_cur = field(ctx, sym.self_id, "current")
+    const self_end = field(ctx, sym.self_id, "end")
+    const self_inline_end = field(ctx, sym.self_id, "inline_end")
+    const self_child = field(ctx, sym.self_id, "child")
 
-    const self_first = field({
-        state: chunk_align.state.context,
-        target: in.symbols.self_id,
-        name: "first"
-    })
+    const next_id = identifier(ctx, "next")
+    const chunk_var = identifier(ctx, "chunk")
+    const raw_var = identifier(ctx, "raw")
+    const hdr_var = identifier(ctx, "header")
 
-    const self_cur = field({
-        state: self_first.state,
-        target: in.symbols.self_id,
-        name: "current"
-    })
+    const chunk_next = field(ctx, chunk_var, "next")
+    const chunk_size = field(ctx, chunk_var, "size")
 
-    const self_end = field({
-        state: self_cur.state,
-        target: in.symbols.self_id,
-        name: "end"
-    })
+    const next_ne_null = binary(
+        ctx,
+        O.NotEqual,
+        next_id,
+        sym.null_val
+    )
 
-    const self_inline_end = field({
-        state: self_end.state,
-        target: in.symbols.self_id,
-        name: "inline_end"
-    })
+    const unwrap_next = optionalUnwrap(ctx, next_id)
+    const cast_raw = builtin(ctx, B.PtrCast, [chunk_var])
 
-    const self_child = field({
-        state: self_inline_end.state,
-        target: in.symbols.self_id,
-        name: "child"
-    })
+    const total_len = binary(
+        ctx,
+        O.Add,
+        hdr_var,
+        chunk_size
+    )
 
-    const next_id = identifier({ state: self_child.state, name: "next" })
-    const chunk_var = identifier({ state: next_id.state, name: "chunk" })
-    const raw_var = identifier({ state: chunk_var.state, name: "raw" })
-    const hdr_var = identifier({ state: raw_var.state, name: "header" })
+    const raw_slice = slice(ctx, { target: raw_var, start: sym.zero, end: total_len })
 
-    const chunk_next = field({ state: hdr_var.state, target: chunk_var.id, name: "next" })
-
-    const chunk_size = field({
-        state: chunk_next.state,
-        target: chunk_var.id,
-        name: "size"
-    })
-
-    const next_ne_null = binary({
-        state: chunk_size.state,
-        operator: O.NotEqual,
-        left: next_id.id,
-        right: in.symbols.null_val
-    })
-
-    const unwrap_next = optionalUnwrap({ state: next_ne_null.state, value: next_id.id })
-
-    const cast_raw = builtin({
-        state: unwrap_next.state,
-        name: B.PtrCast,
-        arguments: [chunk_var.id]
-    })
-
-    const total_len = binary({
-        state: cast_raw.state,
-        operator: O.Add,
-        left: hdr_var.id,
-        right: chunk_size.id
-    })
-
-    const raw_slice = slice({
-        state: total_len.state,
-        target: raw_var.id,
-        start: in.symbols.zero,
-        end: total_len.id
-    })
-
-    const deinit_base = {
-        ...chunk_align.state,
-        context: raw_slice.state,
-        valid: chunk_align.state.valid && raw_slice.state.valid
-    }
-
-    const free_call = methodCall({
-        state: deinit_base,
-        target: self_child.id,
-        member: "rawFree",
-        arguments: [raw_slice.id, chunk_align.id, in.symbols.zero]
-    })
+    const free_call = methodCall(
+        ctx,
+        self_child,
+        "rawFree",
+        [raw_slice, chunk_align, sym.zero]
+    )
 
     return {
-        state: { ...header_expr.state, ast: free_call.state },
-        header_expr: header_expr.id,
-        self_first: self_first.id,
-        self_cur: self_cur.id,
-        self_end: self_end.id,
-        self_inline_end: self_inline_end.id,
-        next_id: next_id.id,
-        chunk_next: chunk_next.id,
-        next_ne_null: next_ne_null.id,
-        unwrap_next: unwrap_next.id,
-        cast_raw: cast_raw.id,
-        free_call: free_call.id
+        header_expr,
+        self_first,
+        self_cur,
+        self_end,
+        self_inline_end,
+        next_id,
+        chunk_next,
+        next_ne_null,
+        unwrap_next,
+        cast_raw,
+        free_call
     }
 }

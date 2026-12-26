@@ -1,126 +1,111 @@
-import { binary, conditional, identifier } from "@/ast/context"
-import { binding, branch, open } from "@/ast/statements/builder"
+import { binary, conditional, identifier } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { memcpyStmt } from "../ast"
+import { closeBranch, emitBind, openScope } from "../stmt"
 
-import type { State } from "../model"
+import type { MemState, Symbols } from "../model"
 
-export type Input = {
-    state: State,
+export type ShiftSpec = {
     s_idx_id: u32,
     e_idx_id: u32,
     blen_id: u32,
     shn_id: u32
 }
 
-export type Output = State
+export default function phase3Shift(
+    mut s: MemState,
+    syms: Symbols,
+    spec: ShiftSpec
+): void {
+    const m_id = identifier(s.ast.context, "m".bytes)
+    const mdst_id = identifier(s.ast.context, "mdst".bytes)
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
-    const m_id = identifier({ state: in.state.ast.context, name: "m" })
-    const mdst_id = identifier({ state: m_id.state, name: "mdst" })
+    const blen_gt_0 = binary(
+        s.ast.context,
+        Op.Greater,
+        spec.blen_id,
+        syms.zero
+    )
 
-    const blen_gt_0 = binary({
-        state: mdst_id.state,
-        operator: Op.Greater,
-        left: in.blen_id,
-        right: syms.zero
-    })
+    const shn_gt_0 = binary(
+        s.ast.context,
+        Op.Greater,
+        spec.shn_id,
+        syms.zero
+    )
 
-    const shn_gt_0 = binary({
-        state: blen_gt_0.state,
-        operator: Op.Greater,
-        left: in.shn_id,
-        right: syms.zero
-    })
+    const do_shift = binary(
+        s.ast.context,
+        Op.LogicalAnd,
+        blen_gt_0,
+        shn_gt_0
+    )
 
-    const do_shift = binary({
-        state: shn_gt_0.state,
-        operator: Op.LogicalAnd,
-        left: blen_gt_0.id,
-        right: shn_gt_0.id
-    })
+    const blen_lt_shn = binary(
+        s.ast.context,
+        Op.Less,
+        spec.blen_id,
+        spec.shn_id
+    )
 
-    const blen_lt_shn = binary({
-        state: do_shift.state,
-        operator: Op.Less,
-        left: in.blen_id,
-        right: in.shn_id
-    })
+    const m_val = conditional(
+        s.ast.context,
+        { condition: blen_lt_shn, yes: spec.blen_id, no: spec.shn_id }
+    )
 
-    const m_val = conditional({
-        state: blen_lt_shn.state,
-        condition: blen_lt_shn.id,
-        yes: in.blen_id,
-        no: in.shn_id
-    })
+    const e_plus_shn = binary(
+        s.ast.context,
+        Op.Add,
+        spec.e_idx_id,
+        spec.shn_id
+    )
 
-    const e_plus_shn = binary({
-        state: m_val.state,
-        operator: Op.Add,
-        left: in.e_idx_id,
-        right: in.shn_id
-    })
+    const mdst_val = binary(
+        s.ast.context,
+        Op.Subtract,
+        e_plus_shn,
+        m_id
+    )
 
-    const mdst_val = binary({
-        state: e_plus_shn.state,
-        operator: Op.Subtract,
-        left: e_plus_shn.id,
-        right: m_id.id
-    })
+    const mdst_end = binary(
+        s.ast.context,
+        Op.Add,
+        mdst_id,
+        m_id
+    )
 
-    const mdst_end = binary({
-        state: mdst_val.state,
-        operator: Op.Add,
-        left: mdst_id.id,
-        right: m_id.id
-    })
+    const s_idx_end = binary(
+        s.ast.context,
+        Op.Add,
+        spec.s_idx_id,
+        m_id
+    )
 
-    const s_idx_end = binary({
-        state: mdst_end.state,
-        operator: Op.Add,
-        left: in.s_idx_id,
-        right: m_id.id
-    })
+    const sc_sh = openScope(s)
 
-    const sc_sh = open(in.state.statements)
-
-    const b_m = binding({
-        state: sc_sh.state,
-        name: "m",
+    emitBind(s, {
+        name: "m".bytes,
         type_expr: syms.usize_prim,
-        value: m_val.id,
+        value: m_val,
         mutable: false
     })
 
-    const b_md = binding({
-        state: b_m,
-        name: "mdst",
+    emitBind(s, {
+        name: "mdst".bytes,
         type_expr: syms.usize_prim,
-        value: mdst_val.id,
+        value: mdst_val,
         mutable: false
     })
 
-    const s_cp_blk = memcpyStmt({
-        state: {
-            ...in.state,
-            ast.context: s_idx_end.state,
-            ast.valid: in.state.ast.valid && s_idx_end.state.valid,
-            statements: b_md
-        },
+    memcpyStmt(s, {
         dst: syms.items,
-        dst_start: mdst_id.id,
-        dst_end: mdst_end.id,
+        dst_start: mdst_id,
+        dst_end: mdst_end,
         src: syms.items,
-        src_start: in.s_idx_id,
-        src_end: s_idx_end.id
+        src_start: spec.s_idx_id,
+        src_end: s_idx_end
     })
 
-    const br_sh = branch({
-        scope: { ...sc_sh, state: s_cp_blk.statements },
-        condition: do_shift.id
-    })
-
-    return { ...s_cp_blk, statements: br_sh }
+    closeBranch(s, sc_sh, do_shift)
 }
