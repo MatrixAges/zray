@@ -828,7 +828,15 @@ pub const Fingerprint = struct {
             } else undefined;
 
             const types_state_val: TypesState = if (unit == .types) blk: {
-                const runtime_needs = @import("genz").zx.modules.TypeBundle.runtimeNeeds(scratch, program.*, names.types, facts.value.state, reachable_functions, prune_types) catch |err| switch (err) {
+                const runtime_needs = @import("genz").zx.modules.TypeBundle.runtimeNeeds(
+                    scratch,
+                    scratch_backing orelse arena.allocator(),
+                    program.*,
+                    names.types,
+                    facts.value.state,
+                    reachable_functions,
+                    prune_types,
+                ) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => std.debug.panic("type bundle runtime analysis failed: {s}", .{@errorName(err)}),
                 };
@@ -841,7 +849,7 @@ pub const Fingerprint = struct {
                     .unboxed = facts.value.state.unboxed,
                     .reachable_functions = reachable_functions,
                     .runtime_needs = runtime_needs.bits,
-                    .types_hash = runtime_needs.types_hash,
+                    .reachable_types = runtime_needs.reachable_types,
                 };
             } else undefined;
 

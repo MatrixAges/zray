@@ -21,6 +21,8 @@ export type GrowthScan = {
 
 export type MemNeeds = {
     copy: bool,
+    copy_bytes: bool,
+    copy_fixed: bool,
     eql: bool,
     order: bool,
     sort: bool
@@ -32,16 +34,50 @@ export type Input = {
     has_maps: bool,
     kinds: u8[],
     first: u32[],
+    reachable_types?: bool[],
     growth_scan?: GrowthScan
+}
+
+export type ScanTypes = {
+    kinds: u8[],
+    first: u32[],
+    has_string: bool,
+    has_bytes: bool
 }
 
 export type Output = MemNeeds
 
 export default function (in: Input): Output {
-    const has_string = in.kinds.some((tag, i) =>
-        kind(tag) == Kind.Scalar && in.first[i] == scalar_string
-    )
+    const mask = in.reachable_types
 
+    const flags = loop({ i: 0, has_string: false, has_bytes: false }, {
+        while: s => s.i < in.kinds.length && !s.has_string,
+        next: s => {
+            const i = s.i
+            const used = mask.is_null || mask[i]
+
+            if (used) {
+                const tag = kind(in.kinds[i])
+
+                if (tag == Kind.Scalar) {
+                    s.has_string = in.first[i] == scalar_string
+                } else if (!s.has_bytes) {
+                    const container = match tag {
+                        Kind.List => true,
+                        Kind.FixedArray => true,
+                        Kind.AlignedSlice => true,
+                        _ => false
+                    }
+
+                    s.has_bytes = container && isByteType(in.kinds, in.first, in.first[i])
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    const has_string = flags.has_string
     const scan = in.growth_scan
 
     if (scan.is_null) {
@@ -50,24 +86,28 @@ export default function (in: Input): Output {
 
         return {
             copy: needed,
+            copy_bytes: needed,
+            copy_fixed: needed,
             eql: needed,
             order: needed,
             sort: needed
         }
     }
 
-    const types: { kinds: u8[], first: u32[], has_string: bool } = {
+    const types: ScanTypes = {
         ...in.pick("kinds", "first"),
-        has_string
+        has_string,
+        has_bytes: has_string || flags.has_bytes
     }
 
     const body = scan.body_expressions
 
-    const entry_cases = has_string && !in.has_maps &&
-        possibleStringCase(in.pick("kinds", "first"), body)
+    const entry_cases = has_string && !in.has_maps && possibleStringCase(types, body)
 
     const needs = scanExpressions(types, body, {
         copy: in.has_growth,
+        copy_bytes: in.has_growth,
+        copy_fixed: false,
         eql: in.has_maps || entry_cases,
         order: false,
         sort: false
@@ -98,10 +138,11 @@ export default function (in: Input): Output {
     })
 }
 
-function possibleStringCase(
-    types: { kinds: u8[], first: u32[] },
-    body: Expressions
-): bool {
+function isByteType(kinds: u8[], first: u32[], id: u32): bool {
+    return id < kinds.length && kind(kinds[id]) == Kind.Scalar && first[id] == scalar_u8
+}
+
+function possibleStringCase(types: ScanTypes, body: Expressions): bool {
     return loop({ i: 0, strings: 0, literal: false }, {
         while: s => s.i < body.kinds.length && (!s.literal || s.strings < 2),
         next: s => {
@@ -121,13 +162,14 @@ function possibleStringCase(
 }
 
 function complete(needs: MemNeeds): bool {
-    const comparisons = needs.eql && needs.order
+    const copies = needs.copy && needs.copy_bytes && needs.copy_fixed
+    const comparisons = needs.eql && needs.order && needs.sort
 
-    return comparisons && needs.copy && needs.sort
+    return copies && comparisons
 }
 
 function scanExpressions(
-    types: { kinds: u8[], first: u32[], has_string: bool },
+    types: ScanTypes,
     exprs: Expressions,
     needs: MemNeeds
 ): MemNeeds {
@@ -140,18 +182,27 @@ function scanExpressions(
             if (tag == ExpressionKind.ListOperation) {
                 const op = decodeCollectionKind(exprs.extra[base])
 
+                const fixed = match op {
+                    CollectionKind.Concat => true,
+                    CollectionKind.Splice => true,
+                    CollectionKind.AppendSliceAssumeCapacity => true,
+                    _ => false
+                }
+
+                const reorder = op == CollectionKind.Sort || op == CollectionKind.Reverse
+
+                if (fixed || reorder) {
+                    s.needs.copy = true
+                    s.needs.copy_bytes = s.needs.copy_bytes || types.has_bytes
+                }
+
+                if (fixed) {
+                    s.needs.copy_fixed = s.needs.copy_fixed || types.has_bytes
+                }
+
                 if (op == CollectionKind.Sort) {
                     s.needs.sort = true
-                    s.needs.copy = true
                     s.needs.order = s.needs.order || types.has_string
-                } else if (!s.needs.copy) {
-                    s.needs.copy = match op {
-                        CollectionKind.Reverse => true,
-                        CollectionKind.Concat => true,
-                        CollectionKind.Splice => true,
-                        CollectionKind.AppendSliceAssumeCapacity => true,
-                        _ => false
-                    }
                 }
             } else if (tag == ExpressionKind.Binary) {
                 const op = decodeBinaryOperator(exprs.rhs[s.pos])
@@ -189,14 +240,11 @@ function scanExpressions(
     })
 }
 
-function needsEquality(
-    types: { kinds: u8[], first: u32[], has_string: bool },
-    id: u32
-): bool {
+function needsEquality(types: ScanTypes, id: u32): bool {
     return match kind(types.kinds[id]) {
         Kind.Optional => true,
         Kind.Scalar => types.first[id] == scalar_string,
-        Kind.List => types.first[id] == scalar_u8,
+        Kind.List => isByteType(types.kinds, types.first, types.first[id]),
         _ => false
     }
 }

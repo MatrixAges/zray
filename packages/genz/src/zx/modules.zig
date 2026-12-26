@@ -260,7 +260,7 @@ const AbiView = struct {
     }
 };
 
-fn collectRootTypes(allocator: std.mem.Allocator, program: ir.Program, reachable_functions: ?[]const bool) ![]const u32 {
+fn extraRootTypes(allocator: std.mem.Allocator, program: ir.Program) ![]const u32 {
     const Roots = struct {
         seen: []bool,
         ids: std.ArrayList(u32),
@@ -271,16 +271,6 @@ fn collectRootTypes(allocator: std.mem.Allocator, program: ir.Program, reachable
 
             self.ids.appendAssumeCapacity(id);
         }
-        fn body(self: *@This(), symbols: ir.SymbolTable, expressions: ir.ExpressionTable, contracts: ir.ContractTable, stores: ir.StoreTable) void {
-            for (symbols.types) |id| self.add(id);
-            for (expressions.types) |id| self.add(id);
-            for (stores.types) |id| self.add(id);
-
-            for (contracts.symbols, contracts.expressions) |locals, predicates| {
-                for (locals.types) |id| self.add(id);
-                for (predicates.types) |id| self.add(id);
-            }
-        }
     };
 
     const count = program.types.count();
@@ -290,7 +280,12 @@ fn collectRootTypes(allocator: std.mem.Allocator, program: ir.Program, reachable
     @memset(roots.seen, false);
     roots.add(@backingInt(program.input_type));
     roots.add(@backingInt(program.output_type));
-    roots.body(program.symbols, program.expressions, program.contracts, program.stores);
+
+    for (program.stores.types) |id| roots.add(id);
+
+    for (program.contracts.symbols) |locals| {
+        for (locals.types) |id| roots.add(id);
+    }
 
     for (program.exports) |item| roots.add(@backingInt(item.type_id));
     for (program.constant_exports) |item| roots.add(@backingInt(item.type_id));
@@ -298,21 +293,6 @@ fn collectRootTypes(allocator: std.mem.Allocator, program: ir.Program, reachable
     for (program.c_exports) |item| {
         roots.add(@backingInt(item.return_type));
         for (item.param_types) |param| roots.add(@backingInt(param));
-    }
-
-    // Native namespaces publish type bindings independently of function calls.
-    for (program.native_modules.type_ids) |bindings| {
-        for (bindings) |id| roots.add(id);
-    }
-
-    const functions = &program.functions;
-
-    for (0..functions.count()) |i| {
-        if (reachable_functions) |needed| if (!needed[i]) continue;
-
-        roots.add(functions.input_types[i]);
-        roots.add(functions.output_types[i]);
-        roots.body(functions.symbols[i], functions.expressions[i], functions.contracts[i], functions.stores[i]);
     }
 
     return roots.ids.items;
@@ -347,16 +327,17 @@ pub const TypeBundle = struct {
 
     const Definitions = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
     const RuntimeNeeds = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiRuntimeNeeds", "abi_runtime_needs");
-    pub const RuntimeNeedsSummary = struct { bits: u32, types_hash: u64 };
+    pub const RuntimeNeedsSummary = struct { bits: u32, reachable_types: ?[]const bool };
 
-    pub fn runtimeNeeds(backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!RuntimeNeedsSummary {
+    pub fn runtimeNeeds(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!RuntimeNeedsSummary {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
 
         const result = try invoke(RuntimeNeeds, arena.allocator(), arena.allocator(), &program, type_names, state_plan, reachable_functions, prune_types);
+        const reachable = if (result.reachable_types) |mask| try allocator.dupe(bool, mask) else null;
 
-        return .{ .bits = result.bits, .types_hash = result.types_hash };
+        return .{ .bits = result.bits, .reachable_types = reachable };
     }
     fn invoke(comptime generated: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: *const ir.Program, type_names: ?[]const []const u8, state_plan: @import("state_value/root.zig").Analysis, reachable_functions: ?[]const bool, prune_types: bool) render_host.Error!generated.Output {
         const Input = zx.facade.DerefOne(generated.Input);
@@ -394,7 +375,7 @@ pub const TypeBundle = struct {
         };
 
         const origin: zx.facade.DerefField(Definitions.Input, "origin") = .{ .expression_base = 0, .statement_base = 0, .field_base = 0, .serial = 0, .capture = null };
-        const root_types = if (prune_types) try collectRootTypes(scratch, program.*, reachable_functions) else null;
+        const extra_root_types = if (prune_types) try extraRootTypes(scratch, program.*) else null;
 
         const input: Input = if (generated == RuntimeNeeds) .{
             .types = zx.facade.ref(@FieldType(Input, "types"), &types_view),
@@ -403,7 +384,7 @@ pub const TypeBundle = struct {
             .state_elements = state_plan.state_elements,
             .names_present = type_names != null,
             .reachable_functions = reachable_functions,
-            .root_types = root_types,
+            .extra_root_types = extra_root_types,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),
@@ -423,7 +404,7 @@ pub const TypeBundle = struct {
             .reuse_workspace = false,
             .force_growth = false,
             .reachable_functions = reachable_functions,
-            .root_types = root_types,
+            .extra_root_types = extra_root_types,
             .growth_scan = zx.facade.ref(@FieldType(Input, "growth_scan"), &growth_scan),
             .has_stores = program.stores.count() != 0,
             .native_namespaces = zx.facade.ref(@FieldType(Input, "native_namespaces"), &native_namespaces),

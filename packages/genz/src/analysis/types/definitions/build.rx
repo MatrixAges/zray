@@ -30,7 +30,18 @@
         />
     </If>
 
-    <Call fn="reachable_types" in={$in.pick("types", "root_types")} />
+    <Call
+        fn="growth_scan"
+        in={$in.pick("growth_scan", "names", "reachable_functions")}
+    />
+
+    <Call
+        fn="reachable_types"
+        in={{
+            ...$in.pick("types", "extra_root_types", "native_namespaces"),
+            growth_scan: $ctx.growth_scan
+        }}
+    />
 
     <Call
         fn="keys"
@@ -63,11 +74,6 @@
     <If on={!$ctx.build.types.valid}>
         <Return value={null} />
     </If>
-
-    <Call
-        fn="growth_scan"
-        in={$in.pick("growth_scan", "names", "reachable_functions")}
-    />
 
     <Call
         module="growth"
@@ -185,7 +191,8 @@
             arena: $ctx.arena,
             vectors: $ctx.vector,
             kinds: $in.types.kinds,
-            first: $in.types.first
+            first: $in.types.first,
+            reachable_types: $ctx.reachable_types
         }}
     />
 

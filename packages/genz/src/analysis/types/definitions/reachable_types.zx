@@ -1,21 +1,35 @@
 import { walkValue as walk } from "../reachability"
+import collectRootTypes from "./collect_root_types"
 
 import type { Table as TypeTable } from "core/type_table/model"
+import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
+import type { GrowthInput } from "../../string_append"
 
-export type Input = { types: TypeTable, root_types?: u32[] }
+export type Input = {
+    types: TypeTable,
+    extra_root_types?: u32[],
+    growth_scan?: GrowthInput,
+    native_namespaces?: NativeNamespaceSource
+}
 
 export type Output = bool[]?
 
 export default function (in: Input): Output {
-    const roots = in.root_types
-
-    if (roots.is_null) {
+    if (in.extra_root_types.is_null) {
         return null
     }
 
     const count = in.types.kinds.length
+
+    const roots = collectRootTypes({
+        type_count: count,
+        extra_roots: in.extra_root_types,
+        growth_scan: in.growth_scan,
+        native_namespaces: in.native_namespaces
+    })
+
     const mask: bool[] = Array.filled(count, false)
-    const start = roots.find(id => id < count)
+    const start = roots.first
 
     if (start.is_null) {
         return mask

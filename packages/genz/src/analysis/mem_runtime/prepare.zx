@@ -223,7 +223,8 @@ export default function (in: Input): Output {
         value: t.id
     })
 
-    const emit_simd = in.needs.copy || in.needs.eql || in.needs.order
+    const byte_copy = in.needs.copy_bytes || in.needs.copy_fixed
+    const emit_simd = byte_copy || in.needs.eql || in.needs.order
 
     const ast = match {
         emit_simd => addConst({

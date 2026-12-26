@@ -33,7 +33,7 @@ export type Input =
         force_growth: bool,
         growth_scan?: GrowthInput,
         reachable_functions?: bool[],
-        root_types?: u32[],
+        extra_root_types?: u32[],
         has_stores: bool,
         native_namespaces?: NativeNamespaceSource
     }
@@ -46,12 +46,12 @@ export type RuntimeNeedsInput = {
     names_present: bool,
     growth_scan?: GrowthInput,
     reachable_functions?: bool[],
-    root_types?: u32[],
+    extra_root_types?: u32[],
     has_stores: bool,
     native_namespaces?: NativeNamespaceSource
 }
 
-export type RuntimeNeedsOutput = { bits: u32, types_hash: u64 }
+export type RuntimeNeedsOutput = { bits: u32, reachable_types?: bool[] }
 
 export type RuntimeOutputs = {
     arena?: ArenaDecls,

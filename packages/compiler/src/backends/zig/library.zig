@@ -174,8 +174,10 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     const entries = try publishEntries(owned, entries_arena.allocator(), &prepared_library, &batch, publication, file_imports);
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
+    const prune_types = entries.roots.len <= 1;
+    const type_program = if (entries.roots.len == 1) entries.roots[0].* else program;
     batch.reachable_functions = graph.needed;
-    batch.prune_unreachable_types = !file_imports and entries.roots.len <= 1;
+    batch.prune_unreachable_types = prune_types;
     batch.thread_needed = try references.thread(workspace, allocator, program, entries.roots, identities.functions, graph.needed, batch.analysis.value.value.values);
 
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
@@ -185,32 +187,29 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     var type_decls: ?@import("output.zig").tree.RawSource = null;
 
     const type_source: []const u8 = if (file_imports) blk: {
-        {
-            var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-            defer type_arena.deinit();
+        defer type_arena.deinit();
 
-            const prune_types = entries.roots.len == 1;
-            const type_program = if (prune_types) entries.roots[0].* else program;
-            const needed: ?[]const bool = if (prune_types or graph.count < graph.needed.len) graph.needed else null;
+        const needed: ?[]const bool = if (prune_types or graph.count < graph.needed.len) graph.needed else null;
 
-            if (needed) |reachable| {
-                const filtered = try @import("genz").zx.modules.typeDeclarationNodesReachable(type_arena.allocator(), std.heap.page_allocator, type_program, identities, batch.analysis.value, reachable, prune_types);
-                type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &filtered, options.compact);
+        const type_ast = try @import("genz").zx.modules.typeDeclarationNodesReachable(
+            type_arena.allocator(),
+            std.heap.page_allocator,
+            type_program,
+            identities,
+            batch.analysis.value,
+            needed,
+            prune_types,
+        );
 
-                break :blk &.{};
-            }
-
-            const type_ast = try @import("genz").zx.modules.typeDeclarationNodes(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
-
-            type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &type_ast, options.compact);
-        }
+        type_decls = try @import("output.zig").tree.extractRawSourceWith(owned, &type_ast, options.compact);
 
         break :blk &.{};
     } else blk: {
         var type_batch = batch;
 
-        if (entries.roots.len == 1) type_batch.program = entries.roots[0].*;
+        type_batch.program = type_program;
 
         break :blk try type_batch.emit(owned, .types);
     };

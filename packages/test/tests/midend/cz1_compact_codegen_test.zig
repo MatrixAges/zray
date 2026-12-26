@@ -2541,3 +2541,131 @@ test "DX-53: constant tables, nested sequences and multiple spreads preserve val
         \\}
     );
 }
+
+test "DX-59: inline struct list elements containing nested lists keep view ABI consistent without viw_" {
+    const source =
+        \\export type Inner = { nums: u64[], tag: u64 }
+        \\
+        \\export type Outer = { items: Inner[], count: u64 }
+        \\
+        \\export type Input = Outer
+        \\
+        \\export type Output = Outer
+        \\
+        \\export default function (in: Input): Output {
+        \\    return {
+        \\        items: [{ nums: in.items[0].nums, tag: in.items[0].tag + 1 }],
+        \\        count: consume(in)
+        \\    }
+        \\}
+        \\
+        \\function consume(x: Outer): u64 {
+        \\    return x.items[0].nums[0] + x.items[0].tag + x.count
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
+
+    defer analysis.deinit();
+
+    try testing.expect(analysis.value == .ir);
+
+    const bundle = try compiler.zig.emitBundle(testing.allocator, analysis.value.ir);
+
+    defer bundle.deinit(testing.allocator);
+
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "viw_") == null);
+    try emitAndRun(source,
+        \\test "the updated row retains its nested slice and the helper reads the original row" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const nums: []const u64 = &.{ 10, 20 };
+        \\    const input: gen.Input = .{
+        \\        .items = &.{.{ .nums = nums, .tag = 3 }},
+        \\        .count = 5,
+        \\    };
+        \\    const out = try gen.execute(&arena, input);
+        \\
+        \\    try testing.expectEqual(@as(usize, 1), out.items.len);
+        \\    try testing.expectEqualSlices(u64, nums, out.items[0].nums);
+        \\    try testing.expectEqual(@as(u64, 4), out.items[0].tag);
+        \\    try testing.expectEqual(@as(u64, 18), out.count);
+        \\
+        \\    const via_state = try gen.executeValue(arena.allocator(), input);
+        \\    try testing.expectEqual(@as(usize, 1), via_state.items.len);
+        \\    try testing.expectEqualSlices(u64, nums, via_state.items[0].nums);
+        \\    try testing.expectEqual(@as(u64, 4), via_state.items[0].tag);
+        \\    try testing.expectEqual(@as(u64, 18), via_state.count);
+        \\}
+    );
+}
+
+test "DX-59: push growth omits copyBytesFixed, non-byte appendSlice omits copyBytes, and byte concat retains copyBytesFixed" {
+    try emitAndRun(
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.push('!').value
+        \\}
+    ,
+        \\test "byte growth copies a variable-length prefix" {
+        \\    try testing.expect(@hasDecl(zx.mem, "copy"));
+        \\    try testing.expect(@hasDecl(zx.mem, "copyBytes"));
+        \\    try testing.expect(@hasDecl(zx.mem, "copyBytesLarge"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytesFixed"));
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqualStrings("abc!", try gen.execute(&arena, "abc"));
+        \\}
+    );
+
+    try emitAndRun(
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.withCapacity(4)
+        \\
+        \\    return buf.appendSliceAssumeCapacity(in)
+        \\}
+    ,
+        \\test "appending integers uses only generic copy" {
+        \\    try testing.expect(@hasDecl(zx.mem, "copy"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytes"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytesFixed"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytesLarge"));
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqualSlices(u64, &.{ 3, 5, 7 }, try gen.execute(&arena, &.{ 3, 5, 7 }));
+        \\}
+    );
+
+    try emitAndRun(
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.concat("!").value
+        \\}
+    ,
+        \\test "byte concatenation copies a fixed-length suffix" {
+        \\    try testing.expect(@hasDecl(zx.mem, "copyBytesFixed"));
+        \\    try testing.expect(@hasDecl(zx.mem, "copyBytes"));
+        \\    try testing.expect(@hasDecl(zx.mem, "copyBytesLarge"));
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqualStrings("hi!", try gen.execute(&arena, "hi"));
+        \\}
+    );
+}

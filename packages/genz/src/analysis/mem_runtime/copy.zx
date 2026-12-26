@@ -9,8 +9,7 @@ import {
     field,
     identifier,
     importPath,
-    optionalUnwrap,
-    slice
+    optionalUnwrap
 } from "@/ast/context"
 import {
     binding,
@@ -26,7 +25,7 @@ import {
     ExpressionsKind
 } from "@/printer/model"
 
-import { ctCmp, tagEq } from "./ast"
+import { ctCmp, memcpyStmt, tagEq } from "./ast"
 
 import type { State } from "./model"
 
@@ -35,6 +34,10 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (!in.needs.copy) {
+        return in
+    }
+
     const syms = in.symbols
 
     const d_ty = builtin({
@@ -46,13 +49,10 @@ export default function (in: Input): Output {
     const s_ty = builtin({ state: d_ty.state, name: Fn.TypeOf, arguments: [syms.src] })
     const d_id = identifier({ state: s_ty.state, name: "D" })
     const s_id = identifier({ state: d_id.state, name: "S" })
-    const elem_id = identifier({ state: s_id.state, name: "Elem" })
-    const s_slice_id = identifier({ state: elem_id.state, name: "s_slice" })
-    const d_slice_id = identifier({ state: s_slice_id.state, name: "d_slice" })
-    const s_len_id = identifier({ state: d_slice_id.state, name: "s_len" })
+    const s_slice_id = identifier({ state: s_id.state, name: "s_slice" })
 
     const meta_elem = importPath({
-        state: s_len_id.state,
+        state: s_slice_id.state,
         module: "std",
         path: ["meta", "Elem"]
     })
@@ -64,7 +64,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const s_const_slice = constSlice({ state: elem_call.state, value: elem_id.id })
+    const s_const_slice = constSlice({ state: elem_call.state, value: syms.elem })
 
     const s_ti = builtin({
         state: s_const_slice.state,
@@ -81,74 +81,6 @@ export default function (in: Input): Output {
         condition: s_is_arr.id,
         yes: src_addr.id,
         no: syms.src
-    })
-
-    const is_u8 = ctCmp({
-        context: s_slice_val.state,
-        operator: Op.Equal,
-        left: elem_id.id,
-        right: syms.u8_prim
-    })
-
-    const s1 = wrapper({
-        state: {
-            ...in.ast,
-            context: is_u8.state,
-            valid: in.ast.valid && is_u8.state.valid
-        },
-        kind: ExpressionsKind.MutableSlice,
-        value: elem_id.id
-    })
-
-    const d_mut_slice_ty = s1.id
-
-    const s_len_call = callId({
-        state: s1.state,
-        name: "fixedByteLen",
-        arguments: [s_id.id]
-    })
-
-    const s_len_ct = comptime({ state: s_len_call.state.context, value: s_len_call.id })
-
-    const s_len_nz = ctCmp({
-        context: s_len_ct.state,
-        operator: Op.NotEqual,
-        left: s_len_id.id,
-        right: syms.null_val
-    })
-
-    const s_len_val = optionalUnwrap({ state: s_len_nz.state, value: s_len_id.id })
-
-    const fixed_call = callId({
-        state: {
-            ...s_len_call.state,
-            context: s_len_val.state,
-            valid: s_len_call.state.valid && s_len_val.state.valid
-        },
-        name: "copyBytesFixed",
-        arguments: [s_len_val.id, syms.dst, s_slice_id.id]
-    })
-
-    const dyn_call = callId({
-        state: fixed_call.state,
-        name: "copyBytes",
-        arguments: [syms.dst, s_slice_id.id]
-    })
-
-    const c_tail = dyn_call.state.context
-    const s_slice_len = field({ state: c_tail, target: s_slice_id.id, name: "len" })
-
-    const d_slice_part = slice({
-        state: s_slice_len.state,
-        target: d_slice_id.id,
-        start: syms.zero,
-        end: s_slice_len.id
-    })
-
-    const memcpy = builtin({
-        state: d_slice_part.state,
-        name: Fn.Memcpy,
-        arguments: [d_slice_part.id, s_slice_id.id]
     })
 
     const fn_scope = open(in.statements)
@@ -182,53 +114,56 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const sc_u8 = open(b_ss)
+    const bytes = emitByteCopy(
+        {
+            ...in,
+            ast.context: s_slice_val.state,
+            ast.valid: in.ast.valid && s_slice_val.state.valid,
+            statements: b_ss
+        },
+        s_id.id,
+        s_slice_id.id
+    )
 
-    const b_slen = binding({
-        state: sc_u8.state,
-        name: "s_len",
-        value: s_len_ct.id,
-        mutable: false
+    const d_slice_ty = wrapper({
+        state: bytes.ast,
+        kind: ExpressionsKind.MutableSlice,
+        value: syms.elem
     })
-
-    const sc_slen = open(b_slen)
-
-    const ev_fixed = evaluate({
-        state: sc_slen.state,
-        value: fixed_call.id,
-        discard: false
-    })
-
-    const ret_fixed = result({ state: ev_fixed })
-
-    const br_slen = branch({
-        scope: { ...sc_slen, state: ret_fixed },
-        condition: s_len_nz.id
-    })
-
-    const ev_dyn = evaluate({ state: br_slen, value: dyn_call.id, discard: false })
-    const ret_dyn = result({ state: ev_dyn })
-    const br_u8 = branch({ scope: { ...sc_u8, state: ret_dyn }, condition: is_u8.id })
 
     const b_ds = binding({
-        state: br_u8,
+        state: bytes.statements,
         name: "d_slice",
-        type_expr: d_mut_slice_ty,
+        type_expr: d_slice_ty.id,
         value: syms.dst,
         mutable: false
     })
 
-    const ev_mc = evaluate({ state: b_ds, value: memcpy.id, discard: false })
-    const fn_closed = close(ev_mc)
+    const d_slice_id = identifier({ state: d_slice_ty.state.context, name: "d_slice" })
+    const s_len = field({ state: d_slice_id.state, target: s_slice_id.id, name: "len" })
+
+    const memcpy = memcpyStmt({
+        state: {
+            ...bytes,
+            ast: {
+                ...d_slice_ty.state,
+                context: s_len.state,
+                valid: d_slice_ty.state.valid && s_len.state.valid
+            },
+            statements: b_ds
+        },
+        dst: d_slice_id.id,
+        dst_start: syms.zero,
+        dst_end: s_len.id,
+        src: s_slice_id.id
+    })
+
+    const fn_closed = close(memcpy.statements)
 
     return {
-        ...in,
+        ...memcpy,
         ast: addFn({
-            state: {
-                ...dyn_call.state,
-                context: memcpy.state,
-                valid: dyn_call.state.valid && memcpy.state.valid
-            },
+            state: memcpy.ast,
             name: "copy",
             params: [
                 { name: "dst", value: syms.anytype_prim },
@@ -240,5 +175,101 @@ export default function (in: Input): Output {
             exported: true
         }),
         statements: fn_closed.state
+    }
+}
+
+function emitByteCopy(state: State, src_type: u32, src_slice: u32): State {
+    if (!state.needs.copy_bytes) {
+        return state
+    }
+
+    const syms = state.symbols
+
+    const is_u8 = ctCmp({
+        context: state.ast.context,
+        operator: Op.Equal,
+        left: syms.elem,
+        right: syms.u8_prim
+    })
+
+    const scope = open(state.statements)
+
+    const fixed = emitFixedCopy(
+        {
+            ...state,
+            ast.context: is_u8.state,
+            ast.valid: state.ast.valid && is_u8.state.valid,
+            statements: scope.state
+        },
+        src_type,
+        src_slice
+    )
+
+    const dynamic = callId({
+        state: fixed.ast,
+        name: "copyBytes",
+        arguments: [syms.dst, src_slice]
+    })
+
+    const ev = evaluate({ state: fixed.statements, value: dynamic.id, discard: false })
+    const ret = result({ state: ev })
+
+    return {
+        ...fixed,
+        ast: dynamic.state,
+        statements: branch({ scope: { ...scope, state: ret }, condition: is_u8.id })
+    }
+}
+
+function emitFixedCopy(state: State, src_type: u32, src_slice: u32): State {
+    if (!state.needs.copy_fixed) {
+        return state
+    }
+
+    const syms = state.symbols
+
+    const len_call = callId({
+        state: state.ast,
+        name: "fixedByteLen",
+        arguments: [src_type]
+    })
+
+    const len_ct = comptime({ state: len_call.state.context, value: len_call.id })
+    const len_id = identifier({ state: len_ct.state, name: "s_len" })
+
+    const known = ctCmp({
+        context: len_id.state,
+        operator: Op.NotEqual,
+        left: len_id.id,
+        right: syms.null_val
+    })
+
+    const len_val = optionalUnwrap({ state: known.state, value: len_id.id })
+
+    const fixed = callId({
+        state: {
+            ...len_call.state,
+            context: len_val.state,
+            valid: len_call.state.valid && len_val.state.valid
+        },
+        name: "copyBytesFixed",
+        arguments: [len_val.id, syms.dst, src_slice]
+    })
+
+    const len_binding = binding({
+        state: state.statements,
+        name: "s_len",
+        value: len_ct.id,
+        mutable: false
+    })
+
+    const scope = open(len_binding)
+    const ev = evaluate({ state: scope.state, value: fixed.id, discard: false })
+    const ret = result({ state: ev })
+
+    return {
+        ...state,
+        ast: fixed.state,
+        statements: branch({ scope: { ...scope, state: ret }, condition: known.id })
     }
 }

@@ -301,3 +301,50 @@ test "CZ-4: .types cache regenerates a pruned record when its helper becomes rea
     try std.testing.expect(std.mem.indexOf(u8, second.types, "deferred_count:") != null);
     try f.same(second, uncached);
 }
+
+test "DX-59: .types cache regenerates when mem copy_fixed requirement transitions from push to concat" {
+    const main =
+        \\export type Input = u8[]
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+    ;
+
+    var sources = [_]f.compiler.project.Source{
+        .{ .path = "main.zx", .source = main ++ "\n    return in.push('!').value\n}\n" },
+    };
+
+    var cache = f.compiler.zig.GenerationCache.init(std.testing.allocator);
+
+    defer cache.deinit();
+
+    var original = try f.compiler.project.analyze(std.testing.allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer original.deinit();
+
+    try std.testing.expect(original.value == .ir);
+
+    var first = try f.compiler.zig.emitModulesCached(std.testing.allocator, &original, &cache);
+
+    defer first.deinit();
+
+    sources[0].source = main ++ "\n    return in.concat(\"!\").value\n}\n";
+    var changed = try f.compiler.project.analyze(std.testing.allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer changed.deinit();
+
+    try std.testing.expect(changed.value == .ir);
+
+    var second = try f.compiler.zig.emitModulesCached(std.testing.allocator, &changed, &cache);
+
+    defer second.deinit();
+
+    var uncached = try f.compiler.zig.emitModules(std.testing.allocator, &changed);
+
+    defer uncached.deinit();
+
+    try std.testing.expect(std.mem.indexOf(u8, first.types, "copyBytesFixed") == null);
+    try std.testing.expect(std.mem.indexOf(u8, second.types, "copyBytesFixed") != null);
+    try std.testing.expect(!std.mem.eql(u8, first.types, second.types));
+    try f.same(second, uncached);
+}

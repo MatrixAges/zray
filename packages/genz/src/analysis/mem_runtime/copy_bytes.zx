@@ -21,6 +21,10 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (!in.needs.copy_bytes) {
+        return in
+    }
+
     const syms = in.symbols
     const c0 = in.ast.context
 

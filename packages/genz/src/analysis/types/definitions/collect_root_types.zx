@@ -1,0 +1,132 @@
+import integers from "std:integer"
+
+import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
+import type { GrowthInput } from "../../string_append"
+
+export type Input = {
+    type_count: u64,
+    extra_roots: u32[],
+    growth_scan?: GrowthInput,
+    native_namespaces?: NativeNamespaceSource
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const seen: bool[] = Array.filled(in.type_count, false)
+    const extra = markIds(seen, in.extra_roots)
+    const native = markNamespaces(extra, in.native_namespaces)
+    const marked = markScan(native, in.growth_scan)
+    const roots: u32[] = []
+
+    return loop({ i: 0, roots }, {
+        while: s => s.i < marked.length,
+        next: s => {
+            if (marked[s.i]) {
+                s.roots = s.roots.push(integers.narrow(s.i)).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.roots
+    })
+}
+
+function markId(seen: bool[], id: u32): bool[] {
+    if (id >= seen.length) {
+        return seen
+    }
+
+    return seen.with(id, true)
+}
+
+function markIds(seen: bool[], ids: u32[]): bool[] {
+    return loop({ i: 0, seen }, {
+        while: s => s.i < ids.length,
+        next: s => {
+            s.seen = markId(s.seen, ids[s.i])
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+}
+
+function markNamespaces(seen: bool[], source: NativeNamespaceSource?): bool[] {
+    if (source.is_null) {
+        return seen
+    }
+
+    const bindings = source.modules.type_ids
+
+    return loop({ i: 0, seen }, {
+        while: s => s.i < bindings.length,
+        next: s => {
+            s.seen = markIds(s.seen, bindings[s.i])
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+}
+
+function markScan(seen: bool[], scan: GrowthInput?): bool[] {
+    if (scan.is_null) {
+        return seen
+    }
+
+    const symbols = markIds(seen, scan.body_symbols.types)
+    const body = markIds(symbols, scan.body_expressions.types)
+
+    const contracts = loop({ i: 0, seen: body }, {
+        while: s => s.i < scan.body_contracts.length,
+        next: s => {
+            s.seen = markIds(s.seen, scan.body_contracts[s.i].types)
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+
+    const reachable = scan.reachable_functions
+
+    return loop({ i: 0, seen: contracts }, {
+        while: s => s.i < scan.functions.input_types.length,
+        next: s => {
+            if (reachable.is_null || reachable[s.i]) {
+                s.seen = markFunction(s.seen, scan, s.i)
+            }
+
+            s.i += 1
+        },
+        return: s => s.seen
+    })
+}
+
+function markFunction(seen: bool[], scan: GrowthInput, i: u64): bool[] {
+    const functions = scan.functions
+
+    const body = seen
+        -> markId(_, functions.input_types[i])
+        -> markId(_, functions.output_types[i])
+        -> markIds(_, scan.function_symbols[i].types)
+        -> markIds(_, functions.expressions[i].types)
+        -> markIds(_, functions.stores[i].types)
+
+    const contracts = functions.contracts[i]
+
+    const locals = loop({ j: 0, seen: body }, {
+        while: s => s.j < contracts.symbols.length,
+        next: s => {
+            s.seen = markIds(s.seen, contracts.symbols[s.j].types)
+            s.j += 1
+        },
+        return: s => s.seen
+    })
+
+    return loop({ j: 0, seen: locals }, {
+        while: s => s.j < contracts.expressions.length,
+        next: s => {
+            s.seen = markIds(s.seen, contracts.expressions[s.j].types)
+            s.j += 1
+        },
+        return: s => s.seen
+    })
+}

@@ -14,25 +14,29 @@ export default function (in: Input): Output {
     }
 
     const present: u8[] = [1]
-    const reachable = in.reachable_functions
-
-    const functions: u8[] = match {
-        reachable.is_not_null => bytes.join("", [present, booleans(reachable)]),
-        _ => [0]
-    }
 
     return bytes.join(
         "",
         [
             present,
             bytes.encodeU64Le(in.runtime_needs),
-            bytes.encodeU64Le(in.types_hash),
+            optionalMask(in.reachable_types),
             booleans(in.selected),
             booleans(in.element_storage),
             booleans(in.state_elements),
             booleans(in.borrowed),
             booleans(in.unboxed),
-            functions
+            optionalMask(in.reachable_functions)
         ]
     )
+}
+
+function optionalMask(mask: bool[]?): u8[] {
+    if (mask.is_null) {
+        return [0]
+    }
+
+    const present: u8[] = [1]
+
+    return bytes.join("", [present, booleans(mask)])
 }

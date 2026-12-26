@@ -34,7 +34,11 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const reachable = reachableTypes(in.pick("types", "root_types"))
+    const reachable = reachableTypes({
+        ...in.pick("types", "extra_root_types", "native_namespaces"),
+        growth_scan: resolved_scan
+    })
+
     const kinds = reachableKinds({ kinds: in.types.kinds, reachable_types: reachable })
     const has_lists = kinds.some(raw => kind(raw) == Kind.List)
     const has_maps = programHasMaps({ kinds })
@@ -97,6 +101,7 @@ export default function (in: Input): Output {
     const mem = programNeedsMem({
         kinds: in.types.kinds,
         first: in.types.first,
+        reachable_types: reachable,
         has_lists,
         has_growth: growth_active && growth.mutate,
         has_maps,
@@ -131,6 +136,8 @@ export default function (in: Input): Output {
         vec.reduce,
         vec.get,
         mem.copy,
+        mem.copy_bytes,
+        mem.copy_fixed,
         mem.eql,
         mem.order,
         mem.sort,
@@ -153,23 +160,5 @@ export default function (in: Input): Output {
         return: s => s.bits
     })
 
-    return { bits: runtime, types_hash: typesHash(reachable) }
-}
-
-function typesHash(reachable: bool[]?): u64 {
-    if (reachable.is_null) {
-        return 0
-    }
-
-    const basis: u64 = 0xcbf29ce484222325
-    const prime: u64 = 0x100000001b3
-
-    return loop({ i: 0, hash: basis }, {
-        while: s => s.i < reachable.length,
-        next: s => {
-            s.hash = (s.hash ^ reachable[s.i].to_u64) *% prime
-            s.i += 1
-        },
-        return: s => s.hash.is_zero ? basis : s.hash
-    })
+    return { bits: runtime, reachable_types: reachable }
 }
