@@ -1,0 +1,144 @@
+import {
+    assignment,
+    binary,
+    binding,
+    call,
+    continueLoop,
+    expressionStatement,
+    identifier,
+    optionalUnwrap,
+    text,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall } from "../runtime_ast/mut"
+import { branchIf } from "./ast"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+import type { Pool } from "./prepare_pool"
+
+export default function emitLoop(mut s: State, p: Prepared, pool: Pool): void {
+    const seen = identifier(s.context, "seen")
+    const cur = identifier(s.context, "cur")
+
+    const wait = methodCall(
+        s.context,
+        pool.io,
+        "futexWaitUncancelable",
+        [pool.word, pool.epoch_addr, seen]
+    )
+
+    const load = methodCall(
+        s.context,
+        pool.epoch,
+        "load",
+        [pool.acquire]
+    )
+
+    const unchanged = binary(
+        s.context,
+        O.Equal,
+        cur,
+        seen
+    )
+
+    const active = binary(
+        s.context,
+        O.LessEqual,
+        p.wid_id,
+        pool.active_bg
+    )
+
+    const task = optionalUnwrap(s.context, pool.cur_fn)
+    const ctx = optionalUnwrap(s.context, pool.cur_ctx)
+
+    const run = call(
+        s.context,
+        task,
+        [ctx, p.wid_id],
+        false
+    )
+
+    const order = text(s.context, K.EnumLiteral, "acq_rel")
+
+    const before = methodCall(
+        s.context,
+        pool.pending,
+        "fetchSub",
+        [p.one, order]
+    )
+
+    const last = binary(
+        s.context,
+        O.Equal,
+        before,
+        p.one
+    )
+
+    const wake = methodCall(
+        s.context,
+        pool.io,
+        "futexWake",
+        [pool.word, pool.pending_addr, p.one]
+    )
+
+    const retry = stmtPos(s)
+
+    continueLoop(s.context)
+
+    const work = stmtPos(s)
+
+    expressionStatement(s.context, run)
+
+    const notify = stmtPos(s)
+
+    expressionStatement(s.context, wake)
+
+    const body = stmtPos(s)
+
+    expressionStatement(s.context, wait)
+    binding(s.context, { name: "cur", value: load })
+
+    branchIf(
+        s.context,
+        unchanged,
+        retry,
+        1
+    )
+
+    assignment(s.context, seen, cur)
+
+    branchIf(
+        s.context,
+        active,
+        work,
+        1
+    )
+
+    branchIf(
+        s.context,
+        last,
+        notify,
+        1
+    )
+
+    const start = stmtPos(s)
+
+    variable(s.context, { name: "seen", type_expr: pool.word, value: p.zero })
+    whileLoop(s.context, { condition: p.yes, body_start: body, body_count: start - body })
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "workerLoop",
+        params: [{ name: "wid", value: p.usize_prim }],
+        return_type: p.void_prim,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}

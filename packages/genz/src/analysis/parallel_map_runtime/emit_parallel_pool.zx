@@ -1,0 +1,91 @@
+import integers from "std:integer"
+
+import { builtin, discard, identifier, result } from "@/ast/emit"
+import { ExpressionsBuiltinName as B, ExpressionsKind as K } from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import {
+    addConst,
+    addFn,
+    containerType,
+    methodCall,
+    stdPath,
+    wrapper
+} from "../runtime_ast/mut"
+import emitDispatch from "./emit_parallel_pool_dispatch"
+import emitInit from "./emit_parallel_pool_init"
+import emitLoop from "./emit_parallel_pool_loop"
+import preparePool from "./prepare_pool"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+
+export default function emitParallelPool(mut s: State, p: Prepared): u32 {
+    const first = integers.narrow(s.declarations.tags.length)
+
+    emitNoop(s, p)
+    emitFutexIo(s)
+
+    const pool = preparePool(s, p)
+
+    emitLoop(s, p, pool)
+    emitInit(s, p, pool)
+    emitDispatch(s, p, pool)
+
+    const decls_start = s.source.declaration_base + first
+    const decls_count = integers.narrow(s.declarations.tags.length) - first
+
+    return containerType(s, { fields: [], decls_start, decls_count })
+}
+
+function emitNoop(mut s: State, p: Prepared): void {
+    const a = identifier(s.context, "a")
+    const b = identifier(s.context, "b")
+    const start = stmtPos(s)
+
+    discard(s.context, a)
+    discard(s.context, b)
+
+    addFn(s, {
+        name: "noopTask",
+        params: [
+            { name: "a", value: p.anyopaque_ptr },
+            { name: "b", value: p.usize_prim }
+        ],
+        return_type: p.void_prim,
+        body_start: start,
+        body_count: 2,
+        exported: false
+    })
+
+    const noop = identifier(s.context, "noopTask")
+    const signature = builtin(s.context, B.TypeOf, [noop])
+    const task = wrapper(s, K.ConstPointer, signature)
+
+    addConst(s, { name: "TaskFn", value: task, exported: false })
+}
+
+function emitFutexIo(mut s: State): void {
+    const io_type = stdPath(s.context, ["Io"])
+    const threaded = stdPath(s.context, ["Io", "Threaded", "global_single_threaded"])
+
+    const io = methodCall(
+        s.context,
+        threaded,
+        "io",
+        []
+    )
+
+    const start = stmtPos(s)
+
+    result(s.context, io)
+
+    addFn(s, {
+        name: "futexIo",
+        params: [],
+        return_type: io_type,
+        body_start: start,
+        body_count: 1,
+        exported: false
+    })
+}

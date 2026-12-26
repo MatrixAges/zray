@@ -1,0 +1,233 @@
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    builtin,
+    call,
+    discard,
+    expressionStatement,
+    identifier,
+    integer,
+    result,
+    tuple,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall, stdPath } from "../runtime_ast/mut"
+import { branchIf, errCatch, minExpr } from "./ast"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+import type { Pool } from "./prepare_pool"
+
+export default function emitInit(mut s: State, p: Prepared, pool: Pool): void {
+    const ready = integer(s.context, 2)
+
+    const load = methodCall(
+        s.context,
+        pool.state_init,
+        "load",
+        [pool.acquire]
+    )
+
+    const initialized = binary(
+        s.context,
+        O.Equal,
+        load,
+        ready
+    )
+
+    const waiting = binary(
+        s.context,
+        O.NotEqual,
+        load,
+        ready
+    )
+
+    const claim = methodCall(
+        s.context,
+        pool.state_init,
+        "cmpxchgStrong",
+        [
+            p.zero,
+            p.one,
+            pool.acquire,
+            pool.monotonic
+        ]
+    )
+
+    const winner = binary(
+        s.context,
+        O.Equal,
+        claim,
+        p.null_val
+    )
+
+    const publish = methodCall(
+        s.context,
+        pool.state_init,
+        "store",
+        [ready, pool.release]
+    )
+
+    const spin = stdPath(s.context, ["atomic", "spinLoopHint"])
+
+    const hint = call(
+        s.context,
+        spin,
+        [],
+        false
+    )
+
+    const cpu_fn = stdPath(s.context, ["Thread", "getCpuCount"])
+
+    const cpu_call = call(
+        s.context,
+        cpu_fn,
+        [],
+        false
+    )
+
+    const cpu_count = errCatch(s.context, cpu_call, p.one)
+    const cpus = identifier(s.context, "cpus")
+    const limit_expr = minExpr(s.context, cpus, p.max_workers_val)
+    const limit = identifier(s.context, "limit")
+    const spawned = identifier(s.context, "spawned")
+
+    const next = binary(
+        s.context,
+        O.Add,
+        spawned,
+        p.one
+    )
+
+    const more = binary(
+        s.context,
+        O.Less,
+        next,
+        limit
+    )
+
+    const body = emitSpawn(
+        s,
+        p,
+        spawned,
+        next
+    )
+
+    const done = stmtPos(s)
+
+    result(s.context, null)
+
+    const pause = stmtPos(s)
+
+    expressionStatement(s.context, hint)
+
+    const init = stmtPos(s)
+
+    binding(s.context, { name: "cpus", type_expr: p.usize_prim, value: cpu_count })
+    binding(s.context, { name: "limit", type_expr: p.usize_prim, value: limit_expr })
+    variable(s.context, { name: "spawned", type_expr: p.usize_prim, value: p.zero })
+
+    whileLoop(
+        s.context,
+        { condition: more, body_start: body.start, body_count: body.count }
+    )
+
+    assignment(s.context, pool.bg_count, spawned)
+    expressionStatement(s.context, publish)
+    result(s.context, null)
+
+    const start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        initialized,
+        done,
+        1
+    )
+
+    branchIf(
+        s.context,
+        winner,
+        init,
+        start - init
+    )
+
+    whileLoop(s.context, { condition: waiting, body_start: pause, body_count: 1 })
+
+    const body_count = stmtPos(s) - start
+
+    addFn(s, {
+        name: "ensureInit",
+        params: [],
+        return_type: p.void_prim,
+        body_start: start,
+        body_count,
+        exported: false
+    })
+}
+
+function emitSpawn(
+    mut s: State,
+    p: Prepared,
+    spawned: u32,
+    next: u32
+): { start: u32, count: u32 } {
+    const spawn = stdPath(s.context, ["Thread", "spawn"])
+    const worker = identifier(s.context, "workerLoop")
+    const wid = identifier(s.context, "next_wid")
+    const args = tuple(s.context, [wid])
+
+    const attempt = call(
+        s.context,
+        spawn,
+        [p.empty_obj, worker, args],
+        false
+    )
+
+    const thread = identifier(s.context, "th")
+
+    const detach = methodCall(
+        s.context,
+        thread,
+        "detach",
+        []
+    )
+
+    const success = stmtPos(s)
+
+    expressionStatement(s.context, detach)
+    assignment(s.context, spawned, wid)
+
+    const spawn_err = identifier(s.context, "spawn_err")
+    const err_name = builtin(s.context, B.ErrorName, [spawn_err])
+    const failed = stmtPos(s)
+
+    discard(s.context, err_name)
+    breakLoop(s.context)
+
+    const start = stmtPos(s)
+
+    binding(s.context, { name: "next_wid", value: next })
+
+    branch(s.context, {
+        condition: attempt,
+        capture: "th",
+        error_capture: "spawn_err",
+        yes_start: success,
+        yes_count: failed - success,
+        no_start: failed,
+        no_count: start - failed
+    })
+
+    return { start, count: stmtPos(s) - start }
+}

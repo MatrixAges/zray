@@ -31,8 +31,6 @@ export type Prepared = {
     align_type: u32,
     atomic_bool_type: u32,
     atomic_usize_type: u32,
-    thread_type: u32,
-    opt_thread_type: u32,
     in_type: u32,
     out_type: u32,
     ctx_type: u32,
@@ -44,7 +42,6 @@ export type Prepared = {
     synced_id: u32,
     synced_ptr: u32,
     state_type_id: u32,
-    state_ptr: u32,
     allocator_id: u32,
     items_id: u32,
     ctx_id: u32,
@@ -53,7 +50,6 @@ export type Prepared = {
     state_id: u32,
     wid_id: u32,
     i_id: u32,
-    j_id: u32,
     k_id: u32,
     scratch_id: u32,
     synced_var_id: u32,
@@ -61,7 +57,6 @@ export type Prepared = {
     chunk_id: u32,
     worker_count_id: u32,
     cpu_count_id: u32,
-    threads_id: u32,
     err_type_id: u32,
     empty_obj: u32,
     max_workers_val: u32,
@@ -107,7 +102,6 @@ export default function prepare(mut s: State): Prepared {
     const synced_id = identifier(s.context, "SyncedAllocator".bytes)
     const synced_ptr = pointer(s.context, synced_id)
     const state_type_id = identifier(s.context, "State".bytes)
-    const state_ptr = pointer(s.context, state_type_id)
 
     const var_ids = idents(s.context, [
         "self",
@@ -119,15 +113,13 @@ export default function prepare(mut s: State): Prepared {
         "state",
         "wid",
         "i",
-        "j",
         "k",
         "scratch",
         "synced",
         "shared_alloc",
         "chunk",
         "worker_count",
-        "cpu_count",
-        "threads"
+        "cpu_count"
     ])
 
     const u8_mut = wrapper(s, ExpressionsKind.MutableSlice, u8_p)
@@ -138,7 +130,6 @@ export default function prepare(mut s: State): Prepared {
     const alloc_t = stdPath(s.context, ["mem", "Allocator"])
     const align_t = stdPath(s.context, ["mem", "Alignment"])
     const atomic_val = stdPath(s.context, ["atomic", "Value"])
-    const thread_t = stdPath(s.context, ["Thread"])
 
     const ab_call = call(
         s.context,
@@ -153,8 +144,6 @@ export default function prepare(mut s: State): Prepared {
         [usize_p],
         false
     )
-
-    const opt_thread = wrapper(s, ExpressionsKind.OptionalType, thread_t)
 
     return {
         usize_prim: usize_p,
@@ -172,8 +161,6 @@ export default function prepare(mut s: State): Prepared {
         align_type: align_t,
         atomic_bool_type: ab_call,
         atomic_usize_type: au_call,
-        thread_type: thread_t,
-        opt_thread_type: opt_thread,
         in_type: in_t,
         out_type: out_t,
         ctx_type: ctx_t,
@@ -185,7 +172,6 @@ export default function prepare(mut s: State): Prepared {
         synced_id,
         synced_ptr,
         state_type_id,
-        state_ptr,
         allocator_id: var_ids[1],
         items_id: var_ids[2],
         ctx_id: var_ids[3],
@@ -194,15 +180,13 @@ export default function prepare(mut s: State): Prepared {
         state_id: var_ids[6],
         wid_id: var_ids[7],
         i_id: var_ids[8],
-        j_id: var_ids[9],
-        k_id: var_ids[10],
-        scratch_id: var_ids[11],
-        synced_var_id: var_ids[12],
-        shared_alloc_id: var_ids[13],
-        chunk_id: var_ids[14],
-        worker_count_id: var_ids[15],
-        cpu_count_id: var_ids[16],
-        threads_id: var_ids[17],
+        k_id: var_ids[9],
+        scratch_id: var_ids[10],
+        synced_var_id: var_ids[11],
+        shared_alloc_id: var_ids[12],
+        chunk_id: var_ids[13],
+        worker_count_id: var_ids[14],
+        cpu_count_id: var_ids[15],
         err_type_id: err_t,
         empty_obj,
         max_workers_val: max_w,

@@ -953,3 +953,322 @@ test "M2-b(9): parallelMap block lambda copying from pure helper uses zx_scratch
 
     try runGeneratedRunner(allocator, verified.source, runner_code);
 }
+
+test "BT-24: nested and multiple parallelMap in one module emit unique worker names and execute cleanly" {
+    const allocator = std.testing.allocator;
+
+    const src =
+        \\export type Input = { items: u32[], cols: u32[] }
+        \\
+        \\export type Results = { sums: u64[], products: u64[], grid: u64[][] }
+        \\
+        \\export type Output = { par: Results, seq: Results }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const rows = in.items
+        \\    const cols = in.cols
+        \\
+        \\    const sums = in.items.parallelMap((x, i) => x + i)
+        \\    const products = in.items.parallelMap((x, i) => x * (i + 1))
+        \\    const grid = rows.parallelMap(r => cols.parallelMap((c, j) => r * 1000 + c + j))
+        \\
+        \\    const seq = {
+        \\        sums: in.items.map((x, i) => x + i).value,
+        \\        products: in.items.map((x, i) => x * (i + 1)).value,
+        \\        grid: rows.map(r => cols.map((c, j) => r * 1000 + c + j).value).value
+        \\    }
+        \\
+        \\    return { par: { sums, products, grid }, seq }
+        \\}
+    ;
+
+    const verified = try compileVerified(allocator, src);
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+
+    inline for (.{ "0", "1", "2", "3" }) |suffix| {
+        const name = "fn __zx_pm_work_" ++ suffix ++ "(";
+
+        try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, verified.source, name));
+    }
+
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "ParallelPool") != null);
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "WorkerSlab") != null);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "nested pool dispatch completes and preserves every row and column" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var items: [67]u32 = undefined;
+        \\    var cols: [43]u32 = undefined;
+        \\    for (&items, 0..) |*x, i| x.* = @intCast(i * 3 + 1);
+        \\    for (&cols, 0..) |*x, j| x.* = @intCast(j * 5 + 2);
+        \\
+        \\    const out = try gen.execute(&arena, .{ .items = &items, .cols = &cols });
+        \\    try std.testing.expectEqual(items.len, out.par.sums.len);
+        \\    try std.testing.expectEqual(items.len, out.par.products.len);
+        \\    try std.testing.expectEqualSlices(u64, out.seq.sums, out.par.sums);
+        \\    try std.testing.expectEqualSlices(u64, out.seq.products, out.par.products);
+        \\
+        \\    try std.testing.expectEqual(items.len, out.par.grid.len);
+        \\    try std.testing.expectEqual(items.len, out.seq.grid.len);
+        \\    for (out.seq.grid, out.par.grid) |expected, actual| {
+        \\        try std.testing.expectEqual(cols.len, actual.len);
+        \\        try std.testing.expectEqualSlices(u64, expected, actual);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified.source, runner_code);
+}
+
+test "BT-24: persistent ParallelPool and WorkerSlab under zx.Arena produce exact output with zero leaks across repeated calls" {
+    const allocator = std.testing.allocator;
+
+    // A scalar result keeps the worker allocations inside execute's temporary zx.Arena.
+    const src =
+        \\export type Input = { items: u64[], tag: string, labels: string[] }
+        \\
+        \\export type Entry = { id: u64, detail: { label: string, pair: u64[] } }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const tag = in.tag
+        \\
+        \\    const rows: Entry[] = in.items.parallelMap((x, i) => ({
+        \\        id: i,
+        \\        detail: { label: `${tag}:${x}`, pair: [x, x + i] }
+        \\    }))
+        \\
+        \\    if (rows.length != in.items.length) {
+        \\        return false
+        \\    }
+        \\
+        \\    return rows.every((row, i) => {
+        \\        const x = in.items[i]
+        \\        const pair = row.detail.pair
+        \\        const exact = pair.length == 2 && pair[0] == x && pair[1] == x + i
+        \\
+        \\        return row.id == i && row.detail.label == in.labels[i] && exact
+        \\    })
+        \\}
+    ;
+
+    const verified = try compileVerified(allocator, src);
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "zx_exec_arena.allocator()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "WorkerSlab") != null);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\const CountingAllocator = struct {
+        \\    live_bytes: usize = 0,
+        \\    peak_live_bytes: usize = 0,
+        \\    alloc_count: usize = 0,
+        \\    free_count: usize = 0,
+        \\
+        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{
+        \\            .alloc = alloc,
+        \\            .resize = std.mem.Allocator.noResize,
+        \\            .remap = std.mem.Allocator.noRemap,
+        \\            .free = free,
+        \\        } };
+        \\    }
+        \\
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = std.testing.allocator.rawAlloc(len, alignment, ra) orelse return null;
+        \\
+        \\        self.live_bytes += len;
+        \\        self.peak_live_bytes = @max(self.peak_live_bytes, self.live_bytes);
+        \\        self.alloc_count += 1;
+        \\        return ptr;
+        \\    }
+        \\
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ra: usize) void {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        std.testing.allocator.rawFree(buf, alignment, ra);
+        \\
+        \\        self.live_bytes -= buf.len;
+        \\        self.free_count += 1;
+        \\    }
+        \\};
+        \\
+        \\test "each execution releases all worker storage" {
+        \\    var counting: CountingAllocator = .{};
+        \\    var items: [200]u64 = undefined;
+        \\    var buffers: [items.len][32]u8 = undefined;
+        \\    var labels: [items.len][]const u8 = undefined;
+        \\
+        \\    for (0..16) |round| {
+        \\        const tag: []const u8 = if (round % 2 == 0) "row" else "next";
+        \\        for (&items, &buffers, &labels, 0..) |*x, *buf, *label, i| {
+        \\            x.* = round * items.len + i * 3 + 1;
+        \\            label.* = try std.fmt.bufPrint(buf, "{s}:{d}", .{ tag, x.* });
+        \\        }
+        \\
+        \\        const before = counting.alloc_count;
+        \\        {
+        \\            var caller_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\            defer caller_arena.deinit();
+        \\
+        \\            try std.testing.expect(try gen.execute(&caller_arena, .{
+        \\                .items = &items,
+        \\                .tag = tag,
+        \\                .labels = &labels,
+        \\            }));
+        \\        }
+        \\
+        \\        try std.testing.expect(counting.alloc_count > before);
+        \\        try std.testing.expectEqual(counting.alloc_count, counting.free_count);
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\    }
+        \\
+        \\    try std.testing.expect(counting.peak_live_bytes > 0);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified.source, runner_code);
+}
+
+test "BT-24: WorkerSlab handles retired-slab Map/Slice growth and frees across 64KiB spill without crashing" {
+    const allocator = std.testing.allocator;
+
+    // Keep the rows alive across map growth. Between keys 97 and 385 the rows
+    // alone use 54 KiB, forcing the old entry buffer onto a retired slab.
+    const src =
+        \\export type Input = { chunks: u64[], key_count: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const parts = in.chunks.parallelMap(chunk => summarize(chunk, in.key_count))
+        \\
+        \\    return parts.reduce((sum, part) => sum + part[0] + part[1], 0).part
+        \\}
+        \\
+        \\function summarize(chunk: u64, key_count: u64): u64[] {
+        \\    const counts: Map<string, u64> = Map.empty()
+        \\    const rows: u64[][] = []
+        \\
+        \\    const batch = loop({ i: 0, counts, rows }, {
+        \\        while: s => s.i < key_count * 2,
+        \\        next: s => {
+        \\            const k = s.i % key_count
+        \\            const key = `st_${chunk}_${k}`
+        \\            const value = s.counts.get(key).or_zero + chunk + k + 1
+        \\            const row: u64[] = Array.filled(24, value)
+        \\
+        \\            s.counts = s.counts.set(key, value).value
+        \\            s.rows = s.rows.push(row).value
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\
+        \\    const row_sum = batch.rows.reduce((sum, row) => sum + row[23], 0).part
+        \\
+        \\    const count_sum = loop({ k: 0, sum: 0 }, {
+        \\        while: s => s.k < key_count,
+        \\        next: s => {
+        \\            const key = `st_${chunk}_${s.k}`
+        \\
+        \\            s.sum += batch.counts.get(key).or_zero * (s.k + 1)
+        \\            s.k += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    return [row_sum, count_sum]
+        \\}
+    ;
+
+    const verified = try compileVerified(allocator, src);
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "zx_exec_arena.allocator()") != null);
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "WorkerSlab") != null);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\const CountingAllocator = struct {
+        \\    live_bytes: usize = 0,
+        \\    peak_live_bytes: usize = 0,
+        \\
+        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{
+        \\            .alloc = alloc,
+        \\            .resize = std.mem.Allocator.noResize,
+        \\            .remap = std.mem.Allocator.noRemap,
+        \\            .free = free,
+        \\        } };
+        \\    }
+        \\
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        const ptr = std.testing.allocator.rawAlloc(len, alignment, ra) orelse return null;
+        \\
+        \\        self.live_bytes += len;
+        \\        self.peak_live_bytes = @max(self.peak_live_bytes, self.live_bytes);
+        \\        return ptr;
+        \\    }
+        \\
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ra: usize) void {
+        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+        \\        std.testing.allocator.rawFree(buf, alignment, ra);
+        \\        self.live_bytes -= buf.len;
+        \\    }
+        \\};
+        \\
+        \\test "spilled rows and repeated key updates match the scalar checksum" {
+        \\    const key_count = 512;
+        \\    var chunks: [12]u64 = undefined;
+        \\
+        \\    for (0..3) |round| {
+        \\        var expected: u64 = 0;
+        \\        for (&chunks, 0..) |*chunk, i| {
+        \\            chunk.* = round * chunks.len + i;
+        \\
+        \\            for (0..key_count) |k| {
+        \\                const first = chunk.* + k + 1;
+        \\                const second = first + first;
+        \\                expected += first + second + second * (k + 1);
+        \\            }
+        \\        }
+        \\
+        \\        var counting: CountingAllocator = .{};
+        \\        {
+        \\            var caller_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\            defer caller_arena.deinit();
+        \\
+        \\            const actual = try gen.execute(&caller_arena, .{
+        \\                .chunks = &chunks,
+        \\                .key_count = key_count,
+        \\            });
+        \\            try std.testing.expectEqual(expected, actual);
+        \\        }
+        \\
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\        try std.testing.expect(counting.peak_live_bytes > chunks.len * 96 * 1024);
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified.source, runner_code);
+}

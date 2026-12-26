@@ -1,0 +1,169 @@
+import { variable } from "@/ast/declarations/table"
+import { address, call, field, identifier, primitive, text } from "@/ast/emit"
+import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model"
+
+import { callId, stdPath, wrapper } from "../runtime_ast/mut"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+
+export type Pool = {
+    task: u32,
+    word: u32,
+    state_init: u32,
+    busy: u32,
+    bg_count: u32,
+    epoch: u32,
+    pending: u32,
+    active_bg: u32,
+    cur_fn: u32,
+    cur_ctx: u32,
+    acquire: u32,
+    release: u32,
+    monotonic: u32,
+    io: u32,
+    epoch_addr: u32,
+    pending_addr: u32
+}
+
+export default function preparePool(mut s: State, p: Prepared): Pool {
+    const byte = primitive(s.context, P.U8)
+    const word = primitive(s.context, P.U32)
+    const atomic = stdPath(s.context, ["atomic", "Value"])
+
+    const atomic_byte = call(
+        s.context,
+        atomic,
+        [byte],
+        false
+    )
+
+    const atomic_word = call(
+        s.context,
+        atomic,
+        [word],
+        false
+    )
+
+    const init = text(s.context, K.EnumLiteral, "init")
+
+    const zero = call(
+        s.context,
+        init,
+        [p.zero],
+        false
+    )
+
+    const unlocked = call(
+        s.context,
+        init,
+        [p.no],
+        false
+    )
+
+    const task = identifier(s.context, "TaskFn")
+    const opt_task = wrapper(s, K.OptionalType, task)
+    const opt_ctx = wrapper(s, K.OptionalType, p.anyopaque_ptr)
+
+    const state_init = globalVar(
+        s,
+        "state_init",
+        atomic_byte,
+        zero
+    )
+
+    const busy = globalVar(
+        s,
+        "busy",
+        p.atomic_bool_type,
+        unlocked
+    )
+
+    const bg_count = globalVar(
+        s,
+        "bg_count",
+        p.usize_prim,
+        p.zero
+    )
+
+    const epoch = globalVar(
+        s,
+        "epoch",
+        atomic_word,
+        zero
+    )
+
+    const pending = globalVar(
+        s,
+        "pending",
+        atomic_word,
+        zero
+    )
+
+    const active_bg = globalVar(
+        s,
+        "active_bg",
+        p.usize_prim,
+        p.zero
+    )
+
+    const cur_fn = globalVar(
+        s,
+        "cur_fn",
+        opt_task,
+        p.null_val
+    )
+
+    const cur_ctx = globalVar(
+        s,
+        "cur_ctx",
+        opt_ctx,
+        p.null_val
+    )
+
+    const epoch_raw = field(s.context, epoch, "raw")
+    const pending_raw = field(s.context, pending, "raw")
+    const epoch_addr = address(s.context, epoch_raw)
+    const pending_addr = address(s.context, pending_raw)
+    const acquire = text(s.context, K.EnumLiteral, "acquire")
+    const release = text(s.context, K.EnumLiteral, "release")
+    const monotonic = text(s.context, K.EnumLiteral, "monotonic")
+    const io = callId(s.context, "futexIo", [])
+
+    return {
+        task,
+        word,
+        state_init,
+        busy,
+        bg_count,
+        epoch,
+        pending,
+        active_bg,
+        cur_fn,
+        cur_ctx,
+        acquire,
+        release,
+        monotonic,
+        io,
+        epoch_addr,
+        pending_addr
+    }
+}
+
+function globalVar(
+    mut s: State,
+    name: string,
+    type_expr: u32,
+    value: u32
+): u32 {
+    const declared = variable(s.declarations, {
+        name: name.bytes,
+        type_expr,
+        value,
+        exported: false
+    })
+
+    s.valid = s.valid && declared
+
+    return identifier(s.context, name.bytes)
+}

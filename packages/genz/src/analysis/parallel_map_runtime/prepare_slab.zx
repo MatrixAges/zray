@@ -1,0 +1,163 @@
+import {
+    binary,
+    builtin,
+    field,
+    identifier,
+    integer,
+    optionalUnwrap,
+    pointer,
+    primitive
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { methodCall, wrapper } from "../runtime_ast/mut"
+
+import type { State } from "../runtime_ast"
+import type { Prepared } from "./prepare"
+
+export type Slab = {
+    self_ptr: u32,
+    const_ptr: u32,
+    cast: u32,
+    bytes_ptr: u32,
+    backing: u32,
+    buf: u32,
+    pos: u32,
+    end: u32,
+    threshold: u32,
+    max_align: u32,
+    alignment: u32,
+    align_bytes: u32,
+    ret_addr: u32,
+    memory: u32,
+    ptr: u32,
+    len: u32,
+    direct_block: u32,
+    direct_id: u32,
+    inside: u32,
+    base: u32,
+    offset: u32,
+    start: u32,
+    last: u32,
+    new_len: u32
+}
+
+export default function prepareSlab(mut s: State, p: Prepared): Slab {
+    const this_type = builtin(s.context, B.This, [])
+    const self_ptr = pointer(s.context, this_type)
+    const const_ptr = wrapper(s, K.ConstPointer, this_type)
+    const aligned = builtin(s.context, B.AlignCast, [p.ctx_id])
+    const cast = builtin(s.context, B.PtrCast, [aligned])
+    const byte = primitive(s.context, P.U8)
+    const bytes_ptr = wrapper(s, K.ManyPointer, byte)
+
+    const backing = field(s.context, p.self_id, "backing")
+    const buf = field(s.context, p.self_id, "buf")
+    const pos = field(s.context, p.self_id, "pos")
+    const end = field(s.context, p.self_id, "end")
+    const threshold = integer(s.context, 16384)
+    const max_align = integer(s.context, 64)
+    const alignment = identifier(s.context, "alignment")
+    const ret_addr = identifier(s.context, "ret_addr")
+    const memory = identifier(s.context, "memory")
+    const ptr = field(s.context, memory, "ptr")
+    const len = field(s.context, memory, "len")
+    const new_len = identifier(s.context, "new_len")
+
+    const align_bytes = methodCall(
+        s.context,
+        alignment,
+        "toByteUnits",
+        []
+    )
+
+    const large = binary(
+        s.context,
+        O.Greater,
+        len,
+        threshold
+    )
+
+    const over_aligned = binary(
+        s.context,
+        O.Greater,
+        align_bytes,
+        max_align
+    )
+
+    const direct_block = binary(
+        s.context,
+        O.LogicalOr,
+        large,
+        over_aligned
+    )
+
+    const direct_id = identifier(s.context, "direct_block")
+
+    const inside = methodCall(
+        s.context,
+        p.self_id,
+        "inSlab",
+        [ptr]
+    )
+
+    const unwrapped = optionalUnwrap(s.context, buf)
+    const base = builtin(s.context, B.IntFromPtr, [unwrapped])
+    const addr = builtin(s.context, B.IntFromPtr, [ptr])
+    const base_id = identifier(s.context, "base")
+
+    const offset = binary(
+        s.context,
+        O.Subtract,
+        addr,
+        base_id
+    )
+
+    const start = identifier(s.context, "start")
+
+    const allocation_end = binary(
+        s.context,
+        O.Add,
+        start,
+        len
+    )
+
+    const last = binary(
+        s.context,
+        O.Equal,
+        allocation_end,
+        pos
+    )
+
+    return {
+        direct_block,
+        direct_id,
+        inside,
+        base,
+        offset,
+        start,
+        last,
+        self_ptr,
+        const_ptr,
+        cast,
+        bytes_ptr,
+        backing,
+        buf,
+        pos,
+        end,
+        threshold,
+        max_align,
+        alignment,
+        align_bytes,
+        ret_addr,
+        memory,
+        ptr,
+        len,
+        new_len
+    }
+}

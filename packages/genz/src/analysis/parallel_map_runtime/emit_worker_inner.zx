@@ -7,6 +7,7 @@ import {
     call,
     expressionStatement,
     field,
+    identifier,
     subscript,
     text
 } from "@/ast/emit"
@@ -70,17 +71,12 @@ export default function emitWorkerInner(mut s: State, p: Prepared): Output {
 
     const s_items_len = field(s.context, s_items_id, "len".bytes)
 
-    const s_fields_b = fieldsOf(s.context, p.state_id, [
-        "out",
-        "errors",
-        "shared_alloc",
-        "ctx"
-    ])
+    const s_fields_b = fieldsOf(s.context, p.state_id, ["out", "errors", "ctx"])
 
     const s_out_id = s_fields_b[0]
     const s_errs_id = s_fields_b[1]
-    const s_alloc_id = s_fields_b[2]
-    const s_ctx_id = s_fields_b[3]
+    const s_ctx_id = s_fields_b[2]
+    const out_alloc = identifier(s.context, "out_alloc")
 
     const failed_load = methodCall(
         s.context,
@@ -148,7 +144,7 @@ export default function emitWorkerInner(mut s: State, p: Prepared): Output {
         s.context,
         p.work_id,
         [
-            s_alloc_id,
+            out_alloc,
             scr_alloc,
             s_ctx_id,
             item_at,

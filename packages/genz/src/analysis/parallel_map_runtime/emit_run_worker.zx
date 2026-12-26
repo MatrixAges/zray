@@ -2,7 +2,9 @@ import {
     binary,
     binding,
     branch,
+    conditional,
     deferExpression,
+    field,
     identifier,
     pointer,
     variable,
@@ -11,7 +13,7 @@ import {
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { stmtPos } from "../runtime_ast"
-import { addFn, methodCall, stdPath } from "../runtime_ast/mut"
+import { addFn, methodCall, objectValues, stdPath } from "../runtime_ast/mut"
 import { minExpr } from "./ast"
 import emitWorkerInner from "./emit_worker_inner"
 
@@ -97,6 +99,24 @@ export default function emitRunWorker(mut s: State, p: Prepared): void {
     )
 
     deferExpression(s.context, scr_deinit)
+
+    const slab_type = identifier(s.context, "WorkerSlab")
+    const slab = identifier(s.context, "slab")
+    const shared = field(s.context, p.state_id, "shared_alloc")
+    const enabled = field(s.context, p.state_id, "use_slab")
+    const init = objectValues(s, { names: ["backing"], values: [shared] })
+
+    const local = methodCall(
+        s.context,
+        slab,
+        "allocator",
+        []
+    )
+
+    const alloc = conditional(s.context, { condition: enabled, yes: local, no: shared })
+
+    variable(s.context, { name: "slab", type_expr: slab_type, value: init })
+    binding(s.context, { name: "out_alloc", value: alloc })
 
     whileLoop(
         s.context,

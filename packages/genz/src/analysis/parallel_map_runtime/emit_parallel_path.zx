@@ -1,34 +1,32 @@
 import {
     address,
-    assignment,
     binary,
     binding,
     builtin,
     call,
     expressionStatement,
     field,
-    fixedArray,
-    identifier,
+    path,
     result,
-    subscript,
-    tuple,
+    unary,
     variable,
     whileLoop
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
-    ExpressionsBuiltinName as B
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
 } from "@/printer/model"
 
 import { stmtPos } from "../runtime_ast"
-import { asType, methodCall, objectValues, stdPath } from "../runtime_ast/mut"
-import { errCatch, minExpr } from "./ast"
+import { asType, methodCall, objectValues } from "../runtime_ast/mut"
+import { branchIf, minExpr } from "./ast"
 import emitParallelFinish from "./emit_parallel_finish"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Spec = { state_struct_expr: u32, join_start: u32, ret_err_start: u32 }
+export type Spec = { state_struct_expr: u32, ret_err_start: u32 }
 
 export type Output = { start: u32, count: u32 }
 
@@ -63,50 +61,44 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
 
     const state_addr = address(s.context, p.state_id)
     const run_fn = field(s.context, p.state_type_id, "runWorker".bytes)
-    const spawn_args = tuple(s.context, [state_addr, p.wid_id])
-    const spawn_fn = stdPath(s.context, ["Thread", "spawn"])
+    const erased = field(s.context, p.state_type_id, "runErased")
+    const callback = address(s.context, erased)
+    const ctx = builtin(s.context, B.PtrCast, [state_addr])
+    const dispatch = path(s.context, ["ParallelPool", "dispatch"])
 
-    const spawn_call = call(
+    const started = call(
         s.context,
-        spawn_fn,
-        [p.empty_obj, run_fn, spawn_args],
+        dispatch,
+        [p.worker_count_id, ctx, callback],
         false
     )
 
-    const spawn_catch = errCatch(s.context, spawn_call, p.null_val)
-    const th_at_w = subscript(s.context, p.threads_id, p.wid_id)
+    const inline_run = unary(s.context, U.Not, started)
 
-    const next_w = binary(
+    const main_call = call(
         s.context,
-        Op.Add,
-        p.wid_id,
-        p.one
+        run_fn,
+        [state_addr, p.zero],
+        false
     )
 
-    const w_lt = binary(
+    const vtable = field(s.context, p.allocator_id, "vtable")
+    const arena_vtable = path(s.context, ["Arena", "vtable"])
+    const arena_ref = address(s.context, arena_vtable)
+
+    const use_slab = binary(
         s.context,
-        Op.Less,
-        p.wid_id,
-        p.worker_count_id
+        Op.Equal,
+        vtable,
+        arena_ref
     )
 
-    const spawn_body_start = stmtPos(s)
+    const finish = emitParallelFinish(s, p, spec.ret_err_start)
+    const fallback = stmtPos(s)
 
-    assignment(s.context, th_at_w, spawn_catch)
-    assignment(s.context, p.wid_id, next_w)
-
-    const fin_loops = emitParallelFinish(
-        s,
-        p,
-        { join_start: spec.join_start, ret_err_start: spec.ret_err_start }
-    )
+    expressionStatement(s.context, main_call)
 
     const par_start = stmtPos(s)
-
-    binding(
-        s.context,
-        { name: "max_workers".bytes, type_expr: p.usize_prim, value: p.max_workers_val }
-    )
 
     binding(
         s.context,
@@ -134,6 +126,7 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
             "out",
             "ctx",
             "shared_alloc",
+            "use_slab",
             "chunk"
         ],
         values: [
@@ -141,52 +134,22 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
             p.out_id,
             p.ctx_id,
             p.shared_alloc_id,
+            use_slab,
             p.chunk_id
         ]
     })
 
     variable(s.context, { name: "state".bytes, value: st_obj })
 
-    const mw_id = identifier(s.context, "max_workers".bytes)
-    const th_arr = fixedArray(s.context, mw_id, p.opt_thread_type)
-    const splat_null = builtin(s.context, B.Splat, [p.null_val])
-
-    variable(s.context, { name: "threads".bytes, type_expr: th_arr, value: splat_null })
-
-    variable(s.context, { name: "wid".bytes, type_expr: p.usize_prim, value: p.one })
-
-    whileLoop(s.context, { condition: w_lt, body_start: spawn_body_start, body_count: 2 })
-
-    const main_call = call(
+    branchIf(
         s.context,
-        run_fn,
-        [state_addr, p.zero],
-        false
-    )
-
-    expressionStatement(s.context, main_call)
-
-    variable(s.context, { name: "j".bytes, type_expr: p.usize_prim, value: p.one })
-
-    whileLoop(
-        s.context,
-        {
-            condition: fin_loops.j_lt_id,
-            body_start: fin_loops.join_body_start,
-            body_count: fin_loops.join_body_count
-        }
+        inline_run,
+        fallback,
+        1
     )
 
     variable(s.context, { name: "k".bytes, type_expr: p.usize_prim, value: p.zero })
-
-    whileLoop(
-        s.context,
-        {
-            condition: fin_loops.k_lt_id,
-            body_start: fin_loops.err_body_start,
-            body_count: fin_loops.err_body_count
-        }
-    )
+    whileLoop(s.context, finish)
 
     result(s.context, p.out_id)
 

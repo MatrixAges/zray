@@ -4,7 +4,6 @@ import {
     branch,
     builtin,
     call,
-    expressionStatement,
     field,
     identifier,
     optionalUnwrap,
@@ -47,25 +46,9 @@ export default function emitParallelMap(
 
     result(s.context, err_var)
 
-    const th_var = identifier(s.context, "th".bytes)
-    const join_start = stmtPos(s)
-
-    const join_m = methodCall(
-        s.context,
-        th_var,
-        "join",
-        []
-    )
-
-    expressionStatement(s.context, join_m)
-
     const fast_ctx = emitFastPath(s, p)
 
-    const par_ctx = emitParallelPath(
-        s,
-        p,
-        { state_struct_expr, join_start, ret_err_start }
-    )
+    const par_ctx = emitParallelPath(s, p, { state_struct_expr, ret_err_start })
 
     const items_len = field(s.context, p.items_id, "len".bytes)
 

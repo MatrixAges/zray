@@ -7,7 +7,9 @@ import { ExpressionsKind } from "@/printer/model"
 import { emptyState } from "../runtime_ast"
 import { addConst, containerType } from "../runtime_ast/mut"
 import emitParallelMap from "./emit_parallel_map"
+import emitParallelPool from "./emit_parallel_pool"
 import emitSyncedAllocator from "./emit_synced_allocator"
+import emitWorkerSlab from "./emit_worker_slab"
 import emitWorkerState from "./emit_worker_state"
 import prepare from "./prepare"
 
@@ -46,10 +48,14 @@ export default function (in: Input): Output {
         }
     )
 
+    const slab = emitWorkerSlab(mut s, p)
+    const pool = emitParallelPool(mut s, p)
     const state_struct_expr = emitWorkerState(mut s, p)
     const decl_start = integers.narrow(s.declarations.tags.length)
 
     addConst(mut s, { name: "SyncedAllocator", value: sa_container, exported: false })
+    addConst(mut s, { name: "WorkerSlab", value: slab, exported: false })
+    addConst(mut s, { name: "ParallelPool", value: pool, exported: false })
 
     emitParallelMap(mut s, p, state_struct_expr)
 
