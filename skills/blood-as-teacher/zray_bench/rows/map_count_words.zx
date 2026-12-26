@@ -21,9 +21,10 @@ export default function mapCountWords(in: Input): Output {
         next: s => {
             const idx = (s.i *% 7) & 255
             const w = words[idx]
-            const cur = s.m.get(w).or_zero
 
-            s.m = s.m.set(w, cur + 1).value
+            mut count = s.m.get(w) ?? 0
+
+            count += 1
             s.i += 1
         },
         return: s => s.m

@@ -47,23 +47,27 @@ export default function runForestLru(in: Input): Output {
                     s.evicting = false
                     s.q += 1
                 } else {
-                    const ev_key = s.nodes[ev_slot].key
-                    const ev_prev = s.nodes[ev_slot].prev
-                    const ev_next = s.nodes[ev_slot].next
+                    mut ev = s.nodes[ev_slot]
+                    const ev_key = ev.key
+                    const ev_prev = ev.prev
+                    const ev_next = ev.next
+                    const ev_bytes = ev.bytes
 
                     if (ev_prev == lru_none) {
                         s.head = ev_next
                     } else {
-                        s.nodes[ev_prev].next = ev_next
+                        mut prev_node = s.nodes[ev_prev]
+                        prev_node.next = ev_next
                     }
 
                     if (ev_next == lru_none) {
                         s.tail = ev_prev
                     } else {
-                        s.nodes[ev_next].prev = ev_prev
+                        mut next_node = s.nodes[ev_next]
+                        next_node.prev = ev_prev
                     }
 
-                    s.bytes -= s.nodes[ev_slot].bytes
+                    s.bytes -= ev_bytes
                     s.nodes[ev_slot] = {
                         key: 0,
                         prev: lru_none,
@@ -88,38 +92,44 @@ export default function runForestLru(in: Input): Output {
                     const slot = got
 
                     if (s.head != slot) {
-                        const prev = s.nodes[slot].prev
-                        const next = s.nodes[slot].next
+                        mut cur = s.nodes[slot]
+                        const prev = cur.prev
+                        const next = cur.next
 
                         if (prev == lru_none) {
                             s.head = next
                         } else {
-                            s.nodes[prev].next = next
+                            mut p = s.nodes[prev]
+                            p.next = next
                         }
 
                         if (next == lru_none) {
                             s.tail = prev
                         } else {
-                            s.nodes[next].prev = prev
+                            mut n = s.nodes[next]
+                            n.prev = prev
                         }
 
                         const old_head = s.head
 
-                        s.nodes[slot].prev = lru_none
-                        s.nodes[slot].next = old_head
+                        mut relink = s.nodes[slot]
+                        relink.prev = lru_none
+                        relink.next = old_head
 
                         if (old_head == lru_none) {
                             s.tail = slot
                         } else {
-                            s.nodes[old_head].prev = slot
+                            mut oh = s.nodes[old_head]
+                            oh.prev = slot
                         }
 
                         s.head = slot
                     }
 
-                    const plen = s.nodes[slot].bytes
-                    const b0: u64 = s.nodes[slot].payload[0]
-                    const b1: u64 = s.nodes[slot].payload[plen - 1]
+                    mut hit = s.nodes[slot]
+                    const plen = hit.bytes
+                    const b0: u64 = hit.payload[0]
+                    const b1: u64 = hit.payload[plen - 1]
 
                     s.acc = fold({ acc: s.acc, x: plen ^ (b0 << 8) ^ (b1 << 16) })
                     s.hits += 1
@@ -127,17 +137,7 @@ export default function runForestLru(in: Input): Output {
                 } else {
                     const entry = lookupLeaf(in, key)
                     const plen = entry.len
-                    const p0: u8[] = Array.withCapacity(plen)
-                    const payload = loop({ j: 0, out: p0 }, {
-                        while: p => p.j < plen,
-                        next: p => {
-                            p.out = p.out.appendAssumeCapacity(
-                                in.backing[entry.off + p.j]
-                            )
-                            p.j += 1
-                        },
-                        return: p => p.out
-                    })
+                    const payload = copy(in.backing.slice(entry.off, entry.off + plen))
                     const b0: u64 = payload[0]
                     const b1: u64 = payload[plen - 1]
 
@@ -175,7 +175,8 @@ export default function runForestLru(in: Input): Output {
                     if (old_head == lru_none) {
                         s.tail = slot
                     } else {
-                        s.nodes[old_head].prev = slot
+                        mut oh = s.nodes[old_head]
+                        oh.prev = slot
                     }
 
                     s.head = slot

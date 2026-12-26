@@ -7,12 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-630.md](waves/wave-630.md)：完成 `MVS-6a2` 编译器与 Lint 修复（`PROD_ZIG: +0 -0`，遵循 `AR-31`）——豁免 `mut ... ??` 顶层绑定 Lint、对齐 `getOrPutDefaultSlow` 扩容节奏、修复 `drop_mut_safe`/`ir_index` 活跃作用域与 `none_id` 守卫、`copy(storageFree[])` 与循环捕获 `TupleField` `HeapEmpty` 识别（`bt17` 14/14 常规+`SCRUB+GUARD` 与全部 12 核心套件全绿，`w630-stage2 == w630-stage3` `16.63 MiB`，3× 空载冒烟 `10.68–10.71s / 265–270 MB`，清理回收 `36.89 GiB`）。
+- [wave-631.md](waves/wave-631.md)：完成 `MVS-6b` 核心基准 `mut` 迁移并单独隔离实测对比（`AR-31`，`PROD_ZIG: +0 -0`）——`nested_map_vec_mut` `2.260ms / 10.44 MiB`（`0.45x` Blood）、`forest_lru_64x64` `8.141ms / 23.34 MiB`（`0.67x` Blood，保留 `zx.drop`）、`alloc_churn_mixed` `0.73x`、`map_count_words` `0.83x`、`str_push` `1.00x`、`ast_enum_fold` RSS 降至 `4.36 MiB`（`1.01x` Blood）；剩余 `interner_100k`（`2.10x` / `34.03 MiB`）/`map_insert_u64`（`1.21x`）/`ast_enum_fold`（`1.25x`）与 `MVS-6c` `AstState` 瘦身并入后续收敛。
 
 ## Next Queue
 
-1. **`MVS-6b` 基准 `mut` 迁移（Plan 631）与 `MVS-6c`/`AR-22`/`TK-4` `AstState` 瘦身（Plan 632）**：
-    - 恢复 `.zig-cache/verification-tmp/{mvs6b_bench.patch,build_ast_node.zx}` 并将 `forest_lru.zx` miss 负载迁至 `copy(in.backing.slice(...))`，完成 `zxc lint` 与独立隔离 `run_bench.py` 全量验收并单独提交；随后推进 `runtime_ast` 与 192 处调用方及 `growth/declarations` `mut` 瘦身，合关 `MVS-6`/`AR-22`/`TK-4`。
-2. **`BS-1b` `RtShard`/`GlueShard`、`BS-3..6`、`RSS-2a..2d` 与 `BT-12..13`**：
-    - 预编译 `RtShard`/`GlueShard` 去抖动、无 SMT 边界证明核（`BT-12`）、64×64 稀疏森林 LRU（`BT-13`）及拓扑流式编译流水线。
+1. **`MVS-6c` / `AR-22` / `TK-4` `AstState` 样板瘦身（Plan 632）**：
+    - 将 `packages/genz/src/analysis/runtime_ast` 与 192 处调用方及 `growth/declarations` 收口为 `mut ctx: AstState` 短组合子（先小步试点验证效果后扩面），并收敛 `MVS-6` 剩余编译器通用性能差距（`interner_100k` 字符串键散列/初始化预估/`map_insert_u64`）后合关 `MVS-6`/`AR-22`/`TK-4`。
+2. **`MVS-7`、`BS-1b` `RtShard`/`GlueShard`、`BS-3..6`、`RSS-2a..2d` 与 `BT-12..13`**：
+    - Lint 引导与 4 语种文档同步（`MVS-7`）、预编译 `RtShard`/`GlueShard` 去抖动、无 SMT 边界证明核（`BT-12`）、64×64 稀疏森林 LRU（`BT-13`）及拓扑流式编译流水线。
 3. **架构 `AR-1..31` 与终局自举 `SH-2.2..FS-5`**（`DX-63` 涉及公开 `T? ?? T?` 类型规则，待用户确认后单独立项）。

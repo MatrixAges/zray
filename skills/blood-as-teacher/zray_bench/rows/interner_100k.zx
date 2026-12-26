@@ -11,16 +11,11 @@ export default function interner100k(in: Input): Output {
         while: st => st.i < in.length,
         next: st => {
             const key = in[st.i]
-            const existing = st.m.get(key)
+            const next_id = st.m.size
 
-            if (existing.is_not_null) {
-                st.s += existing
-            } else {
-                const next_id = st.m.size
+            mut id = st.m.get(key) ?? next_id
 
-                st.m = st.m.set(key, next_id).value
-                st.s += next_id
-            }
+            st.s += id
 
             st.i += 1
         },
