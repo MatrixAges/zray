@@ -1,102 +1,48 @@
 import integers from "std:integer"
 
-import { address, builtin, emptyObject, field } from "@/ast/context"
-import { container } from "@/ast/expressions"
-import { append } from "@/ast/fields"
-import { result } from "@/ast/statements/builder"
+import { address, builtin, emptyObject, field } from "@/ast/emit"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
 import { ptr_field, len_field, cap_field, list_field_count } from "../../types/state"
+import appendField from "./append_field"
 import complete from "./complete"
+import containerType from "./container_type"
 import { Method } from "./model"
+import { result } from "./stmt"
 import wrapper from "./wrapper"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const pointer = wrapper({
-        state: in,
-        kind: ExpressionsKind.ManyPointer,
-        value: in.symbols.element
-    })
+export default function sliceType(mut s: GrowthState, syms: Symbols): void {
+    const pointer = wrapper(s, ExpressionsKind.ManyPointer, syms.element)
+    const slice_type = wrapper(s, ExpressionsKind.MutableSlice, syms.element)
 
-    const slice_type = wrapper({
-        state: pointer.state,
-        kind: ExpressionsKind.MutableSlice,
-        value: in.symbols.element
-    })
+    const empty = emptyObject(s.context)
+    const empty_ref = address(s.context, empty)
 
-    const empty = emptyObject(slice_type.state.context)
+    const as_slice = builtin(
+        s.context,
+        ExpressionsBuiltinName.As,
+        [slice_type, empty_ref]
+    )
 
-    const empty_ref = address({ state: empty.state, value: empty.id })
+    const default_ptr = field(s.context, as_slice, ptr_field.bytes)
 
-    const as_slice = builtin({
-        state: empty_ref.state,
-        name: ExpressionsBuiltinName.As,
-        arguments: [slice_type.id, empty_ref.id]
-    })
+    const first = s.source.bases.field_base + integers.narrow(s.fields.name.length)
 
-    const default_ptr = field({
-        state: as_slice.state,
-        target: as_slice.id,
-        name: ptr_field.bytes
-    })
+    appendField(s, { name: ptr_field, value: pointer, default_value: default_ptr })
+    appendField(s, { name: len_field, value: syms.size, default_value: syms.zero })
+    appendField(s, { name: cap_field, value: syms.size, default_value: syms.zero })
 
-    const fields_first =
-        in.context.source.field_base + integers.narrow(in.fields.name.length)
+    const declarations = integers.narrow(s.declarations.tags.length)
 
-    const fields = loop({
-        fields: copy(in.fields),
-        index: 0,
-        names: [ptr_field, len_field, cap_field]
-    }, {
-        while: current => current.index < current.names.length,
-        next: current => {
-            const first = current.index.is_zero
-            current.fields = append({
-                table: current.fields,
-                name: current.names[current.index].bytes,
-                value: first ? pointer.id : in.symbols.size,
-                default_value: first ? default_ptr.id : in.symbols.zero,
-                comptime_parameter: false
-            })
-            current.index += 1
-        },
-        return: current => current.fields
-    })
+    const value = containerType(
+        s,
+        first,
+        list_field_count,
+        declarations
+    )
 
-    const value = container({
-        table: {
-            ...default_ptr.state.expressions.pick("tags", "offsets"),
-            ...slice_type.state.extra.pick(
-                "container_type_fields_start",
-                "container_type_fields_len",
-                "container_type_declarations_start",
-                "container_type_declarations_len"
-            )
-        },
-        base: in.context.source.expression_base,
-        fields_first,
-        fields_count: list_field_count,
-        declarations_first: in.source.declaration_base,
-        declarations_count: integers.narrow(in.declarations.tags.length)
-    })
-
-    return complete({
-        state: {
-            ...slice_type.state,
-            context: {
-                ...default_ptr.state,
-                expressions: {
-                    ...default_ptr.state.expressions,
-                    ...value.table.pick("tags", "offsets")
-                },
-                valid: default_ptr.state.valid && value.valid
-            },
-            extra: { ...slice_type.state.extra, ...value.table.omit("tags", "offsets") },
-            fields,
-            statements: result({ state: slice_type.state.statements, value: value.id })
-        },
-        method: Method.SliceType
-    })
+    result(s, value)
+    complete(s, syms, Method.SliceType)
 }

@@ -1,36 +1,20 @@
-import { assignment, binding, result } from "@/ast/context"
+import { assignment, binding, result } from "@/ast/emit"
 
-import type { State } from "@/analysis/runtime_ast"
+import type { Context } from "@/ast/emit"
 import type { Exprs } from "./get_or_put_exprs"
 
-export type Input = {
-    state: State,
-    exprs: Exprs,
-    bucket: u32,
-    growth: u32
-}
+export type Input = { exprs: Exprs, bucket: u32, growth: u32 }
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const { state, exprs: e } = in
+export default function getOrPutInsert(mut ctx: Context, spec: Input): void {
+    const { exprs: e } = spec
     const { env } = e
 
-    const slot = binding({ state: state.context, name: "slot", value: env.self_len })
-    const bucket = binding({ state: slot, name: "eb", value: in.bucket })
-
-    const entry = assignment({ state: bucket, target: e.entry_at, value: e.entry })
-    const ctrl = assignment({ state: entry, target: e.ctrl_at, value: e.tag })
-    const index = assignment({ state: ctrl, target: e.slot_at, value: e.slot })
-    const len = assignment({ state: index, target: env.self_len, value: e.next_len })
-
-    const growth = assignment({
-        state: len,
-        target: env.self_growth_left,
-        value: in.growth
-    })
-
-    const ret = result({ state: growth, value: e.entry_ptr })
-
-    return { ...state, context: ret, valid: state.valid && ret.valid }
+    binding(ctx, { name: "slot", value: env.self_len })
+    binding(ctx, { name: "eb", value: spec.bucket })
+    assignment(ctx, e.entry_at, e.entry)
+    assignment(ctx, e.ctrl_at, e.tag)
+    assignment(ctx, e.slot_at, e.slot)
+    assignment(ctx, env.self_len, e.next_len)
+    assignment(ctx, env.self_growth_left, spec.growth)
+    result(ctx, e.entry_ptr)
 }

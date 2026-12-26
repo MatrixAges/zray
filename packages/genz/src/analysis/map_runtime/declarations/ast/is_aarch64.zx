@@ -1,52 +1,25 @@
-import { binary, builtin, comptime, field, text } from "@/ast/context"
+import { binary, builtin, comptime, field, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
     ExpressionsKind as K
 } from "@/printer/model"
 
-import type { Node as Output, State } from "../model"
+import type { Context } from "@/ast/emit"
 
-export type Input = State
+export default function isAarch64(mut ctx: Context): u32 {
+    const builtin_str = text(ctx, K.String, "builtin")
+    const builtin_mod = builtin(ctx, B.Import, [builtin_str])
+    const cpu_fld = field(ctx, builtin_mod, "cpu")
+    const arch_fld = field(ctx, cpu_fld, "arch")
+    const aarch64_tag = text(ctx, K.EnumLiteral, "aarch64")
 
-export default function (in: Input): Output {
-    const builtin_str = text({ state: in.ast.context, kind: K.String, value: "builtin" })
+    const eq_arch = binary(
+        ctx,
+        O.Equal,
+        arch_fld,
+        aarch64_tag
+    )
 
-    const builtin_mod = builtin({
-        state: builtin_str.state,
-        name: B.Import,
-        arguments: [builtin_str.id]
-    })
-
-    const cpu_fld = field({
-        state: builtin_mod.state,
-        target: builtin_mod.id,
-        name: "cpu"
-    })
-
-    const arch_fld = field({ state: cpu_fld.state, target: cpu_fld.id, name: "arch" })
-
-    const aarch64_tag = text({
-        state: arch_fld.state,
-        kind: K.EnumLiteral,
-        value: "aarch64"
-    })
-
-    const eq_arch = binary({
-        state: aarch64_tag.state,
-        operator: O.Equal,
-        left: arch_fld.id,
-        right: aarch64_tag.id
-    })
-
-    const is_arm64 = comptime({ state: eq_arch.state, value: eq_arch.id })
-
-    return {
-        id: is_arm64.id,
-        state: {
-            ...in,
-            ast.context: is_arm64.state,
-            ast.valid: in.ast.valid && is_arm64.state.valid
-        }
-    }
+    return comptime(ctx, eq_arch)
 }

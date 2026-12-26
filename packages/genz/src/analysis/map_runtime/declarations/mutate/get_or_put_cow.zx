@@ -1,69 +1,63 @@
-import { idents, stmtPos } from "@/analysis/runtime_ast"
-import { assignment, binary, binding, dereference, field } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { idents } from "@/analysis/runtime_ast/mut"
+import { assignment, binary, binding, dereference, field } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import cowClone from "./cow_clone"
 import mapObject from "./map_object"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
-export type Input = Env
+export type Output = { condition: u32, start: u32, count: u32 }
 
-export type Output = {
-    state: State,
-    condition: u32,
-    start: u32,
-    count: u32
-}
+export default function getOrPutCow(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): Output {
+    const ids = idents(s.context, ["cow_entries", "cow_ctrl", "cow_slots"])
+    const entries = ids[0]
+    const ctrl = ids[1]
+    const slots = ids[2]
 
-export default function (in: Input): Output {
-    const { ast, symbols } = in.state
+    const shared = binary(
+        s.context,
+        O.Equal,
+        env.self_cap,
+        symbols.zero
+    )
 
-    const ids = idents({
-        state: ast.context,
-        names: ["cow_entries", "cow_ctrl", "cow_slots"]
-    })
+    const populated = binary(
+        s.context,
+        O.Greater,
+        env.self_len,
+        symbols.zero
+    )
 
-    const entries = ids.ids[0]
-    const ctrl = ids.ids[1]
-    const slots = ids.ids[2]
+    const needs_clone = binary(
+        s.context,
+        O.LogicalAnd,
+        shared,
+        populated
+    )
 
-    const shared = binary({
-        state: ids.state,
-        operator: O.Equal,
-        left: in.self_cap,
-        right: symbols.zero
-    })
+    const bucket_count = binary(
+        s.context,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
 
-    const populated = binary({
-        state: shared.state,
-        operator: O.Greater,
-        left: in.self_len,
-        right: symbols.zero
-    })
+    const ptr = field(s.context, entries, "ptr")
+    const target = dereference(s.context, symbols.self_id)
 
-    const needs_clone = binary({
-        state: populated.state,
-        operator: O.LogicalAnd,
-        left: shared.id,
-        right: populated.id
-    })
+    const start = stmtPos(s)
 
-    const bucket_count = binary({
-        state: needs_clone.state,
-        operator: O.Add,
-        left: in.self_mask,
-        right: symbols.one
-    })
+    binding(s.context, { name: "bcount", value: bucket_count })
 
-    const ptr = field({ state: bucket_count.state, target: entries, name: "ptr" })
-    const target = dereference({ state: ptr.state, value: symbols.self_id })
-    const start = stmtPos(ast)
-    const count = binding({ state: target.state, name: "bcount", value: bucket_count.id })
-
-    const cloned = cowClone({
-        state: { ...in.state, ast.context: count, ast.valid: ast.valid && count.valid },
+    cowClone(s, symbols, {
         names: {
             entries: "cow_entries",
             raw: "cow_raw",
@@ -71,41 +65,27 @@ export default function (in: Input): Output {
             slots: "cow_slots"
         },
         ids: { entries, ctrl, slots },
-        bucket_count: in.bcount_id,
-        alloc_fn: in.alloc_fn,
+        bucket_count: env.bcount_id,
+        alloc_fn: env.alloc_fn,
         self_fields: {
-            entries: in.self_entries,
-            ctrl: in.self_ctrl,
-            slots: in.self_slots,
-            len: in.self_len
+            entries: env.self_entries,
+            ctrl: env.self_ctrl,
+            slots: env.self_slots,
+            len: env.self_len
         }
     })
 
-    const owned = mapObject({
-        state: cloned,
-        entries_ptr: ptr.id,
-        len: in.self_len,
-        cap: in.self_len,
+    const owned = mapObject(s, {
+        entries_ptr: ptr,
+        len: env.self_len,
+        cap: env.self_len,
         ctrl_ptr: ctrl,
         slots_ptr: slots,
-        bucket_mask: in.self_mask,
-        growth_left: in.self_growth_left
+        bucket_mask: env.self_mask,
+        growth_left: env.self_growth_left
     })
 
-    const base = owned.state.ast
+    assignment(s.context, target, owned)
 
-    const updated = assignment({
-        state: base.context,
-        target: target.id,
-        value: owned.id
-    })
-
-    const done = { ...base, context: updated, valid: base.valid && updated.valid }
-
-    return {
-        state: { ...owned.state, ast: done },
-        condition: needs_clone.id,
-        start,
-        count: stmtPos(done) - start
-    }
+    return { condition: needs_clone, start, count: stmtPos(s) - start }
 }

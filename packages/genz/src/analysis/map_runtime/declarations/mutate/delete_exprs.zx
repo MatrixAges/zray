@@ -1,4 +1,4 @@
-import { callId, methodCall } from "@/analysis/runtime_ast"
+import { callId, methodCall } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     blockScope,
@@ -7,14 +7,14 @@ import {
     identifier,
     subscript,
     tuple
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import type { State } from "../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 import type { DeleteIds } from "./delete_prep"
 
 export type DeleteExprs = {
-    state: State,
     empty_or_unalloc: u32,
     found_cond: u32,
     del_slot_expr: u32,
@@ -27,134 +27,106 @@ export type DeleteExprs = {
     del_ret: u32
 }
 
-export type Input = {
-    ids: DeleteIds,
-    state: State,
-    miss_start: u32,
-    miss_count: u32
-}
+export type Input = { ids: DeleteIds, miss_start: u32, miss_count: u32 }
 
-export type Output = DeleteExprs
-
-export default function (in: Input): Output {
-    const { ids } = in
+export default function deleteExprs(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): DeleteExprs {
+    const { ids } = spec
     const { env } = ids
-    const { symbols } = env.state
 
-    const len_zero = binary({
-        state: in.state.ast.context,
-        operator: O.Equal,
-        left: env.self_len,
-        right: symbols.zero
-    })
+    const len_zero = binary(
+        ctx,
+        O.Equal,
+        env.self_len,
+        symbols.zero
+    )
 
-    const mask_zero = binary({
-        state: len_zero.state,
-        operator: O.Equal,
-        left: env.self_mask,
-        right: symbols.zero
-    })
+    const mask_zero = binary(
+        ctx,
+        O.Equal,
+        env.self_mask,
+        symbols.zero
+    )
 
-    const empty_or_unalloc = binary({
-        state: mask_zero.state,
-        operator: O.LogicalOr,
-        left: len_zero.id,
-        right: mask_zero.id
-    })
+    const empty_or_unalloc = binary(
+        ctx,
+        O.LogicalOr,
+        len_zero,
+        mask_zero
+    )
 
-    const hash_call = callId({
-        state: { ...in.state.ast, context: empty_or_unalloc.state },
-        name: "hashKey",
-        arguments: [env.key_id]
-    })
+    const hash_call = callId(ctx, "hashKey", [env.key_id])
 
-    const find_call = methodCall({
-        state: hash_call.state,
-        target: symbols.self_id,
-        member: "findBucket",
-        arguments: [env.key_id, hash_call.id, symbols.no]
-    })
+    const find_call = methodCall(
+        ctx,
+        symbols.self_id,
+        "findBucket",
+        [env.key_id, hash_call, symbols.no]
+    )
 
-    const b_id = identifier({ state: find_call.state.context, name: "b" })
+    const b_id = identifier(ctx, "b")
 
-    const miss_blk = blockScope({
-        state: b_id.state,
-        label: "",
-        start: in.miss_start,
-        count: in.miss_count
-    })
+    const miss_blk = blockScope(
+        ctx,
+        { label: "", start: spec.miss_start, count: spec.miss_count }
+    )
 
-    const found_cond = conditional({
-        state: miss_blk.state,
-        condition: find_call.id,
-        yes: b_id.id,
-        no: miss_blk.id,
+    const found_cond = conditional(ctx, {
+        condition: find_call,
+        yes: b_id,
+        no: miss_blk,
         capture: "b"
     })
 
-    const del_slot_expr = subscript({
-        state: found_cond.state,
-        target: env.self_slots,
-        index: ids.found_id
-    })
+    const del_slot_expr = subscript(ctx, env.self_slots, ids.found_id)
+    const del_entry = subscript(ctx, env.self_entries, ids.del_slot_id)
+    const prev_expr = field(ctx, del_entry, "val")
 
-    const del_entry = subscript({
-        state: del_slot_expr.state,
-        target: env.self_entries,
-        index: ids.del_slot_id
-    })
+    const len_is_one = binary(
+        ctx,
+        O.Equal,
+        env.self_len,
+        symbols.one
+    )
 
-    const prev_expr = field({ state: del_entry.state, target: del_entry.id, name: "val" })
+    const bcount_expr = binary(
+        ctx,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
 
-    const len_is_one = binary({
-        state: prev_expr.state,
-        operator: O.Equal,
-        left: env.self_len,
-        right: symbols.one
-    })
+    const res_len = field(ctx, env.res_id, "len")
 
-    const bcount_expr = binary({
-        state: len_is_one.state,
-        operator: O.Add,
-        left: env.self_mask,
-        right: symbols.one
-    })
+    const last_slot_expr = binary(
+        ctx,
+        O.Subtract,
+        res_len,
+        symbols.one
+    )
 
-    const res_len = field({ state: bcount_expr.state, target: env.res_id, name: "len" })
+    const del_ne_last = binary(
+        ctx,
+        O.NotEqual,
+        ids.del_slot_id,
+        ids.last_slot_id
+    )
 
-    const last_slot_expr = binary({
-        state: res_len.state,
-        operator: O.Subtract,
-        left: res_len.id,
-        right: symbols.one
-    })
-
-    const del_ne_last = binary({
-        state: last_slot_expr.state,
-        operator: O.NotEqual,
-        left: ids.del_slot_id,
-        right: ids.last_slot_id
-    })
-
-    const del_ret = tuple({ state: del_ne_last.state, values: [env.res_id, ids.prev_id] })
-
-    const a_done = {
-        ...find_call.state,
-        context: del_ret.state,
-        valid: find_call.state.valid && del_ret.state.valid
-    }
+    const del_ret = tuple(ctx, [env.res_id, ids.prev_id])
 
     return {
-        state: { ...in.state, ast: a_done },
-        empty_or_unalloc: empty_or_unalloc.id,
-        found_cond: found_cond.id,
-        del_slot_expr: del_slot_expr.id,
-        prev_expr: prev_expr.id,
-        len_is_one: len_is_one.id,
-        bcount_expr: bcount_expr.id,
-        res_len: res_len.id,
-        last_slot_expr: last_slot_expr.id,
-        del_ne_last: del_ne_last.id,
-        del_ret: del_ret.id
+        empty_or_unalloc,
+        found_cond,
+        del_slot_expr,
+        prev_expr,
+        len_is_one,
+        bcount_expr,
+        res_len,
+        last_slot_expr,
+        del_ne_last,
+        del_ret
     }
 }

@@ -1,25 +1,12 @@
+import { constSlice as makeConstSlice, fixedArray as makeFixedArray } from "@/ast/emit"
 
-import {
-    constSlice as makeConstSlice,
-    fixedArray as makeFixedArray
-} from "@/ast/context"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "./model"
 
-import type { State, Node } from "./model"
+export default function pathType(mut ctx: Context, syms: Symbols): u32 {
+    const text_type = makeConstSlice(ctx, syms.byte_type)
 
-export type Input = State
+    const pair = makeFixedArray(ctx, syms.two, text_type)
 
-export type Output = Node
-
-export default function (in: Input): Output {
-    const text_type = makeConstSlice({ state: in.context, value: in.symbols.byte_type })
-
-    const pair = makeFixedArray({
-        state: text_type.state,
-        length: in.symbols.two,
-        element: text_type.id,
-    })
-
-    const path = makeConstSlice({ state: pair.state, value: pair.id })
-
-    return { state: { ...in, context: path.state }, id: path.id }
+    return makeConstSlice(ctx, pair)
 }

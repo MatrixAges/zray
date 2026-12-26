@@ -1,37 +1,25 @@
-import { call, field } from "@/ast/context"
-import { result } from "@/ast/statements/builder"
+import { call, field } from "@/ast/emit"
 
 import complete from "./complete"
 import { dupe_name } from "./const"
 import { Method } from "./model"
 import recordCopy from "./record_copy"
+import { result } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function duplicate(mut s: GrowthState, syms: Symbols): void {
+    recordCopy(s, syms, 1)
 
-    const traced = recordCopy({ state: in, tag: 1 })
+    const dupe = field(s.context, syms.allocator, dupe_name.bytes)
 
-    const dupe = field({
-        state: traced.context,
-        target: symbols.allocator,
-        name: dupe_name.bytes
-    })
+    const called = call(
+        s.context,
+        dupe,
+        [syms.element, syms.items],
+        false
+    )
 
-    const called = call({
-        state: dupe.state,
-        callee: dupe.id,
-        arguments: [symbols.element, symbols.items],
-        fallible: false
-    })
-
-    return complete({
-        state: {
-            ...in,
-            context: called.state,
-            statements: result({ state: traced.statements, value: called.id })
-        },
-        method: Method.Duplicate
-    })
+    result(s, called)
+    complete(s, syms, Method.Duplicate)
 }

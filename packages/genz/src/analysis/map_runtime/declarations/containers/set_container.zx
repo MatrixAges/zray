@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     addFn,
     callId,
@@ -7,112 +8,71 @@ import {
     errorUnion,
     methodCall,
     stdPath,
-    stmtPos,
     tupleType
-} from "@/analysis/runtime_ast"
+} from "@/analysis/runtime_ast/mut"
 import { map_type_name } from "@/analysis/types/abi"
-import { emptyObject, field, identifier, result } from "@/ast/context"
+import { emptyObject, field, identifier, result } from "@/ast/emit"
 
 import setMutate from "./set_mutate"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function setContainer(mut s: RuntimeState, symbols: Symbols): u32 {
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+    const inner_type = callId(s.context, map_type_name, [symbols.k, symbols.void_prim])
+    const empty_obj = emptyObject(s.context)
 
-export type Output = State
+    const ret_tuple = tupleType(s, [symbols.this_type, symbols.bool_prim])
 
-export default function (in: Input): Output {
-    const { symbols } = in
-
-    const alloc_type = stdPath({ state: in.ast, parts: ["mem", "Allocator"] })
-
-    const inner_type = callId({
-        state: alloc_type.state,
-        name: map_type_name,
-        arguments: [symbols.k, symbols.void_prim]
-    })
-
-    const empty_obj = emptyObject(inner_type.state.context)
-
-    const ret_tuple = tupleType({
-        state: { ...inner_type.state, context: empty_obj.state },
-        items: [symbols.this_type, symbols.bool_prim]
-    })
-
-    const ret_fallible = errorUnion({
-        state: ret_tuple.state,
-        payload: ret_tuple.id,
-        errors: ["OutOfMemory"],
-        inferred: false
-    })
-
-    const key_id = identifier({ state: ret_fallible.state.context, name: "key" })
-
-    const excl_id = identifier({ state: key_id.state, name: "exclusive" })
-
-    const self_inner = field({
-        state: excl_id.state,
-        target: symbols.self_id,
-        name: "inner"
-    })
-
-    const base_ast = {
-        ...ret_fallible.state,
-        context: self_inner.state,
-        valid: ret_fallible.state.valid && self_inner.state.valid
-    }
-
-    const set_decls_start = (
-        - base_ast.source.declaration_base
-        - add integers.narrow(base_ast.declarations.tags.length)
+    const ret_fallible = errorUnion(
+        s,
+        { payload: ret_tuple, errors: ["OutOfMemory"], inferred: false }
     )
 
-    const sz_start = stmtPos(base_ast)
+    const key_id = identifier(s.context, "key")
+    const excl_id = identifier(s.context, "exclusive")
+    const self_inner = field(s.context, symbols.self_id, "inner")
 
-    const sz_call = methodCall({
-        state: base_ast,
-        target: self_inner.id,
-        member: "size",
-        arguments: []
-    })
+    const set_decls_start =
+        s.source.declaration_base + integers.narrow(s.declarations.tags.length)
 
-    const sz_stmt = result({ state: sz_call.state.context, value: sz_call.id })
+    const sz_start = stmtPos(s)
 
-    const sz_ast = {
-        ...sz_call.state,
-        context: sz_stmt,
-        valid: sz_call.state.valid && sz_stmt.valid
-    }
+    const sz_call = methodCall(
+        s.context,
+        self_inner,
+        "size",
+        []
+    )
 
-    const after_sz = addFn({
-        state: sz_ast,
+    result(s.context, sz_call)
+
+    const sz_count = stmtPos(s) - sz_start
+
+    addFn(s, {
         name: "size",
         params: [{ name: "self", value: symbols.this_type }],
         return_type: symbols.u64_prim,
         body_start: sz_start,
-        body_count: stmtPos(sz_ast) - sz_start,
+        body_count: sz_count,
         exported: true
     })
 
-    const has_start = stmtPos(after_sz)
+    const has_start = stmtPos(s)
 
-    const has_call = methodCall({
-        state: after_sz,
-        target: self_inner.id,
-        member: "has",
-        arguments: [key_id.id]
-    })
+    const has_call = methodCall(
+        s.context,
+        self_inner,
+        "has",
+        [key_id]
+    )
 
-    const has_stmt = result({ state: has_call.state.context, value: has_call.id })
+    result(s.context, has_call)
 
-    const has_ast = {
-        ...has_call.state,
-        context: has_stmt,
-        valid: has_call.state.valid && has_stmt.valid
-    }
+    const has_count = stmtPos(s) - has_start
 
-    const after_has = addFn({
-        state: has_ast,
+    addFn(s, {
         name: "has",
         params: [
             { name: "self", value: symbols.this_type },
@@ -120,42 +80,40 @@ export default function (in: Input): Output {
         ],
         return_type: symbols.bool_prim,
         body_start: has_start,
-        body_count: stmtPos(has_ast) - has_start,
+        body_count: has_count,
         exported: true
     })
 
-    const after_add = setMutate({
-        state: { ...in, ast: after_has },
+    setMutate(s, symbols, {
         name: "add",
         inner_method: "set",
         include_unit: true,
         equal_null: true,
-        alloc_type: alloc_type.id,
-        ret_type: ret_fallible.id,
-        self_inner: self_inner.id,
-        key_id: key_id.id,
-        excl_id: excl_id.id
+        alloc_type,
+        ret_type: ret_fallible,
+        self_inner,
+        key_id,
+        excl_id
     })
 
-    const after_del = setMutate({
-        state: after_add,
+    setMutate(s, symbols, {
         name: "delete",
         inner_method: "delete",
         include_unit: false,
         equal_null: false,
-        alloc_type: alloc_type.id,
-        ret_type: ret_fallible.id,
-        self_inner: self_inner.id,
-        key_id: key_id.id,
-        excl_id: excl_id.id
+        alloc_type,
+        ret_type: ret_fallible,
+        self_inner,
+        key_id,
+        excl_id
     })
 
-    const container = containerType({
-        state: after_del.ast,
-        fields: [{ name: "inner", value: inner_type.id, default_value: empty_obj.id }],
-        decls_start: set_decls_start,
-        decls_count: 4
-    })
-
-    return { ...after_del, ast: container.state, set_container: container.id }
+    return containerType(
+        s,
+        {
+            fields: [{ name: "inner", value: inner_type, default_value: empty_obj }],
+            decls_start: set_decls_start,
+            decls_count: 4
+        }
+    )
 }

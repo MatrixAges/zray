@@ -1,14 +1,14 @@
-import { appendFields, callId } from "@/analysis/runtime_ast"
-import { binary, identifier, integer, object } from "@/ast/context"
+import { appendFields, callId } from "@/analysis/runtime_ast/mut"
+import { binary, identifier, integer, object } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { probeInit } from "../ast"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
 export type SlowPrep = {
-    env: Env,
     val_id: u32,
     tag_id: u32,
     gmask_id: u32,
@@ -31,166 +31,127 @@ export type SlowPrep = {
     cap_call: u32
 }
 
-export type Input = Env
+export default function setSlowPrep(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): SlowPrep {
+    const val_id = identifier(s.context, "val")
+    const h_id = identifier(s.context, "h")
+    const tag_id = identifier(s.context, "tag")
+    const gmask_id = identifier(s.context, "gmask")
+    const g_id = identifier(s.context, "g")
+    const step_id = identifier(s.context, "step")
+    const first_tomb_id = identifier(s.context, "first_tomb")
+    const empty_bucket_id = identifier(s.context, "empty_bucket")
+    const new_len_id = identifier(s.context, "new_len")
+    const target_bcount_id = identifier(s.context, "target_bcount")
+    const need_rehash_id = identifier(s.context, "need_rehash")
+    const n15 = integer(s.context, 15)
+    const tomb_sent = integer(s.context, 4294967295)
 
-export type Output = SlowPrep
-
-export default function (in: Input): Output {
-    const { symbols } = in.state
-
-    const val_id = identifier({ state: in.state.ast.context, name: "val" })
-    const h_id = identifier({ state: val_id.state, name: "h" })
-    const tag_id = identifier({ state: h_id.state, name: "tag" })
-    const gmask_id = identifier({ state: tag_id.state, name: "gmask" })
-    const g_id = identifier({ state: gmask_id.state, name: "g" })
-    const step_id = identifier({ state: g_id.state, name: "step" })
-    const first_tomb_id = identifier({ state: step_id.state, name: "first_tomb" })
-
-    const empty_bucket_id = identifier({
-        state: first_tomb_id.state,
-        name: "empty_bucket"
-    })
-
-    const new_len_id = identifier({ state: empty_bucket_id.state, name: "new_len" })
-
-    const target_bcount_id = identifier({
-        state: new_len_id.state,
-        name: "target_bcount"
-    })
-
-    const need_rehash_id = identifier({
-        state: target_bcount_id.state,
-        name: "need_rehash"
-    })
-
-    const n15 = integer({ state: need_rehash_id.state, value: 15 })
-    const tomb_sent = integer({ state: n15.state, value: 4294967295 })
-
-    const entry_fields = appendFields({
-        state: {
-            ...in.state.ast,
-            context: tomb_sent.state,
-            valid: in.state.ast.valid && tomb_sent.state.valid
-        },
-        fields: [
-            { name: "key", value: in.key_id },
-            { name: "val", value: val_id.id },
-            { name: "val_cap", value: in.entry_val_cap }
+    const entry_fields = appendFields(
+        s,
+        [
+            { name: "key", value: env.key_id },
+            { name: "val", value: val_id },
+            { name: "val_cap", value: env.entry_val_cap }
         ]
-    })
+    )
 
-    const entry_obj = object({
-        state: entry_fields.state.context,
-        type_expr: null,
-        first: entry_fields.start,
-        count: entry_fields.count
-    })
+    const entry_obj = object(
+        s.context,
+        { type_expr: null, first: entry_fields.start, count: entry_fields.count }
+    )
 
-    const mask_zero = binary({
-        state: entry_obj.state,
-        operator: O.Equal,
-        left: in.self_mask,
-        right: symbols.zero
-    })
+    const mask_zero = binary(
+        s.context,
+        O.Equal,
+        env.self_mask,
+        symbols.zero
+    )
 
-    const gmask_expr = binary({
-        state: mask_zero.state,
-        operator: O.Subtract,
-        left: in.self_mask,
-        right: n15.id
-    })
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        env.self_mask,
+        n15
+    )
 
-    const new_len_expr = binary({
-        state: gmask_expr.state,
-        operator: O.Add,
-        left: in.self_len,
-        right: symbols.one
-    })
+    const new_len_expr = binary(
+        s.context,
+        O.Add,
+        env.self_len,
+        symbols.one
+    )
 
-    const target_mask = binary({
-        state: new_len_expr.state,
-        operator: O.Subtract,
-        left: target_bcount_id.id,
-        right: symbols.one
-    })
+    const target_mask = binary(
+        s.context,
+        O.Subtract,
+        target_bcount_id,
+        symbols.one
+    )
 
-    const mask_diff = binary({
-        state: target_mask.state,
-        operator: O.NotEqual,
-        left: target_mask.id,
-        right: in.self_mask
-    })
+    const mask_diff = binary(
+        s.context,
+        O.NotEqual,
+        target_mask,
+        env.self_mask
+    )
 
-    const gl_zero = binary({
-        state: mask_diff.state,
-        operator: O.Equal,
-        left: in.self_growth_left,
-        right: symbols.zero
-    })
+    const gl_zero = binary(
+        s.context,
+        O.Equal,
+        env.self_growth_left,
+        symbols.zero
+    )
 
-    const tomb_none = binary({
-        state: gl_zero.state,
-        operator: O.Equal,
-        left: first_tomb_id.id,
-        right: tomb_sent.id
-    })
+    const tomb_none = binary(
+        s.context,
+        O.Equal,
+        first_tomb_id,
+        tomb_sent
+    )
 
-    const gl_tomb = binary({
-        state: tomb_none.state,
-        operator: O.LogicalAnd,
-        left: gl_zero.id,
-        right: tomb_none.id
-    })
+    const gl_tomb = binary(
+        s.context,
+        O.LogicalAnd,
+        gl_zero,
+        tomb_none
+    )
 
-    const need_rehash_expr = binary({
-        state: gl_tomb.state,
-        operator: O.LogicalOr,
-        left: mask_diff.id,
-        right: gl_tomb.id
-    })
+    const need_rehash_expr = binary(
+        s.context,
+        O.LogicalOr,
+        mask_diff,
+        gl_tomb
+    )
 
-    const a_exprs = {
-        ...entry_fields.state,
-        context: need_rehash_expr.state,
-        valid: entry_fields.state.valid && need_rehash_expr.state.valid
-    }
-
-    const hash_call = callId({ state: a_exprs, name: "hashKey", arguments: [in.key_id] })
-    const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id.id] })
-
-    const init_g = probeInit({
-        state: { ...in.state, ast: h2_call.state },
-        h: h_id.id,
-        mask: gmask_id.id
-    })
-
-    const cap_call = callId({
-        state: init_g.state.ast,
-        name: "capacityFor",
-        arguments: [new_len_id.id]
-    })
+    const hash_call = callId(s.context, "hashKey", [env.key_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const cap_call = callId(s.context, "capacityFor", [new_len_id])
 
     return {
-        env: { ...in, state: { ...init_g.state, ast: cap_call.state } },
-        val_id: val_id.id,
-        tag_id: tag_id.id,
-        gmask_id: gmask_id.id,
-        g_id: g_id.id,
-        step_id: step_id.id,
-        first_tomb_id: first_tomb_id.id,
-        empty_bucket_id: empty_bucket_id.id,
-        new_len_id: new_len_id.id,
-        target_bcount_id: target_bcount_id.id,
-        need_rehash_id: need_rehash_id.id,
-        tomb_sent: tomb_sent.id,
-        entry_obj: entry_obj.id,
-        mask_zero: mask_zero.id,
-        gmask_expr: gmask_expr.id,
-        new_len_expr: new_len_expr.id,
-        need_rehash_expr: need_rehash_expr.id,
-        hash_call: hash_call.id,
-        h2_call: h2_call.id,
-        init_g: init_g.id,
-        cap_call: cap_call.id
+        val_id,
+        tag_id,
+        gmask_id,
+        g_id,
+        step_id,
+        first_tomb_id,
+        empty_bucket_id,
+        new_len_id,
+        target_bcount_id,
+        need_rehash_id,
+        tomb_sent,
+        entry_obj,
+        mask_zero,
+        gmask_expr,
+        new_len_expr,
+        need_rehash_expr,
+        hash_call,
+        h2_call,
+        init_g,
+        cap_call
     }
 }

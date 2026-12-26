@@ -1,4 +1,5 @@
-import { addFn, appendFields, methodCall, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, appendFields, methodCall } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     binding,
@@ -8,13 +9,13 @@ import {
     subscript,
     tryValue,
     tuple
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as B } from "@/printer/model"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type Input = {
-    state: State,
     name: string,
     inner_method: string,
     include_unit: bool,
@@ -26,106 +27,66 @@ export type Input = {
     excl_id: u32
 }
 
-export type Output = State
+export default function setMutate(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): void {
+    const res_id = identifier(s.context, "res")
 
-export default function (in: Input): Output {
-    const s = in.state
-    const a = s.ast
+    const call_args: u32[] = match { spec.include_unit => [
+        symbols.allocator,
+        spec.key_id,
+        symbols.unit_val,
+        spec.excl_id
+    ], _ => [symbols.allocator, spec.key_id, spec.excl_id] }
 
-    const { symbols } = s
+    const inner_call = methodCall(
+        s.context,
+        spec.self_inner,
+        spec.inner_method,
+        call_args
+    )
 
-    const res_id = identifier({ state: a.context, name: "res" })
+    const try_call = tryValue(s.context, inner_call)
+    const res_0 = subscript(s.context, res_id, symbols.zero)
+    const wrap_fields = appendFields(s, [{ name: "inner", value: res_0 }])
 
-    const call_args: u32[] = match {
-        in.include_unit => [
-            symbols.allocator,
-            in.key_id,
-            symbols.unit_val,
-            in.excl_id
+    const wrap_obj = object(
+        s.context,
+        { type_expr: null, first: wrap_fields.start, count: wrap_fields.count }
+    )
+
+    const res_1 = subscript(s.context, res_id, symbols.one)
+    const flag_op = match { spec.equal_null => B.Equal, _ => B.NotEqual }
+
+    const flag = binary(
+        s.context,
+        flag_op,
+        res_1,
+        symbols.null_val
+    )
+
+    const ret_tuple = tuple(s.context, [wrap_obj, flag])
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "res", value: try_call })
+    result(s.context, ret_tuple)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: spec.name,
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: spec.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true }
         ],
-        _ => [symbols.allocator, in.key_id, in.excl_id]
-    }
-
-    const inner_call = methodCall({
-        state: { ...a, context: res_id.state },
-        target: in.self_inner,
-        member: in.inner_method,
-        arguments: call_args
+        return_type: spec.ret_type,
+        body_start,
+        body_count,
+        exported: true
     })
-
-    const try_call = tryValue({ state: inner_call.state.context, value: inner_call.id })
-
-    const res_0 = subscript({
-        state: try_call.state,
-        target: res_id.id,
-        index: symbols.zero
-    })
-
-    const wrap_fields = appendFields({
-        state: { ...inner_call.state, context: res_0.state },
-        fields: [{ name: "inner", value: res_0.id }]
-    })
-
-    const wrap_obj = object({
-        state: wrap_fields.state.context,
-        type_expr: null,
-        first: wrap_fields.start,
-        count: wrap_fields.count
-    })
-
-    const res_1 = subscript({
-        state: wrap_obj.state,
-        target: res_id.id,
-        index: symbols.one
-    })
-
-    const flag_op = match {
-        in.equal_null => B.Equal,
-        _ => B.NotEqual
-    }
-
-    const flag = binary({
-        state: res_1.state,
-        operator: flag_op,
-        left: res_1.id,
-        right: symbols.null_val
-    })
-
-    const ret_tuple = tuple({ state: flag.state, values: [wrap_obj.id, flag.id] })
-
-    const body_start = stmtPos({ ...wrap_fields.state, context: ret_tuple.state })
-
-    const bind_res = binding({ state: ret_tuple.state, name: "res", value: try_call.id })
-
-    const ret_stmt = result({ state: bind_res, value: ret_tuple.id })
-
-    const after_body = {
-        ...wrap_fields.state,
-        context: ret_stmt,
-        valid: wrap_fields.state.valid && ret_stmt.valid
-    }
-
-    const body_count = stmtPos(after_body) - body_start
-
-    return {
-        ...s,
-        ast: addFn({
-            state: after_body,
-            name: in.name,
-            params: [
-                { name: "self", value: symbols.this_type },
-                { name: "allocator", value: in.alloc_type },
-                { name: "key", value: symbols.k },
-                {
-                    name: "exclusive",
-                    value: symbols.bool_prim,
-                    comptime_parameter: true
-                }
-            ],
-            return_type: in.ret_type,
-            body_start,
-            body_count,
-            exported: true
-        })
-    }
 }

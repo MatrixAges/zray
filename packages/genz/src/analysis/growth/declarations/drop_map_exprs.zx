@@ -10,7 +10,7 @@ import {
     subscript,
     text,
     unary
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -20,12 +20,10 @@ import {
 
 import bucketExprs from "./drop_map_bucket_exprs"
 
-import type { State as Context } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 import type { Symbols } from "./model"
 
 export type Input = {
-    ctx: Context,
-    symbols: Symbols,
     t_id: u32,
     val_id: u32,
     drop_fn: u32,
@@ -34,7 +32,6 @@ export type Input = {
 }
 
 export type Output = {
-    ctx: Context,
     c_map: u32,
     entry_expr: u32,
     cap_nz: u32,
@@ -57,277 +54,177 @@ export type Output = {
     free_buckets: u32
 }
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function dropMapExprs(
+    mut ctx: Context,
+    syms: Symbols,
+    spec: Input
+): Output {
+    const size_txt = text(ctx, K.String, "size")
+    const entries_txt = text(ctx, K.String, "entries")
+    const mask_txt = text(ctx, K.String, "bucket_mask")
+    const slots_txt = text(ctx, K.String, "slots")
+    const val_cap_txt = text(ctx, K.String, "val_cap")
 
-    const size_txt = text({ state: in.ctx, kind: K.String, value: "size" })
-    const entries_txt = text({ state: size_txt.state, kind: K.String, value: "entries" })
+    const has_size = builtin(ctx, F.HasDecl, [spec.t_id, size_txt])
+    const has_entries = builtin(ctx, F.HasField, [spec.t_id, entries_txt])
+    const has_mask = builtin(ctx, F.HasField, [spec.t_id, mask_txt])
+    const has_slots = builtin(ctx, F.HasField, [spec.t_id, slots_txt])
 
-    const mask_txt = text({
-        state: entries_txt.state,
-        kind: K.String,
-        value: "bucket_mask"
-    })
+    const m1 = binary(
+        ctx,
+        B.LogicalAnd,
+        has_size,
+        has_entries
+    )
 
-    const slots_txt = text({ state: mask_txt.state, kind: K.String, value: "slots" })
-    const val_cap_txt = text({ state: slots_txt.state, kind: K.String, value: "val_cap" })
+    const m2 = binary(
+        ctx,
+        B.LogicalAnd,
+        m1,
+        has_mask
+    )
 
-    const has_size = builtin({
-        state: val_cap_txt.state,
-        name: F.HasDecl,
-        arguments: [in.t_id, size_txt.id]
-    })
+    const m3 = binary(
+        ctx,
+        B.LogicalAnd,
+        m2,
+        has_slots
+    )
 
-    const has_entries = builtin({
-        state: has_size.state,
-        name: F.HasField,
-        arguments: [in.t_id, entries_txt.id]
-    })
+    const c_map = comptimeExpr(ctx, m3)
 
-    const has_mask = builtin({
-        state: has_entries.state,
-        name: F.HasField,
-        arguments: [in.t_id, mask_txt.id]
-    })
+    const entries_ft = builtin(ctx, F.FieldType, [spec.t_id, entries_txt])
+    const entries_ti = builtin(ctx, F.TypeInfo, [entries_ft])
 
-    const has_slots = builtin({
-        state: has_mask.state,
-        name: F.HasField,
-        arguments: [in.t_id, slots_txt.id]
-    })
+    const entries_ptr = field(ctx, entries_ti, "pointer")
+    const entry_expr = field(ctx, entries_ptr, "child")
 
-    const m1 = binary({
-        state: has_slots.state,
-        operator: B.LogicalAnd,
-        left: has_size.id,
-        right: has_entries.id
-    })
+    const entry_ty_id = identifier(ctx, "EntryType")
+    const has_vc_id = identifier(ctx, "has_val_cap")
+    const has_ov_id = identifier(ctx, "has_owned_val")
+    const map_idx_id = identifier(ctx, "map_idx")
+    const entry_id = identifier(ctx, "entry")
 
-    const m2 = binary({
-        state: m1.state,
-        operator: B.LogicalAnd,
-        left: m1.id,
-        right: has_mask.id
-    })
+    const val_entries = field(ctx, spec.val_id, "entries")
+    const val_len = field(ctx, spec.val_id, "len")
+    const val_cap = field(ctx, spec.val_id, "cap")
+    const val_mask = field(ctx, spec.val_id, "bucket_mask")
+    const val_slots = field(ctx, spec.val_id, "slots")
 
-    const m3 = binary({
-        state: m2.state,
-        operator: B.LogicalAnd,
-        left: m2.id,
-        right: has_slots.id
-    })
+    const cap_nz = binary(
+        ctx,
+        B.NotEqual,
+        val_cap,
+        syms.zero
+    )
 
-    const c_map = comptimeExpr({ state: m3.state, value: m3.id })
+    const has_vc_expr = builtin(ctx, F.HasField, [entry_ty_id, val_cap_txt])
+    const vc_ft = builtin(ctx, F.FieldType, [entry_ty_id, val_cap_txt])
 
-    const entries_ft = builtin({
-        state: c_map.state,
-        name: F.FieldType,
-        arguments: [in.t_id, entries_txt.id]
-    })
+    const vc_not_void = binary(
+        ctx,
+        B.NotEqual,
+        vc_ft,
+        syms.unit
+    )
 
-    const entries_ti = builtin({
-        state: entries_ft.state,
-        name: F.TypeInfo,
-        arguments: [entries_ft.id]
-    })
+    const has_ov_expr = conditional(
+        ctx,
+        { condition: has_vc_id, yes: vc_not_void, no: syms.no }
+    )
 
-    const entries_ptr = field({
-        state: entries_ti.state,
-        target: entries_ti.id,
-        name: "pointer"
-    })
+    const entry_plain = call(
+        ctx,
+        spec.plain_fn,
+        [entry_ty_id],
+        false
+    )
 
-    const entry_expr = field({
-        state: entries_ptr.state,
-        target: entries_ptr.id,
-        name: "child"
-    })
+    const entry_nonplain = unary(ctx, U.Not, entry_plain)
 
-    const entry_ty_id = identifier({ state: entry_expr.state, name: "EntryType" })
-    const has_vc_id = identifier({ state: entry_ty_id.state, name: "has_val_cap" })
-    const has_ov_id = identifier({ state: has_vc_id.state, name: "has_owned_val" })
-    const map_idx_id = identifier({ state: has_ov_id.state, name: "map_idx" })
-    const entry_id = identifier({ state: map_idx_id.state, name: "entry" })
+    const need_loop = binary(
+        ctx,
+        B.LogicalOr,
+        entry_nonplain,
+        has_ov_id
+    )
 
-    const val_entries = field({
-        state: entry_id.state,
-        target: in.val_id,
-        name: "entries"
-    })
+    const c_entry_nonplain = comptimeExpr(ctx, entry_nonplain)
+    const c_need_loop = comptimeExpr(ctx, need_loop)
+    const c_has_ov = comptimeExpr(ctx, has_ov_id)
 
-    const val_len = field({ state: val_entries.state, target: in.val_id, name: "len" })
-    const val_cap = field({ state: val_len.state, target: in.val_id, name: "cap" })
+    const idx_lt = binary(
+        ctx,
+        B.Less,
+        map_idx_id,
+        val_len
+    )
 
-    const val_mask = field({
-        state: val_cap.state,
-        target: in.val_id,
-        name: "bucket_mask"
-    })
+    const entry_at = subscript(ctx, val_entries, map_idx_id)
 
-    const val_slots = field({ state: val_mask.state, target: in.val_id, name: "slots" })
+    const drop_entry = call(
+        ctx,
+        spec.drop_fn,
+        [entry_ty_id, syms.allocator, entry_id],
+        false
+    )
 
-    const cap_nz = binary({
-        state: val_slots.state,
-        operator: B.NotEqual,
-        left: val_cap.id,
-        right: symbols.zero
-    })
+    const e_val = field(ctx, entry_id, "val")
+    const e_val_ptr = field(ctx, e_val, "ptr")
+    const e_val_cap = field(ctx, entry_id, "val_cap")
 
-    const has_vc_expr = builtin({
-        state: cap_nz.state,
-        name: F.HasField,
-        arguments: [entry_ty_id.id, val_cap_txt.id]
-    })
+    const e_vc_nz = binary(
+        ctx,
+        B.NotEqual,
+        e_val_cap,
+        syms.zero
+    )
 
-    const vc_ft = builtin({
-        state: has_vc_expr.state,
-        name: F.FieldType,
-        arguments: [entry_ty_id.id, val_cap_txt.id]
-    })
+    const e_mut_ptr = builtin(ctx, F.ConstCast, [e_val_ptr])
 
-    const vc_not_void = binary({
-        state: vc_ft.state,
-        operator: B.NotEqual,
-        left: vc_ft.id,
-        right: symbols.unit
-    })
+    const e_val_slc = slice(ctx, { target: e_mut_ptr, start: syms.zero, end: e_val_cap })
 
-    const has_ov_expr = conditional({
-        state: vc_not_void.state,
-        condition: has_vc_id.id,
-        yes: vc_not_void.id,
-        no: symbols.no
-    })
+    const free_fn = field(ctx, syms.allocator, "free")
 
-    const entry_plain = call({
-        state: has_ov_expr.state,
-        callee: in.plain_fn,
-        arguments: [entry_ty_id.id],
-        fallible: false
-    })
+    const free_val = call(
+        ctx,
+        free_fn,
+        [e_val_slc],
+        false
+    )
 
-    const entry_nonplain = unary({
-        state: entry_plain.state,
-        operator: U.Not,
-        operand: entry_plain.id
-    })
+    const next_idx = binary(
+        ctx,
+        B.Add,
+        map_idx_id,
+        syms.one
+    )
 
-    const need_loop = binary({
-        state: entry_nonplain.state,
-        operator: B.LogicalOr,
-        left: entry_nonplain.id,
-        right: has_ov_id.id
-    })
-
-    const c_entry_nonplain = comptimeExpr({
-        state: need_loop.state,
-        value: entry_nonplain.id
-    })
-
-    const c_need_loop = comptimeExpr({
-        state: c_entry_nonplain.state,
-        value: need_loop.id
-    })
-
-    const c_has_ov = comptimeExpr({ state: c_need_loop.state, value: has_ov_id.id })
-
-    const idx_lt = binary({
-        state: c_has_ov.state,
-        operator: B.Less,
-        left: map_idx_id.id,
-        right: val_len.id
-    })
-
-    const entry_at = subscript({
-        state: idx_lt.state,
-        target: val_entries.id,
-        index: map_idx_id.id
-    })
-
-    const drop_entry = call({
-        state: entry_at.state,
-        callee: in.drop_fn,
-        arguments: [entry_ty_id.id, symbols.allocator, entry_id.id],
-        fallible: false
-    })
-
-    const e_val = field({ state: drop_entry.state, target: entry_id.id, name: "val" })
-    const e_val_ptr = field({ state: e_val.state, target: e_val.id, name: "ptr" })
-
-    const e_val_cap = field({
-        state: e_val_ptr.state,
-        target: entry_id.id,
-        name: "val_cap"
-    })
-
-    const e_vc_nz = binary({
-        state: e_val_cap.state,
-        operator: B.NotEqual,
-        left: e_val_cap.id,
-        right: symbols.zero
-    })
-
-    const e_mut_ptr = builtin({
-        state: e_vc_nz.state,
-        name: F.ConstCast,
-        arguments: [e_val_ptr.id]
-    })
-
-    const e_val_slc = slice({
-        state: e_mut_ptr.state,
-        target: e_mut_ptr.id,
-        start: symbols.zero,
-        end: e_val_cap.id
-    })
-
-    const free_fn = field({
-        state: e_val_slc.state,
-        target: symbols.allocator,
-        name: "free"
-    })
-
-    const free_val = call({
-        state: free_fn.state,
-        callee: free_fn.id,
-        arguments: [e_val_slc.id],
-        fallible: false
-    })
-
-    const next_idx = binary({
-        state: free_val.state,
-        operator: B.Add,
-        left: map_idx_id.id,
-        right: symbols.one
-    })
-
-    const tail = bucketExprs({
-        ctx: next_idx.state,
-        symbols,
-        val_entries: val_entries.id,
-        val_cap: val_cap.id,
-        val_mask: val_mask.id,
-        val_slots: val_slots.id,
-        free_fn: free_fn.id,
-        u8_many_ptr: in.u8_many_ptr
+    const tail = bucketExprs(ctx, syms, {
+        val_entries,
+        val_cap,
+        val_mask,
+        val_slots,
+        free_fn,
+        u8_many_ptr: spec.u8_many_ptr
     })
 
     return {
-        ctx: tail.ctx,
-        c_map: c_map.id,
-        entry_expr: entry_expr.id,
-        cap_nz: cap_nz.id,
-        has_vc_expr: has_vc_expr.id,
-        has_ov_expr: has_ov_expr.id,
-        c_entry_nonplain: c_entry_nonplain.id,
-        c_need_loop: c_need_loop.id,
-        c_has_ov: c_has_ov.id,
-        idx_lt: idx_lt.id,
-        entry_at: entry_at.id,
-        drop_entry: drop_entry.id,
-        e_vc_nz: e_vc_nz.id,
-        free_val: free_val.id,
-        map_idx_id: map_idx_id.id,
-        next_idx: next_idx.id,
+        c_map,
+        entry_expr,
+        cap_nz,
+        has_vc_expr,
+        has_ov_expr,
+        c_entry_nonplain,
+        c_need_loop,
+        c_has_ov,
+        idx_lt,
+        entry_at,
+        drop_entry,
+        e_vc_nz,
+        free_val,
+        map_idx_id,
+        next_idx,
         free_entries: tail.free_entries,
         mask_nz: tail.mask_nz,
         bcount_expr: tail.bcount_expr,

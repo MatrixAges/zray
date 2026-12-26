@@ -1,13 +1,3 @@
-import {
-    assignment,
-    binding,
-    branch,
-    close,
-    elseBranch,
-    open,
-    result,
-    whileLoop
-} from "@/ast/statements/builder"
 import { constant_temp } from "@/printer/model"
 
 import complete from "./complete"
@@ -15,88 +5,61 @@ import { idx_name } from "./const"
 import exprs from "./copy_slice_exprs"
 import { Method } from "./model"
 import recordCopy from "./record_copy"
+import {
+    assignment,
+    binding,
+    close,
+    elseBranch,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "./stmt"
 
-import type { Loops, State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const e = exprs(in)
-    const source = e.state
+export default function copySlice(mut s: GrowthState, syms: Symbols): void {
+    const e = exprs(s.context, syms)
 
-    const { symbols } = source
+    guard(s, e.is_empty, e.empty_slice)
 
-    const empty_scope = open(source.statements)
+    recordCopy(s, syms, 2)
 
-    const empty_ret = result({ state: empty_scope.state, value: e.empty_slice })
+    const yes_scope = open(s)
 
-    const after_empty = branch({
-        scope: { ...empty_scope, state: empty_ret },
-        condition: e.is_empty
-    })
+    result(s, e.try_dupe)
 
-    const st = recordCopy({ state: { ...source, statements: after_empty }, tag: 2 })
+    const yes_closed = close(s)
 
-    const yes_scope = open(st.statements)
-
-    const yes_ret = result({ state: yes_scope.state, value: e.try_dupe })
-
-    const yes_closed = close(yes_ret)
-
-    const no_scope = { ...yes_scope, state: yes_closed.state }
-
-    const bind_buf = binding({
+    binding(s, {
         synthetic: constant_temp,
-        state: no_scope.state,
         name: "buf",
         value: e.try_alloc,
         mutable: false
     })
 
-    const bind_idx = binding({
-        state: bind_buf,
+    binding(s, {
         name: idx_name.bytes,
-        type_expr: symbols.size,
-        value: symbols.zero,
+        type_expr: syms.size,
+        value: syms.zero,
         mutable: true
     })
 
-    const loop_scope = open(bind_idx)
+    const loop_scope = open(s)
 
-    const assign_elem = assignment({
-        state: loop_scope.state,
-        target: e.buf_elem,
-        value: e.try_copy
-    })
+    assignment(s, e.buf_elem, e.try_copy)
+    assignment(s, e.idx_id, e.next_idx)
 
-    const step_idx = assignment({
-        state: assign_elem,
-        target: e.idx_id,
-        value: e.next_idx
-    })
+    whileLoop(s, loop_scope, e.lt_len)
 
-    const built_loop = whileLoop({
-        scope: { ...loop_scope, state: step_idx },
-        columns: st.scopes.pick(
-            "while_loop_condition",
-            "while_loop_body_start",
-            "while_loop_body_len",
-            "while_loop_capture"
-        ),
-        condition: e.lt_len
-    })
+    result(s, e.buf_id)
 
-    const no_ret = result({ state: built_loop.state, value: e.buf_id })
+    elseBranch(
+        s,
+        yes_scope,
+        e.c_scalar,
+        yes_closed
+    )
 
-    const after_scalar = elseBranch({
-        scope: { ...no_scope, state: no_ret },
-        condition: e.c_scalar,
-        yes_first: yes_closed.first,
-        yes_count: yes_closed.count
-    })
-
-    const next_scopes: Loops = { ...st.scopes, ...built_loop.columns }
-
-    return complete({
-        state: { ...st, statements: after_scalar, scopes: next_scopes },
-        method: Method.CopySlice
-    })
+    complete(s, syms, Method.CopySlice)
 }

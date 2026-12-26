@@ -1,12 +1,12 @@
-import { binary } from "@/ast/context"
+import { binary } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import loadWord from "../hash/load_word"
+import { loadWord } from "../hash"
 
-import type { State } from "../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type Input = {
-    state: State,
     a_ptr: u32,
     b_ptr: u32,
     n_id: u32,
@@ -14,98 +14,85 @@ export type Input = {
     target_type: u32
 }
 
-export type Output = { state: State, id: u32 }
-
-export default function (in: Input): Output {
-    const { symbols } = in.state
-
-    const a_lo = loadWord({
-        state: in.state,
-        ptr: in.a_ptr,
+export default function anyStrOverlap(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): u32 {
+    const a_lo = loadWord(ctx, {
+        ptr: spec.a_ptr,
         off: symbols.zero,
-        width: in.width,
-        target_type: in.target_type
+        width: spec.width,
+        target_type: spec.target_type
     })
 
-    const b_lo = loadWord({
-        state: a_lo.state,
-        ptr: in.b_ptr,
+    const b_lo = loadWord(ctx, {
+        ptr: spec.b_ptr,
         off: symbols.zero,
-        width: in.width,
-        target_type: in.target_type
+        width: spec.width,
+        target_type: spec.target_type
     })
 
-    const off = binary({
-        state: b_lo.state.ast.context,
-        operator: O.Subtract,
-        left: in.n_id,
-        right: in.width
-    })
+    const off = binary(
+        ctx,
+        O.Subtract,
+        spec.n_id,
+        spec.width
+    )
 
-    const a_hi_ptr = binary({
-        state: off.state,
-        operator: O.Add,
-        left: in.a_ptr,
-        right: off.id
-    })
+    const a_hi_ptr = binary(
+        ctx,
+        O.Add,
+        spec.a_ptr,
+        off
+    )
 
-    const b_hi_ptr = binary({
-        state: a_hi_ptr.state,
-        operator: O.Add,
-        left: in.b_ptr,
-        right: off.id
-    })
+    const b_hi_ptr = binary(
+        ctx,
+        O.Add,
+        spec.b_ptr,
+        off
+    )
 
-    const a_hi = loadWord({
-        state: { ...b_lo.state, ast.context: b_hi_ptr.state },
-        ptr: a_hi_ptr.id,
+    const a_hi = loadWord(ctx, {
+        ptr: a_hi_ptr,
         off: symbols.zero,
-        width: in.width,
-        target_type: in.target_type
+        width: spec.width,
+        target_type: spec.target_type
     })
 
-    const b_hi = loadWord({
-        state: a_hi.state,
-        ptr: b_hi_ptr.id,
+    const b_hi = loadWord(ctx, {
+        ptr: b_hi_ptr,
         off: symbols.zero,
-        width: in.width,
-        target_type: in.target_type
+        width: spec.width,
+        target_type: spec.target_type
     })
 
-    const x_lo = binary({
-        state: b_hi.state.ast.context,
-        operator: O.BitXor,
-        left: a_lo.id,
-        right: b_lo.id
-    })
+    const x_lo = binary(
+        ctx,
+        O.BitXor,
+        a_lo,
+        b_lo
+    )
 
-    const x_hi = binary({
-        state: x_lo.state,
-        operator: O.BitXor,
-        left: a_hi.id,
-        right: b_hi.id
-    })
+    const x_hi = binary(
+        ctx,
+        O.BitXor,
+        a_hi,
+        b_hi
+    )
 
-    const combined = binary({
-        state: x_hi.state,
-        operator: O.BitOr,
-        left: x_lo.id,
-        right: x_hi.id
-    })
+    const combined = binary(
+        ctx,
+        O.BitOr,
+        x_lo,
+        x_hi
+    )
 
-    const is_zero = binary({
-        state: combined.state,
-        operator: O.Equal,
-        left: combined.id,
-        right: symbols.zero
-    })
-
-    return {
-        id: is_zero.id,
-        state: {
-            ...b_hi.state,
-            ast.context: is_zero.state,
-            ast.valid: b_hi.state.ast.valid && is_zero.state.valid
-        }
-    }
+    return binary(
+        ctx,
+        O.Equal,
+        combined,
+        symbols.zero
+    )
 }

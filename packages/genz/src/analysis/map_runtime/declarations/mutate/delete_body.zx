@@ -1,11 +1,14 @@
-import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
-import { assignment, binding, result, variable } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binding, branch, result, variable } from "@/ast/emit"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { DeleteExprs } from "./delete_exprs"
 import type { DeleteIds } from "./delete_prep"
 
 export type Span = { start: u32, count: u32 }
+
+export type Output = { body_start: u32, body_count: u32 }
 
 export type Input = {
     ids: DeleteIds,
@@ -23,80 +26,60 @@ export type Input = {
     swap: Span
 }
 
-export type Output = { state: State, body_start: u32, body_count: u32 }
-
-export default function (in: Input): Output {
-    const { ids, exprs, erase } = in
+export default function deleteBody(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { ids, exprs, erase } = spec
     const { env } = ids
-    const { symbols } = env.state
 
-    const body_start = stmtPos(exprs.state.ast)
+    const body_start = stmtPos(s)
 
-    const a_empty = branchStmt({
-        state: exprs.state.ast,
+    branch(s.context, {
         condition: exprs.empty_or_unalloc,
-        yes_start: in.miss.start,
-        yes_count: in.miss.count,
+        yes_start: spec.miss.start,
+        yes_count: spec.miss.count,
         no_start: 0,
         no_count: 0
     })
 
-    const s1 = binding({
-        state: a_empty.context,
-        name: "found_bucket",
-        value: exprs.found_cond
-    })
+    binding(s.context, { name: "found_bucket", value: exprs.found_cond })
+    binding(s.context, { name: "del_slot", value: exprs.del_slot_expr })
+    binding(s.context, { name: "prev", type_expr: env.opt_v, value: exprs.prev_expr })
 
-    const s2 = binding({ state: s1, name: "del_slot", value: exprs.del_slot_expr })
-
-    const s3 = binding({
-        state: s2,
-        name: "prev",
-        type_expr: env.opt_v,
-        value: exprs.prev_expr
-    })
-
-    const a4 = branchStmt({
-        state: { ...a_empty, context: s3 },
+    branch(s.context, {
         condition: exprs.len_is_one,
-        yes_start: in.one.start,
-        yes_count: in.one.count,
+        yes_start: spec.one.start,
+        yes_count: spec.one.count,
         no_start: 0,
         no_count: 0
     })
 
-    const s5 = binding({
-        state: a4.context,
-        name: "bcount",
-        type_expr: symbols.u32_prim,
-        value: exprs.bcount_expr
-    })
+    binding(
+        s.context,
+        { name: "bcount", type_expr: symbols.u32_prim, value: exprs.bcount_expr }
+    )
 
-    const s6 = variable({
-        state: s5,
-        name: "res",
-        type_expr: symbols.this_type,
-        value: ids.undef_val
-    })
+    variable(
+        s.context,
+        { name: "res", type_expr: symbols.this_type, value: ids.undef_val }
+    )
 
-    const a7 = branchStmt({
-        state: { ...a4, context: s6 },
+    branch(s.context, {
         condition: ids.excl_cap,
-        yes_start: in.excl_yes.start,
-        yes_count: in.excl_yes.count,
-        no_start: in.excl_no.start,
-        no_count: in.excl_no.count
+        yes_start: spec.excl_yes.start,
+        yes_count: spec.excl_yes.count,
+        no_start: spec.excl_no.start,
+        no_count: spec.excl_no.count
     })
 
-    const s8 = binding({
-        state: a7.context,
-        name: "group_base",
-        type_expr: symbols.u32_prim,
-        value: erase.group_base_expr
-    })
+    binding(
+        s.context,
+        { name: "group_base", type_expr: symbols.u32_prim, value: erase.group_base_expr }
+    )
 
-    const a9 = branchStmt({
-        state: { ...a7, context: s8 },
+    branch(s.context, {
         condition: erase.has_empty_cond,
         yes_start: erase.empty.start,
         yes_count: erase.empty.count,
@@ -104,34 +87,21 @@ export default function (in: Input): Output {
         no_count: erase.tomb.count
     })
 
-    const s10 = binding({
-        state: a9.context,
-        name: "last_slot",
-        type_expr: symbols.u32_prim,
-        value: exprs.last_slot_expr
-    })
+    binding(
+        s.context,
+        { name: "last_slot", type_expr: symbols.u32_prim, value: exprs.last_slot_expr }
+    )
 
-    const a11 = branchStmt({
-        state: { ...a9, context: s10 },
+    branch(s.context, {
         condition: exprs.del_ne_last,
-        yes_start: in.swap.start,
-        yes_count: in.swap.count,
+        yes_start: spec.swap.start,
+        yes_count: spec.swap.count,
         no_start: 0,
         no_count: 0
     })
 
-    const s12 = assignment({
-        state: a11.context,
-        target: exprs.res_len,
-        value: ids.last_slot_id
-    })
+    assignment(s.context, exprs.res_len, ids.last_slot_id)
+    result(s.context, exprs.del_ret)
 
-    const s13 = result({ state: s12, value: exprs.del_ret })
-    const after_body = { ...a11, context: s13, valid: a11.valid && s13.valid }
-
-    return {
-        state: { ...exprs.state, ast: after_body },
-        body_start,
-        body_count: stmtPos(after_body) - body_start
-    }
+    return { body_start, body_count: stmtPos(s) - body_start }
 }

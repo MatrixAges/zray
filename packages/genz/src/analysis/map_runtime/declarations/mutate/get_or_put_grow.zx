@@ -1,4 +1,4 @@
-import { callId, idents, methodCall } from "@/analysis/runtime_ast"
+import { callId, idents, methodCall } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
@@ -12,7 +12,7 @@ import {
     optionalUnwrap,
     slice,
     tryValue
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -22,104 +22,65 @@ import { allocBuckets } from "../ast"
 import insert from "./get_or_put_insert"
 import mapObject from "./map_object"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Exprs } from "./get_or_put_exprs"
 
-export type Input = { state: State, exprs: Exprs }
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const { state, exprs: e } = in
+export default function getOrPutGrow(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    e: Exprs
+): void {
     const { env } = e
-    const { ast, symbols } = state
 
-    const ids = idents({
-        state: ast.context,
-        names: [
-            "new_cap",
-            "new_bcount",
-            "new_entries",
-            "new_ctrl",
-            "new_slots"
-        ]
-    })
+    const ids = idents(s.context, [
+        "new_cap",
+        "new_bcount",
+        "new_entries",
+        "new_ctrl",
+        "new_slots"
+    ])
 
-    const cap = ids.ids[0]
-    const bcount = ids.ids[1]
-    const entries = ids.ids[2]
-    const ctrl = ids.ids[3]
-    const slots = ids.ids[4]
+    const cap = ids[0]
+    const bcount = ids[1]
+    const entries = ids[2]
+    const ctrl = ids[3]
+    const slots = ids[4]
 
-    const new_len_expr = binary({
-        state: ids.state,
-        operator: O.Add,
-        left: env.self_len,
-        right: symbols.one
-    })
+    const new_len_expr = binary(
+        s.context,
+        O.Add,
+        env.self_len,
+        symbols.one
+    )
 
-    const buckets = callId({
-        state: {
-            ...ast,
-            context: new_len_expr.state,
-            valid: ast.valid && new_len_expr.state.valid
-        },
-        name: "capacityFor",
-        arguments: [new_len_expr.id]
-    })
+    const buckets = callId(s.context, "capacityFor", [new_len_expr])
+    const max_load = callId(s.context, "maxLoad", [bcount])
 
-    const max_load = callId({
-        state: buckets.state,
-        name: "maxLoad",
-        arguments: [bcount]
-    })
+    binding(s.context, { name: "new_bcount", value: buckets })
+    binding(s.context, { name: "new_cap", type_expr: symbols.u32_prim, value: max_load })
 
-    const new_bcount = binding({
-        state: max_load.state.context,
-        name: "new_bcount",
-        value: buckets.id
-    })
+    const alloc = call(
+        s.context,
+        env.alloc_fn,
+        [symbols.entry, cap],
+        false
+    )
 
-    const new_cap = binding({
-        state: new_bcount,
-        name: "new_cap",
-        type_expr: symbols.u32_prim,
-        value: max_load.id
-    })
+    const checked = tryValue(s.context, alloc)
 
-    const alloc = call({
-        state: new_cap,
-        callee: env.alloc_fn,
-        arguments: [symbols.entry, cap],
-        fallible: false
-    })
+    binding(s.context, { name: "new_entries", value: checked })
 
-    const checked = tryValue({ state: alloc.state, value: alloc.id })
+    const free = call(
+        s.context,
+        env.free_fn,
+        [entries],
+        false
+    )
 
-    const allocated = binding({
-        state: checked.state,
-        name: "new_entries",
-        value: checked.id
-    })
+    errdefer(s.context, free)
 
-    const free = call({
-        state: allocated,
-        callee: env.free_fn,
-        arguments: [entries],
-        fallible: false
-    })
-
-    const cleanup = errdefer({ state: free.state, value: free.id })
-
-    const storage = allocBuckets({
-        state: {
-            ...state,
-            ast: {
-                ...max_load.state,
-                context: cleanup,
-                valid: max_load.state.valid && cleanup.valid
-            }
-        },
+    allocBuckets(s, symbols, {
         alloc_target: symbols.allocator,
         bcount,
         raw_name: "new_raw",
@@ -127,105 +88,71 @@ export default function (in: Input): Output {
         ctrl_name: "new_ctrl"
     })
 
-    const dest = slice({
-        state: storage.ast.context,
-        target: entries,
-        start: symbols.zero,
-        end: env.self_len
-    })
+    const dest = slice(
+        s.context,
+        { target: entries, start: symbols.zero, end: env.self_len }
+    )
 
-    const source = slice({
-        state: dest.state,
-        target: env.self_entries,
-        start: symbols.zero,
-        end: env.self_len
-    })
+    const source = slice(
+        s.context,
+        { target: env.self_entries, start: symbols.zero, end: env.self_len }
+    )
 
-    const memcpy = builtin({
-        state: source.state,
-        name: B.Memcpy,
-        arguments: [dest.id, source.id]
-    })
+    const memcpy = builtin(s.context, B.Memcpy, [dest, source])
 
-    const mask = binary({
-        state: memcpy.state,
-        operator: O.Subtract,
-        left: bcount,
-        right: symbols.one
-    })
+    const mask = binary(
+        s.context,
+        O.Subtract,
+        bcount,
+        symbols.one
+    )
 
-    const target = dereference({ state: mask.state, value: symbols.self_id })
-    const ptr = field({ state: target.state, target: entries, name: "ptr" })
+    const target = dereference(s.context, symbols.self_id)
+    const ptr = field(s.context, entries, "ptr")
 
-    const rehash = callId({
-        state: {
-            ...storage.ast,
-            context: ptr.state,
-            valid: storage.ast.valid && ptr.state.valid
-        },
-        name: "rehashBuckets",
-        arguments: [
-            dest.id,
-            ctrl,
-            slots,
-            mask.id
-        ]
-    })
+    const rehash = callId(s.context, "rehashBuckets", [
+        dest,
+        ctrl,
+        slots,
+        mask
+    ])
 
-    const free_old = callId({
-        state: rehash.state,
-        name: "freeOldBuffers",
-        arguments: [target.id, symbols.allocator, symbols.yes]
-    })
+    const free_old = callId(
+        s.context,
+        "freeOldBuffers",
+        [target, symbols.allocator, symbols.yes]
+    )
 
-    const growth = binary({
-        state: free_old.state.context,
-        operator: O.Subtract,
-        left: cap,
-        right: env.self_len
-    })
+    const growth = binary(
+        s.context,
+        O.Subtract,
+        cap,
+        env.self_len
+    )
 
-    const grown = mapObject({
-        state: {
-            ...storage,
-            ast: {
-                ...free_old.state,
-                context: growth.state,
-                valid: free_old.state.valid && growth.state.valid
-            }
-        },
-        entries_ptr: ptr.id,
+    const grown = mapObject(s, {
+        entries_ptr: ptr,
         len: env.self_len,
         cap,
         ctrl_ptr: ctrl,
         slots_ptr: slots,
-        bucket_mask: mask.id,
-        growth_left: growth.id
+        bucket_mask: mask,
+        growth_left: growth
     })
 
-    const find = methodCall({
-        state: grown.state.ast,
-        target: symbols.self_id,
-        member: "findBucket",
-        arguments: [env.key_id, e.h, symbols.yes]
-    })
+    const find = methodCall(
+        s.context,
+        symbols.self_id,
+        "findBucket",
+        [env.key_id, e.h, symbols.yes]
+    )
 
-    const bucket = optionalUnwrap({ state: find.state.context, value: find.id })
-    const copied = expressionStatement({ state: bucket.state, value: memcpy.id })
-    const hashed = expressionStatement({ state: copied, value: rehash.id })
-    const released = expressionStatement({ state: hashed, value: free_old.id })
-    const updated = assignment({ state: released, target: target.id, value: grown.id })
+    const bucket = optionalUnwrap(s.context, find)
 
-    const done = insert({
-        state: {
-            ...find.state,
-            context: updated,
-            valid: find.state.valid && updated.valid
-        },
-        exprs: e,
-        bucket: bucket.id,
-        growth: e.next_growth
-    })
+    expressionStatement(s.context, memcpy)
+    expressionStatement(s.context, rehash)
+    expressionStatement(s.context, free_old)
+    assignment(s.context, target, grown)
 
-    return { ...grown.state, ast: done }
+    insert(s.context, { exprs: e, bucket, growth: e.next_growth })
 }

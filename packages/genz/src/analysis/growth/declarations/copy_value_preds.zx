@@ -1,4 +1,4 @@
-import { binary, builtin, field, identifier, text } from "@/ast/context"
+import { binary, builtin, field, identifier, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -8,12 +8,9 @@ import {
 import { dst_name, src_name, writable_name } from "./const"
 import dstPtrPreds from "./copy_value_dst_ptr_preds"
 
-import type { State } from "./model"
-
-export type Input = State
+import type { Context } from "@/ast/emit"
 
 export type Output = {
-    state: State,
     dst: u32,
     src: u32,
     writable: u32,
@@ -28,96 +25,72 @@ export type Output = {
     dst_ptr_child: u32
 }
 
-export default function (in: Input): Output {
-    const dst = identifier({ state: in.context, name: dst_name.bytes })
-    const src = identifier({ state: dst.state, name: src_name.bytes })
-    const writable = identifier({ state: src.state, name: writable_name.bytes })
+export default function copyValuePreds(mut ctx: Context): Output {
+    const dst = identifier(ctx, dst_name.bytes)
+    const src = identifier(ctx, src_name.bytes)
+    const writable = identifier(ctx, writable_name.bytes)
 
-    const src_ty = builtin({ state: writable.state, name: F.TypeOf, arguments: [src.id] })
+    const src_ty = builtin(ctx, F.TypeOf, [src])
+    const src_ti = builtin(ctx, F.TypeInfo, [src_ty])
+    const dst_ti = builtin(ctx, F.TypeInfo, [dst])
 
-    const src_ti = builtin({
-        state: src_ty.state,
-        name: F.TypeInfo,
-        arguments: [src_ty.id]
-    })
+    const ptr_lit = text(ctx, K.EnumLiteral, "pointer")
+    const one_lit = text(ctx, K.EnumLiteral, "one")
+    const arr_lit = text(ctx, K.EnumLiteral, "array")
+    const struct_lit = text(ctx, K.EnumLiteral, "struct")
 
-    const dst_ti = builtin({ state: src_ti.state, name: F.TypeInfo, arguments: [dst.id] })
+    const src_is_ptr = binary(
+        ctx,
+        B.Equal,
+        src_ti,
+        ptr_lit
+    )
 
-    const ptr_lit = text({ state: dst_ti.state, kind: K.EnumLiteral, value: "pointer" })
-    const one_lit = text({ state: ptr_lit.state, kind: K.EnumLiteral, value: "one" })
-    const arr_lit = text({ state: one_lit.state, kind: K.EnumLiteral, value: "array" })
+    const src_ptr = field(ctx, src_ti, "pointer")
+    const src_ptr_sz = field(ctx, src_ptr, "size")
 
-    const struct_lit = text({
-        state: arr_lit.state,
-        kind: K.EnumLiteral,
-        value: "struct"
-    })
+    const src_ptr_one = binary(
+        ctx,
+        B.Equal,
+        src_ptr_sz,
+        one_lit
+    )
 
-    const src_is_ptr = binary({
-        state: struct_lit.state,
-        operator: B.Equal,
-        left: src_ti.id,
-        right: ptr_lit.id
-    })
+    const src_is_one = binary(
+        ctx,
+        B.LogicalAnd,
+        src_is_ptr,
+        src_ptr_one
+    )
 
-    const src_ptr = field({ state: src_is_ptr.state, target: src_ti.id, name: "pointer" })
-    const src_ptr_sz = field({ state: src_ptr.state, target: src_ptr.id, name: "size" })
+    const src_child = field(ctx, src_ptr, "child")
 
-    const src_ptr_one = binary({
-        state: src_ptr_sz.state,
-        operator: B.Equal,
-        left: src_ptr_sz.id,
-        right: one_lit.id
-    })
+    const src_child_ti = builtin(ctx, F.TypeInfo, [src_child])
 
-    const src_is_one = binary({
-        state: src_ptr_one.state,
-        operator: B.LogicalAnd,
-        left: src_is_ptr.id,
-        right: src_ptr_one.id
-    })
+    const src_not_arr = binary(
+        ctx,
+        B.NotEqual,
+        src_child_ti,
+        arr_lit
+    )
 
-    const src_child = field({
-        state: src_is_one.state,
-        target: src_ptr.id,
-        name: "child"
-    })
+    const src_unwrap_ok = binary(
+        ctx,
+        B.LogicalAnd,
+        src_is_one,
+        src_not_arr
+    )
 
-    const src_child_ti = builtin({
-        state: src_child.state,
-        name: F.TypeInfo,
-        arguments: [src_child.id]
-    })
-
-    const src_not_arr = binary({
-        state: src_child_ti.state,
-        operator: B.NotEqual,
-        left: src_child_ti.id,
-        right: arr_lit.id
-    })
-
-    const src_unwrap_ok = binary({
-        state: src_not_arr.state,
-        operator: B.LogicalAnd,
-        left: src_is_one.id,
-        right: src_not_arr.id
-    })
-
-    const dp = dstPtrPreds({
-        state: { ...in, context: src_unwrap_ok.state },
-        dst_ti: dst_ti.id,
-        src_unwrap_ok: src_unwrap_ok.id
-    })
+    const dp = dstPtrPreds(ctx, { dst_ti, src_unwrap_ok })
 
     return {
-        state: dp.state,
-        dst: dst.id,
-        src: src.id,
-        writable: writable.id,
-        src_ty: src_ty.id,
-        src_ti: src_ti.id,
-        dst_ti: dst_ti.id,
-        struct_lit: struct_lit.id,
+        dst,
+        src,
+        writable,
+        src_ty,
+        src_ti,
+        dst_ti,
+        struct_lit,
         c_unwrap: dp.c_unwrap,
         c_ptr: dp.c_ptr,
         c_slice: dp.c_slice,

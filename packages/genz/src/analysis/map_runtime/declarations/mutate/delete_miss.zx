@@ -1,87 +1,52 @@
-import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
 import {
     assignment,
+    branch,
     field,
     identifier,
     result,
     tuple,
     unary,
     variable
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsUnaryOperator as U } from "@/printer/model"
 
-import type { State } from "../model"
-import type { DeleteIds } from "./delete_prep"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
 
-export type Input = DeleteIds
+export type Output = { miss_start: u32, miss_count: u32 }
 
-export type Output = {
-    state: State,
-    miss_start: u32,
-    miss_count: u32,
-    not_excl: u32,
-    miss_clear_start: u32,
-    miss_clear_count: u32,
-    self_null: u32
-}
+export default function deleteMiss(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    env: Env
+): Output {
+    const out_id = identifier(s.context, "out")
+    const out_cap = field(s.context, out_id, "cap")
+    const miss_clear_ret = tuple(s.context, [out_id, symbols.null_val])
 
-export default function (in: Input): Output {
-    const { env } = in
-    const { symbols } = env.state
+    const miss_clear_start = stmtPos(s)
 
-    const out_id = identifier({ state: env.state.ast.context, name: "out" })
-    const out_cap = field({ state: out_id.state, target: out_id.id, name: "cap" })
+    variable(s.context, { name: "out", value: symbols.self_id })
+    assignment(s.context, out_cap, symbols.zero)
+    result(s.context, miss_clear_ret)
 
-    const miss_clear_ret = tuple({
-        state: out_cap.state,
-        values: [out_id.id, symbols.null_val]
-    })
+    const miss_clear_count = stmtPos(s) - miss_clear_start
+    const not_excl = unary(s.context, U.Not, env.excl_id)
+    const self_null = tuple(s.context, [symbols.self_id, symbols.null_val])
 
-    const miss_clear_start = stmtPos({ ...env.state.ast, context: miss_clear_ret.state })
+    const miss_start = stmtPos(s)
 
-    const mc1 = variable({
-        state: miss_clear_ret.state,
-        name: "out",
-        value: symbols.self_id
-    })
-
-    const mc2 = assignment({ state: mc1, target: out_cap.id, value: symbols.zero })
-    const mc3 = result({ state: mc2, value: miss_clear_ret.id })
-
-    const miss_clear_count = (
-        - stmtPos({ ...env.state.ast, context: mc3 })
-        - sub miss_clear_start
-    )
-
-    const not_excl = unary({ state: mc3, operator: U.Not, operand: env.excl_id })
-
-    const self_null = tuple({
-        state: not_excl.state,
-        values: [symbols.self_id, symbols.null_val]
-    })
-
-    const a_miss_in = { ...env.state.ast, context: self_null.state }
-    const miss_start = stmtPos(a_miss_in)
-
-    const a1 = branchStmt({
-        state: a_miss_in,
-        condition: not_excl.id,
+    branch(s.context, {
+        condition: not_excl,
         yes_start: miss_clear_start,
         yes_count: miss_clear_count,
         no_start: 0,
         no_count: 0
     })
 
-    const m2 = result({ state: a1.context, value: self_null.id })
-    const a_done = { ...a1, context: m2, valid: a1.valid && m2.valid }
+    result(s.context, self_null)
 
-    return {
-        state: { ...env.state, ast: a_done },
-        miss_start,
-        miss_count: stmtPos(a_done) - miss_start,
-        not_excl: not_excl.id,
-        miss_clear_start,
-        miss_clear_count,
-        self_null: self_null.id
-    }
+    return { miss_start, miss_count: stmtPos(s) - miss_start }
 }

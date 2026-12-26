@@ -1,7 +1,9 @@
-import { addFn, asType, branchStmt, stmtPos, wrapper } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, asType, wrapper } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     binding,
+    branch,
     builtin,
     dereference,
     identifier,
@@ -10,7 +12,7 @@ import {
     result,
     slice,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
@@ -20,333 +22,138 @@ import {
 
 import { isAarch64 } from "../ast"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function matchByte(mut s: RuntimeState, symbols: Symbols): void {
+    const u16_prim = primitive(s.context, P.U16)
+    const four = integer(s.context, 4)
+    const eight = integer(s.context, 8)
+    const sixteen = integer(s.context, 16)
+    const n255 = integer(s.context, 255)
+    const lane_mask_c = integer(s.context, 1229782938247303441)
+    const unsigned_tag = text(s.context, K.EnumLiteral, "unsigned")
+    const u4_ty = builtin(s.context, B.Int, [unsigned_tag, four])
+    const vec16_u8 = builtin(s.context, B.Vector, [sixteen, symbols.u8_prim])
+    const vec8_u16 = builtin(s.context, B.Vector, [eight, u16_prim])
+    const vec8_u8 = builtin(s.context, B.Vector, [eight, symbols.u8_prim])
+    const vec8_u4 = builtin(s.context, B.Vector, [eight, u4_ty])
+    const ctrl_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
+    const ctrl_id = identifier(s.context, "ctrl")
+    const g_id = identifier(s.context, "g")
+    const byte_id = identifier(s.context, "byte")
+    const group_id = identifier(s.context, "group")
+    const eq_id = identifier(s.context, "eq")
+    const narrow_id = identifier(s.context, "narrow")
 
-export type Output = State
+    const ptr_off = binary(
+        s.context,
+        O.Add,
+        ctrl_id,
+        g_id
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in
+    const slc = slice(s.context, { target: ptr_off, start: symbols.zero, end: sixteen })
+    const deref = dereference(s.context, slc)
+    const splat_b0 = builtin(s.context, B.Splat, [byte_id])
+    const splat_vec0 = asType(s.context, vec16_u8, splat_b0)
 
-    const u16_prim = primitive({ state: in.ast.context, value: P.U16 })
-    const four = integer({ state: u16_prim.state, value: 4 })
-    const eight = integer({ state: four.state, value: 8 })
-    const sixteen = integer({ state: eight.state, value: 16 })
-    const n255 = integer({ state: sixteen.state, value: 255 })
-    const lane_mask_c = integer({ state: n255.state, value: 1229782938247303441 })
+    const eq_pred0 = binary(
+        s.context,
+        O.Equal,
+        group_id,
+        splat_vec0
+    )
 
-    const unsigned_tag = text({
-        state: lane_mask_c.state,
-        kind: K.EnumLiteral,
-        value: "unsigned"
-    })
+    const splat_255_b = builtin(s.context, B.Splat, [n255])
+    const splat_255 = asType(s.context, vec16_u8, splat_255_b)
+    const splat_0_b = builtin(s.context, B.Splat, [symbols.zero])
+    const splat_0 = asType(s.context, vec16_u8, splat_0_b)
 
-    const u4_ty = builtin({
-        state: unsigned_tag.state,
-        name: B.Int,
-        arguments: [unsigned_tag.id, four.id]
-    })
+    const eq_select = builtin(s.context, B.Select, [
+        symbols.u8_prim,
+        eq_pred0,
+        splat_255,
+        splat_0
+    ])
 
-    const vec16_u8 = builtin({
-        state: u4_ty.state,
-        name: B.Vector,
-        arguments: [sixteen.id, symbols.u8_prim]
-    })
+    const eq_u16_cast = builtin(s.context, B.BitCast, [eq_id])
+    const eq_u16x8 = asType(s.context, vec8_u16, eq_u16_cast)
+    const splat_4_b = builtin(s.context, B.Splat, [four])
+    const splat_4 = asType(s.context, vec8_u4, splat_4_b)
 
-    const vec8_u16 = builtin({
-        state: vec16_u8.state,
-        name: B.Vector,
-        arguments: [eight.id, u16_prim.id]
-    })
+    const shifted_u16 = binary(
+        s.context,
+        O.ShiftRight,
+        eq_u16x8,
+        splat_4
+    )
 
-    const vec8_u8 = builtin({
-        state: vec8_u16.state,
-        name: B.Vector,
-        arguments: [eight.id, symbols.u8_prim]
-    })
+    const narrow_trunc = builtin(s.context, B.Truncate, [shifted_u16])
+    const narrow_cast = builtin(s.context, B.BitCast, [narrow_id])
+    const narrow_u64 = asType(s.context, symbols.u64_prim, narrow_cast)
 
-    const vec8_u4 = builtin({
-        state: vec8_u8.state,
-        name: B.Vector,
-        arguments: [eight.id, u4_ty.id]
-    })
+    const arm_mask = binary(
+        s.context,
+        O.BitAnd,
+        narrow_u64,
+        lane_mask_c
+    )
 
-    const ctrl_ty = wrapper({
-        state: {
-            ...in.ast,
-            context: vec8_u4.state,
-            valid: in.ast.valid && vec8_u4.state.valid
-        },
-        kind: K.ManyPointer,
-        value: symbols.u8_prim
-    })
+    const splat_b1 = builtin(s.context, B.Splat, [byte_id])
+    const splat_vec1 = asType(s.context, vec16_u8, splat_b1)
 
-    const ctrl_id = identifier({ state: ctrl_ty.state.context, name: "ctrl" })
-    const g_id = identifier({ state: ctrl_id.state, name: "g" })
-    const byte_id = identifier({ state: g_id.state, name: "byte" })
-    const group_id = identifier({ state: byte_id.state, name: "group" })
-    const eq_id = identifier({ state: group_id.state, name: "eq" })
-    const narrow_id = identifier({ state: eq_id.state, name: "narrow" })
+    const eq_pred1 = binary(
+        s.context,
+        O.Equal,
+        group_id,
+        splat_vec1
+    )
 
-    const ptr_off = binary({
-        state: narrow_id.state,
-        operator: O.Add,
-        left: ctrl_id.id,
-        right: g_id.id
-    })
+    const mask_u16_cast = builtin(s.context, B.BitCast, [eq_pred1])
+    const mask_u16 = asType(s.context, u16_prim, mask_u16_cast)
+    const mask_u64 = asType(s.context, symbols.u64_prim, mask_u16)
+    const is_arm = isAarch64(s.context)
 
-    const slc = slice({
-        state: ptr_off.state,
-        target: ptr_off.id,
-        start: symbols.zero,
-        end: sixteen.id
-    })
+    const arm_start = stmtPos(s)
 
-    const deref = dereference({ state: slc.state, value: slc.id })
+    binding(s.context, { name: "eq", type_expr: vec16_u8, value: eq_select })
+    binding(s.context, { name: "narrow", type_expr: vec8_u8, value: narrow_trunc })
+    result(s.context, arm_mask)
 
-    const splat_b0 = builtin({
-        state: deref.state,
-        name: B.Splat,
-        arguments: [byte_id.id]
-    })
+    const arm_count = stmtPos(s) - arm_start
 
-    const splat_vec0 = asType({
-        state: {
-            ...ctrl_ty.state,
-            context: splat_b0.state,
-            valid: ctrl_ty.state.valid && splat_b0.state.valid
-        },
-        target_type: vec16_u8.id,
-        value: splat_b0.id
-    })
+    const other_start = stmtPos(s)
 
-    const eq_pred0 = binary({
-        state: splat_vec0.state.context,
-        operator: O.Equal,
-        left: group_id.id,
-        right: splat_vec0.id
-    })
+    result(s.context, mask_u64)
 
-    const splat_255_b = builtin({
-        state: eq_pred0.state,
-        name: B.Splat,
-        arguments: [n255.id]
-    })
+    const other_count = stmtPos(s) - other_start
 
-    const splat_255 = asType({
-        state: {
-            ...splat_vec0.state,
-            context: splat_255_b.state,
-            valid: splat_vec0.state.valid && splat_255_b.state.valid
-        },
-        target_type: vec16_u8.id,
-        value: splat_255_b.id
-    })
+    const body_start = stmtPos(s)
 
-    const splat_0_b = builtin({
-        state: splat_255.state.context,
-        name: B.Splat,
-        arguments: [symbols.zero]
-    })
+    binding(s.context, { name: "group", type_expr: vec16_u8, value: deref })
 
-    const splat_0 = asType({
-        state: {
-            ...splat_255.state,
-            context: splat_0_b.state,
-            valid: splat_255.state.valid && splat_0_b.state.valid
-        },
-        target_type: vec16_u8.id,
-        value: splat_0_b.id
-    })
-
-    const eq_select = builtin({
-        state: splat_0.state.context,
-        name: B.Select,
-        arguments: [
-            symbols.u8_prim,
-            eq_pred0.id,
-            splat_255.id,
-            splat_0.id
-        ]
-    })
-
-    const eq_u16_cast = builtin({
-        state: eq_select.state,
-        name: B.BitCast,
-        arguments: [eq_id.id]
-    })
-
-    const eq_u16x8 = asType({
-        state: {
-            ...splat_0.state,
-            context: eq_u16_cast.state,
-            valid: splat_0.state.valid && eq_u16_cast.state.valid
-        },
-        target_type: vec8_u16.id,
-        value: eq_u16_cast.id
-    })
-
-    const splat_4_b = builtin({
-        state: eq_u16x8.state.context,
-        name: B.Splat,
-        arguments: [four.id]
-    })
-
-    const splat_4 = asType({
-        state: {
-            ...eq_u16x8.state,
-            context: splat_4_b.state,
-            valid: eq_u16x8.state.valid && splat_4_b.state.valid
-        },
-        target_type: vec8_u4.id,
-        value: splat_4_b.id
-    })
-
-    const shifted_u16 = binary({
-        state: splat_4.state.context,
-        operator: O.ShiftRight,
-        left: eq_u16x8.id,
-        right: splat_4.id
-    })
-
-    const narrow_trunc = builtin({
-        state: shifted_u16.state,
-        name: B.Truncate,
-        arguments: [shifted_u16.id]
-    })
-
-    const narrow_cast = builtin({
-        state: narrow_trunc.state,
-        name: B.BitCast,
-        arguments: [narrow_id.id]
-    })
-
-    const narrow_u64 = asType({
-        state: {
-            ...splat_4.state,
-            context: narrow_cast.state,
-            valid: splat_4.state.valid && narrow_cast.state.valid
-        },
-        target_type: symbols.u64_prim,
-        value: narrow_cast.id
-    })
-
-    const arm_mask = binary({
-        state: narrow_u64.state.context,
-        operator: O.BitAnd,
-        left: narrow_u64.id,
-        right: lane_mask_c.id
-    })
-
-    const splat_b1 = builtin({
-        state: arm_mask.state,
-        name: B.Splat,
-        arguments: [byte_id.id]
-    })
-
-    const splat_vec1 = asType({
-        state: {
-            ...narrow_u64.state,
-            context: splat_b1.state,
-            valid: narrow_u64.state.valid && splat_b1.state.valid
-        },
-        target_type: vec16_u8.id,
-        value: splat_b1.id
-    })
-
-    const eq_pred1 = binary({
-        state: splat_vec1.state.context,
-        operator: O.Equal,
-        left: group_id.id,
-        right: splat_vec1.id
-    })
-
-    const mask_u16_cast = builtin({
-        state: eq_pred1.state,
-        name: B.BitCast,
-        arguments: [eq_pred1.id]
-    })
-
-    const mask_u16 = asType({
-        state: {
-            ...splat_vec1.state,
-            context: mask_u16_cast.state,
-            valid: splat_vec1.state.valid && mask_u16_cast.state.valid
-        },
-        target_type: u16_prim.id,
-        value: mask_u16_cast.id
-    })
-
-    const mask_u64 = asType({
-        state: mask_u16.state,
-        target_type: symbols.u64_prim,
-        value: mask_u16.id
-    })
-
-    const is_arm = isAarch64({ ...in, ast: mask_u64.state })
-    const a_pre = is_arm.state.ast
-
-    const arm_start = stmtPos(a_pre)
-
-    const b_eq = binding({
-        state: a_pre.context,
-        name: "eq",
-        type_expr: vec16_u8.id,
-        value: eq_select.id
-    })
-
-    const b_narrow = binding({
-        state: b_eq,
-        name: "narrow",
-        type_expr: vec8_u8.id,
-        value: narrow_trunc.id
-    })
-
-    const r_arm = result({ state: b_narrow, value: arm_mask.id })
-    const a_arm = { ...a_pre, context: r_arm, valid: a_pre.valid && r_arm.valid }
-    const arm_count = stmtPos(a_arm) - arm_start
-
-    const other_start = stmtPos(a_arm)
-    const r_other = result({ state: a_arm.context, value: mask_u64.id })
-
-    const a_other = { ...a_arm, context: r_other, valid: a_arm.valid && r_other.valid }
-
-    const other_count = stmtPos(a_other) - other_start
-
-    const body_start = stmtPos(a_other)
-
-    const b_group = binding({
-        state: a_other.context,
-        name: "group",
-        type_expr: vec16_u8.id,
-        value: deref.id
-    })
-
-    const a_done = branchStmt({
-        state: { ...a_other, context: b_group, valid: a_other.valid && b_group.valid },
-        condition: is_arm.id,
+    branch(s.context, {
+        condition: is_arm,
         yes_start: arm_start,
         yes_count: arm_count,
         no_start: other_start,
         no_count: other_count
     })
 
-    return {
-        ...is_arm.state,
-        ast: addFn({
-            state: a_done,
-            name: "matchByte",
-            params: [
-                { name: "ctrl", value: ctrl_ty.id },
-                { name: "g", value: symbols.u32_prim },
-                { name: "byte", value: symbols.u8_prim }
-            ],
-            return_type: symbols.u64_prim,
-            body_start,
-            body_count: stmtPos(a_done) - body_start,
-            inlined: true,
-            exported: false
-        })
-    }
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "matchByte",
+        params: [
+            { name: "ctrl", value: ctrl_ty },
+            { name: "g", value: symbols.u32_prim },
+            { name: "byte", value: symbols.u8_prim }
+        ],
+        return_type: symbols.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
 }

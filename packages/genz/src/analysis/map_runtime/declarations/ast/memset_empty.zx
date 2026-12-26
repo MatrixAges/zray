@@ -1,29 +1,28 @@
-import { builtin, expressionStatement, integer, slice } from "@/ast/context"
+import { builtin, expressionStatement, integer, slice } from "@/ast/emit"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
-import type { State } from "../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export type Input = { state: State, ctrl: u32, bcount: u32 }
+export type Input = { ctrl: u32, bcount: u32 }
 
-export type Output = State
+export default function memsetEmpty(
+    mut ctx: Context,
+    symbols: Symbols,
+    spec: Input
+): void {
+    const empty_val = integer(ctx, 128)
 
-export default function (in: Input): Output {
-    const empty_val = integer({ state: in.state.ast.context, value: 128 })
+    const ctrl_slice = slice(
+        ctx,
+        { target: spec.ctrl, start: symbols.zero, end: spec.bcount }
+    )
 
-    const ctrl_slice = slice({
-        state: empty_val.state,
-        target: in.ctrl,
-        start: in.state.symbols.zero,
-        end: in.bcount
-    })
+    const memset_call = builtin(
+        ctx,
+        ExpressionsBuiltinName.Memset,
+        [ctrl_slice, empty_val]
+    )
 
-    const memset_call = builtin({
-        state: ctrl_slice.state,
-        name: ExpressionsBuiltinName.Memset,
-        arguments: [ctrl_slice.id, empty_val.id]
-    })
-
-    const stmt = expressionStatement({ state: memset_call.state, value: memset_call.id })
-
-    return { ...in.state, ast.context: stmt, ast.valid: in.state.ast.valid && stmt.valid }
+    expressionStatement(ctx, memset_call)
 }

@@ -1,49 +1,28 @@
-import { addFn, callId, stmtPos } from "@/analysis/runtime_ast"
-import { identifier, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, callId } from "@/analysis/runtime_ast/mut"
+import { identifier, result } from "@/ast/emit"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function key(mut s: RuntimeState, symbols: Symbols): void {
+    const a_id = identifier(s.context, "a")
+    const b_id = identifier(s.context, "b")
+    const call_eql = callId(s.context, "eqlAny", [a_id, b_id])
 
-export type Output = State
+    const body_start = stmtPos(s)
 
-export default function (in: Input): Output {
-    const syms = in.symbols
+    result(s.context, call_eql)
 
-    const a_id = identifier({ state: in.ast.context, name: "a" })
-    const b_id = identifier({ state: a_id.state, name: "b" })
+    const body_count = stmtPos(s) - body_start
 
-    const call_eql = callId({
-        state: {
-            ...in.ast,
-            context: b_id.state,
-            valid: in.ast.valid && b_id.state.valid
-        },
-        name: "eqlAny",
-        arguments: [a_id.id, b_id.id]
+    addFn(s, {
+        name: "eqlKey",
+        params: [{ name: "a", value: symbols.k }, { name: "b", value: symbols.k }],
+        return_type: symbols.bool_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
     })
-
-    const body_start = stmtPos(call_eql.state)
-
-    const body_ctx = result({ state: call_eql.state.context, value: call_eql.id })
-
-    const a_body = {
-        ...call_eql.state,
-        context: body_ctx,
-        valid: call_eql.state.valid && body_ctx.valid
-    }
-
-    return {
-        ...in,
-        ast: addFn({
-            state: a_body,
-            name: "eqlKey",
-            params: [{ name: "a", value: syms.k }, { name: "b", value: syms.k }],
-            return_type: syms.bool_prim,
-            body_start,
-            body_count: stmtPos(a_body) - body_start,
-            inlined: true,
-            exported: false
-        })
-    }
 }

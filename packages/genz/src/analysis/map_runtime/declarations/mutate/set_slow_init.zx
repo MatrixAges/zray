@@ -1,4 +1,5 @@
-import { appendFields, asType, callId, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { appendFields, asType, callId } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
@@ -14,7 +15,7 @@ import {
     subscript,
     tryValue,
     tuple
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -23,188 +24,111 @@ import {
 import { allocBuckets, memsetEmpty } from "../ast"
 import mapObject from "./map_object"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
+
+export type Output = { start: u32, count: u32 }
 
 export type Input = { env: Env, val_id: u32 }
 
-export type Output = { state: State, start: u32, count: u32 }
+export default function setSlowInit(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
 
-export default function (in: Input): Output {
-    const { env } = in
-    const { symbols } = env.state
+    const new_entries_id = identifier(s.context, "new_entries")
+    const new_slots_id = identifier(s.context, "new_slots")
+    const new_ctrl_id = identifier(s.context, "new_ctrl")
+    const h_id = identifier(s.context, "h")
+    const idx_id = identifier(s.context, "idx")
+    const n11 = integer(s.context, 11)
+    const n12 = integer(s.context, 12)
+    const n15 = integer(s.context, 15)
+    const n16 = integer(s.context, 16)
 
-    const new_entries_id = identifier({
-        state: env.state.ast.context,
-        name: "new_entries"
-    })
+    const alloc_e = call(
+        s.context,
+        env.alloc_fn,
+        [symbols.entry, n12],
+        false
+    )
 
-    const new_slots_id = identifier({ state: new_entries_id.state, name: "new_slots" })
-    const new_ctrl_id = identifier({ state: new_slots_id.state, name: "new_ctrl" })
-    const h_id = identifier({ state: new_ctrl_id.state, name: "h" })
-    const idx_id = identifier({ state: h_id.state, name: "idx" })
-    const n11 = integer({ state: idx_id.state, value: 11 })
-    const n12 = integer({ state: n11.state, value: 12 })
-    const n15 = integer({ state: n12.state, value: 15 })
-    const n16 = integer({ state: n15.state, value: 16 })
+    const try_e = tryValue(s.context, alloc_e)
 
-    const alloc_e = call({
-        state: n16.state,
-        callee: env.alloc_fn,
-        arguments: [symbols.entry, n12.id],
-        fallible: false
-    })
+    const free_e = call(
+        s.context,
+        env.free_fn,
+        [new_entries_id],
+        false
+    )
 
-    const try_e = tryValue({ state: alloc_e.state, value: alloc_e.id })
-
-    const free_e = call({
-        state: try_e.state,
-        callee: env.free_fn,
-        arguments: [new_entries_id.id],
-        fallible: false
-    })
-
-    const entry_fields = appendFields({
-        state: {
-            ...env.state.ast,
-            context: free_e.state,
-            valid: env.state.ast.valid && free_e.state.valid
-        },
-        fields: [
+    const entry_fields = appendFields(
+        s,
+        [
             { name: "key", value: env.key_id },
-            { name: "val", value: in.val_id },
+            { name: "val", value: spec.val_id },
             { name: "val_cap", value: env.entry_val_cap }
         ]
-    })
+    )
 
-    const entry_obj = object({
-        state: entry_fields.state.context,
-        type_expr: null,
-        first: entry_fields.start,
-        count: entry_fields.count
-    })
+    const entry_obj = object(
+        s.context,
+        { type_expr: null, first: entry_fields.start, count: entry_fields.count }
+    )
 
-    const new_entries_ptr = field({
-        state: entry_obj.state,
-        target: new_entries_id.id,
-        name: "ptr"
-    })
+    const new_entries_ptr = field(s.context, new_entries_id, "ptr")
+    const e0_sub = subscript(s.context, new_entries_id, symbols.zero)
+    const ctrl_sub = subscript(s.context, new_ctrl_id, idx_id)
+    const slots_sub = subscript(s.context, new_slots_id, idx_id)
 
-    const e0_sub = subscript({
-        state: new_entries_ptr.state,
-        target: new_entries_id.id,
-        index: symbols.zero
-    })
+    const hash_call = callId(s.context, "hashKey", [env.key_id])
+    const h2_call = callId(s.context, "h2", [h_id])
+    const trunc_h = builtin(s.context, B.Truncate, [h_id])
+    const h_u32 = asType(s.context, symbols.u32_prim, trunc_h)
 
-    const ctrl_sub = subscript({
-        state: e0_sub.state,
-        target: new_ctrl_id.id,
-        index: idx_id.id
-    })
+    const idx_expr = binary(
+        s.context,
+        O.BitAnd,
+        h_u32,
+        n15
+    )
 
-    const slots_sub = subscript({
-        state: ctrl_sub.state,
-        target: new_slots_id.id,
-        index: idx_id.id
-    })
-
-    const a1 = {
-        ...entry_fields.state,
-        context: slots_sub.state,
-        valid: entry_fields.state.valid && slots_sub.state.valid
-    }
-
-    const hash_call = callId({ state: a1, name: "hashKey", arguments: [env.key_id] })
-    const h2_call = callId({ state: hash_call.state, name: "h2", arguments: [h_id.id] })
-
-    const trunc_h = builtin({
-        state: h2_call.state.context,
-        name: B.Truncate,
-        arguments: [h_id.id]
-    })
-
-    const h_u32 = asType({
-        state: {
-            ...h2_call.state,
-            context: trunc_h.state,
-            valid: h2_call.state.valid && trunc_h.state.valid
-        },
-        target_type: symbols.u32_prim,
-        value: trunc_h.id
-    })
-
-    const idx_expr = binary({
-        state: h_u32.state.context,
-        operator: O.BitAnd,
-        left: h_u32.id,
-        right: n15.id
-    })
-
-    const a_ret_obj_in = {
-        ...h_u32.state,
-        context: idx_expr.state,
-        valid: h_u32.state.valid && idx_expr.state.valid
-    }
-
-    const ret_obj = mapObject({
-        state: { ...env.state, ast: a_ret_obj_in },
-        entries_ptr: new_entries_ptr.id,
+    const ret_obj = mapObject(s, {
+        entries_ptr: new_entries_ptr,
         len: symbols.one,
-        cap: n12.id,
-        ctrl_ptr: new_ctrl_id.id,
-        slots_ptr: new_slots_id.id,
-        bucket_mask: n15.id,
-        growth_left: n11.id
+        cap: n12,
+        ctrl_ptr: new_ctrl_id,
+        slots_ptr: new_slots_id,
+        bucket_mask: n15,
+        growth_left: n11
     })
 
-    const ret_tuple = tuple({
-        state: ret_obj.state.ast.context,
-        values: [ret_obj.id, symbols.null_val]
-    })
+    const ret_tuple = tuple(s.context, [ret_obj, symbols.null_val])
 
-    const a_pre = {
-        ...ret_obj.state.ast,
-        context: ret_tuple.state,
-        valid: ret_obj.state.ast.valid && ret_tuple.state.valid
-    }
+    const start = stmtPos(s)
 
-    const start = stmtPos(a_pre)
+    binding(s.context, { name: "new_entries", value: try_e })
 
-    const b_e = binding({ state: a_pre.context, name: "new_entries", value: try_e.id })
-    const ed_e = errdefer({ state: b_e, value: free_e.id })
-    const s_e0 = assignment({ state: ed_e, target: e0_sub.id, value: entry_obj.id })
+    errdefer(s.context, free_e)
+    assignment(s.context, e0_sub, entry_obj)
 
-    const a_buckets_in = { ...a_pre, context: s_e0, valid: a_pre.valid && s_e0.valid }
-
-    const s_buckets = allocBuckets({
-        state: { ...ret_obj.state, ast: a_buckets_in },
+    allocBuckets(s, symbols, {
         alloc_target: symbols.allocator,
-        bcount: n16.id,
+        bcount: n16,
         raw_name: "raw",
         slots_name: "new_slots",
         ctrl_name: "new_ctrl"
     })
 
-    const s_mem = memsetEmpty({ state: s_buckets, ctrl: new_ctrl_id.id, bcount: n16.id })
-    const b_h = binding({ state: s_mem.ast.context, name: "h", value: hash_call.id })
+    memsetEmpty(s.context, symbols, { ctrl: new_ctrl_id, bcount: n16 })
+    binding(s.context, { name: "h", value: hash_call })
+    binding(s.context, { name: "idx", type_expr: symbols.u32_prim, value: idx_expr })
+    assignment(s.context, ctrl_sub, h2_call)
+    assignment(s.context, slots_sub, symbols.zero)
+    result(s.context, ret_tuple)
 
-    const b_idx = binding({
-        state: b_h,
-        name: "idx",
-        type_expr: symbols.u32_prim,
-        value: idx_expr.id
-    })
-
-    const s_ctrl = assignment({ state: b_idx, target: ctrl_sub.id, value: h2_call.id })
-
-    const s_slots = assignment({
-        state: s_ctrl,
-        target: slots_sub.id,
-        value: symbols.zero
-    })
-
-    const r_ctx = result({ state: s_slots, value: ret_tuple.id })
-    const a_done = { ...s_mem.ast, context: r_ctx, valid: s_mem.ast.valid && r_ctx.valid }
-
-    return { state: { ...s_mem, ast: a_done }, start, count: stmtPos(a_done) - start }
+    return { start, count: stmtPos(s) - start }
 }

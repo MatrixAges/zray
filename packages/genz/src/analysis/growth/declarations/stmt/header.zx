@@ -1,0 +1,25 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { StatementsKind } from "@/printer/model"
+import type { GrowthState } from "../model"
+
+export default function header(
+    mut s: GrowthState,
+    kind: StatementsKind,
+    offset: u64
+): void {
+    const length =
+        s.statements.base + s.statements.tags.length + s.statements.root_tags.length
+
+    if (!s.statements.valid || length >= max_u32) {
+        s.statements.valid = false
+
+        return
+    }
+
+    s.statements.root_tags = s.statements.root_tags.push(kind).value
+
+    s.statements.root_offsets =
+        s.statements.root_offsets.push(integers.narrow(offset)).value
+}

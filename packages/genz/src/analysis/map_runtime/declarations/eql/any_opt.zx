@@ -1,53 +1,34 @@
-import { branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
-import { binary, identifier, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { binary, branch, identifier, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import tiTag from "../hash/ti_tag"
+import { tiTag } from "../hash"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
 
-export type Input = {
-    state: State,
-    a_id: u32,
-    b_id: u32,
-    ti: u32
-}
+export type Input = { a_id: u32, b_id: u32, ti: u32 }
 
-export type Output = { state: State, branch: HashCase }
+export default function anyOpt(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): HashCase {
+    const av_id = identifier(s.context, "av")
+    const bv_id = identifier(s.context, "bv")
+    const call_opt_eql = callId(s.context, "eqlAny", [av_id, bv_id])
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
+    const b_some_start = stmtPos(s)
 
-    const av_id = identifier({ state: in.state.ast.context, name: "av" })
+    result(s.context, call_opt_eql)
 
-    const bv_id = identifier({ state: av_id.state, name: "bv" })
+    const b_some_count = stmtPos(s) - b_some_start
 
-    const call_opt_eql = callId({
-        state: {
-            ...in.state.ast,
-            context: bv_id.state,
-            valid: in.state.ast.valid && bv_id.state.valid
-        },
-        name: "eqlAny",
-        arguments: [av_id.id, bv_id.id]
-    })
+    const a_some_start = stmtPos(s)
 
-    const b_some_start = stmtPos(call_opt_eql.state)
-
-    const bs_c = result({ state: call_opt_eql.state.context, value: call_opt_eql.id })
-
-    const a_bs = {
-        ...call_opt_eql.state,
-        context: bs_c,
-        valid: call_opt_eql.state.valid && bs_c.valid
-    }
-
-    const b_some_count = stmtPos(a_bs) - b_some_start
-    const a_some_start = stmtPos(a_bs)
-
-    const a_as1 = branchStmt({
-        state: a_bs,
-        condition: in.b_id,
+    branch(s.context, {
+        condition: spec.b_id,
         yes_start: b_some_start,
         yes_count: b_some_count,
         no_start: 0,
@@ -55,30 +36,21 @@ export default function (in: Input): Output {
         capture: "bv"
     })
 
-    const as_c2 = result({ state: a_as1.context, value: syms.no })
+    result(s.context, symbols.no)
 
-    const a_as = { ...a_as1, context: as_c2, valid: a_as1.valid && as_c2.valid }
+    const a_some_count = stmtPos(s) - a_some_start
 
-    const a_some_count = stmtPos(a_as) - a_some_start
+    const b_is_null = binary(
+        s.context,
+        ExpressionsBinaryOperator.Equal,
+        spec.b_id,
+        symbols.null_val
+    )
 
-    const b_is_null = binary({
-        state: a_as.context,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: in.b_id,
-        right: syms.null_val
-    })
+    const opt_yes_start = stmtPos(s)
 
-    const a_opt_pre = {
-        ...a_as,
-        context: b_is_null.state,
-        valid: a_as.valid && b_is_null.state.valid
-    }
-
-    const opt_yes_start = stmtPos(a_opt_pre)
-
-    const a_oy1 = branchStmt({
-        state: a_opt_pre,
-        condition: in.a_id,
+    branch(s.context, {
+        condition: spec.a_id,
         yes_start: a_some_start,
         yes_count: a_some_count,
         no_start: 0,
@@ -86,20 +58,10 @@ export default function (in: Input): Output {
         capture: "av"
     })
 
-    const oy_c2 = result({ state: a_oy1.context, value: b_is_null.id })
+    result(s.context, b_is_null)
 
-    const a_oy = { ...a_oy1, context: oy_c2, valid: a_oy1.valid && oy_c2.valid }
+    const opt_yes_count = stmtPos(s) - opt_yes_start
+    const is_opt = tiTag(s.context, { ti: spec.ti, tag: "optional" })
 
-    const opt_yes_count = stmtPos(a_oy) - opt_yes_start
-
-    const is_opt = tiTag({
-        state: { ...in.state, ast: a_oy },
-        ti: in.ti,
-        tag: "optional"
-    })
-
-    return {
-        state: is_opt.state,
-        branch: { cond: is_opt.id, yes_start: opt_yes_start, yes_count: opt_yes_count }
-    }
+    return { cond: is_opt, yes_start: opt_yes_start, yes_count: opt_yes_count }
 }

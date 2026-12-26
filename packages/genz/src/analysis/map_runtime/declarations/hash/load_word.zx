@@ -1,39 +1,20 @@
-import { asType } from "@/analysis/runtime_ast"
-import { builtin, dereference, slice } from "@/ast/context"
+import { asType } from "@/analysis/runtime_ast/mut"
+import { builtin, dereference, slice } from "@/ast/emit"
 import { ExpressionsBuiltinName as B } from "@/printer/model"
 
-import type { State } from "../model"
+import type { Context } from "@/ast/emit"
 
 export type Input = {
-    state: State,
     ptr: u32,
     off: u32,
     width: u32,
     target_type: u32
 }
 
-export type Output = { state: State, id: u32 }
+export default function loadWord(mut ctx: Context, spec: Input): u32 {
+    const slc = slice(ctx, { target: spec.ptr, start: spec.off, end: spec.width })
+    const dr = dereference(ctx, slc)
+    const bc = builtin(ctx, B.BitCast, [dr])
 
-export default function (in: Input): Output {
-    const slc = slice({
-        state: in.state.ast.context,
-        target: in.ptr,
-        start: in.off,
-        end: in.width
-    })
-
-    const dr = dereference({ state: slc.state, value: slc.id })
-    const bc = builtin({ state: dr.state, name: B.BitCast, arguments: [dr.id] })
-
-    const res = asType({
-        state: {
-            ...in.state.ast,
-            context: bc.state,
-            valid: in.state.ast.valid && bc.state.valid
-        },
-        target_type: in.target_type,
-        value: bc.id
-    })
-
-    return { id: res.id, state: { ...in.state, ast: res.state } }
+    return asType(ctx, spec.target_type, bc)
 }

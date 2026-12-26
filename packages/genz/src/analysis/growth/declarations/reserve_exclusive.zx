@@ -1,7 +1,5 @@
-import integers from "std:integer"
-
+import { stdPath } from "@/analysis/runtime_ast/mut"
 import {
-    standard_name,
     binary,
     builtin,
     call,
@@ -11,10 +9,23 @@ import {
     emptyObject,
     field,
     identifier,
-    importPath,
     integer,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
+import {
+    constant_temp,
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import { cold_hint } from "../../intrinsics/index"
+import { cap_field, len_field, ptr_field } from "../../types/state"
+import { reserve_exclusive_raw_name } from "../const"
+import complete from "./complete"
+import { alignment_type_name, list_name, mem_name, minimum_capacity } from "./const"
+import listHead from "./list_head"
+import { Method } from "./model"
 import {
     binding,
     branch,
@@ -24,298 +35,203 @@ import {
     guard,
     open,
     result
-} from "@/ast/statements/builder"
-import {
-    constant_temp,
-    ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F,
-    ExpressionsKind as K
-} from "@/printer/model"
+} from "./stmt"
 
-import { cold_hint } from "../../intrinsics/index"
-import { head } from "../../state/list"
-import { cap_field, len_field, ptr_field } from "../../types/state"
-import { reserve_exclusive_raw_name } from "../const"
-import complete from "./complete"
-import { alignment_type_name, list_name, mem_name, minimum_capacity } from "./const"
-import { Method } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-import type { State as Input, State as Output } from "./model"
+export default function reserveExclusive(mut s: GrowthState, syms: Symbols): void {
+    const list = identifier(s.context, list_name.bytes)
 
-export default function (in: Input): Output {
-    const { symbols } = in
+    const ptr = field(s.context, list, ptr_field.bytes)
+    const len = field(s.context, list, len_field.bytes)
+    const list_cap = field(s.context, list, cap_field.bytes)
 
-    const list = identifier({ state: in.context, name: list_name.bytes })
-
-    const ptr = field({ state: list.state, target: list.id, name: ptr_field.bytes })
-    const len = field({ state: ptr.state, target: list.id, name: len_field.bytes })
-    const list_cap = field({ state: len.state, target: list.id, name: cap_field.bytes })
-
-    const retained = conditional({
-        state: list_cap.state,
-        condition: symbols.frontier,
-        yes: list_cap.id,
-        no: symbols.zero
-    })
+    const retained = conditional(
+        s.context,
+        { condition: syms.frontier, yes: list_cap, no: syms.zero }
+    )
 
     const cap_name = "current_cap"
 
-    const retaining = binding({
+    binding(s, {
         synthetic: constant_temp,
-        state: in.statements,
         name: cap_name,
-        value: retained.id,
+        value: retained,
         mutable: false
     })
 
-    const cap = identifier({ state: retained.state, name: cap_name })
+    const cap = identifier(s.context, cap_name)
 
-    const needed = builtin({
-        state: cap.state,
-        name: F.Max,
-        arguments: [symbols.count, symbols.minimum]
-    })
+    const needed = builtin(s.context, F.Max, [syms.count, syms.minimum])
 
     const needed_name = "needed"
 
-    const needed_bind = binding({
+    binding(s, {
         synthetic: constant_temp,
-        state: retaining,
         name: needed_name,
-        value: needed.id,
+        value: needed,
         mutable: false
     })
 
-    const needed_id = identifier({ state: needed.state, name: needed_name })
+    const needed_id = identifier(s.context, needed_name)
 
-    const size_of = builtin({
-        state: needed_id.state,
-        name: F.SizeOf,
-        arguments: [symbols.element]
-    })
+    const size_of = builtin(s.context, F.SizeOf, [syms.element])
 
-    const zero_size = binary({
-        state: size_of.state,
-        operator: B.Equal,
-        left: size_of.id,
-        right: symbols.zero
-    })
+    const zero_size = binary(
+        s.context,
+        B.Equal,
+        size_of,
+        syms.zero
+    )
 
-    const zst_cond = comptimeExpr({ state: zero_size.state, value: zero_size.id })
+    const zst_cond = comptimeExpr(s.context, zero_size)
 
-    const zst_scope = open(needed_bind)
+    const zst_scope = open(s)
 
-    const zst_empty = binary({
-        state: zst_cond.state,
-        operator: B.Equal,
-        left: needed_id.id,
-        right: symbols.zero
-    })
+    const zst_empty = binary(
+        s.context,
+        B.Equal,
+        needed_id,
+        syms.zero
+    )
 
-    const zst_empty_obj = emptyObject(zst_empty.state)
+    const zst_empty_obj = emptyObject(s.context)
 
-    const zst_nonempty = guard({
-        state: zst_scope.state,
-        condition: zst_empty.id,
-        value: zst_empty_obj.id
-    })
+    guard(s, zst_empty, zst_empty_obj)
 
-    const minimum = integer({ state: zst_empty_obj.state, value: minimum_capacity })
+    const minimum = integer(s.context, minimum_capacity)
 
-    const zst_cap = builtin({
-        state: minimum.state,
-        name: F.Max,
-        arguments: [needed_id.id, minimum.id]
-    })
+    const zst_cap = builtin(s.context, F.Max, [needed_id, minimum])
 
-    const zst_slice = head({
-        context: zst_cap.state,
-        fields: in.fields,
-        first: in.context.source.field_base + integers.narrow(in.fields.name.length),
-        ptr: ptr.id,
-        len: symbols.count,
-        cap: zst_cap.id
-    })
+    const zst_slice = listHead(
+        s,
+        ptr,
+        syms.count,
+        zst_cap
+    )
 
-    const zst_branch = branch({
-        scope: {
-            ...zst_scope,
-            state: result({ state: zst_nonempty, value: zst_slice.root })
-        },
-        condition: zst_cond.id
-    })
+    result(s, zst_slice)
+    branch(s, zst_scope, { condition: zst_cond })
 
-    const has_cap = binary({
-        state: zst_slice.context,
-        operator: B.NotEqual,
-        left: cap.id,
-        right: symbols.zero
-    })
+    const has_cap = binary(
+        s.context,
+        B.NotEqual,
+        cap,
+        syms.zero
+    )
 
-    const fits = binary({
-        state: has_cap.state,
-        operator: B.LessEqual,
-        left: needed_id.id,
-        right: cap.id
-    })
+    const fits = binary(
+        s.context,
+        B.LessEqual,
+        needed_id,
+        cap
+    )
 
-    const reuse = binary({
-        state: fits.state,
-        operator: B.LogicalAnd,
-        left: has_cap.id,
-        right: fits.id
-    })
+    const reuse = binary(
+        s.context,
+        B.LogicalAnd,
+        has_cap,
+        fits
+    )
 
-    const fast_slice = head({
-        context: reuse.state,
-        fields: zst_slice.fields,
-        first:
-            in.context.source.field_base + integers.narrow(zst_slice.fields.name.length),
-        ptr: ptr.id,
-        len: symbols.count,
-        cap: cap.id
-    })
+    const fast_slice = listHead(
+        s,
+        ptr,
+        syms.count,
+        cap
+    )
 
-    const yes_scope = open(zst_branch)
-    const yes_ret = result({ state: yes_scope.state, value: fast_slice.root })
-    const yes_closed = close(yes_ret)
+    const yes_scope = open(s)
 
-    const no_scope = { ...yes_scope, state: yes_closed.state }
+    result(s, fast_slice)
 
-    const cold = text({
-        state: fast_slice.context,
-        kind: K.EnumLiteral,
-        value: cold_hint.bytes
-    })
+    const yes_closed = close(s)
 
-    const hint = builtin({ state: cold.state, name: F.BranchHint, arguments: [cold.id] })
+    const cold = text(s.context, K.EnumLiteral, cold_hint.bytes)
 
-    const hinted_else = evaluate({
-        state: no_scope.state,
-        value: hint.id,
-        discard: false
-    })
+    const hint = builtin(s.context, F.BranchHint, [cold])
 
-    const alignment_type = importPath({
-        state: hint.state,
-        module: standard_name,
-        path: [mem_name, alignment_type_name]
-    })
+    evaluate(s, hint, false)
 
-    const alignment_of = field({
-        state: alignment_type.state,
-        target: alignment_type.id,
-        name: "of"
-    })
+    const alignment_type = stdPath(s.context, [mem_name, alignment_type_name])
 
-    const elem_align_call = call({
-        state: alignment_of.state,
-        callee: alignment_of.id,
-        arguments: [symbols.element],
-        fallible: false
-    })
+    const alignment_of = field(s.context, alignment_type, "of")
 
-    const elem_align = comptimeExpr({
-        state: elem_align_call.state,
-        value: elem_align_call.id
-    })
+    const elem_align_call = call(
+        s.context,
+        alignment_of,
+        [syms.element],
+        false
+    )
 
-    const ptr_erased = builtin({
-        state: elem_align.state,
-        name: F.PtrCast,
-        arguments: [ptr.id]
-    })
+    const elem_align = comptimeExpr(s.context, elem_align_call)
 
-    const raw_callee = identifier({
-        state: ptr_erased.state,
-        name: reserve_exclusive_raw_name.bytes
-    })
+    const ptr_erased = builtin(s.context, F.PtrCast, [ptr])
 
-    const raw_call = checked(call({
-        state: raw_callee.state,
-        callee: raw_callee.id,
-        arguments: [
-            symbols.allocator,
-            ptr_erased.id,
-            len.id,
-            cap.id,
-            symbols.count,
-            symbols.minimum,
-            size_of.id,
-            elem_align.id
+    const raw_callee = identifier(s.context, reserve_exclusive_raw_name.bytes)
+
+    const unchecked = call(
+        s.context,
+        raw_callee,
+        [
+            syms.allocator,
+            ptr_erased,
+            len,
+            cap,
+            syms.count,
+            syms.minimum,
+            size_of,
+            elem_align
         ],
-        fallible: false
-    }))
+        false
+    )
+
+    const raw_call = checked(s.context, unchecked)
 
     const raw_name = "raw"
 
-    const raw_bind = binding({
+    binding(s, {
         synthetic: constant_temp,
-        state: hinted_else,
         name: raw_name,
-        value: raw_call.id,
+        value: raw_call,
         mutable: false
     })
 
-    const raw = identifier({ state: raw_call.state, name: raw_name })
+    const raw = identifier(s.context, raw_name)
 
-    const raw_ptr = field({ state: raw.state, target: raw.id, name: ptr_field.bytes })
-    const raw_len = field({ state: raw_ptr.state, target: raw.id, name: len_field.bytes })
-    const raw_cap = field({ state: raw_len.state, target: raw.id, name: cap_field.bytes })
+    const raw_ptr = field(s.context, raw, ptr_field.bytes)
+    const raw_len = field(s.context, raw, len_field.bytes)
+    const raw_cap = field(s.context, raw, cap_field.bytes)
 
-    const raw_empty = binary({
-        state: raw_cap.state,
-        operator: B.Equal,
-        left: raw_cap.id,
-        right: symbols.zero
-    })
+    const raw_empty = binary(
+        s.context,
+        B.Equal,
+        raw_cap,
+        syms.zero
+    )
 
-    const raw_empty_obj = emptyObject(raw_empty.state)
+    const raw_empty_obj = emptyObject(s.context)
 
-    const raw_nonempty = guard({
-        state: raw_bind,
-        condition: raw_empty.id,
-        value: raw_empty_obj.id
-    })
+    guard(s, raw_empty, raw_empty_obj)
 
-    const aligned = builtin({
-        state: raw_empty_obj.state,
-        name: F.AlignCast,
-        arguments: [raw_ptr.id]
-    })
+    const aligned = builtin(s.context, F.AlignCast, [raw_ptr])
+    const typed_ptr = builtin(s.context, F.PtrCast, [aligned])
 
-    const typed_ptr = builtin({
-        state: aligned.state,
-        name: F.PtrCast,
-        arguments: [aligned.id]
-    })
+    const final_slice = listHead(
+        s,
+        typed_ptr,
+        raw_len,
+        raw_cap
+    )
 
-    const final_slice = head({
-        context: typed_ptr.state,
-        fields: fast_slice.fields,
-        first:
-            in.context.source.field_base + integers.narrow(fast_slice.fields.name.length),
-        ptr: typed_ptr.id,
-        len: raw_len.id,
-        cap: raw_cap.id
-    })
+    result(s, final_slice)
 
-    const no_ret = result({ state: raw_nonempty, value: final_slice.root })
+    elseBranch(
+        s,
+        yes_scope,
+        reuse,
+        yes_closed
+    )
 
-    const after_fast = elseBranch({
-        scope: { ...no_scope, state: no_ret },
-        condition: reuse.id,
-        yes_first: yes_closed.first,
-        yes_count: yes_closed.count
-    })
-
-    return complete({
-        state: {
-            ...in,
-            context: final_slice.context,
-            statements: after_fast,
-            fields: final_slice.fields
-        },
-        method: Method.ReserveExclusive
-    })
+    complete(s, syms, Method.ReserveExclusive)
 }

@@ -1,35 +1,15 @@
-import { wrapper } from "@/analysis/runtime_ast"
-import { address, builtin, emptyObject, field } from "@/ast/context"
+import { wrapper } from "@/analysis/runtime_ast/mut"
+import { address, builtin, emptyObject, field } from "@/ast/emit"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
 
-import type { Node as Output, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
 
-export type Input = { state: State, element: u32 }
+export default function emptyPtr(mut s: RuntimeState, element: u32): u32 {
+    const slice_ty = wrapper(s, ExpressionsKind.MutableSlice, element)
 
-export default function (in: Input): Output {
-    const slice_ty = wrapper({
-        state: in.state.ast,
-        kind: ExpressionsKind.MutableSlice,
-        value: in.element
-    })
+    const empty = emptyObject(s.context)
+    const empty_addr = address(s.context, empty)
+    const sliced = builtin(s.context, ExpressionsBuiltinName.As, [slice_ty, empty_addr])
 
-    const empty = emptyObject(slice_ty.state.context)
-
-    const empty_addr = address({ state: empty.state, value: empty.id })
-
-    const sliced = builtin({
-        state: empty_addr.state,
-        name: ExpressionsBuiltinName.As,
-        arguments: [slice_ty.id, empty_addr.id]
-    })
-
-    const ptr_fld = field({ state: sliced.state, target: sliced.id, name: "ptr" })
-
-    const ast_done = {
-        ...slice_ty.state,
-        context: ptr_fld.state,
-        valid: slice_ty.state.valid && ptr_fld.state.valid
-    }
-
-    return { id: ptr_fld.id, state: { ...in.state, ast: ast_done } }
+    return field(s.context, sliced, "ptr")
 }

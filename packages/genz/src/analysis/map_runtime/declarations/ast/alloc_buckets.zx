@@ -1,4 +1,4 @@
-import { asType, methodCall, wrapper } from "@/analysis/runtime_ast"
+import { asType, methodCall, wrapper } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     binding,
@@ -9,17 +9,17 @@ import {
     integer,
     text,
     tryValue
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
     ExpressionsKind as K
 } from "@/printer/model"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type Input = {
-    state: State,
     alloc_target: u32,
     bcount: u32,
     raw_name: string,
@@ -27,124 +27,71 @@ export type Input = {
     ctrl_name: string
 }
 
-export type Output = State
+export default function allocBuckets(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): void {
+    const bcount_usize = asType(s.context, symbols.usize_prim, spec.bcount)
+    const five = integer(s.context, 5)
+    const four = integer(s.context, 4)
+    const align64 = integer(s.context, 64)
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+    const total_bytes = binary(
+        s.context,
+        O.Multiply,
+        bcount_usize,
+        five
+    )
 
-    const bcount_usize = asType({
-        state: in.state.ast,
-        target_type: symbols.usize_prim,
-        value: in.bcount
-    })
+    const from_units = text(s.context, K.EnumLiteral, "fromByteUnits")
 
-    const five = integer({ state: bcount_usize.state.context, value: 5 })
-    const four = integer({ state: five.state, value: 4 })
-    const align64 = integer({ state: four.state, value: 64 })
+    const align_arg = call(
+        s.context,
+        from_units,
+        [align64],
+        false
+    )
 
-    const total_bytes = binary({
-        state: align64.state,
-        operator: O.Multiply,
-        left: bcount_usize.id,
-        right: five.id
-    })
+    const alloc_call = methodCall(
+        s.context,
+        spec.alloc_target,
+        "alignedAlloc",
+        [symbols.u8_prim, align_arg, total_bytes]
+    )
 
-    const from_units = text({
-        state: total_bytes.state,
-        kind: K.EnumLiteral,
-        value: "fromByteUnits"
-    })
+    const try_raw = tryValue(s.context, alloc_call)
+    const raw_id = identifier(s.context, spec.raw_name.bytes)
+    const raw_ptr = field(s.context, raw_id, "ptr")
+    const align_cast = builtin(s.context, B.AlignCast, [raw_ptr])
+    const ptr_cast = builtin(s.context, B.PtrCast, [align_cast])
 
-    const align_arg = call({
-        state: from_units.state,
-        callee: from_units.id,
-        arguments: [align64.id],
-        fallible: false
-    })
+    const ctrl_off = binary(
+        s.context,
+        O.Multiply,
+        bcount_usize,
+        four
+    )
 
-    const alloc_call = methodCall({
-        state: {
-            ...bcount_usize.state,
-            context: align_arg.state,
-            valid: bcount_usize.state.valid && align_arg.state.valid
-        },
-        target: in.alloc_target,
-        member: "alignedAlloc",
-        arguments: [symbols.u8_prim, align_arg.id, total_bytes.id]
-    })
+    const ctrl_expr = binary(
+        s.context,
+        O.Add,
+        raw_ptr,
+        ctrl_off
+    )
 
-    const try_raw = tryValue({ state: alloc_call.state.context, value: alloc_call.id })
+    const s_slots_ty = wrapper(s, K.ManyPointer, symbols.u32_prim)
+    const s_ctrl_ty = wrapper(s, K.ManyPointer, symbols.u8_prim)
 
-    const raw_id = identifier({ state: try_raw.state, name: in.raw_name.bytes })
-    const raw_ptr = field({ state: raw_id.state, target: raw_id.id, name: "ptr" })
+    binding(s.context, { name: spec.raw_name.bytes, value: try_raw })
 
-    const align_cast = builtin({
-        state: raw_ptr.state,
-        name: B.AlignCast,
-        arguments: [raw_ptr.id]
-    })
+    binding(
+        s.context,
+        { name: spec.slots_name.bytes, type_expr: s_slots_ty, value: ptr_cast }
+    )
 
-    const ptr_cast = builtin({
-        state: align_cast.state,
-        name: B.PtrCast,
-        arguments: [align_cast.id]
-    })
-
-    const ctrl_off = binary({
-        state: ptr_cast.state,
-        operator: O.Multiply,
-        left: bcount_usize.id,
-        right: four.id
-    })
-
-    const ctrl_expr = binary({
-        state: ctrl_off.state,
-        operator: O.Add,
-        left: raw_ptr.id,
-        right: ctrl_off.id
-    })
-
-    const s_slots_ty = wrapper({
-        state: {
-            ...alloc_call.state,
-            context: ctrl_expr.state,
-            valid: alloc_call.state.valid && ctrl_expr.state.valid
-        },
-        kind: K.ManyPointer,
-        value: symbols.u32_prim
-    })
-
-    const s_ctrl_ty = wrapper({
-        state: s_slots_ty.state,
-        kind: K.ManyPointer,
-        value: symbols.u8_prim
-    })
-
-    const b1 = binding({
-        state: s_ctrl_ty.state.context,
-        name: in.raw_name.bytes,
-        value: try_raw.id
-    })
-
-    const b2 = binding({
-        state: b1,
-        name: in.slots_name.bytes,
-        type_expr: s_slots_ty.id,
-        value: ptr_cast.id
-    })
-
-    const b3 = binding({
-        state: b2,
-        name: in.ctrl_name.bytes,
-        type_expr: s_ctrl_ty.id,
-        value: ctrl_expr.id
-    })
-
-    const ast_done = {
-        ...s_ctrl_ty.state,
-        context: b3,
-        valid: s_ctrl_ty.state.valid && b3.valid
-    }
-
-    return { ...in.state, ast: ast_done }
+    binding(
+        s.context,
+        { name: spec.ctrl_name.bytes, type_expr: s_ctrl_ty, value: ctrl_expr }
+    )
 }

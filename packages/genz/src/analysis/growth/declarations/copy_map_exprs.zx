@@ -7,7 +7,7 @@ import {
     subscript,
     text,
     tryValue
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -18,12 +18,9 @@ import { copy_name } from "../const"
 import finishMap from "./copy_map_finish"
 import setup from "./copy_map_setup"
 
-import type { State } from "./model"
-
-export type Input = State
+import type { GrowthState, Symbols } from "./model"
 
 export type Output = {
-    state: State,
     is_empty: u32,
     empty_obj: u32,
     n_expr: u32,
@@ -44,124 +41,87 @@ export type Output = {
     res_obj: u32
 }
 
-export default function (in: Input): Output {
-    const s = setup(in)
-    const st = s.state
+export default function copyMapExprs(mut s: GrowthState, syms: Symbols): Output {
+    const parts = setup(s.context, syms)
 
-    const { symbols } = st
+    const alloc_id = syms.allocator
 
-    const alloc_id = symbols.allocator
+    const lt_n = binary(
+        s.context,
+        B.Less,
+        parts.idx_id,
+        parts.n_id
+    )
 
-    const lt_n = binary({
-        state: st.context,
-        operator: B.Less,
-        left: s.idx_id,
-        right: s.n_id
-    })
+    const dest_slot = subscript(s.context, parts.entries_id, parts.idx_id)
 
-    const dest_slot = subscript({
-        state: lt_n.state,
-        target: s.entries_id,
-        index: s.idx_id
-    })
+    const src_entries = field(s.context, parts.src, "entries")
 
-    const src_entries = field({ state: dest_slot.state, target: s.src, name: "entries" })
+    const src_entry = subscript(s.context, src_entries, parts.idx_id)
 
-    const src_entry = subscript({
-        state: src_entries.state,
-        target: src_entries.id,
-        index: s.idx_id
-    })
+    const src_key = field(s.context, src_entry, "key")
+    const src_val = field(s.context, src_entry, "val")
+    const key_str = text(s.context, K.String, "key")
+    const val_str = text(s.context, K.String, "val")
 
-    const src_key = field({ state: src_entry.state, target: src_entry.id, name: "key" })
-    const src_val = field({ state: src_key.state, target: src_entry.id, name: "val" })
-    const key_str = text({ state: src_val.state, kind: K.String, value: "key" })
-    const val_str = text({ state: key_str.state, kind: K.String, value: "val" })
+    const key_ty = builtin(s.context, F.FieldType, [parts.dst_entry, key_str])
+    const val_ty = builtin(s.context, F.FieldType, [parts.dst_entry, val_str])
 
-    const key_ty = builtin({
-        state: val_str.state,
-        name: F.FieldType,
-        arguments: [s.dst_entry, key_str.id]
-    })
+    const copy_fn = identifier(s.context, copy_name.bytes)
 
-    const val_ty = builtin({
-        state: key_ty.state,
-        name: F.FieldType,
-        arguments: [s.dst_entry, val_str.id]
-    })
-
-    const copy_fn = identifier({ state: val_ty.state, name: copy_name.bytes })
-
-    const call_key = call({
-        state: copy_fn.state,
-        callee: copy_fn.id,
-        arguments: [
-            key_ty.id,
+    const call_key = call(
+        s.context,
+        copy_fn,
+        [
+            key_ty,
             alloc_id,
-            src_key.id,
-            s.writable
+            src_key,
+            parts.writable
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const try_key = tryValue({ state: call_key.state, value: call_key.id })
+    const try_key = tryValue(s.context, call_key)
 
-    const call_val = call({
-        state: try_key.state,
-        callee: copy_fn.id,
-        arguments: [
-            val_ty.id,
+    const call_val = call(
+        s.context,
+        copy_fn,
+        [
+            val_ty,
             alloc_id,
-            src_val.id,
-            s.writable
+            src_val,
+            parts.writable
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const try_val = tryValue({ state: call_val.state, value: call_val.id })
+    const try_val = tryValue(s.context, call_val)
 
-    const next_idx = binary({
-        state: try_val.state,
-        operator: B.Add,
-        left: s.idx_id,
-        right: symbols.one
-    })
+    const next_idx = binary(
+        s.context,
+        B.Add,
+        parts.idx_id,
+        syms.one
+    )
 
-    const finished = finishMap({
-        state: { ...st, context: next_idx.state },
-        src: s.src,
-        src_len: s.src_len,
-        src_mask: s.src_mask,
-        writable: s.writable,
-        entries_id: s.entries_id,
-        buckets_id: s.buckets_id,
-        bucket_raw_id: s.bucket_raw_id,
-        ctrl_id: s.ctrl_id,
-        slots_id: s.slots_id,
-        aligned_alloc_fn: s.aligned_alloc_fn,
-        try_key: try_key.id,
-        try_val: try_val.id
-    })
+    const finished = finishMap(
+        s,
+        syms,
+        parts,
+        try_key,
+        try_val
+    )
 
     return {
-        state: finished.state,
-        is_empty: s.is_empty,
-        empty_obj: s.empty_obj,
-        n_expr: s.n_expr,
-        buckets_expr: s.buckets_expr,
-        idx_id: s.idx_id,
-        lt_n: lt_n.id,
-        next_idx: next_idx.id,
-        try_entries: s.try_entries,
-        try_bucket_raw: finished.try_bucket_raw,
-        slots_type: finished.slots_type,
-        slots_expr: finished.slots_expr,
-        ctrl_type: finished.ctrl_type,
-        ctrl_expr: finished.ctrl_expr,
-        copy_slots: finished.copy_slots,
-        copy_ctrl: finished.copy_ctrl,
-        dest_slot: dest_slot.id,
-        copied_entry: finished.copied_entry,
-        res_obj: finished.res_obj
+        is_empty: parts.is_empty,
+        empty_obj: parts.empty_obj,
+        n_expr: parts.n_expr,
+        buckets_expr: parts.buckets_expr,
+        idx_id: parts.idx_id,
+        lt_n,
+        next_idx,
+        try_entries: parts.try_entries,
+        dest_slot,
+        ...finished
     }
 }

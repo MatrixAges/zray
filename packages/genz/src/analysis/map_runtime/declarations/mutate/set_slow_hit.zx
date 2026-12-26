@@ -1,144 +1,91 @@
-import { branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
 import {
     address,
     binary,
     binding,
+    branch,
     expressionStatement,
     field,
     identifier,
     result,
     subscript,
     tuple
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import cowClone from "./cow_clone"
 import mapObject from "./map_object"
 import setHitInplace from "./set_hit_inplace"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
-export type Input = { env: Env, val_id: u32, b_id: u32 }
-
 export type Output = {
-    state: State,
     eql_call: u32,
     self_slot: u32,
     hit_start: u32,
     hit_count: u32
 }
 
-export default function (in: Input): Output {
-    const { env } = in
-    const { symbols } = env.state
+export type Input = { env: Env, val_id: u32, b_id: u32 }
 
-    const inplace = setHitInplace({ env, val_id: in.val_id })
-    const cow_bc_id = identifier({ state: inplace.state.ast.context, name: "cow_bc" })
-    const cow_entries_id = identifier({ state: cow_bc_id.state, name: "cow_entries" })
-    const cow_ctrl_id = identifier({ state: cow_entries_id.state, name: "cow_ctrl" })
-    const cow_slots_id = identifier({ state: cow_ctrl_id.state, name: "cow_slots" })
+export default function setSlowHit(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const { env } = spec
 
-    const cow_entries_ptr = field({
-        state: cow_slots_id.state,
-        target: cow_entries_id.id,
-        name: "ptr"
-    })
+    const inplace = setHitInplace(s, symbols, { env, val_id: spec.val_id })
+    const cow_bc_id = identifier(s.context, "cow_bc")
+    const cow_entries_id = identifier(s.context, "cow_entries")
+    const cow_ctrl_id = identifier(s.context, "cow_ctrl")
+    const cow_slots_id = identifier(s.context, "cow_slots")
+    const cow_entries_ptr = field(s.context, cow_entries_id, "ptr")
 
-    const cow_bc_expr = binary({
-        state: cow_entries_ptr.state,
-        operator: O.Add,
-        left: env.self_mask,
-        right: symbols.one
-    })
+    const cow_bc_expr = binary(
+        s.context,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
 
-    const cow_entry = subscript({
-        state: cow_bc_expr.state,
-        target: cow_entries_id.id,
-        index: inplace.slot_idx_id
-    })
+    const cow_entry = subscript(s.context, cow_entries_id, inplace.slot_idx_id)
+    const cow_entry_addr = address(s.context, cow_entry)
 
-    const cow_entry_addr = address({ state: cow_entry.state, value: cow_entry.id })
+    const update_call = callId(s.context, "updateSlotVal", [
+        symbols.allocator,
+        cow_entry_addr,
+        spec.val_id,
+        env.val_cap_id,
+        symbols.no,
+        symbols.no
+    ])
 
-    const update_call = callId({
-        state: {
-            ...inplace.state.ast,
-            context: cow_entry_addr.state,
-            valid: inplace.state.ast.valid && cow_entry_addr.state.valid
-        },
-        name: "updateSlotVal",
-        arguments: [
-            symbols.allocator,
-            cow_entry_addr.id,
-            in.val_id,
-            env.val_cap_id,
-            symbols.no,
-            symbols.no
-        ]
-    })
-
-    const cow_ret_obj = mapObject({
-        state: { ...inplace.state, ast: update_call.state },
-        entries_ptr: cow_entries_ptr.id,
+    const cow_ret_obj = mapObject(s, {
+        entries_ptr: cow_entries_ptr,
         len: env.self_len,
         cap: env.self_len,
-        ctrl_ptr: cow_ctrl_id.id,
-        slots_ptr: cow_slots_id.id,
+        ctrl_ptr: cow_ctrl_id,
+        slots_ptr: cow_slots_id,
         bucket_mask: env.self_mask,
         growth_left: env.self_growth_left
     })
 
-    const cow_ret = tuple({
-        state: cow_ret_obj.state.ast.context,
-        values: [cow_ret_obj.id, inplace.prev_id]
-    })
+    const cow_ret = tuple(s.context, [cow_ret_obj, inplace.prev_id])
+    const self_slot = subscript(s.context, env.self_slots, spec.b_id)
+    const self_entry = subscript(s.context, env.self_entries, inplace.slot_idx_id)
+    const self_entry_key = field(s.context, self_entry, "key")
+    const self_entry_val = field(s.context, self_entry, "val")
+    const eql_call = callId(s.context, "eqlKey", [self_entry_key, env.key_id])
 
-    const self_slot = subscript({
-        state: cow_ret.state,
-        target: env.self_slots,
-        index: in.b_id
-    })
+    const hit_start = stmtPos(s)
 
-    const self_entry = subscript({
-        state: self_slot.state,
-        target: env.self_entries,
-        index: inplace.slot_idx_id
-    })
+    binding(s.context, { name: "prev", type_expr: env.opt_v, value: self_entry_val })
 
-    const self_entry_key = field({
-        state: self_entry.state,
-        target: self_entry.id,
-        name: "key"
-    })
-
-    const self_entry_val = field({
-        state: self_entry_key.state,
-        target: self_entry.id,
-        name: "val"
-    })
-
-    const eql_call = callId({
-        state: {
-            ...cow_ret_obj.state.ast,
-            context: self_entry_val.state,
-            valid: cow_ret_obj.state.ast.valid && self_entry_val.state.valid
-        },
-        name: "eqlKey",
-        arguments: [self_entry_key.id, env.key_id]
-    })
-
-    const a_pre = eql_call.state
-    const hit_start = stmtPos(a_pre)
-
-    const h1 = binding({
-        state: a_pre.context,
-        name: "prev",
-        type_expr: env.opt_v,
-        value: self_entry_val.id
-    })
-
-    const a_h2 = branchStmt({
-        state: { ...a_pre, context: h1, valid: a_pre.valid && h1.valid },
+    branch(s.context, {
         condition: inplace.cond_id,
         yes_start: inplace.start,
         yes_count: inplace.count,
@@ -146,18 +93,17 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const h3 = binding({ state: a_h2.context, name: "cow_bc", value: cow_bc_expr.id })
+    binding(s.context, { name: "cow_bc", value: cow_bc_expr })
 
-    const h4 = cowClone({
-        state: { ...cow_ret_obj.state, ast: { ...a_h2, context: h3 } },
+    cowClone(s, symbols, {
         names: {
             entries: "cow_entries",
             raw: "cow_raw",
             ctrl: "cow_ctrl",
             slots: "cow_slots"
         },
-        ids: { entries: cow_entries_id.id, ctrl: cow_ctrl_id.id, slots: cow_slots_id.id },
-        bucket_count: cow_bc_id.id,
+        ids: { entries: cow_entries_id, ctrl: cow_ctrl_id, slots: cow_slots_id },
+        bucket_count: cow_bc_id,
         alloc_fn: env.alloc_fn,
         self_fields: {
             entries: env.self_entries,
@@ -167,16 +113,13 @@ export default function (in: Input): Output {
         }
     })
 
-    const h5 = expressionStatement({ state: h4.ast.context, value: update_call.id })
-
-    const h6 = result({ state: h5, value: cow_ret.id })
-    const a_done = { ...h4.ast, context: h6, valid: h4.ast.valid && h6.valid }
+    expressionStatement(s.context, update_call)
+    result(s.context, cow_ret)
 
     return {
-        state: { ...h4, ast: a_done },
-        eql_call: eql_call.id,
-        self_slot: self_slot.id,
+        eql_call,
+        self_slot,
         hit_start,
-        hit_count: stmtPos(a_done) - hit_start
+        hit_count: stmtPos(s) - hit_start
     }
 }

@@ -1,299 +1,189 @@
-import {
-    addFn,
-    branchStmt,
-    callId,
-    stmtPos,
-    whileLoop,
-    wrapper
-} from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, callId, idents, wrapper } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
     binding,
+    branch,
     field,
     integer,
     result,
     subscript,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
 
 import { coldHint, probeBit, probeInit, probeNext } from "../ast"
-import makeIdents from "./make_idents"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function getSlow(mut s: RuntimeState, symbols: Symbols): void {
+    const opt_u32 = wrapper(s, K.OptionalType, symbols.u32_prim)
 
-export type Output = State
+    const ids = idents(s.context, [
+        "key",
+        "h",
+        "tag",
+        "gmask",
+        "g",
+        "step",
+        "ms",
+        "b",
+        "slot"
+    ])
 
-export default function (in: Input): Output {
-    const opt_u32 = wrapper({
-        state: in.ast,
-        kind: K.OptionalType,
-        value: in.symbols.u32_prim
-    })
+    const key_id = ids[0]
+    const h_id = ids[1]
+    const tag_id = ids[2]
+    const gmask_id = ids[3]
+    const g_id = ids[4]
+    const step_id = ids[5]
+    const ms_id = ids[6]
+    const b_id = ids[7]
+    const slot_id = ids[8]
 
-    const ids = makeIdents({
-        state: { ...in, ast: opt_u32.state },
-        names: [
-            "key",
-            "h",
-            "tag",
-            "gmask",
-            "g",
-            "step",
-            "ms",
-            "b",
-            "slot"
-        ]
-    })
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
 
-    const key_id = ids.ids[0]
-    const h_id = ids.ids[1]
-    const tag_id = ids.ids[2]
-    const gmask_id = ids.ids[3]
-    const g_id = ids.ids[4]
-    const step_id = ids.ids[5]
-    const ms_id = ids.ids[6]
-    const b_id = ids.ids[7]
-    const slot_id = ids.ids[8]
+    const self_mask = field(s.context, symbols.self_id, "bucket_mask")
+    const self_ctrl = field(s.context, symbols.self_id, "ctrl")
+    const self_slots = field(s.context, symbols.self_id, "slots")
+    const self_entries = field(s.context, symbols.self_id, "entries")
 
-    const { symbols } = ids.state
+    const gmask_expr = binary(
+        s.context,
+        O.Subtract,
+        self_mask,
+        n15
+    )
 
-    const n15 = integer({ state: ids.state.ast.context, value: 15 })
-    const n128 = integer({ state: n15.state, value: 128 })
+    const step_zero = binary(
+        s.context,
+        O.Equal,
+        step_id,
+        symbols.zero
+    )
 
-    const self_mask = field({
-        state: n128.state,
-        target: symbols.self_id,
-        name: "bucket_mask"
-    })
+    const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
+    const match_tag = callId(s.context, "matchByte", [self_ctrl, g_id, tag_id])
+    const match_em = callId(s.context, "matchByte", [self_ctrl, g_id, n128])
+    const pbit = probeBit(s.context, symbols, { g: g_id, ms: ms_id })
+    const slot_at = subscript(s.context, self_slots, b_id)
+    const entry_at = subscript(s.context, self_entries, slot_id)
+    const entry_key = field(s.context, entry_at, "key")
 
-    const self_ctrl = field({
-        state: self_mask.state,
-        target: symbols.self_id,
-        name: "ctrl"
-    })
+    const ms_nz = binary(
+        s.context,
+        O.NotEqual,
+        ms_id,
+        symbols.zero
+    )
 
-    const self_slots = field({
-        state: self_ctrl.state,
-        target: symbols.self_id,
-        name: "slots"
-    })
+    const em_nz = binary(
+        s.context,
+        O.NotEqual,
+        match_em,
+        symbols.zero
+    )
 
-    const self_entries = field({
-        state: self_slots.state,
-        target: symbols.self_id,
-        name: "entries"
-    })
+    const eql_call = callId(s.context, "eqlKey", [entry_key, key_id])
 
-    const gmask_expr = binary({
-        state: self_entries.state,
-        operator: O.Subtract,
-        left: self_mask.id,
-        right: n15.id
-    })
+    const next_probe = probeNext(s, { step: step_id, g: g_id, gmask: gmask_id })
 
-    const step_zero = binary({
-        state: gmask_expr.state,
-        operator: O.Equal,
-        left: step_id,
-        right: symbols.zero
-    })
+    const ret_null_start = stmtPos(s)
 
-    const s1: State = {
-        ...ids.state,
-        ast.context: step_zero.state,
-        ast.valid: ids.state.ast.valid && step_zero.state.valid
-    }
+    result(s.context, symbols.null_val)
 
-    const init_g = probeInit({ state: s1, h: h_id, mask: gmask_id })
+    const ret_null_count = stmtPos(s) - ret_null_start
 
-    const match_tag = callId({
-        state: init_g.state.ast,
-        name: "matchByte",
-        arguments: [self_ctrl.id, g_id, tag_id]
-    })
+    const ret_slot_start = stmtPos(s)
 
-    const match_em = callId({
-        state: match_tag.state,
-        name: "matchByte",
-        arguments: [self_ctrl.id, g_id, n128.id]
-    })
+    result(s.context, slot_id)
 
-    const pbit = probeBit({
-        state: { ...init_g.state, ast: match_em.state },
-        g: g_id,
-        ms: ms_id
-    })
+    const ret_slot_count = stmtPos(s) - ret_slot_start
 
-    const slot_at = subscript({
-        state: pbit.state.ast.context,
-        target: self_slots.id,
-        index: b_id
-    })
+    const clr_start = stmtPos(s)
 
-    const entry_at = subscript({
-        state: slot_at.state,
-        target: self_entries.id,
-        index: slot_id
-    })
+    assignment(s.context, ms_id, pbit.ms_next)
 
-    const entry_key = field({ state: entry_at.state, target: entry_at.id, name: "key" })
+    const clr_count = stmtPos(s) - clr_start
 
-    const ms_nz = binary({
-        state: entry_key.state,
-        operator: O.NotEqual,
-        left: ms_id,
-        right: symbols.zero
-    })
+    const inner_start = stmtPos(s)
 
-    const em_nz = binary({
-        state: ms_nz.state,
-        operator: O.NotEqual,
-        left: match_em.id,
-        right: symbols.zero
-    })
+    binding(s.context, { name: "b", value: pbit.b_expr })
+    binding(s.context, { name: "slot", value: slot_at })
 
-    const eql_call = callId({
-        state: {
-            ...pbit.state.ast,
-            context: em_nz.state,
-            valid: pbit.state.ast.valid && em_nz.state.valid
-        },
-        name: "eqlKey",
-        arguments: [entry_key.id, key_id]
-    })
-
-    const next_probe = probeNext({
-        state: { ...pbit.state, ast: eql_call.state },
-        step: step_id,
-        g: g_id,
-        gmask: gmask_id
-    })
-
-    const a_pre = next_probe.state.ast
-
-    const ret_null_start = stmtPos(a_pre)
-    const rn = result({ state: a_pre.context, value: symbols.null_val })
-    const a_rn = { ...a_pre, context: rn, valid: a_pre.valid && rn.valid }
-    const ret_null_count = stmtPos(a_rn) - ret_null_start
-
-    const ret_slot_start = stmtPos(a_rn)
-    const rs = result({ state: a_rn.context, value: slot_id })
-    const a_rs = { ...a_rn, context: rs, valid: a_rn.valid && rs.valid }
-    const ret_slot_count = stmtPos(a_rs) - ret_slot_start
-
-    const clr_start = stmtPos(a_rs)
-    const clr_a = assignment({ state: a_rs.context, target: ms_id, value: pbit.ms_next })
-    const a_clr = { ...a_rs, context: clr_a, valid: a_rs.valid && clr_a.valid }
-    const clr_count = stmtPos(a_clr) - clr_start
-
-    const inner_start = stmtPos(a_clr)
-    const b_b = binding({ state: a_clr.context, name: "b", value: pbit.b_expr })
-    const b_slot = binding({ state: b_b, name: "slot", value: slot_at.id })
-
-    const a_hit = branchStmt({
-        state: { ...a_clr, context: b_slot, valid: a_clr.valid && b_slot.valid },
-        condition: eql_call.id,
+    branch(s.context, {
+        condition: eql_call,
         yes_start: ret_slot_start,
         yes_count: ret_slot_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a_ms = assignment({ state: a_hit.context, target: ms_id, value: pbit.ms_next })
-    const a_inner = { ...a_hit, context: a_ms, valid: a_hit.valid && a_ms.valid }
-    const inner_count = stmtPos(a_inner) - inner_start
+    assignment(s.context, ms_id, pbit.ms_next)
 
-    const outer_start = stmtPos(a_inner)
+    const inner_count = stmtPos(s) - inner_start
 
-    const v_ms = variable({
-        state: a_inner.context,
-        name: "ms",
-        type_expr: symbols.u64_prim,
-        value: match_tag.id
-    })
+    const outer_start = stmtPos(s)
 
-    const a_step0 = branchStmt({
-        state: { ...a_inner, context: v_ms, valid: a_inner.valid && v_ms.valid },
-        condition: step_zero.id,
+    variable(s.context, { name: "ms", type_expr: symbols.u64_prim, value: match_tag })
+
+    branch(s.context, {
+        condition: step_zero,
         yes_start: clr_start,
         yes_count: clr_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a_w1 = whileLoop({
-        state: a_step0,
-        condition: ms_nz.id,
-        body_start: inner_start,
-        body_count: inner_count
-    })
+    whileLoop(
+        s.context,
+        { condition: ms_nz, body_start: inner_start, body_count: inner_count }
+    )
 
-    const a_em = branchStmt({
-        state: a_w1,
-        condition: em_nz.id,
+    branch(s.context, {
+        condition: em_nz,
         yes_start: ret_null_start,
         yes_count: ret_null_count,
         no_start: next_probe.start,
         no_count: next_probe.count
     })
 
-    const outer_count = stmtPos(a_em) - outer_start
+    const outer_count = stmtPos(s) - outer_start
 
-    const body_start = stmtPos(a_em)
-    const s_cold = coldHint({ ...next_probe.state, ast: a_em })
+    const body_start = stmtPos(s)
 
-    const b_gm = binding({
-        state: s_cold.ast.context,
-        name: "gmask",
-        type_expr: symbols.u32_prim,
-        value: gmask_expr.id
+    coldHint(s.context)
+    binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: init_g })
+
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: symbols.yes, body_start: outer_start, body_count: outer_count }
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "getSlow",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k },
+            { name: "h", value: symbols.u64_prim },
+            { name: "tag", value: symbols.u8_prim }
+        ],
+        return_type: opt_u32,
+        body_start,
+        body_count,
+        no_inline: true,
+        exported: false
     })
-
-    const v_g = variable({
-        state: b_gm,
-        name: "g",
-        type_expr: symbols.u32_prim,
-        value: init_g.id
-    })
-
-    const v_step = variable({
-        state: v_g,
-        name: "step",
-        type_expr: symbols.u32_prim,
-        value: symbols.zero
-    })
-
-    const a_w0 = whileLoop({
-        state: {
-            ...s_cold.ast,
-            context: v_step,
-            valid: s_cold.ast.valid && v_step.valid
-        },
-        condition: symbols.yes,
-        body_start: outer_start,
-        body_count: outer_count
-    })
-
-    return {
-        ...s_cold,
-        ast: addFn({
-            state: a_w0,
-            name: "getSlow",
-            params: [
-                { name: "self", value: symbols.this_type },
-                { name: "key", value: symbols.k },
-                { name: "h", value: symbols.u64_prim },
-                { name: "tag", value: symbols.u8_prim }
-            ],
-            return_type: opt_u32.id,
-            body_start,
-            body_count: stmtPos(a_w0) - body_start,
-            no_inline: true,
-            exported: false
-        })
-    }
 }

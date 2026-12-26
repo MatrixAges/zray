@@ -1,4 +1,5 @@
-import { callId, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
@@ -11,7 +12,7 @@ import {
     subscript,
     tryValue,
     tuple
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -20,11 +21,11 @@ import {
 import mapObject from "./map_object"
 import setSlowAllocFill from "./set_slow_alloc_fill"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
 export type AllocPlan = {
-    state: State,
     init_cap: u32,
     cap_lt: u32,
     cap_grow_start: u32,
@@ -56,196 +57,139 @@ export type Input = {
     entry_obj: u32
 }
 
-export type Output = AllocPlan
+export default function setSlowAlloc(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): AllocPlan {
+    const { env } = spec
 
-export default function (in: Input): Output {
-    const { env } = in
-    const { symbols } = env.state
+    const new_cap_id = identifier(s.context, "new_cap")
+    const new_entries_id = identifier(s.context, "new_entries")
+    const new_slots_id = identifier(s.context, "new_slots")
+    const new_ctrl_id = identifier(s.context, "new_ctrl")
+    const next_gl_id = identifier(s.context, "next_growth_left")
+    const max_load_call = callId(s.context, "maxLoad", [spec.target_bcount_id])
+    const init_cap = builtin(s.context, B.Max, [env.self_cap, max_load_call])
 
-    const new_cap_id = identifier({ state: env.state.ast.context, name: "new_cap" })
-    const new_entries_id = identifier({ state: new_cap_id.state, name: "new_entries" })
-    const new_slots_id = identifier({ state: new_entries_id.state, name: "new_slots" })
-    const new_ctrl_id = identifier({ state: new_slots_id.state, name: "new_ctrl" })
-    const next_gl_id = identifier({ state: new_ctrl_id.state, name: "next_growth_left" })
+    const cap_lt = binary(
+        s.context,
+        O.Less,
+        new_cap_id,
+        spec.new_len_id
+    )
 
-    const a_base = {
-        ...env.state.ast,
-        context: next_gl_id.state,
-        valid: env.state.ast.valid && next_gl_id.state.valid
-    }
+    const cap_x2 = binary(
+        s.context,
+        O.Multiply,
+        new_cap_id,
+        symbols.two
+    )
 
-    const max_load_call = callId({
-        state: a_base,
-        name: "maxLoad",
-        arguments: [in.target_bcount_id]
+    const grown_cap = builtin(s.context, B.Max, [cap_x2, spec.new_len_id])
+
+    const call_e = call(
+        s.context,
+        env.alloc_fn,
+        [symbols.entry, new_cap_id],
+        false
+    )
+
+    const try_e = tryValue(s.context, call_e)
+
+    const len_pos = binary(
+        s.context,
+        O.Greater,
+        env.self_len,
+        symbols.zero
+    )
+
+    const dst_e_slc = slice(
+        s.context,
+        { target: new_entries_id, start: symbols.zero, end: env.self_len }
+    )
+
+    const src_e_slc = slice(
+        s.context,
+        { target: env.self_entries, start: symbols.zero, end: env.self_len }
+    )
+
+    const copy_entries = builtin(s.context, B.Memcpy, [dst_e_slc, src_e_slc])
+    const new_e_at = subscript(s.context, new_entries_id, env.self_len)
+
+    const new_mask = binary(
+        s.context,
+        O.Subtract,
+        spec.target_bcount_id,
+        symbols.one
+    )
+
+    const init_gl = binary(
+        s.context,
+        O.Subtract,
+        max_load_call,
+        spec.new_len_id
+    )
+
+    const new_entries_ptr = field(s.context, new_entries_id, "ptr")
+
+    const ret_obj = mapObject(s, {
+        entries_ptr: new_entries_ptr,
+        len: spec.new_len_id,
+        cap: new_cap_id,
+        ctrl_ptr: new_ctrl_id,
+        slots_ptr: new_slots_id,
+        bucket_mask: new_mask,
+        growth_left: next_gl_id
     })
 
-    const init_cap = builtin({
-        state: max_load_call.state.context,
-        name: B.Max,
-        arguments: [env.self_cap, max_load_call.id]
-    })
+    const ret_tuple = tuple(s.context, [ret_obj, symbols.null_val])
 
-    const cap_lt = binary({
-        state: init_cap.state,
-        operator: O.Less,
-        left: new_cap_id.id,
-        right: in.new_len_id
-    })
+    const cap_grow_start = stmtPos(s)
 
-    const cap_x2 = binary({
-        state: cap_lt.state,
-        operator: O.Multiply,
-        left: new_cap_id.id,
-        right: symbols.two
-    })
+    assignment(s.context, new_cap_id, grown_cap)
 
-    const grown_cap = builtin({
-        state: cap_x2.state,
-        name: B.Max,
-        arguments: [cap_x2.id, in.new_len_id]
-    })
+    const cap_grow_count = stmtPos(s) - cap_grow_start
 
-    const call_e = call({
-        state: grown_cap.state,
-        callee: env.alloc_fn,
-        arguments: [symbols.entry, new_cap_id.id],
-        fallible: false
-    })
+    const cp_e_start = stmtPos(s)
 
-    const try_e = tryValue({ state: call_e.state, value: call_e.id })
+    expressionStatement(s.context, copy_entries)
 
-    const len_pos = binary({
-        state: try_e.state,
-        operator: O.Greater,
-        left: env.self_len,
-        right: symbols.zero
-    })
+    const cp_e_count = stmtPos(s) - cp_e_start
 
-    const dst_e_slc = slice({
-        state: len_pos.state,
-        target: new_entries_id.id,
-        start: symbols.zero,
-        end: env.self_len
-    })
-
-    const src_e_slc = slice({
-        state: dst_e_slc.state,
-        target: env.self_entries,
-        start: symbols.zero,
-        end: env.self_len
-    })
-
-    const copy_entries = builtin({
-        state: src_e_slc.state,
-        name: B.Memcpy,
-        arguments: [dst_e_slc.id, src_e_slc.id]
-    })
-
-    const new_e_at = subscript({
-        state: copy_entries.state,
-        target: new_entries_id.id,
-        index: env.self_len
-    })
-
-    const new_mask = binary({
-        state: new_e_at.state,
-        operator: O.Subtract,
-        left: in.target_bcount_id,
-        right: symbols.one
-    })
-
-    const init_gl = binary({
-        state: new_mask.state,
-        operator: O.Subtract,
-        left: max_load_call.id,
-        right: in.new_len_id
-    })
-
-    const new_entries_ptr = field({
-        state: init_gl.state,
-        target: new_entries_id.id,
-        name: "ptr"
-    })
-
-    const a_ret_obj_in = {
-        ...max_load_call.state,
-        context: new_entries_ptr.state,
-        valid: max_load_call.state.valid && new_entries_ptr.state.valid
-    }
-
-    const ret_obj = mapObject({
-        state: { ...env.state, ast: a_ret_obj_in },
-        entries_ptr: new_entries_ptr.id,
-        len: in.new_len_id,
-        cap: new_cap_id.id,
-        ctrl_ptr: new_ctrl_id.id,
-        slots_ptr: new_slots_id.id,
-        bucket_mask: new_mask.id,
-        growth_left: next_gl_id.id
-    })
-
-    const ret_tuple = tuple({
-        state: ret_obj.state.ast.context,
-        values: [ret_obj.id, symbols.null_val]
-    })
-
-    const a_pre = {
-        ...ret_obj.state.ast,
-        context: ret_tuple.state,
-        valid: ret_obj.state.ast.valid && ret_tuple.state.valid
-    }
-
-    const cap_grow_start = stmtPos(a_pre)
-
-    const a_cap = assignment({
-        state: a_pre.context,
-        target: new_cap_id.id,
-        value: grown_cap.id
-    })
-
-    const a_cg = { ...a_pre, context: a_cap, valid: a_pre.valid && a_cap.valid }
-    const cap_grow_count = stmtPos(a_cg) - cap_grow_start
-
-    const cp_e_start = stmtPos(a_cg)
-    const e_cp = expressionStatement({ state: a_cg.context, value: copy_entries.id })
-    const a_cpe = { ...a_cg, context: e_cp, valid: a_cg.valid && e_cp.valid }
-    const cp_e_count = stmtPos(a_cpe) - cp_e_start
-
-    const fill = setSlowAllocFill({
-        env: { ...env, state: { ...ret_obj.state, ast: a_cpe } },
-        tag_id: in.tag_id,
-        new_len_id: in.new_len_id,
-        target_bcount_id: in.target_bcount_id,
-        need_rehash_id: in.need_rehash_id,
-        first_tomb_id: in.first_tomb_id,
-        empty_bucket_id: in.empty_bucket_id,
-        new_entries_id: new_entries_id.id,
-        new_ctrl_id: new_ctrl_id.id,
-        new_slots_id: new_slots_id.id,
-        next_gl_id: next_gl_id.id,
-        new_mask: new_mask.id
+    const fill = setSlowAllocFill(s, symbols, {
+        env,
+        tag_id: spec.tag_id,
+        new_len_id: spec.new_len_id,
+        target_bcount_id: spec.target_bcount_id,
+        need_rehash_id: spec.need_rehash_id,
+        first_tomb_id: spec.first_tomb_id,
+        empty_bucket_id: spec.empty_bucket_id,
+        new_entries_id,
+        new_ctrl_id,
+        new_slots_id,
+        next_gl_id,
+        new_mask
     })
 
     return {
-        state: fill.state,
-        init_cap: init_cap.id,
-        cap_lt: cap_lt.id,
+        init_cap,
+        cap_lt,
         cap_grow_start,
         cap_grow_count,
-        try_e: try_e.id,
-        len_pos: len_pos.id,
+        try_e,
+        len_pos,
         cp_e_start,
         cp_e_count,
-        new_e_at: new_e_at.id,
-        entry_obj: in.entry_obj,
-        target_bcount_id: in.target_bcount_id,
-        init_gl: init_gl.id,
+        new_e_at,
+        entry_obj: spec.entry_obj,
+        target_bcount_id: spec.target_bcount_id,
+        init_gl,
         do_rehash: fill.do_rehash,
         rehash_yes_start: fill.rehash_yes_start,
         rehash_yes_count: fill.rehash_yes_count,
         rehash_no_start: fill.rehash_no_start,
         rehash_no_count: fill.rehash_no_count,
-        ret_tuple: ret_tuple.id
+        ret_tuple
     }
 }

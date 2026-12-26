@@ -1,0 +1,12 @@
+import any from "./any"
+import key from "./key"
+import structFields from "./struct_fields"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function build(mut s: RuntimeState, symbols: Symbols): void {
+    structFields(s, symbols)
+    any(s, symbols)
+    key(s, symbols)
+}

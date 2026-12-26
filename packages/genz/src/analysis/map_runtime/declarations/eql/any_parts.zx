@@ -1,105 +1,76 @@
-import { callId, stmtPos } from "@/analysis/runtime_ast"
-import { binary, comptime, constSlice, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { binary, comptime, constSlice, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import tiTag from "../hash/ti_tag"
+import { tiTag } from "../hash"
 import anyArray from "./any_array"
 import anyOpt from "./any_opt"
 import anyStr from "./any_str"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
+
+export type Output = {
+    str: HashCase,
+    structure: HashCase,
+    optional: HashCase,
+    array: HashCase
+}
 
 export type Input = {
-    state: State,
     a_id: u32,
     b_id: u32,
     t_expr: u32,
     ti: u32
 }
 
-export type Output = { state: State, cases: HashCase[] }
+export default function anyParts(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const str_branch = anyStr(s, symbols, { a_id: spec.a_id, b_id: spec.b_id })
+    const const_u8_slice = constSlice(s.context, symbols.u8_prim)
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
+    const str_eq = binary(
+        s.context,
+        ExpressionsBinaryOperator.Equal,
+        spec.t_expr,
+        const_u8_slice
+    )
 
-    const str_branch = anyStr({ state: in.state, a_id: in.a_id, b_id: in.b_id })
+    const is_str = comptime(s.context, str_eq)
 
-    const const_u8_slice = constSlice({
-        state: str_branch.state.ast.context,
-        value: syms.u8_prim
-    })
+    const call_struct = callId(s.context, "eqlStructFields", [
+        spec.t_expr,
+        symbols.zero,
+        spec.a_id,
+        spec.b_id
+    ])
 
-    const str_eq = binary({
-        state: const_u8_slice.state,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: in.t_expr,
-        right: const_u8_slice.id
-    })
+    const struct_yes_start = stmtPos(s)
 
-    const is_str = comptime({ state: str_eq.state, value: str_eq.id })
+    result(s.context, call_struct)
 
-    const call_struct = callId({
-        state: {
-            ...str_branch.state.ast,
-            context: is_str.state,
-            valid: str_branch.state.ast.valid && is_str.state.valid
-        },
-        name: "eqlStructFields",
-        arguments: [
-            in.t_expr,
-            syms.zero,
-            in.a_id,
-            in.b_id
-        ]
-    })
+    const struct_yes_count = stmtPos(s) - struct_yes_start
 
-    const struct_yes_start = stmtPos(call_struct.state)
-
-    const struct_c = result({ state: call_struct.state.context, value: call_struct.id })
-
-    const a_struct = {
-        ...call_struct.state,
-        context: struct_c,
-        valid: call_struct.state.valid && struct_c.valid
-    }
-
-    const struct_yes_count = stmtPos(a_struct) - struct_yes_start
-
-    const is_struct = tiTag({
-        state: { ...str_branch.state, ast: a_struct },
-        ti: in.ti,
-        tag: "struct"
-    })
-
-    const opt = anyOpt({
-        state: is_struct.state,
-        a_id: in.a_id,
-        b_id: in.b_id,
-        ti: in.ti
-    })
-
-    const arr = anyArray({
-        state: opt.state,
-        a_id: in.a_id,
-        b_id: in.b_id,
-        ti: in.ti
-    })
+    const is_struct = tiTag(s.context, { ti: spec.ti, tag: "struct" })
+    const opt = anyOpt(s, symbols, { a_id: spec.a_id, b_id: spec.b_id, ti: spec.ti })
+    const arr = anyArray(s, symbols, { a_id: spec.a_id, b_id: spec.b_id, ti: spec.ti })
 
     return {
-        state: arr.state,
-        cases: [
-            {
-                cond: is_str.id,
-                yes_start: str_branch.yes_start,
-                yes_count: str_branch.yes_count
-            },
-            {
-                cond: is_struct.id,
-                yes_start: struct_yes_start,
-                yes_count: struct_yes_count
-            },
-            opt.branch,
-            arr.branch
-        ]
+        str: {
+            cond: is_str,
+            yes_start: str_branch.yes_start,
+            yes_count: str_branch.yes_count
+        },
+        structure: {
+            cond: is_struct,
+            yes_start: struct_yes_start,
+            yes_count: struct_yes_count
+        },
+        optional: opt,
+        array: arr
     }
 }

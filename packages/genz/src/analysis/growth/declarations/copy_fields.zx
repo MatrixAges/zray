@@ -1,26 +1,18 @@
-import { assignment, branch, evaluate, open } from "@/ast/statements/builder"
-
 import complete from "./complete"
 import exprs from "./copy_fields_exprs"
 import { Method } from "./model"
+import { assignment, branch, evaluate, open } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const e = exprs(in)
-    const st = e.state
+export default function copyFields(mut s: GrowthState, syms: Symbols): void {
+    const e = exprs(s.context, syms)
 
-    const yes_scope = open(st.statements)
+    const yes_scope = open(s)
 
-    const assigned = assignment({
-        state: yes_scope.state,
-        target: e.dst_field,
-        value: e.copied
-    })
+    assignment(s, e.dst_field, e.copied)
+    evaluate(s, e.step, false)
+    branch(s, yes_scope, { condition: e.cond })
 
-    const rec = evaluate({ state: assigned, value: e.step, discard: false })
-
-    const stmts = branch({ scope: { ...yes_scope, state: rec }, condition: e.cond })
-
-    return complete({ state: { ...st, statements: stmts }, method: Method.CopyFields })
+    complete(s, syms, Method.CopyFields)
 }

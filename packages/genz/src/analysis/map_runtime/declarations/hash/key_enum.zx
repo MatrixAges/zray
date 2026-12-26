@@ -1,70 +1,38 @@
-import { asType, callId, stmtPos } from "@/analysis/runtime_ast"
-import { binary, builtin, comptime, result, text } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { asType, callId } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, comptime, result, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
     ExpressionsKind as K
 } from "@/printer/model"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
 
-export type Input = { state: State, key_id: u32 }
+export default function keyEnum(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    key_id: u32
+): HashCase {
+    const ti_k = builtin(s.context, B.TypeInfo, [symbols.k])
+    const enum_lit = text(s.context, K.EnumLiteral, "enum")
 
-export type Output = { state: State, branch: HashCase }
+    const eq_enum = binary(
+        s.context,
+        O.Equal,
+        ti_k,
+        enum_lit
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+    const is_enum = comptime(s.context, eq_enum)
+    const enum_int = builtin(s.context, B.IntFromEnum, [key_id])
+    const enum_u64 = asType(s.context, symbols.u64_prim, enum_int)
+    const mixed = callId(s.context, "swarMix", [enum_u64])
 
-    const ti_k = builtin({
-        state: in.state.ast.context,
-        name: B.TypeInfo,
-        arguments: [symbols.k]
-    })
+    const yes_start = stmtPos(s)
 
-    const enum_lit = text({ state: ti_k.state, kind: K.EnumLiteral, value: "enum" })
+    result(s.context, mixed)
 
-    const eq_enum = binary({
-        state: enum_lit.state,
-        operator: O.Equal,
-        left: ti_k.id,
-        right: enum_lit.id
-    })
-
-    const is_enum = comptime({ state: eq_enum.state, value: eq_enum.id })
-
-    const enum_int = builtin({
-        state: is_enum.state,
-        name: B.IntFromEnum,
-        arguments: [in.key_id]
-    })
-
-    const enum_u64 = asType({
-        state: {
-            ...in.state.ast,
-            context: enum_int.state,
-            valid: in.state.ast.valid && enum_int.state.valid
-        },
-        target_type: symbols.u64_prim,
-        value: enum_int.id
-    })
-
-    const mixed = callId({
-        state: enum_u64.state,
-        name: "swarMix",
-        arguments: [enum_u64.id]
-    })
-
-    const yes_start = stmtPos(mixed.state)
-    const ret_ctx = result({ state: mixed.state.context, value: mixed.id })
-
-    const a_done = {
-        ...mixed.state,
-        context: ret_ctx,
-        valid: mixed.state.valid && ret_ctx.valid
-    }
-
-    return {
-        state: { ...in.state, ast: a_done },
-        branch: { cond: is_enum.id, yes_start, yes_count: stmtPos(a_done) - yes_start }
-    }
+    return { cond: is_enum, yes_start, yes_count: stmtPos(s) - yes_start }
 }

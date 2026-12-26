@@ -1,0 +1,14 @@
+import { StatementsKind } from "@/printer/model"
+
+import header from "./header"
+
+import type { GrowthState } from "../model"
+
+export default function assignment(mut s: GrowthState, target: u32, value: u32): void {
+    const offset = s.statements.assignment_target.length
+
+    header(s, StatementsKind.Assignment, offset)
+
+    s.statements.assignment_target = s.statements.assignment_target.push(target).value
+    s.statements.assignment_value = s.statements.assignment_value.push(value).value
+}

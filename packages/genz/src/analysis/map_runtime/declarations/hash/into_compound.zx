@@ -1,14 +1,17 @@
-import { callId, stmtPos } from "@/analysis/runtime_ast"
-import { expressionStatement, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { expressionStatement, result } from "@/ast/emit"
 
 import intoArray from "./into_array"
 import intoOpt from "./into_opt"
 import tiTag from "./ti_tag"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
+
+export type Output = { optional: HashCase, structure: HashCase, array: HashCase }
 
 export type Input = {
-    state: State,
     hasher_id: u32,
     key_id: u32,
     key_ty: u32,
@@ -17,69 +20,48 @@ export type Input = {
     update_fn: u32
 }
 
-export type Output = { state: State, cases: HashCase[] }
-
-export default function (in: Input): Output {
-    const opt = intoOpt({
-        state: in.state,
-        hasher_id: in.hasher_id,
-        key_id: in.key_id,
-        ti: in.ti,
-        as_bytes: in.as_bytes,
-        update_fn: in.update_fn
+export default function intoCompound(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const opt = intoOpt(s, symbols, {
+        hasher_id: spec.hasher_id,
+        key_id: spec.key_id,
+        ti: spec.ti,
+        as_bytes: spec.as_bytes,
+        update_fn: spec.update_fn
     })
 
-    const call_struct = callId({
-        state: opt.state.ast,
-        name: "hashStructFields",
-        arguments: [
-            in.key_ty,
-            in.state.symbols.zero,
-            in.hasher_id,
-            in.key_id
-        ]
-    })
+    const call_struct = callId(s.context, "hashStructFields", [
+        spec.key_ty,
+        symbols.zero,
+        spec.hasher_id,
+        spec.key_id
+    ])
 
-    const struct_yes_start = stmtPos(call_struct.state)
+    const struct_yes_start = stmtPos(s)
 
-    const st1 = expressionStatement({
-        state: call_struct.state.context,
-        value: call_struct.id
-    })
+    expressionStatement(s.context, call_struct)
+    result(s.context, symbols.unit_val)
 
-    const st2 = result({ state: st1, value: in.state.symbols.unit_val })
+    const struct_yes_count = stmtPos(s) - struct_yes_start
 
-    const a_struct_done = {
-        ...call_struct.state,
-        context: st2,
-        valid: call_struct.state.valid && st2.valid
-    }
+    const is_struct = tiTag(s.context, { ti: spec.ti, tag: "struct" })
 
-    const struct_yes_count = stmtPos(a_struct_done) - struct_yes_start
-
-    const is_struct = tiTag({
-        state: { ...opt.state, ast: a_struct_done },
-        ti: in.ti,
-        tag: "struct"
-    })
-
-    const arr = intoArray({
-        state: is_struct.state,
-        hasher_id: in.hasher_id,
-        key_id: in.key_id,
-        ti: in.ti
-    })
+    const arr = intoArray(
+        s,
+        symbols,
+        { hasher_id: spec.hasher_id, key_id: spec.key_id, ti: spec.ti }
+    )
 
     return {
-        state: arr.state,
-        cases: [
-            opt.branch,
-            {
-                cond: is_struct.id,
-                yes_start: struct_yes_start,
-                yes_count: struct_yes_count
-            },
-            arr.branch
-        ]
+        optional: opt,
+        structure: {
+            cond: is_struct,
+            yes_start: struct_yes_start,
+            yes_count: struct_yes_count
+        },
+        array: arr
     }
 }

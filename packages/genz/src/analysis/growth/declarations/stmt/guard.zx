@@ -1,0 +1,12 @@
+import branch from "./branch"
+import open from "./open"
+import result from "./result"
+
+import type { GrowthState } from "../model"
+
+export default function guard(mut s: GrowthState, condition: u32, value: u32?): void {
+    const saved = open(s)
+
+    result(s, value)
+    branch(s, saved, { condition })
+}

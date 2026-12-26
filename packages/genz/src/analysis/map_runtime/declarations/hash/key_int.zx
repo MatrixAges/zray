@@ -1,6 +1,8 @@
-import { asType, branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { asType, callId } from "@/analysis/runtime_ast/mut"
 import {
     binary,
+    branch,
     builtin,
     comptime,
     field,
@@ -8,7 +10,7 @@ import {
     primitive,
     result,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B,
@@ -16,143 +18,83 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
 
-export type Input = { state: State, key_id: u32 }
+export default function keyInt(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    key_id: u32
+): HashCase {
+    const i64_prim = primitive(s.context, P.I64)
+    const b64 = integer(s.context, 64)
+    const ti_k = builtin(s.context, B.TypeInfo, [symbols.k])
+    const int_tag = text(s.context, K.EnumLiteral, "int")
+    const signed_tag = text(s.context, K.EnumLiteral, "signed")
 
-export type Output = { state: State, branch: HashCase }
+    const eq_int = binary(
+        s.context,
+        O.Equal,
+        ti_k,
+        int_tag
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+    const ti_int = field(s.context, ti_k, "int")
+    const int_bits = field(s.context, ti_int, "bits")
+    const int_sign = field(s.context, ti_int, "signedness")
 
-    const i64_prim = primitive({ state: in.state.ast.context, value: P.I64 })
-    const b64 = integer({ state: i64_prim.state, value: 64 })
+    const bits_le_64 = binary(
+        s.context,
+        O.LessEqual,
+        int_bits,
+        b64
+    )
 
-    const ti_k = builtin({ state: b64.state, name: B.TypeInfo, arguments: [symbols.k] })
-    const int_tag = text({ state: ti_k.state, kind: K.EnumLiteral, value: "int" })
+    const small_int = binary(
+        s.context,
+        O.LogicalAnd,
+        eq_int,
+        bits_le_64
+    )
 
-    const signed_tag = text({
-        state: int_tag.state,
-        kind: K.EnumLiteral,
-        value: "signed"
-    })
+    const is_int = comptime(s.context, small_int)
 
-    const eq_int = binary({
-        state: signed_tag.state,
-        operator: O.Equal,
-        left: ti_k.id,
-        right: int_tag.id
-    })
+    const eq_signed = binary(
+        s.context,
+        O.Equal,
+        int_sign,
+        signed_tag
+    )
 
-    const ti_int = field({ state: eq_int.state, target: ti_k.id, name: "int" })
-    const int_bits = field({ state: ti_int.state, target: ti_int.id, name: "bits" })
+    const is_signed = comptime(s.context, eq_signed)
+    const key_i64 = asType(s.context, i64_prim, key_id)
+    const bc_i64 = builtin(s.context, B.BitCast, [key_i64])
+    const signed_u64 = asType(s.context, symbols.u64_prim, bc_i64)
+    const mix_signed = callId(s.context, "swarMix", [signed_u64])
+    const unsigned_u64 = asType(s.context, symbols.u64_prim, key_id)
+    const mix_unsigned = callId(s.context, "swarMix", [unsigned_u64])
 
-    const int_sign = field({
-        state: int_bits.state,
-        target: ti_int.id,
-        name: "signedness"
-    })
+    const signed_start = stmtPos(s)
 
-    const bits_le_64 = binary({
-        state: int_sign.state,
-        operator: O.LessEqual,
-        left: int_bits.id,
-        right: b64.id
-    })
+    result(s.context, mix_signed)
 
-    const small_int = binary({
-        state: bits_le_64.state,
-        operator: O.LogicalAnd,
-        left: eq_int.id,
-        right: bits_le_64.id
-    })
+    const signed_count = stmtPos(s) - signed_start
 
-    const is_int = comptime({ state: small_int.state, value: small_int.id })
+    const unsigned_start = stmtPos(s)
 
-    const eq_signed = binary({
-        state: is_int.state,
-        operator: O.Equal,
-        left: int_sign.id,
-        right: signed_tag.id
-    })
+    result(s.context, mix_unsigned)
 
-    const is_signed = comptime({ state: eq_signed.state, value: eq_signed.id })
+    const unsigned_count = stmtPos(s) - unsigned_start
 
-    const a_base = {
-        ...in.state.ast,
-        context: is_signed.state,
-        valid: in.state.ast.valid && is_signed.state.valid
-    }
+    const yes_start = stmtPos(s)
 
-    const key_i64 = asType({ state: a_base, target_type: i64_prim.id, value: in.key_id })
-
-    const bc_i64 = builtin({
-        state: key_i64.state.context,
-        name: B.BitCast,
-        arguments: [key_i64.id]
-    })
-
-    const signed_u64 = asType({
-        state: {
-            ...key_i64.state,
-            context: bc_i64.state,
-            valid: key_i64.state.valid && bc_i64.state.valid
-        },
-        target_type: symbols.u64_prim,
-        value: bc_i64.id
-    })
-
-    const mix_signed = callId({
-        state: signed_u64.state,
-        name: "swarMix",
-        arguments: [signed_u64.id]
-    })
-
-    const unsigned_u64 = asType({
-        state: mix_signed.state,
-        target_type: symbols.u64_prim,
-        value: in.key_id
-    })
-
-    const mix_unsigned = callId({
-        state: unsigned_u64.state,
-        name: "swarMix",
-        arguments: [unsigned_u64.id]
-    })
-
-    const a_pre = mix_unsigned.state
-
-    const signed_start = stmtPos(a_pre)
-    const r_signed = result({ state: a_pre.context, value: mix_signed.id })
-
-    const a_signed = { ...a_pre, context: r_signed, valid: a_pre.valid && r_signed.valid }
-
-    const signed_count = stmtPos(a_signed) - signed_start
-
-    const unsigned_start = stmtPos(a_signed)
-    const r_unsigned = result({ state: a_signed.context, value: mix_unsigned.id })
-
-    const a_unsigned = {
-        ...a_signed,
-        context: r_unsigned,
-        valid: a_signed.valid && r_unsigned.valid
-    }
-
-    const unsigned_count = stmtPos(a_unsigned) - unsigned_start
-
-    const yes_start = stmtPos(a_unsigned)
-
-    const a_branch = branchStmt({
-        state: a_unsigned,
-        condition: is_signed.id,
+    branch(s.context, {
+        condition: is_signed,
         yes_start: signed_start,
         yes_count: signed_count,
         no_start: unsigned_start,
         no_count: unsigned_count
     })
 
-    return {
-        state: { ...in.state, ast: a_branch },
-        branch: { cond: is_int.id, yes_start, yes_count: stmtPos(a_branch) - yes_start }
-    }
+    return { cond: is_int, yes_start, yes_count: stmtPos(s) - yes_start }
 }

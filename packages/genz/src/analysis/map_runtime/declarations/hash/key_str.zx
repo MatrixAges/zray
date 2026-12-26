@@ -1,162 +1,134 @@
-import { asType, branchStmt, methodCall, stdPath, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { asType, methodCall, stdPath } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     binding,
+    branch,
     comptime,
     constSlice,
     field,
     identifier,
     integer,
     result
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import keyStrWords from "./key_str_words"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
 
-export type Input = { state: State, key_id: u32 }
+export default function keyStr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    key_id: u32
+): HashCase {
+    const str_ty = constSlice(s.context, symbols.u8_prim)
 
-export type Output = { state: State, branch: HashCase }
+    const str_eq = binary(
+        s.context,
+        O.Equal,
+        symbols.k,
+        str_ty
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+    const is_str = comptime(s.context, str_eq)
+    const key_len_fld = field(s.context, key_id, "len")
+    const key_ptr_fld = field(s.context, key_id, "ptr")
+    const len_id = identifier(s.context, "len")
+    const three = integer(s.context, 3)
+    const seven = integer(s.context, 7)
+    const sixteen = integer(s.context, 16)
 
-    const str_ty = constSlice({ state: in.state.ast.context, value: symbols.u8_prim })
+    const len_zero = binary(
+        s.context,
+        O.Equal,
+        len_id,
+        symbols.zero
+    )
 
-    const str_eq = binary({
-        state: str_ty.state,
-        operator: O.Equal,
-        left: symbols.k,
-        right: str_ty.id
+    const len_le3 = binary(
+        s.context,
+        O.LessEqual,
+        len_id,
+        three
+    )
+
+    const len_le7 = binary(
+        s.context,
+        O.LessEqual,
+        len_id,
+        seven
+    )
+
+    const len_le16 = binary(
+        s.context,
+        O.LessEqual,
+        len_id,
+        sixteen
+    )
+
+    const ulen = asType(s.context, symbols.u64_prim, len_id)
+
+    const branches = keyStrWords(s, symbols, {
+        key_id,
+        key_len: len_id,
+        key_ptr: key_ptr_fld,
+        ulen
     })
 
-    const is_str = comptime({ state: str_eq.state, value: str_eq.id })
+    const wyhash_ty = stdPath(s.context, ["hash", "Wyhash"])
 
-    const key_len_fld = field({ state: is_str.state, target: in.key_id, name: "len" })
+    const wyhash_call = methodCall(
+        s.context,
+        wyhash_ty,
+        "hash",
+        [symbols.zero, key_id]
+    )
 
-    const key_ptr_fld = field({
-        state: key_len_fld.state,
-        target: in.key_id,
-        name: "ptr"
-    })
+    const empty_start = stmtPos(s)
 
-    const len_id = identifier({ state: key_ptr_fld.state, name: "len" })
-    const three = integer({ state: len_id.state, value: 3 })
-    const seven = integer({ state: three.state, value: 7 })
-    const sixteen = integer({ state: seven.state, value: 16 })
+    result(s.context, symbols.zero)
 
-    const len_zero = binary({
-        state: sixteen.state,
-        operator: O.Equal,
-        left: len_id.id,
-        right: symbols.zero
-    })
+    const empty_count = stmtPos(s) - empty_start
 
-    const len_le3 = binary({
-        state: len_zero.state,
-        operator: O.LessEqual,
-        left: len_id.id,
-        right: three.id
-    })
+    const yes_start = stmtPos(s)
 
-    const len_le7 = binary({
-        state: len_le3.state,
-        operator: O.LessEqual,
-        left: len_id.id,
-        right: seven.id
-    })
+    binding(s.context, { name: "len", value: key_len_fld })
 
-    const len_le16 = binary({
-        state: len_le7.state,
-        operator: O.LessEqual,
-        left: len_id.id,
-        right: sixteen.id
-    })
-
-    const ulen = asType({
-        state: {
-            ...in.state.ast,
-            context: len_le16.state,
-            valid: in.state.ast.valid && len_le16.state.valid
-        },
-        target_type: symbols.u64_prim,
-        value: len_id.id
-    })
-
-    const branches = keyStrWords({
-        state: { ...in.state, ast: ulen.state },
-        key_id: in.key_id,
-        key_len: len_id.id,
-        key_ptr: key_ptr_fld.id,
-        ulen: ulen.id
-    })
-
-    const wyhash_ty = stdPath({ state: branches.state.ast, parts: ["hash", "Wyhash"] })
-
-    const wyhash_call = methodCall({
-        state: wyhash_ty.state,
-        target: wyhash_ty.id,
-        member: "hash",
-        arguments: [symbols.zero, in.key_id]
-    })
-
-    const a_pre = wyhash_call.state
-    const empty_start = stmtPos(a_pre)
-    const empty_ctx = result({ state: a_pre.context, value: symbols.zero })
-
-    const a_empty = {
-        ...a_pre,
-        context: empty_ctx,
-        valid: a_pre.valid && empty_ctx.valid
-    }
-
-    const empty_count = stmtPos(a_empty) - empty_start
-
-    const yes_start = stmtPos(a_empty)
-    const b_len = binding({ state: a_empty.context, name: "len", value: key_len_fld.id })
-
-    const a_b0 = branchStmt({
-        state: { ...a_empty, context: b_len, valid: a_empty.valid && b_len.valid },
-        condition: len_zero.id,
+    branch(s.context, {
+        condition: len_zero,
         yes_start: empty_start,
         yes_count: empty_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a_b1 = branchStmt({
-        state: a_b0,
-        condition: len_le3.id,
+    branch(s.context, {
+        condition: len_le3,
         yes_start: branches.le3_start,
         yes_count: branches.le3_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a_b2 = branchStmt({
-        state: a_b1,
-        condition: len_le7.id,
+    branch(s.context, {
+        condition: len_le7,
         yes_start: branches.le7_start,
         yes_count: branches.le7_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a_b3 = branchStmt({
-        state: a_b2,
-        condition: len_le16.id,
+    branch(s.context, {
+        condition: len_le16,
         yes_start: branches.le16_start,
         yes_count: branches.le16_count,
         no_start: 0,
         no_count: 0
     })
 
-    const r_fb = result({ state: a_b3.context, value: wyhash_call.id })
-    const a_done = { ...a_b3, context: r_fb, valid: a_b3.valid && r_fb.valid }
+    result(s.context, wyhash_call)
 
-    return {
-        state: { ...branches.state, ast: a_done },
-        branch: { cond: is_str.id, yes_start, yes_count: stmtPos(a_done) - yes_start }
-    }
+    return { cond: is_str, yes_start, yes_count: stmtPos(s) - yes_start }
 }

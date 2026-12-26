@@ -8,7 +8,7 @@ import {
     nullValue,
     subscript,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -24,12 +24,9 @@ import {
 import { value_name } from "./const"
 import wrapper from "./wrapper"
 
-import type { State } from "./model"
-
-export type Input = State
+import type { GrowthState, Symbols } from "./model"
 
 export type Output = {
-    state: State,
     t_id: u32,
     val_id: u32,
     drop_fn: u32,
@@ -52,246 +49,212 @@ export type Output = {
     u8_many_ptr: u32
 }
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function dropExprs(mut s: GrowthState, syms: Symbols): Output {
+    const t_id = syms.element
+    const val = identifier(s.context, value_name.bytes)
+    const inner = identifier(s.context, "inner")
+    const arr_idx = identifier(s.context, "arr_idx")
+    const drop_fn = identifier(s.context, drop_name.bytes)
+    const plain_fn = identifier(s.context, is_plain_data_name.bytes)
+    const fields_fn = identifier(s.context, drop_fields_name.bytes)
+    const union_fn = identifier(s.context, drop_union_name.bytes)
 
-    const t_id = symbols.element
-    const val = identifier({ state: in.context, name: value_name.bytes })
-    const inner = identifier({ state: val.state, name: "inner" })
-    const arr_idx = identifier({ state: inner.state, name: "arr_idx" })
+    const is_plain = call(
+        s.context,
+        plain_fn,
+        [t_id],
+        false
+    )
 
-    const drop_fn = identifier({ state: arr_idx.state, name: drop_name.bytes })
-    const plain_fn = identifier({ state: drop_fn.state, name: is_plain_data_name.bytes })
-    const fields_fn = identifier({ state: plain_fn.state, name: drop_fields_name.bytes })
-    const union_fn = identifier({ state: fields_fn.state, name: drop_union_name.bytes })
+    const c_plain = comptimeExpr(s.context, is_plain)
 
-    const is_plain = call({
-        state: union_fn.state,
-        callee: plain_fn.id,
-        arguments: [t_id],
-        fallible: false
-    })
+    const ti = builtin(s.context, F.TypeInfo, [t_id])
+    const opt_lit = text(s.context, K.EnumLiteral, "optional")
+    const arr_lit = text(s.context, K.EnumLiteral, "array")
+    const union_lit = text(s.context, K.EnumLiteral, "union")
+    const struct_lit = text(s.context, K.EnumLiteral, "struct")
+    const ptr_lit = text(s.context, K.EnumLiteral, "pointer")
+    const slice_lit = text(s.context, K.EnumLiteral, "slice")
 
-    const c_plain = comptimeExpr({ state: is_plain.state, value: is_plain.id })
+    const is_opt = binary(
+        s.context,
+        B.Equal,
+        ti,
+        opt_lit
+    )
 
-    const ti = builtin({ state: c_plain.state, name: F.TypeInfo, arguments: [t_id] })
-    const opt_lit = text({ state: ti.state, kind: K.EnumLiteral, value: "optional" })
-    const arr_lit = text({ state: opt_lit.state, kind: K.EnumLiteral, value: "array" })
-    const union_lit = text({ state: arr_lit.state, kind: K.EnumLiteral, value: "union" })
+    const c_opt = comptimeExpr(s.context, is_opt)
 
-    const struct_lit = text({
-        state: union_lit.state,
-        kind: K.EnumLiteral,
-        value: "struct"
-    })
+    const inner_ty = builtin(s.context, F.TypeOf, [inner])
 
-    const ptr_lit = text({
-        state: struct_lit.state,
-        kind: K.EnumLiteral,
-        value: "pointer"
-    })
+    const call_opt = call(
+        s.context,
+        drop_fn,
+        [inner_ty, syms.allocator, inner],
+        false
+    )
 
-    const slice_lit = text({ state: ptr_lit.state, kind: K.EnumLiteral, value: "slice" })
+    const is_arr = binary(
+        s.context,
+        B.Equal,
+        ti,
+        arr_lit
+    )
 
-    const is_opt = binary({
-        state: slice_lit.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: opt_lit.id
-    })
+    const c_arr = comptimeExpr(s.context, is_arr)
 
-    const c_opt = comptimeExpr({ state: is_opt.state, value: is_opt.id })
+    const arr_info = field(s.context, ti, "array")
+    const arr_len = field(s.context, arr_info, "len")
+    const arr_child = field(s.context, arr_info, "child")
 
-    const inner_ty = builtin({
-        state: c_opt.state,
-        name: F.TypeOf,
-        arguments: [inner.id]
-    })
+    const arr_plain = call(
+        s.context,
+        plain_fn,
+        [arr_child],
+        false
+    )
 
-    const call_opt = call({
-        state: inner_ty.state,
-        callee: drop_fn.id,
-        arguments: [inner_ty.id, symbols.allocator, inner.id],
-        fallible: false
-    })
+    const arr_nonplain = binary(
+        s.context,
+        B.Equal,
+        arr_plain,
+        syms.no
+    )
 
-    const is_arr = binary({
-        state: call_opt.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: arr_lit.id
-    })
+    const c_arr_nonplain = comptimeExpr(s.context, arr_nonplain)
 
-    const c_arr = comptimeExpr({ state: is_arr.state, value: is_arr.id })
+    const arr_lt = binary(
+        s.context,
+        B.Less,
+        arr_idx,
+        arr_len
+    )
 
-    const arr_info = field({ state: c_arr.state, target: ti.id, name: "array" })
-    const arr_len = field({ state: arr_info.state, target: arr_info.id, name: "len" })
-    const arr_child = field({ state: arr_len.state, target: arr_info.id, name: "child" })
+    const arr_elem = subscript(s.context, val, arr_idx)
 
-    const arr_plain = call({
-        state: arr_child.state,
-        callee: plain_fn.id,
-        arguments: [arr_child.id],
-        fallible: false
-    })
+    const arr_call = call(
+        s.context,
+        drop_fn,
+        [arr_child, syms.allocator, arr_elem],
+        false
+    )
 
-    const arr_nonplain = binary({
-        state: arr_plain.state,
-        operator: B.Equal,
-        left: arr_plain.id,
-        right: symbols.no
-    })
+    const arr_next = binary(
+        s.context,
+        B.Add,
+        arr_idx,
+        syms.one
+    )
 
-    const c_arr_nonplain = comptimeExpr({
-        state: arr_nonplain.state,
-        value: arr_nonplain.id
-    })
+    const is_union = binary(
+        s.context,
+        B.Equal,
+        ti,
+        union_lit
+    )
 
-    const arr_lt = binary({
-        state: c_arr_nonplain.state,
-        operator: B.Less,
-        left: arr_idx.id,
-        right: arr_len.id
-    })
+    const union_info = field(s.context, ti, "union")
+    const tag_ty = field(s.context, union_info, "tag_type")
 
-    const arr_elem = subscript({ state: arr_lt.state, target: val.id, index: arr_idx.id })
+    const null_val = nullValue(s.context)
 
-    const arr_call = call({
-        state: arr_elem.state,
-        callee: drop_fn.id,
-        arguments: [arr_child.id, symbols.allocator, arr_elem.id],
-        fallible: false
-    })
+    const has_tag = binary(
+        s.context,
+        B.NotEqual,
+        tag_ty,
+        null_val
+    )
 
-    const arr_next = binary({
-        state: arr_call.state,
-        operator: B.Add,
-        left: arr_idx.id,
-        right: symbols.one
-    })
+    const union_and = binary(
+        s.context,
+        B.LogicalAnd,
+        is_union,
+        has_tag
+    )
 
-    const is_union = binary({
-        state: arr_next.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: union_lit.id
-    })
+    const c_union = comptimeExpr(s.context, union_and)
 
-    const union_info = field({ state: is_union.state, target: ti.id, name: "union" })
-
-    const tag_ty = field({
-        state: union_info.state,
-        target: union_info.id,
-        name: "tag_type"
-    })
-
-    const null_val = nullValue(tag_ty.state)
-
-    const has_tag = binary({
-        state: null_val.state,
-        operator: B.NotEqual,
-        left: tag_ty.id,
-        right: null_val.id
-    })
-
-    const union_and = binary({
-        state: has_tag.state,
-        operator: B.LogicalAnd,
-        left: is_union.id,
-        right: has_tag.id
-    })
-
-    const c_union = comptimeExpr({ state: union_and.state, value: union_and.id })
-
-    const call_union = call({
-        state: c_union.state,
-        callee: union_fn.id,
-        arguments: [
+    const call_union = call(
+        s.context,
+        union_fn,
+        [
             t_id,
-            symbols.zero,
-            symbols.allocator,
-            val.id
+            syms.zero,
+            syms.allocator,
+            val
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const is_ptr = binary({
-        state: call_union.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: ptr_lit.id
-    })
+    const is_ptr = binary(
+        s.context,
+        B.Equal,
+        ti,
+        ptr_lit
+    )
 
-    const ptr_info = field({ state: is_ptr.state, target: ti.id, name: "pointer" })
-    const ptr_size = field({ state: ptr_info.state, target: ptr_info.id, name: "size" })
+    const ptr_info = field(s.context, ti, "pointer")
+    const ptr_size = field(s.context, ptr_info, "size")
 
-    const is_ptr_slice = binary({
-        state: ptr_size.state,
-        operator: B.Equal,
-        left: ptr_size.id,
-        right: slice_lit.id
-    })
+    const is_ptr_slice = binary(
+        s.context,
+        B.Equal,
+        ptr_size,
+        slice_lit
+    )
 
-    const ptr_slice_and = binary({
-        state: is_ptr_slice.state,
-        operator: B.LogicalAnd,
-        left: is_ptr.id,
-        right: is_ptr_slice.id
-    })
+    const ptr_slice_and = binary(
+        s.context,
+        B.LogicalAnd,
+        is_ptr,
+        is_ptr_slice
+    )
 
-    const c_ptr_slice = comptimeExpr({
-        state: ptr_slice_and.state,
-        value: ptr_slice_and.id
-    })
+    const c_ptr_slice = comptimeExpr(s.context, ptr_slice_and)
 
-    const is_struct = binary({
-        state: c_ptr_slice.state,
-        operator: B.Equal,
-        left: ti.id,
-        right: struct_lit.id
-    })
+    const is_struct = binary(
+        s.context,
+        B.Equal,
+        ti,
+        struct_lit
+    )
 
-    const c_struct = comptimeExpr({ state: is_struct.state, value: is_struct.id })
+    const c_struct = comptimeExpr(s.context, is_struct)
 
-    const call_fields = call({
-        state: c_struct.state,
-        callee: fields_fn.id,
-        arguments: [
+    const call_fields = call(
+        s.context,
+        fields_fn,
+        [
             t_id,
-            symbols.zero,
-            symbols.allocator,
-            val.id
+            syms.zero,
+            syms.allocator,
+            val
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const u8_many = wrapper({
-        state: { ...in, context: call_fields.state },
-        kind: K.ManyPointer,
-        value: symbols.byte_type
-    })
+    const u8_many = wrapper(s, K.ManyPointer, syms.byte_type)
 
     return {
-        state: u8_many.state,
         t_id,
-        val_id: val.id,
-        drop_fn: drop_fn.id,
-        plain_fn: plain_fn.id,
-        c_plain: c_plain.id,
-        c_opt: c_opt.id,
-        call_opt: call_opt.id,
-        c_arr: c_arr.id,
-        c_arr_nonplain: c_arr_nonplain.id,
-        arr_idx_id: arr_idx.id,
-        arr_lt: arr_lt.id,
-        arr_call: arr_call.id,
-        arr_next: arr_next.id,
-        c_union: c_union.id,
-        call_union: call_union.id,
-        c_ptr_slice: c_ptr_slice.id,
-        ptr_info_id: ptr_info.id,
-        c_struct: c_struct.id,
-        call_fields: call_fields.id,
-        u8_many_ptr: u8_many.id
+        val_id: val,
+        drop_fn,
+        plain_fn,
+        c_plain,
+        c_opt,
+        call_opt,
+        c_arr,
+        c_arr_nonplain,
+        arr_idx_id: arr_idx,
+        arr_lt,
+        arr_call,
+        arr_next,
+        c_union,
+        call_union,
+        c_ptr_slice,
+        ptr_info_id: ptr_info,
+        c_struct,
+        call_fields,
+        u8_many_ptr: u8_many
     }
 }

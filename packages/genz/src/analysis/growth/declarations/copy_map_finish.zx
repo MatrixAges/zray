@@ -12,8 +12,7 @@ import {
     slice,
     text,
     tryValue
-} from "@/ast/context"
-import { append } from "@/ast/fields"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
@@ -21,28 +20,13 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
+import appendField from "./append_field"
 import wrapper from "./wrapper"
 
-import type { State } from "./model"
-
-export type Input = {
-    state: State,
-    src: u32,
-    src_len: u32,
-    src_mask: u32,
-    writable: u32,
-    entries_id: u32,
-    buckets_id: u32,
-    bucket_raw_id: u32,
-    ctrl_id: u32,
-    slots_id: u32,
-    aligned_alloc_fn: u32,
-    try_key: u32,
-    try_val: u32
-}
+import type { Output as Setup } from "./copy_map_setup"
+import type { GrowthState, Symbols } from "./model"
 
 export type Output = {
-    state: State,
     try_bucket_raw: u32,
     slots_type: u32,
     slots_expr: u32,
@@ -54,222 +38,129 @@ export type Output = {
     res_obj: u32
 }
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+export default function copyMapFinish(
+    mut s: GrowthState,
+    syms: Symbols,
+    setup: Setup,
+    try_key: u32,
+    try_val: u32
+): Output {
+    const src_ctrl = field(s.context, setup.src, "ctrl")
+    const src_slots = field(s.context, setup.src, "slots")
+    const src_growth_left = field(s.context, setup.src, "growth_left")
+    const from_units = text(s.context, K.EnumLiteral, "fromByteUnits")
 
-    const src_ctrl = field({ state: in.state.context, target: in.src, name: "ctrl" })
-    const src_slots = field({ state: src_ctrl.state, target: in.src, name: "slots" })
+    const align_64 = integer(s.context, 64)
 
-    const src_growth_left = field({
-        state: src_slots.state,
-        target: in.src,
-        name: "growth_left"
-    })
-
-    const from_units = text({
-        state: src_growth_left.state,
-        kind: K.EnumLiteral,
-        value: "fromByteUnits"
-    })
-
-    const align_64 = integer({ state: from_units.state, value: 64 })
-
-    const align_expr = call({
-        state: align_64.state,
-        callee: from_units.id,
-        arguments: [align_64.id],
-        fallible: false
-    })
-
-    const five_lit = integer({ state: align_expr.state, value: 5 })
-    const four_lit = integer({ state: five_lit.state, value: 4 })
-
-    const buckets_x5 = binary({
-        state: four_lit.state,
-        operator: B.Multiply,
-        left: in.buckets_id,
-        right: five_lit.id
-    })
-
-    const call_bucket_raw = call({
-        state: buckets_x5.state,
-        callee: in.aligned_alloc_fn,
-        arguments: [symbols.byte_type, align_expr.id, buckets_x5.id],
-        fallible: false
-    })
-
-    const try_bucket_raw = tryValue({
-        state: call_bucket_raw.state,
-        value: call_bucket_raw.id
-    })
-
-    const u32_ty = primitive({ state: try_bucket_raw.state, value: P.U32 })
-
-    const w_slots = wrapper({
-        state: { ...in.state, context: u32_ty.state },
-        kind: K.ManyPointer,
-        value: u32_ty.id
-    })
-
-    const w_ctrl = wrapper({
-        state: w_slots.state,
-        kind: K.ManyPointer,
-        value: symbols.byte_type
-    })
-
-    const raw_ptr = field({
-        state: w_ctrl.state.context,
-        target: in.bucket_raw_id,
-        name: "ptr"
-    })
-
-    const aligned_raw = builtin({
-        state: raw_ptr.state,
-        name: F.AlignCast,
-        arguments: [raw_ptr.id]
-    })
-
-    const slots_expr = builtin({
-        state: aligned_raw.state,
-        name: F.PtrCast,
-        arguments: [aligned_raw.id]
-    })
-
-    const buckets_x4 = binary({
-        state: slots_expr.state,
-        operator: B.Multiply,
-        left: in.buckets_id,
-        right: four_lit.id
-    })
-
-    const ctrl_expr = binary({
-        state: buckets_x4.state,
-        operator: B.Add,
-        left: raw_ptr.id,
-        right: buckets_x4.id
-    })
-
-    const dst_slots = slice({
-        state: ctrl_expr.state,
-        target: in.slots_id,
-        start: symbols.zero,
-        end: in.buckets_id
-    })
-
-    const src_slots_slc = slice({
-        state: dst_slots.state,
-        target: src_slots.id,
-        start: symbols.zero,
-        end: in.buckets_id
-    })
-
-    const copy_slots = builtin({
-        state: src_slots_slc.state,
-        name: F.Memcpy,
-        arguments: [dst_slots.id, src_slots_slc.id]
-    })
-
-    const dst_ctrl = slice({
-        state: copy_slots.state,
-        target: in.ctrl_id,
-        start: symbols.zero,
-        end: in.buckets_id
-    })
-
-    const src_ctrl_slc = slice({
-        state: dst_ctrl.state,
-        target: src_ctrl.id,
-        start: symbols.zero,
-        end: in.buckets_id
-    })
-
-    const copy_ctrl = builtin({
-        state: src_ctrl_slc.state,
-        name: F.Memcpy,
-        arguments: [dst_ctrl.id, src_ctrl_slc.id]
-    })
-
-    const entries_ptr = field({
-        state: copy_ctrl.state,
-        target: in.entries_id,
-        name: "ptr"
-    })
-
-    const cap_expr = conditional({
-        state: entries_ptr.state,
-        condition: in.writable,
-        yes: in.src_len,
-        no: symbols.zero
-    })
-
-    const entry_fields_start = (
-        - w_ctrl.state.context.source.field_base
-        - add integers.narrow(w_ctrl.state.fields.name.length)
+    const align_expr = call(
+        s.context,
+        from_units,
+        [align_64],
+        false
     )
 
-    const w_state = w_ctrl.state
-    const w_fields = w_state.fields
-    const w_rest = w_state.omit("context", "fields")
+    const five_lit = integer(s.context, 5)
+    const four_lit = integer(s.context, 4)
 
-    const f_ek = append({
-        table: w_fields,
-        name: "key",
-        value: in.try_key,
-        comptime_parameter: false
-    })
+    const buckets_x5 = binary(
+        s.context,
+        B.Multiply,
+        setup.buckets_id,
+        five_lit
+    )
 
-    const f_ev = append({
-        table: f_ek,
-        name: "val",
-        value: in.try_val,
-        comptime_parameter: false
-    })
+    const call_bucket_raw = call(
+        s.context,
+        setup.aligned_alloc_fn,
+        [syms.byte_type, align_expr, buckets_x5],
+        false
+    )
 
-    const copied_entry = object({
-        state: cap_expr.state,
-        first: entry_fields_start,
-        count: 2
-    })
+    const try_bucket_raw = tryValue(s.context, call_bucket_raw)
 
-    const res_start =
-        copied_entry.state.source.field_base + integers.narrow(f_ev.name.length)
+    const u32_ty = primitive(s.context, P.U32)
 
-    const res_specs = [
-        { name: "entries".bytes, value: entries_ptr.id },
-        { name: "len".bytes, value: in.src_len },
-        { name: "cap".bytes, value: cap_expr.id },
-        { name: "ctrl".bytes, value: in.ctrl_id },
-        { name: "slots".bytes, value: in.slots_id },
-        { name: "bucket_mask".bytes, value: in.src_mask },
-        { name: "growth_left".bytes, value: src_growth_left.id }
-    ]
+    const w_slots = wrapper(s, K.ManyPointer, u32_ty)
+    const w_ctrl = wrapper(s, K.ManyPointer, syms.byte_type)
 
-    const f_res = loop({ tbl: f_ev, pos: 0 }, {
-        while: s => s.pos < res_specs.length,
-        next: s => {
-            s.tbl = append({
-                table: s.tbl,
-                name: res_specs[s.pos].name,
-                value: res_specs[s.pos].value,
-                comptime_parameter: false
-            })
-            s.pos += 1
-        },
-        return: s => s.tbl
-    })
+    const raw_ptr = field(s.context, setup.bucket_raw_id, "ptr")
 
-    const res_obj = object({ state: copied_entry.state, first: res_start, count: 7 })
+    const aligned_raw = builtin(s.context, F.AlignCast, [raw_ptr])
+    const slots_expr = builtin(s.context, F.PtrCast, [aligned_raw])
+
+    const buckets_x4 = binary(
+        s.context,
+        B.Multiply,
+        setup.buckets_id,
+        four_lit
+    )
+
+    const ctrl_expr = binary(
+        s.context,
+        B.Add,
+        raw_ptr,
+        buckets_x4
+    )
+
+    const dst_slots = slice(
+        s.context,
+        { target: setup.slots_id, start: syms.zero, end: setup.buckets_id }
+    )
+
+    const src_slots_slc = slice(
+        s.context,
+        { target: src_slots, start: syms.zero, end: setup.buckets_id }
+    )
+
+    const copy_slots = builtin(s.context, F.Memcpy, [dst_slots, src_slots_slc])
+
+    const dst_ctrl = slice(
+        s.context,
+        { target: setup.ctrl_id, start: syms.zero, end: setup.buckets_id }
+    )
+
+    const src_ctrl_slc = slice(
+        s.context,
+        { target: src_ctrl, start: syms.zero, end: setup.buckets_id }
+    )
+
+    const copy_ctrl = builtin(s.context, F.Memcpy, [dst_ctrl, src_ctrl_slc])
+
+    const entries_ptr = field(s.context, setup.entries_id, "ptr")
+
+    const cap_expr = conditional(
+        s.context,
+        { condition: setup.writable, yes: setup.src_len, no: syms.zero }
+    )
+
+    const first = s.source.bases.field_base + integers.narrow(s.fields.name.length)
+
+    appendField(s, { name: "key", value: try_key })
+    appendField(s, { name: "val", value: try_val })
+
+    const copied_entry = object(s.context, { first, count: 2 })
+
+    const res_start = s.source.bases.field_base + integers.narrow(s.fields.name.length)
+
+    appendField(s, { name: "entries", value: entries_ptr })
+    appendField(s, { name: "len", value: setup.src_len })
+    appendField(s, { name: "cap", value: cap_expr })
+    appendField(s, { name: "ctrl", value: setup.ctrl_id })
+    appendField(s, { name: "slots", value: setup.slots_id })
+    appendField(s, { name: "bucket_mask", value: setup.src_mask })
+    appendField(s, { name: "growth_left", value: src_growth_left })
+
+    const res_obj = object(s.context, { first: res_start, count: 7 })
 
     return {
-        state: { ...w_rest, context: res_obj.state, fields: f_res },
-        try_bucket_raw: try_bucket_raw.id,
-        slots_type: w_slots.id,
-        slots_expr: slots_expr.id,
-        ctrl_type: w_ctrl.id,
-        ctrl_expr: ctrl_expr.id,
-        copy_slots: copy_slots.id,
-        copy_ctrl: copy_ctrl.id,
-        copied_entry: copied_entry.id,
-        res_obj: res_obj.id
+        try_bucket_raw,
+        slots_type: w_slots,
+        slots_expr,
+        ctrl_type: w_ctrl,
+        ctrl_expr,
+        copy_slots,
+        copy_ctrl,
+        copied_entry,
+        res_obj
     }
 }

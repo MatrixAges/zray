@@ -39,12 +39,9 @@ export enum Method {
     CopyShallow
 }
 
-export type Input = {
-    bases: Bases,
-    exported: bool,
-    declaration_base: u32,
-    needs: GrowthNeeds
-}
+export type Source = { bases: Bases, exported: bool, declaration_base: u32 }
+
+export type Input = Source & { needs: GrowthNeeds }
 
 export type Symbols = {
     element: u32,
@@ -83,19 +80,16 @@ export type Extra = {
     catch_scope_body_len: u32[]
 }
 
-export type State = {
-    source: Input,
+export type GrowthState = {
+    source: Source,
     context: Context,
     statements: Statements,
     scopes: Loops,
     fields: Fields,
     declarations: Declarations,
     extra: Extra,
-    symbols: Symbols,
     valid: bool
 }
-
-export type Node = { state: State, id: u32 }
 
 export type Output = {
     context: Context,
@@ -114,7 +108,6 @@ export type Output = {
 export type Range = { first: u32, count: u32 }
 
 export type Renewal = {
-    state: State,
     value: u32,
     info: u32,
     path: u32,

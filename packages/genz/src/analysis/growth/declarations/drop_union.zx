@@ -1,3 +1,4 @@
+import { stdPath } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     builtin,
@@ -5,11 +6,8 @@ import {
     comptime as comptimeExpr,
     field,
     identifier,
-    importPath as imported,
-    standard_name,
     subscript
-} from "@/ast/context"
-import { branch, evaluate, open, result } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
@@ -19,148 +17,100 @@ import { drop_name, drop_union_name } from "../const"
 import complete from "./complete"
 import { idx_name, value_name } from "./const"
 import { Method } from "./model"
+import { branch, evaluate, open, result } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const { symbols } = in
+export default function dropUnion(mut s: GrowthState, syms: Symbols): void {
+    const t_id = syms.element
+    const idx = identifier(s.context, idx_name.bytes)
+    const val = identifier(s.context, value_name.bytes)
 
-    const t_id = symbols.element
-    const idx = identifier({ state: in.context, name: idx_name.bytes })
-    const val = identifier({ state: idx.state, name: value_name.bytes })
+    const ti = builtin(s.context, F.TypeInfo, [t_id])
+    const ti_union = field(s.context, ti, "union")
+    const field_names = field(s.context, ti_union, "field_names")
+    const field_types = field(s.context, ti_union, "field_types")
+    const len = field(s.context, field_names, "len")
 
-    const ti = builtin({ state: val.state, name: F.TypeInfo, arguments: [t_id] })
-    const ti_union = field({ state: ti.state, target: ti.id, name: "union" })
+    const less = binary(
+        s.context,
+        B.Less,
+        idx,
+        len
+    )
 
-    const field_names = field({
-        state: ti_union.state,
-        target: ti_union.id,
-        name: "field_names"
-    })
+    const cond = comptimeExpr(s.context, less)
+    const fname = subscript(s.context, field_names, idx)
+    const ftype = subscript(s.context, field_types, idx)
 
-    const field_types = field({
-        state: field_names.state,
-        target: ti_union.id,
-        name: "field_types"
-    })
+    const active_tag_fn = stdPath(s.context, ["meta", "activeTag"])
 
-    const len = field({ state: field_types.state, target: field_names.id, name: "len" })
+    const active_tag = call(
+        s.context,
+        active_tag_fn,
+        [val],
+        false
+    )
 
-    const less = binary({
-        state: len.state,
-        operator: B.Less,
-        left: idx.id,
-        right: len.id
-    })
+    const tag_fn = stdPath(s.context, ["meta", "Tag"])
 
-    const cond = comptimeExpr({ state: less.state, value: less.id })
-    const fname = subscript({ state: cond.state, target: field_names.id, index: idx.id })
-    const ftype = subscript({ state: fname.state, target: field_types.id, index: idx.id })
+    const tag_ty = call(
+        s.context,
+        tag_fn,
+        [t_id],
+        false
+    )
 
-    const active_tag_fn = imported({
-        state: ftype.state,
-        module: standard_name,
-        path: ["meta", "activeTag"]
-    })
+    const tag_member = builtin(s.context, F.Field, [tag_ty, fname])
 
-    const active_tag = call({
-        state: active_tag_fn.state,
-        callee: active_tag_fn.id,
-        arguments: [val.id],
-        fallible: false
-    })
+    const tag_match = binary(
+        s.context,
+        B.Equal,
+        active_tag,
+        tag_member
+    )
 
-    const tag_fn = imported({
-        state: active_tag.state,
-        module: standard_name,
-        path: ["meta", "Tag"]
-    })
+    const payload = builtin(s.context, F.Field, [val, fname])
 
-    const tag_ty = call({
-        state: tag_fn.state,
-        callee: tag_fn.id,
-        arguments: [t_id],
-        fallible: false
-    })
+    const drop_fn = identifier(s.context, drop_name.bytes)
 
-    const tag_member = builtin({
-        state: tag_ty.state,
-        name: F.Field,
-        arguments: [tag_ty.id, fname.id]
-    })
+    const call_drop = call(
+        s.context,
+        drop_fn,
+        [ftype, syms.allocator, payload],
+        false
+    )
 
-    const tag_match = binary({
-        state: tag_member.state,
-        operator: B.Equal,
-        left: active_tag.id,
-        right: tag_member.id
-    })
+    const next_idx = binary(
+        s.context,
+        B.Add,
+        idx,
+        syms.one
+    )
 
-    const payload = builtin({
-        state: tag_match.state,
-        name: F.Field,
-        arguments: [val.id, fname.id]
-    })
+    const union_fn = identifier(s.context, drop_union_name.bytes)
 
-    const drop_fn = identifier({ state: payload.state, name: drop_name.bytes })
-
-    const call_drop = call({
-        state: drop_fn.state,
-        callee: drop_fn.id,
-        arguments: [ftype.id, symbols.allocator, payload.id],
-        fallible: false
-    })
-
-    const next_idx = binary({
-        state: call_drop.state,
-        operator: B.Add,
-        left: idx.id,
-        right: symbols.one
-    })
-
-    const union_fn = identifier({ state: next_idx.state, name: drop_union_name.bytes })
-
-    const step_call = call({
-        state: union_fn.state,
-        callee: union_fn.id,
-        arguments: [
+    const step_call = call(
+        s.context,
+        union_fn,
+        [
             t_id,
-            next_idx.id,
-            symbols.allocator,
-            val.id
+            next_idx,
+            syms.allocator,
+            val
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const yes_scope = open(in.statements)
-    const match_scope = open(yes_scope.state)
+    const yes_scope = open(s)
+    const match_scope = open(s)
 
-    const hit_drop = evaluate({
-        state: match_scope.state,
-        value: call_drop.id,
-        discard: false
-    })
+    evaluate(s, call_drop, false)
+    result(s, null)
+    branch(s, match_scope, { condition: tag_match })
 
-    const hit_ret = result({ state: hit_drop, value: null })
+    evaluate(s, step_call, false)
+    branch(s, yes_scope, { condition: cond })
 
-    const after_match = branch({
-        scope: { ...match_scope, state: hit_ret },
-        condition: tag_match.id
-    })
-
-    const step_eval = evaluate({
-        state: after_match,
-        value: step_call.id,
-        discard: false
-    })
-
-    const stmts = branch({
-        scope: { ...yes_scope, state: step_eval },
-        condition: cond.id
-    })
-
-    return complete({
-        state: { ...in, context: step_call.state, statements: stmts },
-        method: Method.DropUnion
-    })
+    complete(s, syms, Method.DropUnion)
 }

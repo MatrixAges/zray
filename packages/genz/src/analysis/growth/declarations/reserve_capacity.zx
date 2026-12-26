@@ -1,14 +1,13 @@
+import { stdPath } from "@/analysis/runtime_ast/mut"
 import {
     binary,
     builtin,
     call,
     conditional,
     identifier,
-    importPath,
     integer,
     text
-} from "@/ast/context"
-import { binding, close, open, result } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     constant_temp,
     ExpressionsBinaryOperator as B,
@@ -18,89 +17,62 @@ import {
 
 import caught from "./caught"
 import { minimum_byte_capacity, minimum_capacity } from "./const"
+import { binding, finish, open, result } from "./stmt"
 
-import type { Node as Output, State as Growth } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = {
-    state: Growth,
-    cap: u32,
-    needed: u32,
-    elem_size: u32
-}
+export type Input = { cap: u32, needed: u32, elem_size: u32 }
 
-export default function (in: Input): Output {
-    const { state } = in
-    const { symbols } = state
+export default function reserveCapacity(
+    mut s: GrowthState,
+    syms: Symbols,
+    spec: Input
+): u32 {
+    const add = stdPath(s.context, ["math", "add"])
 
-    const add = importPath({ state: state.context, module: "std", path: ["math", "add"] })
+    const sum = call(
+        s.context,
+        add,
+        [syms.size, spec.cap, spec.cap],
+        false
+    )
 
-    const sum = call({
-        state: add.state,
-        callee: add.id,
-        arguments: [symbols.size, in.cap, in.cap],
-        fallible: false
-    })
+    const oom = text(s.context, E.ErrorValue, "OutOfMemory")
 
-    const oom = text({ state: sum.state, kind: E.ErrorValue, value: "OutOfMemory" })
+    const scope = open(s)
 
-    const scope = open(state.statements)
+    result(s, oom)
 
-    const failure = close(result({ state: scope.state, value: oom.id }))
+    const failure = finish(s, scope)
 
-    const checked_sum = caught({
-        state: {
-            ...state,
-            context: oom.state,
-            statements: {
-                ...failure.state,
-                root_tags: scope.parent_tags,
-                root_offsets: scope.parent_offsets
-            }
-        },
-        value: sum.id,
-        first: failure.first,
-        count: failure.count
-    })
+    const checked_sum = caught(s, sum, failure)
 
-    const is_byte = binary({
-        state: checked_sum.state.context,
-        operator: B.Equal,
-        left: in.elem_size,
-        right: symbols.one
-    })
+    const is_byte = binary(
+        s.context,
+        B.Equal,
+        spec.elem_size,
+        syms.one
+    )
 
-    const cap_byte = integer({ state: is_byte.state, value: minimum_byte_capacity })
-    const minimum = integer({ state: cap_byte.state, value: minimum_capacity })
+    const cap_byte = integer(s.context, minimum_byte_capacity)
+    const minimum = integer(s.context, minimum_capacity)
 
-    const min_expr = conditional({
-        state: minimum.state,
-        condition: is_byte.id,
-        yes: cap_byte.id,
-        no: minimum.id
-    })
+    const min_expr = conditional(
+        s.context,
+        { condition: is_byte, yes: cap_byte, no: minimum }
+    )
 
     const min_name = "min_cap"
 
-    const min_bind = binding({
+    binding(s, {
         synthetic: constant_temp,
-        state: checked_sum.state.statements,
         name: min_name.bytes,
-        type_expr: symbols.size,
-        value: min_expr.id,
+        type_expr: syms.size,
+        value: min_expr,
         mutable: false
     })
 
-    const min_cap = identifier({ state: min_expr.state, name: min_name.bytes })
+    const min_cap = identifier(s.context, min_name.bytes)
 
-    const grown = builtin({
-        state: min_cap.state,
-        name: F.Max,
-        arguments: [in.needed, checked_sum.id, min_cap.id]
-    })
-
-    return {
-        id: grown.id,
-        state: { ...checked_sum.state, context: grown.state, statements: min_bind }
-    }
+    return builtin(s.context, F.Max, [spec.needed, checked_sum, min_cap])
 }
-

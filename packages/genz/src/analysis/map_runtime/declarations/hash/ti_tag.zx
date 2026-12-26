@@ -1,32 +1,19 @@
-import { binary, comptime, text } from "@/ast/context"
+import { binary, comptime, text } from "@/ast/emit"
 import { ExpressionsBinaryOperator, ExpressionsKind } from "@/printer/model"
 
-import type { Node as Output, State } from "../model"
+import type { Context } from "@/ast/emit"
 
-export type Input = { state: State, ti: u32, tag: string }
+export type Input = { ti: u32, tag: string }
 
-export default function (in: Input): Output {
-    const tag_lit = text({
-        state: in.state.ast.context,
-        kind: ExpressionsKind.EnumLiteral,
-        value: in.tag.bytes
-    })
+export default function tiTag(mut ctx: Context, spec: Input): u32 {
+    const tag_lit = text(ctx, ExpressionsKind.EnumLiteral, spec.tag.bytes)
 
-    const eq_expr = binary({
-        state: tag_lit.state,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: in.ti,
-        right: tag_lit.id
-    })
+    const eq_expr = binary(
+        ctx,
+        ExpressionsBinaryOperator.Equal,
+        spec.ti,
+        tag_lit
+    )
 
-    const res = comptime({ state: eq_expr.state, value: eq_expr.id })
-
-    return {
-        id: res.id,
-        state: {
-            ...in.state,
-            ast.context: res.state,
-            ast.valid: in.state.ast.valid && res.state.valid
-        }
-    }
+    return comptime(ctx, eq_expr)
 }

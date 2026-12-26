@@ -1,9 +1,3 @@
-import integers from "std:integer"
-
-import { functionValue as makeFunction } from "@/ast/declarations"
-import { functionValue as makeAppend } from "@/ast/declarations/table"
-import { close as makeClose } from "@/ast/statements/builder"
-
 import { slice_type } from "../../types/state"
 import {
     reserve_name,
@@ -29,21 +23,22 @@ import {
     copy_shallow_name,
     duplicate_name
 } from "../const"
+import appendFunction from "./append_function"
 import { Method } from "./model"
 import makeParameters from "./parameters"
+import { close } from "./stmt"
 
-import type { State } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = { state: State, method: Method }
+export default function complete(
+    mut s: GrowthState,
+    syms: Symbols,
+    method: Method
+): void {
+    const body = close(s)
+    const signature = makeParameters(s, syms, method)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const body = makeClose(in.state.statements)
-    const signature = makeParameters(in)
-    const state = signature.state
-
-    const name = match in.method {
+    const name = match method {
         Method.Reserve => reserve_name,
         Method.ReserveExclusiveRaw => reserve_exclusive_raw_name,
         Method.ReserveExclusive => reserve_exclusive_name,
@@ -71,7 +66,7 @@ export default function (in: Input): Output {
         _ => renew_name
     }
 
-    const exported = match in.method {
+    const exported = match method {
         Method.RecordCopy => false,
         Method.ConvertFields => false,
         Method.ConvertValue => false,
@@ -88,36 +83,18 @@ export default function (in: Input): Output {
         _ => true
     }
 
-    const no_inline = match in.method {
+    const no_inline = match method {
         Method.ReserveExclusiveRaw => true,
         Method.Duplicate => true,
         _ => false
     }
 
-    const declaration = makeFunction({
-        base: integers.narrow(state.declarations.tags.length),
-        name: name.bytes,
-        parameters_start: signature.first,
-        parameters_count: signature.count,
-        return_type: signature.return_type,
-        body_start: body.first,
-        body_count: body.count,
+    appendFunction(s, {
+        name,
+        signature,
+        body,
         exported,
-        abi_export: false,
-        inlined: in.method == Method.Reserve || in.method == Method.PushExclusive,
+        inlined: method == Method.Reserve || method == Method.PushExclusive,
         no_inline
     })
-
-    const appended = makeAppend({
-        state: state.declarations,
-        value: declaration.table,
-        parameter_base: 0
-    })
-
-    return {
-        ...state,
-        statements: body.state,
-        declarations: appended.state,
-        valid: state.valid && declaration.valid && appended.valid
-    }
 }

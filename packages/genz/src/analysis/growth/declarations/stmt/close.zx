@@ -1,0 +1,15 @@
+import integers from "std:integer"
+
+import type { GrowthState, Range } from "../model"
+
+export default function close(mut s: GrowthState): Range {
+    const first = s.statements.base + integers.narrow(s.statements.tags.length)
+    const count = integers.narrow(s.statements.root_tags.length)
+
+    s.statements.tags = s.statements.tags.concat(s.statements.root_tags).value
+    s.statements.offsets = s.statements.offsets.concat(s.statements.root_offsets).value
+    s.statements.root_tags = []
+    s.statements.root_offsets = []
+
+    return { first, count }
+}

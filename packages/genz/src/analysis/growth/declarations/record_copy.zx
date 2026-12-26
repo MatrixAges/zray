@@ -7,80 +7,61 @@ import {
     identifier,
     importPath,
     integer
-} from "@/ast/context"
-import { branch, evaluate, open } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
 
-import type { State } from "./model"
+import { branch, evaluate, open } from "./stmt"
 
-export type Input = { state: State, tag: u64 }
+import type { GrowthState, Symbols } from "./model"
 
-export type Output = State
+export default function recordCopy(
+    mut s: GrowthState,
+    syms: Symbols,
+    tag_value: u64
+): void {
+    const items_id = syms.items
+    const zero_id = syms.zero
 
-export default function (in: Input): Output {
-    const { state } = in
+    const builtin_module = importPath(s.context, "builtin".bytes)
+    const flag = field(s.context, builtin_module, "is_test")
 
-    const items_id = state.symbols.items
-    const zero_id = state.symbols.zero
+    const test = comptimeExpr(s.context, flag)
+    const callee = identifier(s.context, "recordCopy")
+    const tag = integer(s.context, tag_value)
 
-    const flag = importPath({
-        state: state.context,
-        module: "builtin",
-        path: ["is_test"]
-    })
+    const address = builtin(s.context, ExpressionsBuiltinName.ReturnAddress, [])
 
-    const test = comptimeExpr({ state: flag.state, value: flag.id })
-    const callee = identifier({ state: test.state, name: "recordCopy" })
-    const tag = integer({ state: callee.state, value: in.tag })
+    const record = call(
+        s.context,
+        callee,
+        [tag, address],
+        false
+    )
 
-    const address = builtin({
-        state: tag.state,
-        name: ExpressionsBuiltinName.ReturnAddress,
-        arguments: []
-    })
+    if (tag_value == 1) {
+        const length = field(s.context, items_id, "len")
 
-    const record = call({
-        state: address.state,
-        callee: callee.id,
-        arguments: [tag.id, address.id],
-        fallible: false
-    })
+        const nonempty = binary(
+            s.context,
+            ExpressionsBinaryOperator.Greater,
+            length,
+            zero_id
+        )
 
-    if (in.tag == 1) {
-        const length = field({ state: record.state, target: items_id, name: "len" })
+        const scope = open(s)
+        const inner = open(s)
 
-        const nonempty = binary({
-            state: length.state,
-            operator: ExpressionsBinaryOperator.Greater,
-            left: length.id,
-            right: zero_id
-        })
+        evaluate(s, record, false)
 
-        const scope = open(state.statements)
-        const inner = open(scope.state)
-        const invoke = evaluate({ state: inner.state, value: record.id, discard: false })
+        branch(s, inner, { condition: nonempty })
 
-        const guarded = branch({
-            scope: { ...inner, state: invoke },
-            condition: nonempty.id
-        })
+        branch(s, scope, { condition: test })
 
-        return {
-            ...state,
-            context: nonempty.state,
-            statements: branch({
-                scope: { ...scope, state: guarded },
-                condition: test.id
-            })
-        }
+        return
     }
 
-    const scope = open(state.statements)
-    const invoke = evaluate({ state: scope.state, value: record.id, discard: false })
+    const scope = open(s)
 
-    return {
-        ...state,
-        context: record.state,
-        statements: branch({ scope: { ...scope, state: invoke }, condition: test.id })
-    }
+    evaluate(s, record, false)
+    branch(s, scope, { condition: test })
 }

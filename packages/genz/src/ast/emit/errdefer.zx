@@ -1,0 +1,15 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context } from "./model"
+
+export default function errdefer(mut ctx: Context, value: u32): void {
+    const offset = ctx.statements.errdefer_expression.length
+
+    if (!stmtHeader(ctx, StatementsKind.ErrdeferExpression, offset)) {
+        return
+    }
+
+    ctx.statements.errdefer_expression =
+        ctx.statements.errdefer_expression.push(value).value
+}

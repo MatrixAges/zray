@@ -1,13 +1,4 @@
-import {
-    boolean as makeBoolean,
-    identifier as makeIdentifier,
-    initialize as makeInitialize,
-    integer as makeInteger,
-    primitive as makePrimitive
-} from "@/ast/context"
-import { create as makeDeclarations } from "@/ast/declarations/table"
-import { empty as makeFields } from "@/ast/fields"
-import { initialize as makeStatements } from "@/ast/statements/builder"
+import { boolean as makeBoolean, identifier, integer, primitive } from "@/ast/emit"
 import { ExpressionsPrimitive as P } from "@/printer/model"
 
 import { renewal_pair_size } from "../const"
@@ -21,85 +12,45 @@ import {
     t_name
 } from "./const"
 
-import type { State, Input as Source } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = Source
+export default function prepare(mut s: GrowthState): Symbols {
+    const element = identifier(s.context, t_name.bytes)
+    const allocator = identifier(s.context, allocator_name.bytes)
+    const items = identifier(s.context, items_name.bytes)
+    const count = identifier(s.context, count_name.bytes)
+    const minimum = identifier(s.context, minimum_name.bytes)
+    const exact = identifier(s.context, exact_name.bytes)
+    const frontier = identifier(s.context, frontier_name.bytes)
+    const size = primitive(s.context, P.Usize)
+    const type_type = primitive(s.context, P.Type)
+    const boolean = primitive(s.context, P.Bool)
+    const unit = primitive(s.context, P.Void)
+    const byte_type = primitive(s.context, P.U8)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const element = makeIdentifier({
-        state: makeInitialize(in.bases),
-        name: t_name.bytes,
-    })
-
-    const allocator = makeIdentifier({ state: element.state, name: allocator_name.bytes })
-    const items = makeIdentifier({ state: allocator.state, name: items_name.bytes })
-    const count = makeIdentifier({ state: items.state, name: count_name.bytes })
-    const minimum = makeIdentifier({ state: count.state, name: minimum_name.bytes })
-    const exact = makeIdentifier({ state: minimum.state, name: exact_name.bytes })
-    const frontier = makeIdentifier({ state: exact.state, name: frontier_name.bytes })
-    const size = makePrimitive({ state: frontier.state, value: P.Usize })
-    const type_type = makePrimitive({ state: size.state, value: P.Type })
-    const boolean = makePrimitive({ state: type_type.state, value: P.Bool })
-    const unit = makePrimitive({ state: boolean.state, value: P.Void })
-    const byte_type = makePrimitive({ state: unit.state, value: P.U8 })
-
-    const zero = makeInteger({ state: byte_type.state, value: 0 })
-    const one = makeInteger({ state: zero.state, value: 1 })
-    const two = makeInteger({ state: one.state, value: renewal_pair_size })
-    const yes = makeBoolean({ state: two.state, value: true })
-    const no = makeBoolean({ state: yes.state, value: false })
+    const zero = integer(s.context, 0)
+    const one = integer(s.context, 1)
+    const two = integer(s.context, renewal_pair_size)
+    const yes = makeBoolean(s.context, true)
+    const no = makeBoolean(s.context, false)
 
     return {
-        source: in,
-        context: no.state,
-        statements: makeStatements(in.bases.statement_base),
-        scopes: {
-            scope_start: [],
-            scope_len: [],
-            while_loop_condition: [],
-            while_loop_body_start: [],
-            while_loop_body_len: [],
-            while_loop_capture: []
-        },
-        fields: makeFields({}),
-        declarations: makeDeclarations({}),
-        extra: {
-            optional_type: [],
-            mutable_slice: [],
-            many_pointer: [],
-            container_type_fields_start: [],
-            container_type_fields_len: [],
-            container_type_declarations_start: [],
-            container_type_declarations_len: [],
-            error_union_payload: [],
-            error_union_errors: [],
-            error_union_inferred: [],
-            catch_scope_value: [],
-            catch_scope_capture: [],
-            catch_scope_body_start: [],
-            catch_scope_body_len: [],
-        },
-        symbols: {
-            element: element.id,
-            allocator: allocator.id,
-            items: items.id,
-            count: count.id,
-            minimum: minimum.id,
-            exact: exact.id,
-            frontier: frontier.id,
-            size: size.id,
-            type_type: type_type.id,
-            boolean: boolean.id,
-            unit: unit.id,
-            byte_type: byte_type.id,
-            zero: zero.id,
-            one: one.id,
-            two: two.id,
-            yes: yes.id,
-            no: no.id,
-        },
-        valid: true
+        element,
+        allocator,
+        items,
+        count,
+        minimum,
+        exact,
+        frontier,
+        size,
+        type_type,
+        boolean,
+        unit,
+        byte_type,
+        zero,
+        one,
+        two,
+        yes,
+        no
     }
 }

@@ -1,14 +1,25 @@
-import { appendFields, stmtPos } from "@/analysis/runtime_ast"
-import { assignment, binary, object, subscript } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { appendFields } from "@/analysis/runtime_ast/mut"
+import { assignment, binary, object, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
 import promoteEntryField from "./promote_entry_field"
 import promoteEpochGuards from "./promote_epoch_guards"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Output = {
+    not_in_arena: u32,
+    len_zero_start: u32,
+    len_zero_count: u32,
+    not_arena_start: u32,
+    not_arena_count: u32,
+    prom_start: u32,
+    prom_count: u32
+}
 
 export type Input = {
-    state: State,
     self_entries: u32,
     self_len: u32,
     self_ctrl: u32,
@@ -27,114 +38,81 @@ export type Input = {
     i: u32
 }
 
-export type Output = {
-    state: State,
-    not_in_arena: u32,
-    len_zero_start: u32,
-    len_zero_count: u32,
-    not_arena_start: u32,
-    not_arena_count: u32,
-    prom_start: u32,
-    prom_count: u32
-}
-
-export default function (in: Input): Output {
-    const s0 = in.state
-
-    const guards = promoteEpochGuards({
-        state: s0,
-        self_entries: in.self_entries,
-        self_len: in.self_len,
-        self_ctrl: in.self_ctrl,
-        self_slots: in.self_slots,
-        self_mask: in.self_mask,
-        self_growth: in.self_growth,
-        src_arena: in.src_arena,
-        ac_fn: in.ac_fn
+export default function promoteEpochLoop(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const guards = promoteEpochGuards(s, symbols, {
+        self_entries: spec.self_entries,
+        self_len: spec.self_len,
+        self_ctrl: spec.self_ctrl,
+        self_slots: spec.self_slots,
+        self_mask: spec.self_mask,
+        self_growth: spec.self_growth,
+        src_arena: spec.src_arena,
+        ac_fn: spec.ac_fn
     })
 
-    const prom_key = promoteEntryField({
-        state: guards.state,
-        type_id: s0.symbols.k,
-        dst: in.dst,
-        src_arena: in.src_arena,
-        map: in.map,
-        map_alloc: in.map_alloc,
-        self_entries: in.self_entries,
-        i: in.i,
+    const prom_key = promoteEntryField(s.context, {
+        type_id: symbols.k,
+        dst: spec.dst,
+        src_arena: spec.src_arena,
+        map: spec.map,
+        map_alloc: spec.map_alloc,
+        self_entries: spec.self_entries,
+        i: spec.i,
         field_name: "key",
-        stats: in.stats,
-        claim: in.claim,
-        promote_fn: in.promote_fn
+        stats: spec.stats,
+        claim: spec.claim,
+        promote_fn: spec.promote_fn
     })
 
-    const prom_val = promoteEntryField({
-        state: prom_key.state,
-        type_id: s0.symbols.v,
-        dst: in.dst,
-        src_arena: in.src_arena,
-        map: in.map,
-        map_alloc: in.map_alloc,
-        self_entries: in.self_entries,
-        i: in.i,
+    const prom_val = promoteEntryField(s.context, {
+        type_id: symbols.v,
+        dst: spec.dst,
+        src_arena: spec.src_arena,
+        map: spec.map,
+        map_alloc: spec.map_alloc,
+        self_entries: spec.self_entries,
+        i: spec.i,
         field_name: "val",
-        stats: in.stats,
-        claim: in.claim,
-        promote_fn: in.promote_fn
+        stats: spec.stats,
+        claim: spec.claim,
+        promote_fn: spec.promote_fn
     })
 
-    const entry_fields = appendFields({
-        state: prom_val.state.ast,
-        fields: [
-            { name: "key", value: prom_key.id },
-            { name: "val", value: prom_val.id }
-        ]
-    })
+    const entry_fields = appendFields(
+        s,
+        [ { name: "key", value: prom_key }, { name: "val", value: prom_val } ]
+    )
 
-    const prom_entry = object({
-        state: entry_fields.state.context,
-        first: entry_fields.start,
-        count: entry_fields.count
-    })
+    const prom_entry = object(
+        s.context,
+        { first: entry_fields.start, count: entry_fields.count }
+    )
 
-    const new_at = subscript({
-        state: prom_entry.state,
-        target: in.new_entries,
-        index: in.i
-    })
+    const new_at = subscript(s.context, spec.new_entries, spec.i)
 
-    const i_next = binary({
-        state: new_at.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: in.i,
-        right: s0.symbols.one
-    })
+    const i_next = binary(
+        s.context,
+        ExpressionsBinaryOperator.Add,
+        spec.i,
+        symbols.one
+    )
 
-    const a5 = {
-        ...entry_fields.state,
-        context: i_next.state,
-        valid: entry_fields.state.valid && i_next.state.valid
-    }
+    const prom_start = stmtPos(s)
 
-    const prom_start = stmtPos(a5)
-
-    const prom_a1 = assignment({
-        state: a5.context,
-        target: new_at.id,
-        value: prom_entry.id
-    })
-
-    const prom_a2 = assignment({ state: prom_a1, target: in.i, value: i_next.id })
-    const a6 = { ...a5, context: prom_a2, valid: a5.valid && prom_a2.valid }
+    assignment(s.context, new_at, prom_entry)
+    assignment(s.context, spec.i, i_next)
 
     return {
-        state: { ...prom_val.state, ast: a6 },
         not_in_arena: guards.not_in_arena,
         len_zero_start: guards.len_zero_start,
         len_zero_count: guards.len_zero_count,
         not_arena_start: guards.not_arena_start,
         not_arena_count: guards.not_arena_count,
         prom_start,
-        prom_count: stmtPos(a6) - prom_start
+        prom_count: stmtPos(s) - prom_start
     }
 }

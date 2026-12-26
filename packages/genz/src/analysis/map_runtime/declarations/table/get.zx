@@ -1,67 +1,39 @@
-import {
-    addFn,
-    branchStmt,
-    methodCall,
-    stmtPos,
-    wrapper
-} from "@/analysis/runtime_ast"
-import { field, identifier, result, subscript } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, methodCall, wrapper } from "@/analysis/runtime_ast/mut"
+import { branch, field, identifier, result, subscript } from "@/ast/emit"
 import { ExpressionsKind } from "@/printer/model"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function get(mut s: RuntimeState, symbols: Symbols): void {
+    const opt_v = wrapper(s, ExpressionsKind.OptionalType, symbols.v)
 
-export type Output = State
+    const key_id = identifier(s.context, "key")
+    const slot_id = identifier(s.context, "slot")
 
-export default function (in: Input): Output {
-    const opt_v = wrapper({
-        state: in.ast,
-        kind: ExpressionsKind.OptionalType,
-        value: in.symbols.v
-    })
+    const self_entries = field(s.context, symbols.self_id, "entries")
 
-    const { symbols } = in
+    const entry_at = subscript(s.context, self_entries, slot_id)
+    const entry_val = field(s.context, entry_at, "val")
 
-    const key_id = identifier({ state: opt_v.state.context, name: "key" })
-    const slot_id = identifier({ state: key_id.state, name: "slot" })
+    const find_call = methodCall(
+        s.context,
+        symbols.self_id,
+        "findEntry",
+        [key_id]
+    )
 
-    const self_entries = field({
-        state: slot_id.state,
-        target: symbols.self_id,
-        name: "entries"
-    })
+    const hit_start = stmtPos(s)
 
-    const entry_at = subscript({
-        state: self_entries.state,
-        target: self_entries.id,
-        index: slot_id.id
-    })
+    result(s.context, entry_val)
 
-    const entry_val = field({ state: entry_at.state, target: entry_at.id, name: "val" })
+    const hit_count = stmtPos(s) - hit_start
 
-    const find_call = methodCall({
-        state: {
-            ...opt_v.state,
-            context: entry_val.state,
-            valid: opt_v.state.valid && entry_val.state.valid
-        },
-        target: symbols.self_id,
-        member: "findEntry",
-        arguments: [key_id.id]
-    })
+    const body_start = stmtPos(s)
 
-    const a_pre = find_call.state
-    const hit_start = stmtPos(a_pre)
-    const r_hit = result({ state: a_pre.context, value: entry_val.id })
-    const a_hit = { ...a_pre, context: r_hit, valid: a_pre.valid && r_hit.valid }
-    const hit_count = stmtPos(a_hit) - hit_start
-
-    const body_start = stmtPos(a_hit)
-
-    const a_br = branchStmt({
-        state: a_hit,
-        condition: find_call.id,
+    branch(s.context, {
+        condition: find_call,
         yes_start: hit_start,
         yes_count: hit_count,
         no_start: 0,
@@ -69,23 +41,20 @@ export default function (in: Input): Output {
         capture: "slot"
     })
 
-    const r_null = result({ state: a_br.context, value: symbols.null_val })
-    const a_done = { ...a_br, context: r_null, valid: a_br.valid && r_null.valid }
+    result(s.context, symbols.null_val)
 
-    return {
-        ...in,
-        ast: addFn({
-            state: a_done,
-            name: "get",
-            params: [
-                { name: "self", value: symbols.this_type },
-                { name: "key", value: symbols.k }
-            ],
-            return_type: opt_v.id,
-            body_start,
-            body_count: stmtPos(a_done) - body_start,
-            inlined: true,
-            exported: true
-        })
-    }
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "get",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "key", value: symbols.k }
+        ],
+        return_type: opt_v,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
 }

@@ -1,45 +1,36 @@
-import {
-    addFn,
-    branchStmt,
-    callId,
-    stmtPos,
-    whileLoop
-} from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, callId } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binding,
+    branch,
     call,
     errdefer,
     expressionStatement,
     identifier,
     result,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 
 import { allocBuckets, coldHint } from "../ast"
-import makeEnv from "./env"
 import setSlowAlloc from "./set_slow_alloc"
 import setSlowInit from "./set_slow_init"
 import setSlowInsert from "./set_slow_insert"
 import setSlowPrep from "./set_slow_prep"
 import setSlowProbe from "./set_slow_probe"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+import type { Env } from "./env"
 
-export type Input = State
+export default function setSlow(mut s: RuntimeState, symbols: Symbols, env: Env): void {
+    const prep = setSlowPrep(s, symbols, env)
 
-export type Output = State
+    const init_blk = setSlowInit(s, symbols, { env, val_id: prep.val_id })
 
-export default function (in: Input): Output {
-    const prep = setSlowPrep(makeEnv(in))
-
-    const { env } = prep
-    const { symbols } = env.state
-
-    const init_blk = setSlowInit({ env, val_id: prep.val_id })
-
-    const probe_blk = setSlowProbe({
-        env: { ...env, state: init_blk.state },
+    const probe_blk = setSlowProbe(s, symbols, {
+        env,
         val_id: prep.val_id,
         tag_id: prep.tag_id,
         gmask_id: prep.gmask_id,
@@ -49,8 +40,8 @@ export default function (in: Input): Output {
         empty_bucket_id: prep.empty_bucket_id
     })
 
-    const ins_blk = setSlowInsert({
-        env: { ...env, state: probe_blk.state },
+    const ins_blk = setSlowInsert(s, symbols, {
+        env,
         tag_id: prep.tag_id,
         new_len_id: prep.new_len_id,
         target_bcount_id: prep.target_bcount_id,
@@ -60,8 +51,8 @@ export default function (in: Input): Output {
         entry_obj: prep.entry_obj
     })
 
-    const alloc_plan = setSlowAlloc({
-        env: { ...env, state: ins_blk.state },
+    const alloc_plan = setSlowAlloc(s, symbols, {
+        env,
         tag_id: prep.tag_id,
         new_len_id: prep.new_len_id,
         target_bcount_id: prep.target_bcount_id,
@@ -71,33 +62,26 @@ export default function (in: Input): Output {
         entry_obj: prep.entry_obj
     })
 
-    const new_entries_id = identifier({
-        state: alloc_plan.state.ast.context,
-        name: "new_entries"
-    })
+    const new_entries_id = identifier(s.context, "new_entries")
 
-    const free_new_entries = call({
-        state: new_entries_id.state,
-        callee: env.free_fn,
-        arguments: [new_entries_id.id],
-        fallible: false
-    })
+    const free_new_entries = call(
+        s.context,
+        env.free_fn,
+        [new_entries_id],
+        false
+    )
 
-    const free_old_call = callId({
-        state: {
-            ...alloc_plan.state.ast,
-            context: free_new_entries.state,
-            valid: alloc_plan.state.ast.valid && free_new_entries.state.valid
-        },
-        name: "freeOldBuffers",
-        arguments: [symbols.self_id, symbols.allocator, env.excl_id]
-    })
+    const free_old_call = callId(
+        s.context,
+        "freeOldBuffers",
+        [symbols.self_id, symbols.allocator, env.excl_id]
+    )
 
-    const body_start = stmtPos(free_old_call.state)
-    const s_cold = coldHint({ ...alloc_plan.state, ast: free_old_call.state })
+    const body_start = stmtPos(s)
 
-    const a_init = branchStmt({
-        state: s_cold.ast,
+    coldHint(s.context)
+
+    branch(s.context, {
         condition: prep.mask_zero,
         yes_start: init_blk.start,
         yes_count: init_blk.count,
@@ -105,74 +89,60 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const b_h = binding({ state: a_init.context, name: "h", value: prep.hash_call })
-    const b_tag = binding({ state: b_h, name: "tag", value: prep.h2_call })
+    binding(s.context, { name: "h", value: prep.hash_call })
+    binding(s.context, { name: "tag", value: prep.h2_call })
 
-    const b_gm = binding({
-        state: b_tag,
-        name: "gmask",
-        type_expr: symbols.u32_prim,
-        value: prep.gmask_expr
-    })
+    binding(
+        s.context,
+        { name: "gmask", type_expr: symbols.u32_prim, value: prep.gmask_expr }
+    )
 
-    const v_g = variable({
-        state: b_gm,
-        name: "g",
-        type_expr: symbols.u32_prim,
-        value: prep.init_g
-    })
+    variable(s.context, { name: "g", type_expr: symbols.u32_prim, value: prep.init_g })
 
-    const v_step = variable({
-        state: v_g,
-        name: "step",
-        type_expr: symbols.u32_prim,
-        value: symbols.zero
-    })
+    variable(
+        s.context,
+        { name: "step", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
 
-    const v_ft = variable({
-        state: v_step,
-        name: "first_tomb",
-        type_expr: symbols.u32_prim,
-        value: prep.tomb_sent
-    })
+    variable(
+        s.context,
+        { name: "first_tomb", type_expr: symbols.u32_prim, value: prep.tomb_sent }
+    )
 
-    const v_eb = variable({
-        state: v_ft,
-        name: "empty_bucket",
-        type_expr: symbols.u32_prim,
-        value: symbols.zero
-    })
+    variable(
+        s.context,
+        { name: "empty_bucket", type_expr: symbols.u32_prim, value: symbols.zero }
+    )
 
-    const a_probe = whileLoop({
-        state: { ...a_init, context: v_eb, valid: a_init.valid && v_eb.valid },
-        condition: symbols.yes,
-        body_start: probe_blk.start,
-        body_count: probe_blk.count
-    })
+    whileLoop(
+        s.context,
+        {
+            condition: symbols.yes,
+            body_start: probe_blk.start,
+            body_count: probe_blk.count
+        }
+    )
 
-    const b_nl = binding({
-        state: a_probe.context,
-        name: "new_len",
-        type_expr: symbols.u32_prim,
-        value: prep.new_len_expr
-    })
+    binding(
+        s.context,
+        { name: "new_len", type_expr: symbols.u32_prim, value: prep.new_len_expr }
+    )
 
-    const b_tb = binding({
-        state: b_nl,
-        name: "target_bcount",
-        type_expr: symbols.u32_prim,
-        value: prep.cap_call
-    })
+    binding(
+        s.context,
+        { name: "target_bcount", type_expr: symbols.u32_prim, value: prep.cap_call }
+    )
 
-    const b_nr = binding({
-        state: b_tb,
-        name: "need_rehash",
-        type_expr: symbols.bool_prim,
-        value: prep.need_rehash_expr
-    })
+    binding(
+        s.context,
+        {
+            name: "need_rehash",
+            type_expr: symbols.bool_prim,
+            value: prep.need_rehash_expr
+        }
+    )
 
-    const a_ins = branchStmt({
-        state: { ...a_probe, context: b_nr, valid: a_probe.valid && b_nr.valid },
+    branch(s.context, {
         condition: ins_blk.can_excl,
         yes_start: ins_blk.start,
         yes_count: ins_blk.count,
@@ -180,15 +150,12 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const v_cap = variable({
-        state: a_ins.context,
-        name: "new_cap",
-        type_expr: symbols.u32_prim,
-        value: alloc_plan.init_cap
-    })
+    variable(
+        s.context,
+        { name: "new_cap", type_expr: symbols.u32_prim, value: alloc_plan.init_cap }
+    )
 
-    const a_cg = branchStmt({
-        state: { ...a_ins, context: v_cap, valid: a_ins.valid && v_cap.valid },
+    branch(s.context, {
         condition: alloc_plan.cap_lt,
         yes_start: alloc_plan.cap_grow_start,
         yes_count: alloc_plan.cap_grow_count,
@@ -196,16 +163,11 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const b_e = binding({
-        state: a_cg.context,
-        name: "new_entries",
-        value: alloc_plan.try_e
-    })
+    binding(s.context, { name: "new_entries", value: alloc_plan.try_e })
 
-    const ed_e = errdefer({ state: b_e, value: free_new_entries.id })
+    errdefer(s.context, free_new_entries)
 
-    const a_cpe = branchStmt({
-        state: { ...a_cg, context: ed_e, valid: a_cg.valid && ed_e.valid },
+    branch(s.context, {
         condition: alloc_plan.len_pos,
         yes_start: alloc_plan.cp_e_start,
         yes_count: alloc_plan.cp_e_count,
@@ -213,16 +175,9 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const a_e = assignment({
-        state: a_cpe.context,
-        target: alloc_plan.new_e_at,
-        value: alloc_plan.entry_obj
-    })
+    assignment(s.context, alloc_plan.new_e_at, alloc_plan.entry_obj)
 
-    const a_buckets_in = { ...a_cpe, context: a_e, valid: a_cpe.valid && a_e.valid }
-
-    const s_buckets = allocBuckets({
-        state: { ...s_cold, ast: a_buckets_in },
+    allocBuckets(s, symbols, {
         alloc_target: symbols.allocator,
         bcount: alloc_plan.target_bcount_id,
         raw_name: "raw",
@@ -230,19 +185,16 @@ export default function (in: Input): Output {
         ctrl_name: "new_ctrl"
     })
 
-    const v_gl = variable({
-        state: s_buckets.ast.context,
-        name: "next_growth_left",
-        type_expr: symbols.u32_prim,
-        value: alloc_plan.init_gl
-    })
+    variable(
+        s.context,
+        {
+            name: "next_growth_left",
+            type_expr: symbols.u32_prim,
+            value: alloc_plan.init_gl
+        }
+    )
 
-    const a_rh = branchStmt({
-        state: {
-            ...s_buckets.ast,
-            context: v_gl,
-            valid: s_buckets.ast.valid && v_gl.valid
-        },
+    branch(s.context, {
         condition: alloc_plan.do_rehash,
         yes_start: alloc_plan.rehash_yes_start,
         yes_count: alloc_plan.rehash_yes_count,
@@ -250,38 +202,26 @@ export default function (in: Input): Output {
         no_count: alloc_plan.rehash_no_count
     })
 
-    const s_free_old = expressionStatement({
-        state: a_rh.context,
-        value: free_old_call.id
+    expressionStatement(s.context, free_old_call)
+    result(s.context, alloc_plan.ret_tuple)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "setSlow",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: env.alloc_type },
+            { name: "key", value: symbols.k },
+            { name: "val", value: symbols.v },
+            { name: "val_cap", value: symbols.usize_prim },
+            { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
+            { name: "drop_prev", value: symbols.bool_prim, comptime_parameter: true }
+        ],
+        return_type: env.ret_type,
+        body_start,
+        body_count,
+        no_inline: true,
+        exported: false
     })
-
-    const r_ctx = result({ state: s_free_old, value: alloc_plan.ret_tuple })
-
-    const a_done = { ...a_rh, context: r_ctx, valid: a_rh.valid && r_ctx.valid }
-
-    return {
-        ...s_buckets,
-        ast: addFn({
-            state: a_done,
-            name: "setSlow",
-            params: [
-                { name: "self", value: symbols.this_type },
-                { name: "allocator", value: env.alloc_type },
-                { name: "key", value: symbols.k },
-                { name: "val", value: symbols.v },
-                { name: "val_cap", value: symbols.usize_prim },
-                { name: "exclusive", value: symbols.bool_prim, comptime_parameter: true },
-                {
-                    name: "drop_prev",
-                    value: symbols.bool_prim,
-                    comptime_parameter: true
-                }
-            ],
-            return_type: env.ret_type,
-            body_start,
-            body_count: stmtPos(a_done) - body_start,
-            no_inline: true,
-            exported: false
-        })
-    }
 }

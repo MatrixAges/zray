@@ -1,85 +1,39 @@
-import {
-    addFn,
-    branchStmt,
-    callId,
-    stdPath,
-    stmtPos
-} from "@/analysis/runtime_ast"
-import { builtin, expressionStatement, identifier, pointer } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, callId, stdPath } from "@/analysis/runtime_ast/mut"
+import { branch, builtin, expressionStatement, identifier, pointer } from "@/ast/emit"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import structFieldStep from "./struct_field_step"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function structFields(mut s: RuntimeState, symbols: Symbols): void {
+    const hasher_id = identifier(s.context, "hasher")
+    const val_id = identifier(s.context, "val")
+    const wyhash_ty = stdPath(s.context, ["hash", "Wyhash"])
+    const wyhash_ptr = pointer(s.context, wyhash_ty)
+    const step = structFieldStep(s.context, symbols)
+    const f_val = builtin(s.context, ExpressionsBuiltinName.Field, [val_id, step.fname])
+    const call_hash = callId(s.context, "hashInto", [hasher_id, f_val])
 
-export type Output = State
+    const call_next = callId(s.context, "hashStructFields", [
+        step.t_id,
+        step.next_idx,
+        hasher_id,
+        val_id
+    ])
 
-export default function (in: Input): Output {
-    const syms = in.symbols
+    const yes_start = stmtPos(s)
 
-    const hasher_id = identifier({ state: in.ast.context, name: "hasher" })
-    const val_id = identifier({ state: hasher_id.state, name: "val" })
+    expressionStatement(s.context, call_hash)
+    expressionStatement(s.context, call_next)
 
-    const wyhash_ty = stdPath({
-        state: {
-            ...in.ast,
-            context: val_id.state,
-            valid: in.ast.valid && val_id.state.valid
-        },
-        parts: ["hash", "Wyhash"]
-    })
+    const yes_count = stmtPos(s) - yes_start
 
-    const wyhash_ptr = pointer({ state: wyhash_ty.state.context, value: wyhash_ty.id })
+    const body_start = stmtPos(s)
 
-    const step = structFieldStep({
-        ...in,
-        ast.context: wyhash_ptr.state,
-        ast.valid: wyhash_ty.state.valid && wyhash_ptr.state.valid
-    })
-
-    const f_val = builtin({
-        state: step.state.ast.context,
-        name: ExpressionsBuiltinName.Field,
-        arguments: [val_id.id, step.fname]
-    })
-
-    const call_hash = callId({
-        state: {
-            ...step.state.ast,
-            context: f_val.state,
-            valid: step.state.ast.valid && f_val.state.valid
-        },
-        name: "hashInto",
-        arguments: [hasher_id.id, f_val.id]
-    })
-
-    const call_next = callId({
-        state: call_hash.state,
-        name: "hashStructFields",
-        arguments: [
-            step.t_id,
-            step.next_idx,
-            hasher_id.id,
-            val_id.id
-        ]
-    })
-
-    const a_pre = call_next.state
-    const yes_start = stmtPos(a_pre)
-
-    const yes_c1 = expressionStatement({ state: a_pre.context, value: call_hash.id })
-
-    const yes_c2 = expressionStatement({ state: yes_c1, value: call_next.id })
-
-    const a_yes = { ...a_pre, context: yes_c2, valid: a_pre.valid && yes_c2.valid }
-
-    const yes_count = stmtPos(a_yes) - yes_start
-    const body_start = stmtPos(a_yes)
-
-    const a_body = branchStmt({
-        state: a_yes,
+    branch(s.context, {
         condition: step.cond,
         yes_start,
         yes_count,
@@ -87,21 +41,19 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    return {
-        ...step.state,
-        ast: addFn({
-            state: a_body,
-            name: "hashStructFields",
-            params: [
-                { name: "T", value: syms.type_prim, comptime_parameter: true },
-                { name: "idx", value: syms.usize_prim, comptime_parameter: true },
-                { name: "hasher", value: wyhash_ptr.id },
-                { name: "val", value: step.t_id }
-            ],
-            return_type: syms.void_prim,
-            body_start,
-            body_count: stmtPos(a_body) - body_start,
-            exported: false
-        })
-    }
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "hashStructFields",
+        params: [
+            { name: "T", value: symbols.type_prim, comptime_parameter: true },
+            { name: "idx", value: symbols.usize_prim, comptime_parameter: true },
+            { name: "hasher", value: wyhash_ptr },
+            { name: "val", value: step.t_id }
+        ],
+        return_type: symbols.void_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
 }

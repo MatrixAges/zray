@@ -5,147 +5,108 @@ import {
     conditional,
     field,
     identifier,
-    method,
     nullValue
-} from "@/ast/context"
-import { assignment, branch, close, open } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     call_list_from_slice,
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as F
+    ExpressionsBuiltinName as F,
+    call_list_view
 } from "@/printer/model"
 
-import { view } from "../../state/list"
 import { ptr_field, len_field, cap_field } from "../../types/state"
 import { allocate_name, reserve_exclusive_name } from "../const"
 import { child_name, pointer_name, v_name } from "./const"
+import listMethod from "./list_method"
+import { assignment, branch, finish, open } from "./stmt"
 
-import type { Renewal } from "./model"
+import type { GrowthState, Symbols, Renewal } from "./model"
 
-export type Input = Renewal
+export default function renewWrapped(
+    mut s: GrowthState,
+    syms: Symbols,
+    renewal: Renewal
+): Renewal {
+    const parent = open(s)
+    const capacity = field(s.context, renewal.value, cap_field.bytes)
 
-export type Output = Renewal
+    const borrowed = binary(
+        s.context,
+        B.Equal,
+        capacity,
+        syms.zero
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+    const items = listMethod(
+        s.context,
+        renewal.value,
+        call_list_view,
+        []
+    )
 
-    const parent = open(in.state.statements)
+    const length = field(s.context, renewal.value, len_field.bytes)
+    const ptr = field(s.context, renewal.value, ptr_field.bytes)
 
-    const capacity = field({
-        state: in.state.context,
-        target: in.value,
-        name: cap_field.bytes
-    })
+    const ptr_type = builtin(s.context, F.TypeOf, [ptr])
+    const info = builtin(s.context, F.TypeInfo, [ptr_type])
 
-    const borrowed = binary({
-        state: capacity.state,
-        operator: B.Equal,
-        left: capacity.id,
-        right: symbols.zero
-    })
+    const pointer = field(s.context, info, pointer_name.bytes)
+    const element = field(s.context, pointer, child_name.bytes)
 
-    const items = view({ state: borrowed.state, target: in.value })
+    const reserve = identifier(s.context, reserve_exclusive_name.bytes)
 
-    const length = field({ state: items.state, target: in.value, name: len_field.bytes })
-    const ptr = field({ state: length.state, target: in.value, name: ptr_field.bytes })
-
-    const ptr_type = builtin({ state: ptr.state, name: F.TypeOf, arguments: [ptr.id] })
-
-    const info = builtin({
-        state: ptr_type.state,
-        name: F.TypeInfo,
-        arguments: [ptr_type.id]
-    })
-
-    const pointer = field({
-        state: info.state,
-        target: info.id,
-        name: pointer_name.bytes
-    })
-
-    const element = field({
-        state: pointer.state,
-        target: pointer.id,
-        name: child_name.bytes
-    })
-
-    const reserve = identifier({
-        state: element.state,
-        name: reserve_exclusive_name.bytes
-    })
-
-    const grown = call({
-        state: reserve.state,
-        callee: reserve.id,
-        arguments: [
-            element.id,
-            symbols.allocator,
-            in.value,
-            length.id,
-            symbols.no,
-            symbols.zero
+    const grown = call(
+        s.context,
+        reserve,
+        [
+            element,
+            syms.allocator,
+            renewal.value,
+            length,
+            syms.no,
+            syms.zero
         ],
-        fallible: true
-    })
+        true
+    )
 
-    const allocate = identifier({ state: grown.state, name: allocate_name.bytes })
+    const allocate = identifier(s.context, allocate_name.bytes)
 
-    const copied = call({
-        state: allocate.state,
-        callee: allocate.id,
-        arguments: [
-            element.id,
-            symbols.allocator,
-            items.id,
-            length.id,
-            symbols.yes,
-            symbols.zero
+    const copied = call(
+        s.context,
+        allocate,
+        [
+            element,
+            syms.allocator,
+            items,
+            length,
+            syms.yes,
+            syms.zero
         ],
-        fallible: true
-    })
+        true
+    )
 
-    const layout = identifier({ state: copied.state, name: v_name.bytes })
+    const layout = identifier(s.context, v_name.bytes)
 
-    const no_capacity = nullValue(layout.state)
+    const no_capacity = nullValue(s.context)
 
-    const exact = method({
-        state: no_capacity.state,
-        target: layout.id,
-        path: ["fromSlice"],
-        call_kind: call_list_from_slice,
-        arguments: [copied.id, no_capacity.id]
-    })
+    const exact = listMethod(
+        s.context,
+        layout,
+        call_list_from_slice,
+        [copied, no_capacity]
+    )
 
-    const renewed = conditional({
-        state: exact.state,
-        condition: symbols.exact,
-        yes: exact.id,
-        no: grown.id
-    })
+    const renewed = conditional(
+        s.context,
+        { condition: syms.exact, yes: exact, no: grown }
+    )
 
-    const body = open(parent.state)
+    const body = open(s)
 
-    const assigned = assignment({
-        state: body.state,
-        target: in.value,
-        value: renewed.id
-    })
+    assignment(s, renewal.value, renewed)
+    branch(s, body, { condition: borrowed })
 
-    const updated = branch({
-        scope: { ...body, state: assigned },
-        condition: borrowed.id
-    })
+    const body_range = finish(s, parent)
 
-    const wrapped = close(updated)
-
-    return {
-        ...in,
-        state.context: renewed.state,
-        state.statements: {
-            ...wrapped.state,
-            root_tags: parent.parent_tags,
-            root_offsets: parent.parent_offsets
-        },
-        wrapped_body: { first: wrapped.first, count: wrapped.count }
-    }
+    return { ...renewal, wrapped_body: body_range }
 }

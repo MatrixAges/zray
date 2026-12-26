@@ -1,11 +1,5 @@
-import {
-    standard_name,
-    constSlice,
-    identifier,
-    importPath as imported,
-    pointer,
-    primitive
-} from "@/ast/context"
+import { stdPath } from "@/analysis/runtime_ast/mut"
+import { constSlice, identifier, pointer, primitive } from "@/ast/emit"
 import { ExpressionsKind, ExpressionsPrimitive } from "@/printer/model"
 
 import {
@@ -33,88 +27,62 @@ import {
 import pathType from "./path_type"
 import wrapper from "./wrapper"
 
-import type { State, Node as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export type Input = { state: State, name: string }
-
-export default function (in: Input): Output {
-    if (in.name == path_name) {
-        return pathType(in.state)
+export default function parameterType(
+    mut s: GrowthState,
+    syms: Symbols,
+    name: string
+): u32 {
+    if (name == path_name) {
+        return pathType(s.context, syms)
     }
 
-    if (in.name == out_name) {
-        const dst = identifier({ state: in.state.context, name: dst_name.bytes })
+    if (name == out_name) {
+        const dst = identifier(s.context, dst_name.bytes)
 
-        const value = pointer({ state: dst.state, value: dst.id })
-
-        return { state: { ...in.state, context: value.state }, id: value.id }
+        return pointer(s.context, dst)
     }
 
-    if (in.name == allocator_name) {
-        const value = imported({
-            state: in.state.context,
-            module: standard_name,
-            path: [mem_name, allocator_type_name]
-        })
-
-        return { state: { ...in.state, context: value.state }, id: value.id }
+    if (name == allocator_name) {
+        return stdPath(s.context, [mem_name, allocator_type_name])
     }
 
-    if (in.name == elem_align_name) {
-        const value = imported({
-            state: in.state.context,
-            module: standard_name,
-            path: [mem_name, alignment_type_name]
-        })
-
-        return { state: { ...in.state, context: value.state }, id: value.id }
+    if (name == elem_align_name) {
+        return stdPath(s.context, [mem_name, alignment_type_name])
     }
 
-    if (in.name == ptr_name) {
-        return wrapper({
-            state: in.state,
-            kind: ExpressionsKind.ManyPointer,
-            value: in.state.symbols.byte_type
-        })
+    if (name == ptr_name) {
+        return wrapper(s, ExpressionsKind.ManyPointer, syms.byte_type)
     }
 
-    if (in.name == items_name) {
-        const value = constSlice({
-            state: in.state.context,
-            value: in.state.symbols.element
-        })
-
-        return { state: { ...in.state, context: value.state }, id: value.id }
+    if (name == items_name) {
+        return constSlice(s.context, syms.element)
     }
 
     const is_anytype = (
-        - in.name == target_name
-        - or in.name == list_name
-        - or in.name == src_name
+        - name == target_name
+        - or name == list_name
+        - or name == src_name
     )
 
     if (is_anytype) {
-        const value = primitive({
-            state: in.state.context,
-            value: ExpressionsPrimitive.Anytype
-        })
-
-        return { state: { ...in.state, context: value.state }, id: value.id }
+        return primitive(s.context, ExpressionsPrimitive.Anytype)
     }
 
-    const id = match in.name {
-        "tag" => in.state.symbols.byte_type,
-        t_name => in.state.symbols.type_type,
-        dst_name => in.state.symbols.type_type,
-        idx_name => in.state.symbols.size,
-        item_name => in.state.symbols.element,
-        value_name => in.state.symbols.element,
-        frontier_name => in.state.symbols.boolean,
-        "_" => in.state.symbols.boolean,
-        exact_name => in.state.symbols.boolean,
-        writable_name => in.state.symbols.boolean,
-        _ => in.state.symbols.size
+    const id = match name {
+        "tag" => syms.byte_type,
+        t_name => syms.type_type,
+        dst_name => syms.type_type,
+        idx_name => syms.size,
+        item_name => syms.element,
+        value_name => syms.element,
+        frontier_name => syms.boolean,
+        "_" => syms.boolean,
+        exact_name => syms.boolean,
+        writable_name => syms.boolean,
+        _ => syms.size
     }
 
-    return { state: in.state, id }
+    return id
 }

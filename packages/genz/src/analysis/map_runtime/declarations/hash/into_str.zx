@@ -1,4 +1,5 @@
-import { asType, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { asType } from "@/analysis/runtime_ast/mut"
 import {
     address,
     binary,
@@ -10,101 +11,68 @@ import {
     field,
     identifier,
     result
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
-import type { HashCase, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { HashCase, Symbols } from "../model"
 
 export type Input = {
-    state: State,
     key_id: u32,
     key_ty: u32,
     as_bytes: u32,
     update_fn: u32
 }
 
-export type Output = { state: State, branch: HashCase }
+export default function intoStr(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): HashCase {
+    const const_u8_slice = constSlice(s.context, symbols.u8_prim)
+    const len_u64_id = identifier(s.context, "len_u64")
+    const key_len = field(s.context, spec.key_id, "len")
+    const len_u64_val = asType(s.context, symbols.u64_prim, key_len)
+    const len_addr = address(s.context, len_u64_id)
 
-export default function (in: Input): Output {
-    const syms = in.state.symbols
+    const len_bytes = call(
+        s.context,
+        spec.as_bytes,
+        [len_addr],
+        false
+    )
 
-    const const_u8_slice = constSlice({
-        state: in.state.ast.context,
-        value: syms.u8_prim
-    })
+    const upd_len = call(
+        s.context,
+        spec.update_fn,
+        [len_bytes],
+        false
+    )
 
-    const len_u64_id = identifier({ state: const_u8_slice.state, name: "len_u64" })
+    const upd_str = call(
+        s.context,
+        spec.update_fn,
+        [spec.key_id],
+        false
+    )
 
-    const key_len = field({ state: len_u64_id.state, target: in.key_id, name: "len" })
+    const str_yes_start = stmtPos(s)
 
-    const len_u64_val = asType({
-        state: {
-            ...in.state.ast,
-            context: key_len.state,
-            valid: in.state.ast.valid && key_len.state.valid
-        },
-        target_type: syms.u64_prim,
-        value: key_len.id
-    })
+    binding(s.context, { name: "len_u64", value: len_u64_val })
+    expressionStatement(s.context, upd_len)
+    expressionStatement(s.context, upd_str)
+    result(s.context, symbols.unit_val)
 
-    const len_addr = address({ state: len_u64_val.state.context, value: len_u64_id.id })
+    const str_yes_count = stmtPos(s) - str_yes_start
 
-    const len_bytes = call({
-        state: len_addr.state,
-        callee: in.as_bytes,
-        arguments: [len_addr.id],
-        fallible: false
-    })
+    const str_eq = binary(
+        s.context,
+        ExpressionsBinaryOperator.Equal,
+        spec.key_ty,
+        const_u8_slice
+    )
 
-    const upd_len = call({
-        state: len_bytes.state,
-        callee: in.update_fn,
-        arguments: [len_bytes.id],
-        fallible: false
-    })
+    const is_str = comptime(s.context, str_eq)
 
-    const upd_str = call({
-        state: upd_len.state,
-        callee: in.update_fn,
-        arguments: [in.key_id],
-        fallible: false
-    })
-
-    const a_pre = {
-        ...len_u64_val.state,
-        context: upd_str.state,
-        valid: len_u64_val.state.valid && upd_str.state.valid
-    }
-
-    const str_yes_start = stmtPos(a_pre)
-
-    const c1 = binding({ state: a_pre.context, name: "len_u64", value: len_u64_val.id })
-
-    const c2 = expressionStatement({ state: c1, value: upd_len.id })
-    const c3 = expressionStatement({ state: c2, value: upd_str.id })
-    const c4 = result({ state: c3, value: syms.unit_val })
-
-    const a_done = { ...a_pre, context: c4, valid: a_pre.valid && c4.valid }
-
-    const str_yes_count = stmtPos(a_done) - str_yes_start
-
-    const str_eq = binary({
-        state: a_done.context,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: in.key_ty,
-        right: const_u8_slice.id
-    })
-
-    const is_str = comptime({ state: str_eq.state, value: str_eq.id })
-
-    const a_res = {
-        ...a_done,
-        context: is_str.state,
-        valid: a_done.valid && is_str.state.valid
-    }
-
-    return {
-        state: { ...in.state, ast: a_res },
-        branch: { cond: is_str.id, yes_start: str_yes_start, yes_count: str_yes_count }
-    }
+    return { cond: is_str, yes_start: str_yes_start, yes_count: str_yes_count }
 }

@@ -1,121 +1,65 @@
-import {
-    assignment,
-    binding,
-    branch,
-    evaluate,
-    open,
-    result,
-    whileLoop
-} from "@/ast/statements/builder"
-
 import complete from "./complete"
 import exprs from "./drop_exprs"
 import dropMap from "./drop_map"
 import dropPtrSlice from "./drop_ptr_slice"
 import dropSlice from "./drop_slice"
 import { Method } from "./model"
+import {
+    assignment,
+    binding,
+    branch,
+    evaluate,
+    guard,
+    open,
+    result,
+    whileLoop
+} from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const e = exprs(in)
-    const st = e.state
+export default function drop(mut s: GrowthState, syms: Symbols): void {
+    const e = exprs(s, syms)
 
-    const { symbols } = st
+    guard(s, e.c_plain, null)
 
-    const plain_scope = open(st.statements)
-    const plain_ret = result({ state: plain_scope.state, value: null })
+    const opt_scope = open(s)
+    const opt_inner = open(s)
 
-    const after_plain = branch({
-        scope: { ...plain_scope, state: plain_ret },
-        condition: e.c_plain
-    })
+    evaluate(s, e.call_opt, false)
+    branch(s, opt_inner, { condition: e.val_id, capture: "inner" })
 
-    const opt_scope = open(after_plain)
-    const opt_inner = open(opt_scope.state)
+    result(s, null)
+    branch(s, opt_scope, { condition: e.c_opt })
 
-    const opt_eval = evaluate({
-        state: opt_inner.state,
-        value: e.call_opt,
-        discard: false
-    })
+    const arr_scope = open(s)
+    const arr_nonplain_scope = open(s)
 
-    const opt_unwrap = branch({
-        scope: { ...opt_inner, state: opt_eval },
-        condition: e.val_id,
-        capture: "inner"
-    })
-
-    const opt_ret = result({ state: opt_unwrap, value: null })
-
-    const after_opt = branch({
-        scope: { ...opt_scope, state: opt_ret },
-        condition: e.c_opt
-    })
-
-    const arr_scope = open(after_opt)
-    const arr_nonplain_scope = open(arr_scope.state)
-
-    const b_arr_idx = binding({
-        state: arr_nonplain_scope.state,
+    binding(s, {
         name: "arr_idx",
-        type_expr: symbols.size,
-        value: symbols.zero,
+        type_expr: syms.size,
+        value: syms.zero,
         mutable: true
     })
 
-    const arr_lp = open(b_arr_idx)
-    const arr_eval = evaluate({ state: arr_lp.state, value: e.arr_call, discard: false })
+    const arr_lp = open(s)
 
-    const arr_step = assignment({
-        state: arr_eval,
-        target: e.arr_idx_id,
-        value: e.arr_next
-    })
+    evaluate(s, e.arr_call, false)
+    assignment(s, e.arr_idx_id, e.arr_next)
 
-    const built_arr = whileLoop({
-        scope: { ...arr_lp, state: arr_step },
-        columns: st.scopes.pick(
-            "while_loop_condition",
-            "while_loop_body_start",
-            "while_loop_body_len",
-            "while_loop_capture"
-        ),
-        condition: e.arr_lt
-    })
+    whileLoop(s, arr_lp, e.arr_lt)
 
-    const after_arr_nonplain = branch({
-        scope: { ...arr_nonplain_scope, state: built_arr.state },
-        condition: e.c_arr_nonplain
-    })
+    branch(s, arr_nonplain_scope, { condition: e.c_arr_nonplain })
 
-    const arr_ret = result({ state: after_arr_nonplain, value: null })
+    result(s, null)
+    branch(s, arr_scope, { condition: e.c_arr })
 
-    const after_arr = branch({
-        scope: { ...arr_scope, state: arr_ret },
-        condition: e.c_arr
-    })
+    const union_scope = open(s)
 
-    const union_scope = open(after_arr)
+    evaluate(s, e.call_union, false)
+    result(s, null)
+    branch(s, union_scope, { condition: e.c_union })
 
-    const union_eval = evaluate({
-        state: union_scope.state,
-        value: e.call_union,
-        discard: false
-    })
-
-    const union_ret = result({ state: union_eval, value: null })
-
-    const after_union = branch({
-        scope: { ...union_scope, state: union_ret },
-        condition: e.c_union
-    })
-
-    const after_ptr_slice = dropPtrSlice({
-        ctx: st.context,
-        stmts: after_union,
-        scopes: { ...st.scopes, ...built_arr.columns },
-        symbols,
+    dropPtrSlice(s, syms, {
         val_id: e.val_id,
         drop_fn: e.drop_fn,
         plain_fn: e.plain_fn,
@@ -123,24 +67,16 @@ export default function (in: Input): Output {
         ptr_info_id: e.ptr_info_id
     })
 
-    const struct_scope = open(after_ptr_slice.stmts)
+    const struct_scope = open(s)
 
-    const after_slice = dropSlice({
-        ctx: after_ptr_slice.ctx,
-        stmts: struct_scope.state,
-        scopes: after_ptr_slice.scopes,
-        symbols,
+    dropSlice(s, syms, {
         t_id: e.t_id,
         val_id: e.val_id,
         drop_fn: e.drop_fn,
         plain_fn: e.plain_fn
     })
 
-    const after_map = dropMap({
-        ctx: after_slice.ctx,
-        stmts: after_slice.stmts,
-        scopes: after_slice.scopes,
-        symbols,
+    dropMap(s, syms, {
         t_id: e.t_id,
         val_id: e.val_id,
         drop_fn: e.drop_fn,
@@ -148,26 +84,9 @@ export default function (in: Input): Output {
         u8_many_ptr: e.u8_many_ptr
     })
 
-    const fields_eval = evaluate({
-        state: after_map.stmts,
-        value: e.call_fields,
-        discard: false
-    })
+    evaluate(s, e.call_fields, false)
+    result(s, null)
+    branch(s, struct_scope, { condition: e.c_struct })
 
-    const struct_ret = result({ state: fields_eval, value: null })
-
-    const stmts = branch({
-        scope: { ...struct_scope, state: struct_ret },
-        condition: e.c_struct
-    })
-
-    return complete({
-        state: {
-            ...st,
-            context: after_map.ctx,
-            statements: stmts,
-            scopes: after_map.scopes
-        },
-        method: Method.Drop
-    })
+    complete(s, syms, Method.Drop)
 }

@@ -1,100 +1,52 @@
-import { addFn, branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
-import { builtin, identifier, result, unary } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, callId } from "@/analysis/runtime_ast/mut"
+import { branch, builtin, identifier, result, unary } from "@/ast/emit"
 import { ExpressionsBuiltinName, ExpressionsUnaryOperator } from "@/printer/model"
 
-import structFieldStep from "../hash/struct_field_step"
+import { structFieldStep } from "../hash"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function structFields(mut s: RuntimeState, symbols: Symbols): void {
+    const a_id = identifier(s.context, "a")
+    const b_id = identifier(s.context, "b")
+    const step = structFieldStep(s.context, symbols)
+    const fa = builtin(s.context, ExpressionsBuiltinName.Field, [a_id, step.fname])
+    const fb = builtin(s.context, ExpressionsBuiltinName.Field, [b_id, step.fname])
+    const call_eql = callId(s.context, "eqlAny", [fa, fb])
+    const neq = unary(s.context, ExpressionsUnaryOperator.Not, call_eql)
 
-export type Output = State
+    const ret_false_start = stmtPos(s)
 
-export default function (in: Input): Output {
-    const syms = in.symbols
+    result(s.context, symbols.no)
 
-    const a_id = identifier({ state: in.ast.context, name: "a" })
-    const b_id = identifier({ state: a_id.state, name: "b" })
+    const ret_false_count = stmtPos(s) - ret_false_start
 
-    const step = structFieldStep({
-        ...in,
-        ast.context: b_id.state,
-        ast.valid: in.ast.valid && b_id.state.valid
-    })
+    const call_next = callId(s.context, "eqlStructFields", [
+        step.t_id,
+        step.next_idx,
+        a_id,
+        b_id
+    ])
 
-    const fa = builtin({
-        state: step.state.ast.context,
-        name: ExpressionsBuiltinName.Field,
-        arguments: [a_id.id, step.fname]
-    })
+    const yes_start = stmtPos(s)
 
-    const fb = builtin({
-        state: fa.state,
-        name: ExpressionsBuiltinName.Field,
-        arguments: [b_id.id, step.fname]
-    })
-
-    const call_eql = callId({
-        state: {
-            ...step.state.ast,
-            context: fb.state,
-            valid: step.state.ast.valid && fb.state.valid
-        },
-        name: "eqlAny",
-        arguments: [fa.id, fb.id]
-    })
-
-    const neq = unary({
-        state: call_eql.state.context,
-        operator: ExpressionsUnaryOperator.Not,
-        operand: call_eql.id
-    })
-
-    const a_rf_pre = {
-        ...call_eql.state,
-        context: neq.state,
-        valid: call_eql.state.valid && neq.state.valid
-    }
-
-    const ret_false_start = stmtPos(a_rf_pre)
-
-    const rf_ctx = result({ state: a_rf_pre.context, value: syms.no })
-
-    const a_rf = { ...a_rf_pre, context: rf_ctx, valid: a_rf_pre.valid && rf_ctx.valid }
-
-    const ret_false_count = stmtPos(a_rf) - ret_false_start
-
-    const call_next = callId({
-        state: a_rf,
-        name: "eqlStructFields",
-        arguments: [
-            step.t_id,
-            step.next_idx,
-            a_id.id,
-            b_id.id
-        ]
-    })
-
-    const yes_start = stmtPos(call_next.state)
-
-    const a_yes1 = branchStmt({
-        state: call_next.state,
-        condition: neq.id,
+    branch(s.context, {
+        condition: neq,
         yes_start: ret_false_start,
         yes_count: ret_false_count,
         no_start: 0,
         no_count: 0
     })
 
-    const yes_c2 = result({ state: a_yes1.context, value: call_next.id })
+    result(s.context, call_next)
 
-    const a_yes = { ...a_yes1, context: yes_c2, valid: a_yes1.valid && yes_c2.valid }
+    const yes_count = stmtPos(s) - yes_start
 
-    const yes_count = stmtPos(a_yes) - yes_start
-    const body_start = stmtPos(a_yes)
+    const body_start = stmtPos(s)
 
-    const a_body1 = branchStmt({
-        state: a_yes,
+    branch(s.context, {
         condition: step.cond,
         yes_start,
         yes_count,
@@ -102,25 +54,21 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const body_c2 = result({ state: a_body1.context, value: syms.yes })
+    result(s.context, symbols.yes)
 
-    const a_body = { ...a_body1, context: body_c2, valid: a_body1.valid && body_c2.valid }
+    const body_count = stmtPos(s) - body_start
 
-    return {
-        ...step.state,
-        ast: addFn({
-            state: a_body,
-            name: "eqlStructFields",
-            params: [
-                { name: "T", value: syms.type_prim, comptime_parameter: true },
-                { name: "idx", value: syms.usize_prim, comptime_parameter: true },
-                { name: "a", value: step.t_id },
-                { name: "b", value: step.t_id }
-            ],
-            return_type: syms.bool_prim,
-            body_start,
-            body_count: stmtPos(a_body) - body_start,
-            exported: false
-        })
-    }
+    addFn(s, {
+        name: "eqlStructFields",
+        params: [
+            { name: "T", value: symbols.type_prim, comptime_parameter: true },
+            { name: "idx", value: symbols.usize_prim, comptime_parameter: true },
+            { name: "a", value: step.t_id },
+            { name: "b", value: step.t_id }
+        ],
+        return_type: symbols.bool_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
 }

@@ -1,9 +1,8 @@
-import { call, field, subscript, tryValue } from "@/ast/context"
+import { call, field, subscript, tryValue } from "@/ast/emit"
 
-import type { Node as Output, State } from "../model"
+import type { Context } from "@/ast/emit"
 
 export type Input = {
-    state: State,
     type_id: u32,
     dst: u32,
     src_arena: u32,
@@ -17,43 +16,25 @@ export type Input = {
     promote_fn: u32
 }
 
-export default function (in: Input): Output {
-    const entry_at = subscript({
-        state: in.state.ast.context,
-        target: in.self_entries,
-        index: in.i
-    })
+export default function promoteEntryField(mut ctx: Context, spec: Input): u32 {
+    const entry_at = subscript(ctx, spec.self_entries, spec.i)
+    const fld = field(ctx, entry_at, spec.field_name.bytes)
 
-    const fld = field({
-        state: entry_at.state,
-        target: entry_at.id,
-        name: in.field_name.bytes
-    })
-
-    const prom_call = call({
-        state: fld.state,
-        callee: in.promote_fn,
-        arguments: [
-            in.type_id,
-            in.dst,
-            in.src_arena,
-            in.map,
-            in.map_alloc,
-            fld.id,
-            in.stats,
-            in.claim
+    const prom_call = call(
+        ctx,
+        spec.promote_fn,
+        [
+            spec.type_id,
+            spec.dst,
+            spec.src_arena,
+            spec.map,
+            spec.map_alloc,
+            fld,
+            spec.stats,
+            spec.claim
         ],
-        fallible: false
-    })
+        false
+    )
 
-    const res = tryValue({ state: prom_call.state, value: prom_call.id })
-
-    return {
-        id: res.id,
-        state: {
-            ...in.state,
-            ast.context: res.state,
-            ast.valid: in.state.ast.valid && res.state.valid
-        }
-    }
+    return tryValue(ctx, prom_call)
 }

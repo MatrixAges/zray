@@ -1,38 +1,35 @@
-import { binding, close, elseBranch, open, result } from "@/ast/statements/builder"
 import { constant_temp } from "@/printer/model"
 
-import type { State as Statements } from "@/ast/statements/builder"
-import type { Output as Exprs } from "./copy_value_exprs"
+import { binding, close, elseBranch, open, result } from "./stmt"
 
-export type Input = { stmts: Statements, e: Exprs, init_val: u32 }
+import type { GrowthState } from "./model"
 
-export type Output = Statements
+export type Exprs = { writable: u32, from_slice_w: u32, from_slice_ro: u32 }
 
-export default function (in: Input): Output {
-    const { e } = in
-
-    const bound = binding({
+export default function copyValueFromSlice(
+    mut s: GrowthState,
+    e: Exprs,
+    init_val: u32
+): void {
+    binding(s, {
         synthetic: constant_temp,
-        state: in.stmts,
         name: "copied",
-        value: in.init_val,
+        value: init_val,
         mutable: false
     })
 
-    const w_yes_scope = open(bound)
+    const w_yes_scope = open(s)
 
-    const w_yes_ret = result({ state: w_yes_scope.state, value: e.from_slice_w })
+    result(s, e.from_slice_w)
 
-    const w_yes = close(w_yes_ret)
+    const w_yes = close(s)
 
-    const w_no_scope = { ...w_yes_scope, state: w_yes.state }
+    result(s, e.from_slice_ro)
 
-    const w_no_ret = result({ state: w_no_scope.state, value: e.from_slice_ro })
-
-    return elseBranch({
-        scope: { ...w_no_scope, state: w_no_ret },
-        condition: e.writable,
-        yes_first: w_yes.first,
-        yes_count: w_yes.count
-    })
+    elseBranch(
+        s,
+        w_yes_scope,
+        e.writable,
+        w_yes
+    )
 }

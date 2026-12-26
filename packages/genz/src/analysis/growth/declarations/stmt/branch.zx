@@ -1,0 +1,14 @@
+import finish from "./finish"
+import selection from "./selection"
+
+import type { GrowthState, Range } from "../model"
+import type { Saved } from "./open"
+
+export type Branch = { condition: u32, capture?: u8[], capture_reference?: bool }
+
+export default function branch(mut s: GrowthState, saved: Saved, spec: Branch): void {
+    const yes = finish(s, saved)
+    const no: Range = { first: yes.first + yes.count, count: 0 }
+
+    selection(s, { ...spec, yes, no })
+}

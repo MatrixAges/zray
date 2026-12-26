@@ -1,23 +1,16 @@
-import { asType, callId, stmtPos } from "@/analysis/runtime_ast"
-import { binary, integer, result } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { asType, callId } from "@/analysis/runtime_ast/mut"
+import { binary, integer, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import keyStrCasts from "./key_str_casts"
 import keyStrWordsLe16 from "./key_str_words_le16"
 import loadWord from "./load_word"
 
-import type { State } from "../model"
-
-export type Input = {
-    state: State,
-    key_id: u32,
-    key_len: u32,
-    key_ptr: u32,
-    ulen: u32
-}
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type Output = {
-    state: State,
     le3_start: u32,
     le3_count: u32,
     le7_start: u32,
@@ -26,54 +19,55 @@ export type Output = {
     le16_count: u32
 }
 
-export default function (in: Input): Output {
-    const four = integer({ state: in.state.ast.context, value: 4 })
-    const eight = integer({ state: four.state, value: 8 })
-    const s16 = integer({ state: eight.state, value: 16 })
-    const s24 = integer({ state: s16.state, value: 24 })
-    const s32 = integer({ state: s24.state, value: 32 })
-    const s64 = integer({ state: s32.state, value: 64 })
-    const bits_128 = integer({ state: s64.state, value: 128 })
-    const wy_p0 = integer({ state: bits_128.state, value: 11562461410679940143 })
+export type Input = {
+    key_id: u32,
+    key_len: u32,
+    key_ptr: u32,
+    ulen: u32
+}
 
-    const s_nums: State = {
-        ...in.state,
-        ast.context: wy_p0.state,
-        ast.valid: in.state.ast.valid && wy_p0.state.valid
-    }
+export default function keyStrWords(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const four = integer(s.context, 4)
+    const eight = integer(s.context, 8)
+    const s16 = integer(s.context, 16)
+    const s24 = integer(s.context, 24)
+    const s32 = integer(s.context, 32)
+    const s64 = integer(s.context, 64)
+    const bits_128 = integer(s.context, 128)
+    const wy_p0 = integer(s.context, 11562461410679940143)
 
-    const le3 = keyStrCasts({
-        state: s_nums,
-        key_id: in.key_id,
-        key_len: in.key_len,
-        ulen: in.ulen,
-        eight: eight.id,
-        s16: s16.id,
-        s24: s24.id
+    const le3 = keyStrCasts(s, symbols, {
+        key_id: spec.key_id,
+        key_len: spec.key_len,
+        ulen: spec.ulen,
+        eight,
+        s16,
+        s24
     })
 
-    const le7 = buildLe7({
-        state: le3.state,
-        key_len: in.key_len,
-        key_ptr: in.key_ptr,
-        ulen: in.ulen,
-        four: four.id,
-        s32: s32.id
+    const le7 = buildLe7(s, symbols, {
+        key_len: spec.key_len,
+        key_ptr: spec.key_ptr,
+        ulen: spec.ulen,
+        four,
+        s32
     })
 
-    const le16 = keyStrWordsLe16({
-        state: le7.state,
-        key_len: in.key_len,
-        key_ptr: in.key_ptr,
-        ulen: in.ulen,
-        eight: eight.id,
-        s64: s64.id,
-        bits_128: bits_128.id,
-        wy_p0: wy_p0.id
+    const le16 = keyStrWordsLe16(s, symbols, {
+        key_len: spec.key_len,
+        key_ptr: spec.key_ptr,
+        ulen: spec.ulen,
+        eight,
+        s64,
+        bits_128,
+        wy_p0
     })
 
     return {
-        state: le16.state,
         le3_start: le3.start,
         le3_count: le3.count,
         le7_start: le7.start,
@@ -83,100 +77,77 @@ export default function (in: Input): Output {
     }
 }
 
-function buildLe7(spec: {
-    state: State,
+function buildLe7(mut s: RuntimeState, symbols: Symbols, spec: {
     key_len: u32,
     key_ptr: u32,
     ulen: u32,
     four: u32,
     s32: u32
-}): { state: State, start: u32, count: u32 } {
-    const { symbols } = spec.state
-
-    const w0 = loadWord({
-        state: spec.state,
+}): { start: u32, count: u32 } {
+    const w0 = loadWord(s.context, {
         ptr: spec.key_ptr,
         off: symbols.zero,
         width: spec.four,
         target_type: symbols.u32_prim
     })
 
-    const off = binary({
-        state: w0.state.ast.context,
-        operator: O.Subtract,
-        left: spec.key_len,
-        right: spec.four
-    })
+    const off = binary(
+        s.context,
+        O.Subtract,
+        spec.key_len,
+        spec.four
+    )
 
-    const hi_ptr = binary({
-        state: off.state,
-        operator: O.Add,
-        left: spec.key_ptr,
-        right: off.id
-    })
+    const hi_ptr = binary(
+        s.context,
+        O.Add,
+        spec.key_ptr,
+        off
+    )
 
-    const w1 = loadWord({
-        state: { ...w0.state, ast.context: hi_ptr.state },
-        ptr: hi_ptr.id,
+    const w1 = loadWord(s.context, {
+        ptr: hi_ptr,
         off: symbols.zero,
         width: spec.four,
         target_type: symbols.u32_prim
     })
 
-    const w0_u64 = asType({
-        state: w1.state.ast,
-        target_type: symbols.u64_prim,
-        value: w0.id
-    })
+    const w0_u64 = asType(s.context, symbols.u64_prim, w0)
+    const w1_u64 = asType(s.context, symbols.u64_prim, w1)
 
-    const w1_u64 = asType({
-        state: w0_u64.state,
-        target_type: symbols.u64_prim,
-        value: w1.id
-    })
+    const w1_hi = binary(
+        s.context,
+        O.ShiftLeft,
+        w1_u64,
+        spec.s32
+    )
 
-    const w1_hi = binary({
-        state: w1_u64.state.context,
-        operator: O.ShiftLeft,
-        left: w1_u64.id,
-        right: spec.s32
-    })
+    const sum_words = binary(
+        s.context,
+        O.WrapAdd,
+        w0_u64,
+        w1_u64
+    )
 
-    const sum_words = binary({
-        state: w1_hi.state,
-        operator: O.WrapAdd,
-        left: w0_u64.id,
-        right: w1_u64.id
-    })
+    const sum_all = binary(
+        s.context,
+        O.WrapAdd,
+        sum_words,
+        spec.ulen
+    )
 
-    const sum_all = binary({
-        state: sum_words.state,
-        operator: O.WrapAdd,
-        left: sum_words.id,
-        right: spec.ulen
-    })
+    const xored = binary(
+        s.context,
+        O.BitXor,
+        w1_hi,
+        sum_all
+    )
 
-    const xored = binary({
-        state: sum_all.state,
-        operator: O.BitXor,
-        left: w1_hi.id,
-        right: sum_all.id
-    })
+    const mixed = callId(s.context, "swarMix", [xored])
 
-    const mixed = callId({
-        state: {
-            ...w1_u64.state,
-            context: xored.state,
-            valid: w1_u64.state.valid && xored.state.valid
-        },
-        name: "swarMix",
-        arguments: [xored.id]
-    })
+    const start = stmtPos(s)
 
-    const start = stmtPos(mixed.state)
-    const r = result({ state: mixed.state.context, value: mixed.id })
+    result(s.context, mixed)
 
-    const a_done = { ...mixed.state, context: r, valid: mixed.state.valid && r.valid }
-
-    return { state: { ...w1.state, ast: a_done }, start, count: stmtPos(a_done) - start }
+    return { start, count: stmtPos(s) - start }
 }

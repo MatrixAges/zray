@@ -1,5 +1,5 @@
-import { asType } from "@/analysis/runtime_ast"
-import { binary, builtin, conditional } from "@/ast/context"
+import { asType } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, conditional } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
@@ -7,64 +7,23 @@ import {
 
 import isAarch64 from "./is_aarch64"
 
-import type { Node as Output, State } from "../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export type Input = { state: State, value: u32 }
+export default function ctzU32(mut ctx: Context, symbols: Symbols, value: u32): u32 {
+    const cond = isAarch64(ctx)
+    const ctz_arm = builtin(ctx, B.Ctz, [value])
+    const arm_u32 = asType(ctx, symbols.u32_prim, ctz_arm)
 
-export default function (in: Input): Output {
-    const cond = isAarch64(in.state)
+    const arm_shr = binary(
+        ctx,
+        O.ShiftRight,
+        arm_u32,
+        symbols.two
+    )
 
-    const ctz_arm = builtin({
-        state: cond.state.ast.context,
-        name: B.Ctz,
-        arguments: [in.value]
-    })
+    const ctz_other = builtin(ctx, B.Ctz, [value])
+    const other_u32 = asType(ctx, symbols.u32_prim, ctz_other)
 
-    const arm_u32 = asType({
-        state: {
-            ...cond.state.ast,
-            context: ctz_arm.state,
-            valid: cond.state.ast.valid && ctz_arm.state.valid
-        },
-        target_type: cond.state.symbols.u32_prim,
-        value: ctz_arm.id
-    })
-
-    const arm_shr = binary({
-        state: arm_u32.state.context,
-        operator: O.ShiftRight,
-        left: arm_u32.id,
-        right: cond.state.symbols.two
-    })
-
-    const ctz_other = builtin({
-        state: arm_shr.state,
-        name: B.Ctz,
-        arguments: [in.value]
-    })
-
-    const other_u32 = asType({
-        state: {
-            ...arm_u32.state,
-            context: ctz_other.state,
-            valid: arm_u32.state.valid && ctz_other.state.valid
-        },
-        target_type: cond.state.symbols.u32_prim,
-        value: ctz_other.id
-    })
-
-    const res = conditional({
-        state: other_u32.state.context,
-        condition: cond.id,
-        yes: arm_shr.id,
-        no: other_u32.id
-    })
-
-    const ast_done = {
-        ...other_u32.state,
-        context: res.state,
-        valid: other_u32.state.valid && res.state.valid
-    }
-
-    return { id: res.id, state: { ...cond.state, ast: ast_done } }
+    return conditional(ctx, { condition: cond, yes: arm_shr, no: other_u32 })
 }

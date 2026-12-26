@@ -1,50 +1,28 @@
-import {
-    branch,
-    close,
-    elseBranch,
-    evaluate,
-    open,
-    result
-} from "@/ast/statements/builder"
-
 import complete from "./complete"
 import exprs from "./copy_union_exprs"
 import { Method } from "./model"
+import { close, elseBranch, evaluate, guard, open, result } from "./stmt"
 
-import type { State as Input, State as Output } from "./model"
+import type { GrowthState, Symbols } from "./model"
 
-export default function (in: Input): Output {
-    const e = exprs(in)
-    const st = e.state
+export default function copyUnion(mut s: GrowthState, syms: Symbols): void {
+    const e = exprs(s.context, syms)
 
-    const yes_scope = open(st.statements)
-    const match_scope = open(yes_scope.state)
+    guard(s, e.tag_match, e.union_val)
 
-    const hit_ret = result({ state: match_scope.state, value: e.union_val })
+    result(s, e.try_rec)
 
-    const after_match = branch({
-        scope: { ...match_scope, state: hit_ret },
-        condition: e.tag_match
-    })
+    const yes_closed = close(s)
+    const no_scope = open(s)
 
-    const rec_ret = result({ state: after_match, value: e.try_rec })
+    evaluate(s, e.unreach, false)
 
-    const yes_closed = close(rec_ret)
+    elseBranch(
+        s,
+        no_scope,
+        e.cond,
+        yes_closed
+    )
 
-    const no_scope = open(yes_closed.state)
-
-    const d_unreach = evaluate({
-        state: no_scope.state,
-        value: e.unreach,
-        discard: false
-    })
-
-    const stmts = elseBranch({
-        scope: { ...no_scope, state: d_unreach },
-        condition: e.cond,
-        yes_first: yes_closed.first,
-        yes_count: yes_closed.count
-    })
-
-    return complete({ state: { ...st, statements: stmts }, method: Method.CopyUnion })
+    complete(s, syms, Method.CopyUnion)
 }

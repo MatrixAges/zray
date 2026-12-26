@@ -1,24 +1,28 @@
-import { asType, branchStmt, stmtPos, whileLoop } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { asType } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
     binding,
+    branch,
     expressionStatement,
     result,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator } from "@/printer/model"
 
 import { allocBuckets } from "../ast"
 import promoteEpochAlloc from "./promote_epoch_alloc"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Output = { start: u32, count: u32 }
 
 export type Input = {
-    state: State,
     dst: u32,
     bcount: u32,
-    new_entries: u32,
     new_ctrl: u32,
     new_slots: u32,
     i: u32,
@@ -39,142 +43,96 @@ export type Input = {
     hashed_ret_obj: u32
 }
 
-export type Output = { state: State, start: u32, count: u32 }
+export default function promoteEpochBody(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const mask_usize = asType(s.context, symbols.usize_prim, spec.self_mask)
 
-export default function (in: Input): Output {
-    const s0 = in.state
+    const bcount_val = binary(
+        s.context,
+        ExpressionsBinaryOperator.Add,
+        mask_usize,
+        symbols.one
+    )
 
-    const mask_usize = asType({
-        state: s0.ast,
-        target_type: s0.symbols.usize_prim,
-        value: in.self_mask
+    const len_zero = binary(
+        s.context,
+        ExpressionsBinaryOperator.Equal,
+        spec.self_len,
+        symbols.zero
+    )
+
+    const al = promoteEpochAlloc(s.context, symbols, {
+        dst: spec.dst,
+        bcount: spec.bcount,
+        self_len: spec.self_len,
+        self_ctrl: spec.self_ctrl,
+        self_slots: spec.self_slots,
+        new_ctrl: spec.new_ctrl,
+        new_slots: spec.new_slots
     })
 
-    const bcount_val = binary({
-        state: mask_usize.state.context,
-        operator: ExpressionsBinaryOperator.Add,
-        left: mask_usize.id,
-        right: s0.symbols.one
-    })
+    const i_lt_len = binary(
+        s.context,
+        ExpressionsBinaryOperator.Less,
+        spec.i,
+        spec.self_len
+    )
 
-    const len_zero = binary({
-        state: bcount_val.state,
-        operator: ExpressionsBinaryOperator.Equal,
-        left: in.self_len,
-        right: s0.symbols.zero
-    })
+    const body_start = stmtPos(s)
 
-    const a_al_in = {
-        ...mask_usize.state,
-        context: len_zero.state,
-        valid: mask_usize.state.valid && len_zero.state.valid
-    }
-
-    const al = promoteEpochAlloc({
-        state: { ...s0, ast: a_al_in },
-        dst: in.dst,
-        bcount: in.bcount,
-        self_len: in.self_len,
-        self_ctrl: in.self_ctrl,
-        self_slots: in.self_slots,
-        new_ctrl: in.new_ctrl,
-        new_slots: in.new_slots
-    })
-
-    const i_lt_len = binary({
-        state: al.state.ast.context,
-        operator: ExpressionsBinaryOperator.Less,
-        left: in.i,
-        right: in.self_len
-    })
-
-    const a1 = {
-        ...al.state.ast,
-        context: i_lt_len.state,
-        valid: al.state.ast.valid && i_lt_len.state.valid
-    }
-
-    const body_start = stmtPos(a1)
-
-    const a2 = branchStmt({
-        state: a1,
-        condition: len_zero.id,
-        yes_start: in.len_zero_start,
-        yes_count: in.len_zero_count,
+    branch(s.context, {
+        condition: len_zero,
+        yes_start: spec.len_zero_start,
+        yes_count: spec.len_zero_count,
         no_start: 0,
         no_count: 0
     })
 
-    const a3 = branchStmt({
-        state: a2,
-        condition: in.not_in_arena,
-        yes_start: in.not_arena_start,
-        yes_count: in.not_arena_count,
+    branch(s.context, {
+        condition: spec.not_in_arena,
+        yes_start: spec.not_arena_start,
+        yes_count: spec.not_arena_count,
         no_start: 0,
         no_count: 0
     })
 
-    const b1 = binding({
-        state: a3.context,
-        name: "new_entries",
-        value: al.alloc_entries
-    })
+    binding(s.context, { name: "new_entries", value: al.alloc_entries })
+    variable(s.context, { name: "i", type_expr: symbols.u32_prim, value: symbols.zero })
 
-    const v0 = variable({
-        state: b1,
-        name: "i",
-        type_expr: s0.symbols.u32_prim,
-        value: s0.symbols.zero
-    })
+    whileLoop(
+        s.context,
+        { condition: i_lt_len, body_start: spec.prom_start, body_count: spec.prom_count }
+    )
 
-    const a4 = whileLoop({
-        state: { ...a3, context: v0, valid: a3.valid && v0.valid },
-        condition: i_lt_len.id,
-        body_start: in.prom_start,
-        body_count: in.prom_count
-    })
+    binding(
+        s.context,
+        {
+            name: "entries_bytes",
+            type_expr: symbols.usize_prim,
+            value: spec.entries_bytes_expr
+        }
+    )
 
-    const b_eb = binding({
-        state: a4.context,
-        name: "entries_bytes",
-        type_expr: s0.symbols.usize_prim,
-        value: in.entries_bytes_expr
-    })
+    binding(
+        s.context,
+        { name: "bcount", type_expr: symbols.usize_prim, value: bcount_val }
+    )
 
-    const b0 = binding({
-        state: b_eb,
-        name: "bcount",
-        type_expr: s0.symbols.usize_prim,
-        value: bcount_val.id
-    })
-
-    const a_b0 = { ...a4, context: b0, valid: a4.valid && b0.valid }
-
-    const s_buckets = allocBuckets({
-        state: { ...al.state, ast: a_b0 },
-        alloc_target: in.dst,
-        bcount: in.bcount,
+    allocBuckets(s, symbols, {
+        alloc_target: spec.dst,
+        bcount: spec.bcount,
         raw_name: "raw",
         slots_name: "new_slots",
         ctrl_name: "new_ctrl"
     })
 
-    const e0 = expressionStatement({ state: s_buckets.ast.context, value: al.cp_ctrl })
-    const e1 = expressionStatement({ state: e0, value: al.cp_slots })
+    expressionStatement(s.context, al.cp_ctrl)
+    expressionStatement(s.context, al.cp_slots)
+    assignment(s.context, spec.stats_bytes, spec.hashed_next_bytes)
+    result(s.context, spec.hashed_ret_obj)
 
-    const a0 = assignment({
-        state: e1,
-        target: in.stats_bytes,
-        value: in.hashed_next_bytes
-    })
-
-    const r0 = result({ state: a0, value: in.hashed_ret_obj })
-
-    const a6 = { ...s_buckets.ast, context: r0, valid: s_buckets.ast.valid && r0.valid }
-
-    return {
-        state: { ...s_buckets, ast: a6 },
-        start: body_start,
-        count: stmtPos(a6) - body_start
-    }
+    return { start: body_start, count: stmtPos(s) - body_start }
 }

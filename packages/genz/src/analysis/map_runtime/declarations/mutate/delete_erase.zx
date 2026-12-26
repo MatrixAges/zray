@@ -1,14 +1,13 @@
-import { callId, stmtPos } from "@/analysis/runtime_ast"
-import { assignment, binary, identifier, integer, subscript } from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
+import { assignment, binary, identifier, integer, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { DeleteIds } from "./delete_prep"
 
-export type Input = { ids: DeleteIds, state: State }
-
 export type Output = {
-    state: State,
     group_base_expr: u32,
     has_empty_cond: u32,
     erase_empty_start: u32,
@@ -17,95 +16,67 @@ export type Output = {
     erase_tomb_count: u32
 }
 
-export default function (in: Input): Output {
-    const { ids } = in
+export default function deleteErase(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    ids: DeleteIds
+): Output {
     const { env } = ids
-    const { symbols } = env.state
 
-    const group_base_id = identifier({ state: in.state.ast.context, name: "group_base" })
-    const n15 = integer({ state: group_base_id.state, value: 15 })
-    const n128 = integer({ state: n15.state, value: 128 })
-    const n254 = integer({ state: n128.state, value: 254 })
+    const group_base_id = identifier(s.context, "group_base")
+    const n15 = integer(s.context, 15)
+    const n128 = integer(s.context, 128)
+    const n254 = integer(s.context, 254)
 
-    const low_bits = binary({
-        state: n254.state,
-        operator: O.BitAnd,
-        left: ids.found_id,
-        right: n15.id
-    })
+    const low_bits = binary(
+        s.context,
+        O.BitAnd,
+        ids.found_id,
+        n15
+    )
 
-    const group_base_expr = binary({
-        state: low_bits.state,
-        operator: O.Subtract,
-        left: ids.found_id,
-        right: low_bits.id
-    })
+    const group_base_expr = binary(
+        s.context,
+        O.Subtract,
+        ids.found_id,
+        low_bits
+    )
 
-    const res_ctrl_found = subscript({
-        state: group_base_expr.state,
-        target: ids.res_ctrl,
-        index: ids.found_id
-    })
+    const res_ctrl_found = subscript(s.context, ids.res_ctrl, ids.found_id)
 
-    const gl_inc = binary({
-        state: res_ctrl_found.state,
-        operator: O.Add,
-        left: ids.res_gl,
-        right: symbols.one
-    })
+    const gl_inc = binary(
+        s.context,
+        O.Add,
+        ids.res_gl,
+        symbols.one
+    )
 
-    const match_em = callId({
-        state: {
-            ...in.state.ast,
-            context: gl_inc.state,
-            valid: in.state.ast.valid && gl_inc.state.valid
-        },
-        name: "matchByte",
-        arguments: [ids.res_ctrl, group_base_id.id, n128.id]
-    })
+    const match_em = callId(s.context, "matchByte", [ids.res_ctrl, group_base_id, n128])
 
-    const has_empty_cond = binary({
-        state: match_em.state.context,
-        operator: O.NotEqual,
-        left: match_em.id,
-        right: symbols.zero
-    })
+    const has_empty_cond = binary(
+        s.context,
+        O.NotEqual,
+        match_em,
+        symbols.zero
+    )
 
-    const a_pre = {
-        ...match_em.state,
-        context: has_empty_cond.state,
-        valid: match_em.state.valid && has_empty_cond.state.valid
-    }
+    const erase_empty_start = stmtPos(s)
 
-    const erase_empty_start = stmtPos(a_pre)
+    assignment(s.context, res_ctrl_found, n128)
+    assignment(s.context, ids.res_gl, gl_inc)
 
-    const ee1 = assignment({
-        state: a_pre.context,
-        target: res_ctrl_found.id,
-        value: n128.id
-    })
+    const erase_empty_count = stmtPos(s) - erase_empty_start
 
-    const ee2 = assignment({ state: ee1, target: ids.res_gl, value: gl_inc.id })
-    const a_ee = { ...a_pre, context: ee2, valid: a_pre.valid && ee2.valid }
-    const erase_empty_count = stmtPos(a_ee) - erase_empty_start
+    const erase_tomb_start = stmtPos(s)
 
-    const erase_tomb_start = stmtPos(a_ee)
-
-    const et1 = assignment({
-        state: a_ee.context,
-        target: res_ctrl_found.id,
-        value: n254.id
-    })
-
-    const a_et = { ...a_ee, context: et1, valid: a_ee.valid && et1.valid }
+    assignment(s.context, res_ctrl_found, n254)
 
     return {
-        state: { ...in.state, ast: a_et },
-        group_base_expr: group_base_expr.id,
-        has_empty_cond: has_empty_cond.id,
+        group_base_expr,
+        has_empty_cond,
         erase_empty_start,
         erase_empty_count,
         erase_tomb_start,
-        erase_tomb_count: stmtPos(a_et) - erase_tomb_start
+        erase_tomb_count: stmtPos(s) - erase_tomb_start
     }
 }

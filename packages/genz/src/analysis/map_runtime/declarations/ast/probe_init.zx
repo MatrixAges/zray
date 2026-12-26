@@ -1,52 +1,31 @@
-import { asType } from "@/analysis/runtime_ast"
-import { binary, builtin, integer } from "@/ast/context"
+import { asType } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, integer } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import type { Node as Output, State } from "../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export type Input = { state: State, h: u32, mask: u32 }
+export type Input = { h: u32, mask: u32 }
 
-export default function (in: Input): Output {
-    const trunc_h = builtin({
-        state: in.state.ast.context,
-        name: B.Truncate,
-        arguments: [in.h]
-    })
+export default function probeInit(mut ctx: Context, symbols: Symbols, spec: Input): u32 {
+    const trunc_h = builtin(ctx, B.Truncate, [spec.h])
+    const h_u32 = asType(ctx, symbols.u32_prim, trunc_h)
+    const four = integer(ctx, 4)
 
-    const h_u32 = asType({
-        state: {
-            ...in.state.ast,
-            context: trunc_h.state,
-            valid: in.state.ast.valid && trunc_h.state.valid
-        },
-        target_type: in.state.symbols.u32_prim,
-        value: trunc_h.id
-    })
+    const shifted = binary(
+        ctx,
+        O.ShiftLeft,
+        h_u32,
+        four
+    )
 
-    const four = integer({ state: h_u32.state.context, value: 4 })
-
-    const shifted = binary({
-        state: four.state,
-        operator: O.ShiftLeft,
-        left: h_u32.id,
-        right: four.id
-    })
-
-    const masked = binary({
-        state: shifted.state,
-        operator: O.BitAnd,
-        left: shifted.id,
-        right: in.mask
-    })
-
-    const ast_done = {
-        ...h_u32.state,
-        context: masked.state,
-        valid: h_u32.state.valid && masked.state.valid
-    }
-
-    return { id: masked.id, state: { ...in.state, ast: ast_done } }
+    return binary(
+        ctx,
+        O.BitAnd,
+        shifted,
+        spec.mask
+    )
 }

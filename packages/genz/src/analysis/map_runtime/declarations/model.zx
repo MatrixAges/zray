@@ -1,6 +1,4 @@
-import type { State as RuntimeState } from "@/analysis/runtime_ast"
-
-export type { Extra, FieldSpec, Input, Output } from "@/analysis/runtime_ast"
+export type { Input, Output } from "@/analysis/runtime_ast"
 
 export type Symbols = {
     k: u32,
@@ -27,15 +25,6 @@ export type Symbols = {
     this_type: u32
 }
 
-export type State = {
-    ast: RuntimeState,
-    symbols: Symbols,
-    map_decls_start: u32,
-    map_decls_count: u32,
-    map_container: u32,
-    set_container: u32
-}
-
-export type Node = { state: State, id: u32 }
+export type ContainerIds = { map_container: u32, set_container: u32 }
 
 export type HashCase = { cond: u32, yes_start: u32, yes_count: u32 }

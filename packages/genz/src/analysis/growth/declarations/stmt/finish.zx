@@ -1,0 +1,13 @@
+import close from "./close"
+
+import type { GrowthState, Range } from "../model"
+import type { Saved } from "./open"
+
+export default function finish(mut s: GrowthState, saved: Saved): Range {
+    const body = close(s)
+
+    s.statements.root_tags = saved.tags
+    s.statements.root_offsets = saved.offsets
+
+    return body
+}

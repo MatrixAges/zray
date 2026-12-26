@@ -4,10 +4,11 @@ import {
     field,
     identifier,
     undefined as undefinedValue
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import type { State } from "../model"
+import type { Context } from "@/ast/emit"
+import type { Symbols } from "../model"
 import type { Env } from "./env"
 
 export type DeleteIds = {
@@ -28,80 +29,55 @@ export type DeleteIds = {
     undef_val: u32
 }
 
-export type Input = Env
+export default function deletePrep(
+    mut ctx: Context,
+    symbols: Symbols,
+    env: Env
+): DeleteIds {
+    const found_id = identifier(ctx, "found_bucket")
+    const del_slot_id = identifier(ctx, "del_slot")
+    const prev_id = identifier(ctx, "prev")
+    const last_slot_id = identifier(ctx, "last_slot")
+    const mb_id = identifier(ctx, "mb")
+    const moved_id = identifier(ctx, "moved")
+    const empty_obj = emptyObject(ctx)
+    const res_entries = field(ctx, env.res_id, "entries")
+    const res_ctrl = field(ctx, env.res_id, "ctrl")
+    const res_slots = field(ctx, env.res_id, "slots")
+    const res_mask = field(ctx, env.res_id, "bucket_mask")
+    const res_gl = field(ctx, env.res_id, "growth_left")
 
-export type Output = DeleteIds
+    const cap_nz = binary(
+        ctx,
+        O.NotEqual,
+        env.self_cap,
+        symbols.zero
+    )
 
-export default function (in: Input): Output {
-    const { symbols } = in.state
+    const excl_cap = binary(
+        ctx,
+        O.LogicalAnd,
+        env.excl_id,
+        cap_nz
+    )
 
-    const found_id = identifier({ state: in.state.ast.context, name: "found_bucket" })
-    const del_slot_id = identifier({ state: found_id.state, name: "del_slot" })
-    const prev_id = identifier({ state: del_slot_id.state, name: "prev" })
-    const last_slot_id = identifier({ state: prev_id.state, name: "last_slot" })
-    const mb_id = identifier({ state: last_slot_id.state, name: "mb" })
-    const moved_id = identifier({ state: mb_id.state, name: "moved" })
-
-    const empty_obj = emptyObject(moved_id.state)
-
-    const res_entries = field({
-        state: empty_obj.state,
-        target: in.res_id,
-        name: "entries"
-    })
-
-    const res_ctrl = field({ state: res_entries.state, target: in.res_id, name: "ctrl" })
-    const res_slots = field({ state: res_ctrl.state, target: in.res_id, name: "slots" })
-
-    const res_mask = field({
-        state: res_slots.state,
-        target: in.res_id,
-        name: "bucket_mask"
-    })
-
-    const res_gl = field({
-        state: res_mask.state,
-        target: in.res_id,
-        name: "growth_left"
-    })
-
-    const cap_nz = binary({
-        state: res_gl.state,
-        operator: O.NotEqual,
-        left: in.self_cap,
-        right: symbols.zero
-    })
-
-    const excl_cap = binary({
-        state: cap_nz.state,
-        operator: O.LogicalAnd,
-        left: in.excl_id,
-        right: cap_nz.id
-    })
-
-    const undef_val = undefinedValue(excl_cap.state)
-
-    const s_next: State = {
-        ...in.state,
-        ast.context: undef_val.state,
-        ast.valid: in.state.ast.valid && undef_val.state.valid
-    }
+    const undef_val = undefinedValue(ctx)
 
     return {
-        env: { ...in, state: s_next },
-        found_id: found_id.id,
-        del_slot_id: del_slot_id.id,
-        prev_id: prev_id.id,
-        last_slot_id: last_slot_id.id,
-        mb_id: mb_id.id,
-        moved_id: moved_id.id,
-        empty_obj: empty_obj.id,
-        res_entries: res_entries.id,
-        res_ctrl: res_ctrl.id,
-        res_slots: res_slots.id,
-        res_mask: res_mask.id,
-        res_gl: res_gl.id,
-        excl_cap: excl_cap.id,
-        undef_val: undef_val.id
+        env,
+        found_id,
+        del_slot_id,
+        prev_id,
+        last_slot_id,
+        mb_id,
+        moved_id,
+        empty_obj,
+        res_entries,
+        res_ctrl,
+        res_slots,
+        res_mask,
+        res_gl,
+        excl_cap,
+        undef_val
     }
 }

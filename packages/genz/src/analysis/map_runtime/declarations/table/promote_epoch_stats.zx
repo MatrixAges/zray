@@ -1,11 +1,18 @@
-import { appendFields, asType } from "@/analysis/runtime_ast"
-import { binary, builtin, field, object } from "@/ast/context"
+import { appendFields, asType } from "@/analysis/runtime_ast/mut"
+import { binary, builtin, field, object } from "@/ast/emit"
 import { ExpressionsBinaryOperator, ExpressionsBuiltinName } from "@/printer/model"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Output = {
+    entries_bytes_expr: u32,
+    stats_bytes: u32,
+    hashed_next_bytes: u32,
+    hashed_ret_obj: u32
+}
 
 export type Input = {
-    state: State,
     self_len: u32,
     self_mask: u32,
     self_growth: u32,
@@ -17,122 +24,74 @@ export type Input = {
     new_slots: u32
 }
 
-export type Output = {
-    state: State,
-    entries_bytes_expr: u32,
-    stats_bytes: u32,
-    hashed_next_bytes: u32,
-    hashed_ret_obj: u32
-}
+export default function promoteEpochStats(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): Output {
+    const sz_entry = builtin(s.context, ExpressionsBuiltinName.SizeOf, [symbols.entry])
+    const len_usize = asType(s.context, symbols.usize_prim, spec.self_len)
 
-export default function (in: Input): Output {
-    const s0 = in.state
+    const entries_bytes_expr = binary(
+        s.context,
+        ExpressionsBinaryOperator.Multiply,
+        sz_entry,
+        len_usize
+    )
 
-    const sz_entry = builtin({
-        state: s0.ast.context,
-        name: ExpressionsBuiltinName.SizeOf,
-        arguments: [s0.symbols.entry]
-    })
+    const sz_u32 = builtin(s.context, ExpressionsBuiltinName.SizeOf, [symbols.u32_prim])
 
-    const len_usize = asType({
-        state: {
-            ...s0.ast,
-            context: sz_entry.state,
-            valid: s0.ast.valid && sz_entry.state.valid
-        },
-        target_type: s0.symbols.usize_prim,
-        value: in.self_len
-    })
+    const slots_bytes = binary(
+        s.context,
+        ExpressionsBinaryOperator.Multiply,
+        sz_u32,
+        spec.bcount
+    )
 
-    const entries_bytes_expr = binary({
-        state: len_usize.state.context,
-        operator: ExpressionsBinaryOperator.Multiply,
-        left: sz_entry.id,
-        right: len_usize.id
-    })
+    const bucket_bytes = binary(
+        s.context,
+        ExpressionsBinaryOperator.Add,
+        spec.bcount,
+        slots_bytes
+    )
 
-    const sz_u32 = builtin({
-        state: entries_bytes_expr.state,
-        name: ExpressionsBuiltinName.SizeOf,
-        arguments: [s0.symbols.u32_prim]
-    })
+    const added_bytes = binary(
+        s.context,
+        ExpressionsBinaryOperator.Add,
+        spec.entries_bytes,
+        bucket_bytes
+    )
 
-    const slots_bytes = binary({
-        state: sz_u32.state,
-        operator: ExpressionsBinaryOperator.Multiply,
-        left: sz_u32.id,
-        right: in.bcount
-    })
+    const stats_bytes = field(s.context, spec.stats, "bytes")
 
-    const bucket_bytes = binary({
-        state: slots_bytes.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: in.bcount,
-        right: slots_bytes.id
-    })
+    const hashed_next_bytes = binary(
+        s.context,
+        ExpressionsBinaryOperator.Add,
+        stats_bytes,
+        added_bytes
+    )
 
-    const added_bytes = binary({
-        state: bucket_bytes.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: in.entries_bytes,
-        right: bucket_bytes.id
-    })
+    const new_entries_ptr = field(s.context, spec.new_entries, "ptr")
 
-    const stats_bytes = field({
-        state: added_bytes.state,
-        target: in.stats,
-        name: "bytes"
-    })
+    const hash_fields = appendFields(s, [
+        { name: "entries", value: new_entries_ptr },
+        { name: "len", value: spec.self_len },
+        { name: "cap", value: symbols.zero },
+        { name: "ctrl", value: spec.new_ctrl },
+        { name: "slots", value: spec.new_slots },
+        { name: "bucket_mask", value: spec.self_mask },
+        { name: "growth_left", value: spec.self_growth }
+    ])
 
-    const hashed_next_bytes = binary({
-        state: stats_bytes.state,
-        operator: ExpressionsBinaryOperator.Add,
-        left: stats_bytes.id,
-        right: added_bytes.id
-    })
-
-    const new_entries_ptr = field({
-        state: hashed_next_bytes.state,
-        target: in.new_entries,
-        name: "ptr"
-    })
-
-    const a1 = {
-        ...len_usize.state,
-        context: new_entries_ptr.state,
-        valid: len_usize.state.valid && new_entries_ptr.state.valid
-    }
-
-    const hash_fields = appendFields({
-        state: a1,
-        fields: [
-            { name: "entries", value: new_entries_ptr.id },
-            { name: "len", value: in.self_len },
-            { name: "cap", value: s0.symbols.zero },
-            { name: "ctrl", value: in.new_ctrl },
-            { name: "slots", value: in.new_slots },
-            { name: "bucket_mask", value: in.self_mask },
-            { name: "growth_left", value: in.self_growth }
-        ]
-    })
-
-    const hashed_ret_obj = object({
-        state: hash_fields.state.context,
-        first: hash_fields.start,
-        count: hash_fields.count
-    })
-
-    const a_done = {
-        ...hash_fields.state,
-        context: hashed_ret_obj.state,
-        valid: hash_fields.state.valid && hashed_ret_obj.state.valid
-    }
+    const hashed_ret_obj = object(
+        s.context,
+        { first: hash_fields.start, count: hash_fields.count }
+    )
 
     return {
-        state: { ...s0, ast: a_done },
-        entries_bytes_expr: entries_bytes_expr.id,
-        stats_bytes: stats_bytes.id,
-        hashed_next_bytes: hashed_next_bytes.id,
-        hashed_ret_obj: hashed_ret_obj.id
+        entries_bytes_expr,
+        stats_bytes,
+        hashed_next_bytes,
+        hashed_ret_obj
     }
 }

@@ -1,17 +1,16 @@
 import { publish as makePublish } from "@/ast/statements/builder"
 
-import type { State as Input, Output } from "./model"
+import type { GrowthState, Output } from "./model"
+import type { GrowthNeeds } from "./program_needs_growth"
 
-export default function (in: Input): Output {
-    const body = makePublish(in.statements)
-
-    const needs = in.source.needs
+export default function publish(mut s: GrowthState, needs: GrowthNeeds): Output {
+    const body = makePublish(s.statements)
 
     return {
-        context: in.context,
+        context: s.context,
         statements: {
             ...body.statements,
-            ...in.scopes.pick(
+            ...s.scopes.pick(
                 "while_loop_condition",
                 "while_loop_body_start",
                 "while_loop_body_len",
@@ -19,12 +18,12 @@ export default function (in: Input): Output {
             )
         },
         variables: body.variables,
-        loops: in.scopes.pick("scope_start", "scope_len"),
-        fields: in.fields,
-        declarations: in.declarations,
-        extra: in.extra,
-        valid: in.valid && in.context.valid && body.valid,
-        needs_mem_copy: in.source.needs.mutate,
+        loops: s.scopes.pick("scope_start", "scope_len"),
+        fields: s.fields,
+        declarations: s.declarations,
+        extra: s.extra,
+        valid: s.valid && s.context.valid && body.valid,
+        needs_mem_copy: needs.mutate,
         uses_allocator: (
             - needs.mutate
             - or needs.duplicate

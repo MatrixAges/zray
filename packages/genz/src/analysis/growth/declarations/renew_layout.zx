@@ -6,8 +6,7 @@ import {
     identifier as makeIdentifier,
     subscript as makeIndex,
     text as makeText
-} from "@/ast/context"
-import { binding as makeBinding } from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     constant_temp,
     ExpressionsKind as E,
@@ -26,129 +25,82 @@ import {
     v_name,
     writable_name
 } from "./const"
+import { binding } from "./stmt"
 
-import type { State } from "./model"
-import type { Renewal } from "./model"
+import type { GrowthState, Symbols, Renewal } from "./model"
 
-export type Input = State
+export default function renewLayout(mut s: GrowthState, syms: Symbols): Renewal {
+    const target = makeIdentifier(s.context, target_name.bytes)
+    const value = makeDereference(s.context, target)
+    const info = makeIdentifier(s.context, info_name.bytes)
+    const path = makeIdentifier(s.context, path_name.bytes)
 
-export type Output = Renewal
+    const step = makeIndex(s.context, path, syms.zero)
+    const field_name = makeIndex(s.context, step, syms.zero)
+    const origin_name = makeIndex(s.context, step, syms.one)
+    const pointer_info = makeField(s.context, info, pointer_name.bytes)
+    const child = makeField(s.context, pointer_info, child_name.bytes)
 
-export default function (in: Input): Output {
-    const target = makeIdentifier({ state: in.context, name: target_name.bytes })
-    const value = makeDereference({ state: target.state, value: target.id })
-    const info = makeIdentifier({ state: value.state, name: info_name.bytes })
-    const path = makeIdentifier({ state: info.state, name: path_name.bytes })
+    const optional_tag = makeText(s.context, E.EnumLiteral, optional_name.bytes)
 
-    const step = makeIndex({ state: path.state, target: path.id, index: in.symbols.zero })
+    const optional = makeBinary(
+        s.context,
+        B.Equal,
+        info,
+        optional_tag
+    )
 
-    const field_name = makeIndex({
-        state: step.state,
-        target: step.id,
-        index: in.symbols.zero,
-    })
+    const pointer_tag = makeText(s.context, E.EnumLiteral, pointer_name.bytes)
 
-    const origin_name = makeIndex({
-        state: field_name.state,
-        target: step.id,
-        index: in.symbols.one,
-    })
+    const pointer = makeBinary(
+        s.context,
+        B.Equal,
+        info,
+        pointer_tag
+    )
 
-    const pointer_info = makeField({
-        state: origin_name.state,
-        target: info.id,
-        name: pointer_name.bytes,
-    })
+    const path_length = makeField(s.context, path, length_member.bytes)
 
-    const child = makeField({
-        state: pointer_info.state,
-        target: pointer_info.id,
-        name: child_name.bytes,
-    })
+    const terminal = makeBinary(
+        s.context,
+        B.Equal,
+        path_length,
+        syms.zero
+    )
 
-    const optional_tag = makeText({
-        state: child.state,
-        kind: E.EnumLiteral,
-        value: optional_name.bytes,
-    })
+    const value_type = makeBuiltin(s.context, F.TypeOf, [value])
 
-    const optional = makeBinary({
-        state: optional_tag.state,
-        operator: B.Equal,
-        left: info.id,
-        right: optional_tag.id,
-    })
-
-    const pointer_tag = makeText({
-        state: optional.state,
-        kind: E.EnumLiteral,
-        value: pointer_name.bytes,
-    })
-
-    const pointer = makeBinary({
-        state: pointer_tag.state,
-        operator: B.Equal,
-        left: info.id,
-        right: pointer_tag.id,
-    })
-
-    const path_length = makeField({
-        state: pointer.state,
-        target: path.id,
-        name: length_member.bytes,
-    })
-
-    const terminal = makeBinary({
-        state: path_length.state,
-        operator: B.Equal,
-        left: path_length.id,
-        right: in.symbols.zero,
-    })
-
-    const value_type = makeBuiltin({
-        state: terminal.state,
-        name: F.TypeOf,
-        arguments: [value.id],
-    })
-
-    const type_binding = makeBinding({
+    binding(s, {
         synthetic: constant_temp,
-        state: in.statements,
         name: v_name.bytes,
-        value: value_type.id,
-        mutable: false,
+        value: value_type,
+        mutable: false
     })
 
-    const type_reference = makeIdentifier({ state: value_type.state, name: v_name.bytes })
+    const type_reference = makeIdentifier(s.context, v_name.bytes)
 
-    const type_info = makeBuiltin({
-        state: type_reference.state,
-        name: F.TypeInfo,
-        arguments: [type_reference.id],
-    })
+    const type_info = makeBuiltin(s.context, F.TypeInfo, [type_reference])
 
-    const statement_info = makeBinding({
+    binding(s, {
         synthetic: constant_temp,
-        state: type_binding,
         name: info_name.bytes,
-        value: type_info.id,
-        mutable: false,
+        value: type_info,
+        mutable: false
     })
 
-    const writable = makeIdentifier({ state: type_info.state, name: writable_name.bytes })
+    const writable = makeIdentifier(s.context, writable_name.bytes)
 
     return {
-        state: { ...in, context: writable.state, statements: statement_info },
-        value: value.id,
-        info: info.id,
-        path: path.id,
-        child: child.id,
-        field_name: field_name.id,
-        origin_name: origin_name.id,
-        optional: optional.id,
-        pointer: pointer.id,
-        terminal: terminal.id,
-        writable: writable.id,
+        value,
+        info,
+        path,
+        child,
+        field_name,
+        origin_name,
+        optional,
+        pointer,
+        terminal,
+        writable,
         optional_body: { first: 0, count: 0 },
         pointer_body: { first: 0, count: 0 },
         fields_body: { first: 0, count: 0 },

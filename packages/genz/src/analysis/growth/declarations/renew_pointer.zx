@@ -5,15 +5,7 @@ import {
     field as makeField,
     identifier as makeIdentifier,
     text as makeText
-} from "@/ast/context"
-import {
-    assignment as makeAssignment,
-    binding as makeBinding,
-    close as makeClose,
-    elseBranch as makeElseBranch,
-    evaluate as makeEvaluate,
-    open as makeOpen
-} from "@/ast/statements/builder"
+} from "@/ast/emit"
 import {
     constant_temp,
     ExpressionsKind as E,
@@ -22,145 +14,98 @@ import {
 
 import { renew_name, reserve_name, length_member } from "../const"
 import { create_name, fresh_name, pointer_name, size_name, slice_name } from "./const"
+import { assignment, binding, close, elseBranch, evaluate, finish, open } from "./stmt"
 
-import type { Renewal } from "./model"
+import type { GrowthState, Symbols, Renewal } from "./model"
 
-export type Input = Renewal
+export default function renewPointer(
+    mut s: GrowthState,
+    syms: Symbols,
+    renewal: Renewal
+): Renewal {
+    const parent = open(s)
+    const branches = open(s)
+    const reserve = makeIdentifier(s.context, reserve_name.bytes)
 
-export type Output = Renewal
+    const length = makeField(s.context, renewal.value, length_member.bytes)
 
-export default function (in: Input): Output {
-    const parent = makeOpen(in.state.statements)
-
-    const branches = makeOpen(parent.state)
-
-    const reserve = makeIdentifier({ state: in.state.context, name: reserve_name.bytes })
-
-    const length = makeField({
-        state: reserve.state,
-        target: in.value,
-        name: length_member.bytes,
-    })
-
-    const reserved = makeCall({
-        state: length.state,
-        callee: reserve.id,
-        arguments: [
-            in.child,
-            in.state.symbols.allocator,
-            in.value,
-            length.id,
-            in.state.symbols.no
+    const reserved = makeCall(
+        s.context,
+        reserve,
+        [
+            renewal.child,
+            syms.allocator,
+            renewal.value,
+            length,
+            syms.no
         ],
-        fallible: true,
-    })
+        true
+    )
 
-    const slice_value = makeAssignment({
-        state: branches.state,
-        target: in.value,
-        value: reserved.id,
-    })
+    assignment(s, renewal.value, reserved)
 
-    const slice_body = makeClose(slice_value)
+    const slice_body = close(s)
 
-    const create = makeField({
-        state: reserved.state,
-        target: in.state.symbols.allocator,
-        name: create_name.bytes,
-    })
+    const create = makeField(s.context, syms.allocator, create_name.bytes)
 
-    const created = makeCall({
-        state: create.state,
-        callee: create.id,
-        arguments: [in.child],
-        fallible: true,
-    })
+    const created = makeCall(
+        s.context,
+        create,
+        [renewal.child],
+        true
+    )
 
-    const statement_fresh = makeBinding({
+    binding(s, {
         synthetic: constant_temp,
-        state: slice_body.state,
         name: fresh_name.bytes,
-        value: created.id,
-        mutable: false,
+        value: created,
+        mutable: false
     })
 
-    const fresh = makeIdentifier({ state: created.state, name: fresh_name.bytes })
-    const fresh_target = makeDereference({ state: fresh.state, value: fresh.id })
-    const source = makeDereference({ state: fresh_target.state, value: in.value })
+    const fresh = makeIdentifier(s.context, fresh_name.bytes)
+    const fresh_target = makeDereference(s.context, fresh)
+    const source = makeDereference(s.context, renewal.value)
 
-    const copied = makeAssignment({
-        state: statement_fresh,
-        target: fresh_target.id,
-        value: source.id,
-    })
+    assignment(s, fresh_target, source)
 
-    const renew = makeIdentifier({ state: source.state, name: renew_name.bytes })
+    const renew = makeIdentifier(s.context, renew_name.bytes)
 
-    const renewed = makeCall({
-        state: renew.state,
-        callee: renew.id,
-        arguments: [
-            in.state.symbols.allocator,
-            fresh.id,
-            in.path,
-            in.state.symbols.exact,
-            in.writable
+    const renewed = makeCall(
+        s.context,
+        renew,
+        [
+            syms.allocator,
+            fresh,
+            renewal.path,
+            syms.exact,
+            renewal.writable
         ],
-        fallible: true,
-    })
+        true
+    )
 
-    const recursive = makeEvaluate({ state: copied, value: renewed.id, discard: false })
+    evaluate(s, renewed, false)
+    assignment(s, renewal.value, fresh)
 
-    const replaced = makeAssignment({
-        state: recursive,
-        target: in.value,
-        value: fresh.id,
-    })
+    const pointer_info = makeField(s.context, renewal.info, pointer_name.bytes)
+    const pointer_size = makeField(s.context, pointer_info, size_name.bytes)
 
-    const pointer_info = makeField({
-        state: renewed.state,
-        target: in.info,
-        name: pointer_name.bytes,
-    })
+    const slice_tag = makeText(s.context, E.EnumLiteral, slice_name.bytes)
 
-    const pointer_size = makeField({
-        state: pointer_info.state,
-        target: pointer_info.id,
-        name: size_name.bytes,
-    })
+    const slice = makeBinary(
+        s.context,
+        B.Equal,
+        pointer_size,
+        slice_tag
+    )
 
-    const slice_tag = makeText({
-        state: pointer_size.state,
-        kind: E.EnumLiteral,
-        value: slice_name.bytes,
-    })
+    elseBranch(
+        s,
+        branches,
+        slice,
+        slice_body
+    )
 
-    const slice = makeBinary({
-        state: slice_tag.state,
-        operator: B.Equal,
-        left: pointer_size.id,
-        right: slice_tag.id,
-    })
+    const body_range = finish(s, parent)
 
-    const pointer = makeElseBranch({
-        scope: { ...branches, state: replaced },
-        condition: slice.id,
-        yes_first: slice_body.first,
-        yes_count: slice_body.count,
-    })
-
-    const body = makeClose(pointer)
-
-    const restored = {
-        ...body.state,
-        root_tags: parent.parent_tags,
-        root_offsets: parent.parent_offsets
-    }
-
-    return {
-        ...in,
-        state.context: slice.state,
-        state.statements: restored,
-        pointer_body: { first: body.first, count: body.count }
-    }
+    return { ...renewal, pointer_body: body_range }
 }

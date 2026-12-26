@@ -1,120 +1,59 @@
-import {
-    addFn,
-    branchStmt,
-    callId,
-    methodCall,
-    stdPath,
-    stmtPos
-} from "@/analysis/runtime_ast"
-import {
-    address,
-    expressionStatement,
-    identifier,
-    result,
-    variable
-} from "@/ast/context"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, callId, methodCall, stdPath } from "@/analysis/runtime_ast/mut"
+import { address, expressionStatement, identifier, result, variable } from "@/ast/emit"
 
+import { branchCase } from "../ast"
 import keyEnum from "./key_enum"
 import keyInt from "./key_int"
 import keyStr from "./key_str"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
-export type Input = State
+export default function key(mut s: RuntimeState, symbols: Symbols): void {
+    const key_id = identifier(s.context, "key")
+    const wyhash_ty = stdPath(s.context, ["hash", "Wyhash"])
 
-export type Output = State
+    const init_call = methodCall(
+        s.context,
+        wyhash_ty,
+        "init",
+        [symbols.zero]
+    )
 
-export default function (in: Input): Output {
-    const key_id = identifier({ state: in.ast.context, name: "key" })
+    const hasher_id = identifier(s.context, "hasher")
+    const hasher_addr = address(s.context, hasher_id)
+    const call_into = callId(s.context, "hashInto", [hasher_addr, key_id])
 
-    const wyhash_ty = stdPath({
-        state: {
-            ...in.ast,
-            context: key_id.state,
-            valid: in.ast.valid && key_id.state.valid
-        },
-        parts: ["hash", "Wyhash"]
+    const final_call = methodCall(
+        s.context,
+        hasher_id,
+        "final",
+        []
+    )
+
+    const c_int = keyInt(s, symbols, key_id)
+    const c_str = keyStr(s, symbols, key_id)
+    const c_enum = keyEnum(s, symbols, key_id)
+
+    const fb_start = stmtPos(s)
+
+    variable(s.context, { name: "hasher", value: init_call })
+    expressionStatement(s.context, call_into)
+    result(s.context, final_call)
+
+    const fallback = { start: fb_start, count: stmtPos(s) - fb_start }
+    const c_enum_case = branchCase(s, c_enum, fallback)
+    const c_str_case = branchCase(s, c_str, c_enum_case)
+    const chained = branchCase(s, c_int, c_str_case)
+
+    addFn(s, {
+        name: "hashKey",
+        params: [{ name: "key", value: symbols.k }],
+        return_type: symbols.u64_prim,
+        body_start: chained.start,
+        body_count: chained.count,
+        inlined: true,
+        exported: false
     })
-
-    const init_call = methodCall({
-        state: wyhash_ty.state,
-        target: wyhash_ty.id,
-        member: "init",
-        arguments: [in.symbols.zero]
-    })
-
-    const hasher_id = identifier({ state: init_call.state.context, name: "hasher" })
-    const hasher_addr = address({ state: hasher_id.state, value: hasher_id.id })
-
-    const call_into = callId({
-        state: {
-            ...init_call.state,
-            context: hasher_addr.state,
-            valid: init_call.state.valid && hasher_addr.state.valid
-        },
-        name: "hashInto",
-        arguments: [hasher_addr.id, key_id.id]
-    })
-
-    const final_call = methodCall({
-        state: call_into.state,
-        target: hasher_id.id,
-        member: "final",
-        arguments: []
-    })
-
-    const c_int = keyInt({ state: { ...in, ast: final_call.state }, key_id: key_id.id })
-
-    const c_str = keyStr({ state: c_int.state, key_id: key_id.id })
-    const c_enum = keyEnum({ state: c_str.state, key_id: key_id.id })
-
-    const a_pre = c_enum.state.ast
-    const fb_start = stmtPos(a_pre)
-
-    const c1 = variable({ state: a_pre.context, name: "hasher", value: init_call.id })
-    const c2 = expressionStatement({ state: c1, value: call_into.id })
-    const c3 = result({ state: c2, value: final_call.id })
-    const a_fb = { ...a_pre, context: c3, valid: a_pre.valid && c3.valid }
-
-    const cases = [c_int.branch, c_str.branch, c_enum.branch]
-
-    const chained = loop({
-        ast: a_fb,
-        pos: cases.length,
-        else_start: fb_start,
-        else_count: stmtPos(a_fb) - fb_start
-    }, {
-        while: x => x.pos.is_positive,
-        next: x => {
-            x.pos -= 1
-            const c = cases[x.pos]
-            const s_branch = stmtPos(x.ast)
-
-            x.ast = branchStmt({
-                state: x.ast,
-                condition: c.cond,
-                yes_start: c.yes_start,
-                yes_count: c.yes_count,
-                no_start: x.else_start,
-                no_count: x.else_count
-            })
-            x.else_start = s_branch
-            x.else_count = stmtPos(x.ast) - s_branch
-        },
-        return: x => x
-    })
-
-    return {
-        ...c_enum.state,
-        ast: addFn({
-            state: chained.ast,
-            name: "hashKey",
-            params: [{ name: "key", value: in.symbols.k }],
-            return_type: in.symbols.u64_prim,
-            body_start: chained.else_start,
-            body_count: chained.else_count,
-            inlined: true,
-            exported: false
-        })
-    }
 }

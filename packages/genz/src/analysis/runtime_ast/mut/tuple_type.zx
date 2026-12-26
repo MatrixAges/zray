@@ -1,0 +1,19 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { State } from "./model"
+
+export default function tupleType(mut s: State, items: u32[]): u32 {
+    const offset = s.extra.tuple_type.length
+    const id = exprHeader(s.context, ExpressionsKind.TupleType, offset)
+
+    if (id.is_null) {
+        s.valid = false
+
+        return 0
+    }
+
+    s.extra.tuple_type = s.extra.tuple_type.push(items).value
+
+    return id
+}

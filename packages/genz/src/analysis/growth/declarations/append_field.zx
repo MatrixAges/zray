@@ -1,0 +1,17 @@
+import type { GrowthState } from "./model"
+
+export type Field = {
+    name: string,
+    value: u32,
+    default_value?: u32,
+    comptime_parameter?: bool
+}
+
+export default function appendField(mut s: GrowthState, spec: Field): void {
+    s.fields.name = s.fields.name.push(spec.name.bytes).value
+    s.fields.value = s.fields.value.push(spec.value).value
+    s.fields.default_value = s.fields.default_value.push(spec.default_value).value
+
+    s.fields.comptime_parameter =
+        s.fields.comptime_parameter.push(spec.comptime_parameter.or_false).value
+}

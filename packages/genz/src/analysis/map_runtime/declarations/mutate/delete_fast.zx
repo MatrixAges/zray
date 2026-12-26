@@ -1,109 +1,63 @@
-import { branchStmt, callId, stmtPos } from "@/analysis/runtime_ast"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { callId } from "@/analysis/runtime_ast/mut"
 import {
     assignment,
     binary,
     binding,
+    branch,
     field,
     identifier,
     result,
     tuple,
     variable
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
 import { memsetEmpty } from "../ast"
 
-import type { State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { DeleteIds } from "./delete_prep"
 
-export type Input = { ids: DeleteIds, state: State }
+export type Output = { one_start: u32, one_count: u32 }
 
-export type Output = { state: State, one_start: u32, one_count: u32 }
-
-export default function (in: Input): Output {
-    const { ids } = in
+export default function deleteFast(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    ids: DeleteIds
+): Output {
     const { env } = ids
-    const { symbols } = env.state
 
-    const bc_id = identifier({ state: in.state.ast.context, name: "bc" })
+    const bc_id = identifier(s.context, "bc")
 
-    const bc_expr = binary({
-        state: bc_id.state,
-        operator: O.Add,
-        left: env.self_mask,
-        right: symbols.one
-    })
+    const bc_expr = binary(
+        s.context,
+        O.Add,
+        env.self_mask,
+        symbols.one
+    )
 
-    const res_len = field({ state: bc_expr.state, target: env.res_id, name: "len" })
+    const res_len = field(s.context, env.res_id, "len")
+    const res_gl = field(s.context, env.res_id, "growth_left")
+    const max_load_call = callId(s.context, "maxLoad", [bc_id])
+    const one_excl_ret = tuple(s.context, [env.res_id, ids.prev_id])
 
-    const res_gl = field({
-        state: res_len.state,
-        target: env.res_id,
-        name: "growth_left"
-    })
+    const one_excl_start = stmtPos(s)
 
-    const a_base = {
-        ...in.state.ast,
-        context: res_gl.state,
-        valid: in.state.ast.valid && res_gl.state.valid
-    }
+    binding(s.context, { name: "bc", type_expr: symbols.u32_prim, value: bc_expr })
 
-    const max_load_call = callId({
-        state: a_base,
-        name: "maxLoad",
-        arguments: [bc_id.id]
-    })
+    memsetEmpty(s.context, symbols, { ctrl: env.self_ctrl, bcount: bc_id })
+    variable(s.context, { name: "res", value: symbols.self_id })
+    assignment(s.context, res_len, symbols.zero)
+    assignment(s.context, res_gl, max_load_call)
+    result(s.context, one_excl_ret)
 
-    const one_excl_ret = tuple({
-        state: max_load_call.state.context,
-        values: [env.res_id, ids.prev_id]
-    })
+    const one_excl_count = stmtPos(s) - one_excl_start
+    const empty_prev = tuple(s.context, [ids.empty_obj, ids.prev_id])
 
-    const a_pre = {
-        ...max_load_call.state,
-        context: one_excl_ret.state,
-        valid: max_load_call.state.valid && one_excl_ret.state.valid
-    }
+    const one_start = stmtPos(s)
 
-    const one_excl_start = stmtPos(a_pre)
-
-    const oe0 = binding({
-        state: a_pre.context,
-        name: "bc",
-        type_expr: symbols.u32_prim,
-        value: bc_expr.id
-    })
-
-    const a_oe0 = { ...a_pre, context: oe0, valid: a_pre.valid && oe0.valid }
-
-    const s_mem = memsetEmpty({
-        state: { ...in.state, ast: a_oe0 },
-        ctrl: env.self_ctrl,
-        bcount: bc_id.id
-    })
-
-    const oe2 = variable({
-        state: s_mem.ast.context,
-        name: "res",
-        value: symbols.self_id
-    })
-
-    const oe3 = assignment({ state: oe2, target: res_len.id, value: symbols.zero })
-    const oe4 = assignment({ state: oe3, target: res_gl.id, value: max_load_call.id })
-    const oe5 = result({ state: oe4, value: one_excl_ret.id })
-    const a_oe = { ...s_mem.ast, context: oe5, valid: s_mem.ast.valid && oe5.valid }
-    const one_excl_count = stmtPos(a_oe) - one_excl_start
-
-    const empty_prev = tuple({
-        state: a_oe.context,
-        values: [ids.empty_obj, ids.prev_id]
-    })
-
-    const a_one_in = { ...a_oe, context: empty_prev.state }
-    const one_start = stmtPos(a_one_in)
-
-    const a1 = branchStmt({
-        state: a_one_in,
+    branch(s.context, {
         condition: ids.excl_cap,
         yes_start: one_excl_start,
         yes_count: one_excl_count,
@@ -111,12 +65,7 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const o2 = result({ state: a1.context, value: empty_prev.id })
-    const a_done = { ...a1, context: o2, valid: a1.valid && o2.valid }
+    result(s.context, empty_prev)
 
-    return {
-        state: { ...s_mem, ast: a_done },
-        one_start,
-        one_count: stmtPos(a_done) - one_start
-    }
+    return { one_start, one_count: stmtPos(s) - one_start }
 }

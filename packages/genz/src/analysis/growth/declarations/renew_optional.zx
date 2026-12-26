@@ -1,67 +1,43 @@
-import { call as makeCall, identifier as makeIdentifier } from "@/ast/context"
-import {
-    branch as makeBranch,
-    close as makeClose,
-    evaluate as makeEvaluate,
-    open as makeOpen
-} from "@/ast/statements/builder"
+import { call as makeCall, identifier as makeIdentifier } from "@/ast/emit"
 
 import { renew_name } from "../const"
 import { inner_name } from "./const"
+import { branch, evaluate, finish, open } from "./stmt"
 
-import type { Renewal } from "./model"
+import type { GrowthState, Symbols, Renewal } from "./model"
 
-export type Input = Renewal
+export default function renewOptional(
+    mut s: GrowthState,
+    syms: Symbols,
+    renewal: Renewal
+): Renewal {
+    const parent = open(s)
+    const payload = open(s)
+    const inner = makeIdentifier(s.context, inner_name.bytes)
+    const renew = makeIdentifier(s.context, renew_name.bytes)
 
-export type Output = Renewal
-
-export default function (in: Input): Output {
-    const parent = makeOpen(in.state.statements)
-
-    const payload = makeOpen(parent.state)
-
-    const inner = makeIdentifier({ state: in.state.context, name: inner_name.bytes })
-
-    const renew = makeIdentifier({ state: inner.state, name: renew_name.bytes })
-
-    const renewed = makeCall({
-        state: renew.state,
-        callee: renew.id,
-        arguments: [
-            in.state.symbols.allocator,
-            inner.id,
-            in.path,
-            in.state.symbols.exact,
-            in.writable
+    const renewed = makeCall(
+        s.context,
+        renew,
+        [
+            syms.allocator,
+            inner,
+            renewal.path,
+            syms.exact,
+            renewal.writable
         ],
-        fallible: true,
-    })
+        true
+    )
 
-    const invoke = makeEvaluate({
-        state: payload.state,
-        value: renewed.id,
-        discard: false,
-    })
+    evaluate(s, renewed, false)
 
-    const optional = makeBranch({
-        scope: { ...payload, state: invoke },
-        condition: in.value,
-        capture: inner_name.bytes,
-        capture_reference: true,
-    })
+    branch(
+        s,
+        payload,
+        { condition: renewal.value, capture: inner_name.bytes, capture_reference: true }
+    )
 
-    const body = makeClose(optional)
+    const body_range = finish(s, parent)
 
-    const restored = {
-        ...body.state,
-        root_tags: parent.parent_tags,
-        root_offsets: parent.parent_offsets
-    }
-
-    return {
-        ...in,
-        state.context: renewed.state,
-        state.statements: restored,
-        optional_body: { first: body.first, count: body.count }
-    }
+    return { ...renewal, optional_body: body_range }
 }

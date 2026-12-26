@@ -1,10 +1,9 @@
-import { appendFields } from "@/analysis/runtime_ast"
-import { object } from "@/ast/context"
+import { appendFields } from "@/analysis/runtime_ast/mut"
+import { object } from "@/ast/emit"
 
-import type { Node as Output, State } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
 
 export type Input = {
-    state: State,
     entries_ptr: u32,
     len: u32,
     cap: u32,
@@ -14,32 +13,19 @@ export type Input = {
     growth_left: u32
 }
 
-export default function (in: Input): Output {
-    const appended = appendFields({
-        state: in.state.ast,
-        fields: [
-            { name: "entries", value: in.entries_ptr },
-            { name: "len", value: in.len },
-            { name: "cap", value: in.cap },
-            { name: "ctrl", value: in.ctrl_ptr },
-            { name: "slots", value: in.slots_ptr },
-            { name: "bucket_mask", value: in.bucket_mask },
-            { name: "growth_left", value: in.growth_left }
-        ]
-    })
+export default function mapObject(mut s: RuntimeState, spec: Input): u32 {
+    const appended = appendFields(s, [
+        { name: "entries", value: spec.entries_ptr },
+        { name: "len", value: spec.len },
+        { name: "cap", value: spec.cap },
+        { name: "ctrl", value: spec.ctrl_ptr },
+        { name: "slots", value: spec.slots_ptr },
+        { name: "bucket_mask", value: spec.bucket_mask },
+        { name: "growth_left", value: spec.growth_left }
+    ])
 
-    const obj = object({
-        state: appended.state.context,
-        type_expr: null,
-        first: appended.start,
-        count: appended.count
-    })
-
-    const a_done = {
-        ...appended.state,
-        context: obj.state,
-        valid: appended.state.valid && obj.state.valid
-    }
-
-    return { id: obj.id, state: { ...in.state, ast: a_done } }
+    return object(
+        s.context,
+        { type_expr: null, first: appended.start, count: appended.count }
+    )
 }

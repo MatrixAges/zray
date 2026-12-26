@@ -1,62 +1,34 @@
-
-import {
-    close as makeClose,
-    open as makeOpen,
-    selection as makeSelection
-} from "@/ast/statements/builder"
-
 import makeComplete from "./complete"
 import { Method } from "./model"
+import { close, finish, open, selection } from "./stmt"
 
-import type { State } from "./model"
-import type { Renewal } from "./model"
+import type { GrowthState, Symbols, Renewal } from "./model"
 
-export type Input = Renewal
+export default function renew(mut s: GrowthState, syms: Symbols, renewal: Renewal): void {
+    const nonoptional = open(s)
 
-export type Output = State
+    selection(
+        s,
+        {
+            condition: renewal.terminal,
+            yes: renewal.wrapped_body,
+            no: renewal.fields_body
+        }
+    )
 
-export default function (in: Input): Output {
-    const nonoptional = makeOpen(in.state.statements)
+    const terminal_body = close(s)
 
-    const terminal = makeSelection({
-        state: nonoptional.state,
-        condition: in.terminal,
-        yes_first: in.wrapped_body.first,
-        yes_count: in.wrapped_body.count,
-        no_first: in.fields_body.first,
-        no_count: in.fields_body.count,
-    })
+    selection(
+        s,
+        { condition: renewal.pointer, yes: renewal.pointer_body, no: terminal_body }
+    )
 
-    const terminal_body = makeClose(terminal)
+    const nonoptional_body = finish(s, nonoptional)
 
-    const pointer = makeSelection({
-        state: terminal_body.state,
-        condition: in.pointer,
-        yes_first: in.pointer_body.first,
-        yes_count: in.pointer_body.count,
-        no_first: terminal_body.first,
-        no_count: terminal_body.count,
-    })
+    selection(
+        s,
+        { condition: renewal.optional, yes: renewal.optional_body, no: nonoptional_body }
+    )
 
-    const nonoptional_body = makeClose(pointer)
-
-    const restored = {
-        ...nonoptional_body.state,
-        root_tags: nonoptional.parent_tags,
-        root_offsets: nonoptional.parent_offsets
-    }
-
-    const optional = makeSelection({
-        state: restored,
-        condition: in.optional,
-        yes_first: in.optional_body.first,
-        yes_count: in.optional_body.count,
-        no_first: nonoptional_body.first,
-        no_count: nonoptional_body.count,
-    })
-
-    return makeComplete({
-        state: { ...in.state, statements: optional },
-        method: Method.Renew
-    })
+    makeComplete(s, syms, Method.Renew)
 }
