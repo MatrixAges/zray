@@ -84,6 +84,16 @@ export default function (in: Input): Output {
                     } else {
                         st.work = st.work.push(fallback).value
                     }
+                } else if (k == ExpressionKind.MutProject) {
+                    if (rhs.is_zero) {
+                        st.work = st.work.push(extra[first]).value
+                    } else {
+                        const default_expr = decodeOptional(extra[first + 2])
+
+                        if (default_expr.is_not_null) {
+                            st.work = st.work.push(default_expr).value
+                        }
+                    }
                 } else {
                     const value: u32? = match k {
                         ExpressionKind.Some => lhs,

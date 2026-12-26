@@ -34,14 +34,22 @@ export default function (in: Input): Output {
 
     const path: u32[] = []
 
-    const root = loop({ id: in.id, path }, {
-        while: s => table.kinds[s.id] != ExpressionKind.Reference,
+    const root = loop({ id: in.id, path, done: false }, {
+        while: s => !s.done && table.kinds[s.id] != ExpressionKind.Reference,
         next: s => {
-            if (table.kinds[s.id] != ExpressionKind.MutRef) {
-                s.path = s.path.push(s.id).value
-            }
+            if (table.kinds[s.id] == ExpressionKind.MutProject) {
+                if (table.rhs[s.id].is_zero) {
+                    s.id = table.extra[table.lhs[s.id]]
+                } else {
+                    s.done = true
+                }
+            } else {
+                if (table.kinds[s.id] != ExpressionKind.MutRef) {
+                    s.path = s.path.push(s.id).value
+                }
 
-            s.id = table.lhs[s.id]
+                s.id = table.lhs[s.id]
+            }
         }
     })
 

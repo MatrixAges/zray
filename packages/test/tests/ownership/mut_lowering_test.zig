@@ -1060,3 +1060,189 @@ test "MVS-6: mut indexing into nested u8[][] promotes inner slice in place with 
         .second = &expected_second,
     }, 16);
 }
+
+fn checkNoScratchListLiteralToMut(bundle: *const Bundle) !void {
+    if (contains(bundle.entry.source, ".dupe(u32")) {
+        try testing.expect(!contains(bundle.entry.source, "zx_scratch_allocator.dupe(u32"));
+    }
+
+    for (bundle.modules) |mod| {
+        if (contains(mod.source, ".dupe(u32")) {
+            try testing.expect(!contains(mod.source, "zx_scratch_allocator.dupe(u32"));
+        }
+    }
+}
+
+test "MVS-6: fresh slice passed to mut helper returning scalar does not dangle in scratch arena" {
+    var tmp = try compileSingle(
+        \\export type Ctx = { args: u32[][], names: string[] }
+        \\export type Input = { labels: string[], parts: string[] }
+        \\export type Output = { roots: u32[], arg_count: u64, first_arg: u32, name_count: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_ctx: Ctx = { args: [], names: [] }
+        \\    const init_roots: u32[] = []
+        \\
+        \\    const built = loop({ i: 0, ctx: init_ctx, roots: init_roots }, {
+        \\        while: s => s.i < in.labels.length,
+        \\        next: s => {
+        \\            const root = emitPair(mut s.ctx, in.labels[s.i], in.parts)
+        \\
+        \\            s.roots = s.roots.push(root).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ ctx: s.ctx, roots: s.roots })
+        \\    })
+        \\
+        \\    return {
+        \\        roots: built.roots,
+        \\        arg_count: built.ctx.args.length,
+        \\        first_arg: built.ctx.args[0][0],
+        \\        name_count: built.ctx.names.length
+        \\    }
+        \\}
+        \\
+        \\function pushArgs(mut ctx: Ctx, args: u32[]): u32 {
+        \\    ctx.args = ctx.args.push(args).value
+        \\
+        \\    return args[0]
+        \\}
+        \\
+        \\function emitPair(mut ctx: Ctx, label: string, parts: string[]): u32 {
+        \\    const id = ctx.names.length.trunc_u32
+        \\
+        \\    ctx.names = ctx.names.push(label).value
+        \\
+        \\    const root = pushArgs(ctx, [id])
+        \\    const empty_items: string[] = []
+        \\
+        \\    const added = loop({ i: 0, items: empty_items }, {
+        \\        while: s => s.i < parts.length,
+        \\        next: s => {
+        \\            s.items = s.items.push(parts[s.i]).value
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.items
+        \\    })
+        \\
+        \\    ctx.names = ctx.names.concat(added).value
+        \\
+        \\    return root
+        \\}
+    , checkNoScratchListLiteralToMut);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        roots: []const u32,
+        arg_count: u64,
+        first_arg: u32,
+        name_count: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"labels\":[\"alpha\",\"beta\",\"gamma\"],\"parts\":[\"p1\",\"p2\"]}", Result{
+        .roots = &.{ 0, 3, 6 },
+        .arg_count = 3,
+        .first_arg = 0,
+        .name_count = 9,
+    }, null);
+}
+
+test "DX-65: entry whose only growth is MutProject map get-or-put compiles and runs" {
+    var tmp = try compileSingle(
+        \\export type Input = { keys: string[] }
+        \\export type Output = { unique: u64, total_a: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const m: Map<string, u64> = Map.empty()
+        \\
+        \\    return loop({ i: 0, m }, {
+        \\        while: s => s.i < in.keys.length,
+        \\        next: s => {
+        \\            mut cnt = s.m.get(in.keys[s.i]) ?? 0
+        \\
+        \\            cnt += 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ unique: s.m.size, total_a: s.m.get("a").or_zero })
+        \\    })
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        unique: u64,
+        total_a: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"keys\":[]}", Result{
+        .unique = 0,
+        .total_a = 0,
+    }, null);
+
+    try expectRun(tmp.dir, "{\"keys\":[\"a\",\"b\",\"a\",\"c\",\"a\",\"b\"]}", Result{
+        .unique = 3,
+        .total_a = 3,
+    }, null);
+
+    try expectRun(
+        tmp.dir,
+        "{\"keys\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\",\"h\",\"i\",\"j\",\"k\",\"l\",\"m\",\"n\",\"o\",\"p\",\"q\",\"a\"]}",
+        Result{
+            .unique = 17,
+            .total_a = 2,
+        },
+        null,
+    );
+}
+
+test "DX-66: public port u8[][] indexed via mut copy preserves ABI and does not inject OutOfMemory into read-only helper" {
+    var tmp = try compileSingle(
+        \\export type Input = { grid: u8[][], slot: u64, extra: u8 }
+        \\export type Output = { read_byte: u8, updated: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const first = readFirstByte(in.grid, in.slot)
+        \\    const copied = copy(in.grid)
+        \\
+        \\    const built = loop({ i: 0, g: copied }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            pushByte(mut s.g[in.slot], in.extra)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.g
+        \\    })
+        \\
+        \\    return { read_byte: first, updated: built[in.slot] }
+        \\}
+        \\
+        \\function readFirstByte(grid: u8[][], idx: u64): u8 {
+        \\    return grid[idx][0]
+        \\}
+        \\
+        \\function pushByte(mut row: u8[], val: u8): void {
+        \\    row = row.push(val).value
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        read_byte: u8,
+        updated: []const u8,
+    };
+
+    try expectRun(tmp.dir, "{\"grid\":[[10,20],[30]],\"slot\":1,\"extra\":99}", Result{
+        .read_byte = 30,
+        .updated = &.{ 30, 99, 99 },
+    }, null);
+
+    try expectRun(tmp.dir, "{\"grid\":[[10,20],[30]],\"slot\":0,\"extra\":7}", Result{
+        .read_byte = 10,
+        .updated = &.{ 10, 20, 7, 7 },
+    }, null);
+
+    try expectRun(tmp.dir, "{\"grid\":[[10,20],[30]],\"slot\":5,\"extra\":99}", error.IndexOutOfBounds, null);
+}

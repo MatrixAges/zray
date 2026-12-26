@@ -82,10 +82,13 @@ export default function (in: Input): Output {
     const in_scope = !top_level || in.thread || in.has_top_scope
 
     const possible = match kind {
-        ExpressionKind.Call => type_id != scalar_void && callEligible([
-            in.source,
-            expressions.extra[expressions.lhs[row]]
-        ]),
+        ExpressionKind.Call =>
+            type_id != scalar_void &&
+            !callHasMut(in.source, expressions.extra[expressions.lhs[row]]) &&
+            callEligible([
+                in.source,
+                expressions.extra[expressions.lhs[row]]
+            ]),
         ExpressionKind.Transform => match decodeTransformKind(
             expressions.extra[expressions.lhs[row]]
         ) {
@@ -248,4 +251,11 @@ function hasConcurrentPath(
         },
         return: s => s.blocked || !s.reached
     })
+}
+
+function callHasMut(source: Source, callee: u32): bool {
+    return (
+        callee < source.functions.mut_masks.length &&
+            source.functions.mut_masks[callee].is_not_zero
+    )
 }

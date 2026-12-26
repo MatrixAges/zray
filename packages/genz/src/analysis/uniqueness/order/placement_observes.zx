@@ -113,6 +113,14 @@ export default function (in: Input): Output {
             }
         }
 
+        const has_mut =
+            callee < source.functions.mut_masks.length &&
+            source.functions.mut_masks[callee].is_not_zero
+
+        if (has_mut) {
+            return Use.Escape
+        }
+
         const storage_free = storageFree([
             source.types,
             table.types[row]

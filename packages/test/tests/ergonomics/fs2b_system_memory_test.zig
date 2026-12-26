@@ -69,6 +69,12 @@ fn expectCompileError(allocator: std.mem.Allocator, source: []const u8, expected
             return error.TestExpectedCompileError;
         },
         .diagnostic => |issue| {
+            if (issue.code == .spacing) {
+                std.debug.print("unexpected formatting lint error ({s}) masked semantic negative test: {s}\n", .{ @tagName(issue.code), issue.message });
+
+                return error.TestUnexpectedDiagnostic;
+            }
+
             if (!matchesAnyIgnoreCase(issue.message, expected_substrs)) {
                 std.debug.print("diagnostic mismatch: expected one of {any}, got '{s}' ({s})\n", .{ expected_substrs, issue.message, @tagName(issue.code) });
 
@@ -105,6 +111,12 @@ fn expectRxError(
             return error.TestExpectedRxError;
         },
         .diagnostic => |issue| {
+            if (std.mem.eql(u8, issue.code, "spacing")) {
+                std.debug.print("unexpected formatting lint error ({s}) masked semantic negative test: {s}\n", .{ issue.code, issue.message });
+
+                return error.TestUnexpectedDiagnostic;
+            }
+
             if (!matchesAnyIgnoreCase(issue.message, expected_substrs)) {
                 std.debug.print("rx diagnostic mismatch: expected one of {any}, got '{s}'\n", .{ expected_substrs, issue.message });
 
@@ -773,6 +785,7 @@ test "FS-2b negative: invalid MemoryOrder combinations and runtime order" {
         \\
         \\export default function (in: Input): Output {
         \\    const a: Atomic<u32> = Atomic.init(0)
+        \\
         \\    a.store(1, MemoryOrder.Acquire)
         \\}
     ;
@@ -784,6 +797,7 @@ test "FS-2b negative: invalid MemoryOrder combinations and runtime order" {
         \\
         \\export default function (in: Input): Output {
         \\    const a: Atomic<u32> = Atomic.init(0)
+        \\
         \\    a.store(1, MemoryOrder.AcqRel)
         \\}
     ;

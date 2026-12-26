@@ -4,7 +4,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { closure } from "../types"
-import { exclusivePlace, mutSymbols } from "../uniqueness/order"
+import { exclusivePlace, mutSymbols, placeStep } from "../uniqueness/order"
 import nestedAppend from "./nested_append"
 import publicRoots from "./public_roots"
 
@@ -268,27 +268,18 @@ function markIndexedMut(expressions: Expressions, start: u32, indexed: bool[]): 
     return loop({ node: start, indexed, done: false }, {
         while: s => !s.done,
         next: s => {
-            const expr_kind = expressions.kinds[s.node]
-            const lhs = expressions.lhs[s.node]
+            const step = placeStep({
+                expressions,
+                node: s.node,
+                include_index_optional: true
+            })
 
-            const direct = match expr_kind {
-                ExpressionKind.Field => true,
-                ExpressionKind.TupleField => true,
-                ExpressionKind.OptionalValue => true,
-                ExpressionKind.MutRef => true,
-                _ => false
-            }
+            if (step.next.is_not_null) {
+                if (step.indexed) {
+                    s.indexed[expressions.types[step.next]] = true
+                }
 
-            if (expr_kind == ExpressionKind.Index) {
-                s.indexed[expressions.types[lhs]] = true
-                s.node = lhs
-            } else if (direct) {
-                s.node = lhs
-            } else if (
-                expr_kind == ExpressionKind.Scope ||
-                    expr_kind == ExpressionKind.MutProject
-            ) {
-                s.node = expressions.extra[lhs]
+                s.node = step.next
             } else {
                 s.done = true
             }

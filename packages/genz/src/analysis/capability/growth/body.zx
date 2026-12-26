@@ -47,7 +47,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Binary) {
                 state.found = decodeBinaryOperator(expressions.rhs[row]) ==
                     BinaryOperator.ArrayFilled
-            } else if (kind == ExpressionKind.Map) {
+            } else if (kind == ExpressionKind.Map || kind == ExpressionKind.MutProject) {
                 state.found = expressions.rhs[row].is_not_zero
             } else if (kind == ExpressionKind.Call) {
                 const callee: u64 = expressions.extra[first]

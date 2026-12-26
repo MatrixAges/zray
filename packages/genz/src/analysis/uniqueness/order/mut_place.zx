@@ -1,4 +1,4 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import placeStep from "./place_step"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -12,24 +12,14 @@ export default function (in: Input): Output {
     return loop({ node: in.node, done: false }, {
         while: s => !s.done,
         next: s => {
-            const kind = expressions.kinds[s.node]
-            const lhs = expressions.lhs[s.node]
+            const step = placeStep({
+                expressions,
+                node: s.node,
+                include_index_optional: true
+            })
 
-            const direct = match kind {
-                ExpressionKind.Field => true,
-                ExpressionKind.TupleField => true,
-                ExpressionKind.Index => true,
-                ExpressionKind.OptionalValue => true,
-                ExpressionKind.MutRef => true,
-                _ => false
-            }
-
-            if (direct) {
-                s.node = lhs
-            } else if (
-                kind == ExpressionKind.Scope || kind == ExpressionKind.MutProject
-            ) {
-                s.node = expressions.extra[lhs]
+            if (step.next.is_not_null) {
+                s.node = step.next
             } else {
                 s.done = true
             }

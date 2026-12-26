@@ -1,6 +1,8 @@
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
+import { placeStep } from "../uniqueness/order"
+
 import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
@@ -28,35 +30,23 @@ export default function (in: Input): Output {
         next: state => {
             if (state.walking) {
                 const row: u64 = state.walk_id
-                const node_kind = expressions.kinds[row]
 
                 if (state.mut_place) {
                     state.grown[expressions.types[row]] = true
                 }
 
-                const direct = match node_kind {
-                    ExpressionKind.Field => true,
-                    ExpressionKind.TupleField => true,
-                    ExpressionKind.Index => state.mut_place,
-                    ExpressionKind.OptionalValue => state.mut_place,
-                    ExpressionKind.MutRef => true,
-                    _ => false
-                }
+                const step = placeStep({
+                    expressions,
+                    node: state.walk_id,
+                    include_index_optional: state.mut_place
+                })
 
-                if (direct) {
-                    const owner = expressions.lhs[row]
-                    const owner_type: u64 = expressions.types[owner]
+                if (step.next.is_not_null) {
+                    if (step.direct) {
+                        state.grown[expressions.types[step.next]] = true
+                    }
 
-                    state.grown[owner_type] = true
-                    state.walk_id = owner
-                } else if (
-                    node_kind == ExpressionKind.Scope ||
-                        node_kind == ExpressionKind.MutProject
-                ) {
-                    state.walk_id = expressions
-                        .extra[
-                            expressions.lhs[row]
-                        ]
+                    state.walk_id = step.next
                 } else {
                     state.walking = false
                     state.mut_place = false
