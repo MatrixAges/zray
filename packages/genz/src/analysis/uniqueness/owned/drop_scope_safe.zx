@@ -3,6 +3,7 @@ import { max_u32 } from "core/const"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import isScalarMutProject from "./drop_mut_safe"
 import checkSameSlot from "./drop_same_slot"
 import irBranches from "./ir_branches"
 import { BranchQuery } from "./ir_branches"
@@ -60,7 +61,17 @@ export default function (in: Input): Output {
 
                     const same_slot = isSameSlotUpdateRead({ table, links, u: tracked })
 
-                    if (!scalar_read && !same_slot) {
+                    const scalar_mut = isScalarMutProject({
+                        table,
+                        types,
+                        live,
+                        links,
+                        u: tracked
+                    })
+
+                    const safe_use = scalar_read || same_slot || scalar_mut
+
+                    if (!safe_use) {
                         s.uses = s.uses.push(tracked).value
                     }
                 }

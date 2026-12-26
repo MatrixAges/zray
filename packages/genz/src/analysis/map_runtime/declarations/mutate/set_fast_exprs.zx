@@ -9,7 +9,7 @@ import {
 } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { ctzU32 } from "../ast"
+import { ctzU32, probeBit } from "../ast"
 
 import type { Node, State as Context } from "@/ast/context"
 import type { State } from "../model"
@@ -33,6 +33,7 @@ export type Output = {
     fast_cond: u32,
     ms_nz: u32,
     b_ms: u32,
+    ms_next: u32,
     slot_at: u32,
     entry_val: u32,
     eql_call: u32,
@@ -89,8 +90,8 @@ export default function (in: Input): Output {
         ast.valid: env.state.ast.valid && fast_cond.state.valid
     }
 
-    const ctz_ms = ctzU32({ state: s_ctz, value: in.ms_id })
-    const ctz_em = ctzU32({ state: ctz_ms.state, value: in.em_id })
+    const pbit = probeBit({ state: s_ctz, g: in.g_id, ms: in.ms_id })
+    const ctz_em = ctzU32({ state: pbit.state, value: in.em_id })
 
     const ms_nz = binary({
         state: ctz_em.state.ast.context,
@@ -99,21 +100,16 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const b_ms = binary({
-        state: ms_nz.state,
-        operator: O.Add,
-        left: in.g_id,
-        right: ctz_ms.id
-    })
-
     const slot_at = subscript({
-        state: b_ms.state,
+        state: ms_nz.state,
         target: env.self_slots,
         index: in.b_id
     })
 
+    const slot_at_ast = slot_at.state
+
     const entry_at = subscript({
-        state: slot_at.state,
+        state: slot_at_ast,
         target: env.self_entries,
         index: in.slot_id
     })
@@ -278,7 +274,8 @@ export default function (in: Input): Output {
         state: { ...ctz_em.state, ast: a_done },
         fast_cond: fast_cond.id,
         ms_nz: ms_nz.id,
-        b_ms: b_ms.id,
+        b_ms: pbit.b_expr,
+        ms_next: pbit.ms_next,
         slot_at: slot_at.id,
         entry_val: entry_val.id,
         eql_call: eql_call.id,

@@ -4,6 +4,7 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import dropIterDerived from "./drop_iter_derived"
 import { DerivedQuery } from "./drop_iter_derived"
+import isScalarMutProject from "./drop_mut_safe"
 import checkSameSlot from "./drop_same_slot"
 import irBranches from "./ir_branches"
 import { BranchQuery, ListOpKind } from "./ir_branches"
@@ -11,15 +12,26 @@ import irLookup from "./ir_lookup"
 import { LookupQuery } from "./ir_lookup"
 import irObject from "./ir_object"
 import { ObjectQuery } from "./ir_object"
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./ir_index"
 
-export type Input = { table: Expressions, iter_row: u32, field_id?: u32 }
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    live: bool[],
+    links: TreeLinks,
+    iter_row: u32,
+    field_id?: u32
+}
 
 export type Output = { ok: bool, extra: u32[] }
 
 export default function (in: Input): Output {
-    const { table, iter_row, field_id } = in
+    const { table, types, live, links, iter_row, field_id } = in
 
     const iter_base: u64 = table.lhs[iter_row]
     const init = table.extra[iter_base]
@@ -121,6 +133,8 @@ export default function (in: Input): Output {
                             }
                         }
                     }
+                } else if (!safeIterMut(in, top, loop_sym)) {
+                    s.ok = false
                 }
 
                 s.work = loop({ idx: 0, work: s.work, done: false }, {
@@ -257,5 +271,87 @@ function matchesTarget(
             }
         },
         return: s => s.hit || s.work.is_not_empty
+    })
+}
+
+function safeIterMut(q: Input, top: u32, loop_sym: u32): bool {
+    const { table, types, live, links } = q
+
+    const k = table.kinds[top]
+    const is_proj = k == ExpressionKind.MutProject
+    const is_rw = k == ExpressionKind.MutRef || k == ExpressionKind.MutWrite
+
+    if (!is_proj && !is_rw) {
+        return true
+    }
+
+    const base: u64 = table.lhs[top]
+
+    if (is_proj && base >= table.extra.length) {
+        return false
+    }
+
+    const place = is_proj ? table.extra[base] : table.lhs[top]
+
+    if (!placeTargetsTarget(q, place, loop_sym)) {
+        return true
+    }
+
+    if (is_proj) {
+        return table.rhs[top].is_zero &&
+            isScalarMutProject({
+                table,
+                types,
+                live,
+                links,
+                u: place
+            })
+    }
+
+    const root = table.types[place]
+
+    return storageFree(StorageQuery.StorageFree({ types, root }))
+}
+
+function isPlaceStep(k: ExpressionKind): bool {
+    return match k {
+        ExpressionKind.Index => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        _ => false
+    }
+}
+
+function placeTargetsTarget(q: Input, place: u32, loop_sym: u32): bool {
+    const t = q.table
+
+    return loop({ cur: place, depth: 0, hit: false }, {
+        while: s => !s.hit && s.depth <= 8,
+        next: s => {
+            const c = s.cur
+
+            if (c >= t.kinds.length) {
+                s.depth = 9
+            } else {
+                const k = t.kinds[c]
+                const is_ref = s.depth.is_zero && k == ExpressionKind.Reference
+                const direct_loop = is_ref && t.lhs[c] == loop_sym
+
+                if (direct_loop || matchesTarget(
+                    t,
+                    c,
+                    loop_sym,
+                    q.field_id
+                )) {
+                    s.hit = true
+                } else if (s.depth == 8 || !isPlaceStep(k)) {
+                    s.depth = 9
+                } else {
+                    s.cur = t.lhs[c]
+                    s.depth += 1
+                }
+            }
+        },
+        return: s => s.hit
     })
 }

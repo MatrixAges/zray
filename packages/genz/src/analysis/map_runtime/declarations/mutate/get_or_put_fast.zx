@@ -1,8 +1,15 @@
-import { branchStmt, callId, idents, methodCall, stmtPos } from "@/analysis/runtime_ast"
-import { binary, binding, integer, result } from "@/ast/context"
+import {
+    branchStmt,
+    callId,
+    idents,
+    methodCall,
+    stmtPos,
+    whileLoop
+} from "@/analysis/runtime_ast"
+import { assignment, binary, binding, integer, result, variable } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { ctzU32 } from "../ast"
+import { ctzU32, probeBit } from "../ast"
 import getOrPutHit from "./get_or_put_hit"
 import insert from "./get_or_put_insert"
 
@@ -43,19 +50,12 @@ export default function (in: Input): Output {
         arguments: [symbols.allocator, env.key_id, e.default_val]
     })
 
-    const match_offset = ctzU32({ state: { ...state, ast: slow.state }, value: ms })
-    const empty_offset = ctzU32({ state: match_offset.state, value: em })
+    const pbit = probeBit({ state: { ...state, ast: slow.state }, g: e.g, ms })
+    const empty_offset = ctzU32({ state: pbit.state, value: em })
     const base = empty_offset.state.ast
 
-    const first_match = binary({
-        state: base.context,
-        operator: O.Add,
-        left: e.g,
-        right: match_offset.id
-    })
-
     const first_empty = binary({
-        state: first_match.state,
+        state: base.context,
         operator: O.Add,
         left: e.g,
         right: empty_offset.id
@@ -101,8 +101,8 @@ export default function (in: Input): Output {
     })
 
     const checked = hit.state.ast
-    const check_start = stmtPos(checked)
-    const bucket = binding({ state: checked.context, name: "b", value: first_match.id })
+    const loop_body_start = stmtPos(checked)
+    const bucket = binding({ state: checked.context, name: "b", value: pbit.b_expr })
     const slot = binding({ state: bucket, name: "slot_idx", value: hit.self_slot })
 
     const check = branchStmt({
@@ -114,51 +114,64 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const insert_start = stmtPos(check)
+    const step_ms = assignment({ state: check.context, target: ms, value: pbit.ms_next })
+
+    const looped = { ...check, context: step_ms, valid: check.valid && step_ms.valid }
+    const loop_body_count = stmtPos(looped) - loop_body_start
+
+    const insert_start = stmtPos(looped)
 
     const inserted = insert({
-        state: check,
+        state: looped,
         exprs: e,
         bucket: first_empty.id,
         growth: e.next_growth
     })
 
-    const miss_start = stmtPos(inserted)
-    const empty_mask = binding({ state: inserted.context, name: "em", value: empties.id })
+    const insert_end = stmtPos(inserted)
+    const fast_start = insert_end
+    const hash = binding({ state: inserted.context, name: "h", value: e.hash_call })
+    const tag = binding({ state: hash, name: "tag", value: e.tag_call })
+    const mask = binding({ state: tag, name: "gmask", value: e.group_mask })
+    const group = binding({ state: mask, name: "g", value: e.first_group })
 
-    const miss = branchStmt({
+    const match_mask = variable({
+        state: group,
+        name: "ms",
+        type_expr: symbols.u64_prim,
+        value: matches.id
+    })
+
+    const probed = whileLoop({
         state: {
             ...inserted,
+            context: match_mask,
+            valid: inserted.valid && match_mask.valid
+        },
+        condition: has_match.id,
+        body_start: loop_body_start,
+        body_count: loop_body_count
+    })
+
+    const empty_mask = binding({ state: probed.context, name: "em", value: empties.id })
+
+    const missed = branchStmt({
+        state: {
+            ...probed,
             context: empty_mask,
-            valid: inserted.valid && empty_mask.valid
+            valid: probed.valid && empty_mask.valid
         },
         condition: can_insert.id,
         yes_start: insert_start,
-        yes_count: miss_start - insert_start,
+        yes_count: insert_end - insert_start,
         no_start: 0,
         no_count: 0
     })
 
-    const fast_start = stmtPos(miss)
-    const hash = binding({ state: miss.context, name: "h", value: e.hash_call })
-    const tag = binding({ state: hash, name: "tag", value: e.tag_call })
-    const mask = binding({ state: tag, name: "gmask", value: e.group_mask })
-    const group = binding({ state: mask, name: "g", value: e.first_group })
-    const match_mask = binding({ state: group, name: "ms", value: matches.id })
-
-    const probe = branchStmt({
-        state: { ...miss, context: match_mask, valid: miss.valid && match_mask.valid },
-        condition: has_match.id,
-        yes_start: check_start,
-        yes_count: insert_start - check_start,
-        no_start: miss_start,
-        no_count: fast_start - miss_start
-    })
-
-    const start = stmtPos(probe)
+    const start = stmtPos(missed)
 
     const guarded = branchStmt({
-        state: probe,
+        state: missed,
         condition: fast.id,
         yes_start: fast_start,
         yes_count: start - fast_start,

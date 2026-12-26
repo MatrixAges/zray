@@ -1,4 +1,4 @@
-import { branchStmt, stmtPos } from "@/analysis/runtime_ast"
+import { branchStmt, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
@@ -74,11 +74,11 @@ export default function (in: Input): Output {
     const a_eh = { ...a_pre, context: eh4, valid: a_pre.valid && eh4.valid }
     const eql_hit_count = stmtPos(a_eh) - eql_hit_start
 
-    const ms_yes_start = stmtPos(a_eh)
+    const ms_body_start = stmtPos(a_eh)
     const my1 = binding({ state: a_eh.context, name: "b", value: e.b_ms })
     const my2 = binding({ state: my1, name: "slot", value: e.slot_at })
 
-    const a_ms = branchStmt({
+    const a_ms_if = branchStmt({
         state: { ...a_eh, context: my2, valid: a_eh.valid && my2.valid },
         condition: e.eql_call,
         yes_start: eql_hit_start,
@@ -87,7 +87,10 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const ms_yes_count = stmtPos(a_ms) - ms_yes_start
+    const my3 = assignment({ state: a_ms_if.context, target: in.ms_id, value: e.ms_next })
+
+    const a_ms = { ...a_ms_if, context: my3, valid: a_ms_if.valid && my3.valid }
+    const ms_body_count = stmtPos(a_ms) - ms_body_start
 
     const em_yes_start = stmtPos(a_ms)
     const ey1 = binding({ state: a_ms.context, name: "b", value: e.b_em })
@@ -101,22 +104,8 @@ export default function (in: Input): Output {
     const a_ey = { ...a_ms, context: ey8, valid: a_ms.valid && ey8.valid }
     const em_yes_count = stmtPos(a_ey) - em_yes_start
 
-    const em_blk_start = stmtPos(a_ey)
-    const eb1 = binding({ state: a_ey.context, name: "em", value: in.match_em })
-
-    const a_eb = branchStmt({
-        state: { ...a_ey, context: eb1, valid: a_ey.valid && eb1.valid },
-        condition: e.can_ins,
-        yes_start: em_yes_start,
-        yes_count: em_yes_count,
-        no_start: 0,
-        no_count: 0
-    })
-
-    const em_blk_count = stmtPos(a_eb) - em_blk_start
-
-    const start = stmtPos(a_eb)
-    const f1 = binding({ state: a_eb.context, name: "h", value: in.hash_call })
+    const start = stmtPos(a_ey)
+    const f1 = binding({ state: a_ey.context, name: "h", value: in.hash_call })
     const f2 = binding({ state: f1, name: "tag", value: in.h2_call })
 
     const f3 = binding({
@@ -133,15 +122,29 @@ export default function (in: Input): Output {
         value: in.init_g
     })
 
-    const f5 = binding({ state: f4, name: "ms", value: in.match_tag })
+    const f5 = variable({
+        state: f4,
+        name: "ms",
+        type_expr: symbols.u64_prim,
+        value: in.match_tag
+    })
+
+    const a_loop = whileLoop({
+        state: { ...a_ey, context: f5, valid: a_ey.valid && f5.valid },
+        condition: e.ms_nz,
+        body_start: ms_body_start,
+        body_count: ms_body_count
+    })
+
+    const f6 = binding({ state: a_loop.context, name: "em", value: in.match_em })
 
     const a_fast = branchStmt({
-        state: { ...a_eb, context: f5, valid: a_eb.valid && f5.valid },
-        condition: e.ms_nz,
-        yes_start: ms_yes_start,
-        yes_count: ms_yes_count,
-        no_start: em_blk_start,
-        no_count: em_blk_count
+        state: { ...a_loop, context: f6, valid: a_loop.valid && f6.valid },
+        condition: e.can_ins,
+        yes_start: em_yes_start,
+        yes_count: em_yes_count,
+        no_start: 0,
+        no_count: 0
     })
 
     return {

@@ -840,3 +840,236 @@ test "MVS-5 dual-ABI deduplication: flat represented-input scalar-output helper 
         \\}
     );
 }
+
+test "MVS-6: scalar MutProject preserves ListUpdate zx.drop on eviction" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\export type Node = { key: u64, next: u64, payload: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_u8: u8[] = []
+        \\  const empty_nodes: Node[] = []
+        \\
+        \\  return loop({ i: 0, nodes: empty_nodes, acc: 0 }, {
+        \\    while: s => s.i < 320,
+        \\    next: s => {
+        \\      const buf0: u8[] = Array.withCapacity(2048)
+        \\      const payload = loop({ j: 0, buf: buf0 }, {
+        \\        while: r => r.j < 2048,
+        \\        next: r => {
+        \\          r.buf = r.buf.appendAssumeCapacity((s.i + r.j).trunc_u8)
+        \\          r.j += 1
+        \\        },
+        \\        return: r => r.buf
+        \\      })
+        \\      const p0: u64 = payload[0]
+        \\      const p_last: u64 = payload[2047]
+        \\      const node: Node = { key: s.i, next: s.i, payload }
+        \\
+        \\      if (s.i >= 16) {
+        \\        const prev = s.i - 1
+        \\        const ev_slot = s.i - 16
+        \\        mut prev_node = s.nodes[prev]
+        \\        prev_node.next = s.i
+        \\        s.nodes[ev_slot] = { key: 0, next: 0, payload: empty_u8 }
+        \\        s.acc += s.nodes[prev].next
+        \\      }
+        \\
+        \\      s.nodes = s.nodes.push(node).value
+        \\      s.acc += p0 + p_last
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.nodes[0].payload.length + s.nodes[319].payload.length + s.nodes[319].key
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkTransferDrop, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "scalar MutProject preserves ListUpdate zx.drop and bounds peak memory" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 122791), out);
+        \\        try std.testing.expect(counting.peak_live_bytes < 128 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+test "MVS-6 soundness: heap MutProject aliasing blocks unsafe zx.drop" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\export type Slot = { nums: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  const ring0: Slot[] = [{ nums: empty }, { nums: empty }]
+        \\
+        \\  return loop({ i: 0, ring: ring0, acc: 0 }, {
+        \\    while: s => s.i < 20,
+        \\    next: s => {
+        \\      const shared: u64[] = [s.i, s.i + 1, s.i + 2]
+        \\      mut p0 = s.ring[0]
+        \\      p0.nums = shared
+        \\      mut p1 = s.ring[1]
+        \\      p1.nums = shared
+        \\      s.ring[0] = { nums: empty }
+        \\      s.acc += s.ring[1].nums[0] + s.ring[1].nums[2]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.ring[0].nums.length + s.ring[1].nums[1]
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNoDropOnAliasedBinding, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "heap MutProject aliasing blocks unsafe zx.drop without double-free" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 440), out);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+fn checkMapCollisionPaths(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    try std.testing.expect(
+        std.mem.indexOf(u8, bundle.entry.source, ".setOwned(") != null or
+            std.mem.indexOf(u8, bundle.entry.source, ".set(") != null,
+    );
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".getOrPutDefaultPtr(") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".getOrPutDefaultEntry(") != null);
+}
+
+test "MVS-6: Map.set and getOrPutDefaultPtr fast-path survive heavy SwissTable tag collisions" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const m0: Map<u64, u64> = Map.empty()
+        \\  const m1 = loop({ i: 0, m: m0 }, {
+        \\    while: s => s.i < 256,
+        \\    next: s => {
+        \\      const key = s.i * 17 + 3
+        \\      s.m = s.m.set(key, s.i * 31 + 5).value
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.m
+        \\  })
+        \\
+        \\  const m2 = loop({ i: 0, m: m1 }, {
+        \\    while: s => s.i < 128,
+        \\    next: s => {
+        \\      const key = s.i * 17 + 3
+        \\      s.m = s.m.set(key, s.i * 101 + 7).value
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.m
+        \\  })
+        \\
+        \\  const m_sum = loop({ i: 0, acc: 0 }, {
+        \\    while: s => s.i < 256,
+        \\    next: s => {
+        \\      const key = s.i * 17 + 3
+        \\      const expected = s.i < 128 ? s.i * 101 + 7 : s.i * 31 + 5
+        \\      const got = m2.get(key).or_zero
+        \\      if (got != expected) {
+        \\        throw error.MapMismatch
+        \\      }
+        \\      s.acc += got
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\
+        \\  const buckets0: Map<string, u64[]> = Map.empty()
+        \\  const buckets1 = loop({ i: 0, buckets: buckets0 }, {
+        \\    while: s => s.i < 256,
+        \\    next: s => {
+        \\      const idx = s.i % 128
+        \\      const k = `k_${idx}`
+        \\      mut bucket = s.buckets.get(k) ?? []
+        \\      bucket = bucket.push(s.i + 1).value
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.buckets
+        \\  })
+        \\
+        \\  const counts0: Map<string, u64> = Map.empty()
+        \\  const counts1 = loop({ i: 0, counts: counts0 }, {
+        \\    while: s => s.i < 256,
+        \\    next: s => {
+        \\      const idx = s.i % 128
+        \\      const k = `k_${idx}`
+        \\      mut cnt = s.counts.get(k) ?? 0
+        \\      cnt += s.i + 1
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.counts
+        \\  })
+        \\
+        \\  const empty_u64: u64[] = []
+        \\  const str_sum = loop({ j: 0, acc: 0 }, {
+        \\    while: s => s.j < 128,
+        \\    next: s => {
+        \\      const k = `k_${s.j}`
+        \\      const b = buckets1.get(k) ?? empty_u64
+        \\      const c = counts1.get(k).or_zero
+        \\      if (b.length != 2 || c != b[0] + b[1]) {
+        \\        throw error.BucketMismatch
+        \\      }
+        \\      s.acc += b[0] + b[1] + c
+        \\      s.j += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\
+        \\  return m_sum + str_sum + m2.size + buckets1.size + counts1.size
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkMapCollisionPaths, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "Map.set and getOrPutDefaultPtr survive tag collisions with zero leaks and OOM safety" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 1648640), out);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\
+        \\    try std.testing.checkAllAllocationFailures(
+        \\        std.testing.allocator,
+        \\        struct {
+        \\            fn run(alloc: std.mem.Allocator) !void {
+        \\                var a = std.heap.ArenaAllocator.init(alloc);
+        \\                defer a.deinit();
+        \\                const v = try entry.callExecuteArena(&a);
+        \\                try std.testing.expectEqual(@as(u64, 1648640), v);
+        \\            }
+        \\        }.run,
+        \\        .{},
+        \\    );
+        \\}
+    );
+}

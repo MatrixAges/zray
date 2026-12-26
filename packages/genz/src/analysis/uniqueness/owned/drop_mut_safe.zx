@@ -1,0 +1,219 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import {
+    optional as decodeOptional,
+    unaryOperator as decodeUnaryOperator
+} from "core/expression_table/decode"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    live: bool[],
+    links: TreeLinks,
+    u: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, live, links, u } = in
+
+    const proj = findMutProject(table, links, u)
+
+    if (proj.is_null) {
+        return false
+    }
+
+    const proj_sym = findUniqueScopeBinding(table, proj)
+
+    if (proj_sym.is_null) {
+        return false
+    }
+
+    return loop({ r: 0, ok: true }, {
+        while: s => s.ok && s.r < table.kinds.length,
+        next: s => {
+            const is_live = s.r < live.length && live[s.r]
+
+            const is_ref =
+                is_live &&
+                table.kinds[s.r] == ExpressionKind.Reference &&
+                table.lhs[s.r] == proj_sym
+
+            if (is_ref && !isSafeProjRef(in, integers.narrow(s.r))) {
+                s.ok = false
+            }
+
+            s.r += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function findMutProject(table: Expressions, links: TreeLinks, u: u32): u32? {
+    const empty: u32? = null
+
+    return loop({ cur: u, depth: 0, proj: empty }, {
+        while: s => s.depth <= 4,
+        next: s => {
+            const parent = validParent(table, links, s.cur)
+
+            if (parent.is_null) {
+                s.depth = 5
+            } else if (table.kinds[parent] == ExpressionKind.MutProject) {
+                const extra_idx: u64 = table.lhs[parent]
+
+                const hit =
+                    table.rhs[parent].is_zero &&
+                    extra_idx < table.extra.length &&
+                    table.extra[extra_idx] == s.cur
+
+                if (hit) {
+                    s.proj = parent
+                }
+
+                s.depth = 5
+            } else if (isPlaceStep(table, parent, s.cur)) {
+                s.cur = parent
+                s.depth += 1
+            } else {
+                s.depth = 5
+            }
+        },
+        return: s => s.proj
+    })
+}
+
+function findUniqueScopeBinding(table: Expressions, proj: u32): u32? {
+    const empty: u32? = null
+
+    return loop({ row: 0, count: 0, hit: empty }, {
+        while: s => s.count < 2 && s.row < table.kinds.length,
+        next: s => {
+            if (table.kinds[s.row] == ExpressionKind.Scope) {
+                const first: u64 = table.lhs[s.row]
+                const count: u64 = table.rhs[s.row]
+
+                if (first + 1 + 2 * count > table.extra.length) {
+                    s.count = 2
+                } else {
+                    const inner = loop({ j: 0, count: s.count, hit: s.hit }, {
+                        while: b => b.count < 2 && b.j < count,
+                        next: b => {
+                            if (table.extra[first + 1 + count + b.j] == proj) {
+                                const sym = decodeOptional(table.extra[first + 1 + b.j])
+
+                                if (sym.is_null) {
+                                    b.count = 2
+                                } else {
+                                    b.hit = sym
+                                    b.count += 1
+                                }
+                            }
+
+                            b.j += 1
+                        },
+                        return: b => ({ count: b.count, hit: b.hit })
+                    })
+
+                    s.count = inner.count
+                    s.hit = inner.hit
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.count == 1 ? s.hit : null
+    })
+}
+
+function isSafeProjRef(q: Input, r: u32): bool {
+    const { table, types, links } = q
+
+    return loop({
+        cur: r,
+        depth: 0,
+        allow_write: true,
+        ok: false
+    }, {
+        while: s => s.depth <= 4,
+        next: s => {
+            const parent = validParent(table, links, s.cur)
+
+            if (parent.is_null) {
+                s.depth = 5
+            } else if (table.kinds[parent] == ExpressionKind.MutWrite) {
+                if (s.allow_write && table.lhs[parent] == s.cur) {
+                    s.ok = isFree(types, table.types[s.cur])
+                }
+
+                s.depth = 5
+            } else {
+                const is_place = isPlaceStep(table, parent, s.cur)
+                const op = decodeUnaryOperator(table.rhs[parent])
+
+                const is_read_only =
+                    table.lhs[parent] == s.cur &&
+                    match table.kinds[parent] {
+                        ExpressionKind.Length => true,
+                        ExpressionKind.Unary =>
+                            op != UnaryOperator.Copy && op != UnaryOperator.Throw,
+                        _ => false
+                    }
+
+                if (!is_place && !is_read_only) {
+                    s.depth = 5
+                } else if (isFree(types, table.types[parent])) {
+                    s.ok = true
+                    s.depth = 5
+                } else {
+                    s.cur = parent
+                    s.depth += 1
+                    s.allow_write = s.allow_write && is_place
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function validParent(table: Expressions, links: TreeLinks, cur: u32): u32? {
+    const c_idx: u64 = cur
+
+    if (c_idx >= table.kinds.length || c_idx >= links.parents.length) {
+        return null
+    }
+
+    const parent = links.parents[c_idx]
+
+    if (parent == max_u32 || parent >= table.kinds.length) {
+        return null
+    }
+
+    return parent
+}
+
+function isPlaceStep(table: Expressions, parent: u32, cur: u32): bool {
+    if (table.lhs[parent] != cur) {
+        return false
+    }
+
+    return match table.kinds[parent] {
+        ExpressionKind.Index => table.rhs[parent] < table.kinds.length,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        _ => false
+    }
+}
+
+function isFree(types: TypeTable, root: u32): bool {
+    return storageFree(StorageQuery.StorageFree({ types, root }))
+}
