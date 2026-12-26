@@ -1,5 +1,10 @@
+import readU32 from "core/column_view/u32"
+
 import { emitOrigin } from "@/analysis/lower_state/emit"
 
+import readItem from "../c_exports/read_item"
+
+import type { ReadColumn } from "memory"
 import type { ProgramContext } from "@/analysis/lower_state"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { GrowthInput } from "@/analysis/string_append"
@@ -28,6 +33,11 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const extra_root_types: u32[]? = match {
+        scan && program.public_exports.is_null => collectExtraRoots(program),
+        _ => null
+    }
+
     return {
         types: program.types,
         selected: plan.selected,
@@ -43,9 +53,65 @@ export default function (in: Input): Output {
         shared_types: program.shared_types,
         reuse_workspace: program.shared_types,
         force_growth: false,
+        extra_root_types,
         growth_scan,
         reachable_functions: null,
         has_stores: program.entry_stores.paths.is_not_empty,
         native_namespaces: null
     }
+}
+
+function collectExtraRoots(program: ProgramContext): u32[] {
+    const base: u32[] = [program.entry_input_type, program.entry_output_type]
+        .concat(program.entry_stores.types).value
+
+    const with_contracts = loop({ i: 0, roots: base }, {
+        while: s => s.i < program.entry_contracts.symbols.length,
+        next: s => {
+            s.roots = s.roots.concat(program.entry_contracts.symbols[s.i].types).value
+            s.i += 1
+        },
+        return: s => s.roots
+    })
+
+    const with_exports = pushReadColumn(
+        with_contracts,
+        program.exports.types,
+        program.exports.count
+    )
+
+    const with_constants = pushReadColumn(
+        with_exports,
+        program.constants.types,
+        program.constants.count
+    )
+
+    const c_exports = program.c_exports
+
+    if (c_exports.is_null) {
+        return with_constants
+    }
+
+    return loop({ i: 0, roots: with_constants }, {
+        while: s => s.i < c_exports.count,
+        next: s => {
+            const item = readItem({ c_exports, index: s.i })
+
+            s.roots = s.roots.push(item.return_type).value
+                .concat(item.param_types).value
+            s.i += 1
+        },
+        return: s => s.roots
+    })
+}
+
+function pushReadColumn(roots: u32[], col: ReadColumn, count: u64): u32[] {
+    return loop({ row: 0, roots }, {
+        while: s => s.row < count,
+        next: s => {
+            s.roots = s.roots.push(readU32({ ...col, row: s.row })).value
+            s.row += 1
+        },
+        return: s => s.roots
+    })
 }

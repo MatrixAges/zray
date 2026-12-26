@@ -1,11 +1,17 @@
 import type { Edit, Output } from "./model"
 
-export type Input = Edit[]
+export type Input = {
+    source: u8[],
+    ordered: Edit[],
+    header: Edit[],
+    body: Edit[],
+    edits: Edit[]
+}
 
 export default function (in: Input): Output {
     const empty: u8[] = []
 
-    if (in.is_empty) {
+    if (in.edits.is_empty) {
         return {
             has_edits: false,
             first_start: 0,
@@ -14,11 +20,59 @@ export default function (in: Input): Output {
         }
     }
 
+    const first = in.edits[0]
+
     return {
         has_edits: true,
-        first_start: in[0].start,
-        first_end: in[0].end,
+        first_start: first.start,
+        first_end: first.end,
         formatted: empty,
-        message: "import order or blank lines do not match built-in rules; run zxc format"
+        message: editMessage(in, first)
     }
+}
+
+function editMessage(input: Input, first: Edit): string {
+    if (hasSpanMatch(input.ordered, first)) {
+        return "import order or grouping does not match built-in rules; run zxc format"
+    }
+
+    const top_level = hasSpanMatch(input.header, first)
+    const rep_nl = countNewlines(first.replacement)
+
+    const src_nl = match {
+        first.start <= first.end && first.end <= input.source.length => countNewlines(
+            input.source.slice(first.start, first.end)
+        ),
+        _ => rep_nl
+    }
+
+    if (rep_nl > src_nl) {
+        if (top_level) {
+            return "missing blank line between top-level declarations; run zxc format"
+        }
+
+        return "missing blank line in block body; run zxc format"
+    }
+
+    if (rep_nl < src_nl) {
+        if (top_level) {
+            return "unexpected blank line between top-level declarations; run zxc format"
+        }
+
+        return "unexpected blank line in block body; run zxc format"
+    }
+
+    if (top_level) {
+        return "top-level blank lines do not match built-in rules; run zxc format"
+    }
+
+    return "body blank lines do not match built-in rules; run zxc format"
+}
+
+function hasSpanMatch(edits: Edit[], first: Edit): bool {
+    return edits.some(edit => edit.start == first.start && edit.end == first.end)
+}
+
+function countNewlines(bytes: u8[]): u64 {
+    return bytes.reduce((count, byte) => count + (byte == '\n').to_u64, 0).part
 }

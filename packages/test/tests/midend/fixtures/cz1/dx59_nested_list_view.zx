@@ -1,0 +1,21 @@
+export type Inner = { nums: u64[], tag: u64 }
+
+export type Outer = { items: Inner[], count: u64 }
+
+export type Input = Outer
+
+export type Output = Outer
+
+export default function (in: Input): Output {
+    return {
+        items: [{
+            nums: in.items[0].nums,
+            tag: in.items[0].tag + 1
+        }],
+        count: consume(in)
+    }
+}
+
+function consume(x: Outer): u64 {
+    return x.items[0].nums[0] + x.items[0].tag + x.count
+}

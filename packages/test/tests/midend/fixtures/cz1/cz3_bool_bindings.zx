@@ -1,0 +1,24 @@
+export type Input = { x: u64, y: u64, flag: bool }
+
+export type Output = {
+    both: bool,
+    either: bool,
+    yes: bool,
+    no: bool
+}
+
+export default function (in: Input): Output {
+    const less: bool = in.x < in.y
+    const off: bool = !in.flag
+    const both: bool = less && off
+    const either: bool = less || off
+    const yes: bool = true
+    const no: bool = false
+
+    return {
+        both,
+        either,
+        yes,
+        no
+    }
+}

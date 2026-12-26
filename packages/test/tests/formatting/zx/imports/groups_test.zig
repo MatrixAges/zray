@@ -1,6 +1,76 @@
 const std = @import("std");
 const compiler = @import("compiler");
+const lint = @import("lint");
 const f = @import("fixture.zig");
+
+fn expectSpacing(source: []const u8, message: []const u8) !void {
+    var result = try compiler.parse(std.testing.allocator, source, "imports.zx");
+
+    defer result.deinit();
+
+    try std.testing.expect(result.value == .parsed);
+
+    const input = result.value.parsed;
+
+    const diagnostic = try lint.source.check(std.testing.allocator, .{
+        .source = input.source,
+        .comments = input.lexed.comments,
+        .program = input.ast,
+    }) orelse return error.MissingDiagnostic;
+
+    try std.testing.expectEqual(.spacing, diagnostic.code);
+    try std.testing.expectEqualStrings(message, diagnostic.message);
+    try std.testing.expect(diagnostic.span.start < diagnostic.span.end);
+    try std.testing.expect(diagnostic.span.end <= source.len);
+}
+
+test "spacing identifies an out-of-order import block" {
+    try expectSpacing(
+        "import zeta from \"./zeta\"\nimport alpha from \"./alpha\"\n\n" ++ f.body,
+        "import order or grouping does not match built-in rules; run zxc format",
+    );
+}
+
+test "spacing distinguishes missing and extra blank lines between top-level declarations" {
+    const input = "export type Input = u64";
+    const rest = "export type Output = u64\n\nexport default function (in: Input): Output {\n    return in\n}\n";
+
+    try expectSpacing(
+        input ++ "\n" ++ rest,
+        "missing blank line between top-level declarations; run zxc format",
+    );
+
+    try expectSpacing(
+        input ++ "\n\n\n" ++ rest,
+        "unexpected blank line between top-level declarations; run zxc format",
+    );
+}
+
+test "spacing distinguishes missing and extra blank lines in a block body" {
+    try expectSpacing(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.is_zero) {
+        \\        return 1
+        \\    }
+        \\    return in
+        \\}
+    , "missing blank line in block body; run zxc format");
+
+    try expectSpacing(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\
+        \\    return in
+        \\}
+    , "unexpected blank line in block body; run zxc format");
+}
 
 test "every permutation of seven representative import categories has one canonical output" {
     const selected = [_]usize{ 0, 1, 2, 3, 4, 5, 11 };

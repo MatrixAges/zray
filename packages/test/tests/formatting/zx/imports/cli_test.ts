@@ -36,7 +36,7 @@ for (const entry of [...cases, ...containers]) {
                     if (source !== expected)
                         assert.match(
                             original_lint.stderr,
-                            /^imports\.zx:\d+:\d+: spacing: import order or blank lines do not match built-in rules; run zxc format\n$/
+                            /^imports\.zx:\d+:\d+: spacing: import order or grouping does not match built-in rules; run zxc format\n$/
                         )
                     else assert.equal(original_lint.stderr, '')
                 }

@@ -89,7 +89,16 @@
             <Return value={$ctx.report} />
 
             <Else>
-                <Call fn="first_edit" in={$ctx.merge} />
+                <Call
+                    fn="first_edit"
+                    in={{
+                        source: $in.source,
+                        ordered: $ctx.plan,
+                        header: $ctx.header,
+                        body: $ctx.body,
+                        edits: $ctx.merge
+                    }}
+                />
 
                 <Return value={$ctx.first_edit} />
             </Else>

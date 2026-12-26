@@ -3,6 +3,17 @@ const compiler = @import("compiler");
 const Ast = std.zig.Ast;
 const testing = std.testing;
 
+fn printZxDiagnostic(source: []const u8, issue: compiler.Diagnostic) void {
+    const loc = std.zig.findLineColumn(source, issue.span.start);
+    const line = loc.line + 1;
+    const col = loc.column + 1;
+    const line_text = std.mem.trimEnd(u8, loc.source_line, "\r");
+
+    std.debug.print("unexpected ZX diagnostic ({s}) at {d}:{d}: {s}\n  line {d}: {s}\n", .{
+        @tagName(issue.code), line, col, issue.message, line, line_text,
+    });
+}
+
 fn compileZx(source: []const u8) !Ast {
     const allocator = testing.allocator;
     const result = try compiler.compile(allocator, source, "cz1_compact_codegen.zx");
@@ -11,7 +22,7 @@ fn compileZx(source: []const u8) !Ast {
 
     const code = switch (result) {
         .diagnostic => |issue| {
-            std.debug.print("unexpected ZX diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+            printZxDiagnostic(source, issue);
 
             return error.TestUnexpectedCompileFailure;
         },
@@ -832,12 +843,11 @@ fn runGeneratedLoop(source: []const u8, types: ?[]const u8, runner: []const u8) 
 
     defer arena.deinit();
 
-    const argv: []const []const u8 = if (types == null)
-        &.{ "zig", "test", "runner.zig" }
-
-    else if (std.mem.indexOf(u8, source, "@import(\"zxc_standard\")") == null)
-        &.{ "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=types.zig" }
-    else blk: {
+    const argv: []const []const u8 = if (types == null) &.{
+        "zig", "test", "runner.zig",
+    } else if (std.mem.indexOf(u8, source, "@import(\"zxc_standard\")") == null) &.{
+        "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=types.zig",
+    } else blk: {
         const allocator = arena.allocator();
         const root = try std.Io.Dir.cwd().realPathFileAlloc(testing.io, "../std/src", allocator);
 
@@ -1510,7 +1520,7 @@ fn emitLoopModes(source: []const u8) ![2]compiler.zig.Bundle {
     defer analysis.deinit();
 
     if (analysis.value == .diagnostic) {
-        std.debug.print("unexpected ZX diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+        printZxDiagnostic(source, analysis.value.diagnostic);
 
         return error.TestUnexpectedCompileFailure;
     }
@@ -1962,26 +1972,7 @@ test "CZ-3: a single-use local inlines into arithmetic without losing its intege
 }
 
 test "CZ-3: a single-use typed local feeds a loop field assignment directly" {
-    var ast = try compileZx(
-        \\export type Input = u64
-        \\
-        \\export type Output = u64
-        \\
-        \\export default function (in: Input): Output {
-        \\    const out: u64[] = []
-        \\
-        \\    return loop({ items: out, count: 0, i: 0 }, {
-        \\        while: state => state.count < in,
-        \\        next: state => {
-        \\            state.items = state.items.push(state.count).value
-        \\            const next_i = state.i + state.count + 1
-        \\            state.i = next_i
-        \\            state.count += 1
-        \\        },
-        \\        return: state => state.i + state.items.length
-        \\    })
-        \\}
-    );
+    var ast = try compileZx(@embedFile("fixtures/cz1/cz3_loop_field_assign.zx"));
 
     defer freeZig(&ast);
 
@@ -2075,22 +2066,7 @@ test "CZ-3: assignment can absorb typed arithmetic but must preserve a narrower 
 }
 
 test "CZ-3: comparisons, logic, negation and boolean literals infer their binding types" {
-    var ast = try compileZx(
-        \\export type Input = { x: u64, y: u64, flag: bool }
-        \\
-        \\export type Output = { both: bool, either: bool, yes: bool, no: bool }
-        \\
-        \\export default function (in: Input): Output {
-        \\    const less: bool = in.x < in.y
-        \\    const off: bool = !in.flag
-        \\    const both: bool = less && off
-        \\    const either: bool = less || off
-        \\    const yes: bool = true
-        \\    const no: bool = false
-        \\
-        \\    return { both, either, yes, no }
-        \\}
-    );
+    var ast = try compileZx(@embedFile("fixtures/cz1/cz3_bool_bindings.zx"));
 
     defer freeZig(&ast);
 
@@ -2183,20 +2159,7 @@ test "CZ-3: matching fromSlice and empty constructors need no outer cast" {
 }
 
 test "CZ-3: a list selected from a borrowed slice or an empty literal grows without duplicate casts" {
-    var ast = try compileZx(
-        \\export type Input = { data: u8[], keep: bool }
-        \\
-        \\export type Output = u8[]
-        \\
-        \\export default function (in: Input): Output {
-        \\    const items: u8[] = match in.keep {
-        \\        true => in.data,
-        \\        _ => []
-        \\    }
-        \\
-        \\    return items.push('!').value
-        \\}
-    );
+    var ast = try compileZx(@embedFile("fixtures/cz1/cz3_list_select_push.zx"));
 
     defer freeZig(&ast);
 
@@ -2523,9 +2486,7 @@ fn emitAndRun(source: []const u8, comptime runner: []const u8) !void {
     defer analysis.deinit();
 
     if (analysis.value == .diagnostic) {
-        const issue = analysis.value.diagnostic;
-
-        std.debug.print("unexpected ZX diagnostic ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+        printZxDiagnostic(source, analysis.value.diagnostic);
 
         return error.TestUnexpectedCompileFailure;
     }
@@ -2748,15 +2709,7 @@ test "CZ-4: borrowed replacement needs duplicate while push needs reserve and by
         \\}
     );
 
-    try emitAndRun(
-        \\export type Input = u8[]
-        \\
-        \\export type Output = u8[]
-        \\
-        \\export default function (in: Input): Output {
-        \\    return in.push('!').value
-        \\}
-    ,
+    try emitAndRun(@embedFile("fixtures/cz1/dx60_u8_push_simd.zx"),
         \\test "push preserves the prefix when growing" {
         \\    try testing.expect(@hasDecl(zx, "reserveExclusive"));
         \\    try testing.expect(@hasDecl(zx.mem, "copy"));
@@ -2851,27 +2804,7 @@ test "DX-53: constant tables, nested sequences and multiple spreads preserve val
 }
 
 test "DX-59: inline struct list elements containing nested lists keep view ABI consistent without viw_" {
-    const source =
-        \\export type Inner = { nums: u64[], tag: u64 }
-        \\
-        \\export type Outer = { items: Inner[], count: u64 }
-        \\
-        \\export type Input = Outer
-        \\
-        \\export type Output = Outer
-        \\
-        \\export default function (in: Input): Output {
-        \\    return {
-        \\        items: [{ nums: in.items[0].nums, tag: in.items[0].tag + 1 }],
-        \\        count: consume(in)
-        \\    }
-        \\}
-        \\
-        \\function consume(x: Outer): u64 {
-        \\    return x.items[0].nums[0] + x.items[0].tag + x.count
-        \\}
-    ;
-
+    const source = @embedFile("fixtures/cz1/dx59_nested_list_view.zx");
     var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
 
     defer analysis.deinit();
@@ -2910,15 +2843,30 @@ test "DX-59: inline struct list elements containing nested lists keep view ABI c
 }
 
 test "DX-59: push growth omits copyBytesFixed, non-byte appendSlice omits copyBytes, and byte concat retains copyBytesFixed" {
-    try emitAndRun(
-        \\export type Input = u8[]
+    const integers = @embedFile("fixtures/cz1/dx60_u64_push_no_simd.zx");
+    var ast = try compileZx(integers);
+
+    defer freeZig(&ast);
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, "use_simd") == null);
+
+    try emitAndRun(integers,
+        \\test "integer growth preserves the prefix without byte copy helpers" {
+        \\    try testing.expect(@hasDecl(zx, "reserveExclusive"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytes"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytesLarge"));
+        \\    try testing.expect(!@hasDecl(zx.mem, "copyBytesFixed"));
         \\
-        \\export type Output = u8[]
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
         \\
-        \\export default function (in: Input): Output {
-        \\    return in.push('!').value
+        \\    const out = try gen.execute(&arena, .{ .items = &.{ 3, 5, 7 }, .x = 11 });
+        \\
+        \\    try testing.expectEqualSlices(u64, &.{ 3, 5, 7, 11 }, out);
         \\}
-    ,
+    );
+
+    try emitAndRun(@embedFile("fixtures/cz1/dx60_u8_push_simd.zx"),
         \\test "byte growth copies a variable-length prefix" {
         \\    try testing.expect(@hasDecl(zx.mem, "copy"));
         \\    try testing.expect(@hasDecl(zx.mem, "copyBytes"));
