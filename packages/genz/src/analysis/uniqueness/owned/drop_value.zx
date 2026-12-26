@@ -7,6 +7,7 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { IterStep } from "./drop_target"
+import type { TreeLinks } from "./ir_index"
 
 export type Input = {
     table: Expressions,
@@ -15,6 +16,7 @@ export type Input = {
     callee_drop_safe: bool[],
     control: Control,
     live: bool[],
+    links: TreeLinks,
     expr: u32,
     extra_checks: u32[],
     iters: IterStep[]
@@ -29,7 +31,8 @@ export default function (in: Input): Output {
         store_backed,
         callee_drop_safe,
         control,
-        live
+        live,
+        links
     } = in
 
     const init_work: u32[] = [in.expr]
@@ -103,6 +106,7 @@ export default function (in: Input): Output {
                                 callee_drop_safe,
                                 control,
                                 live,
+                                links,
                                 cur
                             })
 

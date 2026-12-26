@@ -4,12 +4,11 @@
     <Args in={Emission.Step} out={Emission.State} />
 
     <Call fn="prepare" in={$in} />
-
-    <Call module="reserve" in={$ctx.prepare.reserve} />
+    <Call fn="allocate" in={$ctx.prepare.reserve} />
 
     <Call
         fn="finish"
-        in={{ step: $in, plan: $ctx.prepare, target: $ctx.reserve }}
+        in={{ step: $in, plan: $ctx.prepare, target: $ctx.allocate }}
     />
 
     <Return value={$ctx.finish} />

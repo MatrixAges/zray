@@ -10,14 +10,20 @@ import staticList from "@/analysis/static_list/candidate"
 
 import dropOriginHelper from "./drop_origin_helpers"
 import { OriginHelperQuery } from "./drop_origin_helpers"
+import checkSameSlot from "./drop_same_slot"
 import findTargetOrigin from "./drop_target_origin"
 import dropTargetStep from "./drop_target_step"
 import { TargetStepQuery } from "./drop_target_step"
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { IterStep } from "./drop_target_step"
+import type { TreeLinks } from "./ir_index"
 
 export type { IterStep } from "./drop_target_step"
 
@@ -27,6 +33,7 @@ export type Input = {
     store_backed: bool[],
     control: Control,
     live: bool[],
+    links: TreeLinks,
     root: u32
 }
 
@@ -38,189 +45,218 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { table, types, store_backed, control, live, root } = in
+    const { table, types, store_backed, control, live, links, root } = in
 
+    const work: u32[] = [root]
+    const seen: bool[] = Array.filled(table.kinds.length, false)
     const empty_sym: u32? = null
     const empty_iters: IterStep[] = []
     const empty_checks: u32[] = []
 
     return loop({
-        node: root,
-        depth: 0,
-        done: false,
-        ok: false,
+        work,
+        seen,
+        steps: 0,
+        ok: true,
         loop_sym: empty_sym,
         iters: empty_iters,
         extra_checks: empty_checks
     }, {
-        while: s => !s.done && s.depth < 32,
+        while: s => s.ok && s.work.is_not_empty && s.steps < 256,
         next: s => {
-            const idx: u64 = s.node
-            const invalid = idx >= table.kinds.length ||
+            const raw_cur = s.work[s.work.length - 1]
+
+            s.work = s.work.pop().value
+            s.steps += 1
+
+            const cur = irObject(
+                ObjectQuery.UnwrapScopes({
+                    table,
+                    start: raw_cur,
+                    limit: 16
+                })
+            ).expr.or_zero
+
+            const idx: u64 = cur
+
+            const invalid =
+                idx >= table.kinds.length ||
                 (idx < store_backed.length && store_backed[idx])
 
             if (invalid) {
-                s.done = true
-            } else {
-                const k = table.kinds[idx]
+                s.ok = false
+            } else if (!s.seen[idx]) {
+                s.seen[idx] = true
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur }))
 
-                if (k == ExpressionKind.Unary) {
-                    s.ok = decodeUnaryOperator(table.rhs[idx]) ==
-                        UnaryOperator.ArrayWithCapacity
-                    s.done = true
-                } else if (k == ExpressionKind.Binary) {
-                    if (
-                        decodeBinaryOperator(table.rhs[idx]) ==
-                            BinaryOperator.ArrayFilled
-                    ) {
-                        s.ok = dropOriginHelper(
-                            OriginHelperQuery.HeapEmpty({
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[idx]
+
+                    if (k == ExpressionKind.Unary) {
+                        s.ok = decodeUnaryOperator(table.rhs[idx]) ==
+                            UnaryOperator.ArrayWithCapacity
+                    } else if (k == ExpressionKind.Binary) {
+                        if (
+                            decodeBinaryOperator(table.rhs[idx]) ==
+                                BinaryOperator.ArrayFilled
+                        ) {
+                            s.ok = dropOriginHelper(
+                                OriginHelperQuery.HeapEmpty({
+                                    table,
+                                    control,
+                                    expr: table.extra[table.lhs[idx] + 1]
+                                })
+                            )
+                        } else {
+                            s.ok = false
+                        }
+                    } else if (k == ExpressionKind.List) {
+                        const count: u64 = table.rhs[idx]
+
+                        if (count.is_not_zero) {
+                            const is_static = staticList({
+                                types,
+                                kinds: table.kinds,
+                                lhs: table.lhs,
+                                rhs: table.rhs,
+                                type_id: table.types[idx],
+                                items: table.extra,
+                                first_item: table.lhs[idx],
+                                item_count: count
+                            })
+
+                            if (is_static) {
+                                s.ok = false
+                            } else {
+                                s.extra_checks = appendRange(
+                                    table,
+                                    table.lhs[idx],
+                                    count,
+                                    s.extra_checks
+                                )
+                            }
+                        }
+                    } else if (k == ExpressionKind.Iteration) {
+                        const step = dropTargetStep(
+                            TargetStepQuery.IterStep({
                                 table,
                                 control,
-                                expr: table.extra[table.lhs[idx] + 1]
+                                iter_row: cur,
+                                field_id: null
                             })
                         )
-                    }
 
-                    s.done = true
-                } else if (k == ExpressionKind.List) {
-                    const count: u64 = table.rhs[idx]
+                        if (!step.ok || step.next.is_empty) {
+                            s.ok = false
+                        } else {
+                            if (s.loop_sym.is_null) {
+                                s.loop_sym = step.loop_sym
+                            }
 
-                    if (count.is_zero) {
-                        s.ok = true
+                            if (step.iters.is_not_empty) {
+                                s.iters = s.iters.concat(step.iters).value
+                            }
+
+                            s.work = s.work.concat(step.next).value
+                        }
+                    } else if (k == ExpressionKind.ListUpdate) {
+                        const upd_target = table.rhs[idx]
+                        const upd_idx = table.extra[table.lhs[idx]]
+                        const upd_val = table.extra[table.lhs[idx] + 1]
+
+                        const preserved = checkSameSlot({
+                            table,
+                            target: upd_target,
+                            index: upd_idx,
+                            value: upd_val
+                        })
+
+                        if (preserved.ok) {
+                            s.extra_checks =
+                                s.extra_checks.concat(preserved.modified).value
+                        } else {
+                            s.extra_checks = s.extra_checks.push(upd_val).value
+                        }
+
+                        s.work = s.work.push(upd_target).value
                     } else if (
-                        !staticList({
-                            types,
-                            kinds: table.kinds,
-                            lhs: table.lhs,
-                            rhs: table.rhs,
-                            type_id: table.types[idx],
-                            items: table.extra,
-                            first_item: table.lhs[idx],
-                            item_count: count
-                        })
+                        k == ExpressionKind.ListOperation ||
+                            k == ExpressionKind.TupleField
                     ) {
-                        s.extra_checks = appendRange(
-                            table,
-                            table.lhs[idx],
-                            count,
-                            s.extra_checks
+                        const step = dropTargetStep(
+                            TargetStepQuery.CollectionStep({ table, idx, k })
                         )
-                        s.ok = true
-                    }
 
-                    s.done = true
-                } else if (k == ExpressionKind.Scope) {
-                    s.node = table.extra[table.lhs[idx]]
-                    s.depth += 1
-                } else if (k == ExpressionKind.Iteration) {
-                    const step = dropTargetStep(
-                        TargetStepQuery.IterStep({
+                        if (!step.ok || step.next.is_empty) {
+                            s.ok = false
+                        } else {
+                            if (step.check.is_not_null) {
+                                s.extra_checks = s.extra_checks.push(step.check).value
+                            }
+
+                            s.work = s.work.concat(step.next).value
+                        }
+                    } else if (k == ExpressionKind.Reference) {
+                        const sym = table.lhs[idx]
+                        const bound = findTargetOrigin({
                             table,
-                            control,
-                            iter_row: s.node,
-                            field_id: null
-                        })
-                    )
-
-                    if (step.next.is_null) {
-                        s.done = true
-                    } else {
-                        if (s.loop_sym.is_null) {
-                            s.loop_sym = step.loop_sym
-                        }
-
-                        if (step.iter.is_not_null) {
-                            s.iters = s.iters.push(step.iter).value
-                        }
-
-                        s.node = step.next
-                        s.depth += 1
-                    }
-                } else if (k == ExpressionKind.ListUpdate) {
-                    s.extra_checks = s.extra_checks.push(
-                        table.extra[table.lhs[idx] + 1]
-                    ).value
-                    s.node = table.rhs[idx]
-                    s.depth += 1
-                } else if (
-                    k == ExpressionKind.ListOperation ||
-                        k == ExpressionKind.TupleField
-                ) {
-                    const step = dropTargetStep(
-                        TargetStepQuery.CollectionStep({ table, idx, k })
-                    )
-
-                    if (step.next.is_null) {
-                        s.done = true
-                    } else {
-                        if (step.check.is_not_null) {
-                            s.extra_checks = s.extra_checks.push(step.check).value
-                        }
-
-                        s.node = step.next
-                        s.depth += 1
-                    }
-                } else if (k == ExpressionKind.Reference) {
-                    const sym = table.lhs[idx]
-                    const bound = findTargetOrigin({
-                        table,
-                        control,
-                        live,
-                        sym,
-                        ref_node: s.node,
-                        field_id: null
-                    })
-
-                    if (bound.is_null) {
-                        s.done = true
-                    } else {
-                        if (s.loop_sym.is_null && bound.loop_sym.is_not_null) {
-                            s.loop_sym = bound.loop_sym
-                        }
-
-                        if (bound.iter_row.is_not_null) {
-                            s.iters = s.iters.push({
-                                iter_row: bound.iter_row,
-                                loop_sym: bound.loop_sym ?? sym,
-                                field_id: null
-                            }).value
-                        }
-
-                        s.node = bound.expr
-                        s.depth += 1
-                    }
-                } else if (k == ExpressionKind.Field) {
-                    const step = dropTargetStep(
-                        TargetStepQuery.FieldStep({
-                            table,
+                            types,
                             control,
                             live,
-                            node: s.node
+                            links,
+                            sym,
+                            ref_node: cur,
+                            field_id: null
                         })
-                    )
 
-                    if (step.next.is_null) {
-                        s.done = true
+                        if (!bound.ok || bound.exprs.is_empty) {
+                            s.ok = false
+                        } else {
+                            if (s.loop_sym.is_null && bound.loop_sym.is_not_null) {
+                                s.loop_sym = bound.loop_sym
+                            }
+
+                            if (bound.iters.is_not_empty) {
+                                s.iters = s.iters.concat(bound.iters).value
+                            }
+
+                            s.work = s.work.concat(bound.exprs).value
+                        }
+                    } else if (k == ExpressionKind.Field) {
+                        const step = dropTargetStep(
+                            TargetStepQuery.FieldStep({
+                                table,
+                                types,
+                                control,
+                                live,
+                                links,
+                                node: cur
+                            })
+                        )
+
+                        if (!step.ok || step.next.is_empty) {
+                            s.ok = false
+                        } else {
+                            if (s.loop_sym.is_null && step.loop_sym.is_not_null) {
+                                s.loop_sym = step.loop_sym
+                            }
+
+                            if (step.iters.is_not_empty) {
+                                s.iters = s.iters.concat(step.iters).value
+                            }
+
+                            s.work = s.work.concat(step.next).value
+                        }
                     } else {
-                        if (s.loop_sym.is_null && step.loop_sym.is_not_null) {
-                            s.loop_sym = step.loop_sym
-                        }
-
-                        if (step.iter.is_not_null) {
-                            s.iters = s.iters.push(step.iter).value
-                        }
-
-                        s.node = step.next
-                        s.depth += 1
+                        s.ok = false
                     }
-                } else {
-                    s.done = true
                 }
             }
         },
         return: s => ({
-            ok: s.ok,
+            ok: s.ok && s.work.is_empty,
             loop_sym: s.loop_sym,
             iters: s.iters,
             extra_checks: s.extra_checks

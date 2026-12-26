@@ -10,6 +10,8 @@ import dropLive from "./drop_live"
 import { LiveQuery } from "./drop_live"
 import traceFreshTarget from "./drop_target"
 import dropValueCheck from "./drop_value"
+import irIndex from "./ir_index"
+import { Query as IndexQuery } from "./ir_index"
 import storageFree from "./storage_free"
 import { StorageQuery } from "./storage_free"
 
@@ -89,6 +91,7 @@ export default function (in: Input): Output {
     const table: FullExpressions = { ...emptyExpressions(), ...in.table }
 
     const live = dropLive(LiveQuery.CollectLive({ table, control: in.control })).live
+    const links = irIndex(IndexQuery.BuildLinks({ table })).links
 
     const traced = traceFreshTarget({
         table,
@@ -96,6 +99,7 @@ export default function (in: Input): Output {
         store_backed: in.store_backed,
         control: in.control,
         live,
+        links,
         root: in.target
     })
 
@@ -122,6 +126,7 @@ export default function (in: Input): Output {
         callee_drop_safe: in.callee_drop_safe,
         control: in.control,
         live,
+        links,
         expr: in.value,
         extra_checks: traced.extra_checks,
         iters: traced.iters

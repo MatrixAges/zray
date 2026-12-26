@@ -1,0 +1,340 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import checkSameSlot from "./drop_same_slot"
+import irBranches from "./ir_branches"
+import { BranchQuery } from "./ir_branches"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+import storageFree from "./storage_free"
+import { StorageQuery } from "./storage_free"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "./ir_index"
+
+export type Input = {
+    table: Expressions,
+    types: TypeTable,
+    live: bool[],
+    links: TreeLinks,
+    sym: u32,
+    field_id?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table, types, live, links, sym, field_id } = in
+
+    const empty: u32[] = []
+
+    const heap_uses = loop({ u: 0, uses: empty }, {
+        while: s => s.uses.length <= 16 && s.u < table.kinds.length,
+        next: s => {
+            const is_live = s.u < live.length && live[s.u]
+
+            const is_ref =
+                is_live &&
+                table.kinds[s.u] == ExpressionKind.Reference &&
+                table.lhs[s.u] == sym
+
+            if (is_ref) {
+                const u_id = integers.narrow(s.u)
+                const tracked = resolveTrackedNode(
+                    table,
+                    links,
+                    u_id,
+                    field_id
+                )
+
+                if (tracked.is_not_null) {
+                    const scalar_read = isScalarReadChain({
+                        table,
+                        types,
+                        links,
+                        u: tracked
+                    })
+
+                    const same_slot = isSameSlotUpdateRead({ table, links, u: tracked })
+
+                    if (!scalar_read && !same_slot) {
+                        s.uses = s.uses.push(tracked).value
+                    }
+                }
+            }
+
+            s.u += 1
+        },
+        return: s => s.uses
+    })
+
+    if (heap_uses.length <= 1) {
+        return true
+    }
+
+    if (heap_uses.length > 16) {
+        return false
+    }
+
+    return checkMutuallyExclusive(table, links, heap_uses)
+}
+
+function resolveTrackedNode(
+    table: Expressions,
+    links: TreeLinks,
+    u: u32,
+    field_id: u32?
+): u32? {
+    if (field_id.is_null) {
+        return u
+    }
+
+    const u_idx: u64 = u
+
+    if (u_idx >= links.parents.length) {
+        return u
+    }
+
+    const parent = links.parents[u_idx]
+
+    if (parent == max_u32 || parent >= table.kinds.length) {
+        return u
+    }
+
+    const p_idx: u64 = parent
+
+    if (table.kinds[p_idx] == ExpressionKind.Field && table.lhs[p_idx] == u) {
+        return table.rhs[p_idx] == field_id ? parent : null
+    }
+
+    return u
+}
+
+function checkMutuallyExclusive(
+    table: Expressions,
+    links: TreeLinks,
+    heap_uses: u32[]
+): bool {
+    return loop({ a: 0, b: 1, ok: true }, {
+        while: s => s.ok && s.a + 1 < heap_uses.length,
+        next: s => {
+            if (s.b < heap_uses.length) {
+                s.ok = irBranches(
+                    BranchQuery.MutuallyExclusive({
+                        table,
+                        links,
+                        a: heap_uses[s.a],
+                        b: heap_uses[s.b]
+                    })
+                ).ok
+                s.b += 1
+            } else {
+                s.a += 1
+                s.b = s.a + 1
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function isScalarReadChain(q: {
+    table: Expressions,
+    types: TypeTable,
+    links: TreeLinks,
+    u: u32
+}): bool {
+    const { table, types, links, u } = q
+
+    if (u >= table.kinds.length) {
+        return false
+    }
+
+    return loop({
+        cur: u,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 4,
+        next: s => {
+            const c_idx: u64 = s.cur
+
+            if (c_idx >= links.parents.length) {
+                s.done = true
+            } else {
+                const parent = links.parents[c_idx]
+
+                if (parent == max_u32 || parent >= table.kinds.length) {
+                    s.done = true
+                } else {
+                    const p_idx: u64 = parent
+                    const pk = table.kinds[p_idx]
+
+                    const chain_op = match pk {
+                        ExpressionKind.Index => table.rhs[p_idx] < table.kinds.length,
+                        ExpressionKind.Field => true,
+                        ExpressionKind.TupleField => true,
+                        ExpressionKind.Length => true,
+                        ExpressionKind.Unary =>
+                            decodeUnaryOperator(table.rhs[p_idx]) != UnaryOperator.Copy &&
+                            decodeUnaryOperator(table.rhs[p_idx]) != UnaryOperator.Throw,
+                        _ => false
+                    }
+
+                    if (!chain_op || table.lhs[p_idx] != s.cur) {
+                        s.done = true
+                    } else if (
+                        storageFree(
+                            StorageQuery.StorageFree({
+                                types,
+                                root: table.types[p_idx]
+                            })
+                        )
+                    ) {
+                        s.ok = true
+                        s.done = true
+                    } else {
+                        s.cur = parent
+                        s.depth += 1
+                    }
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function isSameSlotUpdateRead(q: { table: Expressions, links: TreeLinks, u: u32 }): bool {
+    const { table, links, u } = q
+
+    const p1 = stepParentLhs(
+        table,
+        links,
+        u,
+        ExpressionKind.Index
+    )
+
+    if (p1.is_null || table.rhs[p1] >= table.kinds.length) {
+        return false
+    }
+
+    const p2 = stepParentLhs(
+        table,
+        links,
+        p1,
+        ExpressionKind.Field
+    )
+
+    if (p2.is_null) {
+        return false
+    }
+
+    const fid = table.rhs[p2]
+    const p3 = unwrapParentScopes(table, links, p2)
+
+    if (p3.is_null || table.kinds[p3] != ExpressionKind.Object) {
+        return false
+    }
+
+    const fval = irObject(ObjectQuery.ObjectField({ table, obj: p3, field_id: fid })).expr
+
+    if (fval.is_null) {
+        return false
+    }
+
+    const unwrapped_fval = irObject(
+        ObjectQuery.UnwrapScopes({ table, start: fval, limit: 8 })
+    ).expr
+
+    if (unwrapped_fval != p2) {
+        return false
+    }
+
+    const p4 = unwrapParentScopes(table, links, p3)
+
+    if (p4.is_null || table.kinds[p4] != ExpressionKind.ListUpdate) {
+        return false
+    }
+
+    const upd_target = table.rhs[p4]
+    const upd_idx = table.extra[table.lhs[p4]]
+    const upd_val = table.extra[table.lhs[p4] + 1]
+
+    const unwrapped_val = irObject(
+        ObjectQuery.UnwrapScopes({ table, start: upd_val, limit: 8 })
+    ).expr
+
+    if (unwrapped_val != p3) {
+        return false
+    }
+
+    const same = checkSameSlot({
+        table,
+        target: upd_target,
+        index: upd_idx,
+        value: upd_val
+    })
+
+    return same.ok && !same.modified.includes(p2)
+}
+
+function stepParentLhs(
+    table: Expressions,
+    links: TreeLinks,
+    node: u32,
+    expected: ExpressionKind
+): u32? {
+    const idx: u64 = node
+
+    if (idx >= links.parents.length) {
+        return null
+    }
+
+    const parent = links.parents[idx]
+
+    if (parent == max_u32 || parent >= table.kinds.length) {
+        return null
+    }
+
+    const valid =
+        table.kinds[parent] == expected &&
+        table.lhs[parent] == node
+
+    return valid ? parent : null
+}
+
+function unwrapParentScopes(table: Expressions, links: TreeLinks, node: u32): u32? {
+    const empty: u32? = null
+
+    return loop({
+        cur: node,
+        depth: 0,
+        hit: empty,
+        done: false
+    }, {
+        while: s => !s.done && s.depth < 4,
+        next: s => {
+            const c_idx: u64 = s.cur
+
+            if (c_idx >= links.parents.length) {
+                s.done = true
+            } else {
+                const parent = links.parents[c_idx]
+
+                if (parent == max_u32 || parent >= table.kinds.length) {
+                    s.done = true
+                } else if (table.kinds[parent] == ExpressionKind.Scope) {
+                    s.cur = parent
+                    s.depth += 1
+                } else {
+                    s.hit = parent
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.hit
+    })
+}

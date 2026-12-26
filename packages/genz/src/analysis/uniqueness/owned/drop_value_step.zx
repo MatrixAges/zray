@@ -13,6 +13,7 @@ import dropLive from "./drop_live"
 import { LiveQuery } from "./drop_live"
 import dropOriginHelper from "./drop_origin_helpers"
 import { OriginHelperQuery } from "./drop_origin_helpers"
+import scopeSymHeapSafe from "./drop_scope_safe"
 import stepValueExpr from "./drop_value_expr"
 import irBranches from "./ir_branches"
 import { BranchQuery } from "./ir_branches"
@@ -25,6 +26,7 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { IterStep } from "./drop_target"
+import type { TreeLinks } from "./ir_index"
 
 export type Input = {
     table: Expressions,
@@ -32,13 +34,14 @@ export type Input = {
     callee_drop_safe: bool[],
     control: Control,
     live: bool[],
+    links: TreeLinks,
     cur: u32
 }
 
 export type Output = { ok: bool, work: u32[], iter_work: IterStep[] }
 
 export default function (in: Input): Output {
-    const { table, types, callee_drop_safe, control, live, cur } = in
+    const { table, types, callee_drop_safe, control, live, links, cur } = in
 
     const work: u32[] = []
     const iter_work: IterStep[] = []
@@ -213,7 +216,18 @@ export default function (in: Input): Output {
         const rhs = irLookup(LookupQuery.ScopeBindingRhs({ table, sym })).expr
 
         if (rhs.is_not_null) {
-            return { ok: true, work: work.push(rhs).value, iter_work }
+            const safe = scopeSymHeapSafe({
+                table,
+                types,
+                live,
+                links,
+                sym
+            })
+
+            return match {
+                safe => { ok: true, work: work.push(rhs).value, iter_work },
+                _ => { ok: false, work, iter_work }
+            }
         }
 
         const c_rhs = irLookup(LookupQuery.FindUniqueConstant({ control, sym })).expr

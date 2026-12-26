@@ -123,15 +123,48 @@ function isSameSlotField(
 }
 
 function sameRefOrNode(table: Expressions, a: u32, b: u32): bool {
-    if (a == b) {
-        return true
-    }
+    return loop({
+        ca: a,
+        cb: b,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.depth < 6,
+        next: s => {
+            const ua = irObject(
+                ObjectQuery.UnwrapScopes({ table, start: s.ca, limit: 8 })
+            ).expr.or_zero
 
-    if (a >= table.kinds.length || b >= table.kinds.length) {
-        return false
-    }
+            const ub = irObject(
+                ObjectQuery.UnwrapScopes({ table, start: s.cb, limit: 8 })
+            ).expr.or_zero
 
-    return table.kinds[a] == ExpressionKind.Reference &&
-        table.kinds[b] == ExpressionKind.Reference &&
-        table.lhs[a] == table.lhs[b]
+            if (ua == ub) {
+                s.ok = true
+                s.done = true
+            } else if (ua >= table.kinds.length || ub >= table.kinds.length) {
+                s.done = true
+            } else if (
+                table.kinds[ua] == ExpressionKind.Reference &&
+                    table.kinds[ub] == ExpressionKind.Reference
+            ) {
+                s.ok = table.lhs[ua] == table.lhs[ub]
+                s.done = true
+            } else {
+                const same_field_kind =
+                    table.kinds[ua] == ExpressionKind.Field &&
+                    table.kinds[ub] == ExpressionKind.Field
+
+                if (same_field_kind && table.rhs[ua] == table.rhs[ub]) {
+                    s.ca = table.lhs[ua]
+                    s.cb = table.lhs[ub]
+                    s.depth += 1
+                } else {
+                    s.done = true
+                }
+            }
+        },
+        return: s => s.ok
+    })
 }

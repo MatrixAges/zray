@@ -1,0 +1,210 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import child from "core/expression_table/child"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type TreeLinks = { parents: u32[], slots: u32[] }
+
+export enum FreshLinkQuery {
+    BuildLinks({ table: Expressions }),
+    MutuallyExclusive({
+        table: Expressions,
+        links: TreeLinks,
+        a: u32,
+        b: u32
+    })
+}
+
+export type Input = FreshLinkQuery
+
+export type Output = { ok: bool, links: TreeLinks }
+
+export default function (in: Input): Output {
+    const empty_links: TreeLinks = { parents: [], slots: [] }
+
+    return match in {
+        FreshLinkQuery.BuildLinks(q) => { ok: true, links: buildLinks(q.table) },
+        FreshLinkQuery.MutuallyExclusive(q) => {
+            ok: mutuallyExclusive(
+                q.table,
+                q.links,
+                q.a,
+                q.b
+            ),
+            links: empty_links
+        }
+    }
+}
+
+function buildLinks(table: Expressions): TreeLinks {
+    const len = table.kinds.length
+    const zero_u32: u32 = 0
+
+    return loop({
+        row: 0,
+        parents: Array.filled(len, max_u32),
+        slots: Array.filled(len, zero_u32)
+    }, {
+        while: s => s.row < len,
+        next: s => {
+            const parent_id = integers.narrow(s.row)
+
+            const built = loop({
+                idx: 0,
+                parents: s.parents,
+                slots: s.slots,
+                done: false
+            }, {
+                while: c => !c.done,
+                next: c => {
+                    const item = child({ table, id: s.row, index: c.idx })
+
+                    if (item.is_null) {
+                        c.done = true
+                    } else {
+                        const c_idx: u64 = item
+
+                        if (c_idx < len && c.parents[c_idx] == max_u32) {
+                            c.parents[c_idx] = parent_id
+                            c.slots[c_idx] = integers.narrow(c.idx)
+                        }
+
+                        c.idx += 1
+                    }
+                },
+                return: c => ({ parents: c.parents, slots: c.slots })
+            })
+
+            s.parents = built.parents
+            s.slots = built.slots
+            s.row += 1
+        },
+        return: s => ({ parents: s.parents, slots: s.slots })
+    })
+}
+
+function mutuallyExclusive(
+    table: Expressions,
+    links: TreeLinks,
+    a: u32,
+    b: u32
+): bool {
+    const out_of_bounds = a >= links.parents.length || b >= links.parents.length
+
+    if (a == b || out_of_bounds) {
+        return false
+    }
+
+    const empty_chain: u32[] = []
+
+    const chain_a = loop({ cur: a, items: empty_chain, depth: 0 }, {
+        while: s => s.cur != max_u32 && s.depth < 512,
+        next: s => {
+            s.items = s.items.push(s.cur).value
+            s.cur = links.parents[s.cur]
+            s.depth += 1
+        },
+        return: s => s.items
+    })
+
+    return loop({
+        cur: b,
+        depth: 0,
+        done: false,
+        ok: false
+    }, {
+        while: s => !s.done && s.cur != max_u32 && s.depth < 512,
+        next: s => {
+            const parent = links.parents[s.cur]
+
+            if (parent == max_u32) {
+                s.done = true
+            } else {
+                const match_a = findChildWithParent(links.parents, chain_a, parent)
+
+                if (match_a.is_not_null) {
+                    if (match_a != s.cur) {
+                        const arm_a = armId(table, parent, links.slots[match_a])
+                        const arm_b = armId(table, parent, links.slots[s.cur])
+
+                        s.ok = (
+                            - arm_a.is_not_null
+                            - and arm_b.is_not_null
+                            - and arm_a != arm_b
+                        )
+                    }
+
+                    s.done = true
+                } else {
+                    s.cur = parent
+                    s.depth += 1
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}
+
+function findChildWithParent(parents: u32[], chain: u32[], parent: u32): u32? {
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: s => s.hit.is_null && s.i < chain.length,
+        next: s => {
+            const node = chain[s.i]
+
+            if (parents[node] == parent) {
+                s.hit = node
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function armId(table: Expressions, parent: u32, slot: u32): u64? {
+    if (parent >= table.kinds.length) {
+        return null
+    }
+
+    const k = table.kinds[parent]
+    const slot_u64: u64 = slot
+
+    if (k == ExpressionKind.Conditional) {
+        return match slot_u64 {
+            1 => 0,
+            2 => 1,
+            _ => null
+        }
+    }
+
+    if (k == ExpressionKind.Match) {
+        const first: u64 = table.lhs[parent]
+        const count: u64 = table.rhs[parent]
+        const subject = decodeOptional(table.extra[first])
+
+        if (subject.is_not_null && slot_u64.is_zero) {
+            return null
+        }
+
+        const adj = slot_u64 - (subject.is_null ? 0 : 1)
+
+        if (adj < count * 2) {
+            return adj.is_odd ? (adj / 2) : null
+        }
+
+        return adj == count * 2 ? count : null
+    }
+
+    if (k == ExpressionKind.UnionMatch) {
+        const count: u64 = table.rhs[parent]
+
+        return (slot_u64 >= 1 && slot_u64 <= count + 1) ? (slot_u64 - 1) : null
+    }
+
+    return null
+}

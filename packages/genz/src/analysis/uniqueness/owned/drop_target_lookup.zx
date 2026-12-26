@@ -1,0 +1,189 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import dropOriginHelper from "./drop_origin_helpers"
+import { OriginHelperQuery } from "./drop_origin_helpers"
+import irLookup from "./ir_lookup"
+import { LookupQuery } from "./ir_lookup"
+import irObject from "./ir_object"
+import { ObjectQuery } from "./ir_object"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export enum TargetLookupQuery {
+    SymSource({
+        table: Expressions,
+        control: Control,
+        sym: u32,
+        ref_node: u32
+    }),
+    MatchIterField({
+        table: Expressions,
+        control: Control,
+        iter_row: u32,
+        field_id: u32
+    })
+}
+
+export type Input = TargetLookupQuery
+
+export type Output = {
+    iter_row?: u32,
+    rhs?: u32,
+    expr?: u32,
+    loop_sym?: u32
+}
+
+export default function (in: Input): Output {
+    return match in {
+        TargetLookupQuery.SymSource(q) =>
+            lookupSymSource(
+                q.table,
+                q.control,
+                q.sym,
+                q.ref_node
+            ),
+        TargetLookupQuery.MatchIterField(q) =>
+            matchIterField(
+                q.table,
+                q.control,
+                q.iter_row,
+                q.field_id
+            )
+    }
+}
+
+function lookupSymSource(
+    table: Expressions,
+    control: Control,
+    sym: u32,
+    ref_node: u32
+): Output {
+    const empty_u32: u32? = null
+
+    const scanned = loop({ row: 0, iter_row: empty_u32, rhs: empty_u32 }, {
+        while: s =>
+            s.iter_row.is_null &&
+            s.rhs.is_null &&
+            s.row < table.kinds.length,
+        next: s => {
+            const k = table.kinds[s.row]
+
+            if (k == ExpressionKind.Iteration) {
+                const base: u64 = table.lhs[s.row]
+
+                if (table.extra[base + 2] == sym) {
+                    s.iter_row = integers.narrow(s.row)
+                }
+            } else if (k == ExpressionKind.Scope) {
+                const found = scopeLocalBinding(table, s.row, sym)
+
+                if (found.is_not_null) {
+                    s.rhs = found
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => ({
+            iter_row: s.iter_row,
+            rhs: s.rhs,
+            expr: empty_u32,
+            loop_sym: empty_u32
+        })
+    })
+
+    if (scanned.iter_row.is_not_null || scanned.rhs.is_not_null) {
+        return scanned
+    }
+
+    const c_rhs = irLookup(LookupQuery.FindUniqueConstant({ control, sym })).expr
+
+    if (
+        c_rhs.is_null ||
+            irLookup(LookupQuery.InsideIterBody({ table, target: ref_node })).ok
+    ) {
+        return scanned
+    }
+
+    return {
+        iter_row: null,
+        rhs: c_rhs,
+        expr: null,
+        loop_sym: null
+    }
+}
+
+function scopeLocalBinding(table: Expressions, row: u64, sym: u32): u32? {
+    const first: u64 = table.lhs[row]
+    const count: u64 = table.rhs[row]
+    const empty: u32? = null
+
+    return loop({ i: 0, hit: empty }, {
+        while: b => b.hit.is_null && b.i < count,
+        next: b => {
+            if (table.extra[first + 1 + b.i] == sym) {
+                b.hit = table.extra[first + 1 + count + b.i]
+            }
+
+            b.i += 1
+        },
+        return: b => b.hit
+    })
+}
+
+function matchIterField(
+    table: Expressions,
+    control: Control,
+    iter_row: u32,
+    field_id: u32
+): Output {
+    const fail: Output = {
+        iter_row: null,
+        rhs: null,
+        expr: null,
+        loop_sym: null
+    }
+
+    const base: u64 = table.lhs[iter_row]
+    const iter_sym = table.extra[base + 2]
+
+    const obj = irObject(
+        ObjectQuery.ResolveObject({
+            table,
+            control,
+            start: table.extra[base]
+        })
+    ).expr
+
+    if (obj.is_null) {
+        return fail
+    }
+
+    if (
+        dropOriginHelper(
+            OriginHelperQuery.HasCopy({
+                table,
+                root: table.extra[base + 5],
+                sym: iter_sym,
+                field_id
+            })
+        )
+    ) {
+        return fail
+    }
+
+    const val = irObject(ObjectQuery.ObjectField({ table, obj, field_id })).expr
+
+    if (val.is_null) {
+        return fail
+    }
+
+    return {
+        iter_row,
+        rhs: null,
+        expr: val,
+        loop_sym: iter_sym
+    }
+}

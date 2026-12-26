@@ -1,0 +1,217 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import freshLinks from "./fresh_links"
+import { FreshLinkQuery } from "./fresh_links"
+
+import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./fresh_links"
+
+export type Input = { expressions: Expressions, node: u64, links?: TreeLinks }
+
+export type Output = { ok: bool, def_rhs: u32, built_links?: TreeLinks }
+
+export default function (in: Input): Output {
+    const { expressions, node } = in
+
+    const sym = expressions.lhs[node]
+    const found = findUniqueBinding(expressions, sym)
+    const def_scope = found.def_scope
+
+    if (found.count != 1 || def_scope.is_null) {
+        return { ok: false, def_rhs: 0, built_links: null }
+    }
+
+    const uses = collectUses(expressions, sym)
+
+    if (uses.is_empty || uses.length > 8) {
+        return { ok: false, def_rhs: 0, built_links: null }
+    }
+
+    const built = buildLinksIfNeeded(expressions, in.links)
+    const cached = in.links
+
+    const links = match {
+        cached.is_not_null => cached,
+        _ => built
+    }
+
+    if (links.is_null) {
+        return { ok: false, def_rhs: 0, built_links: built }
+    }
+
+    if (!allUsesWithinScope(
+        expressions,
+        links,
+        uses,
+        def_scope
+    )) {
+        return { ok: false, def_rhs: 0, built_links: built }
+    }
+
+    if (uses.length > 1 && !usesMutuallyExclusive(expressions, links, uses)) {
+        return { ok: false, def_rhs: 0, built_links: built }
+    }
+
+    return { ok: true, def_rhs: found.def_rhs, built_links: built }
+}
+
+function buildLinksIfNeeded(expressions: Expressions, cached: TreeLinks?): TreeLinks? {
+    if (cached.is_not_null) {
+        return null
+    }
+
+    return freshLinks(FreshLinkQuery.BuildLinks({ table: expressions })).links
+}
+
+function findUniqueBinding(
+    expressions: Expressions,
+    sym: u32
+): { count: u64, def_scope?: u32, def_rhs: u32 } {
+    const no_scope: u32? = null
+    const zero_rhs: u32 = 0
+
+    return loop({
+        i: 0,
+        count: 0,
+        def_scope: no_scope,
+        def_rhs: zero_rhs
+    }, {
+        while: s => s.count <= 1 && s.i < expressions.kinds.length,
+        next: s => {
+            if (expressions.kinds[s.i] == ExpressionKind.Scope) {
+                const first: u64 = expressions.lhs[s.i]
+                const bind_count: u64 = expressions.rhs[s.i]
+
+                const inner = loop({
+                    j: 0,
+                    count: s.count,
+                    def_scope: s.def_scope,
+                    def_rhs: s.def_rhs
+                }, {
+                    while: b => b.count <= 1 && b.j < bind_count,
+                    next: b => {
+                        const bound = decodeOptional(
+                            expressions.extra[first + 1 + b.j]
+                        )
+
+                        if (bound.is_not_null && bound == sym) {
+                            b.count += 1
+                            b.def_scope = integers.narrow(s.i)
+                            b.def_rhs = expressions.extra[first + 1 + bind_count + b.j]
+                        }
+
+                        b.j += 1
+                    },
+                    return: b => b.pick("count", "def_scope", "def_rhs")
+                })
+
+                s.count = inner.count
+                s.def_scope = inner.def_scope
+                s.def_rhs = inner.def_rhs
+            }
+
+            s.i += 1
+        },
+        return: s => s.pick("count", "def_scope", "def_rhs")
+    })
+}
+
+function collectUses(expressions: Expressions, sym: u32): u32[] {
+    const empty: u32[] = []
+
+    return loop({ r: 0, items: empty }, {
+        while: s => s.items.length <= 8 && s.r < expressions.kinds.length,
+        next: s => {
+            const matches =
+                expressions.kinds[s.r] == ExpressionKind.Reference &&
+                expressions.lhs[s.r] == sym
+
+            if (matches) {
+                s.items = s.items.push(integers.narrow(s.r)).value
+            }
+
+            s.r += 1
+        },
+        return: s => s.items
+    })
+}
+
+function allUsesWithinScope(
+    expressions: Expressions,
+    links: TreeLinks,
+    uses: u32[],
+    def_scope: u32
+): bool {
+    return loop({ idx: 0, ok: true }, {
+        while: s => s.ok && s.idx < uses.length,
+        next: s => {
+            const u: u64 = uses[s.idx]
+
+            if (u >= links.parents.length) {
+                s.ok = false
+            } else {
+                s.ok = reachesScope(
+                    expressions,
+                    links,
+                    links.parents[u],
+                    def_scope
+                )
+            }
+
+            s.idx += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function reachesScope(
+    expressions: Expressions,
+    links: TreeLinks,
+    start: u32,
+    def_scope: u32
+): bool {
+    return loop({ cur: start, steps: 0, ok: true }, {
+        while: s => s.ok && s.cur != def_scope && s.steps < expressions.kinds.length,
+        next: s => {
+            if (s.cur == max_u32 || s.cur >= expressions.kinds.length) {
+                s.ok = false
+            } else if (expressions.kinds[s.cur] == ExpressionKind.Iteration) {
+                s.ok = false
+            } else {
+                s.cur = links.parents[s.cur]
+                s.steps += 1
+            }
+        },
+        return: s => s.ok && s.cur == def_scope
+    })
+}
+
+function usesMutuallyExclusive(
+    expressions: Expressions,
+    links: TreeLinks,
+    uses: u32[]
+): bool {
+    return loop({ a: 0, b: 1, ok: true }, {
+        while: s => s.ok && s.a + 1 < uses.length,
+        next: s => {
+            if (s.b < uses.length) {
+                s.ok = freshLinks(
+                    FreshLinkQuery.MutuallyExclusive({
+                        table: expressions,
+                        links,
+                        a: uses[s.a],
+                        b: uses[s.b]
+                    })
+                ).ok
+                s.b += 1
+            } else {
+                s.a += 1
+                s.b = s.a + 1
+            }
+        },
+        return: s => s.ok
+    })
+}

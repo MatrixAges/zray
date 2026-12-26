@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -6,6 +7,7 @@ import programNeedsGrowth from "../../growth/declarations/program_needs_growth"
 import { programHasMaps } from "../../map_runtime"
 import { programNeedsMem } from "../../mem_runtime"
 import programNeedsParallelMap from "../../parallel_map_runtime/program_needs_parallel_map"
+import { stateStored } from "../../state/locals"
 import { programNeedsGrowth as stringAppendNeedsGrowth } from "../../string_append"
 import { programHasVectors } from "../../vector_runtime"
 import reachableFunctions from "./reachable_functions"
@@ -55,12 +57,7 @@ export default function (in: Input): Output {
                 "children",
                 "field_types"
             ),
-            ...in.pick(
-                "selected",
-                "element_storage",
-                "state_elements",
-                "has_stores"
-            ),
+            ...in.pick("selected", "has_stores"),
             force_growth: false,
             reachable_types: reachable,
             growth_scan: resolved_scan
@@ -82,6 +79,18 @@ export default function (in: Input): Output {
         - or growth.copy
     )
 
+    const storage = in.pick("selected", "element_storage", "state_elements")
+
+    const has_state_stored = in.types.kinds.some((tag, i) => {
+        const used = reachable.is_null || reachable[i]
+
+        return used && kind(tag) == Kind.List && stateStored({
+            ...storage,
+            types: in.types,
+            list: integers.narrow(i)
+        })
+    })
+
     const needs_parallel_map = programNeedsParallelMap(resolved_scan)
 
     const needs_arena = programNeedsArena({
@@ -89,7 +98,7 @@ export default function (in: Input): Output {
         has_stores: in.has_stores,
         needs_parallel_map,
         has_maps,
-        has_growth_alloc: growth_active && growth_uses_alloc
+        has_growth_alloc: (growth_active && growth_uses_alloc) || has_state_stored
     })
 
     const vec = programHasVectors({

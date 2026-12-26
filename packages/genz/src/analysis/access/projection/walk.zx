@@ -3,6 +3,7 @@ import { Kind } from "core/type_table/model"
 
 import { integer } from "@/printer/text"
 
+import { Property, read as query } from "../../state/queries"
 import { Route } from "./model"
 import route from "./route"
 
@@ -66,10 +67,21 @@ export default function (in: Input): Output {
                     state.index_rows = state.index_rows.push(id).value
                     state.id = in.lhs[row]
 
+                    const list_type: u64 = in.types[state.id]
                     const type_id: u64 = in.types[row]
                     const elem_kind = kind(in.type_kinds[type_id])
 
-                    if (elem_kind == Kind.Object || elem_kind == Kind.Tuple) {
+                    const has_state =
+                        list_type < in.state_elements.length &&
+                        in.state_elements[list_type]
+                    const elem_repr = query({
+                        value: in.queries[type_id],
+                        property: Property.Represented
+                    })
+                    const state_elem = has_state && elem_repr
+                    const is_agg = elem_kind == Kind.Object || elem_kind == Kind.Tuple
+
+                    if (!state_elem && is_agg) {
                         state.fallback = state.id
                         state.fallback_fields = state.fields.length
                         state.fallback_keys = state.keys.length

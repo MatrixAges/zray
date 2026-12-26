@@ -1,7 +1,10 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import resolveReference from "./fresh_ref"
+
 import type { Expressions } from "core/expression_table/model"
+import type { TreeLinks } from "./fresh_links"
 
 export type Input = { expressions: Expressions, id: u32, fresh_functions?: bool[] }
 
@@ -11,9 +14,14 @@ export default function (in: Input): Output {
     const expressions = in.expressions
     const fresh_functions = in.fresh_functions
     const initial: u32[] = [in.id]
+    const empty_seen: bool[] = []
+    const no_links: TreeLinks? = null
 
     return loop({
         stack: initial,
+        seen: empty_seen,
+        links: no_links,
+        steps: 0,
         ok: true,
         pushing: false,
         pos: 0,
@@ -21,15 +29,27 @@ export default function (in: Input): Output {
     }, {
         while: state => {
             const has_work = state.pushing || state.stack.is_not_empty
+            const within_bound = state.steps < 256
 
-            return state.ok && has_work
+            return state.ok && has_work && within_bound
         },
         next: state => {
+            state.steps += 1
+
             if (state.pushing) {
                 if (state.pos < state.end) {
-                    state.stack =
-                        state.stack.push(expressions.extra[state.pos]).value
-                    state.pos += 1
+                    const child = expressions.extra[state.pos]
+                    const seen_child =
+                        state.seen.is_not_empty &&
+                        child < state.seen.length &&
+                        state.seen[child]
+
+                    if (seen_child) {
+                        state.ok = false
+                    } else {
+                        state.stack = state.stack.push(child).value
+                        state.pos += 1
+                    }
                 } else {
                     state.pushing = false
                 }
@@ -41,7 +61,13 @@ export default function (in: Input): Output {
 
                 if (node >= expressions.kinds.length) {
                     state.ok = false
+                } else if (state.seen.is_not_empty && state.seen[node]) {
+                    state.ok = false
                 } else {
+                    if (state.seen.is_not_empty) {
+                        state.seen[node] = true
+                    }
+
                     const kind = expressions.kinds[node]
 
                     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -94,12 +120,39 @@ export default function (in: Input): Output {
 
                             state.ok = in_range && fresh_functions[fn_id]
                         }
+                    } else if (kind == ExpressionKind.Reference) {
+                        if (state.seen.is_empty) {
+                            state.seen = Array.filled(expressions.kinds.length, false)
+                            state.seen[node] = true
+                        }
+
+                        const resolved = resolveReference({
+                            expressions,
+                            node,
+                            links: state.links
+                        })
+
+                        if (resolved.built_links.is_not_null) {
+                            state.links = resolved.built_links
+                        }
+
+                        if (!resolved.ok) {
+                            state.ok = false
+                        } else if (
+                            resolved.def_rhs >= state.seen.length ||
+                                state.seen[resolved.def_rhs]
+                        ) {
+                            state.ok = false
+                        } else {
+                            state.stack =
+                                state.stack.push(resolved.def_rhs).value
+                        }
                     } else {
                         state.ok = false
                     }
                 }
             }
         },
-        return: state => state.ok
+        return: state => state.ok && !state.pushing && state.stack.is_empty
     })
 }

@@ -1,7 +1,10 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
 import { Property, read as query } from "../../state/queries"
 import { Route } from "./model"
 
-import type { Input } from "./model"
+import type { Input, Types } from "./model"
 
 export type Output = Route
 
@@ -31,11 +34,14 @@ export default function (in: Input): Output {
         return represented ? Route.Value : Route.Pointer
     }
 
+    const zero_copy_state_input = state_callee && isFlatInput(in.types, in.input)
+    const needs_pointer = represented || zero_copy_state_input
+
     const allocated_value = (
         - !active
         - and allows_allocation
         - and value_function
-        - and represented
+        - and needs_pointer
     )
 
     if (allocated_value) {
@@ -49,4 +55,29 @@ export default function (in: Input): Output {
     }
 
     return represented ? Route.RegularRepresented : Route.Regular
+}
+
+function isFlatInput(types: Types, id: u32): bool {
+    const idx: u64 = id
+
+    if (idx >= types.kinds.length || idx >= types.first.length) {
+        return true
+    }
+
+    if (kind(types.kinds[idx]) != Kind.List) {
+        return true
+    }
+
+    const child: u64 = types.first[idx]
+
+    if (child >= types.kinds.length) {
+        return true
+    }
+
+    return match kind(types.kinds[child]) {
+        Kind.List => false,
+        Kind.Object => false,
+        Kind.Tuple => false,
+        _ => true
+    }
 }

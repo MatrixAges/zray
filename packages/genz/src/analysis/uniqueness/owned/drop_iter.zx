@@ -173,80 +173,86 @@ function matchesTarget(
     field_id: u32?
 ): bool {
     const work: u32[] = [expr]
+    const seen: bool[] = Array.filled(table.kinds.length, false)
 
-    return loop({ work, steps: 0, hit: false }, {
-        while: s => !s.hit && s.work.is_not_empty && s.steps < 64,
+    return loop({
+        work,
+        seen,
+        steps: 0,
+        hit: false
+    }, {
+        while: s => !s.hit && s.work.is_not_empty && s.steps < 256,
         next: s => {
             const top = s.work[s.work.length - 1]
 
             s.work = s.work.pop().value
             s.steps += 1
 
-            if (top < table.kinds.length) {
-                const k = table.kinds[top]
+            if (top < table.kinds.length && !s.seen[top]) {
+                s.seen[top] = true
+                const branched = irBranches(BranchQuery.PushBranches({ table, cur: top }))
 
-                if (k == ExpressionKind.Scope) {
-                    s.work = s.work.push(table.extra[table.lhs[top]]).value
-                } else if (k == ExpressionKind.Reference) {
-                    const sym = table.lhs[top]
+                if (branched.ok) {
+                    s.work = s.work.concat(branched.work).value
+                } else {
+                    const k = table.kinds[top]
 
-                    if (field_id.is_null && sym == loop_sym) {
-                        s.hit = true
-                    } else {
-                        const rhs = irLookup(
-                            LookupQuery.ScopeBindingRhs({ table, sym })
-                        ).expr
+                    if (k == ExpressionKind.Reference) {
+                        const sym = table.lhs[top]
 
-                        if (rhs.is_not_null) {
-                            s.work = s.work.push(rhs).value
-                        }
-                    }
-                } else if (k == ExpressionKind.Field) {
-                    if (field_id.is_not_null && table.rhs[top] == field_id) {
-                        const res = dropIterDerived(
-                            DerivedQuery.ResolveFieldValues({
-                                table,
-                                base: table.lhs[top],
-                                field_id,
-                                loop_sym
-                            })
-                        )
-
-                        if (res.direct_hit) {
+                        if (field_id.is_null && sym == loop_sym) {
                             s.hit = true
                         } else {
-                            s.work = s.work.concat(res.items).value
+                            const rhs = irLookup(
+                                LookupQuery.ScopeBindingRhs({ table, sym })
+                            ).expr
+
+                            if (rhs.is_not_null) {
+                                s.work = s.work.push(rhs).value
+                            }
+                        }
+                    } else if (k == ExpressionKind.Field) {
+                        if (field_id.is_not_null && table.rhs[top] == field_id) {
+                            const res = dropIterDerived(
+                                DerivedQuery.ResolveFieldValues({
+                                    table,
+                                    base: table.lhs[top],
+                                    field_id,
+                                    loop_sym
+                                })
+                            )
+
+                            if (res.direct_hit) {
+                                s.hit = true
+                            } else {
+                                s.work = s.work.concat(res.items).value
+                            }
+                        }
+                    } else if (k == ExpressionKind.ListUpdate) {
+                        s.work = s.work.push(table.rhs[top]).value
+                    } else if (k == ExpressionKind.ListOperation) {
+                        const base: u64 = table.lhs[top]
+
+                        if (
+                            irBranches(
+                                BranchQuery.ClassifyListOp({
+                                    raw_op: table.extra[base]
+                                })
+                            ).list_op == ListOpKind.Direct
+                        ) {
+                            s.work = s.work.push(table.extra[base + 1]).value
+                        }
+                    } else if (k == ExpressionKind.TupleField) {
+                        const src = table.lhs[top]
+
+                        const is_op =
+                            src < table.kinds.length &&
+                            table.kinds[src] == ExpressionKind.ListOperation
+
+                        if (table.rhs[top].is_zero && is_op) {
+                            s.work = s.work.push(table.extra[table.lhs[src] + 1]).value
                         }
                     }
-                } else if (k == ExpressionKind.ListUpdate) {
-                    s.work = s.work.push(table.rhs[top]).value
-                } else if (k == ExpressionKind.ListOperation) {
-                    const base: u64 = table.lhs[top]
-
-                    if (
-                        irBranches(
-                            BranchQuery.ClassifyListOp({
-                                raw_op: table.extra[base]
-                            })
-                        ).list_op == ListOpKind.Direct
-                    ) {
-                        s.work = s.work.push(table.extra[base + 1]).value
-                    }
-                } else if (k == ExpressionKind.TupleField) {
-                    const src = table.lhs[top]
-                    const is_op =
-                        src < table.kinds.length &&
-                        table.kinds[src] == ExpressionKind.ListOperation
-
-                    if (table.rhs[top].is_zero && is_op) {
-                        s.work = s.work.push(table.extra[table.lhs[src] + 1]).value
-                    }
-                } else if (k == ExpressionKind.Conditional) {
-                    const lhs: u64 = table.lhs[top]
-
-                    s.work = s.work.push(table.extra[lhs]).value.push(
-                        table.extra[lhs + 1]
-                    ).value
                 }
             }
         },

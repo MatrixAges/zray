@@ -30,9 +30,11 @@ export default function (in: Input): Output {
 
     const current = emitOrigin(layout_res.state)
 
+    const can_reuse = in.in_place || in.transfer
+
     const drop_old = (
         - in.drop_safe
-        - and in.in_place
+        - and can_reuse
         - and in.represented
         - and !in.fixed_array
         - and !in.aligned_slice

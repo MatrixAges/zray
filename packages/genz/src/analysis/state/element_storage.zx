@@ -1,31 +1,41 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { closure } from "../types"
 import { exclusivePlace, mutSymbols, placeRoot } from "../uniqueness/order"
 import nestedAppend from "./nested_append"
+import publicRoots from "./public_roots"
 
-import type { Program } from "../model"
+import type { Boundaries, Program } from "../model"
 
 export type Input = {
     program: Program,
+    boundaries: Boundaries,
     records: bool[],
     visible: bool[],
-    built: bool[]
+    built: bool[],
+    has_list: bool[]
 }
 
-export type Output = { values: bool[], state_elements: bool[] }
+export type Output = { values: bool[], state_elements: bool[], mutable_elements: bool[] }
 
 export default function (in: Input): Output {
     const { program } = in
 
     const tables = [program.expressions].concat(program.functions.expressions).value
     const initial_values: bool[] = Array.filled(program.types.kinds.length, false)
+    const initial_mutated: bool[] = Array.filled(program.types.kinds.length, false)
 
     const empty: u32[] = []
 
-    const scanned = loop({ index: 0, values: initial_values, roots: empty }, {
+    const scanned = loop({
+        index: 0,
+        values: initial_values,
+        mutated_lists: initial_mutated,
+        roots: empty
+    }, {
         while: state => state.index < tables.length,
         next: state => {
             const expressions = tables[state.index]
@@ -37,7 +47,12 @@ export default function (in: Input): Output {
 
             const symbols = mutSymbols({ expressions, control, mut_mask: null })
 
-            const table = loop({ node: 0, values: state.values, roots: state.roots }, {
+            const table = loop({
+                node: 0,
+                values: state.values,
+                mutated_lists: state.mutated_lists,
+                roots: state.roots
+            }, {
                 while: row => row.node < expressions.kinds.length,
                 next: row => {
                     const tag = expressions.kinds[row.node]
@@ -71,45 +86,123 @@ export default function (in: Input): Output {
                         }
                     }
 
+                    if (tag == ExpressionKind.ListOperation) {
+                        const base: u64 = lhs
+                        const op = decodeCollectionKind(expressions.extra[base])
+
+                        if (isMutatingCollectionOp(op)) {
+                            const receiver: u64 = expressions.extra[base + 1]
+
+                            row.mutated_lists[expressions.types[receiver]] = true
+                        }
+                    }
+
                     if (tag == ExpressionKind.ListUpdate) {
                         const lhs_base: u64 = lhs
+                        const target: u64 = expressions.rhs[row.node]
+
+                        row.mutated_lists[expressions.types[target]] = true
 
                         if (nestedAppend({
                             expressions,
                             value: expressions.extra[lhs_base + 1]
                         })) {
-                            const target: u64 = expressions.rhs[row.node]
-
                             row.values[expressions.types[target]] = true
                         }
                     }
 
                     row.node += 1
                 },
-                return: row => row.pick("values", "roots")
+                return: row => row.pick("values", "mutated_lists", "roots")
             })
 
             state.values = table.values
+            state.mutated_lists = table.mutated_lists
             state.roots = table.roots
             state.index += 1
         },
-        return: state => state.pick("values", "roots")
+        return: state => state.pick("values", "mutated_lists", "roots")
     })
 
     const readonly_types = program.types
 
-    const mutable: bool[] = match {
-        scanned.roots.is_empty => [],
+    const {
+        values: scanned_values,
+        mutated_lists,
+        roots: scanned_roots
+    } = scanned
+
+    const in_ports = publicRoots({
+        types: readonly_types,
+        exported: in.boundaries.exported,
+        ports: program.functions.input_types,
+        entry: in.boundaries.input_type
+    })
+
+    const out_ports = publicRoots({
+        types: readonly_types,
+        exported: in.boundaries.exported,
+        ports: program.functions.output_types,
+        entry: in.boundaries.output_type
+    })
+
+    const port_types = loop({ values: in_ports, index: 0 }, {
+        while: state => state.index < state.values.length,
+        next: state => {
+            if (out_ports[state.index]) {
+                state.values[state.index] = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.values
+    })
+
+    const empty_store_roots: u32[] = []
+
+    const store_roots = loop({
+        stores: program.functions.stores,
+        index: 0,
+        roots: empty_store_roots.concat(program.stores.types).value
+    }, {
+        while: state => state.index < state.stores.length,
+        next: state => {
+            if (state.stores[state.index].types.is_not_empty) {
+                state.roots = state.roots.concat(state.stores[state.index].types).value
+            }
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
+    const store_types: bool[] = match {
+        store_roots.is_empty => [],
         _ => closure({
             types: readonly_types,
             boxed: Array.filled(readonly_types.kinds.length, false),
-            roots: scanned.roots
+            roots: store_roots
+        })
+    }
+
+    const mutable: bool[] = match {
+        scanned_roots.is_empty => [],
+        _ => closure({
+            types: readonly_types,
+            boxed: Array.filled(readonly_types.kinds.length, false),
+            roots: scanned_roots
         })
     }
 
     const state_elements: bool[] = Array.filled(program.types.kinds.length, false)
+    const mutable_elements: bool[] = Array.filled(program.types.kinds.length, false)
 
-    return loop({ index: 0, values: scanned.values, state_elements }, {
+    return loop({
+        index: 0,
+        values: scanned_values,
+        state_elements,
+        mutable_elements
+    }, {
         while: state => state.index < readonly_types.kinds.length,
         next: state => {
             if (kind(readonly_types.kinds[state.index]) == Kind.List) {
@@ -130,7 +223,20 @@ export default function (in: Input): Output {
                     child_kind == Kind.List && state.values[child]
 
                 const mutable_list = mutable.is_not_empty && mutable[state.index]
-                const use_storage = mutable_list || nested_list || inline_rows
+
+                const port_row = port_types[state.index] || port_types[child]
+                const store_row = store_types.is_not_empty &&
+                    (store_types[state.index] || store_types[child])
+                const aggregate_child =
+                    child_kind == Kind.Object || child_kind == Kind.Tuple
+                const internal_owner =
+                    aggregate_child && child < state.index && in.has_list[child]
+                const internal_hidden = !visible_row && !port_row && !store_row
+                const internal_mutated_aggregate =
+                    internal_owner && internal_hidden && mutated_lists[state.index]
+
+                const base_storage = mutable_list || nested_list || inline_rows
+                const use_storage = base_storage || internal_mutated_aggregate
 
                 const state_child =
                     child_kind == Kind.List ||
@@ -138,7 +244,12 @@ export default function (in: Input): Output {
                     child_kind == Kind.Tuple
 
                 const mutable_child = mutable_list && state_child && child < state.index
-                const state_elem = nested_list || mutable_child
+                const state_elem =
+                    nested_list || mutable_child || internal_mutated_aggregate
+
+                if (mutable_child) {
+                    state.mutable_elements[state.index] = true
+                }
 
                 if (state_elem) {
                     state.state_elements[state.index] = true
@@ -151,6 +262,19 @@ export default function (in: Input): Output {
 
             state.index += 1
         },
-        return: state => state.pick("values", "state_elements")
+        return: state => state.pick("values", "state_elements", "mutable_elements")
     })
+}
+
+function isMutatingCollectionOp(op: CollectionKind): bool {
+    return match op {
+        CollectionKind.Push => true,
+        CollectionKind.Append => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.Concat => true,
+        CollectionKind.Pop => true,
+        CollectionKind.Splice => true,
+        _ => false
+    }
 }

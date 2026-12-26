@@ -3,6 +3,8 @@ import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
 import { dropSafe } from "@/analysis/uniqueness/owned"
 
 import { selected as represented } from "../../state/list"
+import { eligible } from "../../state/ownership"
+import { loop_reuse_plane } from "../../uniqueness/function/plan"
 import { sourceFlags } from "../workflow"
 
 import type { Control } from "core/control_table/model"
@@ -49,7 +51,21 @@ export default function (in: Input): Output {
         kind: source_kind
     })
 
-    const drop_safe = is_represented && flags.in_place && dropSafe({
+    const reuse_query = {
+        first: in.buffer.first,
+        transfers: in.buffer.transfers,
+        node: target
+    }
+
+    const direct_reuse =
+        flags.in_place ||
+        eligible({ ...reuse_query, slot: 0, plane: null })
+
+    const may_reuse =
+        direct_reuse ||
+        (is_represented && eligible({ ...reuse_query, slot: 0, plane: loop_reuse_plane }))
+
+    const drop_safe = is_represented && may_reuse && dropSafe({
         table: expressions,
         types: elements.types,
         store_backed: in.buffer.store_backed,

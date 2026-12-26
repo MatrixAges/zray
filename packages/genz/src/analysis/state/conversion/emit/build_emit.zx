@@ -1,13 +1,3 @@
-import {
-    arguments as growthArguments,
-    invoke as growthInvoke,
-    target as growthTarget
-} from "@/analysis/growth"
-import { fresh } from "@/ast"
-import { identifier, operand_prefix } from "@/ast/context"
-import { binding } from "@/ast/statements"
-import { constant_temp_operand } from "@/printer/model"
-
 import advanceState from "./advance_state"
 import event from "./event"
 import helperCall from "./helper_call"
@@ -15,13 +5,12 @@ import helperEligible from "./helper_eligible"
 import initialize from "./initialize"
 import publish from "./publish"
 import {
+    allocate as allocateRows,
     finish as rowsFinish,
-    prepare as rowsPrepare,
-    reserveInput,
-    reserveResult
+    prepare as rowsPrepare
 } from "./rows"
 
-import type { Input, Output, Reserve, Reserved, State, Step } from "./model"
+import type { Input, Output, State, Step } from "./model"
 
 export default function (in: Input): Output {
     if (helperEligible(in)) {
@@ -55,46 +44,7 @@ export default function (in: Input): Output {
 
 function enterRows(step: Step): State {
     const plan = rowsPrepare(step)
-    const target = reserveRows(plan.reserve)
+    const target = allocateRows(plan.reserve)
 
     return rowsFinish({ step, plan, target })
-}
-
-function reserveRows(reserve: Reserve): Reserved {
-    const g0 = reserveInput(reserve)
-    const g1 = growthArguments(g0)
-
-    const callee_res = growthTarget({
-        context: g1.context,
-        operation: g1.source.operation,
-        shared: g1.source.shared
-    })
-
-    const g2 = growthInvoke({ ...g1, context: callee_res.state, callee: callee_res.id })
-
-    const name = fresh({ serial: g2.context.serial, prefix: operand_prefix })
-
-    const body = binding({
-        synthetic: constant_temp_operand,
-        table: g2.body,
-        base: 0,
-        name: name.name,
-        value: g2.root
-    })
-
-    const value = identifier({
-        state: {
-            ...g2.context,
-            serial: name.serial,
-            valid: g2.context.valid && body.valid
-        },
-        name: name.name
-    })
-
-    return reserveResult({
-        ...g2,
-        context: value.state,
-        body: body.table,
-        root: value.id
-    })
 }

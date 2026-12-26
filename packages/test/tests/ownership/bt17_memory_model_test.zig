@@ -555,3 +555,288 @@ test "BT-17: fail-closed budget prevents aliasing corruption on deep const chain
         \\}
     );
 }
+
+fn checkNestedStructSliceAndDrop(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    const has_val_slice = std.mem.indexOf(u8, bundle.types, "zx.Slice(val_") != null or
+        std.mem.indexOf(u8, bundle.entry.source, "zx.Slice(val_") != null;
+
+    try std.testing.expect(has_val_slice);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "zx.Slice(typ_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx.Slice(typ_") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx.drop(") != null);
+}
+
+test "TK-1 / MVS-5: nested struct list preserves 24B zx.Slice cap and drops exact cap" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\export type Row = { nums: u64[], tag: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const ring0: Row[] = Array.withCapacity(4)
+        \\  const ring1 = loop({ k: 0, ring: ring0 }, {
+        \\    while: r => r.k < 4,
+        \\    next: r => {
+        \\      r.ring = r.ring.push(makeRow(r.k + 1000)).value
+        \\      r.k += 1
+        \\    },
+        \\    return: r => r.ring
+        \\  })
+        \\
+        \\  return loop({ i: 0, ring: ring1, acc: 0 }, {
+        \\    while: s => s.i < 200,
+        \\    next: s => {
+        \\      const idx = s.i % 4
+        \\      s.ring[idx] = makeRow(s.i)
+        \\      s.acc += s.ring[idx].nums[0] + s.ring[idx].nums[16] + s.ring[idx].tag
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.ring[0].nums[1] + s.ring[3].tag
+        \\  })
+        \\}
+        \\
+        \\function makeRow(seed: u64): Row {
+        \\  const nums0: u64[] = []
+        \\  const nums = loop({ j: 0, buf: nums0 }, {
+        \\    while: r => r.j < 17,
+        \\    next: r => {
+        \\      r.buf = r.buf.push(seed * 31 + r.j).value
+        \\      r.j += 1
+        \\    },
+        \\    return: r => r.buf
+        \\  })
+        \\  return { nums, tag: seed + 100 }
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNestedStructSliceAndDrop, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "nested struct list drops exact cap with bounded peak and OOM safety" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 1283276), out);
+        \\        try std.testing.expect(counting.peak_live_bytes < 64 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\
+        \\    try std.testing.checkAllAllocationFailures(
+        \\        std.testing.allocator,
+        \\        struct {
+        \\            fn run(alloc: std.mem.Allocator) !void {
+        \\                var a = std.heap.ArenaAllocator.init(alloc);
+        \\                defer a.deinit();
+        \\                const v = try entry.callExecuteArena(&a);
+        \\                try std.testing.expectEqual(@as(u64, 1283276), v);
+        \\            }
+        \\        }.run,
+        \\        .{},
+        \\    );
+        \\}
+    );
+}
+
+fn checkTransferDrop(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx.drop(") != null);
+}
+
+test "TK-1 / MVS-5: transfer-path ListUpdate reclaims evicted LRU payloads via zx.drop" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\export type Node = { key: u64, next: u64, payload: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_u8: u8[] = []
+        \\  const empty_nodes: Node[] = []
+        \\
+        \\  return loop({ i: 0, nodes: empty_nodes, acc: 0 }, {
+        \\    while: s => s.i < 320,
+        \\    next: s => {
+        \\      const buf0: u8[] = Array.withCapacity(2048)
+        \\      const payload = loop({ j: 0, buf: buf0 }, {
+        \\        while: r => r.j < 2048,
+        \\        next: r => {
+        \\          r.buf = r.buf.appendAssumeCapacity((s.i + r.j).trunc_u8)
+        \\          r.j += 1
+        \\        },
+        \\        return: r => r.buf
+        \\      })
+        \\      const p0: u64 = payload[0]
+        \\      const p_last: u64 = payload[2047]
+        \\      const node: Node = { key: s.i, next: s.i, payload }
+        \\
+        \\      if (s.i >= 16) {
+        \\        const prev = s.i - 1
+        \\        const ev_slot = s.i - 16
+        \\        s.nodes[prev].next = s.i
+        \\        s.nodes[ev_slot] = { key: 0, next: 0, payload: empty_u8 }
+        \\        s.acc += s.nodes[prev].next
+        \\      }
+        \\
+        \\      s.nodes = s.nodes.push(node).value
+        \\      s.acc += p0 + p_last
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.nodes[0].payload.length + s.nodes[319].payload.length + s.nodes[319].key
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkTransferDrop, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "transfer-path LRU eviction bounds peak memory and leaks zero bytes" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 122791), out);
+        \\        try std.testing.expect(counting.peak_live_bytes < 128 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+fn checkNoDropOnAliasedBinding(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx.drop(") == null);
+}
+
+test "MVS-5 soundness: aliased Scope binding pushed to two slots must NOT double-free" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\export type Slot = { nums: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty: u64[] = []
+        \\  const ring0: Slot[] = [{ nums: empty }, { nums: empty }]
+        \\
+        \\  return loop({ i: 0, ring: ring0, acc: 0 }, {
+        \\    while: s => s.i < 20,
+        \\    next: s => {
+        \\      const shared: u64[] = [s.i, s.i + 1, s.i + 2]
+        \\      s.ring[0] = { nums: shared }
+        \\      s.ring[1] = { nums: shared }
+        \\      s.acc += s.ring[0].nums[0] + s.ring[1].nums[2]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc + s.ring[0].nums[0] + s.ring[1].nums[1]
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNoDropOnAliasedBinding, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "aliased Scope binding written to two slots does not double-free" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 459), out);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+fn checkNoDuplicateCallAndCallValue(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    var saw_call_value = false;
+
+    for (bundle.modules) |mod| {
+        errdefer std.debug.print("--- module {s} ---\n{s}\n", .{ mod.name, mod.source });
+
+        const has_call = std.mem.indexOf(u8, mod.source, "pub fn call(") != null;
+        const has_call_value = std.mem.indexOf(u8, mod.source, "pub fn callValue(") != null;
+
+        if (has_call_value) {
+            saw_call_value = true;
+        }
+
+        try std.testing.expect(!(has_call and has_call_value));
+    }
+
+    try std.testing.expect(saw_call_value);
+}
+
+test "MVS-5 dual-ABI deduplication: flat represented-input scalar-output helper avoids duplicate call/callValue" {
+    const helper_src =
+        \\export type Data = { xs: u64[], ys: u64[] }
+        \\
+        \\export type Input = Data
+        \\export type Output = u64
+        \\
+        \\export default function score(in: Input): Output {
+        \\  const n = in.xs.length < in.ys.length ? in.xs.length : in.ys.length
+        \\
+        \\  return loop({ i: 0, acc: 0 }, {
+        \\    while: s => s.i < n,
+        \\    next: s => {
+        \\      s.acc += in.xs[s.i] * 3 + in.ys[s.i]
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\}
+    ;
+
+    const main_src =
+        \\import score from "./helper"
+        \\
+        \\import type { Data } from "./helper"
+        \\
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const d0: Data = { xs: [10, 20, 30], ys: [1, 2, 3] }
+        \\  const base = score(d0)
+        \\  const xs0: u64[] = [1, 2]
+        \\  const ys0: u64[] = [4, 5]
+        \\
+        \\  const loop_sum = loop({ k: 0, xs: xs0, ys: ys0, acc: 0 }, {
+        \\    while: s => s.k < 8,
+        \\    next: s => {
+        \\      s.xs = s.xs.push(s.k + 3).value
+        \\      s.ys = s.ys.push(s.k + 6).value
+        \\      s.acc += score({ xs: s.xs, ys: s.ys })
+        \\      s.k += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\
+        \\  return base + loop_sum
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "helper.zx", .source = helper_src },
+        .{ .path = "main.zx", .source = main_src },
+    }, checkNoDuplicateCallAndCallValue, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "flat represented-input scalar-output helper emits single callValue ABI" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 1206), out);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}

@@ -195,8 +195,8 @@ export default function (in: Input): Output {
     const abi = readFileSync(`${emitted}.abi.zig`, 'utf8')
     const rtFn = abi.slice(abi.indexOf('fn rtDebugFlags()'))
 
-    assert.match(rtFn, /cached & 127/)
-    assert.doesNotMatch(rtFn, /cached & 7\b/)
+    assert.match(rtFn, /cached\s*&\s*127/)
+    assert.doesNotMatch(rtFn, /cached\s*&\s*7\b/)
     assert.match(rtFn, /return mask;/)
 
     const stateBin = join(cwd, process.platform === 'win32' ? 'state_app.exe' : 'state_app')
