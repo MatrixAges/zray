@@ -22,6 +22,10 @@ import {
     chunk_size_cap,
     freelist_classes,
     inline_capacity,
+    large_cache_classes,
+    large_cache_limit_bytes,
+    large_cache_max_bytes,
+    large_cache_min_bytes,
     min_slot_bytes,
     rewind_retain_limit,
     small_max_align,
@@ -43,12 +47,18 @@ export default function prepare(mut s: RuntimeState): Env {
     const one = integer(s.context, 1)
     const two = integer(s.context, 2)
     const five = integer(s.context, 5)
+    const seven = integer(s.context, large_cache_classes)
     const eight = integer(s.context, freelist_classes)
+    const sixteen = integer(s.context, 16)
     const thirty_two = integer(s.context, min_slot_bytes)
     const chunk_align = integer(s.context, small_max_align)
     const min_chunk = integer(s.context, 512)
     const inline_cap = integer(s.context, inline_capacity)
     const small_max = integer(s.context, small_max_bytes)
+    const large_min = integer(s.context, large_cache_min_bytes)
+    const large_max = integer(s.context, large_cache_max_bytes)
+    const large_limit = integer(s.context, large_cache_limit_bytes)
+    const base_slab = integer(s.context, large_cache_min_bytes * 2)
     const chunk_cap = integer(s.context, chunk_size_cap)
     const rewind_limit = integer(s.context, rewind_retain_limit)
 
@@ -84,6 +94,9 @@ export default function prepare(mut s: RuntimeState): Env {
     const u8_mut_slice = wrapper(s, ExpressionsKind.MutableSlice, u8_prim)
     const opt_chunk_ptr = wrapper(s, ExpressionsKind.OptionalType, chunk_ptr)
     const opt_large_node_ptr = wrapper(s, ExpressionsKind.OptionalType, large_node_ptr)
+    const large_cache_type = fixedArray(s.context, seven, opt_large_node_ptr)
+    const empty_cache: u32[] = Array.filled(large_cache_classes, null_val)
+    const large_cache_default = tuple(s.context, empty_cache)
     const align_type = stdPath(s.context, ["mem", "Alignment"])
 
     return {
@@ -102,16 +115,24 @@ export default function prepare(mut s: RuntimeState): Env {
             inline_buf_type,
             free_heads_type,
             free_heads_default,
+            large_cache_type,
+            large_cache_default,
             zero,
             one,
             two,
             five,
+            seven,
             eight,
+            sixteen,
             thirty_two,
             chunk_align,
             min_chunk,
             inline_cap,
             small_max,
+            large_min,
+            large_max,
+            large_limit,
+            base_slab,
             chunk_cap,
             rewind_limit,
             null_val,

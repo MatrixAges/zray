@@ -5,7 +5,7 @@ import {
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import { nodeFromPayload } from "../large_node"
+import { largeRange, nodeFromPayload } from "../large_node"
 import resizeIdentifiers from "./identifiers"
 
 import type { Context } from "@/ast/emit"
@@ -39,6 +39,8 @@ export type BaseExprs = {
     node_alloc_ptr: u32,
     node_alloc_len: u32,
     node_alloc_align: u32,
+    in_slab_range: u32,
+    fits_slab: u32,
     hdr_off_expr: u32,
     max_usize_expr: u32,
     overflow_cond: u32,
@@ -186,6 +188,26 @@ export default function baseExprs(mut ctx: Context, sym: Symbols): BaseExprs {
     const node_alloc_len = field(ctx, ids.node_id, "alloc_len")
     const node_alloc_align = field(ctx, ids.node_id, "alloc_align")
 
+    const alloc_bytes = methodCall(
+        ctx,
+        node_alloc_align,
+        "toByteUnits",
+        []
+    )
+
+    const in_slab_range = largeRange(
+        ctx,
+        sym,
+        { total: node_alloc_len, align_bytes: alloc_bytes }
+    )
+
+    const fits_slab = binary(
+        ctx,
+        O.LessEqual,
+        ids.new_total_id,
+        node_alloc_len
+    )
+
     const mem_ptr_int = builtin(ctx, B.IntFromPtr, [mem_ptr])
     const alloc_ptr_int = builtin(ctx, B.IntFromPtr, [ids.alloc_ptr_id])
 
@@ -244,6 +266,8 @@ export default function baseExprs(mut ctx: Context, sym: Symbols): BaseExprs {
         node_alloc_ptr,
         node_alloc_len,
         node_alloc_align,
+        in_slab_range,
+        fits_slab,
         hdr_off_expr,
         max_usize_expr,
         overflow_cond,

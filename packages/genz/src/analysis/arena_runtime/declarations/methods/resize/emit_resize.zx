@@ -83,6 +83,11 @@ export default function emitResize(
     result(s.context, b.new_len_eq_zero)
 
     const zero_count = stmtPos(s) - zero_start
+    const slab_start = stmtPos(s)
+
+    result(s.context, b.fits_slab)
+
+    const slab_count = stmtPos(s) - slab_start
     const lg_resize_start = stmtPos(s)
 
     binding(
@@ -112,6 +117,14 @@ export default function emitResize(
         s.context,
         { name: "new_total", type_expr: sym.usize_prim, value: b.new_total_expr }
     )
+
+    branch(s.context, {
+        condition: b.in_slab_range,
+        yes_start: slab_start,
+        yes_count: slab_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     branch(s.context, {
         condition: resize_failed,

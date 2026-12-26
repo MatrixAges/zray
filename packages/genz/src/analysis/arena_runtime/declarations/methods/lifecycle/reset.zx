@@ -7,6 +7,7 @@ import {
     binding,
     branch,
     expressionStatement,
+    identifier,
     variable,
     whileLoop
 } from "@/ast/emit"
@@ -103,6 +104,34 @@ export default function reset(mut s: RuntimeState, env: Env): void {
     })
 
     const outer_count = stmtPos(s) - outer_start
+    const limit = identifier(s.context, "limit")
+
+    const zero_limit = binary(
+        s.context,
+        O.Equal,
+        limit,
+        sym.zero
+    )
+
+    const drain = binary(
+        s.context,
+        O.LogicalOr,
+        env.debug.nocache,
+        zero_limit
+    )
+
+    const clear_cache = methodCall(
+        s.context,
+        sym.self_id,
+        "clearLargeCache",
+        []
+    )
+
+    const clear_start = stmtPos(s)
+
+    expressionStatement(s.context, clear_cache)
+
+    const clear_count = stmtPos(s) - clear_start
     const fn_start = stmtPos(s)
 
     binding(
@@ -120,6 +149,14 @@ export default function reset(mut s: RuntimeState, env: Env): void {
     )
 
     expressionStatement(s.context, clear_call)
+
+    branch(s.context, {
+        condition: drain,
+        yes_start: clear_start,
+        yes_count: clear_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     variable(s.context, { name: "retained", type_expr: sym.usize_prim, value: sym.zero })
 

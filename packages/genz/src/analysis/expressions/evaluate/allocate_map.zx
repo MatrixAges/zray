@@ -1,0 +1,45 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { checked, identifier, initialize, method } from "@/ast/context"
+import { effects } from "@/ast/rows"
+
+import { resultOwner } from "../../allocator"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Unary } from "./operator"
+
+export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
+
+export type Output = { emit: EmitState, value: u32 }
+
+export default function (in: Input): Output {
+    const alloc_id = identifier({
+        state: initialize(emitOrigin(in.emit)),
+        name: resultOwner(in.scratch).bytes
+    })
+
+    const invoked = checked(method({
+        state: alloc_id.state,
+        target: in.type_expr,
+        path: ["initCapacity"],
+        arguments: [alloc_id.id, in.value]
+    }))
+
+    requireAllocation(invoked.state.valid)
+
+    const published = emitPublish({
+        state: in.emit,
+        publication: {
+            effects: effects([invoked.state.serial, in.scratch.is_null]),
+            expression: {
+                source: invoked.state.expressions,
+                forms: invoked.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published.state, value: invoked.id }
+}

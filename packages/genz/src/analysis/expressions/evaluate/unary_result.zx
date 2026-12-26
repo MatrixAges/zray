@@ -10,6 +10,7 @@ import emitUnary from "../../operators/unary"
 import { view } from "../../state/list"
 import emitBorrowed from "../../state/list/emit/emit_borrowed"
 import allocateArray from "./allocate_array"
+import allocateMap from "./allocate_map"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
 import throwResult from "./throw_result"
@@ -32,6 +33,10 @@ export default function (in: Input): Output {
             size: in.value,
             scratch: in.scratch
         })
+    }
+
+    if (in.operator == UnaryOperator.ArrayWithCapacity) {
+        return allocateMap(in)
     }
 
     if (in.operator == UnaryOperator.Copy) {

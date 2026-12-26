@@ -1374,3 +1374,165 @@ test "MVS-6 soundness: mut-param callee in loop skips zx_iteration_allocator so 
         \\}
     );
 }
+
+test "MVS-6: Map.withCapacity(n) pre-allocates single backing allocation with n==0 and OOM safety" {
+    const main_src =
+        \\export type Input = u64
+        \\
+        \\export type Output = Map<u64, u64>
+        \\
+        \\export default function (in: Input): Output {
+        \\    const m: Map<u64, u64> = Map.withCapacity(in)
+        \\
+        \\    return m
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "reserve once, insert without rehash, and propagate allocation failures" {
+        \\    const app = @import("application");
+        \\    const n = 100_000;
+        \\    var storage = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer storage.deinit();
+        \\
+        \\    var counting: CountingAllocator = .{ .child = storage.allocator() };
+        \\    const alloc = counting.allocator();
+        \\    var map = try app.executeValue(alloc, n);
+        \\    // One allocation for entries and one shared by bucket slots and control bytes.
+        \\    const initial_allocs = counting.alloc_count;
+        \\    try std.testing.expectEqual(@as(usize, 2), initial_allocs);
+        \\    try std.testing.expectEqual(@as(u64, 0), map.size());
+        \\
+        \\    for (0..n) |i| {
+        \\        _ = try map.getOrPutDefaultPtr(alloc, i, i + 1);
+        \\    }
+        \\    try std.testing.expectEqual(initial_allocs, counting.alloc_count);
+        \\    try std.testing.expectEqual(@as(u64, n), map.size());
+        \\    try std.testing.expectEqual(@as(?u64, n), map.get(n - 1));
+        \\
+        \\    var empty = try app.executeValue(alloc, 0);
+        \\    try std.testing.expectEqual(@as(u64, 0), empty.size());
+        \\    try std.testing.expectEqual(initial_allocs, counting.alloc_count);
+        \\
+        \\    _ = try empty.getOrPutDefaultPtr(alloc, 7, 42);
+        \\    try std.testing.expectEqual(@as(u64, 1), empty.size());
+        \\    try std.testing.expectEqual(@as(?u64, 42), empty.get(7));
+        \\
+        \\    for (0..initial_allocs) |i| {
+        \\        var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = i });
+        \\        try std.testing.expectError(error.OutOfMemory, app.executeValue(failing.allocator(), n));
+        \\        try std.testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
+        \\    }
+        \\}
+    );
+}
+
+test "MVS-6: Map.withCapacity frontend diagnostics reject invalid arity and target types" {
+    const cases = .{
+        .{ "const m: Map<u64, u64> = Map.withCapacity()", "m.size", "one argument" },
+        .{ "const m: Map<u64, u64> = Map.withCapacity(1, 2)", "m.size", "one argument" },
+        .{ "const m = Map.withCapacity(8)", "m.size", "a declared Map type" },
+        .{ "const xs: u64[] = Map.withCapacity(8)", "xs.length", "a Map target type" },
+    };
+
+    inline for (cases) |case| {
+        const main_src =
+            \\export type Input = void
+            \\
+            \\export type Output = u64
+            \\
+            \\export default function (in: Input): Output {
+            \\
+        ++ "    " ++ case[0] ++ "\n\n    return " ++ case[1] ++ "\n}\n";
+
+        var analysis = try compiler.project.analyze(std.testing.allocator, &.{
+            .{ .path = "main.zx", .source = main_src },
+        }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+        defer analysis.deinit();
+
+        try std.testing.expect(analysis.value == .diagnostic);
+
+        const diagnostic = analysis.value.diagnostic;
+
+        errdefer std.debug.print("{s}: {s}\n", .{ case[0], diagnostic.message });
+
+        try std.testing.expectEqual(.type_mismatch, diagnostic.code);
+        try std.testing.expectEqualStrings("Map.withCapacity requires " ++ case[2], diagnostic.message);
+    }
+}
+
+test "MVS-6: zx.Arena large_cache reuses 32KiB..4MiB 64B-aligned slabs and bounds peak memory" {
+    const main_src =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [7]
+        \\
+        \\    return xs.length
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, null, "const std = @import(\"std\");\nconst zxc_abi = @import(\"zxc_abi\");\n" ++ counting_allocator_src ++
+        \\test "large slab reuse, in-place growth, and eviction" {
+        \\    const alignment = comptime std.mem.Alignment.fromByteUnits(64);
+        \\    const kib = 1024;
+        \\    const mib = 1024 * kib;
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var arena = zxc_abi.zx.Arena.init(counting.allocator());
+        \\        defer arena.deinit();
+        \\        const alloc = arena.allocator();
+        \\
+        \\        for (0..20) |_| {
+        \\            const a = try alloc.alignedAlloc(u8, alignment, 64 * kib);
+        \\            const b = try alloc.alignedAlloc(u8, alignment, 128 * kib);
+        \\            try std.testing.expectEqual(@as(usize, 2), counting.alloc_count);
+        \\            try std.testing.expect(@intFromPtr(a.ptr) % 64 == 0);
+        \\            try std.testing.expect(@intFromPtr(b.ptr) % 64 == 0);
+        \\
+        \\            alloc.free(a);
+        \\            alloc.free(b);
+        \\            arena.rewindRetainingCapacity();
+        \\        }
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.free_count);
+        \\        try std.testing.expectEqual(@as(usize, 384 * kib), counting.peak_live_bytes);
+        \\
+        \\        // The 64-byte header leaves just under 128 KiB in the first slab.
+        \\        var buf = try alloc.alignedAlloc(u8, alignment, 64 * kib);
+        \\        buf[0] = 0x5a;
+        \\        try std.testing.expect(alloc.resize(buf, 96 * kib));
+        \\        buf.len = 96 * kib;
+        \\        const original = @intFromPtr(buf.ptr);
+        \\        const grown = alloc.remap(buf, 128 * kib - 64) orelse return error.TestUnexpectedResult;
+        \\        try std.testing.expectEqual(original, @intFromPtr(grown.ptr));
+        \\        try std.testing.expectEqual(@as(u8, 0x5a), grown[0]);
+        \\        try std.testing.expect(!alloc.resize(grown, grown.len + 1));
+        \\        try std.testing.expect(alloc.remap(grown, grown.len + 1) == null);
+        \\        alloc.free(grown);
+        \\
+        \\        arena.reset(0);
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\
+        \\        const first = try alloc.alignedAlloc(u8, alignment, 4 * mib - 64);
+        \\        const second = try alloc.alignedAlloc(u8, alignment, 4 * mib - 64);
+        \\        const overflow = try alloc.alignedAlloc(u8, alignment, 64 * kib);
+        \\        const frees = counting.free_count;
+        \\        alloc.free(first);
+        \\        alloc.free(second);
+        \\        try std.testing.expectEqual(frees, counting.free_count);
+        \\
+        \\        alloc.free(overflow);
+        \\        try std.testing.expectEqual(frees + 1, counting.free_count);
+        \\        try std.testing.expectEqual(@as(usize, 8 * mib), counting.live_bytes);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}

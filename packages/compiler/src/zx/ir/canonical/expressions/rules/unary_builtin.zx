@@ -41,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     if (in.operator == UnaryOperator.ArrayWithCapacity) {
-        return dst_kind == Kind.List && src == scalar_u64
+        return (dst_kind == Kind.List || dst_kind == Kind.Map) && src == scalar_u64
     }
 
     if (in.operator == UnaryOperator.VecSplat) {

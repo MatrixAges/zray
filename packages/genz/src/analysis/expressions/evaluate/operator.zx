@@ -1,7 +1,7 @@
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
-import { kind_vector } from "core/type_table/const"
+import { kind_map, kind_vector } from "core/type_table/const"
 
 import { materializeType } from "../../state/elements"
 import selectListType from "../../state/list/emit/select_type"
@@ -73,6 +73,7 @@ export default function (in: Input): Output {
     const creates_array = match {
         in.binary =>
             decodeBinaryOperator(expressions.rhs[id]) == BinaryOperator.ArrayFilled,
+        types.kinds[type_id] == kind_map => false,
         _ => decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.ArrayWithCapacity
     }
 

@@ -1,0 +1,11 @@
+# Wave 640 Summary (`Map.withCapacity`, SwissTable `7/8` Load at `>=131K`, & `zx.Arena` Large-Block Cache)
+
+**Result**: Implemented `Map.withCapacity(n)` end-to-end (`compiler` + `genz` + SwissTable `initCapacity`, reusing `UnaryOperator.ArrayWithCapacity`, `PROD_ZIG: +0 -0`), lowered the SwissTable `7/8` load threshold from `262144` to `131072`, added a bounded 7-class `(32 KiB, 4 MiB]` `large_cache` (cap `8 MiB`, slab-aware `resize`/`remap`, drained on `deinit`/`reset(0)`) to `zx.Arena`, updated `interner_100k.zx` to `Map.withCapacity(in.length)`, added 3 unit tests in `bt17_memory_model_test.zig`, and included synced health-monitor updates (`DX-68` todo + `20261226-150600-cycle-w639.html`). Kept `MVS-6` and `BT-21` unchecked pending `interner_100k` remaining gap and `brc_10m`.
+
+- **Metrics (3-Stage Fixed Point, Binary & Codegen Delta, Smoke, Blood Benchmarks, & Tests)**:
+    - Bootstrap: `w640-stage1` -> `w640-stage2 == w640-stage3` bit-exact (`14,802,528 B` / `14.12 MiB`, `+16,416 B` / `+0.11%` vs `w639-stage3` `14,786,112 B`, SHA-256 `8b80ddd3d556c5779aaeb6dbc210a03266cf92f91cddec63d24f00102e14e3b9`).
+    - Monolithic `functions.zig` (`-Dgenerated-partitions=0`): `main/functions.zig` `20,133,512 B`, `execution/functions.zig` `19,283,205 B`; root `./zig-out/bin/zxc` `32,311,968 B`.
+    - 3x idle `smoke_stage1.py`: `10.16s / 252MB`, `10.20s / 252MB`, `10.21s / 253MB` (`ast_check=PASS`).
+    - Isolated Blood benchmarks (`run_bench.py --zxc ./zig-out/bin/zxc`, 100% checksum match): `map_insert_u64` flipped `14.395ms` (`1.22x`) -> **`9.856ms / 2.34 MiB` (`0.80x / 0.97x` Blood; page reclaims `74,047 -> 24,910`)**; `nested_map_vec_mut` `0.40x / 1.38x`, `alloc_churn_mixed` `0.72x / 1.12x`, `str_push` `1.04x / 1.03x`, `forest_lru_64x64` `0.67x / 1.40x`, `map_count_words` `0.96x / 0.98x` all PASS; `interner_100k` improved `0.886ms / 19.83 MiB` (`3,693` reclaims) -> `0.515ms / 15.64 MiB` (standalone `0.481ms`, `1,771` reclaims; deferred to Plan 641+).
+    - Tests: all 12 suites + `ZXC_RT_SCRUB=1 ZXC_RT_GUARD=1 test-bt17` passed cleanly.
+- **Verification**: `test_repo_rules.py`, `check_repo_rules.py`, and `audit_wave.py --base HEAD --wave-gate --check-serve --unreferenced-bin` (`AUDIT=PASS`, `unref == 0`, `PROD_ZIG: +0 -0`) passed; promoted `w640-stage3` and cleaned stale stage binaries.

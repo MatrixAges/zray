@@ -1,5 +1,6 @@
 import { SequenceKind } from "core/expression_table/append/model"
 import append from "core/expression_table/append/sequence"
+import { scalar_u64 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -9,7 +10,7 @@ import { NameKind } from "@/zx/analysis/analyzer/source/state/model"
 import { payload } from "@/zx/analysis/analyzer/types"
 
 import pending from "../iteration/pending"
-import { Phase } from "../model"
+import { Action, ArrayStaticMethod, Phase } from "../model"
 
 import type { Work } from "../model"
 
@@ -32,6 +33,8 @@ export default function (in: Input): Output {
     })
 
     const expected_kind = is_map ? Kind.Map : Kind.Set
+    const with_capacity = is_map && method_name.text == "withCapacity"
+    const bad_name = !with_capacity && method_name.text != "empty"
 
     const infer = (
         - in.work.expected.is_null
@@ -46,16 +49,21 @@ export default function (in: Input): Output {
 
     const hint = payload({ types: in_work.state.types, expected: in_work.expected })
 
-    const wrong_kind = hint.is_not_null && row({
-        tables: {
-            base: in_work.state.types.context.base,
-            delta: in_work.state.types.delta
-        },
-        id: hint
-    }).kind != expected_kind
+    const tables = {
+        base: in_work.state.types.context.base,
+        delta: in_work.state.types.delta
+    }
+
+    const wrong_kind = hint.is_not_null && row({ tables, id: hint }).kind != expected_kind
 
     const error_message = match {
-        method_name.text != "empty" => match {
+        with_capacity => match {
+            node.count != 1 => "Map.withCapacity requires one argument",
+            hint.is_null => "Map.withCapacity requires a declared Map type",
+            wrong_kind => "Map.withCapacity requires a Map target type",
+            _ => ""
+        },
+        bad_name => match {
             is_map => "unknown Map operation",
             _ => "unknown Set operation"
         },
@@ -75,8 +83,6 @@ export default function (in: Input): Output {
     }
 
     if (error_message.is_not_empty || hint.is_null) {
-        const bad_name = method_name.text != "empty"
-
         return {
             handled: true,
             work: {
@@ -91,15 +97,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (
-        containsCapability({
-            tables: {
-                base: in_work.state.types.context.base,
-                delta: in_work.state.types.delta
-            },
-            id: hint
-        }).has_capability
-    ) {
+    if (containsCapability({ tables, id: hint }).has_capability) {
         return {
             handled: true,
             work: {
@@ -111,6 +109,25 @@ export default function (in: Input): Output {
                     start: node.span.start,
                     end: node.span.end
                 }
+            }
+        }
+    }
+
+    if (with_capacity) {
+        return {
+            handled: true,
+            work: {
+                ...in_work,
+                node: in_work.source.tree.extra_data[node.head],
+                expected: scalar_u64,
+                phase: Phase.Evaluate,
+                frames.actions: in_work.frames.actions.push(Action.ArrayLength).value,
+                frames.methods: in_work.frames.methods.push({
+                    node: in_work.node,
+                    expected: hint,
+                    array_method: ArrayStaticMethod.WithCapacity,
+                    target: 0
+                }).value
             }
         }
     }

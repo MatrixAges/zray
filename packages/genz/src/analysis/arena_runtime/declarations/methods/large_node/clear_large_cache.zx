@@ -1,0 +1,94 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, methodCall } from "@/analysis/runtime_ast/mut"
+import {
+    assignment,
+    binary,
+    expressionStatement,
+    field,
+    identifier,
+    slice,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function clearLargeCache(mut s: RuntimeState, env: Env): void {
+    const sym = env.symbols
+    const cache = field(s.context, sym.self_id, "large_cache")
+    const bytes = field(s.context, sym.self_id, "large_cached_bytes")
+    const child = field(s.context, sym.self_id, "child")
+    const cls = identifier(s.context, "cls")
+    const head = subscript(s.context, cache, cls)
+
+    const has_class = binary(
+        s.context,
+        O.Less,
+        cls,
+        sym.seven
+    )
+
+    const next_class = binary(
+        s.context,
+        O.Add,
+        cls,
+        sym.one
+    )
+
+    const node = identifier(s.context, "cnode")
+    const next = field(s.context, node, "next")
+    const ptr = field(s.context, node, "alloc_ptr")
+    const len = field(s.context, node, "alloc_len")
+    const alignment = field(s.context, node, "alloc_align")
+    const raw = slice(s.context, { target: ptr, start: sym.zero, end: len })
+
+    const release = methodCall(
+        s.context,
+        child,
+        "rawFree",
+        [raw, alignment, sym.zero]
+    )
+
+    const node_start = stmtPos(s)
+
+    assignment(s.context, head, next)
+    expressionStatement(s.context, release)
+
+    const node_count = stmtPos(s) - node_start
+    const class_start = stmtPos(s)
+
+    whileLoop(s.context, {
+        condition: head,
+        capture: "cnode".bytes,
+        body_start: node_start,
+        body_count: node_count
+    })
+
+    assignment(s.context, cls, next_class)
+
+    const class_count = stmtPos(s) - class_start
+    const body_start = stmtPos(s)
+
+    variable(s.context, { name: "cls", type_expr: sym.usize_prim, value: sym.zero })
+
+    whileLoop(
+        s.context,
+        { condition: has_class, body_start: class_start, body_count: class_count }
+    )
+
+    assignment(s.context, bytes, sym.zero)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "clearLargeCache",
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.void_prim,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

@@ -5,7 +5,7 @@ export type Input = string[]
 export type Output = u64
 
 export default function interner100k(in: Input): Output {
-    const m0: Map<string, u64> = Map.empty()
+    const m0: Map<string, u64> = Map.withCapacity(in.length)
 
     return loop({ i: 0, m: m0, s: 0 }, {
         while: st => st.i < in.length,

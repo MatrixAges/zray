@@ -54,7 +54,15 @@ export default function deinit(mut s: RuntimeState, env: Env): void {
         []
     )
 
+    const clear_cache = methodCall(
+        s.context,
+        sym.self_id,
+        "clearLargeCache",
+        []
+    )
+
     expressionStatement(s.context, clear_call)
+    expressionStatement(s.context, clear_cache)
     assignment(s.context, e.self_first, sym.null_val)
     assignment(s.context, e.self_cur, sym.null_val)
     assignment(s.context, e.self_end, sym.zero)

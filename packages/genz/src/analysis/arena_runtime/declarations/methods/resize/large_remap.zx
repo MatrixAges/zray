@@ -4,6 +4,7 @@ import {
     binary,
     binding,
     branch,
+    conditional,
     expressionStatement,
     field,
     identifier,
@@ -113,6 +114,17 @@ export default function largeRemap(
     result(s.context, sym.null_val)
 
     const remap_miss_count = stmtPos(s) - remap_miss_start
+
+    const slab_result = conditional(
+        s.context,
+        { condition: b.fits_slab, yes: b.mem_ptr, no: sym.null_val }
+    )
+
+    const slab_start = stmtPos(s)
+
+    result(s.context, slab_result)
+
+    const slab_count = stmtPos(s) - slab_start
     const start = stmtPos(s)
 
     binding(
@@ -146,6 +158,14 @@ export default function largeRemap(
         s.context,
         { name: "new_total", type_expr: sym.usize_prim, value: b.new_total_expr }
     )
+
+    branch(s.context, {
+        condition: b.in_slab_range,
+        yes_start: slab_start,
+        yes_count: slab_count,
+        no_start: 0,
+        no_count: 0
+    })
 
     expressionStatement(s.context, unlink_call)
 
