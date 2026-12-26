@@ -3128,3 +3128,91 @@ test "DX-59: push growth omits copyBytesFixed, non-byte appendSlice omits copyBy
         \\}
     );
 }
+
+fn expectDirectLoopCaptures(code: []const u8) !usize {
+    errdefer std.debug.print("generated loops:\n{s}\n", .{code});
+
+    for ([_][]const u8{ "while (l", "while (block_", "_ = l", "_ = block_" }) |prefix| {
+        try testing.expect(!hasNumberedLabel(code, prefix));
+    }
+
+    try testing.expect(std.mem.indexOf(u8, code, "_ = .{") == null);
+    try testing.expect(std.mem.indexOf(u8, code, "_ = @as(") == null);
+
+    return std.mem.count(u8, code, "while (");
+}
+
+test "CZ-3: loop capturing in eliminates capture tuples and multi-level discard blocks while preserving mut" {
+    const source = @embedFile("fixtures/cz1/cz3_loop_capture_in.zx");
+    var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        printZxDiagnostic(source, analysis.value.diagnostic);
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    var loops = try expectDirectLoopCaptures(bundle.entry.source);
+
+    for (bundle.modules) |module| {
+        if (std.mem.indexOf(u8, module.source, "while (") == null) continue;
+
+        loops += try expectDirectLoopCaptures(module.source);
+    }
+
+    try testing.expect(loops >= 3);
+
+    try emitAndRun(source,
+        \\test "the mutable accumulator receives the byte sum before adding the weights" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectEqual(@as(u64, 0), try gen.execute(&arena, 0));
+        \\    try testing.expectEqual(@as(u64, 5 + 10 + 38), try gen.execute(&arena, 2));
+        \\    try testing.expectEqual(@as(u64, 35 + 28 + 209), try gen.execute(&arena, 5));
+        \\}
+    );
+}
+
+test "CZ-3: post-loop state snapshot aliases directly without copying while preserving pre-mutation snapshots" {
+    const source = @embedFile("fixtures/cz1/cz3_post_loop_state_copy.zx");
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated loop:\n{s}\n", .{body});
+
+    const state = try findLoopStateLine(body);
+    const loop_start = std.mem.indexOfPos(u8, body, state, "while (") orelse return error.MissingLoop;
+    var lines = std.mem.tokenizeScalar(u8, body[loop_start..], '\n');
+
+    while (lines.next()) |line| {
+        if (std.mem.startsWith(u8, line, "const ")) {
+            try testing.expect(!hasNumbered(line, " = s", ";"));
+        }
+    }
+
+    try emitAndRun(source,
+        \\test "both exit branches read the final state and each increment uses the old accumulator" {
+        \\    const alloc = testing.allocator;
+        \\    const empty = try gen.executeIn(alloc, 0);
+        \\    const odd = try gen.executeIn(alloc, 3);
+        \\    const even = try gen.executeIn(alloc, 4);
+        \\
+        \\    try testing.expectEqual(@as(u64, 0), empty.tail_sum);
+        \\    try testing.expectEqual(@as(u64, 0), empty.snap_diff);
+        \\    try testing.expectEqual(@as(u64, 15), odd.tail_sum);
+        \\    try testing.expectEqual(@as(u64, 6), odd.snap_diff);
+        \\    try testing.expectEqual(@as(u64, 22), even.tail_sum);
+        \\    try testing.expectEqual(@as(u64, 10), even.snap_diff);
+        \\}
+    );
+}

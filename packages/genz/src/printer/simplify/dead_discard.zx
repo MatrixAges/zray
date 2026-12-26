@@ -11,6 +11,7 @@ import {
 import deadBorrow from "./dead_borrow"
 import unwrapExpr from "./unwrap"
 
+import type { Expressions } from "../model"
 import type { Item, Plan } from "./model"
 
 export type Input = { plan: Plan, items: Item[], index: u64 }
@@ -63,6 +64,14 @@ function stripAs(plan: Plan, value: u32): u32 {
     const args = tree.builtin_arguments[row]
 
     return args.length == 2 ? unwrapExpr(tree, plan.breaks, args[1]) : value
+}
+
+function unwrapDeref(tree: Expressions, id: u32): u32 {
+    if (tree.tags[id] == E.Dereference) {
+        return tree.dereference[tree.offsets[id]]
+    }
+
+    return id
 }
 
 function findSyntheticConstant(input: Input, id: u32): u64? {
@@ -120,7 +129,18 @@ function findSyntheticConstant(input: Input, id: u32): u64? {
     }
 
     if (facts.pure.get(definition.owner).is_null) {
-        return null
+        if (stmts.constant_type_expr[offset].is_not_null) {
+            return null
+        }
+
+        const raw = definition.value ?? stmts.constant_value[offset]
+        const value = unwrapExpr(tree, plan.breaks, raw)
+
+        const deref = tree.tags[value] == E.Dereference
+
+        if (!deref && tree.tags[stripAs(plan, value)] != E.Tuple) {
+            return null
+        }
     }
 
     return found
@@ -161,13 +181,15 @@ function deadTuple(args: {
     const { plan, items } = input
 
     const tree = plan.ast[0].expressions
-    const stmts = plan.ast[0].statements
+
+    const { constant_value, offsets } = plan.ast[0].statements
 
     if (tree.tags[expr] != E.Tuple) {
         return { dead: false, def_indices: [] }
     }
 
     const elems = tree.tuple[tree.offsets[expr]]
+
     const removed: Map<string, u32> = Map.empty()
     const checked: string[] = []
 
@@ -182,40 +204,36 @@ function deadTuple(args: {
         next: s => {
             const id = unwrapExpr(tree, plan.breaks, elems[s.i])
 
-            if (tree.tags[id] == E.Identifier) {
-                const def = findSyntheticConstant(input, id)
+            const def = match {
+                tree.tags[id] == E.Identifier => findSyntheticConstant(input, id),
+                _ => null
+            }
 
-                if (def.is_not_null) {
-                    const item = items[def]
-                    const raw_def =
-                        item.value ?? stmts.constant_value[stmts.offsets[item.id]]
-                    const rhs = unwrapExpr(tree, plan.breaks, raw_def)
+            const raw = match {
+                def.is_not_null =>
+                    items[def].value ?? constant_value[offsets[items[def].id]],
+                _ => id
+            }
 
-                    if (tree.tags[rhs] == E.Identifier) {
-                        const target = try! encoding.decodeUtf8(
-                            tree.identifier[tree.offsets[rhs]]
-                        )
+            const source = def.is_null ? id : unwrapExpr(tree, plan.breaks, raw)
+            const target = unwrapDeref(tree, source)
+            const rhs = target == source ? source : unwrapExpr(tree, plan.breaks, target)
 
-                        s.defs = s.defs.push(def).value
-                        s.removed = addRemoved(s.removed, target)
-                        s.checked = s.checked.push(target).value
-                    } else if (isPureLiteral(tree.tags[rhs])) {
-                        s.defs = s.defs.push(def).value
-                    } else {
-                        s.ok = false
-                    }
-                } else {
-                    const name =
-                        try! encoding.decodeUtf8(tree.identifier[tree.offsets[id]])
+            if (tree.tags[rhs] == E.Identifier) {
+                const name = try! encoding.decodeUtf8(tree.identifier[tree.offsets[rhs]])
 
-                    s.checked = s.checked.push(name).value
+                s.checked = s.checked.push(name).value
 
-                    if (counted) {
-                        s.removed = addRemoved(s.removed, name)
-                    }
+                if (counted || def.is_not_null) {
+                    const count = s.removed.get(name).or_zero
+                    s.removed = s.removed.set(name, count + 1).value
                 }
             } else {
-                s.ok = isPureLiteral(tree.tags[id])
+                s.ok = isPureLiteral(tree.tags[rhs]) && tree.tags[id] != E.Dereference
+            }
+
+            if (def.is_not_null && s.ok) {
+                s.defs = s.defs.push(def).value
             }
 
             s.i += 1
@@ -237,12 +255,6 @@ function deadTuple(args: {
     }
 
     return { dead: true, def_indices: scanned.defs }
-}
-
-function addRemoved(removed: Map<string, u32>, name: string): Map<string, u32> {
-    const count = removed.get(name).or_zero
-
-    return removed.set(name, count + 1).value
 }
 
 function isPureLiteral(tag: E): bool {

@@ -1,0 +1,35 @@
+export type Input = u64
+
+export type Output = { tail_sum: u64, snap_diff: u64 }
+
+export default function (in: Input): Output {
+    const res = loop({ pos: 0, acc: 0 }, {
+        while: s => s.pos < in,
+        next: s => {
+            s.acc += s.pos * 3
+            s.pos += 1
+        }
+    })
+
+    const snap_diff = snapshotDiff(res.pos)
+
+    if (res.pos.is_even) {
+        return { tail_sum: res.acc + res.pos, snap_diff }
+    }
+
+    return { tail_sum: res.acc + res.pos * 2, snap_diff }
+}
+
+function snapshotDiff(limit: u64): u64 {
+    return loop({ i: 0, acc: 0, diff: 0 }, {
+        while: s => s.i < limit,
+        next: s => {
+            const before = s.acc
+
+            s.i += 1
+            s.acc += s.i
+            s.diff += s.acc - before
+        },
+        return: s => s.diff
+    })
+}

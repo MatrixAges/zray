@@ -175,8 +175,12 @@ export default function (in: Input): Output {
                     }
 
                     const safe = (movable || assignment) && typeSafe(in, item, target)
-                    const alias_origin = temp || (named && named_view_or_cast)
-                    const can_alias = alias_origin
+                    const plain_ident_copy =
+                        named &&
+                        stmts.constant_type_expr[row].is_null &&
+                        tree.tags[unwrapped] == E.Identifier
+                    const named_alias = named && named_view_or_cast
+                    const alias_origin = temp || named_alias || plain_ident_copy
 
                     if (movable && safe) {
                         s.omitted[i] = true
@@ -207,7 +211,7 @@ export default function (in: Input): Output {
                                 s.eager_order = u64.max
                             }
                         }
-                    } else if (can_alias && trivial(in, item, use.count)) {
+                    } else if (alias_origin && trivial(in, item, use.count)) {
                         s.omitted[i] = true
                         s.aliases = s.aliases.set(name, rhs).value
 

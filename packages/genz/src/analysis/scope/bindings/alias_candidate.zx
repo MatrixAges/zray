@@ -132,9 +132,14 @@ export default function (in: Input): Output {
         _ => get({ index: env.state_members, key: sym_id }).is_not_null
     }
 
+    const check_input_state =
+        source.allow_borrow_input || source.allow_plain_input.or_false
+
     const src_in_state = match {
         env.is_null || !env.state_active => false,
-        src.is_zero => src_thread,
+        src.is_zero =>
+            src_thread ||
+            (check_input_state && get({ index: env.state_members, key: 0 }).is_not_null),
         _ => get({ index: env.state_members, key: src }).is_not_null
     }
 
@@ -185,11 +190,11 @@ export default function (in: Input): Output {
     const borrow_alias_ok = src_borrowed && safe_borrow
     const plain_src_ok = src.is_not_zero || source.allow_plain_input.or_false
     const borrow_plain_ok = !src_borrowed && plain_src_ok && safe_borrow
-    const non_borrow_ok = !src_borrowed && src.is_not_zero && plain_ok
+    const non_borrow_ok = !src_borrowed && plain_src_ok && plain_ok
 
     const mode_ok = match {
         is_atomic => target_name.is_not_empty,
-        has_borrow => src_borrowed || borrow_plain_ok,
+        has_borrow => borrow_alias_ok || borrow_plain_ok,
         _ => borrow_alias_ok || non_borrow_ok
     }
 

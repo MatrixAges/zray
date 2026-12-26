@@ -17,6 +17,8 @@ import type { Scan } from "./model"
 export type Input = {
     ast: Ast[],
     stmt: u32,
+    in_defer: bool,
+    mut_tick: u32,
     compact: bool,
     labels: Breaks.Omit("jumps"),
     scan: Scan
@@ -99,6 +101,11 @@ export default function (in: Input): Output {
                         if (key.is_not_null && borrow) {
                             s.mutated = s.mutated.add(key).value
                             s.written = s.written.add(key).value
+
+                            if (s.last_mutated.get(key).or_zero < in.mut_tick) {
+                                s.last_mutated =
+                                    s.last_mutated.set(key, in.mut_tick).value
+                            }
                         }
                     }
                 } else if (kind == E.Block) {
@@ -114,14 +121,16 @@ export default function (in: Input): Output {
 
                     s.ranges = s.ranges.push({
                         first: tree.block_statements_start[row],
-                        count: tree.block_statements_len[row]
+                        count: tree.block_statements_len[row],
+                        in_defer: in.in_defer
                     }).value
                     s.ordered = false
                 } else if (kind == E.CatchScope) {
                     s.bindings = register(s.bindings, tree.catch_scope_capture[row])
                     s.ranges = s.ranges.push({
                         first: tree.catch_scope_body_start[row],
-                        count: tree.catch_scope_body_len[row]
+                        count: tree.catch_scope_body_len[row],
+                        in_defer: in.in_defer
                     }).value
                 } else if (kind == E.CatchValue) {
                     s.bindings = register(s.bindings, tree.catch_value_capture[row])

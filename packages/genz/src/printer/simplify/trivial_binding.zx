@@ -57,7 +57,11 @@ export default function (in: Input): Output {
         const root = fieldRoot(tree, receiver)
         const local = root == receiver
 
-        return (local || count <= 2) && stableIdentifier(input, root, local)
+        return (local || count <= 2) && stableIdentifier(
+            input,
+            item,
+            { root, local, allow_tail_mut: false }
+        )
     }
 
     if (tree.tags[id] != E.Unary && literal(tree, id)) {
@@ -70,10 +74,19 @@ export default function (in: Input): Output {
 
     const root = fieldRoot(tree, id)
 
-    return stableIdentifier(input, root, false)
+    const allow_tail_mut =
+        annotation.is_null && tree.tags[id] == E.Identifier && root == id
+
+    return stableIdentifier(input, item, { root, local: false, allow_tail_mut })
 }
 
-function stableIdentifier(input: Plan, root: u32, local: bool): bool {
+function stableIdentifier(
+    input: Plan,
+    item: Item,
+    source: { root: u32, local: bool, allow_tail_mut: bool }
+): bool {
+    const { root, local, allow_tail_mut } = source
+
     const tree = input.ast[0].expressions
 
     if (tree.tags[root] != E.Identifier) {
@@ -85,7 +98,17 @@ function stableIdentifier(input: Plan, root: u32, local: bool): bool {
     const bindings = input.facts.bindings.get(key).or_zero
     const unique = local ? bindings == 1 : bindings <= 1
 
-    return unique && !input.facts.mutated.has(key)
+    if (!unique || !input.facts.mutated.has(key)) {
+        return unique
+    }
+
+    if (!allow_tail_mut) {
+        return false
+    }
+
+    const def_tick = input.facts.ident_const_ticks.get(item.owner)
+
+    return def_tick.is_not_null && input.facts.last_mutated.get(key).or_zero < def_tick
 }
 
 function simpleType(tree: Expressions, id: u32): bool {

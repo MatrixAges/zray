@@ -129,54 +129,33 @@ function flattenBlockStmt(input: Input, item: Item): Flattened? {
     }
 
     const block = tree.offsets[target]
-    const first = tree.block_statements_start[block]
-    const count = tree.block_statements_len[block]
-    const label = tree.block_label[block]
+    const value = blockBreakValue(tree, input.breaks, block)
 
-    if (count.is_zero || label.is_empty) {
+    if (value.is_null) {
         return null
     }
-
-    const last = first + count - 1
-
-    if (stmts.tags[last] != S.BreakValue) {
-        return null
-    }
-
-    const end = stmts.offsets[last]
-    const key = try! encoding.decodeUtf8(label)
-
-    if (input.facts.jumps.get(key).or_zero != 1) {
-        return null
-    }
-
-    if (!bytes.equals(stmts.break_value_label[end], label)) {
-        return null
-    }
-
-    const value = stmts.break_value_value[end]
 
     if (kind == S.Discard) {
         if (field) {
             return null
         }
 
-        const result = unwrapExpr(tree, input.breaks, value)
-        const result_row = tree.offsets[result]
+        const unwrapped = unwrapAs(tree, input.breaks, value)
 
-        const cast = tree.tags[result] == E.Builtin &&
-            tree.builtin_name[result_row] == B.As
-
-        const unwrapped = match {
-            cast && tree.builtin_arguments[result_row].length == 2 =>
-                unwrapExpr(tree, input.breaks, tree.builtin_arguments[result_row][1]),
-            _ => result
+        const discardable = match tree.tags[unwrapped] {
+            E.Unit => true,
+            E.Tuple => true,
+            E.Block => discardBlockEndsInUnitOrTuple(tree, input.breaks, unwrapped),
+            _ => false
         }
 
-        if (tree.tags[unwrapped] != E.Unit && tree.tags[unwrapped] != E.Tuple) {
+        if (!discardable) {
             return null
         }
     }
+
+    const first = tree.block_statements_start[block]
+    const last = first + tree.block_statements_len[block] - 1
 
     const safe = loop({ i: first, safe: true }, {
         while: s => s.i < last && s.safe,
@@ -226,16 +205,69 @@ function flattenBlockStmt(input: Input, item: Item): Flattened? {
     return { block, value, field_id: offset }
 }
 
-function tupleFirst(tree: Expressions, breaks: Breaks, value: u32): u32? {
+function blockBreakValue(tree: Expressions, breaks: Breaks, block: u32): u32? {
+    const count = tree.block_statements_len[block]
+    const label = tree.block_label[block]
+
+    if (count.is_zero || label.is_empty) {
+        return null
+    }
+
+    const last = tree.block_statements_start[block] + count - 1
+
+    if (breaks.tags[last] != S.BreakValue) {
+        return null
+    }
+
+    const end = breaks.offsets[last]
+    const key = try! encoding.decodeUtf8(label)
+
+    if (breaks.jumps.get(key).or_zero != 1) {
+        return null
+    }
+
+    if (!bytes.equals(breaks.break_value_label[end], label)) {
+        return null
+    }
+
+    return breaks.break_value_value[end]
+}
+
+function discardBlockEndsInUnitOrTuple(
+    tree: Expressions,
+    breaks: Breaks,
+    expr: u32
+): bool {
+    return loop({ cur: expr, hops: 0 }, {
+        while: s => s.hops < 4 && tree.tags[s.cur] == E.Block,
+        next: s => {
+            const value = blockBreakValue(tree, breaks, tree.offsets[s.cur])
+
+            if (value.is_null) {
+                s.hops = 4
+            } else {
+                s.cur = unwrapAs(tree, breaks, value)
+                s.hops += 1
+            }
+        },
+        return: s => tree.tags[s.cur] == E.Unit || tree.tags[s.cur] == E.Tuple
+    })
+}
+
+function unwrapAs(tree: Expressions, breaks: Breaks, value: u32): u32 {
     const id = unwrapExpr(tree, breaks, value)
     const row = tree.offsets[id]
     const cast = tree.tags[id] == E.Builtin && tree.builtin_name[row] == B.As
 
-    const tuple = match {
+    return match {
         cast && tree.builtin_arguments[row].length == 2 =>
             unwrapExpr(tree, breaks, tree.builtin_arguments[row][1]),
         _ => id
     }
+}
+
+function tupleFirst(tree: Expressions, breaks: Breaks, value: u32): u32? {
+    const tuple = unwrapAs(tree, breaks, value)
 
     if (tree.tags[tuple] != E.Tuple) {
         return null

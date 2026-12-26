@@ -27,6 +27,8 @@ export type ShortNames = {
 
 export type Analysis = {
     mutated: Set<string>,
+    last_mutated: Map<string, u32>,
+    ident_const_ticks: Map<u32, u32>,
     outside_discard_uses: Map<string, u32>,
     bindings: Map<string, u32>,
     jumps: Map<string, u32>,
@@ -56,11 +58,14 @@ export type Node = {
 
 export type Substitutions = Map<u64, u64>
 
+export type ScanRange = Range & { in_defer: bool }
+
 export type Scan = Analysis & {
+    tick: u32,
     read_only: bool,
     written: Set<string>,
     discarded: Set<string>,
-    ranges: Range[],
+    ranges: ScanRange[],
     stack: Node[],
     label_defs: Map<string, u32>,
     fixed_labels: Set<string>,

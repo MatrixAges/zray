@@ -1,0 +1,91 @@
+export type Input = u64
+
+export type Output = u64
+
+export type BigCtx = {
+    a: u64,
+    b: u64,
+    c: u64,
+    d: u64,
+    weights: u64[]
+}
+
+export default function (in: Input): Output {
+    const acc = loop({ i: 0, acc: 0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.acc += in + s.i
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    const data: u8[] = [
+        1, 2, 3, 0, 5
+    ]
+
+    const limit = in < data.length ? in : data.length
+    const scanned = scanBytes({ data: data.slice(0, limit), step: in })
+
+    const weighted = sumBig({
+        a: in,
+        b: in + 1,
+        c: 3,
+        d: 4,
+        weights: [
+            10, 20, 30, 40
+        ]
+    })
+
+    bumpMut(mut acc, scanned)
+
+    return acc + weighted
+}
+
+function scanBytes(input: { data: u8[], step: u64 }): u64 {
+    const scale = input.step + 1
+
+    return loop({ i: 0, acc: 0 }, {
+        while: s => s.i < input.data.length && input.data[s.i].is_not_zero,
+        next: s => {
+            const byte: u64 = input.data[s.i]
+
+            if (byte.is_even) {
+                s.acc += byte * scale
+            } else {
+                s.acc += byte + scale
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function sumBig(ctx: BigCtx): u64 {
+    const bonus = ctx.b + ctx.c
+
+    return loop({ i: 0, acc: 0 }, {
+        while: s => s.i < ctx.a && s.i < ctx.weights.length,
+        next: s => {
+            const weight = ctx.weights[s.i]
+
+            if (s.i.is_even) {
+                if (weight > 20) {
+                    s.acc += weight * ctx.d
+                } else {
+                    s.acc += weight + bonus
+                }
+            } else {
+                s.acc += weight + ctx.a
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function bumpMut(mut acc: u64, delta: u64): void {
+    acc += delta
+}

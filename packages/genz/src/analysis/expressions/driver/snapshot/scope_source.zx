@@ -25,11 +25,28 @@ export default function (in: Input): Output {
 
     const has_iter = iter_stack.is_not_empty
     const iter_i: u64 = has_iter ? iter_stack.length - 1 : 0
+
+    const no_mut_input = body.mut_mask.is_zero
+
+    const input_selected =
+        body.input_type < program.state_plan.selected.length &&
+        program.state_plan.selected[body.input_type]
+
     const non_public = !flags.public_value_output && !flags.abi_state
-    const non_threaded = !flags.thread_state && non_public
+    const non_threaded = !flags.thread_state && non_public && no_mut_input
     const allow_borrow_input = flags.borrow_input && non_threaded
-    const allow_plain_input = !flags.borrow_input && non_threaded
-    const allow_thread_input = flags.thread_state && non_public
+
+    const plain_output_ok = !flags.public_value_output || !input_selected
+
+    const allow_plain_input = (
+        - !flags.borrow_input
+        - and !flags.thread_state
+        - and !flags.abi_state
+        - and no_mut_input
+        - and plain_output_ok
+    )
+
+    const allow_thread_input = flags.thread_state && non_public && no_mut_input
 
     return {
         control: body.control,

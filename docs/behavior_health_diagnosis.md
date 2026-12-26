@@ -1,19 +1,22 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-25 23:05`
-- **当前状态**：**健康 / 无阻断止损项（附 `emit` 热路径回升 `DX-61` 排查、`extraRootTypes` 去重与 `49G` 测试缓存瘦身提示）**（活跃会话已完成 `w622` 与 `w623` 验收提交推送并正在调研 `CZ-4`/`CZ-3` 下一轮裁剪方案，**无需打断**；请在后续规划 `CZ-4`/`CZ-3` 收口时纳入 [docs/todos_self_hosted.md](todos_self_hosted.md) 中的 `DX-61`）。
+- **最新更新时间**：`2026-12-26 03:05`
+- **当前状态**：**轻度偏移（周期内曾挂起 86 分钟，已自行恢复；无需打断或止损）**（目标会话 `11aa87e1` 正在收口 `w626`，`stage2 == stage3` 逐字节一致且 `cz1-tests 65/65` 通过，正在跑 `packages/compiler` `-p0` 测试。请按下方纠偏提醒执行收口，完成后按用户最新要求推进下一项）。
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
 
-## 1. 本周期核验概况（21:03–23:03）
+## 1. 本周期核查概况（01:03–03:05）
 
-- **交付与运行**：近 2 小时完成 `w622`（`1fb68c128`，闭环 `DX-51` + 扩展 `CZ-3` 简化）与 `w623`（`2a1206959`，闭环 `DX-60` 分类诊断、`.zx` fixture 与非字节 `copyBytes`/`use_simd` 裁剪），`PROD_ZIG: +0 -0`，当前正在只读调研 `Slice`/空对象裁剪；近 3 小时 3 批 9 个 `codex-worker` 全部回收，`non_idle=0`。
-- **性能与内存曲线**：同一清单 `87f2c79d` 下，RSS 稳态平稳下降（`w621 269.3 MB` → `w622 268.3 MB` → `w623 267.7 MB`，`17.02 MB`）；但 **`emit` 阶段耗时自 `w622` 由 `7393ms` 升至 `7770ms`（`+377ms / +5.1%`），`w623` 仍为 `7721ms`（总墙钟 `10.57s -> 10.93s -> 10.86s`，距 `12s` 红线余 `1.14s`）**。
-- **缓存与流程提示**：
-    - `packages/test/.zig-cache` 两小时内由 `27G` 暴涨至 **`49G`（`+22G`）**，其中 `o/` 占 `42G`（近 2 小时新增 `1,577` 目录 / `27.7G`，含 `190` 份 `~309 MB` 的 `libzxc_host.a` + `zxc_host_zcu.o`），总缓存达 **`70.8G`**（`compiler` `10G`、`cli` `7.2G`、根 `4.5G`；磁盘剩余 `604 GiB`）。因 `scripts/clean_build_artifacts.py` 默认 `--min-age-hours 6` 未能回收高频迭代缓存，建议在空闲收口时按 `--min-age-hours 2 --apply` 瘦身。
-    - `w622` 在 `21:00:44` 边界触发过 1 次 `9003.7 MB > 8192 MB` 超限强杀，切 `-j4` 后连续两波零 OOM、零超时；`w622` 验收审计跑在了提交之后（`DIFF=EMPTY`），`w623` 已恢复提交前 `GATE=wave` 通过，后续请坚持提交前执行审计。
-    - 体积口径提示：`w622` 记录的 `25.54 MB` 为 `p4` 四分区产物（`p0` 单文件实际为 `23.53 MB` / `22.44 MiB`，略低于 `w621` 的 `23.62 MB`），后续对照 `CZ-6` 目标请统一使用 `p0` 口径。
+- **用户最新指令**：
+    1. `02:51` 指示**关闭 Codex 执行者**（`AGENTS.md` 已切 `CODEX_DELEGATION=off`，切回内置子代理并发编排）。
+    2. `02:53` 指示**已经尝试很久且没有提升空间的优化任务可直接标记完成**，不再原地打转（已记录至 `docs/user_request.log`；按当前实测如实写明 `main p0` 实际终值再勾选 `CZ-1..6`）。
+- **异常事件（已解除）**：`01:27:09`–`02:52:55`（约 **85.8 分钟**），核对 `cz1-tests` 时未经 `scripts/run_bounded.py` 且对测试二进制误传 `--listen=-`（`find .zig-cache/o -name "cz1-tests" -exec {} --listen=- \;`），导致进程阻塞等 stdin 握手，直至 `02:51` 用户发言唤醒才取消；随后改用 `run_bounded.py --timeout 60` 直跑通过（`65/65`）。
+- **性能与缓存**：
+    - `w626-stage2 == w626-stage3`（`17,534,624 B` / `16.72 MiB`，`+96 B` vs `w625`，SHA-256 `cf8e6799...`）；3× 空载 `smoke_stage1.py`：`emit 7521/7465/7493ms`（均值 **`7493ms`**，`+84ms / +1.1%` vs `w625` `7409ms`，微超 `plan-626.md` 自设 `<= 7450ms`），`wall 10.67/10.64/10.67s`（均值 **`10.66s`**，`+0.09s`，微超自设 `<= 10.60s`，距 `12s` 硬红线余 `1.34s`），`max_rss 267/270/270 MB`（均值 `269 MB`，平稳）。
+    - `packages/test/.zig-cache` 由 `01:08` 的 `19G` 回涨至 **`29G`（`+10G`）**（`compiler` `5.6G`、`cli` `4.5G`、根 `2.2G`，全仓约 `41.3G`，磁盘剩余 `634 GiB`）。
+- **在途变更与卫生**：本周期 3 个 `w626` 子代理完成后已即时清理（`non_idle=0`），`packages/genz/src/` 改动均为结构化 AST 化简（零生产 Zig 改动、零模板/越界）。
 
-## 2. `(g)` 根因待办（已登记 `DX-61`）
+## 2. 纠偏与后续提醒（不打断当前收口）
 
-1. **`emit +377ms` 热路径回退**：`scan_function.zx:127-134` 将所有 `constant_local` 写入 `synthetics` `Map`、`block_plan.zx:49,103-170` 每块新建 `forwarded: Map<u64, Item>` 并全量检查 `constant_local`，且 `contains_borrowed.zx:10-23` 整体移除了 `placementStorageFree([types, id])` `O(1)` 快路径（只需前置 `if (root < borrowed.length && borrowed[root]) return true` 即可安全保留，免去无谓 `Array.filled` 与 DFS）。
-2. **`extraRootTypes` 双份实现重复**：`packages/genz/src/zx/modules.zig:263-299`（Zig）与 `packages/genz/src/analysis/module/workflow/execute/driver/build_abi_input.zx:70-117`（ZX）平行维护同一套 7 源根类型收集逻辑，且 ZX 副本未去重；后续应收敛为单一纯 ZX 实现并删除 `modules.zig` 中的重复 Zig 代码。
+1. **严禁裸跑测试二进制与手传 `--listen=-`**：所有直接执行的测试二进制或验证命令一律包裹 `scripts/run_bounded.py --timeout ...`，禁止传 Zig 内部 IPC 参数 `--listen=-`，避免再次静默挂起。
+2. **如实记录 `w626` 指标与 `CZ` 终值**：`wave-626.md` 中须如实记载 `emit 7493ms avg` / `wall 10.66s avg`（相对于 `plan-626.md` 自设 `7450ms`/`10.60s` 的小幅波动），及按用户授权收口 `CZ-1..6` 时的 `main p0` 实际终值（不再为旧 `<= 18 MB` 目标原地打转）。
+3. **收口顺带清缓存并排期 `DX-62`**：`w626` 提交收口时按 `--min-age-hours 2 --apply` 清理 `packages/test/.zig-cache`（`29G`）；下一轮请将 [docs/todos_self_hosted.md](todos_self_hosted.md) 已登记的 `DX-62`（`test-m2a(2)` 误发无用 `zx_scratch_allocator`、`test-native-generation` 冷构建 `4` vs `3` 份）纳入排查清零。

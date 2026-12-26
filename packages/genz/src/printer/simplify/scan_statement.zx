@@ -1,12 +1,13 @@
 import { ExpressionsKind as E, StatementsKind as S } from "../model"
 
-import type { Ast, Range, Statements } from "../model"
-import type { Node } from "./model"
+import type { Ast, Statements } from "../model"
+import type { Node, ScanRange } from "./model"
 
 export type Input = {
     ast: Ast[],
     id: u32,
-    ranges: Range[],
+    in_defer: bool,
+    ranges: ScanRange[],
     stack: Node[]
 }
 
@@ -14,12 +15,13 @@ export type Output = {
     name?: u8[],
     extra?: u8[],
     mutable: bool,
-    ranges: Range[],
+    defer_stmt: bool,
+    ranges: ScanRange[],
     stack: Node[]
 }
 
 export default function (in: Input): Output {
-    const { ast, id } = in
+    const { ast, id, in_defer } = in
 
     const stmts = ast[0].statements
     const tree = ast[0].expressions
@@ -52,26 +54,32 @@ export default function (in: Input): Output {
     const ranges = match kind {
         S.Branch => in.ranges.push({
             first: stmts.branch_yes_start[row],
-            count: stmts.branch_yes_len[row]
+            count: stmts.branch_yes_len[row],
+            in_defer
         }).value.push({
             first: stmts.branch_no_start[row],
-            count: stmts.branch_no_len[row]
+            count: stmts.branch_no_len[row],
+            in_defer
         }).value,
         S.ForLoop => in.ranges.push({
             first: stmts.for_loop_body_start[row],
-            count: stmts.for_loop_body_len[row]
+            count: stmts.for_loop_body_len[row],
+            in_defer
         }).value,
         S.WhileLoop => in.ranges.push({
             first: stmts.while_loop_body_start[row],
-            count: stmts.while_loop_body_len[row]
+            count: stmts.while_loop_body_len[row],
+            in_defer
         }).value,
         S.Scope => in.ranges.push({
             first: stmts.scope_start[row],
-            count: stmts.scope_len[row]
+            count: stmts.scope_len[row],
+            in_defer
         }).value,
         S.DeferScope => in.ranges.push({
             first: stmts.defer_scope_start[row],
-            count: stmts.defer_scope_len[row]
+            count: stmts.defer_scope_len[row],
+            in_defer: true
         }).value,
         _ => in.ranges
     }
@@ -118,10 +126,14 @@ export default function (in: Input): Output {
         _ => initial
     }
 
+    const defer_stmt =
+        in_defer || kind == S.DeferExpression || kind == S.ErrdeferExpression
+
     return {
         name,
         extra,
         mutable,
+        defer_stmt,
         ranges,
         stack
     }

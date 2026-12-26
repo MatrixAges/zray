@@ -1,4 +1,5 @@
 import encoding from "std:encoding"
+import { max_u32 } from "core/const"
 
 import {
     constant_local,
@@ -12,6 +13,7 @@ import {
     variable_operand,
     variable_seed,
     variable_aux,
+    ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
 import assignmentPlan from "./assignment_plan"
@@ -60,6 +62,8 @@ export default function (in: Input): Output {
     })
 
     const mutated: Set<string> = Set.empty()
+    const last_mutated: Map<string, u32> = Map.empty()
+    const ident_const_ticks: Map<u32, u32> = Map.empty()
     const written: Set<string> = Set.empty()
     const assignments: Assignment[] = []
     const discarded: Set<string> = Set.empty()
@@ -74,6 +78,9 @@ export default function (in: Input): Output {
     const scan: Scan = {
         bindings: params,
         mutated,
+        tick: 0,
+        last_mutated,
+        ident_const_ticks,
         read_only: false,
         written,
         discarded,
@@ -85,7 +92,7 @@ export default function (in: Input): Output {
         candidates: [],
         uses,
         pure,
-        ranges: [in.body],
+        ranges: [{ ...in.body, in_defer: false }],
         stack: [],
         complete: true
     }
@@ -100,23 +107,43 @@ export default function (in: Input): Output {
             if (span.count <= 1) {
                 s.scan.ranges = s.scan.ranges.pop().value
             } else {
-                s.scan.ranges[last] = { first: id + 1, count: span.count - 1 }
+                s.scan.ranges[last] = { ...span, first: id + 1, count: span.count - 1 }
             }
 
             if (span.count.is_not_zero) {
+                s.scan.tick += 1
+
                 const kind = stmts.tags[id]
                 const row = stmts.offsets[id]
                 const stmt = scanStatement({
                     ast,
                     id,
+                    in_defer: span.in_defer,
                     ranges: s.scan.ranges,
                     stack: s.scan.stack
                 })
+
+                const mut_tick: u32 = stmt.defer_stmt ? max_u32 : s.scan.tick
 
                 s.scan.stack = stmt.stack
                 s.scan.ranges = stmt.ranges
                 s.scan.bindings = register(s.scan.bindings, stmt.name)
                 s.scan.bindings = register(s.scan.bindings, stmt.extra)
+
+                const snapshot: u32? = match kind {
+                    S.Constant => match {
+                        stmts.constant_exported[row] => null,
+                        stmts.constant_type_expr[row].is_not_null => null,
+                        _ => stmts.constant_value[row]
+                    },
+                    S.BreakValue => stmts.break_value_value[row],
+                    _ => null
+                }
+
+                if (snapshot.is_not_null && tree.tags[snapshot] == E.Identifier) {
+                    s.scan.ident_const_ticks =
+                        s.scan.ident_const_ticks.set(id, s.scan.tick).value
+                }
 
                 if (kind == S.Constant) {
                     const origin = stmts.constant_synthetic[row]
@@ -159,6 +186,11 @@ export default function (in: Input): Output {
                     const name = try! encoding.decodeUtf8(stmt.name)
                     s.scan.mutated = s.scan.mutated.add(name).value
 
+                    if (s.scan.last_mutated.get(name).or_zero < mut_tick) {
+                        s.scan.last_mutated =
+                            s.scan.last_mutated.set(name, mut_tick).value
+                    }
+
                     if (compact && kind == S.Variable) {
                         const prefix: u8? = match stmts.variable_synthetic[row] {
                             variable_state => 's',
@@ -186,6 +218,11 @@ export default function (in: Input): Output {
                     if (key.is_not_null) {
                         s.scan.mutated = s.scan.mutated.add(key).value
 
+                        if (s.scan.last_mutated.get(key).or_zero < mut_tick) {
+                            s.scan.last_mutated =
+                                s.scan.last_mutated.set(key, mut_tick).value
+                        }
+
                         const redundant = deadAssign(ast, id, s.preceding)
 
                         if (redundant.is_null) {
@@ -211,6 +248,8 @@ export default function (in: Input): Output {
                     s.scan = scanExpr({
                         ast,
                         stmt: id,
+                        in_defer: stmt.defer_stmt,
+                        mut_tick,
                         compact,
                         labels,
                         scan: s.scan
@@ -238,6 +277,7 @@ export default function (in: Input): Output {
 
     return {
         ...facts.omit(
+            "tick",
             "read_only",
             "written",
             "discarded",
