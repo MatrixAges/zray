@@ -1,0 +1,32 @@
+import bytes from "std:bytes"
+
+export type Input = { first: u32[], flags: bool[], row: u64 }
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (in.row + 1 >= in.first.length || in.flags.is_empty) {
+        return bytes.encodeU64Le(0)
+    }
+
+    const start: u64 = in.first[in.row]
+    const end: u64 = in.first[in.row + 1]
+
+    if (start >= end || end > in.flags.length) {
+        return bytes.encodeU64Le(0)
+    }
+
+    const count = end - start
+    const encoded: u8[] = Array.withCapacity(count)
+
+    const result = loop({ index: start, encoded }, {
+        while: s => s.index < end,
+        next: s => {
+            s.encoded = s.encoded.appendAssumeCapacity(in.flags[s.index] ? 1 : 0)
+            s.index += 1
+        },
+        return: s => s.encoded
+    })
+
+    return bytes.join("", [bytes.encodeU64Le(count), result])
+}

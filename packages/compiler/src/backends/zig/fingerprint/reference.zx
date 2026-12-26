@@ -3,6 +3,7 @@ import { StoreMode } from "core/function_table/complete"
 import text from "core/ir/fingerprint/text"
 import boundedStoreRead from "genz/analysis/calls/bounded_store_read"
 
+import heapFlags from "./heap_flags"
 import optionalStrings from "./optional_strings"
 import stores from "./stores"
 import typeKey from "./types_bundle/type_key"
@@ -45,6 +46,12 @@ export default function (in: Input): Output {
 
     const store_observer: u8[] = [closed ? 1 : 0]
 
+    const callee_heap = heapFlags({
+        first: calls.heap_first,
+        flags: calls.heap_flags,
+        row: calls.expressions.length + index
+    })
+
     const body = bytes.join(
         "",
         [
@@ -65,7 +72,8 @@ export default function (in: Input): Output {
                 prefix,
                 id: calls.output_types[index]
             }),
-            tail_flags
+            tail_flags,
+            callee_heap
         ]
     )
 

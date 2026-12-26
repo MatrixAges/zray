@@ -85,6 +85,15 @@
     />
 
     <Call
+        fn="../heap_flags"
+        in={{
+            first: $in.effects.heap_first,
+            flags: $in.effects.heap_flags,
+            row: $in.index
+        }}
+    />
+
+    <Call
         fn="dual_digest"
         in={{
             interface_parts: [
@@ -97,7 +106,8 @@
                 $ctx.task.body_header,
                 $ctx.plan,
                 $ctx.contracts,
-                $ctx.build
+                $ctx.build,
+                $ctx.heap_flags
             ]
         }}
     />

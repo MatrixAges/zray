@@ -385,6 +385,9 @@ test "M2-a(2): FixedArray<T, N> operations, zero heap allocation, OOB check, toA
 
     defer allocator.free(zero_code);
 
+    try std.testing.expect(std.mem.indexOf(u8, zero_code, "zx_scratch_arena") == null);
+    try std.testing.expect(std.mem.indexOf(u8, zero_code, "zx_scratch_allocator") == null);
+
     const zero_runner =
         \\const std = @import("std");
         \\const gen = @import("gen.zig");

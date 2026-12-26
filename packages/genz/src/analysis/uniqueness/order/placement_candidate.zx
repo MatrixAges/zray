@@ -10,7 +10,7 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { scalar_void } from "core/type_table/const"
+import { kind_fixed_array, scalar_void } from "core/type_table/const"
 
 import staticCandidate from "../../static_list/candidate"
 import callEligible from "./placement_call"
@@ -135,6 +135,7 @@ export default function (in: Input): Output {
         },
         ExpressionKind.List => match {
             !in_scope => false,
+            types.kinds[type_id] == kind_fixed_array => false,
             expressions.rhs[row].is_zero => false,
             _ => !staticCandidate({
                 type_id,

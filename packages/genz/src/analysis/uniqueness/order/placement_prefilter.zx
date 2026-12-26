@@ -10,6 +10,7 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { kind_fixed_array } from "core/type_table/const"
 
 import callEligible from "./placement_call"
 
@@ -65,7 +66,9 @@ export default function (in: Input): Output {
                     _ => false
                 },
                 ExpressionKind.Template => expressions.rhs[row].is_not_zero,
-                ExpressionKind.List => expressions.rhs[row].is_not_zero,
+                ExpressionKind.List =>
+                    in.types.kinds[expressions.types[row]] != kind_fixed_array &&
+                    expressions.rhs[row].is_not_zero,
                 ExpressionKind.Unary => match decodeUnaryOperator(
                     expressions.rhs[row]
                 ) {
@@ -148,8 +151,16 @@ export default function (in: Input): Output {
                 if (eligible) {
                     state.has_candidate = true
                 }
-            } else if (kind == ExpressionKind.Template || kind == ExpressionKind.List) {
+            } else if (kind == ExpressionKind.Template) {
                 if (state.expressions.rhs[state.row].is_not_zero) {
+                    state.has_candidate = true
+                }
+            } else if (kind == ExpressionKind.List) {
+                if (
+                    in.types.kinds[state.expressions.types[state.row]] !=
+                        kind_fixed_array &&
+                        state.expressions.rhs[state.row].is_not_zero
+                ) {
                     state.has_candidate = true
                 }
             } else if (kind == ExpressionKind.Unary) {

@@ -136,9 +136,9 @@ const cases = [
         'enum_missing_default',
         'export enum State {\n    First,\n    Second\n}\n\n',
         'State',
-        'match in { State.First => 11, State.Second => 22, }',
+        'match in { State.First => 11 }',
         'analyze',
-        'syntax'
+        'type_mismatch'
     ],
     [
         'foreign_enum',
