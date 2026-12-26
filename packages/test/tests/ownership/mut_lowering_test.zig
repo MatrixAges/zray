@@ -908,3 +908,155 @@ test "MVS-6: wide mut struct (>7 fields) duplicated in output and stored in list
         .count = 3,
     }, null);
 }
+
+test "MVS-6: internal hidden u8[][] and u32[][] in mut builder do not inject OutOfMemory into frozen read-only readers" {
+    var tmp = try compileSingle(
+        \\export type FrozenAst = {
+        \\    rows: u8[][],
+        \\    nums: u32[][],
+        \\    opt_rows: (u8[][]?)[],
+        \\    f0: u32[],
+        \\    f1: u32[],
+        \\    f2: u32[],
+        \\    f3: u32[],
+        \\    f4: u32[],
+        \\    f5: u32[]
+        \\}
+        \\
+        \\export type Builder = { rows: u8[][], nums: u32[][], total: u64 }
+        \\export type Input = { count: u64, label: string, idx: u64, oob: bool }
+        \\export type Output = { byte: u8, num: u32, opt_len: u64, built_len: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: Builder = { rows: [], nums: [], total: 0 }
+        \\    const built = loop({ i: 0, b: init }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            appendRows(mut s.b, in.label, s.i.trunc_u32)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    const ast: FrozenAst = {
+        \\        rows: [in.label.bytes, "zx".bytes],
+        \\        nums: [[11, 22], [33]],
+        \\        opt_rows: [["ok".bytes, "hi".bytes], null],
+        \\        f0: [],
+        \\        f1: [],
+        \\        f2: [],
+        \\        f3: [],
+        \\        f4: [],
+        \\        f5: []
+        \\    }
+        \\
+        \\    const pair = readAstPair(ast, in.oob ? 99 : in.idx)
+        \\    const opt_len = readOptRowLen(ast, in.idx)
+        \\
+        \\    return {
+        \\        byte: pair.byte,
+        \\        num: pair.num,
+        \\        opt_len,
+        \\        built_len: built.rows.length
+        \\    }
+        \\}
+        \\
+        \\function appendRows(mut b: Builder, label: string, n: u32): void {
+        \\    b.rows = b.rows.push(label.bytes).value
+        \\    b.nums = b.nums.push([n]).value
+        \\    b.total += 1
+        \\}
+        \\
+        \\function readAstPair(ast: FrozenAst, idx: u64): { byte: u8, num: u32 } {
+        \\    const rows = ast.rows
+        \\    const nums = ast.nums
+        \\
+        \\    return { byte: rows[idx][0], num: nums[idx][0] }
+        \\}
+        \\
+        \\function readOptRowLen(ast: FrozenAst, idx: u64): u64 {
+        \\    const opt = ast.opt_rows[idx] ?? []
+        \\
+        \\    return opt.length
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        byte: u8,
+        num: u32,
+        opt_len: u64,
+        built_len: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"count\":3,\"label\":\"hi\",\"idx\":0,\"oob\":false}", Result{
+        .byte = 'h',
+        .num = 11,
+        .opt_len = 2,
+        .built_len = 3,
+    }, null);
+
+    try expectRun(tmp.dir, "{\"count\":3,\"label\":\"hi\",\"idx\":1,\"oob\":false}", Result{
+        .byte = 'z',
+        .num = 33,
+        .opt_len = 0,
+        .built_len = 3,
+    }, null);
+
+    try expectRun(tmp.dir, "{\"count\":3,\"label\":\"hi\",\"idx\":0,\"oob\":true}", error.IndexOutOfBounds, null);
+}
+
+test "MVS-6: mut indexing into nested u8[][] promotes inner slice in place with bounded allocations" {
+    var tmp = try compileSingle(
+        \\export type Input = { count: u64, slot: u64, seed: u8 }
+        \\export type Output = { first: u8[], second: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const grid: u8[][] = [[in.seed], [9]]
+        \\    const res = loop({ i: 0, grid }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            pushByte(mut s.grid[in.slot], (in.seed +% s.i.trunc_u8))
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.grid
+        \\    })
+        \\
+        \\    return { first: res[0], second: res[1] }
+        \\}
+        \\
+        \\function pushByte(mut row: u8[], val: u8): void {
+        \\    row = row.push(val).value
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        first: []const u8,
+        second: []const u8,
+    };
+
+    var expected_first: [33]u8 = undefined;
+
+    expected_first[0] = 5;
+
+    for (0..32) |i| expected_first[i + 1] = 5 +% @as(u8, @intCast(i));
+
+    try expectRun(tmp.dir, "{\"count\":32,\"slot\":0,\"seed\":5}", Result{
+        .first = &expected_first,
+        .second = &.{9},
+    }, 16);
+
+    var expected_second: [33]u8 = undefined;
+
+    expected_second[0] = 9;
+
+    for (0..32) |i| expected_second[i + 1] = 5 +% @as(u8, @intCast(i));
+
+    try expectRun(tmp.dir, "{\"count\":32,\"slot\":1,\"seed\":5}", Result{
+        .first = &.{5},
+        .second = &expected_second,
+    }, 16);
+}

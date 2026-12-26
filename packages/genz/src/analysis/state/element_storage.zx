@@ -4,10 +4,11 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { closure } from "../types"
-import { exclusivePlace, mutSymbols, placeRoot } from "../uniqueness/order"
+import { exclusivePlace, mutSymbols } from "../uniqueness/order"
 import nestedAppend from "./nested_append"
 import publicRoots from "./public_roots"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Boundaries, Program } from "../model"
 
 export type Input = {
@@ -27,14 +28,13 @@ export default function (in: Input): Output {
     const tables = [program.expressions].concat(program.functions.expressions).value
     const initial_values: bool[] = Array.filled(program.types.kinds.length, false)
     const initial_mutated: bool[] = Array.filled(program.types.kinds.length, false)
-
-    const empty: u32[] = []
+    const initial_indexed: bool[] = Array.filled(program.types.kinds.length, false)
 
     const scanned = loop({
         index: 0,
         values: initial_values,
         mutated_lists: initial_mutated,
-        roots: empty
+        indexed: initial_indexed
     }, {
         while: state => state.index < tables.length,
         next: state => {
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 node: 0,
                 values: state.values,
                 mutated_lists: state.mutated_lists,
-                roots: state.roots
+                indexed: state.indexed
             }, {
                 while: row => row.node < expressions.kinds.length,
                 next: row => {
@@ -66,9 +66,7 @@ export default function (in: Input): Output {
                     }
 
                     if (place.is_not_null) {
-                        const root = placeRoot({ expressions, node: place })
-
-                        row.roots = row.roots.push(expressions.types[root]).value
+                        row.indexed = markIndexedMut(expressions, place, row.indexed)
                     }
 
                     const operation = tag == ExpressionKind.ListOperation ||
@@ -82,7 +80,8 @@ export default function (in: Input): Output {
                         }
 
                         if (exclusivePlace({ expressions, symbols, node: receiver })) {
-                            row.roots = row.roots.push(expressions.types[receiver]).value
+                            row.indexed =
+                                markIndexedMut(expressions, receiver, row.indexed)
                         }
                     }
 
@@ -113,15 +112,15 @@ export default function (in: Input): Output {
 
                     row.node += 1
                 },
-                return: row => row.pick("values", "mutated_lists", "roots")
+                return: row => row.pick("values", "mutated_lists", "indexed")
             })
 
             state.values = table.values
             state.mutated_lists = table.mutated_lists
-            state.roots = table.roots
+            state.indexed = table.indexed
             state.index += 1
         },
-        return: state => state.pick("values", "mutated_lists", "roots")
+        return: state => state.pick("values", "mutated_lists", "indexed")
     })
 
     const readonly_types = program.types
@@ -129,7 +128,7 @@ export default function (in: Input): Output {
     const {
         values: scanned_values,
         mutated_lists,
-        roots: scanned_roots
+        indexed: indexed_mut
     } = scanned
 
     const in_ports = publicRoots({
@@ -185,15 +184,6 @@ export default function (in: Input): Output {
         })
     }
 
-    const mutable: bool[] = match {
-        scanned_roots.is_empty => [],
-        _ => closure({
-            types: readonly_types,
-            boxed: Array.filled(readonly_types.kinds.length, false),
-            roots: scanned_roots
-        })
-    }
-
     const state_elements: bool[] = Array.filled(program.types.kinds.length, false)
     const mutable_elements: bool[] = Array.filled(program.types.kinds.length, false)
 
@@ -228,25 +218,19 @@ export default function (in: Input): Output {
 
                 const inline_rows = inline_aggregate && !visible_row
 
-                const nested_child_value =
-                    scanned_values[child] || (state.values[child] && internal_hidden)
+                const nested_list = child_kind == Kind.List && state.values[child]
 
-                const nested_list = child_kind == Kind.List && nested_child_value
-
-                const mutable_list = mutable.is_not_empty && mutable[state.index]
+                const indexed_mut_list = indexed_mut[state.index]
 
                 const internal_mutated_aggregate =
                     internal_owner && internal_hidden && mutated_lists[state.index]
 
-                const base_storage = mutable_list || nested_list || inline_rows
-                const use_storage = base_storage || internal_mutated_aggregate
-
-                const mutable_list_child = child_kind == Kind.List && internal_hidden
-                const mutable_state_child = aggregate_child || mutable_list_child
+                const mutable_state_child = aggregate_child || child_kind == Kind.List
                 const mutable_child =
-                    mutable_list && mutable_state_child && child < state.index
+                    indexed_mut_list && mutable_state_child && child < state.index
                 const state_elem =
                     nested_list || mutable_child || internal_mutated_aggregate
+                const use_storage = state_elem || inline_rows
 
                 if (mutable_child) {
                     state.mutable_elements[state.index] = true
@@ -278,4 +262,37 @@ function isMutatingCollectionOp(op: CollectionKind): bool {
         CollectionKind.Splice => true,
         _ => false
     }
+}
+
+function markIndexedMut(expressions: Expressions, start: u32, indexed: bool[]): bool[] {
+    return loop({ node: start, indexed, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const expr_kind = expressions.kinds[s.node]
+            const lhs = expressions.lhs[s.node]
+
+            const direct = match expr_kind {
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                ExpressionKind.OptionalValue => true,
+                ExpressionKind.MutRef => true,
+                _ => false
+            }
+
+            if (expr_kind == ExpressionKind.Index) {
+                s.indexed[expressions.types[lhs]] = true
+                s.node = lhs
+            } else if (direct) {
+                s.node = lhs
+            } else if (
+                expr_kind == ExpressionKind.Scope ||
+                    expr_kind == ExpressionKind.MutProject
+            ) {
+                s.node = expressions.extra[lhs]
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.indexed
+    })
 }
