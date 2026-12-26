@@ -752,3 +752,62 @@ test "ZC-2: entry-owned read-only struct borrows as *const inside internal struc
 
     try runBorrowingModulesTest(std.testing.allocator, source, checkEntryReadOnlyBorrowed, runner);
 }
+
+fn checkReturnedBig(bundle: *const compiler.zig.ModuleBundle) !void {
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "big: ") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "big: *const ") == null);
+    // The helper may be emitted beside the entry or in a separate module.
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "state_reference_") == null);
+
+    for (bundle.modules) |module| {
+        try std.testing.expect(std.mem.indexOf(u8, module.source, "state_reference_") == null);
+    }
+}
+
+test "DX-51: an internal helper returns a read-only Big in a wrapper without borrowing its stack" {
+    const source =
+        \\export type Big = { items: u64[], a: u64, b: u64, c: u64, d: u64 }
+        \\export type Wrapped = { big: Big, total: u64 }
+        \\export type Input = { left: Big, right: Big }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const first = wrap(in.left)
+        \\    const second = wrap(in.right)
+        \\
+        \\    const x = first.big.items[0] + first.big.a + first.total
+        \\    const y = second.big.items[0] + second.big.d + second.total
+        \\
+        \\    return x * 100 + y
+        \\}
+        \\
+        \\function wrap(big: Big): Wrapped {
+        \\    const total = loop({ i: 0, sum: big.b + big.c }, {
+        \\        while: s => s.i < big.items.length,
+        \\        next: s => {
+        \\            s.sum += big.items[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    return { big, total }
+        \\}
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\const app = @import("application");
+        \\
+        \\test "the first result survives a second call with different data" {
+        \\    const out = try app.executeValue(std.testing.allocator, .{
+        \\        .left = .{ .items = &.{ 2, 3 }, .a = 1, .b = 4, .c = 5, .d = 6 },
+        \\        .right = .{ .items = &.{ 7, 8 }, .a = 9, .b = 10, .c = 11, .d = 12 },
+        \\    });
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 1755), out);
+        \\}
+    ;
+
+    try runBorrowingModulesTest(std.testing.allocator, source, checkReturnedBig, runner);
+}

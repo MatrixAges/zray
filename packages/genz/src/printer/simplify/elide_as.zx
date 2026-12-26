@@ -14,6 +14,7 @@ import {
     omit_object_type,
     typed_ctx
 } from "./const"
+import constructorMatches from "./constructor_matches"
 import exprEquals from "./expr_eq"
 import unwrapExpr from "./unwrap"
 
@@ -51,7 +52,14 @@ export default function (in: Input): Output {
         const args = tree.builtin_arguments[row]
         const inner = resolve(in, args[1])
         const target = unwrapExpr(tree, stmts, args[0])
-        const duplicate = objectMatches(in, inner, target)
+
+        const duplicate = objectMatches(in, inner, target) ||
+            constructorMatches(
+                tree,
+                stmts,
+                inner,
+                target
+            )
 
         const annotated =
             known && exprEquals(tree, unwrapExpr(tree, stmts, frame.count), target)

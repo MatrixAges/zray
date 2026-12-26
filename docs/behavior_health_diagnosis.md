@@ -1,17 +1,18 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-25 19:07`
-- **当前状态**：**健康 / 无阻断止损项（附 1 项磁盘缓存清理提醒与 1 项 `(g)` 根因待办 `DX-59`）**（活跃会话已完成 `w618` 与 `w619` 验收、提交与推送并刚进入下一轮规划，**无需打断**；请在规划下一轮 `CZ-4` 收口时优先纳入 [docs/todos_self_hosted.md](todos_self_hosted.md) 中的 `DX-59`）。
+- **最新更新时间**：`2026-12-25 21:05`
+- **当前状态**：**健康 / 无阻断止损项（附并发 `-j4` RSS 提醒、磁盘缓存增长提示与 `(g)` 根因待办 `DX-60`）**（活跃会话已连续完成 `w620` 与 `w621` 验收提交推送并推进 `w622` 测试，**无需打断**；请在后续规划 `CZ-4`/测试卫生收口时纳入 [docs/todos_self_hosted.md](todos_self_hosted.md) 中的 `DX-60`）。
 - **目标会话**：`11aa87e1-3710-49b5-ba56-3bbfc5b59495`（手动 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
 
-## 1. 本周期核验概况（17:03–19:03）
+## 1. 本周期核验概况（19:03–21:03）
 
-- **交付与运行**：近 2 小时完成 `w618`（`bda113ab8`，清零 `DX-53` 与 `DX-58`）与 `w619`（`c07ebe80e`，推进 `CZ-4`/`CZ-3` 并修复 `library.zig` `file_imports` 单入口漏传 `entries.roots[0]`），远端已同步、工作区干净；本周期 0 次 OOM、0 次超时、2/2 批 6 个 `codex-worker` 全部显式清理；零多余 worktree、零残留 `--serve` 或孤儿 `zig` 进程。
-- **性能与内存曲线**：`w618-stage3` 3× 空载 `smoke_stage1.py` `10.62s avg / 266.3 MB avg`（`16.94 MB`），`w619-stage3` 3× 空载 `10.61s avg / 268.3 MB avg`（`16.96 MB`，`stage2 == stage3` 逐字节一致），曲线平稳无爬坡。
-- **磁盘缓存提示**：`packages/test/.zig-cache` 仍为 **`24G`**（`o/` `18G`、`bootstrap-functions/` `2.3G`），`packages/compiler/.zig-cache` 由 `8.3G` 增至 **`8.8G`**（`z/` `5.0G`、`o/` `3.0G`），根 `.zig-cache` `4.2G`，合计约 **`37G`**；收尾阶段建议按清理规范瘦身。
+- **交付与运行**：近 2 小时完成 `w620`（`5436cac9c`，`CZ-3` 注解/视图/`@as` 简化与 `CZ-4` 循环承载对象跟踪/可达裁剪）与 `w621`（`5428b679b`，闭环 `DX-59`：纯 ZX `collect_root_types.zx` 净删生产 Zig `-12 L`、BLAKE3 `.types` 指纹、统一 `library.zig` 裁剪与 `mem_runtime` 拷贝门控细化），当前 `w622`（`DX-51` + `CZ-3`）正在运行测试；近 3 小时 4 批 12 个 `codex-worker` 全部显式清理，零多余 worktree、零残留 `--serve` 或孤儿 `zig` 进程。
+- **性能与内存曲线**：`w619` `10.61s / 268.3 MB` → `w620` **`10.57s / 269.0 MB`**（`17.00 MB`，`main` 生成物 `23.65 -> 22.51 MB`）→ `w621` **`10.57s / 269.3 MB`**（`17.02 MB`，`stage2 == stage3` 逐字节一致），近 10 波 `smoke_stage1.py` RSS 稳态 `266.3–269.3 MB`，曲线平稳。
+- **运行与磁盘提示**：
+    - `w622` 首次合并 5 个重型 `packages/test` 目标且未限流 `-j` 时，峰值 RSS 达 **`9003.7 MB`**（超 `8192 MB` 被 SIGKILL `exit=137`），会话已主动收紧为 `-j4`；后续手动合并多测试目标时请继续显式传 `-j4`。
+    - `packages/test/.zig-cache` 由 `24G` 增至 **`27G`**（`o/` `20G`、`z/` `2.7G`、`bootstrap-functions/` `2.3G`、`tmp/` `1.3G`），加上 `packages/compiler/.zig-cache` `8.7G`、`packages/cli/.zig-cache` `5.6G`、根 `.zig-cache` `4.3G`，合计约 **`45.7G`**；收尾阶段建议按清理规范瘦身。
 
-## 2. 非阻塞提醒与 `(g)` 根因待办（已登记 `DX-59`）
+## 2. `(g)` 根因待办（已登记 `DX-60`）
 
-1. **`collectRootTypes` 手写 Zig 与 `.types` 指纹重复计算/弱哈希**：`packages/genz/src/zx/modules.zig:263-319` 新增 56L 纯 IR 表遍历手写 Zig，后续应下沉至 `genz/src/analysis/` 的纯 ZX 模块；`runtime_needs.zx:153-173` 在 `.types` 指纹路径重复执行 `reachableTypes` 并以 64 位 FNV-1a 截断 `bool[]` 掩码，应改为与 `fingerprint/types_bundle/state.zx` 一致地直接喂入 BLAKE3；同时统一 `library.zig:178` 与 `193` 两处 `prune_unreachable_types`/`prune_types` 判断口径。
-2. **`mem_runtime` 拷贝门控过粗**：`program_needs_mem.zx:69-74` 在 `has_growth` 为真时无条件置 `copy = true`，需按 `growth.copy` 与实际调用点细化（配合 `CZ-4` 将 `alloc_churn_mixed` 真实 `abi.zig` 由修复后的 `37,737 B` 继续压向目标值）。
-3. **`aliases.zx:214` 移除 `listViewDiffers` 回归核查**：请补充“内联结构体列表且元素自身含 `List` 字段（非 `<State>` 存储）”的端到端测试，确认 `view_aliases_abi` 下 `typ_*` 与 `val_*.view()` 字段元素类型严格一致。
+1. **内嵌 ZX 测试排版耦合与 `spacing` 诊断盲区**：`w620`/`w621`/`w622` 连续三轮新增 `cz1_compact_codegen_test.zig` 用例分别踩到内嵌 ZX 语法、Zig `0.17.1` 移除 `Struct.decls` 以及 4 处 `spacing` 格式化报错（`first_edit.zx:22` 未指明行号与具体差异，且 `zxc format` 无法直管 `.zig` 字符串内 ZX），建议将非琐碎 `cz1` 用例逐步迁至独立 `.zx` fixture（`@embedFile`）并增强 `first_edit.zx` 提示。
+2. **`reserve_buffer.zx:170` 无条件调用 `mem.copyBytes`**：作为 `mem_runtime/` 之外唯一调用点，它迫使 `program_needs_mem.zx:109` 维持 `copy_bytes: in.has_growth`，令非字节增长列表也拉入 `use_simd`/`Vec16`/`copyBytes`/`copyBytesLarge`；待 `BT-16`/`BT-17` 隔离对比后可收紧至 `@memcpy` 或按 `types.has_bytes` 门控。

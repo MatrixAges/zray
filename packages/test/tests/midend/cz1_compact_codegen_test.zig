@@ -1927,6 +1927,314 @@ test "CZ-3: local concrete bindings omit redundant nominal ABI and constructor t
     );
 }
 
+test "CZ-3: a single-use local inlines into arithmetic without losing its integer width" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const low = in.trunc_u8
+        \\
+        \\    return low +% 1
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated entry:\n{s}\n", .{body});
+
+    try testing.expect(!hasNumberedDecl(body, "const v"));
+    try testing.expect(std.mem.indexOf(u8, body, "return @as(u8, @truncate(in))") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "+%") != null);
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "truncate before wrapping addition" {
+        \\    try std.testing.expectEqual(@as(u8, 0), try gen.executeIn(std.testing.allocator, 511));
+        \\    try std.testing.expectEqual(@as(u8, 2), try gen.executeIn(std.testing.allocator, 257));
+        \\}
+    );
+}
+
+test "CZ-3: a single-use typed local feeds a loop field assignment directly" {
+    var ast = try compileZx(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out: u64[] = []
+        \\
+        \\    return loop({ items: out, count: 0, i: 0 }, {
+        \\        while: state => state.count < in,
+        \\        next: state => {
+        \\            state.items = state.items.push(state.count).value
+        \\            const next_i = state.i + state.count + 1
+        \\            state.i = next_i
+        \\            state.count += 1
+        \\        },
+        \\        return: state => state.i + state.items.length
+        \\    })
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated entry:\n{s}\n", .{body});
+
+    try testing.expect(std.mem.indexOf(u8, body, "s0.count = s0.count+1;") != null);
+    try testing.expect(std.mem.indexOf(u8, body, "s0.count = v") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "s0.i = ") != null);
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "the assigned field absorbs the incremented sum" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.execute(&arena, 0));
+        \\    try std.testing.expectEqual(@as(u64, 14), try gen.execute(&arena, 4));
+        \\}
+    );
+}
+
+test "CZ-3: assignment can absorb typed arithmetic but must preserve a narrower truncate target" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    // Unlike ZX's explicit @as(u8, @truncate(...)), a bare @truncate needs the binding type.
+    var bundle = functionBundle("update", 1, 4);
+
+    bundle.fields.name = &.{"initial"};
+    bundle.fields.value = &.{1};
+    bundle.fields.default_value = &.{null};
+    bundle.fields.comptime_parameter = &.{false};
+    bundle.fields.alignment = &.{0};
+    const stmts = &bundle.statements;
+    stmts.tags = &.{ .Variable, .Constant, .Assignment, .Result };
+    stmts.offsets = &.{ 0, 0, 0, 0 };
+    stmts.variable_name = &.{"state"};
+    stmts.variable_synthetic = &.{0};
+    stmts.variable_type_expr = &.{null};
+    stmts.variable_value = &.{3};
+    stmts.variable_exported = &.{false};
+    stmts.constant_name = &.{"v"};
+    stmts.constant_synthetic = &.{1}; // constant_temp
+    stmts.constant_type_expr = &.{0};
+    stmts.constant_value = &.{7};
+    stmts.constant_exported = &.{false};
+    stmts.assignment_target = &.{5};
+    stmts.assignment_value = &.{8};
+    stmts.result = &.{5};
+
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Primitive, .Primitive, .Primitive, .Identifier, .Identifier, .Field, .Integer, .Binary, .Identifier, .Builtin };
+    exprs.offsets = &.{ 0, 1, 2, 0, 1, 0, 0, 0, 2, 0 };
+    exprs.primitive = &.{ .U64, .Anytype, .U8 };
+    exprs.identifier = &.{ "initial", "state", "v" };
+    exprs.field_target = &.{4};
+    exprs.field_name = &.{"i"};
+    exprs.integer = &.{1};
+    exprs.binary_operator = &.{.Add};
+    exprs.binary_left = &.{5};
+    exprs.binary_right = &.{6};
+    exprs.builtin_name = &.{.Truncate};
+    exprs.builtin_arguments = &.{&.{5}};
+
+    const direct = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    try testing.expect(std.mem.indexOf(u8, direct, "state.i = state.i+1;") != null);
+    try testing.expect(std.mem.indexOf(u8, direct, "const v") == null);
+
+    stmts.constant_type_expr = &.{2};
+    stmts.constant_value = &.{9};
+    const narrowed = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    try testing.expect(std.mem.indexOf(u8, narrowed, "const v: u8 = @truncate(state.i);") != null);
+    try testing.expect(std.mem.indexOf(u8, narrowed, "state.i = v;") != null);
+
+    try runGeneratedLoop(narrowed, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "truncate to a byte before assigning to a wider field" {
+        \\    const State = struct { i: u64 };
+        \\    try std.testing.expectEqual(@as(u64, 1), gen.update(State{ .i = 257 }));
+        \\}
+    );
+}
+
+test "CZ-3: comparisons, logic, negation and boolean literals infer their binding types" {
+    var ast = try compileZx(
+        \\export type Input = { x: u64, y: u64, flag: bool }
+        \\
+        \\export type Output = { both: bool, either: bool, yes: bool, no: bool }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const less: bool = in.x < in.y
+        \\    const off: bool = !in.flag
+        \\    const both: bool = less && off
+        \\    const either: bool = less || off
+        \\    const yes: bool = true
+        \\    const no: bool = false
+        \\
+        \\    return { both, either, yes, no }
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated entry:\n{s}\n", .{body});
+
+    try testing.expect(std.mem.indexOf(u8, body, ": bool = ") == null);
+
+    for ([_][]const u8{ " = in.x<in.y;", " = !in.flag;", " and ", " or ", " = true;", " = false;" }) |expr| {
+        try testing.expect(std.mem.indexOf(u8, body, expr) != null);
+    }
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "compare and negate independently" {
+        \\    const alloc = std.testing.allocator;
+        \\    const a = try gen.executeIn(alloc, .{ .x = 1, .y = 2, .flag = false });
+        \\    const b = try gen.executeIn(alloc, .{ .x = 2, .y = 1, .flag = false });
+        \\    const c = try gen.executeIn(alloc, .{ .x = 2, .y = 2, .flag = true });
+        \\
+        \\    try std.testing.expect(a.both and a.either and a.yes and !a.no);
+        \\    try std.testing.expect(!b.both and b.either);
+        \\    try std.testing.expect(!c.both and !c.either);
+        \\}
+    );
+}
+
+test "CZ-3: matching fromSlice and empty constructors need no outer cast" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    // Pin both casts in the printer input even when ZX lowers [] directly to a slice.
+    var bundle = functionBundle("choose", 3, 1);
+    bundle.fields.name = &.{ "T", "data", "keep" };
+    bundle.fields.value = &.{ 1, 2, 3 };
+    bundle.fields.default_value = &.{ null, null, null };
+    bundle.fields.comptime_parameter = &.{ true, false, false };
+    bundle.fields.alignment = &.{ 0, 0, 0 };
+    bundle.statements.tags = &.{.Result};
+    bundle.statements.offsets = &.{0};
+    bundle.statements.result = &.{12};
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Identifier, .Primitive, .Primitive, .Primitive, .Identifier, .Identifier, .Field, .Integer, .Call, .Field, .Builtin, .Builtin, .Conditional };
+    exprs.offsets = &.{ 0, 0, 1, 2, 1, 2, 0, 0, 0, 1, 0, 1, 0 };
+    exprs.identifier = &.{ "T", "data", "keep" };
+    exprs.primitive = &.{ .Type, .Anytype, .Bool };
+    exprs.field_target = &.{ 0, 0 };
+    exprs.field_name = &.{ "fromSlice", "empty" };
+    exprs.integer = &.{0};
+    exprs.call_kind = &.{2}; // call_list_from_slice
+    exprs.call_callee = &.{6};
+    exprs.call_arguments = &.{&.{ 4, 7 }};
+    exprs.builtin_name = &.{ .As, .As };
+    exprs.builtin_arguments = &.{ &.{ 0, 8 }, &.{ 0, 9 } };
+    exprs.conditional_condition = &.{5};
+    exprs.conditional_yes = &.{10};
+    exprs.conditional_no = &.{11};
+    exprs.conditional_capture = &.{null};
+    exprs.conditional_error_capture = &.{null};
+
+    const generated = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    errdefer std.debug.print("generated constructors:\n{s}\n", .{generated});
+
+    try testing.expect(std.mem.indexOf(u8, generated, "T.fromSlice(data, 0)") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "T.empty") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "@as(") == null);
+    try runGeneratedLoop(generated, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\const List = struct {
+        \\    items: []const u8,
+        \\    pub const empty: List = .{ .items = "" };
+        \\
+        \\    pub fn fromSlice(items: []const u8, _: usize) List {
+        \\        return .{ .items = items };
+        \\    }
+        \\};
+        \\
+        \\test "both branches produce the requested type" {
+        \\    try std.testing.expectEqualStrings("abc", gen.choose(List, "abc", true).items);
+        \\    try std.testing.expectEqualStrings("", gen.choose(List, "abc", false).items);
+        \\}
+    );
+}
+
+test "CZ-3: a list selected from a borrowed slice or an empty literal grows without duplicate casts" {
+    var ast = try compileZx(
+        \\export type Input = { data: u8[], keep: bool }
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const items: u8[] = match in.keep {
+        \\        true => in.data,
+        \\        _ => []
+        \\    }
+        \\
+        \\    return items.push('!').value
+        \\}
+    );
+
+    defer freeZig(&ast);
+
+    for (0..ast.nodes.len) |i| {
+        const node: Ast.Node.Index = @fromBackingInt(@intCast(i));
+        var buffer: [2]Ast.Node.Index = undefined;
+        const args = ast.builtinCallParams(&buffer, node) orelse continue;
+
+        if (!std.mem.eql(u8, ast.tokenSlice(ast.nodeMainToken(node)), "@as")) continue;
+
+        const ty = ast.getNodeSource(args[0]);
+        const value = ast.getNodeSource(args[1]);
+
+        if (!std.mem.startsWith(u8, value, ty)) continue;
+
+        const member = value[ty.len..];
+
+        try testing.expect(!std.mem.startsWith(u8, member, ".fromSlice("));
+        try testing.expect(!std.mem.eql(u8, member, ".empty"));
+    }
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "append to both selected lists" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const kept = try gen.execute(&arena, .{ .data = "abc", .keep = true });
+        \\    const fresh = try gen.execute(&arena, .{ .data = "abc", .keep = false });
+        \\
+        \\    try std.testing.expectEqualStrings("abc!", kept);
+        \\    try std.testing.expectEqualStrings("!", fresh);
+        \\}
+    );
+}
+
 test "CZ-3: field-chain .view() bindings inline and literal @intCast index simplifies to ptr[N]" {
     const source =
         \\export type Input = { nums: u64[] }
@@ -2301,10 +2609,10 @@ test "CZ-4: owned loop-carried list updates emit drop without duplicate/mem whil
         defer analysis.deinit();
 
         if (analysis.value == .diagnostic) {
-        std.debug.print("diagnostic ({s}): {s}\n", .{ @tagName(analysis.value.diagnostic.code), analysis.value.diagnostic.message });
+            std.debug.print("diagnostic ({s}): {s}\n", .{ @tagName(analysis.value.diagnostic.code), analysis.value.diagnostic.message });
 
-        return error.TestUnexpectedResult;
-    }
+            return error.TestUnexpectedResult;
+        }
 
         var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analysis }});
 

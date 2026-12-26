@@ -1,7 +1,6 @@
 import encoding from "std:encoding"
 
 import {
-    call_list_view,
     constant_local,
     constant_native_result,
     constant_temp,
@@ -13,8 +12,6 @@ import {
     variable_operand,
     variable_seed,
     variable_aux,
-    ExpressionsBuiltinName as B,
-    ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
 import assignmentPlan from "./assignment_plan"
@@ -127,16 +124,10 @@ export default function (in: Input): Output {
                         origin == constant_temp || origin >= constant_temp_operand
                     const name = try! encoding.decodeUtf8(stmts.constant_name[row])
 
-                    const value = stmts.constant_value[row]
-                    const offset = tree.offsets[value]
-                    const candidate = match tree.tags[value] {
-                        E.Call => tree.call_kind[offset] == call_list_view,
-                        E.Builtin => tree.builtin_name[offset] == B.As,
-                        _ => false
-                    }
-
-                    const local = origin == constant_local && candidate
-                    const track = temp || local || origin == constant_native_result
+                    const track =
+                        temp ||
+                        origin == constant_local ||
+                        origin == constant_native_result
 
                     if (track) {
                         s.scan.synthetics = s.scan.synthetics.set(name, origin).value

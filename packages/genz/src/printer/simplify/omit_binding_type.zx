@@ -1,6 +1,13 @@
 import bytes from "std:bytes"
 
-import { ExpressionsKind as E } from "../model"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as E,
+    ExpressionsUnaryOperator as Unary
+} from "../model"
+import isBoolType from "./boolean_type"
+import constructorMatches from "./constructor_matches"
 import elideAs from "./elide_as"
 import exprEquals from "./expr_eq"
 import unwrapExpr from "./unwrap"
@@ -25,25 +32,43 @@ export default function (in: Input): Output {
             (bytes.equals(field, "empty".bytes) && exprEquals(tree, ann, val))
     }
 
-    const kind = tree.tags[val]
-    const row = tree.offsets[val]
-
-    if (kind == E.Call || kind == E.Field) {
-        const member = kind == E.Call ? tree.call_callee[row] : val
-        const name = kind == E.Call ? "fromSlice" : "empty"
-        const offset = tree.offsets[member]
-
-        if (tree.tags[member] == E.Field &&
-            bytes.equals(tree.field_name[offset], name.bytes)) {
-                const recv = unwrapExpr(tree, input.breaks, tree.field_target[offset])
-
-                if (exprEquals(tree, ann, recv)) {
-                    return true
-                }
-            }
+    if (isBoolType(tree, ann)) {
+        return isBoolRhs(tree, val)
     }
 
-    return isNominalAbiType(tree, ann) && isConcreteRhs(input, val)
+    return constructorMatches(
+        tree,
+        input.breaks,
+        val,
+        ann
+    ) ||
+        (isNominalAbiType(tree, ann) && isConcreteRhs(input, val))
+}
+
+function isBoolRhs(tree: Expressions, val: u32): bool {
+    const row = tree.offsets[val]
+
+    return match tree.tags[val] {
+        E.Boolean => true,
+        E.Unary => tree.unary_operator[row] == Unary.Not,
+        E.Binary => match tree.binary_operator[row] {
+            Op.Equal => true,
+            Op.NotEqual => true,
+            Op.Less => true,
+            Op.LessEqual => true,
+            Op.Greater => true,
+            Op.GreaterEqual => true,
+            Op.LogicalAnd => true,
+            Op.LogicalOr => true,
+            _ => false
+        },
+        E.Builtin => match tree.builtin_name[row] {
+            B.HasField => true,
+            B.HasDecl => true,
+            _ => false
+        },
+        _ => false
+    }
 }
 
 function resolve(input: Step, id: u32): u32 {

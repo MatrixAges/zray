@@ -1,8 +1,6 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { placementStorageFree } from "@/analysis/uniqueness/order"
-
 import type { Table } from "core/type_table/model"
 
 export type Input = { types: Table, borrowed: bool[], id: u32 }
@@ -20,10 +18,6 @@ export default function (in: Input): Output {
 
     if (root >= types.kinds.length) {
         return true
-    }
-
-    if (placementStorageFree([types, id])) {
-        return false
     }
 
     const seen: bool[] = Array.filled(types.kinds.length, false)

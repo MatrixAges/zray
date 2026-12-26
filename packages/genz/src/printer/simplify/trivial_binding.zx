@@ -44,7 +44,10 @@ export default function (in: Input): Output {
         return literal(tree, args[1])
     }
 
-    if (annotation.is_not_null && !booleanType(input, annotation)) {
+    if (
+        annotation.is_not_null &&
+            !booleanType(tree, unwrapExpr(tree, input.breaks, annotation))
+    ) {
         return false
     }
 

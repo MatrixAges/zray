@@ -6,6 +6,7 @@ import {
     constant_temp,
     constant_temp_operand,
     constant_user,
+    ExpressionsBuiltinName as B,
     ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
@@ -45,12 +46,14 @@ export default function (in: Input): Output {
     }
 
     const positions: Map<u64, u64> = Map.empty()
+    const forwarded: Map<u64, Item> = Map.empty()
     const omitted: bool[] = Array.filled(items.length, false)
     const zero: u32 = 0
 
     const plan = loop({
         i: items.length,
         positions,
+        forwarded,
         omitted,
         any_omitted: false,
         substitutions,
@@ -117,6 +120,7 @@ export default function (in: Input): Output {
 
                 if (use.is_not_null && !use.blocked) {
                     const position = s.positions.get(use.stmt)
+                    const forward = s.forwarded.get(use.stmt)
                     const ordered = use.ordered && !use.conditional
                     const reachable = match {
                         position.is_not_null =>
@@ -130,25 +134,42 @@ export default function (in: Input): Output {
 
                     const rhs = item.value ?? stmts.constant_value[row]
                     const tree = in.ast[0].expressions
-                    const view = viewReceiver(tree, unwrapExpr(tree, in.breaks, rhs))
+                    const unwrapped = unwrapExpr(tree, in.breaks, rhs)
+                    const view = viewReceiver(tree, unwrapped)
                     const simple_view =
                         view.is_not_null &&
                         tree.tags[fieldRoot(tree, view)] == E.Identifier
+                    const named_cast =
+                        tree.tags[unwrapped] == E.Builtin &&
+                        tree.builtin_name[tree.offsets[unwrapped]] == B.As
+                    const named_view_or_cast = view.is_not_null || named_cast
+
+                    const fallback = match {
+                        immediate => s.eager_item,
+                        position.is_not_null => items[position],
+                        _ => items[i + 1]
+                    }
+                    const target = forward ?? fallback
+
+                    const single =
+                        use.count == 1 &&
+                        (forward.is_not_null || target.owner == use.stmt)
+                    const assignment = single && stmts.tags[target.id] == S.Assignment
+                    const can_move_named = named_view_or_cast || assignment
 
                     const movable = match {
-                        named || simple_view => false,
+                        simple_view => false,
+                        named && !can_move_named => false,
                         use.count != 1 => false,
                         weight.is_not_null => (reachable && weight <= 24) || immediate,
                         _ => immediate
                     }
 
-                    const target = match {
-                        immediate => s.eager_item,
-                        position.is_not_null => items[position],
-                        _ => items[i + 1]
-                    }
+                    const safe = (movable || assignment) && typeSafe(in, item, target)
+                    const alias_origin = temp || (named && named_view_or_cast)
+                    const can_alias = alias_origin && (!assignment || safe)
 
-                    if (movable && typeSafe(in, item, target)) {
+                    if (movable && safe) {
                         s.omitted[i] = true
                         s.substitutions = s.substitutions.set(use.id, rhs).value
                         s.eager_active = same_stmt
@@ -156,10 +177,32 @@ export default function (in: Input): Output {
                         if (same_stmt && earlier) {
                             s.eager_order = use.order
                         }
-                    } else if (aliasable && trivial(in, item, use.count)) {
+
+                        const identity =
+                            stmts.constant_type_expr[row].is_null &&
+                            stmts.tags[target.id] == S.Assignment &&
+                            tree.tags[unwrapped] == E.Identifier
+
+                        if (identity && position.is_not_null) {
+                            s.forwarded = s.forwarded.set(
+                                item.owner,
+                                { ...target, value: unwrapped }
+                            ).value
+                            s.positions = s.positions.set(item.owner, position).value
+
+                            if (same_stmt) {
+                                s.eager_active = true
+                                s.eager_stmt = item.owner
+                                s.eager_order = u64.max
+                            }
+                        }
+                    } else if (can_alias && trivial(in, item, use.count)) {
                         s.omitted[i] = true
                         s.aliases = s.aliases.set(name, rhs).value
-                        s.eager_active = false
+
+                        if (use.stmt == s.eager_stmt) {
+                            s.eager_active = false
+                        }
                     }
                 }
 
@@ -170,7 +213,11 @@ export default function (in: Input): Output {
                     s.eager_item = item
                 }
 
-                if (!s.omitted[i] || !s.aliases.has(name)) {
+                const track_position =
+                    !s.forwarded.has(item.owner) &&
+                    (!s.omitted[i] || !s.aliases.has(name))
+
+                if (track_position) {
                     s.positions = s.positions.set(item.owner, i).value
                 }
 

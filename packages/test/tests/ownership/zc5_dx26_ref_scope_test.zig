@@ -51,10 +51,16 @@ const suffix =
 const cold = "score({ frame: { items: grown, a: 1, b: 2, c: 3, d: 4 }, tag: 10 })";
 
 fn check(comptime body: []const u8, branch: []const u8, escapes: bool, expected: [2]u64) !void {
-    const allocator = std.testing.allocator;
-    const bundle = try analyzeAndEmit(allocator, prefix ++ body ++ suffix);
+    const bundle = try analyzeAndEmit(std.testing.allocator, prefix ++ body ++ suffix);
 
-    defer bundle.deinit(allocator);
+    defer bundle.deinit(std.testing.allocator);
+
+    try checkBundle(bundle, branch, escapes, expected);
+}
+
+fn checkBundle(bundle: compiler.zig.Bundle, branch: []const u8, escapes: bool, expected: [2]u64) !void {
+    const allocator = std.testing.allocator;
+
     errdefer std.debug.print("generated Zig:\n{s}\n", .{bundle.source});
 
     const start = std.mem.indexOf(u8, bundle.source, "fn executeState(") orelse
@@ -68,6 +74,7 @@ fn check(comptime body: []const u8, branch: []const u8, escapes: bool, expected:
 
     if (escapes) {
         try std.testing.expect(slot < decision);
+        try std.testing.expect(std.mem.indexOf(u8, function[decision..], "var state_reference_") == null);
     } else {
         try std.testing.expect(decision < slot);
         try std.testing.expect(std.mem.indexOf(u8, function[decision..slot], ": {") != null);
@@ -105,8 +112,8 @@ fn check(comptime body: []const u8, branch: []const u8, escapes: bool, expected:
         const child = try std.process.run(allocator, std.testing.io, .{
             .cwd = .{ .path = dir_path },
             .argv = &.{
-                "zig", "test", mode, "--dep", "application", "-Mroot=runner.zig",
-                mode, "--dep", "zxc_abi", "-Mapplication=app.zig", mode, "-Mzxc_abi=types.zig",
+                "zig", "test",  mode,      "--dep",                 "application", "-Mroot=runner.zig",
+                mode,  "--dep", "zxc_abi", "-Mapplication=app.zig", mode,          "-Mzxc_abi=types.zig",
             },
             .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
         });
@@ -134,7 +141,9 @@ test "DX-26 union match keeps the temporary inside the payload arm" {
     try check(
         "const choice: Choice = in.mode == 0 ? Choice.Cold(in.seed) : Choice.Fast\n" ++
             "return match choice { Choice.Cold(v) => " ++ cold ++ " + v, _ => in.seed }",
-        "switch (", false, .{ 25, 3 },
+        "switch (",
+        false,
+        .{ 25, 3 },
     );
 }
 
@@ -162,6 +171,42 @@ test "DX-26 a slice-bearing value result keeps the temporary inside the match ar
             "    _ => { items: grown, total: " ++ cold ++ " }\n" ++
             "}\n" ++
             "return result.total + result.items[0]",
-        "if (", false, .{ 7, 25 },
+        "if (",
+        false,
+        .{ 7, 25 },
     );
+}
+
+test "DX-51: both scalar record slots outlive the match arms that construct them" {
+    const bundle = try analyzeAndEmit(std.testing.allocator,
+        \\export type BigScalar = {
+        \\    a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64
+        \\}
+        \\export type Request = { big: BigScalar, tag: u64 }
+        \\export type Input = { mode: u64, seed: u64 }
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const req: Request = match in.mode {
+        \\        0 => {
+        \\            big: { a: in.seed, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 },
+        \\            tag: 10
+        \\        },
+        \\        _ => {
+        \\            big: { a: 9, b: 8, c: 7, d: 6, e: 5, f: 4, g: 3, h: in.seed },
+        \\            tag: 20
+        \\        }
+        \\    }
+        \\
+        \\    const values: u64[] = Array.withCapacity(2)
+        \\    const pair = values.push(req.big.a).value.push(req.big.h).value
+        \\
+        \\    return req.tag + pair[0] * 100 + pair[1]
+        \\}
+    );
+
+    defer bundle.deinit(std.testing.allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "big: *const ") != null);
+    try checkBundle(bundle, "if (", true, .{ 318, 923 });
 }

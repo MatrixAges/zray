@@ -1,16 +1,17 @@
 import bytes from "std:bytes"
 
 import {
-    call_list_from_slice,
-    ExpressionsBuiltinName,
+    ExpressionsBuiltinName as B,
     ExpressionsKind as E,
     StatementsKind as S
 } from "../model"
 import booleanType from "./boolean_type"
+import constructorMatches from "./constructor_matches"
 import exprEquals from "./expr_eq"
 import returnOperand from "./return_operand"
 import unwrapExpr from "./unwrap"
 
+import type { Breaks, Expressions } from "../model"
 import type { Plan, Item } from "./model"
 
 export type Input = [Plan, Item, Item]
@@ -25,11 +26,34 @@ export default function (in: Input): Output {
     const row = stmts.offsets[item.id]
     const annotation = stmts.constant_type_expr[row]
     const expr = item.value ?? stmts.constant_value[row]
+    const rhs = unwrapExpr(tree, input.breaks, expr)
 
-    const defines_type = match tree.tags[expr] {
+    const kind = stmts.tags[next.id]
+    const next_row = stmts.offsets[next.id]
+
+    if (kind == S.Assignment) {
+        const target = stmts.assignment_target[next_row]
+
+        if (
+            next.field_id.is_not_null ||
+                !simpleAssignTarget(tree, input.breaks, target)
+        ) {
+            return false
+        }
+
+        const value = next.value ?? stmts.assignment_value[next_row]
+        const operand = unwrapExpr(tree, input.breaks, value)
+
+        return referencesBinding(tree, operand, stmts.constant_name[row]) &&
+            safeAssignRhs(input, rhs, annotation)
+    }
+
+    const defines_type = match tree.tags[rhs] {
         E.StructType => true,
         E.ExternStructType => true,
         E.UnionType => true,
+        E.EnumType => true,
+        E.OpaqueType => true,
         _ => false
     }
 
@@ -37,14 +61,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (annotation.is_null || booleanType(input, annotation)) {
+    if (annotation.is_null) {
         return true
     }
 
     const ty = unwrapExpr(tree, input.breaks, annotation)
-    const rhs = unwrapExpr(tree, input.breaks, expr)
 
-    if (matchesType(input, ty, rhs)) {
+    if (booleanType(tree, ty) || matchesType(input, ty, rhs)) {
         return true
     }
 
@@ -61,9 +84,6 @@ export default function (in: Input): Output {
     if (next.field_id.is_not_null) {
         return false
     }
-
-    const kind = stmts.tags[next.id]
-    const next_row = stmts.offsets[next.id]
 
     if (kind == S.Constant || kind == S.Variable) {
         const next_ty = match kind {
@@ -99,29 +119,64 @@ export default function (in: Input): Output {
 
     const returned = unwrapExpr(tree, input.breaks, value)
 
-    if (tree.tags[returned] != E.Identifier) {
-        return false
+    return referencesBinding(tree, returned, stmts.constant_name[row])
+}
+
+function referencesBinding(tree: Expressions, id: u32, name: u8[]): bool {
+    return tree.tags[id] == E.Identifier &&
+        bytes.equals(name, tree.identifier[tree.offsets[id]])
+}
+
+function simpleAssignTarget(tree: Expressions, breaks: Breaks, target: u32): bool {
+    return loop({ id: unwrapExpr(tree, breaks, target) }, {
+        while: s => tree.tags[s.id] == E.Field,
+        next: s => {
+            s.id = unwrapExpr(tree, breaks, tree.field_target[tree.offsets[s.id]])
+        },
+        return: s => tree.tags[s.id] == E.Identifier
+    })
+}
+
+function safeAssignRhs(input: Plan, id: u32, annotation: u32?): bool {
+    const tree = input.ast[0].expressions
+    const row = tree.offsets[id]
+    const kind = tree.tags[id]
+    const cast = kind == E.Builtin && tree.builtin_name[row] == B.As
+
+    if (kind == E.Object || cast) {
+        if (annotation.is_not_null) {
+            return matchesType(input, unwrapExpr(tree, input.breaks, annotation), id)
+        }
+
+        return cast || tree.object_type_expr[row].is_not_null
     }
 
-    return bytes.equals(stmts.constant_name[row], tree.identifier[tree.offsets[returned]])
+    return match kind {
+        E.Identifier => true,
+        E.Field => true,
+        E.Index => true,
+        E.Dereference => true,
+        E.OptionalUnwrap => true,
+        E.Call => true,
+        E.TryValue => tree.tags[tree.try_value[row]] == E.Call,
+        E.Boolean => true,
+        E.Integer => true,
+        E.Binary => true,
+        E.Unary => true,
+        E.Array => true,
+        E.Builtin => match tree.builtin_name[row] {
+            B.HasField => true,
+            B.HasDecl => true,
+            _ => false
+        },
+        _ => false
+    }
 }
 
 function matchesType(input: Plan, ty: u32, value: u32): bool {
     const tree = input.ast[0].expressions
     const rhs = unwrapExpr(tree, input.breaks, value)
     const offset = tree.offsets[rhs]
-
-    if (tree.tags[rhs] == E.Call && tree.call_kind[offset] == call_list_from_slice) {
-        const callee = tree.call_callee[offset]
-
-        if (tree.tags[callee] != E.Field) {
-            return false
-        }
-
-        const target = tree.field_target[tree.offsets[callee]]
-
-        return exprEquals(tree, ty, unwrapExpr(tree, input.breaks, target))
-    }
 
     if (tree.tags[rhs] == E.Object) {
         const object = tree.object_type_expr[offset]
@@ -130,13 +185,17 @@ function matchesType(input: Plan, ty: u32, value: u32): bool {
             exprEquals(tree, ty, unwrapExpr(tree, input.breaks, object))
     }
 
-    if (tree.tags[rhs] == E.Builtin &&
-        tree.builtin_name[offset] == ExpressionsBuiltinName.As) {
-            const args = tree.builtin_arguments[offset]
+    if (tree.tags[rhs] == E.Builtin && tree.builtin_name[offset] == B.As) {
+        const args = tree.builtin_arguments[offset]
 
-            return args.length == 2 &&
-                exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
-        }
+        return args.length == 2 &&
+            exprEquals(tree, ty, unwrapExpr(tree, input.breaks, args[0]))
+    }
 
-    return false
+    return constructorMatches(
+        tree,
+        input.breaks,
+        rhs,
+        ty
+    )
 }
