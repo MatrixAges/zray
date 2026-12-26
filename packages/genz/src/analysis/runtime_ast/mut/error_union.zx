@@ -1,0 +1,37 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { ErrorUnionSpec, State } from "./model"
+
+export default function errorUnion(mut s: State, spec: ErrorUnionSpec): u32 {
+    const errs = spec.errors
+    const empty_errs: u8[][] = []
+    const src_errs: string[] = errs.or_empty
+
+    const converted_errs = loop({ items: empty_errs, pos: 0 }, {
+        while: x => x.pos < src_errs.length,
+        next: x => {
+            x.items = x.items.push(src_errs[x.pos].bytes).value
+            x.pos += 1
+        },
+        return: x => x.items
+    })
+
+    const err_bytes: u8[][]? = errs.is_not_null ? converted_errs : null
+    const offset = s.extra.error_union_payload.length
+    const id = exprHeader(s.context, ExpressionsKind.ErrorUnion, offset)
+
+    if (id.is_null) {
+        s.valid = false
+
+        return 0
+    }
+
+    s.extra.error_union_payload = s.extra.error_union_payload.push(spec.payload).value
+    s.extra.error_union_errors = s.extra.error_union_errors.push(err_bytes).value
+
+    s.extra.error_union_inferred =
+        s.extra.error_union_inferred.push(spec.inferred).value
+
+    return id
+}

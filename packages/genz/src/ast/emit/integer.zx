@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function integer(mut ctx: Context, value: u64): u32 {
+    const offset = ctx.expressions.integer.length
+    const id = exprHeader(ctx, ExpressionsKind.Integer, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.integer = ctx.expressions.integer.push(value).value
+
+    return id
+}

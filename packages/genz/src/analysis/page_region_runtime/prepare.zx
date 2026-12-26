@@ -2,19 +2,17 @@ import {
     alignedConstSlice,
     constSlice,
     identifier,
-    initialize,
     integer,
     primitive,
     unit
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsKind, ExpressionsPrimitive as P } from "@/printer/model"
 
-import { emptyState, wrapper } from "../runtime_ast"
+import { wrapper } from "../runtime_ast/mut"
 
-import type { Input, State } from "../runtime_ast"
+import type { State } from "../runtime_ast"
 
 export type Prepared = {
-    state: State,
     u8_prim: u32,
     u64_prim: u32,
     usize_prim: u32,
@@ -37,66 +35,48 @@ export type Prepared = {
     page_region_id: u32
 }
 
-export type Output = Prepared
-
-export default function (in: Input): Output {
-    const start = initialize(in.bases)
-    const u8_prim = primitive({ state: start, value: P.U8 })
-    const u64_prim = primitive({ state: u8_prim.state, value: P.U64 })
-    const usize_prim = primitive({ state: u64_prim.state, value: P.Usize })
-    const void_prim = primitive({ state: usize_prim.state, value: P.Void })
-    const zero = integer({ state: void_prim.state, value: 0 })
-
-    const u8_const_slice = constSlice({ state: zero.state, value: u8_prim.id })
-
-    const u8_aligned_slice = alignedConstSlice({
-        state: u8_const_slice.state,
-        alignment: 4096,
-        element: u8_prim.id
-    })
-
-    const self_id = identifier({ state: u8_aligned_slice.state, name: "self".bytes })
-    const size_id = identifier({ state: self_id.state, name: "size".bytes })
-    const offset_id = identifier({ state: size_id.state, name: "offset".bytes })
-    const src_id = identifier({ state: offset_id.state, name: "src".bytes })
-    const value_id = identifier({ state: src_id.state, name: "value".bytes })
-    const byte_len_id = identifier({ state: value_id.state, name: "byte_len".bytes })
-    const off_id = identifier({ state: byte_len_id.state, name: "off".bytes })
-    const count_id = identifier({ state: off_id.state, name: "count".bytes })
-    const raw_id = identifier({ state: count_id.state, name: "raw".bytes })
-    const ptr_id = identifier({ state: raw_id.state, name: "ptr".bytes })
-    const page_region_id = identifier({ state: ptr_id.state, name: "PageRegion".bytes })
-    const unit_val = unit(page_region_id.state)
-
-    const base_state = emptyState({ source: in, context: unit_val.state })
-
-    const u8_many = wrapper({
-        state: base_state,
-        kind: ExpressionsKind.ManyPointer,
-        value: u8_prim.id
-    })
+export default function prepare(mut s: State): Prepared {
+    const u8_prim = primitive(s.context, P.U8)
+    const u64_prim = primitive(s.context, P.U64)
+    const usize_prim = primitive(s.context, P.Usize)
+    const void_prim = primitive(s.context, P.Void)
+    const zero = integer(s.context, 0)
+    const u8_const_slice = constSlice(s.context, u8_prim)
+    const u8_aligned_slice = alignedConstSlice(s.context, 4096, u8_prim)
+    const self_id = identifier(s.context, "self".bytes)
+    const size_id = identifier(s.context, "size".bytes)
+    const offset_id = identifier(s.context, "offset".bytes)
+    const src_id = identifier(s.context, "src".bytes)
+    const value_id = identifier(s.context, "value".bytes)
+    const byte_len_id = identifier(s.context, "byte_len".bytes)
+    const off_id = identifier(s.context, "off".bytes)
+    const count_id = identifier(s.context, "count".bytes)
+    const raw_id = identifier(s.context, "raw".bytes)
+    const ptr_id = identifier(s.context, "ptr".bytes)
+    const page_region_id = identifier(s.context, "PageRegion".bytes)
+    const unit_val = unit(s.context)
+    const u8_many = wrapper(s, ExpressionsKind.ManyPointer, u8_prim)
 
     return {
-        state: u8_many.state,
-        u8_prim: u8_prim.id,
-        u64_prim: u64_prim.id,
-        usize_prim: usize_prim.id,
-        void_prim: void_prim.id,
-        zero: zero.id,
-        unit_val: unit_val.id,
-        u8_many: u8_many.id,
-        u8_const_slice: u8_const_slice.id,
-        u8_aligned_slice: u8_aligned_slice.id,
-        self_id: self_id.id,
-        size_id: size_id.id,
-        offset_id: offset_id.id,
-        src_id: src_id.id,
-        value_id: value_id.id,
-        byte_len_id: byte_len_id.id,
-        off_id: off_id.id,
-        count_id: count_id.id,
-        raw_id: raw_id.id,
-        ptr_id: ptr_id.id,
-        page_region_id: page_region_id.id
+        u8_prim,
+        u64_prim,
+        usize_prim,
+        void_prim,
+        zero,
+        unit_val,
+        u8_many,
+        u8_const_slice,
+        u8_aligned_slice,
+        self_id,
+        size_id,
+        offset_id,
+        src_id,
+        value_id,
+        byte_len_id,
+        off_id,
+        count_id,
+        raw_id,
+        ptr_id,
+        page_region_id
     }
 }

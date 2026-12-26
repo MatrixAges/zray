@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function tryValue(mut ctx: Context, value: u32): u32 {
+    const offset = ctx.expressions.try_value.length
+    const id = exprHeader(ctx, ExpressionsKind.TryValue, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.try_value = ctx.expressions.try_value.push(value).value
+
+    return id
+}

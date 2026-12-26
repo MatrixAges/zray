@@ -1,4 +1,4 @@
-import { binary, builtin, unary } from "@/ast/context"
+import { binary, builtin, unary } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -8,86 +8,71 @@ import {
 import choose from "./choose"
 import lanes from "./lanes"
 
-import type { Symbols as Input, Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Symbols } from "./model"
 
-export default function (in: Input): Output {
-    if (!in.needs.unary) {
-        return in
+export default function (mut s: State, syms: Symbols): void {
+    if (!syms.needs.unary) {
+        return
     }
 
-    const { value, item, op } = in
+    const { value, item, op } = syms
 
-    const mask = builtin({ state: in.rows.context, name: Fn.Splat, arguments: [in.no] })
+    const mask = builtin(s.context, Fn.Splat, [syms.no])
+    const typed = builtin(s.context, Fn.As, [syms.value_type, mask])
 
-    const typed = builtin({
-        state: mask.state,
-        name: Fn.As,
-        arguments: [in.value_type, mask.id]
-    })
+    const logical = binary(
+        s.context,
+        Op.Equal,
+        value,
+        typed
+    )
 
-    const logical = binary({
-        state: typed.state,
-        operator: Op.Equal,
-        left: value,
-        right: typed.id
-    })
+    const negate = unary(s.context, Unary.Negate, value)
+    const bits = unary(s.context, Unary.BitNot, value)
 
-    const negate = unary({ state: logical.state, operator: Unary.Negate, operand: value })
-    const bits = unary({ state: negate.state, operator: Unary.BitNot, operand: value })
-
-    const other = choose({
-        state: bits.state,
+    const other = choose(
+        s.context,
         op,
-        name: "bit_not",
-        yes: bits.id,
-        no: logical.id
-    })
+        "bit_not",
+        bits,
+        logical
+    )
 
-    const native = choose({
-        state: other.state,
+    const native = choose(
+        s.context,
         op,
-        name: "negate",
-        yes: negate.id,
-        no: other.id
-    })
+        "negate",
+        negate,
+        other
+    )
 
-    const not_item = unary({ state: native.state, operator: Unary.Not, operand: item })
+    const not_item = unary(s.context, Unary.Not, item)
+    const neg_item = unary(s.context, Unary.Negate, item)
+    const bit_item = unary(s.context, Unary.BitNot, item)
 
-    const neg_item = unary({
-        state: not_item.state,
-        operator: Unary.Negate,
-        operand: item
-    })
-
-    const bit_item = unary({
-        state: neg_item.state,
-        operator: Unary.BitNot,
-        operand: item
-    })
-
-    const rest = choose({
-        state: bit_item.state,
+    const rest = choose(
+        s.context,
         op,
-        name: "bit_not",
-        yes: bit_item.id,
-        no: not_item.id
-    })
+        "bit_not",
+        bit_item,
+        not_item
+    )
 
-    const scalar = choose({
-        state: rest.state,
+    const scalar = choose(
+        s.context,
         op,
-        name: "negate",
-        yes: neg_item.id,
-        no: rest.id
-    })
+        "negate",
+        neg_item,
+        rest
+    )
 
-    return lanes({
-        source: { ...in, rows.context: scalar.state },
+    lanes(s, syms, {
         name: "unary",
-        params: [in.op_param, in.value_param],
-        return_type: in.value_type,
-        count: in.value_len,
-        native: native.id,
-        scalar: scalar.id
+        params: [syms.op_param, syms.value_param],
+        return_type: syms.value_type,
+        count: syms.value_len,
+        native,
+        scalar
     })
 }

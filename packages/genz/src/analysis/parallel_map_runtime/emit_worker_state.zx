@@ -1,70 +1,52 @@
-import { builtin, call, fixedArray, text } from "@/ast/context"
+import integers from "std:integer"
+
+import { builtin, call, fixedArray, text } from "@/ast/emit"
 import { ExpressionsBuiltinName as B, ExpressionsKind } from "@/printer/model"
 
-import { containerType, wrapper } from "../runtime_ast"
+import { containerType, wrapper } from "../runtime_ast/mut"
 import emitRunWorker from "./emit_run_worker"
 
-import type { Node } from "../runtime_ast"
+import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Input = Prepared
+export default function emitWorkerState(mut s: State, p: Prepared): u32 {
+    const rw_decls_start =
+        s.source.declaration_base + integers.narrow(s.declarations.tags.length)
 
-export type Output = Node
+    emitRunWorker(s, p)
 
-export default function (in: Input): Output {
-    const after_rw = emitRunWorker(in)
+    const init_enum = text(s.context, ExpressionsKind.EnumLiteral, "init".bytes)
 
-    const init_enum = text({
-        state: after_rw.context,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "init".bytes
-    })
+    const init_zero = call(
+        s.context,
+        init_enum,
+        [p.zero],
+        false
+    )
 
-    const init_zero = call({
-        state: init_enum.state,
-        callee: init_enum.id,
-        arguments: [in.zero],
-        fallible: false
-    })
+    const init_false = call(
+        s.context,
+        init_enum,
+        [p.no],
+        false
+    )
 
-    const init_false = call({
-        state: init_zero.state,
-        callee: init_enum.id,
-        arguments: [in.no],
-        fallible: false
-    })
+    const splat_null = builtin(s.context, B.Splat, [p.null_val])
+    const opt_err = wrapper(s, ExpressionsKind.OptionalType, p.err_type_id)
+    const err_arr = fixedArray(s.context, p.max_workers_val, opt_err)
 
-    const splat_null = builtin({
-        state: init_false.state,
-        name: B.Splat,
-        arguments: [in.null_val]
-    })
-
-    const opt_err = wrapper({
-        state: { ...after_rw, context: splat_null.state },
-        kind: ExpressionsKind.OptionalType,
-        value: in.err_type_id
-    })
-
-    const err_arr = fixedArray({
-        state: opt_err.state.context,
-        length: in.max_workers_val,
-        element: opt_err.id
-    })
-
-    return containerType({
-        state: { ...opt_err.state, context: err_arr.state },
+    return containerType(s, {
         fields: [
-            { name: "items", value: in.in_const_slice },
-            { name: "out", value: in.out_slice },
-            { name: "ctx", value: in.ctx_type },
-            { name: "shared_alloc", value: in.alloc_type },
-            { name: "chunk", value: in.usize_prim },
-            { name: "next", value: in.atomic_usize_type, default_value: init_zero.id },
-            { name: "failed", value: in.atomic_bool_type, default_value: init_false.id },
-            { name: "errors", value: err_arr.id, default_value: splat_null.id }
+            { name: "items", value: p.in_const_slice },
+            { name: "out", value: p.out_slice },
+            { name: "ctx", value: p.ctx_type },
+            { name: "shared_alloc", value: p.alloc_type },
+            { name: "chunk", value: p.usize_prim },
+            { name: "next", value: p.atomic_usize_type, default_value: init_zero },
+            { name: "failed", value: p.atomic_bool_type, default_value: init_false },
+            { name: "errors", value: err_arr, default_value: splat_null }
         ],
-        decls_start: in.rw_decls_start,
+        decls_start: rw_decls_start,
         decls_count: 1
     })
 }

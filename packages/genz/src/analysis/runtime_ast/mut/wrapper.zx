@@ -1,0 +1,34 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { State } from "./model"
+
+export default function wrapper(mut s: State, kind: ExpressionsKind, value: u32): u32 {
+    const offset = match kind {
+        ExpressionsKind.ManyPointer => s.extra.many_pointer.length,
+        ExpressionsKind.ConstPointer => s.extra.const_pointer.length,
+        ExpressionsKind.MutableSlice => s.extra.mutable_slice.length,
+        _ => s.extra.optional_type.length
+    }
+
+    const id = exprHeader(s.context, kind, offset)
+
+    if (id.is_null) {
+        s.valid = false
+
+        return 0
+    }
+
+    switch (kind) {
+        case ExpressionsKind.ManyPointer:
+            s.extra.many_pointer = s.extra.many_pointer.push(value).value
+        case ExpressionsKind.ConstPointer:
+            s.extra.const_pointer = s.extra.const_pointer.push(value).value
+        case ExpressionsKind.MutableSlice:
+            s.extra.mutable_slice = s.extra.mutable_slice.push(value).value
+        default:
+            s.extra.optional_type = s.extra.optional_type.push(value).value
+    }
+
+    return id
+}

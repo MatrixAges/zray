@@ -1,0 +1,28 @@
+import type { FieldSpec } from "../model"
+
+export type { Context } from "@/ast/emit"
+export type { FieldSpec, Input, Output, State } from "../model"
+
+export type FnSpec = {
+    name: string,
+    params: FieldSpec[],
+    return_type: u32,
+    body_start: u32,
+    body_count: u32,
+    inlined?: bool,
+    no_inline?: bool,
+    exported: bool
+}
+
+export type ConstSpec = {
+    name: string,
+    value: u32,
+    type_expr?: u32,
+    exported: bool
+}
+
+export type ContainerSpec = { fields: FieldSpec[], decls_start: u32, decls_count: u32 }
+
+export type ErrorUnionSpec = { payload: u32, errors?: string[], inferred: bool }
+
+export type ObjectValuesSpec = { type_expr?: u32, names: u8[][], values: u32[] }

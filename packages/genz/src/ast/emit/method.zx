@@ -1,0 +1,52 @@
+import call from "./call"
+import pushField from "./push_field"
+
+import type { Context } from "./model"
+
+export default function method(
+    mut ctx: Context,
+    target: u32,
+    path: string[],
+    arguments: u32[]
+): u32 {
+    const base = ctx.source.expression_base
+
+    const callee = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        id: target,
+        index: 0
+    }, {
+        while: current => current.index < path.length && current.valid,
+        next: current => {
+            const node = current.id
+
+            const next_id = pushField(
+                mut current.exprs,
+                base,
+                node,
+                path[current.index].bytes
+            )
+
+            if (next_id.is_null) {
+                current.valid = false
+                current.id = 0
+            } else {
+                current.id = next_id
+            }
+
+            current.index += 1
+        },
+        return: current => current.pick("exprs", "valid", "id")
+    })
+
+    ctx.expressions = callee.exprs
+    ctx.valid = callee.valid
+
+    return call(
+        ctx,
+        callee.id,
+        arguments,
+        false
+    )
+}

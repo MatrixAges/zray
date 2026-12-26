@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import type { Columns } from "@/ast/fields"
+import type { FieldSpec, State } from "./model"
+
+export default function appendFields(
+    mut s: State,
+    fields: FieldSpec[]
+): { start: u32, count: u32 } {
+    const start = s.context.source.field_base + integers.narrow(s.fields.name.length)
+
+    if (fields.is_not_empty) {
+        const next_fields = loop({ table: s.fields, pos: 0 }, {
+            while: cur => cur.pos < fields.length,
+            next: cur => {
+                appendField(mut cur.table, fields[cur.pos])
+                cur.pos += 1
+            },
+            return: cur => cur.table
+        })
+
+        s.fields = next_fields
+    }
+
+    return { start, count: integers.narrow(fields.length) }
+}
+
+function appendField(mut table: Columns, f: FieldSpec): void {
+    table.name = table.name.push(f.name.bytes).value
+    table.value = table.value.push(f.value).value
+    table.default_value = table.default_value.push(f.default_value).value
+
+    table.comptime_parameter =
+        table.comptime_parameter.push(f.comptime_parameter.or_false).value
+}

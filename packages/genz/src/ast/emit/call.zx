@@ -1,0 +1,64 @@
+import { call_regular, ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function call(
+    mut ctx: Context,
+    callee: u32,
+    arguments: u32[],
+    fallible: bool
+): u32 {
+    const call_offset = ctx.expressions.call_callee.length
+    const call_id = exprHeader(ctx, ExpressionsKind.Call, call_offset)
+
+    if (call_id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.call_callee = ctx.expressions.call_callee.push(callee).value
+    ctx.expressions.call_kind = ctx.expressions.call_kind.push(call_regular).value
+
+    ctx.expressions.call_arguments =
+        ctx.expressions.call_arguments.push(arguments).value
+
+    if (!fallible) {
+        return call_id
+    }
+
+    if (ctx.source.capture.is_null) {
+        const try_offset = ctx.expressions.try_value.length
+        const try_id = exprHeader(ctx, ExpressionsKind.TryValue, try_offset)
+
+        if (try_id.is_null) {
+            return 0
+        }
+
+        ctx.expressions.try_value = ctx.expressions.try_value.push(call_id).value
+
+        return try_id
+    }
+
+    const catch_offset = ctx.expressions.catch_value_value.length
+    const catch_id = exprHeader(ctx, ExpressionsKind.CatchValue, catch_offset)
+
+    if (catch_id.is_null) {
+        return 0
+    }
+
+    const capture = ctx.source.capture
+
+    ctx.expressions.catch_value_value =
+        ctx.expressions.catch_value_value.push(call_id).value
+
+    ctx.expressions.catch_value_capture =
+        ctx.expressions.catch_value_capture.push(capture.name).value
+
+    ctx.expressions.catch_value_label =
+        ctx.expressions.catch_value_label.push(capture.label).value
+
+    ctx.expressions.catch_value_result =
+        ctx.expressions.catch_value_result.push(capture.failure).value
+
+    return catch_id
+}

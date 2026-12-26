@@ -1,0 +1,29 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function text(mut ctx: Context, kind: ExpressionsKind, value: u8[]): u32 {
+    const offset = match kind {
+        ExpressionsKind.String => ctx.forms.string.length,
+        ExpressionsKind.ErrorValue => ctx.forms.error_value.length,
+        _ => ctx.forms.enum_literal.length
+    }
+
+    const id = exprHeader(ctx, kind, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    switch (kind) {
+        case ExpressionsKind.String:
+            ctx.forms.string = ctx.forms.string.push(value).value
+        case ExpressionsKind.ErrorValue:
+            ctx.forms.error_value = ctx.forms.error_value.push(value).value
+        default:
+            ctx.forms.enum_literal = ctx.forms.enum_literal.push(value).value
+    }
+
+    return id
+}

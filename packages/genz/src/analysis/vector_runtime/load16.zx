@@ -6,68 +6,42 @@ import {
     integer,
     result,
     slice
-} from "@/ast/context"
+} from "@/ast/emit"
 import { ExpressionsBuiltinName as Fn } from "@/printer/model"
 
-import { addFn, callId, stmtPos } from "../runtime_ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn, callId } from "../runtime_ast/mut"
 
-import type { Symbols as Input, Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Symbols } from "./model"
 
-export default function (in: Input): Output {
-    if (!in.needs.load16) {
-        return in
+export default function (mut s: State, syms: Symbols): void {
+    if (!syms.needs.load16) {
+        return
     }
 
-    const { rows } = in
+    const start_pos = stmtPos(s)
+    const width = integer(s.context, 16)
+    const vector = callId(s.context, "Vec", [width, syms.u8_prim])
+    const pair = identifier(s.context, "pair")
+    const source = field(s.context, pair, "0")
+    const offset = field(s.context, pair, "1")
+    const cast = builtin(s.context, Fn.IntCast, [offset])
+    const index = builtin(s.context, Fn.As, [syms.usize_prim, cast])
+    const ptr = field(s.context, source, "ptr")
+    const start = slice(s.context, { target: ptr, start: index })
+    const bytes = slice(s.context, { target: start, start: syms.zero, end: width })
+    const load = dereference(s.context, bytes)
 
-    const width = integer({ state: rows.context, value: 16 })
+    result(s.context, load)
 
-    const vector = callId({
-        state: { ...rows, context: width.state },
-        name: "Vec",
-        arguments: [width.id, in.u8_prim]
+    addFn(s, {
+        name: "load16",
+        params: [{ name: "pair", value: syms.anytype_prim }],
+        return_type: vector,
+        body_start: start_pos,
+        body_count: 1,
+        exported: true,
+        inlined: true
     })
-
-    const pair = identifier({ state: vector.state.context, name: "pair" })
-    const source = field({ state: pair.state, target: pair.id, name: "0" })
-    const offset = field({ state: source.state, target: pair.id, name: "1" })
-
-    const cast = builtin({
-        state: offset.state,
-        name: Fn.IntCast,
-        arguments: [offset.id]
-    })
-
-    const index = builtin({
-        state: cast.state,
-        name: Fn.As,
-        arguments: [in.usize_prim, cast.id]
-    })
-
-    const ptr = field({ state: index.state, target: source.id, name: "ptr" })
-    const start = slice({ state: ptr.state, target: ptr.id, start: index.id })
-
-    const bytes = slice({
-        state: start.state,
-        target: start.id,
-        start: in.zero,
-        end: width.id
-    })
-
-    const load = dereference({ state: bytes.state, value: bytes.id })
-    const body = result({ state: load.state, value: load.id })
-
-    return {
-        ...in,
-        rows: addFn({
-            state: { ...vector.state, context: body },
-            name: "load16",
-            params: [{ name: "pair", value: in.anytype_prim }],
-            return_type: vector.id,
-            body_start: stmtPos(rows),
-            body_count: 1,
-            exported: true,
-            inlined: true
-        })
-    }
 }

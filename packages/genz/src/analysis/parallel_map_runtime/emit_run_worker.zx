@@ -1,39 +1,28 @@
 import {
     binary,
     binding,
+    branch,
     deferExpression,
     identifier,
     pointer,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import {
-    addFn,
-    branchStmt,
-    methodCall,
-    stdPath,
-    stmtPos,
-    whileLoop
-} from "../runtime_ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn, methodCall, stdPath } from "../runtime_ast/mut"
 import { minExpr } from "./ast"
 import emitWorkerInner from "./emit_worker_inner"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Input = Prepared
+export default function emitRunWorker(mut s: State, p: Prepared): void {
+    const inner = emitWorkerInner(s, p)
+    const outer_start = stmtPos(s)
 
-export type Output = State
-
-export default function (in: Input): Output {
-    const p = in
-    const inner = emitWorkerInner(p)
-
-    const outer_start = stmtPos(inner.state)
-
-    const after_outer_brk = branchStmt({
-        state: inner.state,
+    branch(s.context, {
         condition: inner.failed_load_id,
         yes_start: inner.brk_start,
         yes_count: 1,
@@ -41,120 +30,91 @@ export default function (in: Input): Output {
         no_count: 0
     })
 
-    const fetch_add = methodCall({
-        state: after_outer_brk,
-        target: inner.s_next_id,
-        member: "fetchAdd",
-        arguments: [inner.s_chunk_id, inner.mono_lit_id]
-    })
+    const fetch_add = methodCall(
+        s.context,
+        inner.s_next_id,
+        "fetchAdd",
+        [inner.s_chunk_id, inner.mono_lit_id]
+    )
 
-    const bind_start = binding({
-        state: fetch_add.state.context,
-        name: "start".bytes,
-        value: fetch_add.id
-    })
+    binding(s.context, { name: "start".bytes, value: fetch_add })
 
-    const start_ge = binary({
-        state: bind_start,
-        operator: Op.GreaterEqual,
-        left: inner.start_id,
-        right: inner.s_items_len_id
-    })
+    const start_ge = binary(
+        s.context,
+        Op.GreaterEqual,
+        inner.start_id,
+        inner.s_items_len_id
+    )
 
-    const after_ge_brk = branchStmt({
-        state: { ...fetch_add.state, context: start_ge.state },
-        condition: start_ge.id,
+    branch(s.context, {
+        condition: start_ge,
         yes_start: inner.brk_start,
         yes_count: 1,
         no_start: inner.brk_start,
         no_count: 0
     })
 
-    const start_plus = binary({
-        state: after_ge_brk.context,
-        operator: Op.Add,
-        left: inner.start_id,
-        right: inner.s_chunk_id
-    })
+    const start_plus = binary(
+        s.context,
+        Op.Add,
+        inner.start_id,
+        inner.s_chunk_id
+    )
 
-    const end_min = minExpr({
-        state: { ...after_ge_brk, context: start_plus.state },
-        left: start_plus.id,
-        right: inner.s_items_len_id
-    })
+    const end_min = minExpr(s.context, start_plus, inner.s_items_len_id)
 
-    const bind_end = binding({
-        state: end_min.state.context,
-        name: "end".bytes,
-        value: end_min.id
-    })
+    binding(s.context, { name: "end".bytes, value: end_min })
+    variable(s.context, { name: "i".bytes, value: inner.start_id })
 
-    const var_i = variable({ state: bind_end, name: "i".bytes, value: inner.start_id })
+    whileLoop(
+        s.context,
+        {
+            condition: inner.i_lt_end_id,
+            body_start: inner.inner_start,
+            body_count: inner.inner_count
+        }
+    )
 
-    const after_inner_loop = whileLoop({
-        state: { ...end_min.state, context: var_i },
-        condition: inner.i_lt_end_id,
-        body_start: inner.inner_start,
-        body_count: inner.inner_count
-    })
+    const outer_count = stmtPos(s) - outer_start
+    const fn_start = stmtPos(s)
+    const page_alloc = stdPath(s.context, ["heap", "page_allocator"])
+    const arena_id = identifier(s.context, "Arena".bytes)
 
-    const outer_count = stmtPos(after_inner_loop) - outer_start
+    const arena_init = methodCall(
+        s.context,
+        arena_id,
+        "init",
+        [page_alloc]
+    )
 
-    const fn_start = stmtPos(after_inner_loop)
+    variable(s.context, { name: "scratch".bytes, value: arena_init })
 
-    const page_alloc = stdPath({
-        state: after_inner_loop,
-        parts: ["heap", "page_allocator"]
-    })
+    const scr_deinit = methodCall(
+        s.context,
+        p.scratch_id,
+        "deinit",
+        []
+    )
 
-    const arena_id = identifier({ state: page_alloc.state.context, name: "Arena".bytes })
+    deferExpression(s.context, scr_deinit)
 
-    const arena_init = methodCall({
-        state: { ...page_alloc.state, context: arena_id.state },
-        target: arena_id.id,
-        member: "init",
-        arguments: [page_alloc.id]
-    })
+    whileLoop(
+        s.context,
+        { condition: p.yes, body_start: outer_start, body_count: outer_count }
+    )
 
-    const var_scr = variable({
-        state: arena_init.state.context,
-        name: "scratch".bytes,
-        value: arena_init.id
-    })
+    const self_ptr = pointer(s.context, inner.this_t)
+    const body_count = stmtPos(s) - fn_start
 
-    const scr_deinit = methodCall({
-        state: { ...arena_init.state, context: var_scr },
-        target: p.scratch_id,
-        member: "deinit",
-        arguments: []
-    })
-
-    const defer_scr = deferExpression({
-        state: scr_deinit.state.context,
-        value: scr_deinit.id
-    })
-
-    const after_outer_loop = whileLoop({
-        state: { ...scr_deinit.state, context: defer_scr },
-        condition: p.yes,
-        body_start: outer_start,
-        body_count: outer_count
-    })
-
-    const self_ptr = pointer({ state: after_outer_loop.context, value: inner.this_t })
-
-    const ready = { ...after_outer_loop, context: self_ptr.state }
-
-    return addFn({
-        state: ready,
+    addFn(s, {
         name: "runWorker",
         params: [
-            { name: "state", value: self_ptr.id },
+            { name: "state", value: self_ptr },
             { name: "wid", value: p.usize_prim }
         ],
         return_type: p.void_prim,
         body_start: fn_start,
-        body_count: stmtPos(ready) - fn_start,
+        body_count,
         exported: false
     })
 }

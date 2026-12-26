@@ -1,0 +1,18 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { ExpressionsPrimitive } from "../../printer/model"
+import type { Context } from "./model"
+
+export default function primitive(mut ctx: Context, value: ExpressionsPrimitive): u32 {
+    const offset = ctx.forms.primitive.length
+    const id = exprHeader(ctx, ExpressionsKind.Primitive, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.primitive = ctx.forms.primitive.push(value).value
+
+    return id
+}

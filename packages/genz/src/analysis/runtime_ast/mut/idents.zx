@@ -1,0 +1,55 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { ExpressionsKind } from "@/printer/model"
+
+import type { ModelColumns as Expressions } from "@/ast/expressions"
+import type { Context } from "./model"
+
+export default function idents(mut ctx: Context, names: string[]): u32[] {
+    const empty: u32[] = []
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        ids: empty,
+        pos: 0
+    }, {
+        while: cur => cur.pos < names.length,
+        next: cur => {
+            const next_id = pushIdent(mut cur.exprs, base, names[cur.pos].bytes)
+
+            if (next_id.is_null) {
+                cur.valid = false
+                cur.ids = cur.ids.push(0).value
+            } else {
+                cur.ids = cur.ids.push(next_id).value
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.pick("exprs", "valid", "ids")
+    })
+
+    ctx.expressions = res.exprs
+    ctx.valid = res.valid
+
+    return res.ids
+}
+
+function pushIdent(mut exprs: Expressions, base: u32, name: u8[]): u32? {
+    const id = base + exprs.tags.length
+
+    if (id >= max_u32) {
+        return null
+    }
+
+    const offset = integers.narrow(exprs.identifier.length)
+
+    exprs.tags = exprs.tags.push(ExpressionsKind.Identifier).value
+    exprs.offsets = exprs.offsets.push(offset).value
+    exprs.identifier = exprs.identifier.push(name).value
+
+    return integers.narrow(id)
+}

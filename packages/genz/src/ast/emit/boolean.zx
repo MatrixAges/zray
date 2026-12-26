@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function boolean(mut ctx: Context, value: bool): u32 {
+    const offset = ctx.forms.boolean.length
+    const id = exprHeader(ctx, ExpressionsKind.Boolean, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.boolean = ctx.forms.boolean.push(value).value
+
+    return id
+}

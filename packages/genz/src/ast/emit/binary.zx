@@ -1,0 +1,27 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { ExpressionsBinaryOperator } from "../../printer/model"
+import type { Context } from "./model"
+
+export default function binary(
+    mut ctx: Context,
+    operator: ExpressionsBinaryOperator,
+    left: u32,
+    right: u32
+): u32 {
+    const offset = ctx.expressions.binary_operator.length
+    const id = exprHeader(ctx, ExpressionsKind.Binary, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.expressions.binary_operator =
+        ctx.expressions.binary_operator.push(operator).value
+
+    ctx.expressions.binary_left = ctx.expressions.binary_left.push(left).value
+    ctx.expressions.binary_right = ctx.expressions.binary_right.push(right).value
+
+    return id
+}

@@ -1,103 +1,69 @@
 import {
     binary,
+    branch,
     builtin,
     call,
     expressionStatement,
     field,
     result,
     slice
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import {
-    addFn,
-    branchStmt,
-    stdPath,
-    stmtPos
-} from "../runtime_ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn, stdPath } from "../runtime_ast/mut"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Input = { state: State, syms: Prepared }
-
-export type Output = State
-
-export default function (in: Input): Output {
-    const s = in.state
-    const p = in.syms
-
+export default function emitRelease(mut s: State, p: Prepared): void {
     const ret_start = stmtPos(s)
-    const ret_unit = result({ state: s.context, value: p.unit_val })
-    const pre = { ...s, context: ret_unit }
-    const body_start = stmtPos(pre)
 
-    const len_fld = field({ state: pre.context, target: p.self_id, name: "length".bytes })
+    result(s.context, p.unit_val)
 
-    const is_zero = binary({
-        state: len_fld.state,
-        operator: Op.Equal,
-        left: len_fld.id,
-        right: p.zero
-    })
+    const body_start = stmtPos(s)
+    const len_fld = field(s.context, p.self_id, "length".bytes)
 
-    const if_empty = branchStmt({
-        state: { ...pre, context: is_zero.state },
-        condition: is_zero.id,
+    const is_zero = binary(
+        s.context,
+        Op.Equal,
+        len_fld,
+        p.zero
+    )
+
+    branch(s.context, {
+        condition: is_zero,
         yes_start: ret_start,
         yes_count: 1,
         no_start: ret_start,
         no_count: 0
     })
 
-    const unmap_fn = stdPath({
-        state: if_empty,
-        parts: ["heap", "PageAllocator", "unmap"]
-    })
+    const unmap_fn = stdPath(s.context, ["heap", "PageAllocator", "unmap"])
+    const ptr_fld = field(s.context, p.self_id, "ptr".bytes)
+    const full_slice = slice(s.context, { target: ptr_fld, start: p.zero, end: len_fld })
+    const aligned = builtin(s.context, B.AlignCast, [full_slice])
 
-    const ptr_fld = field({
-        state: unmap_fn.state.context,
-        target: p.self_id,
-        name: "ptr".bytes
-    })
+    const unmap_call = call(
+        s.context,
+        unmap_fn,
+        [aligned],
+        false
+    )
 
-    const full_slice = slice({
-        state: ptr_fld.state,
-        target: ptr_fld.id,
-        start: p.zero,
-        end: len_fld.id
-    })
+    expressionStatement(s.context, unmap_call)
 
-    const aligned = builtin({
-        state: full_slice.state,
-        name: B.AlignCast,
-        arguments: [full_slice.id]
-    })
+    const body_count = stmtPos(s) - body_start
 
-    const unmap_call = call({
-        state: aligned.state,
-        callee: unmap_fn.id,
-        arguments: [aligned.id],
-        fallible: false
-    })
-
-    const unmap_stmt = expressionStatement({
-        state: unmap_call.state,
-        value: unmap_call.id
-    })
-
-    const after = { ...unmap_fn.state, context: unmap_stmt }
-
-    return addFn({
-        state: after,
+    addFn(s, {
         name: "release",
         params: [{ name: "self", value: p.page_region_id }],
         return_type: p.void_prim,
         body_start,
-        body_count: stmtPos(after) - body_start,
+        body_count,
         exported: true
     })
 }

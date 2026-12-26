@@ -1,4 +1,4 @@
-import { binary, builtin, conditional } from "@/ast/context"
+import { binary, builtin, conditional } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
@@ -7,10 +7,9 @@ import {
 import choose from "./choose"
 import operations from "./operations"
 
-import type { Node as Output, State } from "@/ast/context"
+import type { Context } from "@/ast/emit"
 
-export type Input = {
-    state: State,
+export type ArithmeticSpec = {
     op: u32,
     left: u32,
     right: u32,
@@ -20,111 +19,96 @@ export type Input = {
     native: bool
 }
 
-export default function (in: Input): Output {
-    const { op, left, right } = in
+export default function (mut ctx: Context, spec: ArithmeticSpec): u32 {
+    const { op, left, right } = spec
 
-    const truncated = builtin({ state: in.state, name: Fn.Truncate, arguments: [right] })
+    const truncated = builtin(ctx, Fn.Truncate, [right])
+    const amount = builtin(ctx, Fn.As, [spec.width, truncated])
 
-    const amount = builtin({
-        state: truncated.state,
-        name: Fn.As,
-        arguments: [in.width, truncated.id]
-    })
-
-    const shl = binary({
-        state: amount.state,
-        operator: Op.ShiftLeft,
+    const shl = binary(
+        ctx,
+        Op.ShiftLeft,
         left,
-        right: amount.id
-    })
+        amount
+    )
 
-    const shr = binary({
-        state: shl.state,
-        operator: Op.ShiftRight,
+    const shr = binary(
+        ctx,
+        Op.ShiftRight,
         left,
-        right: amount.id
-    })
+        amount
+    )
 
-    const shift = choose({
-        state: shr.state,
+    const shift = choose(
+        ctx,
         op,
-        name: "shl",
-        yes: shl.id,
-        no: shr.id
-    })
+        "shl",
+        shl,
+        shr
+    )
 
-    const sub = binary({
-        state: shift.state,
-        operator: Op.Subtract,
+    const sub = binary(
+        ctx,
+        Op.Subtract,
         left,
         right
-    })
+    )
 
-    const gt = binary({
-        state: sub.state,
-        operator: Op.Greater,
+    const gt = binary(
+        ctx,
+        Op.Greater,
         left,
         right
-    })
+    )
 
     const sat = match {
-        in.native => binary({
-            state: gt.state,
-            operator: Op.SaturatingSubtract,
+        spec.native => binary(
+            ctx,
+            Op.SaturatingSubtract,
             left,
             right
-        }),
-        _ => conditional({
-            state: gt.state,
-            condition: gt.id,
-            yes: sub.id,
-            no: in.zero
-        })
+        ),
+        _ => conditional(ctx, { condition: gt, yes: sub, no: spec.zero })
     }
 
-    const saturated = choose({
-        state: sat.state,
+    const saturated = choose(
+        ctx,
         op,
-        name: "sat_sub",
-        yes: sat.id,
-        no: shift.id
-    })
+        "sat_sub",
+        sat,
+        shift
+    )
 
-    const quotient = binary({
-        state: saturated.state,
-        operator: Op.Divide,
+    const quotient = binary(
+        ctx,
+        Op.Divide,
         left,
         right
-    })
+    )
 
-    const trunc = builtin({
-        state: quotient.state,
-        name: Fn.DivTrunc,
-        arguments: [left, right]
-    })
+    const trunc = builtin(ctx, Fn.DivTrunc, [left, right])
 
-    const div = choose({
-        state: trunc.state,
-        op: in.info,
-        name: "float",
-        yes: quotient.id,
-        no: trunc.id
-    })
+    const div = choose(
+        ctx,
+        spec.info,
+        "float",
+        quotient,
+        trunc
+    )
 
-    const special = choose({
-        state: div.state,
+    const special = choose(
+        ctx,
         op,
-        name: "div",
-        yes: div.id,
-        no: saturated.id
-    })
+        "div",
+        div,
+        saturated
+    )
 
-    const arithmetic = operations({
-        state: special.state,
+    const arithmetic = operations(ctx, {
         op,
         left,
         right,
-        fallback: special.id,
+        fallback: special,
         operations: [
             { name: "add", operator: Op.Add },
             { name: "sub", operator: Op.Subtract },
@@ -138,34 +122,33 @@ export default function (in: Input): Output {
         ]
     })
 
-    if (in.native) {
+    if (spec.native) {
         return arithmetic
     }
 
-    const xor = binary({
-        state: arithmetic.state,
-        operator: Op.NotEqual,
+    const xor = binary(
+        ctx,
+        Op.NotEqual,
         left,
         right
-    })
+    )
 
-    const logical = operations({
-        state: xor.state,
+    const logical = operations(ctx, {
         op,
         left,
         right,
-        fallback: xor.id,
+        fallback: xor,
         operations: [
             { name: "bit_and", operator: Op.LogicalAnd },
             { name: "bit_or", operator: Op.LogicalOr }
         ]
     })
 
-    return choose({
-        state: logical.state,
-        op: in.info,
-        name: "bool",
-        yes: logical.id,
-        no: arithmetic.id
-    })
+    return choose(
+        ctx,
+        spec.info,
+        "bool",
+        logical,
+        arithmetic
+    )
 }

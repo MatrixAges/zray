@@ -1,0 +1,24 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context, WhileSpec } from "./model"
+
+export default function whileLoop(mut ctx: Context, spec: WhileSpec): void {
+    const offset = ctx.statements.while_loop_condition.length
+
+    if (!stmtHeader(ctx, StatementsKind.WhileLoop, offset)) {
+        return
+    }
+
+    ctx.statements.while_loop_condition =
+        ctx.statements.while_loop_condition.push(spec.condition).value
+
+    ctx.statements.while_loop_body_start =
+        ctx.statements.while_loop_body_start.push(spec.body_start).value
+
+    ctx.statements.while_loop_body_len =
+        ctx.statements.while_loop_body_len.push(spec.body_count).value
+
+    ctx.statements.while_loop_capture =
+        ctx.statements.while_loop_capture.push(spec.capture).value
+}

@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function constSlice(mut ctx: Context, value: u32): u32 {
+    const offset = ctx.forms.const_slice.length
+    const id = exprHeader(ctx, ExpressionsKind.ConstSlice, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.const_slice = ctx.forms.const_slice.push(value).value
+
+    return id
+}

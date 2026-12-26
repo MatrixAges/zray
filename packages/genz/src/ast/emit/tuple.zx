@@ -1,0 +1,17 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function tuple(mut ctx: Context, values: u32[]): u32 {
+    const offset = ctx.forms.tuple.length
+    const id = exprHeader(ctx, ExpressionsKind.Tuple, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.tuple = ctx.forms.tuple.push(values).value
+
+    return id
+}

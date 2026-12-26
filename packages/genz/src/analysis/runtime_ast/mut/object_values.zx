@@ -1,0 +1,20 @@
+import integers from "std:integer"
+
+import { object } from "@/ast/emit"
+import { appendValues } from "@/ast/fields"
+
+import type { ObjectValuesSpec, State } from "./model"
+
+export default function objectValues(mut s: State, spec: ObjectValuesSpec): u32 {
+    const offset = integers.narrow(s.fields.name.length)
+    const first = s.source.bases.field_base + offset
+    const count = integers.narrow(spec.names.length)
+
+    const id = object(s.context, { type_expr: spec.type_expr, first, count })
+
+    s.fields = appendValues({ table: s.fields, names: spec.names, values: spec.values })
+
+    s.valid = s.valid && s.context.valid
+
+    return id
+}

@@ -1,0 +1,27 @@
+import integers from "std:integer"
+
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context } from "./model"
+
+export default function alignedConstSlice(
+    mut ctx: Context,
+    alignment: u64,
+    element: u32
+): u32 {
+    const offset = ctx.forms.aligned_const_slice_alignment.length
+    const id = exprHeader(ctx, ExpressionsKind.AlignedConstSlice, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.aligned_const_slice_alignment =
+        ctx.forms.aligned_const_slice_alignment.push(integers.narrow(alignment)).value
+
+    ctx.forms.aligned_const_slice_element =
+        ctx.forms.aligned_const_slice_element.push(element).value
+
+    return id
+}

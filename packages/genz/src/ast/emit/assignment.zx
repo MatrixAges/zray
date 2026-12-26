@@ -1,0 +1,18 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context } from "./model"
+
+export default function assignment(mut ctx: Context, target: u32, value: u32): void {
+    const offset = ctx.statements.assignment_target.length
+
+    if (!stmtHeader(ctx, StatementsKind.Assignment, offset)) {
+        return
+    }
+
+    ctx.statements.assignment_target =
+        ctx.statements.assignment_target.push(target).value
+
+    ctx.statements.assignment_value =
+        ctx.statements.assignment_value.push(value).value
+}

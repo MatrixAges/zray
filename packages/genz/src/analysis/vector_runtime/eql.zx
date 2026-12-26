@@ -1,4 +1,4 @@
-import { binary, builtin, text } from "@/ast/context"
+import { binary, builtin, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -7,54 +7,46 @@ import {
 
 import lanes from "./lanes"
 
-import type { Symbols as Input, Symbols as Output } from "./model"
+import type { State } from "../runtime_ast"
+import type { Symbols } from "./model"
 
-export default function (in: Input): Output {
-    if (!in.needs.eql) {
-        return in
+export default function (mut s: State, syms: Symbols): void {
+    if (!syms.needs.eql) {
+        return
     }
 
-    const tag = text({
-        state: in.rows.context,
-        kind: ExpressionsKind.EnumLiteral,
-        value: "And"
-    })
+    const tag = text(s.context, ExpressionsKind.EnumLiteral, "And")
 
-    const mask = binary({
-        state: tag.state,
-        operator: Op.Equal,
-        left: in.left,
-        right: in.right
-    })
+    const mask = binary(
+        s.context,
+        Op.Equal,
+        syms.left,
+        syms.right
+    )
 
-    const native = builtin({
-        state: mask.state,
-        name: Fn.Reduce,
-        arguments: [tag.id, mask.id]
-    })
+    const native = builtin(s.context, Fn.Reduce, [tag, mask])
 
-    const equal = binary({
-        state: native.state,
-        operator: Op.Equal,
-        left: in.lhs,
-        right: in.rhs
-    })
+    const equal = binary(
+        s.context,
+        Op.Equal,
+        syms.lhs,
+        syms.rhs
+    )
 
-    const scalar = binary({
-        state: equal.state,
-        operator: Op.LogicalAnd,
-        left: in.out,
-        right: equal.id
-    })
+    const scalar = binary(
+        s.context,
+        Op.LogicalAnd,
+        syms.out,
+        equal
+    )
 
-    return lanes({
-        source: { ...in, rows.context: scalar.state },
+    lanes(s, syms, {
         name: "eql",
-        params: in.pair,
-        return_type: in.bool_prim,
-        count: in.left_len,
-        native: native.id,
-        scalar: scalar.id,
-        initial: in.yes
+        params: syms.pair,
+        return_type: syms.bool_prim,
+        count: syms.left_len,
+        native,
+        scalar,
+        initial: syms.yes
     })
 }

@@ -1,111 +1,73 @@
 import {
     assignment,
     binary,
+    branch,
     builtin,
     field,
     result,
     subscript,
     text
-} from "@/ast/context"
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as B,
     ExpressionsKind
 } from "@/printer/model"
 
-import {
-    addFn,
-    branchStmt,
-    errorUnion,
-    stmtPos
-} from "../runtime_ast"
+import { stmtPos } from "../runtime_ast"
+import { addFn, errorUnion } from "../runtime_ast/mut"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Input = { state: State, syms: Prepared }
+export default function emitSetByte(mut s: State, p: Prepared): void {
+    const oob_err = text(s.context, ExpressionsKind.ErrorValue, "IndexOutOfBounds".bytes)
+    const ret_start = stmtPos(s)
 
-export type Output = State
+    result(s.context, oob_err)
 
-export default function (in: Input): Output {
-    const s = in.state
-    const p = in.syms
+    const body_start = stmtPos(s)
+    const len_fld = field(s.context, p.self_id, "length".bytes)
+    const len_u64 = builtin(s.context, B.As, [p.u64_prim, len_fld])
 
-    const oob_err = text({
-        state: s.context,
-        kind: ExpressionsKind.ErrorValue,
-        value: "IndexOutOfBounds".bytes
-    })
+    const off_ge = binary(
+        s.context,
+        Op.GreaterEqual,
+        p.offset_id,
+        len_u64
+    )
 
-    const ret_state = { ...s, context: oob_err.state }
-    const ret_start = stmtPos(ret_state)
-    const ret_oob = result({ state: oob_err.state, value: oob_err.id })
-
-    const pre = { ...ret_state, context: ret_oob }
-    const body_start = stmtPos(pre)
-
-    const len_fld = field({ state: pre.context, target: p.self_id, name: "length".bytes })
-
-    const len_u64 = builtin({
-        state: len_fld.state,
-        name: B.As,
-        arguments: [p.u64_prim, len_fld.id]
-    })
-
-    const off_ge = binary({
-        state: len_u64.state,
-        operator: Op.GreaterEqual,
-        left: p.offset_id,
-        right: len_u64.id
-    })
-
-    const if_oob = branchStmt({
-        state: { ...pre, context: off_ge.state },
-        condition: off_ge.id,
+    branch(s.context, {
+        condition: off_ge,
         yes_start: ret_start,
         yes_count: 1,
         no_start: ret_start,
         no_count: 0
     })
 
-    const off_cast = builtin({
-        state: if_oob.context,
-        name: B.IntCast,
-        arguments: [p.offset_id]
-    })
+    const off_cast = builtin(s.context, B.IntCast, [p.offset_id])
+    const ptr_fld = field(s.context, p.self_id, "ptr".bytes)
+    const elem = subscript(s.context, ptr_fld, off_cast)
 
-    const ptr_fld = field({ state: off_cast.state, target: p.self_id, name: "ptr".bytes })
+    assignment(s.context, elem, p.value_id)
 
-    const elem = subscript({
-        state: ptr_fld.state,
-        target: ptr_fld.id,
-        index: off_cast.id
-    })
+    const ret_type = errorUnion(
+        s,
+        { payload: p.void_prim, errors: ["IndexOutOfBounds"], inferred: false }
+    )
 
-    const assign_stmt = assignment({
-        state: elem.state,
-        target: elem.id,
-        value: p.value_id
-    })
+    const body_count = stmtPos(s) - body_start
 
-    const ret_type = errorUnion({
-        state: { ...if_oob, context: assign_stmt },
-        payload: p.void_prim,
-        errors: ["IndexOutOfBounds"],
-        inferred: false
-    })
-
-    return addFn({
-        state: ret_type.state,
+    addFn(s, {
         name: "setByte",
         params: [
             { name: "self", value: p.page_region_id },
             { name: "offset", value: p.u64_prim },
             { name: "value", value: p.u8_prim }
         ],
-        return_type: ret_type.id,
+        return_type: ret_type,
         body_start,
-        body_count: stmtPos(ret_type.state) - body_start,
+        body_count,
         exported: true
     })
 }

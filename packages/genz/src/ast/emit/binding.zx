@@ -1,0 +1,27 @@
+import { constant_user, StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { BindingSpec, Context } from "./model"
+
+export default function binding(mut ctx: Context, spec: BindingSpec): void {
+    const offset = ctx.statements.constant_name.length
+
+    if (!stmtHeader(ctx, StatementsKind.Constant, offset)) {
+        return
+    }
+
+    ctx.statements.constant_name =
+        ctx.statements.constant_name.push(spec.name).value
+
+    ctx.statements.constant_synthetic =
+        ctx.statements.constant_synthetic.push(spec.synthetic ?? constant_user).value
+
+    ctx.statements.constant_type_expr =
+        ctx.statements.constant_type_expr.push(spec.type_expr).value
+
+    ctx.statements.constant_value =
+        ctx.statements.constant_value.push(spec.value).value
+
+    ctx.statements.constant_exported =
+        ctx.statements.constant_exported.push(false).value
+}

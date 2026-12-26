@@ -1,0 +1,28 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { ExpressionsKind } from "../../printer/model"
+
+import type { ModelColumns as Expressions } from "../expressions"
+
+export default function pushField(
+    mut exprs: Expressions,
+    base: u32,
+    target: u32,
+    name: u8[]
+): u32? {
+    const id = base + exprs.tags.length
+
+    if (id >= max_u32) {
+        return null
+    }
+
+    const offset = integers.narrow(exprs.field_target.length)
+
+    exprs.tags = exprs.tags.push(ExpressionsKind.Field).value
+    exprs.offsets = exprs.offsets.push(offset).value
+    exprs.field_target = exprs.field_target.push(target).value
+    exprs.field_name = exprs.field_name.push(name).value
+
+    return integers.narrow(id)
+}

@@ -12,211 +12,122 @@ import {
     result,
     subscript,
     tuple,
-    variable
-} from "@/ast/context"
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as B
 } from "@/printer/model"
 
-import {
-    asType,
-    methodCall,
-    objectValues,
-    stdPath,
-    stmtPos,
-    whileLoop
-} from "../runtime_ast"
+import { stmtPos } from "../runtime_ast"
+import { asType, methodCall, objectValues, stdPath } from "../runtime_ast/mut"
 import { errCatch, minExpr } from "./ast"
 import emitParallelFinish from "./emit_parallel_finish"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
 
-export type Input = {
-    state: State,
-    prepared: Prepared,
-    state_struct_expr: u32,
-    join_start: u32,
-    ret_err_start: u32
-}
+export type Spec = { state_struct_expr: u32, join_start: u32, ret_err_start: u32 }
 
-export type Output = { state: State, start: u32, count: u32 }
+export type Output = { start: u32, count: u32 }
 
-export default function (in: Input): Output {
-    const s = in.state
-    const p = in.prepared
+export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec): Output {
+    const items_len = field(s.context, p.items_id, "len".bytes)
+    const min_cpu = minExpr(s.context, p.cpu_count_id, p.max_workers_val)
+    const min_items = minExpr(s.context, items_len, min_cpu)
 
-    const items_len = field({ state: s.context, target: p.items_id, name: "len".bytes })
+    const wc_4 = binary(
+        s.context,
+        Op.Multiply,
+        p.worker_count_id,
+        p.four
+    )
 
-    const min_cpu = minExpr({
-        state: { ...s, context: items_len.state },
-        left: p.cpu_count_id,
-        right: p.max_workers_val
-    })
+    const chunk_raw = binary(
+        s.context,
+        Op.Divide,
+        items_len,
+        wc_4
+    )
 
-    const min_items = minExpr({
-        state: min_cpu.state,
-        left: items_len.id,
-        right: min_cpu.id
-    })
+    const as_one = asType(s.context, p.usize_prim, p.one)
+    const as_64 = asType(s.context, p.usize_prim, p.chunk_max_val)
+    const min_chunk = minExpr(s.context, chunk_raw, as_64)
+    const chunk_val = builtin(s.context, B.Max, [as_one, min_chunk])
 
-    const wc_4 = binary({
-        state: min_items.state.context,
-        operator: Op.Multiply,
-        left: p.worker_count_id,
-        right: p.four
-    })
+    const synced_obj = objectValues(
+        s,
+        { type_expr: p.synced_id, names: ["child"], values: [p.allocator_id] }
+    )
 
-    const chunk_raw = binary({
-        state: wc_4.state,
-        operator: Op.Divide,
-        left: items_len.id,
-        right: wc_4.id
-    })
+    const state_addr = address(s.context, p.state_id)
+    const run_fn = field(s.context, p.state_type_id, "runWorker".bytes)
+    const spawn_args = tuple(s.context, [state_addr, p.wid_id])
+    const spawn_fn = stdPath(s.context, ["Thread", "spawn"])
 
-    const as_one = asType({
-        state: { ...min_items.state, context: chunk_raw.state },
-        target_type: p.usize_prim,
-        value: p.one
-    })
+    const spawn_call = call(
+        s.context,
+        spawn_fn,
+        [p.empty_obj, run_fn, spawn_args],
+        false
+    )
 
-    const as_64 = asType({
-        state: as_one.state,
-        target_type: p.usize_prim,
-        value: p.chunk_max_val
-    })
+    const spawn_catch = errCatch(s.context, spawn_call, p.null_val)
+    const th_at_w = subscript(s.context, p.threads_id, p.wid_id)
 
-    const min_chunk = minExpr({ state: as_64.state, left: chunk_raw.id, right: as_64.id })
+    const next_w = binary(
+        s.context,
+        Op.Add,
+        p.wid_id,
+        p.one
+    )
 
-    const chunk_val = builtin({
-        state: min_chunk.state.context,
-        name: B.Max,
-        arguments: [as_one.id, min_chunk.id]
-    })
+    const w_lt = binary(
+        s.context,
+        Op.Less,
+        p.wid_id,
+        p.worker_count_id
+    )
 
-    const synced_obj = objectValues({
-        state: { ...min_chunk.state, context: chunk_val.state },
-        type_expr: p.synced_id,
-        names: ["child"],
-        values: [p.allocator_id]
-    })
+    const spawn_body_start = stmtPos(s)
 
-    const state_addr = address({ state: synced_obj.state.context, value: p.state_id })
+    assignment(s.context, th_at_w, spawn_catch)
+    assignment(s.context, p.wid_id, next_w)
 
-    const run_fn = field({
-        state: state_addr.state,
-        target: p.state_type_id,
-        name: "runWorker".bytes
-    })
+    const fin_loops = emitParallelFinish(
+        s,
+        p,
+        { join_start: spec.join_start, ret_err_start: spec.ret_err_start }
+    )
 
-    const spawn_args = tuple({ state: run_fn.state, values: [state_addr.id, p.wid_id] })
+    const par_start = stmtPos(s)
 
-    const spawn_fn = stdPath({
-        state: { ...synced_obj.state, context: spawn_args.state },
-        parts: ["Thread", "spawn"]
-    })
+    binding(
+        s.context,
+        { name: "max_workers".bytes, type_expr: p.usize_prim, value: p.max_workers_val }
+    )
 
-    const spawn_call = call({
-        state: spawn_fn.state.context,
-        callee: spawn_fn.id,
-        arguments: [p.empty_obj, run_fn.id, spawn_args.id],
-        fallible: false
-    })
+    binding(
+        s.context,
+        { name: "worker_count".bytes, type_expr: p.usize_prim, value: min_items }
+    )
 
-    const spawn_catch = errCatch({
-        state: { ...spawn_fn.state, context: spawn_call.state },
-        value: spawn_call.id,
-        fallback: p.null_val
-    })
+    binding(s.context, { name: "chunk".bytes, type_expr: p.usize_prim, value: chunk_val })
 
-    const th_at_w = subscript({
-        state: spawn_catch.state.context,
-        target: p.threads_id,
-        index: p.wid_id
-    })
+    variable(s.context, { name: "synced".bytes, value: synced_obj })
 
-    const next_w = binary({
-        state: th_at_w.state,
-        operator: Op.Add,
-        left: p.wid_id,
-        right: p.one
-    })
+    const s_sh = methodCall(
+        s.context,
+        p.synced_var_id,
+        "allocator",
+        []
+    )
 
-    const w_lt = binary({
-        state: next_w.state,
-        operator: Op.Less,
-        left: p.wid_id,
-        right: p.worker_count_id
-    })
+    binding(s.context, { name: "shared_alloc".bytes, value: s_sh })
+    binding(s.context, { name: "State".bytes, value: spec.state_struct_expr })
 
-    const spawn_body_start = stmtPos({ ...spawn_catch.state, context: w_lt.state })
-
-    const spawn_assign = assignment({
-        state: w_lt.state,
-        target: th_at_w.id,
-        value: spawn_catch.id
-    })
-
-    const spawn_inc = assignment({
-        state: spawn_assign,
-        target: p.wid_id,
-        value: next_w.id
-    })
-
-    const fin_loops = emitParallelFinish({
-        state: { ...spawn_catch.state, context: spawn_inc },
-        prepared: p,
-        join_start: in.join_start,
-        ret_err_start: in.ret_err_start
-    })
-
-    const par_start = stmtPos(fin_loops.state)
-
-    const b_mw = binding({
-        state: fin_loops.state.context,
-        name: "max_workers".bytes,
-        type_expr: p.usize_prim,
-        value: p.max_workers_val
-    })
-
-    const b_wc = binding({
-        state: b_mw,
-        name: "worker_count".bytes,
-        type_expr: p.usize_prim,
-        value: min_items.id
-    })
-
-    const b_ch = binding({
-        state: b_wc,
-        name: "chunk".bytes,
-        type_expr: p.usize_prim,
-        value: chunk_val.id
-    })
-
-    const v_sy = variable({ state: b_ch, name: "synced".bytes, value: synced_obj.id })
-
-    const s_sh = methodCall({
-        state: { ...fin_loops.state, context: v_sy },
-        target: p.synced_var_id,
-        member: "allocator",
-        arguments: []
-    })
-
-    const b_sh = binding({
-        state: s_sh.state.context,
-        name: "shared_alloc".bytes,
-        value: s_sh.id
-    })
-
-    const b_st = binding({
-        state: b_sh,
-        name: "State".bytes,
-        value: in.state_struct_expr
-    })
-
-    const st_obj = objectValues({
-        state: { ...s_sh.state, context: b_st },
+    const st_obj = objectValues(s, {
         type_expr: p.state_type_id,
         names: [
             "items",
@@ -234,86 +145,50 @@ export default function (in: Input): Output {
         ]
     })
 
-    const v_st = variable({
-        state: st_obj.state.context,
-        name: "state".bytes,
-        value: st_obj.id
-    })
+    variable(s.context, { name: "state".bytes, value: st_obj })
 
-    const mw_id = identifier({ state: v_st, name: "max_workers".bytes })
+    const mw_id = identifier(s.context, "max_workers".bytes)
+    const th_arr = fixedArray(s.context, mw_id, p.opt_thread_type)
+    const splat_null = builtin(s.context, B.Splat, [p.null_val])
 
-    const th_arr = fixedArray({
-        state: mw_id.state,
-        length: mw_id.id,
-        element: p.opt_thread_type
-    })
+    variable(s.context, { name: "threads".bytes, type_expr: th_arr, value: splat_null })
 
-    const splat_null = builtin({
-        state: th_arr.state,
-        name: B.Splat,
-        arguments: [p.null_val]
-    })
+    variable(s.context, { name: "wid".bytes, type_expr: p.usize_prim, value: p.one })
 
-    const v_th = variable({
-        state: splat_null.state,
-        name: "threads".bytes,
-        type_expr: th_arr.id,
-        value: splat_null.id
-    })
+    whileLoop(s.context, { condition: w_lt, body_start: spawn_body_start, body_count: 2 })
 
-    const v_wid = variable({
-        state: v_th,
-        name: "wid".bytes,
-        type_expr: p.usize_prim,
-        value: p.one
-    })
+    const main_call = call(
+        s.context,
+        run_fn,
+        [state_addr, p.zero],
+        false
+    )
 
-    const after_spawn_loop = whileLoop({
-        state: { ...st_obj.state, context: v_wid },
-        condition: w_lt.id,
-        body_start: spawn_body_start,
-        body_count: 2
-    })
+    expressionStatement(s.context, main_call)
 
-    const main_call = call({
-        state: after_spawn_loop.context,
-        callee: run_fn.id,
-        arguments: [state_addr.id, p.zero],
-        fallible: false
-    })
+    variable(s.context, { name: "j".bytes, type_expr: p.usize_prim, value: p.one })
 
-    const main_stmt = expressionStatement({ state: main_call.state, value: main_call.id })
+    whileLoop(
+        s.context,
+        {
+            condition: fin_loops.j_lt_id,
+            body_start: fin_loops.join_body_start,
+            body_count: fin_loops.join_body_count
+        }
+    )
 
-    const v_j = variable({
-        state: main_stmt,
-        name: "j".bytes,
-        type_expr: p.usize_prim,
-        value: p.one
-    })
+    variable(s.context, { name: "k".bytes, type_expr: p.usize_prim, value: p.zero })
 
-    const after_join_loop = whileLoop({
-        state: { ...after_spawn_loop, context: v_j },
-        condition: fin_loops.j_lt_id,
-        body_start: fin_loops.join_body_start,
-        body_count: fin_loops.join_body_count
-    })
+    whileLoop(
+        s.context,
+        {
+            condition: fin_loops.k_lt_id,
+            body_start: fin_loops.err_body_start,
+            body_count: fin_loops.err_body_count
+        }
+    )
 
-    const v_k = variable({
-        state: after_join_loop.context,
-        name: "k".bytes,
-        type_expr: p.usize_prim,
-        value: p.zero
-    })
+    result(s.context, p.out_id)
 
-    const after_err_loop = whileLoop({
-        state: { ...after_join_loop, context: v_k },
-        condition: fin_loops.k_lt_id,
-        body_start: fin_loops.err_body_start,
-        body_count: fin_loops.err_body_count
-    })
-
-    const ret_out = result({ state: after_err_loop.context, value: p.out_id })
-    const fin = { ...after_err_loop, context: ret_out }
-
-    return { state: fin, start: par_start, count: stmtPos(fin) - par_start }
+    return { start: par_start, count: stmtPos(s) - par_start }
 }

@@ -1,0 +1,48 @@
+import { initialize } from "@/ast/context"
+
+import { emptyState } from "../runtime_ast"
+import binary from "./binary"
+import compare from "./compare"
+import eql from "./eql"
+import finish from "./finish"
+import get from "./get"
+import load16 from "./load16"
+import prepare from "./prepare"
+import reduce from "./reduce"
+import reflect from "./reflect"
+import select from "./select"
+import splat from "./splat"
+import symbols from "./symbols"
+import unary from "./unary"
+
+import type { Output as RowsOutput } from "../runtime_ast"
+import type { Input as ModelInput } from "./model"
+
+export type Input = ModelInput
+
+export type Output = RowsOutput
+
+export default function (in: Input): Output {
+    const s = emptyState({
+        source: in.pick("bases", "exported", "declaration_base"),
+        context: initialize(in.bases)
+    })
+
+    const base = prepare(mut s, in.needs)
+
+    reflect(mut s, base)
+
+    const syms = symbols(mut s, base)
+
+    splat(mut s, syms)
+    load16(mut s, syms)
+    unary(mut s, syms)
+    binary(mut s, syms)
+    compare(mut s, syms)
+    eql(mut s, syms)
+    select(mut s, syms)
+    reduce(mut s, syms)
+    get(mut s, syms)
+
+    return finish(mut s, syms)
+}

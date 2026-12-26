@@ -1,0 +1,14 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { Context } from "./model"
+
+export default function expressionStatement(mut ctx: Context, value: u32): void {
+    const offset = ctx.statements.expression.length
+
+    if (!stmtHeader(ctx, StatementsKind.Expression, offset)) {
+        return
+    }
+
+    ctx.statements.expression = ctx.statements.expression.push(value).value
+}

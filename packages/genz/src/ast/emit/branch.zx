@@ -1,0 +1,36 @@
+import { StatementsKind } from "../../printer/model"
+import stmtHeader from "./stmt_header"
+
+import type { BranchSpec, Context } from "./model"
+
+export default function branch(mut ctx: Context, spec: BranchSpec): void {
+    const offset = ctx.statements.branch_condition.length
+
+    if (!stmtHeader(ctx, StatementsKind.Branch, offset)) {
+        return
+    }
+
+    ctx.statements.branch_condition =
+        ctx.statements.branch_condition.push(spec.condition).value
+
+    ctx.statements.branch_yes_start =
+        ctx.statements.branch_yes_start.push(spec.yes_start).value
+
+    ctx.statements.branch_yes_len =
+        ctx.statements.branch_yes_len.push(spec.yes_count).value
+
+    ctx.statements.branch_no_start =
+        ctx.statements.branch_no_start.push(spec.no_start).value
+
+    ctx.statements.branch_no_len =
+        ctx.statements.branch_no_len.push(spec.no_count).value
+
+    ctx.statements.branch_capture =
+        ctx.statements.branch_capture.push(spec.capture).value
+
+    ctx.statements.branch_capture_reference =
+        ctx.statements.branch_capture_reference.push(false).value
+
+    ctx.statements.branch_error_capture =
+        ctx.statements.branch_error_capture.push(spec.error_capture).value
+}

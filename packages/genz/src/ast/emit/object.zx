@@ -1,0 +1,24 @@
+import { ExpressionsKind } from "../../printer/model"
+import exprHeader from "./expr_header"
+
+import type { Context, ObjectSpec } from "./model"
+
+export default function object(mut ctx: Context, spec: ObjectSpec): u32 {
+    const offset = ctx.forms.object_type_expr.length
+    const id = exprHeader(ctx, ExpressionsKind.Object, offset)
+
+    if (id.is_null) {
+        return 0
+    }
+
+    ctx.forms.object_type_expr =
+        ctx.forms.object_type_expr.push(spec.type_expr).value
+
+    ctx.forms.object_fields_start =
+        ctx.forms.object_fields_start.push(spec.first).value
+
+    ctx.forms.object_fields_len =
+        ctx.forms.object_fields_len.push(spec.count).value
+
+    return id
+}
