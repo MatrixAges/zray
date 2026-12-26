@@ -656,3 +656,255 @@ test "MVS-3: CountingAllocator bounds geometric growth of a mut slice and one Ma
     try expectRun(tmp.dir, "{\"count\":64,\"bucket\":false}", values, 10);
     try expectRun(tmp.dir, "{\"count\":64,\"bucket\":true}", values, 12);
 }
+
+fn checkMutNotInlined(bundle: *const Bundle) !void {
+    var saw_mut_module = false;
+
+    for (bundle.modules) |mod| {
+        if (contains(mod.source, "*zx_abi.val_")) {
+            saw_mut_module = true;
+
+            try testing.expect(!contains(mod.source, "pub inline fn callValue("));
+        }
+    }
+
+    try testing.expect(saw_mut_module);
+}
+
+test "MVS-6: mut helpers are not force-inlined and chain nested slice pushes cleanly" {
+    var tmp = try compileSingle(
+        \\export type Ctx = { tags: u8[], offsets: u32[], names: string[] }
+        \\export type Input = { count: u64, label: string }
+        \\export type Output = Ctx
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ctx: Ctx = { tags: [], offsets: [], names: [] }
+        \\
+        \\    emitPair(mut ctx, 0, in.label, "tail")
+        \\    emitPair(mut ctx, 20, "next", in.label)
+        \\
+        \\    return loop({ i: 0, ctx }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            emitPair(mut s.ctx, (s.i.trunc_u32 + 2) * 20, in.label, "loop")
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ctx
+        \\    })
+        \\}
+        \\
+        \\function emitPair(mut ctx: Ctx, base: u32, first: string, second: string): void {
+        \\    pushField(mut ctx, 1, base, first)
+        \\    pushField(mut ctx, 2, base + 10, second)
+        \\}
+        \\
+        \\function pushField(mut ctx: Ctx, tag: u8, off: u32, name: string): void {
+        \\    pushTag(mut ctx, tag)
+        \\    ctx.offsets = ctx.offsets.push(off).value
+        \\    ctx.names = ctx.names.push(name).value
+        \\}
+        \\
+        \\function pushTag(mut ctx: Ctx, tag: u8): void {
+        \\    ctx.tags = ctx.tags.push(tag).value
+        \\}
+    , checkMutNotInlined);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        tags: []const u8,
+        offsets: []const u32,
+        names: []const []const u8,
+    };
+
+    try expectRun(tmp.dir, "{\"count\":1,\"label\":\"head\"}", Result{
+        .tags = &.{ 1, 2, 1, 2, 1, 2 },
+        .offsets = &.{ 0, 10, 20, 30, 40, 50 },
+        .names = &.{ "head", "tail", "next", "head", "head", "loop" },
+    }, null);
+}
+
+test "MVS-6: mutating a struct with string[] or u8[][] field does not inject OutOfMemory into read-only readers" {
+    var tmp = try compileSingle(
+        \\export type Builder = { items: string[], rows: u8[][], total: u64 }
+        \\export type Input = { tags: string[], rows: u8[][], label: string, count: u64 }
+        \\export type Output = { first_byte: u8, row_byte: u8, read: string, total: u64, items: string[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const first_byte = firstTagByte(in.tags, 0)
+        \\    const row_byte = firstRowByte(in.rows, 0)
+        \\    const read = readTag(in.tags, 0)
+        \\    const init: Builder = { items: [], rows: [], total: 0 }
+        \\
+        \\    const built = loop({ i: 0, b: init }, {
+        \\        while: s => s.i < in.count,
+        \\        next: s => {
+        \\            appendLabel(mut s.b, in.label)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    return {
+        \\        first_byte,
+        \\        row_byte,
+        \\        read,
+        \\        total: built.total,
+        \\        items: built.items
+        \\    }
+        \\}
+        \\
+        \\function firstTagByte(tags: string[], idx: u64): u8 {
+        \\    return tags[idx].bytes[0]
+        \\}
+        \\
+        \\function firstRowByte(rows: u8[][], idx: u64): u8 {
+        \\    return rows[idx][0]
+        \\}
+        \\
+        \\function readTag(tags: string[], idx: u64): string {
+        \\    return tags[idx]
+        \\}
+        \\
+        \\function appendLabel(mut b: Builder, label: string): void {
+        \\    b.items = b.items.push(label).value
+        \\    b.rows = b.rows.push(label.bytes).value
+        \\    b.total += b.items.length
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct {
+        first_byte: u8,
+        row_byte: u8,
+        read: []const u8,
+        total: u64,
+        items: []const []const u8,
+    };
+
+    try expectRun(tmp.dir, "{\"tags\":[\"alpha\",\"beta\"],\"rows\":[[66],[67]],\"label\":\"tag\",\"count\":3}", Result{
+        .first_byte = 'a',
+        .row_byte = 66,
+        .read = "alpha",
+        .total = 6,
+        .items = &.{ "tag", "tag", "tag" },
+    }, null);
+
+    try expectRun(tmp.dir, "{\"tags\":[],\"rows\":[[66]],\"label\":\"tag\",\"count\":1}", error.IndexOutOfBounds, null);
+    try expectRun(tmp.dir, "{\"tags\":[\"alpha\"],\"rows\":[],\"label\":\"tag\",\"count\":1}", error.IndexOutOfBounds, null);
+}
+
+test "MVS-6: wide mut struct (>7 fields) duplicated in output and stored in list literal compiles cleanly" {
+    var tmp = try compileSingle(
+        \\export type Wide = {
+        \\    f0: u32[],
+        \\    f1: u32[],
+        \\    f2: u32[],
+        \\    f3: u32[],
+        \\    f4: u32[],
+        \\    f5: u32[],
+        \\    f6: u32[],
+        \\    f7: u32[],
+        \\    f8: u32[],
+        \\    f9: u32[]
+        \\}
+        \\
+        \\export type Input = { x: u32, y: u32 }
+        \\
+        \\export type Output = { first: Wide, second: Wide, count: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const w1: Wide = {
+        \\        f0: [],
+        \\        f1: [],
+        \\        f2: [],
+        \\        f3: [],
+        \\        f4: [],
+        \\        f5: [],
+        \\        f6: [],
+        \\        f7: [],
+        \\        f8: [],
+        \\        f9: []
+        \\    }
+        \\    const w2: Wide = {
+        \\        f0: [1],
+        \\        f1: [],
+        \\        f2: [],
+        \\        f3: [],
+        \\        f4: [],
+        \\        f5: [],
+        \\        f6: [],
+        \\        f7: [],
+        \\        f8: [],
+        \\        f9: []
+        \\    }
+        \\
+        \\    bumpWide(mut w1, in.x, in.y)
+        \\    bumpWide(mut w2, in.x + 1, in.y + 1)
+        \\
+        \\    const rows: Wide[] = [w1, w2]
+        \\
+        \\    return {
+        \\        first: w1,
+        \\        second: w2,
+        \\        count: rows.length + rows[0].f0.length
+        \\    }
+        \\}
+        \\
+        \\function bumpWide(mut w: Wide, x: u32, y: u32): void {
+        \\    w.f0 = w.f0.push(x).value
+        \\    w.f4 = w.f4.push(y).value
+        \\    w.f9 = w.f9.push(x + y).value
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const WideResult = struct {
+        f0: []const u32,
+        f1: []const u32,
+        f2: []const u32,
+        f3: []const u32,
+        f4: []const u32,
+        f5: []const u32,
+        f6: []const u32,
+        f7: []const u32,
+        f8: []const u32,
+        f9: []const u32,
+    };
+
+    const Result = struct {
+        first: WideResult,
+        second: WideResult,
+        count: u64,
+    };
+
+    try expectRun(tmp.dir, "{\"x\":10,\"y\":20}", Result{
+        .first = .{
+            .f0 = &.{10},
+            .f1 = &.{},
+            .f2 = &.{},
+            .f3 = &.{},
+            .f4 = &.{20},
+            .f5 = &.{},
+            .f6 = &.{},
+            .f7 = &.{},
+            .f8 = &.{},
+            .f9 = &.{30},
+        },
+        .second = .{
+            .f0 = &.{ 1, 11 },
+            .f1 = &.{},
+            .f2 = &.{},
+            .f3 = &.{},
+            .f4 = &.{21},
+            .f5 = &.{},
+            .f6 = &.{},
+            .f7 = &.{},
+            .f8 = &.{},
+            .f9 = &.{32},
+        },
+        .count = 3,
+    }, null);
+}

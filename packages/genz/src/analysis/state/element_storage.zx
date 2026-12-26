@@ -212,18 +212,6 @@ export default function (in: Input): Output {
                 const visible_row =
                     in.visible[state.index] || in.visible[child]
 
-                const inline_aggregate =
-                    child_kind == Kind.Object ||
-                    child_kind == Kind.Tuple ||
-                    child_kind == Kind.TaggedUnion
-
-                const inline_rows = inline_aggregate && !visible_row
-
-                const nested_list =
-                    child_kind == Kind.List && state.values[child]
-
-                const mutable_list = mutable.is_not_empty && mutable[state.index]
-
                 const port_row = port_types[state.index] || port_types[child]
                 const store_row = store_types.is_not_empty &&
                     (store_types[state.index] || store_types[child])
@@ -232,18 +220,31 @@ export default function (in: Input): Output {
                 const internal_owner =
                     aggregate_child && child < state.index && in.has_list[child]
                 const internal_hidden = !visible_row && !port_row && !store_row
+
+                const inline_aggregate =
+                    child_kind == Kind.Object ||
+                    child_kind == Kind.Tuple ||
+                    child_kind == Kind.TaggedUnion
+
+                const inline_rows = inline_aggregate && !visible_row
+
+                const nested_child_value =
+                    scanned_values[child] || (state.values[child] && internal_hidden)
+
+                const nested_list = child_kind == Kind.List && nested_child_value
+
+                const mutable_list = mutable.is_not_empty && mutable[state.index]
+
                 const internal_mutated_aggregate =
                     internal_owner && internal_hidden && mutated_lists[state.index]
 
                 const base_storage = mutable_list || nested_list || inline_rows
                 const use_storage = base_storage || internal_mutated_aggregate
 
-                const state_child =
-                    child_kind == Kind.List ||
-                    child_kind == Kind.Object ||
-                    child_kind == Kind.Tuple
-
-                const mutable_child = mutable_list && state_child && child < state.index
+                const mutable_list_child = child_kind == Kind.List && internal_hidden
+                const mutable_state_child = aggregate_child || mutable_list_child
+                const mutable_child =
+                    mutable_list && mutable_state_child && child < state.index
                 const state_elem =
                     nested_list || mutable_child || internal_mutated_aggregate
 

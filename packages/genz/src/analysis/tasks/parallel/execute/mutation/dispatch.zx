@@ -1,7 +1,12 @@
+import { StateValueMode } from "ast_rows"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { kind_scalar, scalar_void } from "core/type_table/const"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
+import { finishSpans, publishOperand } from "@/analysis/aggregate/execute"
 import { isParamMut } from "@/analysis/lower_state"
+import { convertStateValue } from "@/analysis/state/conversion"
 
 import { PendingState } from "../model"
 import invoke from "./invoke"
@@ -10,6 +15,8 @@ import place from "./place"
 import project from "./project"
 import write from "./write"
 
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Dispatch as Output, Evaluation as Input, Mutation } from "../model"
 
@@ -96,13 +103,23 @@ export default function (in: Input): Output {
             args: ready.args,
             shadows: ready.shadows
         }),
-        kind == ExpressionKind.MutWrite => write({
-            emit: ready.emit,
-            target: ready.args[0],
-            indirect: ready.indirect,
-            shadow: ready.shadows.first,
-            value: plan.values[ready.offset]
-        }),
+        kind == ExpressionKind.MutWrite => lowerMutWrite(
+            ready.emit,
+            ready.args[0],
+            ready.indirect,
+            ready.shadows.first,
+            {
+                convert: writeTargetLayout(
+                    table,
+                    in.types,
+                    in.id,
+                    ready.emit.cache.selected,
+                    ready.emit.cache.state_elements
+                ),
+                type_id: table.types[table.rhs[in.id]],
+                value: plan.values[ready.offset]
+            }
+        ),
         kind == ExpressionKind.MutProject && table.rhs[in.id].is_not_zero => project({
             emit: ready.emit,
             pointer: ready.args[0],
@@ -146,4 +163,99 @@ export default function (in: Input): Output {
         uses_io: result.emit.lower.flags.uses_io,
         expression: result.value
     }
+}
+
+function lowerMutWrite(
+    emit: EmitState,
+    target: u32,
+    indirect: bool,
+    shadow: u32?,
+    rhs: { convert: bool, type_id: u32, value: u32 }
+): { emit: EmitState, value: u32 } {
+    if (!rhs.convert) {
+        return write({
+            emit,
+            target,
+            indirect,
+            shadow,
+            value: rhs.value
+        })
+    }
+
+    const converted = convertWriteRhs(emit, rhs.type_id, rhs.value)
+
+    return write({
+        emit: converted.emit,
+        target,
+        indirect,
+        shadow,
+        value: converted.value
+    })
+}
+
+function convertWriteRhs(
+    emit: EmitState,
+    type_id: u32,
+    value: u32
+): { emit: EmitState, value: u32 } {
+    const bound = publishOperand({ emit, value })
+
+    const res = convertStateValue({
+        state: bound.emit,
+        type_id,
+        value: bound.root,
+        mode: StateValueMode.Layout,
+        bind: false,
+        ownership: null
+    })
+
+    const conv = res.conversion
+    const spans0: u64[] = Array.withCapacity(conv.parts.length + 2)
+    const spans1 = spans0.appendAssumeCapacity(bound.span)
+    const spans2 = spans1.appendSliceAssumeCapacity(conv.parts)
+
+    const spans3 = match {
+        conv.last.is_not_zero => spans2.appendAssumeCapacity(conv.last),
+        _ => spans2
+    }
+
+    return finishSpans({ emit: res.state, value: conv.root, spans: spans3 })
+}
+
+function writeTargetLayout(
+    table: Expressions,
+    types: Table,
+    id: u32,
+    selected: bool[],
+    state_elements: bool[]
+): bool {
+    const place = table.lhs[id]
+    const pk = table.kinds[place]
+
+    if (pk == ExpressionKind.Field || pk == ExpressionKind.TupleField) {
+        const owner = table.lhs[place]
+        const owner_type: u64 = table.types[owner]
+        const field_type: u64 = table.types[place]
+        const fk = typeKind(types.kinds[field_type])
+        const field_agg = fk == Kind.Object || fk == Kind.Tuple
+        const owner_view = owner_type < selected.length && !selected[owner_type]
+
+        const field_view =
+            field_agg && field_type < selected.length && !selected[field_type]
+
+        return owner_view || field_view
+    }
+
+    if (pk == ExpressionKind.Index) {
+        const owner = table.lhs[place]
+        const owner_type: u64 = table.types[owner]
+        const is_list = typeKind(types.kinds[owner_type]) == Kind.List
+
+        const elem_view =
+            owner_type < state_elements.length && !state_elements[owner_type]
+
+        return is_list && elem_view
+    }
+
+    return false
 }

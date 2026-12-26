@@ -3,12 +3,18 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
-export type Input = { expressions: Expressions, grown: bool[], include_iterations: bool }
+export type Input = {
+    expressions: Expressions,
+    grown: bool[],
+    include_iterations: bool,
+    mut_only?: bool
+}
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
     const expressions = in.expressions
+    const mut_only = in.mut_only.or_false
     const zero: u32 = 0
 
     return loop({
@@ -79,53 +85,53 @@ export default function (in: Input): Output {
 
                     state.mut_place = true
                     state.walking = true
-                } else if (
-                    in.include_iterations && expr_kind == ExpressionKind.Iteration
-                ) {
-                    state.grown[
-                        expressions.types[state.index]
-                    ] = true
-                } else if (
-                    expr_kind == ExpressionKind.ListOperation ||
-                        expr_kind == ExpressionKind.ListUpdate
-                ) {
-                    const op_kind = decodeCollectionKind(
-                        expressions
-                            .extra[
-                                expressions.lhs[state.index]
-                            ]
-                    )
+                } else if (!mut_only) {
+                    if (in.include_iterations && expr_kind == ExpressionKind.Iteration) {
+                        state.grown[
+                            expressions.types[state.index]
+                        ] = true
+                    } else if (
+                        expr_kind == ExpressionKind.ListOperation ||
+                            expr_kind == ExpressionKind.ListUpdate
+                    ) {
+                        const op_kind = decodeCollectionKind(
+                            expressions
+                                .extra[
+                                    expressions.lhs[state.index]
+                                ]
+                        )
 
-                    const slice_op =
-                        expr_kind == ExpressionKind.ListOperation &&
-                        op_kind == CollectionKind.Slice
+                        const slice_op =
+                            expr_kind == ExpressionKind.ListOperation &&
+                            op_kind == CollectionKind.Slice
 
-                    const map_set_op =
-                        expr_kind == ExpressionKind.ListOperation &&
-                        match op_kind {
-                            CollectionKind.MapGet => true,
-                            CollectionKind.MapHas => true,
-                            CollectionKind.MapSet => true,
-                            CollectionKind.MapDelete => true,
-                            CollectionKind.SetAdd => true,
-                            CollectionKind.SetHas => true,
-                            CollectionKind.SetDelete => true,
-                            _ => false
+                        const map_set_op =
+                            expr_kind == ExpressionKind.ListOperation &&
+                            match op_kind {
+                                CollectionKind.MapGet => true,
+                                CollectionKind.MapHas => true,
+                                CollectionKind.MapSet => true,
+                                CollectionKind.MapDelete => true,
+                                CollectionKind.SetAdd => true,
+                                CollectionKind.SetHas => true,
+                                CollectionKind.SetDelete => true,
+                                _ => false
+                            }
+
+                        const slice_view =
+                            (slice_op && expressions.rhs[state.index] == 2) ||
+                            map_set_op
+
+                        if (!slice_view) {
+                            if (expr_kind == ExpressionKind.ListOperation) {
+                                const lhs_base: u64 = expressions.lhs[state.index]
+
+                                state.walk_id = expressions.extra[lhs_base + 1]
+                            } else {
+                                state.walk_id = expressions.rhs[state.index]
+                            }
+                            state.walking = true
                         }
-
-                    const slice_view =
-                        (slice_op && expressions.rhs[state.index] == 2) ||
-                        map_set_op
-
-                    if (!slice_view) {
-                        if (expr_kind == ExpressionKind.ListOperation) {
-                            const lhs_base: u64 = expressions.lhs[state.index]
-
-                            state.walk_id = expressions.extra[lhs_base + 1]
-                        } else {
-                            state.walk_id = expressions.rhs[state.index]
-                        }
-                        state.walking = true
                     }
                 }
 
