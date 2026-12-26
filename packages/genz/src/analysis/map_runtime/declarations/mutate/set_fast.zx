@@ -1,4 +1,4 @@
-import { branchStmt, stmtPos, whileLoop } from "@/analysis/runtime_ast"
+import { branchStmt, breakLoop, stmtPos, whileLoop } from "@/analysis/runtime_ast"
 import {
     assignment,
     binding,
@@ -7,6 +7,7 @@ import {
     variable
 } from "@/ast/context"
 
+import { probeNext } from "../ast"
 import setFastExprs from "./set_fast_exprs"
 
 import type { State } from "../model"
@@ -26,6 +27,7 @@ export type Input = {
     tag_id: u32,
     gmask_id: u32,
     g_id: u32,
+    step_id: u32,
     ms_id: u32,
     em_id: u32,
     b_id: u32,
@@ -104,8 +106,58 @@ export default function (in: Input): Output {
     const a_ey = { ...a_ms, context: ey8, valid: a_ms.valid && ey8.valid }
     const em_yes_count = stmtPos(a_ey) - em_yes_start
 
-    const start = stmtPos(a_ey)
-    const f1 = binding({ state: a_ey.context, name: "h", value: in.hash_call })
+    const em_hit_start = stmtPos(a_ey)
+
+    const a_em_ins = branchStmt({
+        state: a_ey,
+        condition: e.has_room,
+        yes_start: em_yes_start,
+        yes_count: em_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const a_em_hit = breakLoop(a_em_ins)
+    const em_hit_count = stmtPos(a_em_hit) - em_hit_start
+
+    const probe_body_start = stmtPos(a_em_hit)
+
+    const pb1 = variable({
+        state: a_em_hit.context,
+        name: "ms",
+        type_expr: symbols.u64_prim,
+        value: in.match_tag
+    })
+
+    const a_pb2 = whileLoop({
+        state: { ...a_em_hit, context: pb1, valid: a_em_hit.valid && pb1.valid },
+        condition: e.ms_nz,
+        body_start: ms_body_start,
+        body_count: ms_body_count
+    })
+
+    const pb3 = binding({ state: a_pb2.context, name: "em", value: in.match_em })
+
+    const a_pb4 = branchStmt({
+        state: { ...a_pb2, context: pb3, valid: a_pb2.valid && pb3.valid },
+        condition: e.em_nz,
+        yes_start: em_hit_start,
+        yes_count: em_hit_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const next_probe = probeNext({
+        state: { ...e.state, ast: a_pb4 },
+        step: in.step_id,
+        g: in.g_id,
+        gmask: in.gmask_id
+    })
+
+    const probe_body_count = stmtPos(next_probe.state.ast) - probe_body_start
+    const a_probe_pre = next_probe.state.ast
+    const start = stmtPos(a_probe_pre)
+    const f1 = binding({ state: a_probe_pre.context, name: "h", value: in.hash_call })
     const f2 = binding({ state: f1, name: "tag", value: in.h2_call })
 
     const f3 = binding({
@@ -115,7 +167,7 @@ export default function (in: Input): Output {
         value: in.gmask_expr
     })
 
-    const f4 = binding({
+    const f4 = variable({
         state: f3,
         name: "g",
         type_expr: symbols.u32_prim,
@@ -124,31 +176,20 @@ export default function (in: Input): Output {
 
     const f5 = variable({
         state: f4,
-        name: "ms",
-        type_expr: symbols.u64_prim,
-        value: in.match_tag
+        name: "step",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
     })
 
-    const a_loop = whileLoop({
-        state: { ...a_ey, context: f5, valid: a_ey.valid && f5.valid },
-        condition: e.ms_nz,
-        body_start: ms_body_start,
-        body_count: ms_body_count
-    })
-
-    const f6 = binding({ state: a_loop.context, name: "em", value: in.match_em })
-
-    const a_fast = branchStmt({
-        state: { ...a_loop, context: f6, valid: a_loop.valid && f6.valid },
-        condition: e.can_ins,
-        yes_start: em_yes_start,
-        yes_count: em_yes_count,
-        no_start: 0,
-        no_count: 0
+    const a_fast = whileLoop({
+        state: { ...a_probe_pre, context: f5, valid: a_probe_pre.valid && f5.valid },
+        condition: symbols.yes,
+        body_start: probe_body_start,
+        body_count: probe_body_count
     })
 
     return {
-        state: { ...e.state, ast: a_fast },
+        state: { ...next_probe.state, ast: a_fast },
         fast_cond: e.fast_cond,
         start,
         count: stmtPos(a_fast) - start

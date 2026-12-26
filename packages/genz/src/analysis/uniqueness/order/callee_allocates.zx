@@ -26,6 +26,7 @@ export type Input = {
     types: Table,
     expressions: Expressions[],
     externals: u32?[],
+    mut_masks: u32[],
     pure: bool[],
     local: bool[],
     groups: string[][],
@@ -73,6 +74,7 @@ export default function (in: Input): Output {
             const is_ext = r < in.externals.length && in.externals[r].is_not_null
             const is_pure = r < in.pure.length && in.pure[r]
             const is_local = r < in.local.length && in.local[r]
+            const has_mut_param = r < in.mut_masks.length && in.mut_masks[r].is_not_zero
 
             const err_group = match {
                 r < in.error_groups.length => in.error_groups[r],
@@ -98,7 +100,7 @@ export default function (in: Input): Output {
 
             st.known_non_allocating[r] = known_non_alloc
             st.opaque_target[r] = opaque_fn || is_ext
-            st.eligible[r] = int_alloc || ext_alloc
+            st.eligible[r] = !has_mut_param && (int_alloc || ext_alloc)
             st.self_allocates[r] =
                 opaque_fn || parallel_fn || in.expressions[r].kinds.is_empty
             st.r += 1
@@ -289,6 +291,7 @@ function expressionAllocates(types: Table, exprs: Expressions, row: u64): bool {
             types.kinds[exprs.types[row]] != kind_fixed_array &&
             types.kinds[exprs.types[row]] != kind_aligned_slice,
         ExpressionKind.Map => exprs.rhs[row].is_positive,
+        ExpressionKind.MutProject => exprs.rhs[row].is_not_zero,
         ExpressionKind.StoreGet => true,
         ExpressionKind.Task => true,
         ExpressionKind.AwaitTask => true,

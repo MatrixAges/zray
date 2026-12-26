@@ -141,12 +141,13 @@ export default function (in: Input): Output {
 
                             if (cur.owned[c] && has_storage[c]) {
                                 const pkind = expressions.kinds[p]
-                                const blocks_parent =
-                                    pkind == ExpressionKind.Call ||
-                                    (
-                                        pkind == ExpressionKind.ListOperation &&
-                                            use == Use.Borrow
-                                    )
+                                const call_blocks =
+                                    pkind == ExpressionKind.Call &&
+                                    (has_storage[p] || use != Use.Read)
+                                const list_blocks =
+                                    pkind == ExpressionKind.ListOperation &&
+                                    use == Use.Borrow
+                                const blocks_parent = call_blocks || list_blocks
 
                                 if (blocks_parent) {
                                     if (!cur.block[p]) {

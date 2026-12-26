@@ -126,7 +126,7 @@ export default function (in: Input): Output {
         }
 
         return {
-            work: work.push(expression).value,
+            work: work.push({ ...expression, mut_bind_rhs: true }).value,
             issue: binding({ source: in.source, span: node.name, kind: NameKind.Value })
         }
     }

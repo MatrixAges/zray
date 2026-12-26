@@ -106,14 +106,21 @@ export default function (in: Input): Output {
                     state.work = state.work.push({
                         ...visit,
                         row: node.first,
-                        kind: prev_kind
+                        kind: prev_kind,
+                        mut_bind_rhs: null
                     }).value.push({
                         ...visit,
                         row: node.second,
-                        kind: Kind.Expression
+                        kind: Kind.Expression,
+                        mut_bind_rhs: null
                     }).value
                 } else {
-                    const checked = checkNode({ body, source, row: visit.row })
+                    const checked = checkNode({
+                        body,
+                        source,
+                        row: visit.row,
+                        mut_bind_rhs: visit.mut_bind_rhs
+                    })
 
                     if (checked.issue.is_not_null) {
                         state.issues = state.issues.push(checked.issue).value

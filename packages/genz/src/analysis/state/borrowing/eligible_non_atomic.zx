@@ -58,6 +58,8 @@ export default function (in: Input): Output {
     const root_init: u64 = root_is_union ? 0 : 1
     const zero: u64 = 0
 
+    const root_ancestors: u64[] = [target_index]
+
     const scan = loop({
         pos: target_first,
         acc: root_init,
@@ -68,7 +70,7 @@ export default function (in: Input): Output {
         while: step => !step.done && step.pos < target_end,
         next: step => {
             const child_index = readChild(in.types, root_mode, step.pos)
-            const direct = tryDirectWidth(in.types, target_index, child_index)
+            const direct = tryDirectWidth(in.types, root_ancestors, child_index)
 
             if (direct > minimum_words) {
                 step.pending_child = child_index
@@ -117,7 +119,6 @@ export default function (in: Input): Output {
         accs,
         has_value: false,
         value: zero,
-        pending_parent: target_index,
         pending_child: scan.pending_child
     }, {
         while: st => st.indices.is_not_empty,
@@ -154,21 +155,14 @@ export default function (in: Input): Output {
                         st.accs = st.accs.pop().value
                         st.value = capWidth(candidate)
                     } else {
-                        const next_parent = st.indices[top]
-
                         st.accs[top] = next_acc
                         st.positions[top] = pos + 1
-                        st.pending_parent = next_parent
                         st.pending_child = readChild(in.types, mode, pos)
                         st.has_value = false
                     }
                 }
             } else {
-                const direct = tryDirectWidth(
-                    in.types,
-                    st.pending_parent,
-                    st.pending_child
-                )
+                const direct = tryDirectWidth(in.types, st.indices, st.pending_child)
 
                 if (direct <= minimum_words) {
                     st.has_value = true
@@ -186,14 +180,12 @@ export default function (in: Input): Output {
                         st.positions = st.positions.push(zero).value
                         st.ends = st.ends.push(zero).value
                         st.accs = st.accs.push(zero).value
-                        st.pending_parent = cid
                         st.pending_child = cfirst
                     } else if (ckind == Kind.FixedArray) {
                         st.modes = st.modes.push(frame_fixed).value
                         st.positions = st.positions.push(zero).value
                         st.ends = st.ends.push(ccount).value
                         st.accs = st.accs.push(zero).value
-                        st.pending_parent = cid
                         st.pending_child = cfirst
                     } else {
                         const cmode = match ckind {
@@ -207,7 +199,6 @@ export default function (in: Input): Output {
                         st.positions = st.positions.push(cfirst + 1).value
                         st.ends = st.ends.push(cfirst + ccount).value
                         st.accs = st.accs.push(cacc).value
-                        st.pending_parent = cid
                         st.pending_child = readChild(in.types, cmode, cfirst)
                     }
                 }
@@ -234,8 +225,8 @@ function readChild(types: Table, mode: u8, pos: u64): u64 {
     return child_index
 }
 
-function tryDirectWidth(types: Table, parent_index: u64, child_index: u64): u64 {
-    if (child_index >= parent_index) {
+function tryDirectWidth(types: Table, ancestors: u64[], child_index: u64): u64 {
+    if (ancestors.some(ancestor => ancestor == child_index)) {
         return 1
     }
 
@@ -248,7 +239,12 @@ function tryDirectWidth(types: Table, parent_index: u64, child_index: u64): u64 
             return 0
         }
 
-        const elem_width = tryLeafWidth(types, child_index, first)
+        const elem_width = tryLeafWidth(
+            types,
+            ancestors,
+            child_index,
+            first
+        )
 
         if (elem_width <= minimum_words) {
             return fixedArrayWords({ elem_words: elem_width, count })
@@ -258,7 +254,12 @@ function tryDirectWidth(types: Table, parent_index: u64, child_index: u64): u64 
     }
 
     if (current_kind == Kind.Optional) {
-        const elem_width = tryLeafWidth(types, child_index, first)
+        const elem_width = tryLeafWidth(
+            types,
+            ancestors,
+            child_index,
+            first
+        )
 
         if (elem_width <= minimum_words) {
             return capWidth(elem_width + 1)
@@ -270,8 +271,16 @@ function tryDirectWidth(types: Table, parent_index: u64, child_index: u64): u64 
     return leafWidthOf(types, child_index)
 }
 
-function tryLeafWidth(types: Table, parent_index: u64, child_index: u64): u64 {
-    if (child_index >= parent_index) {
+function tryLeafWidth(
+    types: Table,
+    ancestors: u64[],
+    parent_index: u64,
+    child_index: u64
+): u64 {
+    if (
+        child_index == parent_index ||
+            ancestors.some(ancestor => ancestor == child_index)
+    ) {
         return 1
     }
 

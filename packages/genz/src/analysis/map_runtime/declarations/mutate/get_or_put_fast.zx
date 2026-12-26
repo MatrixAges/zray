@@ -1,5 +1,6 @@
 import {
     branchStmt,
+    breakLoop,
     callId,
     idents,
     methodCall,
@@ -9,7 +10,7 @@ import {
 import { assignment, binary, binding, integer, result, variable } from "@/ast/context"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
 
-import { ctzU32, probeBit } from "../ast"
+import { ctzU32, probeBit, probeNext } from "../ast"
 import getOrPutHit from "./get_or_put_hit"
 import insert from "./get_or_put_insert"
 
@@ -25,10 +26,20 @@ export default function (in: Input): Output {
     const { env } = e
     const { ast, symbols } = state
 
-    const ids = idents({ state: ast.context, names: ["ms", "em", "b"] })
-    const ms = ids.ids[0]
-    const em = ids.ids[1]
-    const b = ids.ids[2]
+    const ids = idents({
+        state: ast.context,
+        names: [
+            "step",
+            "ms",
+            "em",
+            "b"
+        ]
+    })
+
+    const step = ids.ids[0]
+    const ms = ids.ids[1]
+    const em = ids.ids[2]
+    const b = ids.ids[3]
     const empty = integer({ state: ids.state, value: 128 })
 
     const matches = callId({
@@ -75,15 +86,8 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const can_insert = binary({
-        state: has_empty.state,
-        operator: O.LogicalAnd,
-        left: has_empty.id,
-        right: e.has_room
-    })
-
     const fast = binary({
-        state: can_insert.state,
+        state: has_empty.state,
         operator: O.LogicalAnd,
         left: e.owned,
         right: e.has_buckets
@@ -129,14 +133,22 @@ export default function (in: Input): Output {
     })
 
     const insert_end = stmtPos(inserted)
-    const fast_start = insert_end
-    const hash = binding({ state: inserted.context, name: "h", value: e.hash_call })
-    const tag = binding({ state: hash, name: "tag", value: e.tag_call })
-    const mask = binding({ state: tag, name: "gmask", value: e.group_mask })
-    const group = binding({ state: mask, name: "g", value: e.first_group })
+    const empty_hit_start = insert_end
+
+    const checked_room = branchStmt({
+        state: inserted,
+        condition: e.has_room,
+        yes_start: insert_start,
+        yes_count: insert_end - insert_start,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const empty_hit = breakLoop(checked_room)
+    const probe_body_start = stmtPos(empty_hit)
 
     const match_mask = variable({
-        state: group,
+        state: empty_hit.context,
         name: "ms",
         type_expr: symbols.u64_prim,
         value: matches.id
@@ -144,9 +156,9 @@ export default function (in: Input): Output {
 
     const probed = whileLoop({
         state: {
-            ...inserted,
+            ...empty_hit,
             context: match_mask,
-            valid: inserted.valid && match_mask.valid
+            valid: empty_hit.valid && match_mask.valid
         },
         condition: has_match.id,
         body_start: loop_body_start,
@@ -161,17 +173,61 @@ export default function (in: Input): Output {
             context: empty_mask,
             valid: probed.valid && empty_mask.valid
         },
-        condition: can_insert.id,
-        yes_start: insert_start,
-        yes_count: insert_end - insert_start,
+        condition: has_empty.id,
+        yes_start: empty_hit_start,
+        yes_count: probe_body_start - empty_hit_start,
         no_start: 0,
         no_count: 0
     })
 
-    const start = stmtPos(missed)
+    const next_probe = probeNext({
+        state: { ...state, ast: missed },
+        step,
+        g: e.g,
+        gmask: e.gmask
+    })
+
+    const probe_body_end = stmtPos(next_probe.state.ast)
+    const fast_start = probe_body_end
+
+    const hash = binding({
+        state: next_probe.state.ast.context,
+        name: "h",
+        value: e.hash_call
+    })
+
+    const tag = binding({ state: hash, name: "tag", value: e.tag_call })
+    const mask = binding({ state: tag, name: "gmask", value: e.group_mask })
+
+    const group = variable({
+        state: mask,
+        name: "g",
+        type_expr: symbols.u32_prim,
+        value: e.first_group
+    })
+
+    const stride = variable({
+        state: group,
+        name: "step",
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const scanned = whileLoop({
+        state: {
+            ...next_probe.state.ast,
+            context: stride,
+            valid: next_probe.state.ast.valid && stride.valid
+        },
+        condition: symbols.yes,
+        body_start: probe_body_start,
+        body_count: probe_body_end - probe_body_start
+    })
+
+    const start = stmtPos(scanned)
 
     const guarded = branchStmt({
-        state: missed,
+        state: scanned,
         condition: fast.id,
         yes_start: fast_start,
         yes_count: start - fast_start,

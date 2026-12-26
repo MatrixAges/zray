@@ -227,6 +227,10 @@ export default function (in: Input): Output {
             expressions.rhs[in.index].is_positive => bit_out_of_memory,
             _ => 0
         },
+        ExpressionKind.MutProject => match {
+            expressions.rhs[in.index].is_not_zero => bit_out_of_memory,
+            _ => 0
+        },
         ExpressionKind.Template => bit_out_of_memory,
         ExpressionKind.StoreGet => bit_out_of_memory,
         _ => 0

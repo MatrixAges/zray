@@ -39,7 +39,8 @@ export type Output = {
     eql_call: u32,
     update_call: u32,
     hit_ret: u32,
-    can_ins: u32,
+    em_nz: u32,
+    has_room: u32,
     b_em: u32,
     self_e_dst: u32,
     self_c_dst: u32,
@@ -181,22 +182,15 @@ export default function (in: Input): Output {
         right: symbols.zero
     })
 
-    const em_cap = binary({
+    const has_room = binary({
         state: gl_pos.state,
         operator: O.LogicalAnd,
-        left: em_nz.id,
-        right: len_lt_cap.id
-    })
-
-    const can_ins = binary({
-        state: em_cap.state,
-        operator: O.LogicalAnd,
-        left: em_cap.id,
+        left: len_lt_cap.id,
         right: gl_pos.id
     })
 
     const b_em = binary({
-        state: can_ins.state,
+        state: has_room.state,
         operator: O.Add,
         left: in.g_id,
         right: ctz_em.id
@@ -281,7 +275,8 @@ export default function (in: Input): Output {
         eql_call: eql_call.id,
         update_call: update_call.id,
         hit_ret: hit_ret.id,
-        can_ins: can_ins.id,
+        em_nz: em_nz.id,
+        has_room: has_room.id,
         b_em: b_em.id,
         self_e_dst: self_e_dst.id,
         self_c_dst: self_c_dst.id,

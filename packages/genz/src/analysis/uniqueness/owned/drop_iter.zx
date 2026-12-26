@@ -4,16 +4,11 @@ import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import dropIterDerived from "./drop_iter_derived"
 import { DerivedQuery } from "./drop_iter_derived"
-import isScalarMutProject from "./drop_mut_safe"
+import dropIterMut from "./drop_iter_mut"
+import { IterMutQuery } from "./drop_iter_mut"
 import checkSameSlot from "./drop_same_slot"
-import irBranches from "./ir_branches"
-import { BranchQuery, ListOpKind } from "./ir_branches"
-import irLookup from "./ir_lookup"
-import { LookupQuery } from "./ir_lookup"
 import irObject from "./ir_object"
 import { ObjectQuery } from "./ir_object"
-import storageFree from "./storage_free"
-import { StorageQuery } from "./storage_free"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
@@ -64,12 +59,12 @@ export default function (in: Input): Output {
                     const upd_idx = table.extra[table.lhs[top]]
                     const upd_val = table.extra[table.lhs[top] + 1]
 
-                    if (matchesTarget(
+                    if (dropIterMut(IterMutQuery.MatchesTarget({
                         table,
-                        upd_target,
+                        expr: upd_target,
                         loop_sym,
                         field_id
-                    )) {
+                    }))) {
                         const preserved = checkSameSlot({
                             table,
                             target: upd_target,
@@ -88,12 +83,12 @@ export default function (in: Input): Output {
                     const op = decodeCollectionKind(table.extra[base])
                     const recv = table.extra[base + 1]
 
-                    if (matchesTarget(
+                    if (dropIterMut(IterMutQuery.MatchesTarget({
                         table,
-                        recv,
+                        expr: recv,
                         loop_sym,
                         field_id
-                    )) {
+                    }))) {
                         const arg: u32? = match op {
                             CollectionKind.Push => table.extra[base + 2],
                             CollectionKind.Append => table.extra[base + 2],
@@ -133,7 +128,15 @@ export default function (in: Input): Output {
                             }
                         }
                     }
-                } else if (!safeIterMut(in, top, loop_sym)) {
+                } else if (!dropIterMut(IterMutQuery.SafeIterMut({
+                    table,
+                    types,
+                    live,
+                    links,
+                    top,
+                    loop_sym,
+                    field_id
+                }))) {
                     s.ok = false
                 }
 
@@ -178,180 +181,4 @@ export default function (in: Input): Output {
     }
 
     return { ok: true, extra: scanned.extra }
-}
-
-function matchesTarget(
-    table: Expressions,
-    expr: u32,
-    loop_sym: u32,
-    field_id: u32?
-): bool {
-    const work: u32[] = [expr]
-    const seen: bool[] = Array.filled(table.kinds.length, false)
-
-    return loop({
-        work,
-        seen,
-        steps: 0,
-        hit: false
-    }, {
-        while: s => !s.hit && s.work.is_not_empty && s.steps < 256,
-        next: s => {
-            const top = s.work[s.work.length - 1]
-
-            s.work = s.work.pop().value
-            s.steps += 1
-
-            if (top < table.kinds.length && !s.seen[top]) {
-                s.seen[top] = true
-                const branched = irBranches(BranchQuery.PushBranches({ table, cur: top }))
-
-                if (branched.ok) {
-                    s.work = s.work.concat(branched.work).value
-                } else {
-                    const k = table.kinds[top]
-
-                    if (k == ExpressionKind.Reference) {
-                        const sym = table.lhs[top]
-
-                        if (field_id.is_null && sym == loop_sym) {
-                            s.hit = true
-                        } else {
-                            const rhs = irLookup(
-                                LookupQuery.ScopeBindingRhs({ table, sym })
-                            ).expr
-
-                            if (rhs.is_not_null) {
-                                s.work = s.work.push(rhs).value
-                            }
-                        }
-                    } else if (k == ExpressionKind.Field) {
-                        if (field_id.is_not_null && table.rhs[top] == field_id) {
-                            const res = dropIterDerived(
-                                DerivedQuery.ResolveFieldValues({
-                                    table,
-                                    base: table.lhs[top],
-                                    field_id,
-                                    loop_sym
-                                })
-                            )
-
-                            if (res.direct_hit) {
-                                s.hit = true
-                            } else {
-                                s.work = s.work.concat(res.items).value
-                            }
-                        }
-                    } else if (k == ExpressionKind.ListUpdate) {
-                        s.work = s.work.push(table.rhs[top]).value
-                    } else if (k == ExpressionKind.ListOperation) {
-                        const base: u64 = table.lhs[top]
-
-                        if (
-                            irBranches(
-                                BranchQuery.ClassifyListOp({
-                                    raw_op: table.extra[base]
-                                })
-                            ).list_op == ListOpKind.Direct
-                        ) {
-                            s.work = s.work.push(table.extra[base + 1]).value
-                        }
-                    } else if (k == ExpressionKind.TupleField) {
-                        const src = table.lhs[top]
-
-                        const is_op =
-                            src < table.kinds.length &&
-                            table.kinds[src] == ExpressionKind.ListOperation
-
-                        if (table.rhs[top].is_zero && is_op) {
-                            s.work = s.work.push(table.extra[table.lhs[src] + 1]).value
-                        }
-                    }
-                }
-            }
-        },
-        return: s => s.hit || s.work.is_not_empty
-    })
-}
-
-function safeIterMut(q: Input, top: u32, loop_sym: u32): bool {
-    const { table, types, live, links } = q
-
-    const k = table.kinds[top]
-    const is_proj = k == ExpressionKind.MutProject
-    const is_rw = k == ExpressionKind.MutRef || k == ExpressionKind.MutWrite
-
-    if (!is_proj && !is_rw) {
-        return true
-    }
-
-    const base: u64 = table.lhs[top]
-
-    if (is_proj && base >= table.extra.length) {
-        return false
-    }
-
-    const place = is_proj ? table.extra[base] : table.lhs[top]
-
-    if (!placeTargetsTarget(q, place, loop_sym)) {
-        return true
-    }
-
-    if (is_proj) {
-        return table.rhs[top].is_zero &&
-            isScalarMutProject({
-                table,
-                types,
-                live,
-                links,
-                u: place
-            })
-    }
-
-    const root = table.types[place]
-
-    return storageFree(StorageQuery.StorageFree({ types, root }))
-}
-
-function isPlaceStep(k: ExpressionKind): bool {
-    return match k {
-        ExpressionKind.Index => true,
-        ExpressionKind.Field => true,
-        ExpressionKind.TupleField => true,
-        _ => false
-    }
-}
-
-function placeTargetsTarget(q: Input, place: u32, loop_sym: u32): bool {
-    const t = q.table
-
-    return loop({ cur: place, depth: 0, hit: false }, {
-        while: s => !s.hit && s.depth <= 8,
-        next: s => {
-            const c = s.cur
-
-            if (c >= t.kinds.length) {
-                s.depth = 9
-            } else {
-                const k = t.kinds[c]
-                const is_ref = s.depth.is_zero && k == ExpressionKind.Reference
-                const direct_loop = is_ref && t.lhs[c] == loop_sym
-
-                if (direct_loop || matchesTarget(
-                    t,
-                    c,
-                    loop_sym,
-                    q.field_id
-                )) {
-                    s.hit = true
-                } else if (s.depth == 8 || !isPlaceStep(k)) {
-                    s.depth = 9
-                } else {
-                    s.cur = t.lhs[c]
-                    s.depth += 1
-                }
-            }
-        },
-        return: s => s.hit
-    })
 }

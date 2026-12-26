@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { optional as decodeOptional } from "core/expression_table/decode"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import irBranches from "./ir_branches"
@@ -20,6 +21,7 @@ export enum LookupQuery {
         ref_node?: u32,
         cross_iteration?: bool
     }),
+    ScopeBindingByRhs({ table: Expressions, live?: bool[], rhs: u32 }),
     BranchExclusion({
         table: Expressions,
         links: TreeLinks,
@@ -40,6 +42,7 @@ export default function (in: Input): Output {
             expr: null
         },
         LookupQuery.ScopeBindingRhs(q) => scopeBindingOutput(q),
+        LookupQuery.ScopeBindingByRhs(q) => scopeBindingByRhs(q),
         LookupQuery.BranchExclusion(q) => {
             ok: branchExclusion(
                 q.table,
@@ -235,6 +238,56 @@ function scopeBindingRhs(q: {
     }
 
     return constant
+}
+
+function scopeBindingByRhs(q: { table: Expressions, live?: bool[], rhs: u32 }): Output {
+    const { table, live, rhs } = q
+
+    const empty: u32? = null
+
+    const expr = loop({ row: 0, count: 0, hit: empty }, {
+        while: s => s.count < 2 && s.row < table.kinds.length,
+        next: s => {
+            const skip_dead =
+                live.is_not_null && (s.row >= live.length || !live[s.row])
+
+            if (!skip_dead && table.kinds[s.row] == ExpressionKind.Scope) {
+                const first: u64 = table.lhs[s.row]
+                const count: u64 = table.rhs[s.row]
+
+                if (first + 1 + 2 * count > table.extra.length) {
+                    s.count = 2
+                } else {
+                    const inner = loop({ j: 0, count: s.count, hit: s.hit }, {
+                        while: b => b.count < 2 && b.j < count,
+                        next: b => {
+                            if (table.extra[first + 1 + count + b.j] == rhs) {
+                                const sym = decodeOptional(table.extra[first + 1 + b.j])
+
+                                if (sym.is_null) {
+                                    b.count = 2
+                                } else {
+                                    b.hit = sym
+                                    b.count += 1
+                                }
+                            }
+
+                            b.j += 1
+                        },
+                        return: b => ({ count: b.count, hit: b.hit })
+                    })
+
+                    s.count = inner.count
+                    s.hit = inner.hit
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.count == 1 ? s.hit : null
+    })
+
+    return { ok: expr.is_not_null, expr }
 }
 
 function branchExclusion(

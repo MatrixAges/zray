@@ -1225,3 +1225,152 @@ test "MVS-6 soundness: Scope-bound MutProject aliasing non-scalar field blocks u
         \\}
     );
 }
+
+fn checkIterationBatchReclaims(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
+
+    try std.testing.expect(
+        std.mem.indexOf(u8, bundle.entry.source, "callValue(zx_iteration_allocator,") != null or
+            std.mem.indexOf(u8, bundle.entry.source, "call(zx_iteration_allocator,") != null,
+    );
+}
+
+test "MVS-6: interner_100k batch loop passes zx_iteration_allocator and rewinds per iteration" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_keys: string[] = []
+        \\  const keys = loop({ i: 0, buf: empty_keys }, {
+        \\    while: s => s.i < 256,
+        \\    next: s => {
+        \\      const k = `key_${s.i % 128}`
+        \\      s.buf = s.buf.push(k).value
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.buf
+        \\  })
+        \\
+        \\  return loop({ round: 0, acc: 0 }, {
+        \\    while: s => s.round < 32,
+        \\    next: s => {
+        \\      s.acc += internBatch(keys)
+        \\      s.round += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\}
+        \\
+        \\function internBatch(keys: string[]): u64 {
+        \\  const m0: Map<string, u64> = Map.empty()
+        \\
+        \\  return loop({ i: 0, m: m0, s: 0 }, {
+        \\    while: st => st.i < keys.length,
+        \\    next: st => {
+        \\      const key = keys[st.i]
+        \\      const next_id = st.m.size + 1
+        \\      mut id = st.m.get(key) ?? next_id
+        \\      st.s += id
+        \\      st.i += 1
+        \\    },
+        \\    return: st => st.s + st.m.size
+        \\  })
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkIterationBatchReclaims, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "internBatch reuses zx_iteration_arena with exact checksum and bounded peak live bytes" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 532480), out);
+        \\        try std.testing.expect(counting.peak_live_bytes < 64 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
+
+fn checkMutCalleeSkipsIterationAllocator(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "call(zx_iteration_allocator,") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "callValue(zx_iteration_allocator,") == null);
+
+    try std.testing.expect(
+        std.mem.indexOf(u8, bundle.entry.source, "call(allocator,") != null or
+            std.mem.indexOf(u8, bundle.entry.source, "callValue(allocator,") != null,
+    );
+}
+
+test "MVS-6 soundness: mut-param callee in loop skips zx_iteration_allocator so mutated Map survives" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const empty_keys: string[] = []
+        \\  const keys = loop({ i: 0, buf: empty_keys }, {
+        \\    while: s => s.i < 32,
+        \\    next: s => {
+        \\      s.buf = s.buf.push(`item_${s.i}`).value
+        \\      s.i += 1
+        \\    },
+        \\    return: s => s.buf
+        \\  })
+        \\
+        \\  const m0: Map<string, u64> = Map.empty()
+        \\  const res = loop({ i: 0, m: m0, acc: 0 }, {
+        \\    while: s => s.i < 32,
+        \\    next: s => {
+        \\      const k = keys[s.i]
+        \\      s.acc += insertMut(mut s.m, k, s.i + 10)
+        \\      s.i += 1
+        \\    },
+        \\    return: s => ({ m: s.m, acc: s.acc })
+        \\  })
+        \\
+        \\  const after = loop({ j: 0, sum: 0 }, {
+        \\    while: s => s.j < 32,
+        \\    next: s => {
+        \\      s.sum += res.m.get(keys[s.j]).or_zero
+        \\      s.j += 1
+        \\    },
+        \\    return: s => s.sum
+        \\  })
+        \\
+        \\  return res.acc + after + res.m.size
+        \\}
+        \\
+        \\function insertMut(mut dst: Map<string, u64>, key: string, val: u64): u64 {
+        \\  mut slot = dst.get(key) ?? val
+        \\  const next = slot + 1
+        \\  slot = next
+        \\  return next
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkMutCalleeSkipsIterationAllocator, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "mut-param callee keeps Map allocations in durable allocator across loop iterations" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 1728), out);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}
