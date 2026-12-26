@@ -1,19 +1,19 @@
-import { binary } from "@/ast/emit"
+import { binary, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { emitResult } from "../stmt"
 import wordOp from "./word_op"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type EqlWordPairSpec = { type_expr: u32, len: u32, off_back: u32 }
 
 export default function eqlWordPairResult(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     spec: EqlWordPairSpec
 ): void {
-    const front = wordOp(s.ast.context, {
+    const front = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -22,7 +22,7 @@ export default function eqlWordPairResult(
         type_expr: spec.type_expr
     })
 
-    const back = wordOp(s.ast.context, {
+    const back = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -33,18 +33,18 @@ export default function eqlWordPairResult(
     })
 
     const diff = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         front,
         back
     )
 
     const eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         diff,
         syms.zero
     )
 
-    emitResult(s, eq)
+    result(s.context, eq)
 }

@@ -1,211 +1,142 @@
-import { binary, identifier, subscript } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    identifier,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { memcpyStmt, orderDigit } from "../ast"
-import {
-    closeBranch,
-    closeElseBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitBreak,
-    openScope
-} from "../stmt"
 import phase2Swap from "./phase2_swap"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export default function phase2(mut s: MemState, syms: Symbols): void {
-    const cur_id = identifier(s.ast.context, "cur".bytes)
-    const bend_id = identifier(s.ast.context, "bend".bytes)
-    const swap_id = identifier(s.ast.context, "swap".bytes)
-    const bk_id = identifier(s.ast.context, "bk".bytes)
-    const src_blk_id = identifier(s.ast.context, "src_blk".bytes)
-    const s_off_id = identifier(s.ast.context, "s_off".bytes)
-    const dst_b_id = identifier(s.ast.context, "dst_b".bytes)
-    const cur_b_id = identifier(s.ast.context, "cur_b".bytes)
-    const dst_blk_id = identifier(s.ast.context, "dst_blk".bytes)
-    const d_off_id = identifier(s.ast.context, "d_off".bytes)
-    const next_b_id = identifier(s.ast.context, "next_b".bytes)
+export default function phase2(mut s: RuntimeState, syms: Symbols): WhileSpec {
+    const cur_id = identifier(s.context, "cur".bytes)
+    const bend_id = identifier(s.context, "bend".bytes)
+    const swap_id = identifier(s.context, "swap".bytes)
+    const bk_id = identifier(s.context, "bk".bytes)
+    const src_blk_id = identifier(s.context, "src_blk".bytes)
+    const s_off_id = identifier(s.context, "s_off".bytes)
+    const dst_b_id = identifier(s.context, "dst_b".bytes)
+    const cur_b_id = identifier(s.context, "cur_b".bytes)
+    const dst_blk_id = identifier(s.context, "dst_blk".bytes)
+    const d_off_id = identifier(s.context, "d_off".bytes)
+    const next_b_id = identifier(s.context, "next_b".bytes)
 
     const bk_lt_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         bk_id,
         syms.sixty_four
     )
 
-    const cur_bk = subscript(s.ast.context, cur_id, bk_id)
-    const bend_bk = subscript(s.ast.context, bend_id, bk_id)
+    const cur_bk = subscript(s.context, cur_id, bk_id)
+    const bend_bk = subscript(s.context, bend_id, bk_id)
 
     const cur_lt_bend = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         cur_bk,
         bend_bk
     )
 
     const s_off_val = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         src_blk_id,
         syms.sixty_four
     )
 
-    const item_soff = subscript(s.ast.context, syms.items, s_off_id)
+    const item_soff = subscript(s.context, syms.items, s_off_id)
 
     const dst_b_val = orderDigit(
-        s.ast,
+        s,
         syms,
         { item: item_soff, shift: syms.shift, mask: syms.sixty_three }
     )
 
     const dst_eq_bk = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         dst_b_id,
         bk_id
     )
 
     const sb_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         src_blk_id,
         syms.one
     )
 
     const s_off_p64 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         s_off_id,
         syms.sixty_four
     )
 
-    const cur_cb = subscript(s.ast.context, cur_id, cur_b_id)
+    const cur_cb = subscript(s.context, cur_id, cur_b_id)
 
     const db_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         dst_blk_id,
         syms.one
     )
 
     const d_off_val = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         dst_blk_id,
         syms.sixty_four
     )
 
     const d_off_p64 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         d_off_id,
         syms.sixty_four
     )
 
     const cb_eq_bk = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         cur_b_id,
         bk_id
     )
 
-    const item_doff = subscript(s.ast.context, syms.items, d_off_id)
+    const item_doff = subscript(s.context, syms.items, d_off_id)
 
     const next_b_val = orderDigit(
-        s.ast,
+        s,
         syms,
         { item: item_doff, shift: syms.shift, mask: syms.sixty_three }
     )
 
     const bk_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         bk_id,
         syms.one
     )
 
-    emitBind(s, {
-        name: "swap".bytes,
-        type_expr: syms.t_64,
-        value: syms.undef_val,
-        mutable: true
-    })
+    const matched_start = stmtPos(s)
 
-    emitBind(s, {
-        name: "bk".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
+    assignment(s.context, cur_bk, sb_p1)
 
-    const w_bk = openScope(s)
-    const w_in = openScope(s)
+    const matched_count = stmtPos(s) - matched_start
 
-    emitBind(s, {
-        name: "src_blk".bytes,
-        type_expr: syms.usize_prim,
-        value: cur_bk,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "s_off".bytes,
-        type_expr: syms.usize_prim,
-        value: s_off_val,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "dst_b".bytes,
-        type_expr: syms.usize_prim,
-        value: dst_b_val,
-        mutable: false
-    })
-
-    const sc_eq = openScope(s)
-
-    emitAssign(s, cur_bk, sb_p1)
-
-    const cl_eq = closeScope(s)
-
-    memcpyStmt(s, {
-        dst: swap_id,
-        dst_start: syms.zero,
-        dst_end: syms.sixty_four,
-        src: syms.items,
-        src_start: s_off_id,
-        src_end: s_off_p64
-    })
-
-    emitBind(s, {
-        name: "cur_b".bytes,
-        type_expr: syms.usize_prim,
-        value: dst_b_id,
-        mutable: true
-    })
-
-    const w_cyc = openScope(s)
-
-    emitBind(s, {
-        name: "dst_blk".bytes,
-        type_expr: syms.usize_prim,
-        value: cur_cb,
-        mutable: false
-    })
-
-    emitAssign(s, cur_cb, db_p1)
-
-    emitBind(s, {
-        name: "d_off".bytes,
-        type_expr: syms.usize_prim,
-        value: d_off_val,
-        mutable: false
-    })
-
-    const sc_brk = openScope(s)
+    const done_start = stmtPos(s)
 
     memcpyStmt(s, {
         dst: syms.items,
@@ -216,34 +147,88 @@ export default function phase2(mut s: MemState, syms: Symbols): void {
         src_end: syms.sixty_four
     })
 
-    emitBreak(s)
-    closeBranch(s, sc_brk, cb_eq_bk)
+    breakLoop(s.context)
 
-    emitBind(s, {
-        name: "next_b".bytes,
-        type_expr: syms.usize_prim,
-        value: next_b_val,
-        mutable: false
-    })
+    const done_count = stmtPos(s) - done_start
 
-    phase2Swap(
+    const swap = phase2Swap(
         s,
         syms,
         d_off_id,
         swap_id
     )
 
-    emitAssign(s, cur_b_id, next_b_id)
-    closeWhile(s, w_cyc, syms.yes)
+    const cycle_start = stmtPos(s)
 
-    closeElseBranch(
-        s,
-        sc_eq,
-        { condition: dst_eq_bk, yes_first: cl_eq.first, yes_count: cl_eq.count }
+    binding(s.context, { name: "dst_blk", type_expr: syms.usize_prim, value: cur_cb })
+
+    assignment(s.context, cur_cb, db_p1)
+
+    binding(s.context, { name: "d_off", type_expr: syms.usize_prim, value: d_off_val })
+
+    branch(s.context, {
+        condition: cb_eq_bk,
+        yes_start: done_start,
+        yes_count: done_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "next_b", type_expr: syms.usize_prim, value: next_b_val })
+    variable(s.context, { name: "k", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, swap)
+    assignment(s.context, cur_b_id, next_b_id)
+
+    const cycle_count = stmtPos(s) - cycle_start
+
+    const move_start = stmtPos(s)
+
+    memcpyStmt(s, {
+        dst: swap_id,
+        dst_start: syms.zero,
+        dst_end: syms.sixty_four,
+        src: syms.items,
+        src_start: s_off_id,
+        src_end: s_off_p64
+    })
+
+    variable(s.context, { name: "cur_b", type_expr: syms.usize_prim, value: dst_b_id })
+
+    whileLoop(
+        s.context,
+        { condition: syms.yes, body_start: cycle_start, body_count: cycle_count }
     )
 
-    closeWhile(s, w_in, cur_lt_bend)
+    const move_count = stmtPos(s) - move_start
 
-    emitAssign(s, bk_id, bk_p1)
-    closeWhile(s, w_bk, bk_lt_64)
+    const blocks_start = stmtPos(s)
+
+    binding(s.context, { name: "src_blk", type_expr: syms.usize_prim, value: cur_bk })
+
+    binding(s.context, { name: "s_off", type_expr: syms.usize_prim, value: s_off_val })
+
+    binding(s.context, { name: "dst_b", type_expr: syms.usize_prim, value: dst_b_val })
+
+    branch(s.context, {
+        condition: dst_eq_bk,
+        yes_start: matched_start,
+        yes_count: matched_count,
+        no_start: move_start,
+        no_count: move_count
+    })
+
+    const blocks_count = stmtPos(s) - blocks_start
+
+    const buckets_start = stmtPos(s)
+
+    whileLoop(
+        s.context,
+        { condition: cur_lt_bend, body_start: blocks_start, body_count: blocks_count }
+    )
+
+    assignment(s.context, bk_id, bk_p1)
+
+    const buckets_count = stmtPos(s) - buckets_start
+
+    return { condition: bk_lt_64, body_start: buckets_start, body_count: buckets_count }
 }

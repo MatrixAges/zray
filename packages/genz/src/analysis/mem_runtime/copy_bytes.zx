@@ -1,137 +1,136 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
-import { binary, field, subscript } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    result,
+    subscript
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { bindPtrs, copyFourVec16, copyPair, ifUnreachable } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    emitAssign,
-    emitBind,
-    emitEval,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "./model"
 
-export default function copyBytes(mut s: MemState, syms: Symbols): void {
+export default function copyBytes(mut s: RuntimeState, syms: Symbols): void {
     if (!syms.needs.copy_bytes) {
         return
     }
 
-    const src_len = field(s.ast.context, syms.src, "len".bytes)
-    const dst_len = field(s.ast.context, syms.dst, "len".bytes)
+    const src_len = field(s.context, syms.src, "len".bytes)
+    const dst_len = field(s.context, syms.dst, "len".bytes)
 
     const n_zero = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.n,
         syms.zero
     )
 
     const dst_bad = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         dst_len,
         syms.n
     )
 
     const le_16 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         syms.n,
         syms.sixteen
     )
 
     const le_32 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         syms.n,
         syms.thirty_two
     )
 
     const le_64 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         syms.n,
         syms.sixty_four
     )
 
     const off_16 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         syms.sixteen
     )
 
     const ge_8 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.eight
     )
 
     const ge_4 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.four
     )
 
     const ge_2 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.two
     )
 
-    const d0 = subscript(s.ast.context, syms.d, syms.zero)
-    const s0 = subscript(s.ast.context, syms.s, syms.zero)
-    const large_call = callId(s.ast.context, "copyBytesLarge", [syms.dst, syms.src])
+    const d0 = subscript(s.context, syms.d, syms.zero)
+    const s0 = subscript(s.context, syms.s, syms.zero)
+    const large_call = callId(s.context, "copyBytesLarge", [syms.dst, syms.src])
 
-    const fn_scope = openScope(s)
+    const empty_ret_start = stmtPos(s)
 
-    emitBind(s, { name: "n".bytes, value: src_len, mutable: false })
-    emitGuard(s, n_zero, null)
-    ifUnreachable(s, dst_bad)
+    result(s.context, null)
 
-    bindPtrs(s, {
-        left_slice: syms.dst,
-        right_slice: syms.src,
-        left_name: "d",
-        right_name: "s"
-    })
+    const bad_length = ifUnreachable(s, dst_bad)
 
-    const sc_16 = openScope(s)
-
-    shortBranch(
+    const pair8 = shortBranch(
         s,
         syms,
         ge_8,
         syms.eight
     )
 
-    shortBranch(
+    const pair4 = shortBranch(
         s,
         syms,
         ge_4,
         syms.four
     )
 
-    shortBranch(
+    const pair2 = shortBranch(
         s,
         syms,
         ge_2,
         syms.two
     )
 
-    emitAssign(s, d0, s0)
-    emitResult(s, null)
-    closeBranch(s, sc_16, le_16)
+    const short_start = stmtPos(s)
 
-    const sc_32 = openScope(s)
+    branch(s.context, pair8)
+    branch(s.context, pair4)
+    branch(s.context, pair2)
+    assignment(s.context, d0, s0)
+    result(s.context, null)
+
+    const short_count = stmtPos(s) - short_start
+
+    const medium_start = stmtPos(s)
 
     copyPair(s, syms, {
         d_ptr: syms.d,
@@ -141,47 +140,95 @@ export default function copyBytes(mut s: MemState, syms: Symbols): void {
         type_expr: syms.vec16_id
     })
 
-    emitResult(s, null)
-    closeBranch(s, sc_32, le_32)
+    result(s.context, null)
 
-    const sc_64 = openScope(s)
+    const medium_count = stmtPos(s) - medium_start
+
+    const wide_start = stmtPos(s)
 
     copyFourVec16(s, syms, syms.n)
-    emitResult(s, null)
-    closeBranch(s, sc_64, le_64)
+    result(s.context, null)
 
-    emitEval(s, large_call)
+    const wide_count = stmtPos(s) - wide_start
 
-    const fn_closed = closeScope(s)
+    const body_start = stmtPos(s)
 
-    addFn(s.ast, {
+    binding(s.context, { name: "n", value: src_len })
+
+    branch(s.context, {
+        condition: n_zero,
+        yes_start: empty_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, bad_length)
+
+    bindPtrs(s, {
+        left_slice: syms.dst,
+        right_slice: syms.src,
+        left_name: "d",
+        right_name: "s"
+    })
+
+    branch(s.context, {
+        condition: le_16,
+        yes_start: short_start,
+        yes_count: short_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: le_32,
+        yes_start: medium_start,
+        yes_count: medium_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: le_64,
+        yes_start: wide_start,
+        yes_count: wide_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    expressionStatement(s.context, large_call)
+
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
+
+    addFn(s, {
         name: "copyBytes",
         params: [
             { name: "dst", value: syms.u8_slice },
             { name: "src", value: syms.u8_const_slice }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true,
+        body_start,
+        body_count,
+        exported,
         inlined: true
     })
 }
 
 function shortBranch(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     cond: u32,
     len: u32
-): void {
+): BranchSpec {
     const back = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         len
     )
 
-    const sc = openScope(s)
+    const yes_start = stmtPos(s)
 
     copyPair(s, syms, {
         d_ptr: syms.d,
@@ -190,6 +237,15 @@ function shortBranch(
         len
     })
 
-    emitResult(s, null)
-    closeBranch(s, sc, cond)
+    result(s.context, null)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    return {
+        condition: cond,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    }
 }

@@ -1,96 +1,145 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
-import { binary, field, subscript } from "@/ast/emit"
+import { binary, binding, branch, field, result, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { bindPtrs, eql17To32Result, eqlWordPairResult } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    emitBind,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "./model"
 
-export default function eqlBytes(mut s: MemState, syms: Symbols): void {
-    const a_len = field(s.ast.context, syms.a, "len".bytes)
-    const b_len = field(s.ast.context, syms.b, "len".bytes)
+export default function eqlBytes(mut s: RuntimeState, syms: Symbols): void {
+    const a_len = field(s.context, syms.a, "len".bytes)
+    const b_len = field(s.context, syms.b, "len".bytes)
 
     const len_neq = binary(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         a_len,
         b_len
     )
 
     const ptr_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.ap,
         syms.bp
     )
 
     const n_zero = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.n,
         syms.zero
     )
 
     const gt_32 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         syms.n,
         syms.thirty_two
     )
 
     const ge_16 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.sixteen
     )
 
     const ge_8 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.eight
     )
 
     const ge_4 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.four
     )
 
     const ge_2 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.two
     )
 
-    const a0 = subscript(s.ast.context, syms.ap, syms.zero)
-    const b0 = subscript(s.ast.context, syms.bp, syms.zero)
+    const a0 = subscript(s.context, syms.ap, syms.zero)
+    const b0 = subscript(s.context, syms.bp, syms.zero)
 
     const eq1 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         a0,
         b0
     )
 
-    const large = callId(s.ast.context, "eqlBytesLarge", [syms.a, syms.b])
+    const large = callId(s.context, "eqlBytesLarge", [syms.a, syms.b])
 
-    const fn_scope = openScope(s)
+    const length_ret_start = stmtPos(s)
 
-    emitGuard(s, len_neq, syms.no)
-    emitBind(s, { name: "n".bytes, value: a_len, mutable: false })
-    emitGuard(s, n_zero, syms.yes)
+    result(s.context, syms.no)
+
+    const empty_ret_start = stmtPos(s)
+
+    result(s.context, syms.yes)
+
+    const ptr_ret_start = stmtPos(s)
+
+    result(s.context, syms.yes)
+
+    const large_ret_start = stmtPos(s)
+
+    result(s.context, large)
+
+    const wide_start = stmtPos(s)
+
+    eql17To32Result(s, syms, syms.n)
+
+    const wide_count = stmtPos(s) - wide_start
+
+    const pair8 = pairBranch(
+        s,
+        syms,
+        { cond: ge_8, type_expr: syms.u64_prim, len: syms.eight }
+    )
+
+    const pair4 = pairBranch(
+        s,
+        syms,
+        { cond: ge_4, type_expr: syms.u32_prim, len: syms.four }
+    )
+
+    const pair2 = pairBranch(
+        s,
+        syms,
+        { cond: ge_2, type_expr: syms.u16_prim, len: syms.two }
+    )
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: len_neq,
+        yes_start: length_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "n", value: a_len })
+
+    branch(s.context, {
+        condition: n_zero,
+        yes_start: empty_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
 
     bindPtrs(s, {
         left_slice: syms.a,
@@ -99,48 +148,64 @@ export default function eqlBytes(mut s: MemState, syms: Symbols): void {
         right_name: "bp"
     })
 
-    emitGuard(s, ptr_eq, syms.yes)
-    emitGuard(s, gt_32, large)
+    branch(s.context, {
+        condition: ptr_eq,
+        yes_start: ptr_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
 
-    const sc_16 = openScope(s)
+    branch(s.context, {
+        condition: gt_32,
+        yes_start: large_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
 
-    eql17To32Result(s, syms, syms.n)
-    closeBranch(s, sc_16, ge_16)
+    branch(s.context, {
+        condition: ge_16,
+        yes_start: wide_start,
+        yes_count: wide_count,
+        no_start: 0,
+        no_count: 0
+    })
 
-    pairBranch(s, syms, { cond: ge_8, type_expr: syms.u64_prim, len: syms.eight })
-    pairBranch(s, syms, { cond: ge_4, type_expr: syms.u32_prim, len: syms.four })
-    pairBranch(s, syms, { cond: ge_2, type_expr: syms.u16_prim, len: syms.two })
+    branch(s.context, pair8)
+    branch(s.context, pair4)
+    branch(s.context, pair2)
+    result(s.context, eq1)
 
-    emitResult(s, eq1)
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
 
-    const fn_closed = closeScope(s)
-
-    addFn(s.ast, {
+    addFn(s, {
         name: "eqlBytes",
         params: [
             { name: "a", value: syms.u8_const_slice },
             { name: "b", value: syms.u8_const_slice }
         ],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
+        body_start,
+        body_count,
+        exported
     })
 }
 
 function pairBranch(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     spec: { cond: u32, type_expr: u32, len: u32 }
-): void {
+): BranchSpec {
     const back = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         spec.len
     )
 
-    const sc = openScope(s)
+    const yes_start = stmtPos(s)
 
     eqlWordPairResult(
         s,
@@ -148,5 +213,13 @@ function pairBranch(
         { type_expr: spec.type_expr, len: spec.len, off_back: back }
     )
 
-    closeBranch(s, sc, spec.cond)
+    const yes_count = stmtPos(s) - yes_start
+
+    return {
+        condition: spec.cond,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    }
 }

@@ -1,5 +1,6 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, comptime, integer, text } from "@/ast/emit"
+import { binary, branch, builtin, comptime, integer, result, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -7,57 +8,55 @@ import {
 } from "@/printer/model"
 
 import { castExpr } from "./ast"
-import { closeBranch, closeScope, emitResult, openScope } from "./stmt"
 
-import type { Context } from "@/ast/emit"
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec, Context } from "@/ast/emit"
+import type { Symbols } from "./model"
 
-export default function radixOrderKey(mut s: MemState, syms: Symbols): void {
-    const signed_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "signed".bytes)
-    const i8_ty = builtin(s.ast.context, Fn.Int, [signed_tag, syms.eight])
-    const i16_ty = builtin(s.ast.context, Fn.Int, [signed_tag, syms.sixteen])
-    const k16 = integer(s.ast.context, 32768)
-    const k32 = integer(s.ast.context, 2147483648)
-    const k64 = integer(s.ast.context, 9223372036854775808)
-    const bitcast_v = builtin(s.ast.context, Fn.BitCast, [syms.v])
+export default function radixOrderKey(mut s: RuntimeState, syms: Symbols): void {
+    const signed_tag = text(s.context, ExpressionsKind.EnumLiteral, "signed".bytes)
+    const i8_ty = builtin(s.context, Fn.Int, [signed_tag, syms.eight])
+    const i16_ty = builtin(s.context, Fn.Int, [signed_tag, syms.sixteen])
+    const k16 = integer(s.context, 32768)
+    const k32 = integer(s.context, 2147483648)
+    const k64 = integer(s.context, 9223372036854775808)
+    const bitcast_v = builtin(s.context, Fn.BitCast, [syms.v])
 
-    const u_cond = buildUnsignedCond(s.ast.context, syms)
+    const u_cond = buildUnsignedCond(s.context, syms)
 
     const u_ret = castExpr(
-        s.ast.context,
+        s.context,
         syms.u64_prim,
         syms.v,
         false
     )
 
-    const fn_scope = openScope(s)
-    const sc_u = openScope(s)
+    const unsigned_ret_start = stmtPos(s)
 
-    emitResult(s, u_ret)
-    closeBranch(s, sc_u, u_cond)
+    result(s.context, u_ret)
 
-    emitSignedBranch(
+    const signed8 = signedBranch(
         s,
         syms,
         bitcast_v,
         { ty: i8_ty, u_ty: syms.u8_prim, mask: syms.one_twenty_eight }
     )
 
-    emitSignedBranch(
+    const signed16 = signedBranch(
         s,
         syms,
         bitcast_v,
         { ty: i16_ty, u_ty: syms.u16_prim, mask: k16 }
     )
 
-    emitSignedBranch(
+    const signed32 = signedBranch(
         s,
         syms,
         bitcast_v,
         { ty: syms.i32_prim, u_ty: syms.u32_prim, mask: k32 }
     )
 
-    const tail = buildXorU64(s.ast.context, {
+    const tail = buildXorU64(s.context, {
         bitcast_v,
         u_ty: syms.u64_prim,
         mask: k64,
@@ -65,19 +64,32 @@ export default function radixOrderKey(mut s: MemState, syms: Symbols): void {
         widen: false
     })
 
-    emitResult(s, tail)
+    const body_start = stmtPos(s)
 
-    const fn_closed = closeScope(s)
+    branch(s.context, {
+        condition: u_cond,
+        yes_start: unsigned_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
 
-    addFn(s.ast, {
+    branch(s.context, signed8)
+    branch(s.context, signed16)
+    branch(s.context, signed32)
+    result(s.context, tail)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
         name: "radixOrderKey",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
             { name: "v", value: syms.t }
         ],
         return_type: syms.u64_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false,
         inlined: true
     })
@@ -136,22 +148,22 @@ function buildUnsignedCond(mut ctx: Context, syms: Symbols): u32 {
     return comptime(ctx, all)
 }
 
-function emitSignedBranch(
-    mut s: MemState,
+function signedBranch(
+    mut s: RuntimeState,
     syms: Symbols,
     bitcast_v: u32,
     spec: { ty: u32, u_ty: u32, mask: u32 }
-): void {
+): BranchSpec {
     const eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.t,
         spec.ty
     )
 
-    const cond = comptime(s.ast.context, eq)
+    const cond = comptime(s.context, eq)
 
-    const xr = buildXorU64(s.ast.context, {
+    const xr = buildXorU64(s.context, {
         bitcast_v,
         u_ty: spec.u_ty,
         mask: spec.mask,
@@ -159,10 +171,19 @@ function emitSignedBranch(
         widen: true
     })
 
-    const sc = openScope(s)
+    const yes_start = stmtPos(s)
 
-    emitResult(s, xr)
-    closeBranch(s, sc, cond)
+    result(s.context, xr)
+
+    const yes_count = stmtPos(s) - yes_start
+
+    return {
+        condition: cond,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    }
 }
 
 function buildXorU64(

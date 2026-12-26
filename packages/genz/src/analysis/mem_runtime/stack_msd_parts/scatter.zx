@@ -1,92 +1,101 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { callId } from "@/analysis/runtime_ast/mut"
-import { binary, conditional, identifier, slice, subscript } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    conditional,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { castExpr, orderDigit } from "../ast"
-import {
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitEval,
-    emitResult,
-    openScope
-} from "../stmt"
 
-import type { MemState, Symbols } from "../model"
-import type { CountResult } from "./count"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+import type { ScanResult } from "./count_scan"
+import type { SetupIds } from "./setup"
 
-export default function scatter(mut s: MemState, syms: Symbols, spec: CountResult): void {
-    const b_idx_id = identifier(s.ast.context, "b_idx".bytes)
-    const dst_id = identifier(s.ast.context, "dst".bytes)
+export type Scatter = { unrolled: WhileSpec, tail: WhileSpec, finish: u32 }
+
+export default function scatter(
+    mut s: RuntimeState,
+    syms: Symbols,
+    spec: ScanResult,
+    ids: SetupIds
+): Scatter {
+    const b_idx_id = identifier(s.context, "b_idx".bytes)
+    const dst_id = identifier(s.context, "dst".bytes)
 
     const idx_p4 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.idx,
         syms.four
     )
 
     const idx_p4_le_len = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         idx_p4,
         spec.items_len
     )
 
     const scat_digit = orderDigit(
-        s.ast,
+        s,
         syms,
-        { item: syms.v, shift: syms.shift, mask: spec.mask_id }
+        { item: syms.v, shift: syms.shift, mask: ids.mask_id }
     )
 
-    const cnt_bidx = subscript(s.ast.context, syms.counts, b_idx_id)
+    const cnt_bidx = subscript(s.context, syms.counts, b_idx_id)
 
     const dst_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         dst_id,
         syms.one
     )
 
     const dst_usize = castExpr(
-        s.ast.context,
+        s.context,
         syms.usize_prim,
         dst_id,
         false
     )
 
-    const tmp_dst = subscript(s.ast.context, syms.tmp_buf, dst_usize)
+    const tmp_dst = subscript(s.context, syms.tmp_buf, dst_usize)
 
     const tmp_sl = slice(
-        s.ast.context,
+        s.context,
         { target: syms.tmp_buf, start: syms.zero, end: spec.items_len }
     )
 
     const one_u16 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u16_prim,
         syms.one,
         false
     )
 
     const fin_max = conditional(
-        s.ast.context,
-        { condition: spec.exact_id, yes: one_u16, no: syms.max_b }
+        s.context,
+        { condition: ids.exact_id, yes: one_u16, no: syms.max_b }
     )
 
-    const call_fin = callId(s.ast.context, "finishWindow", [
+    const call_fin = callId(s.context, "finishWindow", [
         syms.t,
         tmp_sl,
         syms.items,
         fin_max
     ])
 
-    emitAssign(s, syms.idx, syms.zero)
-
-    const w_unroll = openScope(s)
+    const unroll_start = stmtPos(s)
 
     emitScatterLane(s, syms, {
-        mask_id: spec.mask_id,
+        mask_id: ids.mask_id,
         v_name: "v0",
         b_name: "b_idx0",
         d_name: "dst0",
@@ -94,7 +103,7 @@ export default function scatter(mut s: MemState, syms: Symbols, spec: CountResul
     })
 
     emitScatterLane(s, syms, {
-        mask_id: spec.mask_id,
+        mask_id: ids.mask_id,
         v_name: "v1",
         b_name: "b_idx1",
         d_name: "dst1",
@@ -102,7 +111,7 @@ export default function scatter(mut s: MemState, syms: Symbols, spec: CountResul
     })
 
     emitScatterLane(s, syms, {
-        mask_id: spec.mask_id,
+        mask_id: ids.mask_id,
         v_name: "v2",
         b_name: "b_idx2",
         d_name: "dst2",
@@ -110,45 +119,48 @@ export default function scatter(mut s: MemState, syms: Symbols, spec: CountResul
     })
 
     emitScatterLane(s, syms, {
-        mask_id: spec.mask_id,
+        mask_id: ids.mask_id,
         v_name: "v3",
         b_name: "b_idx3",
         d_name: "dst3",
         offset: syms.three
     })
 
-    emitAssign(s, syms.idx, idx_p4)
-    closeWhile(s, w_unroll, idx_p4_le_len)
+    assignment(s.context, syms.idx, idx_p4)
 
-    const w_scat = openScope(s)
+    const unroll_count = stmtPos(s) - unroll_start
 
-    emitBind(s, { name: "v".bytes, value: spec.item_idx, mutable: false })
+    const tail_start = stmtPos(s)
 
-    emitBind(s, {
-        name: "b_idx".bytes,
-        type_expr: syms.usize_prim,
-        value: scat_digit,
-        mutable: false
-    })
+    binding(s.context, { name: "v", value: spec.item_idx })
 
-    emitBind(s, {
-        name: "dst".bytes,
-        type_expr: syms.u16_prim,
-        value: cnt_bidx,
-        mutable: false
-    })
+    binding(s.context, { name: "b_idx", type_expr: syms.usize_prim, value: scat_digit })
 
-    emitAssign(s, cnt_bidx, dst_p1)
-    emitAssign(s, tmp_dst, syms.v)
-    emitAssign(s, syms.idx, spec.idx_p1)
-    closeWhile(s, w_scat, spec.idx_lt_len)
+    binding(s.context, { name: "dst", type_expr: syms.u16_prim, value: cnt_bidx })
 
-    emitEval(s, call_fin)
-    emitResult(s, syms.yes)
+    assignment(s.context, cnt_bidx, dst_p1)
+    assignment(s.context, tmp_dst, syms.v)
+    assignment(s.context, syms.idx, spec.idx_p1)
+
+    const tail_count = stmtPos(s) - tail_start
+
+    return {
+        unrolled: {
+            condition: idx_p4_le_len,
+            body_start: unroll_start,
+            body_count: unroll_count
+        },
+        tail: {
+            condition: spec.idx_lt_len,
+            body_start: tail_start,
+            body_count: tail_count
+        },
+        finish: call_fin
+    }
 }
 
 function emitScatterLane(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     lane: {
         mask_id: u32,
@@ -160,7 +172,7 @@ function emitScatterLane(
 ): void {
     const idx_expr = match {
         lane.offset.is_not_null => binary(
-            s.ast.context,
+            s.context,
             Op.Add,
             syms.idx,
             lane.offset
@@ -168,51 +180,47 @@ function emitScatterLane(
         _ => syms.idx
     }
 
-    const item_k = subscript(s.ast.context, syms.items, idx_expr)
-    const vk_ref = identifier(s.ast.context, lane.v_name.bytes)
-    const bk_ref = identifier(s.ast.context, lane.b_name.bytes)
-    const dk_ref = identifier(s.ast.context, lane.d_name.bytes)
+    const item_k = subscript(s.context, syms.items, idx_expr)
+    const vk_ref = identifier(s.context, lane.v_name.bytes)
+    const bk_ref = identifier(s.context, lane.b_name.bytes)
+    const dk_ref = identifier(s.context, lane.d_name.bytes)
 
     const digit = orderDigit(
-        s.ast,
+        s,
         syms,
         { item: vk_ref, shift: syms.shift, mask: lane.mask_id }
     )
 
-    const cnt_bk = subscript(s.ast.context, syms.counts, bk_ref)
+    const cnt_bk = subscript(s.context, syms.counts, bk_ref)
 
     const dk_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         dk_ref,
         syms.one
     )
 
     const dk_us = castExpr(
-        s.ast.context,
+        s.context,
         syms.usize_prim,
         dk_ref,
         false
     )
 
-    const tmp_dk = subscript(s.ast.context, syms.tmp_buf, dk_us)
+    const tmp_dk = subscript(s.context, syms.tmp_buf, dk_us)
 
-    emitBind(s, { name: lane.v_name.bytes, value: item_k, mutable: false })
+    binding(s.context, { name: lane.v_name.bytes, value: item_k })
 
-    emitBind(s, {
-        name: lane.b_name.bytes,
-        type_expr: syms.usize_prim,
-        value: digit,
-        mutable: false
-    })
+    binding(
+        s.context,
+        { name: lane.b_name.bytes, type_expr: syms.usize_prim, value: digit }
+    )
 
-    emitBind(s, {
-        name: lane.d_name.bytes,
-        type_expr: syms.u16_prim,
-        value: cnt_bk,
-        mutable: false
-    })
+    binding(
+        s.context,
+        { name: lane.d_name.bytes, type_expr: syms.u16_prim, value: cnt_bk }
+    )
 
-    emitAssign(s, cnt_bk, dk_p1)
-    emitAssign(s, tmp_dk, vk_ref)
+    assignment(s.context, cnt_bk, dk_p1)
+    assignment(s.context, tmp_dk, vk_ref)
 }

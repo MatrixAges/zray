@@ -170,18 +170,14 @@ function counter(
         [zero]
     )
 
-    const row = variable({
-        state: s.declarations,
-        value: {
-            name: name.bytes,
-            type_expr: value_type,
-            value: initial,
-            exported: false
-        }
+    const declared = variable(s.declarations, {
+        name: name.bytes,
+        type_expr: value_type,
+        value: initial,
+        exported: false
     })
 
-    s.declarations = row.state
-    s.valid = s.valid && row.valid
+    s.valid = s.valid && declared
 
     return identifier(s.context, name.bytes)
 }

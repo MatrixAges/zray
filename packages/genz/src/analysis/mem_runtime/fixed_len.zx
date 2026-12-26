@@ -1,5 +1,6 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId, wrapper } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, field, identifier } from "@/ast/emit"
+import { binary, binding, branch, builtin, field, identifier, result } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -7,107 +8,158 @@ import {
 } from "@/printer/model"
 
 import { tagEq } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    emitBind,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function fixedLen(mut s: MemState, syms: Symbols): void {
-    const opt_usize = wrapper(s.ast, ExpressionsKind.OptionalType, syms.usize_prim)
+export default function fixedLen(mut s: RuntimeState, syms: Symbols): void {
+    const opt_usize = wrapper(s, ExpressionsKind.OptionalType, syms.usize_prim)
 
-    const ti = builtin(s.ast.context, Fn.TypeInfo, [syms.t])
-    const info_id = identifier(s.ast.context, "info".bytes)
+    const ti = builtin(s.context, Fn.TypeInfo, [syms.t])
+    const info_id = identifier(s.context, "info".bytes)
 
-    const is_array = tagEq(s.ast.context, info_id, "array")
-    const arr_fld = field(s.ast.context, info_id, "array".bytes)
-    const arr_child = field(s.ast.context, arr_fld, "child".bytes)
-    const arr_len = field(s.ast.context, arr_fld, "len".bytes)
+    const is_array = tagEq(s.context, info_id, "array")
+    const arr_fld = field(s.context, info_id, "array".bytes)
+    const arr_child = field(s.context, arr_fld, "child".bytes)
+    const arr_len = field(s.context, arr_fld, "len".bytes)
 
     const arr_elem_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         arr_child,
         syms.elem
     )
 
-    const is_ptr = tagEq(s.ast.context, info_id, "pointer")
-    const ptr_fld = field(s.ast.context, info_id, "pointer".bytes)
-    const ptr_size = field(s.ast.context, ptr_fld, "size".bytes)
-    const is_one = tagEq(s.ast.context, ptr_size, "one")
-    const ptr_child = field(s.ast.context, ptr_fld, "child".bytes)
+    const is_ptr = tagEq(s.context, info_id, "pointer")
+    const ptr_fld = field(s.context, info_id, "pointer".bytes)
+    const ptr_size = field(s.context, ptr_fld, "size".bytes)
+    const is_one = tagEq(s.context, ptr_size, "one")
+    const ptr_child = field(s.context, ptr_fld, "child".bytes)
 
-    const child_ti = builtin(s.ast.context, Fn.TypeInfo, [ptr_child])
-    const child_info = identifier(s.ast.context, "child_info".bytes)
-    const child_is_arr = tagEq(s.ast.context, child_info, "array")
-    const c_arr = field(s.ast.context, child_info, "array".bytes)
-    const c_child = field(s.ast.context, c_arr, "child".bytes)
-    const c_len = field(s.ast.context, c_arr, "len".bytes)
+    const child_ti = builtin(s.context, Fn.TypeInfo, [ptr_child])
+    const child_info = identifier(s.context, "child_info".bytes)
+    const child_is_arr = tagEq(s.context, child_info, "array")
+    const c_arr = field(s.context, child_info, "array".bytes)
+    const c_child = field(s.context, c_arr, "child".bytes)
+    const c_len = field(s.context, c_arr, "len".bytes)
 
     const c_elem_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         c_child,
         syms.elem
     )
 
-    const fn1_scope = openScope(s)
+    const arr_ret_start = stmtPos(s)
 
-    emitBind(s, { name: "info".bytes, value: ti, mutable: false })
+    result(s.context, arr_len)
 
-    const arr_scope = openScope(s)
+    const array_start = stmtPos(s)
 
-    emitGuard(s, arr_elem_eq, arr_len)
-    emitResult(s, syms.null_val)
-    closeBranch(s, arr_scope, is_array)
+    branch(s.context, {
+        condition: arr_elem_eq,
+        yes_start: arr_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
 
-    const ptr_scope = openScope(s)
-    const one_scope = openScope(s)
+    result(s.context, syms.null_val)
 
-    emitBind(s, { name: "child_info".bytes, value: child_ti, mutable: false })
+    const array_count = stmtPos(s) - array_start
 
-    const c_arr_scope = openScope(s)
+    const child_ret_start = stmtPos(s)
 
-    emitGuard(s, c_elem_eq, c_len)
-    closeBranch(s, c_arr_scope, child_is_arr)
-    closeBranch(s, one_scope, is_one)
-    closeBranch(s, ptr_scope, is_ptr)
+    result(s.context, c_len)
 
-    emitResult(s, syms.null_val)
+    const child_start = stmtPos(s)
 
-    const fn1_closed = closeScope(s)
+    branch(s.context, {
+        condition: c_elem_eq,
+        yes_start: child_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
 
-    addFn(s.ast, {
+    const child_count = stmtPos(s) - child_start
+
+    const one_start = stmtPos(s)
+
+    binding(s.context, { name: "child_info", value: child_ti })
+
+    branch(s.context, {
+        condition: child_is_arr,
+        yes_start: child_start,
+        yes_count: child_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const one_count = stmtPos(s) - one_start
+
+    const ptr_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: is_one,
+        yes_start: one_start,
+        yes_count: one_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const ptr_count = stmtPos(s) - ptr_start
+
+    const elem_start = stmtPos(s)
+
+    binding(s.context, { name: "info", value: ti })
+
+    branch(s.context, {
+        condition: is_array,
+        yes_start: array_start,
+        yes_count: array_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: is_ptr,
+        yes_start: ptr_start,
+        yes_count: ptr_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, syms.null_val)
+
+    const elem_count = stmtPos(s) - elem_start
+
+    addFn(s, {
         name: "fixedElemLen",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
             { name: "Elem", value: syms.type_prim, comptime_parameter: true }
         ],
         return_type: opt_usize,
-        body_start: fn1_closed.first,
-        body_count: fn1_closed.count,
+        body_start: elem_start,
+        body_count: elem_count,
         exported: false
     })
 
-    const call_byte = callId(s.ast.context, "fixedElemLen", [syms.t, syms.u8_prim])
+    const call_byte = callId(s.context, "fixedElemLen", [syms.t, syms.u8_prim])
 
-    const fn2_scope = openScope(s)
+    const byte_start = stmtPos(s)
 
-    emitResult(s, call_byte)
+    result(s.context, call_byte)
 
-    const fn2_closed = closeScope(s)
+    const byte_count = stmtPos(s) - byte_start
 
-    addFn(s.ast, {
+    addFn(s, {
         name: "fixedByteLen",
         params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
         return_type: opt_usize,
-        body_start: fn2_closed.first,
-        body_count: fn2_closed.count,
+        body_start: byte_start,
+        body_count: byte_count,
         exported: false
     })
 }

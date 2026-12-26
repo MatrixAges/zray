@@ -1,161 +1,136 @@
-import { binary, builtin, conditional, fixedArray, identifier } from "@/ast/emit"
+import {
+    binary,
+    binding,
+    builtin,
+    conditional,
+    fixedArray,
+    identifier,
+    variable
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr, memsetZero } from "../ast"
-import { emitBind } from "../stmt"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type SetupIds = { nb_id: u32, exact_id: u32, mask_id: u32 }
 
-export default function setup(mut s: MemState, syms: Symbols): SetupIds {
-    const nb_id = identifier(s.ast.context, "NB".bytes)
-    const bits_id = identifier(s.ast.context, "BITS".bytes)
-    const high_id = identifier(s.ast.context, "high_bit".bytes)
-    const low_id = identifier(s.ast.context, "low_bit".bytes)
-    const exact_id = identifier(s.ast.context, "exact".bytes)
-    const mask_id = identifier(s.ast.context, "mask".bytes)
-    const clz_v = builtin(s.ast.context, Fn.Clz, [syms.varies])
+export default function setup(mut s: RuntimeState, syms: Symbols, ids: SetupIds): void {
+    const { nb_id, exact_id } = ids
+
+    const bits_id = identifier(s.context, "BITS".bytes)
+    const high_id = identifier(s.context, "high_bit".bytes)
+    const low_id = identifier(s.context, "low_bit".bytes)
+    const clz_v = builtin(s.context, Fn.Clz, [syms.varies])
 
     const s63_sub = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.sixty_three,
         clz_v
     )
 
     const high_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.u6_prim,
         s63_sub,
         true
     )
 
-    const ctz_v = builtin(s.ast.context, Fn.Ctz, [syms.varies])
+    const ctz_v = builtin(s.context, Fn.Ctz, [syms.varies])
 
     const low_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.u6_prim,
         ctz_v,
         true
     )
 
     const high_u32 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u32_prim,
         high_id,
         false
     )
 
     const low_u32 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u32_prim,
         low_id,
         false
     )
 
     const bits_u32 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u32_prim,
         bits_id,
         false
     )
 
     const high_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         high_u32,
         syms.one
     )
 
     const span = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         high_p1,
         low_u32
     )
 
     const exact_val = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         span,
         bits_u32
     )
 
     const bits_m1 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         bits_id,
         syms.one
     )
 
     const high_sub = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         high_id,
         bits_m1
     )
 
     const shift_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: exact_id, yes: low_id, no: high_sub }
     )
 
     const mask_val = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         nb_id,
         syms.one
     )
 
-    const cnt_ty = fixedArray(s.ast.context, nb_id, syms.u16_prim)
+    const cnt_ty = fixedArray(s.context, nb_id, syms.u16_prim)
 
-    emitBind(s, {
-        name: "high_bit".bytes,
-        type_expr: syms.u6_prim,
-        value: high_val,
-        mutable: false
-    })
+    binding(s.context, { name: "high_bit", type_expr: syms.u6_prim, value: high_val })
 
-    emitBind(s, {
-        name: "low_bit".bytes,
-        type_expr: syms.u6_prim,
-        value: low_val,
-        mutable: false
-    })
+    binding(s.context, { name: "low_bit", type_expr: syms.u6_prim, value: low_val })
 
-    emitBind(s, {
-        name: "exact".bytes,
-        type_expr: syms.bool_prim,
-        value: exact_val,
-        mutable: false
-    })
+    binding(s.context, { name: "exact", type_expr: syms.bool_prim, value: exact_val })
 
-    emitBind(s, {
-        name: "shift".bytes,
-        type_expr: syms.u6_prim,
-        value: shift_val,
-        mutable: false
-    })
+    binding(s.context, { name: "shift", type_expr: syms.u6_prim, value: shift_val })
 
-    emitBind(s, {
-        name: "mask".bytes,
-        type_expr: syms.u64_prim,
-        value: mask_val,
-        mutable: false
-    })
+    binding(s.context, { name: "mask", type_expr: syms.u64_prim, value: mask_val })
 
-    emitBind(s, {
-        name: "counts".bytes,
-        type_expr: cnt_ty,
-        value: syms.undef_val,
-        mutable: true
-    })
+    variable(s.context, { name: "counts", type_expr: cnt_ty, value: syms.undef_val })
 
     memsetZero(s, syms.counts, syms.zero)
-
-    return { nb_id, exact_id, mask_id }
 }

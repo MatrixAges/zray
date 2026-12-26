@@ -1,113 +1,84 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { idents } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, subscript } from "@/ast/emit"
+import { assignment, binary, binding, builtin, subscript } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
-import { closeWhile, emitAssign, emitBind, openScope } from "../stmt"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-import type { MemState, Symbols } from "../model"
-
-export type PrefixScanResult = { s_ids: u32[], m_ids: u32[], d_p1: u32 }
+export type PrefixScanResult = {
+    s_ids: u32[],
+    m_ids: u32[],
+    d_p1: u32,
+    scan: WhileSpec
+}
 
 export default function prefixScan(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     spec: { q_id: u32, q2_id: u32, q3_id: u32 }
 ): PrefixScanResult {
     const d_lt_q = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.d,
         spec.q_id
     )
 
     const d_pq1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.d,
         spec.q_id
     )
 
     const d_pq2 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.d,
         spec.q2_id
     )
 
     const d_pq3 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.d,
         spec.q3_id
     )
 
     const d_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.d,
         syms.one
     )
 
-    const s_ids = idents(s.ast.context, [
+    const s_ids = idents(s.context, [
         "s0",
         "s1",
         "s2",
         "s3"
     ])
 
-    const m_ids = idents(s.ast.context, [
+    const m_ids = idents(s.context, [
         "max0",
         "max1",
         "max2",
         "max3"
     ])
 
-    const v_ids = idents(s.ast.context, [
+    const v_ids = idents(s.context, [
         "v0",
         "v1",
         "v2",
         "v3"
     ])
 
-    emitInitVars(
-        s,
-        syms,
-        "s0",
-        "max0"
-    )
-
-    emitInitVars(
-        s,
-        syms,
-        "s1",
-        "max1"
-    )
-
-    emitInitVars(
-        s,
-        syms,
-        "s2",
-        "max2"
-    )
-
-    emitInitVars(
-        s,
-        syms,
-        "s3",
-        "max3"
-    )
-
-    emitBind(s, {
-        name: "d".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    const w_q = openScope(s)
+    const scan_start = stmtPos(s)
 
     emitScanLane(s, syms, {
         d_idx: syms.d,
@@ -141,35 +112,20 @@ export default function prefixScan(
         v_name: "v3"
     })
 
-    emitAssign(s, syms.d, d_p1)
-    closeWhile(s, w_q, d_lt_q)
+    assignment(s.context, syms.d, d_p1)
 
-    return { s_ids, m_ids, d_p1 }
-}
+    const scan_count = stmtPos(s) - scan_start
 
-function emitInitVars(
-    mut s: MemState,
-    syms: Symbols,
-    s_name: string,
-    m_name: string
-): void {
-    emitBind(s, {
-        name: s_name.bytes,
-        type_expr: syms.u16_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: m_name.bytes,
-        type_expr: syms.u16_prim,
-        value: syms.zero,
-        mutable: true
-    })
+    return {
+        s_ids,
+        m_ids,
+        d_p1,
+        scan: { condition: d_lt_q, body_start: scan_start, body_count: scan_count }
+    }
 }
 
 function emitScanLane(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     lane: {
         d_idx: u32,
@@ -179,24 +135,22 @@ function emitScanLane(
         v_name: string
     }
 ): void {
-    const cnt_k = subscript(s.ast.context, syms.counts, lane.d_idx)
-    const mx = builtin(s.ast.context, Fn.Max, [lane.m_id, lane.v_id])
+    const cnt_k = subscript(s.context, syms.counts, lane.d_idx)
+    const mx = builtin(s.context, Fn.Max, [lane.m_id, lane.v_id])
 
     const s_add = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         lane.s_id,
         lane.v_id
     )
 
-    emitBind(s, {
-        name: lane.v_name.bytes,
-        type_expr: syms.u16_prim,
-        value: cnt_k,
-        mutable: false
-    })
+    binding(
+        s.context,
+        { name: lane.v_name.bytes, type_expr: syms.u16_prim, value: cnt_k }
+    )
 
-    emitAssign(s, lane.m_id, mx)
-    emitAssign(s, cnt_k, lane.s_id)
-    emitAssign(s, lane.s_id, s_add)
+    assignment(s.context, lane.m_id, mx)
+    assignment(s.context, cnt_k, lane.s_id)
+    assignment(s.context, lane.s_id, s_add)
 }

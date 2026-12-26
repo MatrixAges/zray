@@ -1,21 +1,38 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn } from "@/analysis/runtime_ast/mut"
-import { binary } from "@/ast/emit"
+import { binary, binding, branch, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { bindPtrs, byteSwapCmp } from "./ast"
-import { closeScope, emitResult, openScope } from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function cmpBlock16(mut s: MemState, syms: Symbols): void {
+export default function cmpBlock16(mut s: RuntimeState, syms: Symbols): void {
     const start_plus_8 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.start,
         syms.eight
     )
 
-    const fn_scope = openScope(s)
+    const front = byteSwapCmp(s, syms, {
+        type_expr: syms.u64_prim,
+        len: syms.eight,
+        offset: syms.start,
+        left_name: "aw0",
+        right_name: "bw0"
+    })
+
+    const back = byteSwapCmp(s, syms, {
+        type_expr: syms.u64_prim,
+        len: syms.eight,
+        offset: start_plus_8,
+        left_name: "aw1",
+        right_name: "bw1"
+    })
+
+    const body_start = stmtPos(s)
 
     bindPtrs(s, {
         left_slice: syms.a,
@@ -24,27 +41,19 @@ export default function cmpBlock16(mut s: MemState, syms: Symbols): void {
         right_name: "bp"
     })
 
-    byteSwapCmp(s, syms, {
-        type_expr: syms.u64_prim,
-        len: syms.eight,
-        offset: syms.start,
-        left_name: "aw0",
-        right_name: "bw0"
-    })
+    binding(s.context, front.left)
+    binding(s.context, front.right)
+    branch(s.context, front.mismatch)
 
-    byteSwapCmp(s, syms, {
-        type_expr: syms.u64_prim,
-        len: syms.eight,
-        offset: start_plus_8,
-        left_name: "aw1",
-        right_name: "bw1"
-    })
+    binding(s.context, back.left)
+    binding(s.context, back.right)
+    branch(s.context, back.mismatch)
 
-    emitResult(s, syms.len_lt)
+    result(s.context, syms.len_lt)
 
-    const fn_closed = closeScope(s)
+    const body_count = stmtPos(s) - body_start
 
-    addFn(s.ast, {
+    addFn(s, {
         name: "cmpBlock16",
         params: [
             { name: "a", value: syms.u8_const_slice },
@@ -53,8 +62,8 @@ export default function cmpBlock16(mut s: MemState, syms: Symbols): void {
             { name: "len_lt", value: syms.bool_prim }
         ],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

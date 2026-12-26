@@ -1,227 +1,176 @@
-import { binary, conditional, field, identifier, subscript } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    conditional,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { castExpr, memcpyStmt } from "../ast"
-import {
-    closeBranch,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    openScope
-} from "../stmt"
 import emitShift from "./phase3_shift"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export default function phase3(mut s: MemState, syms: Symbols): void {
-    const fill_id = identifier(s.ast.context, "fill".bytes)
-    const bend_id = identifier(s.ast.context, "bend".bytes)
-    const wblk_id = identifier(s.ast.context, "wblk".bytes)
-    const shn_id = identifier(s.ast.context, "shift_n".bytes)
-    const bb_id = identifier(s.ast.context, "bb".bytes)
-    const f_id = identifier(s.ast.context, "f".bytes)
-    const s_idx_id = identifier(s.ast.context, "s_idx".bytes)
-    const e_idx_id = identifier(s.ast.context, "e_idx".bytes)
-    const blen_id = identifier(s.ast.context, "blen".bytes)
-    const fdst_id = identifier(s.ast.context, "fdst".bytes)
-    const fsrc_id = identifier(s.ast.context, "fsrc".bytes)
-    const items_len = field(s.ast.context, syms.items, "len".bytes)
+export type Remainder = { shift: u32, buckets: WhileSpec }
+
+export default function phase3(mut s: RuntimeState, syms: Symbols): Remainder {
+    const fill_id = identifier(s.context, "fill".bytes)
+    const bend_id = identifier(s.context, "bend".bytes)
+    const wblk_id = identifier(s.context, "wblk".bytes)
+    const shn_id = identifier(s.context, "shift_n".bytes)
+    const bb_id = identifier(s.context, "bb".bytes)
+    const f_id = identifier(s.context, "f".bytes)
+    const s_idx_id = identifier(s.context, "s_idx".bytes)
+    const e_idx_id = identifier(s.context, "e_idx".bytes)
+    const blen_id = identifier(s.context, "blen".bytes)
+    const fdst_id = identifier(s.context, "fdst".bytes)
+    const fsrc_id = identifier(s.context, "fsrc".bytes)
+    const items_len = field(s.context, syms.items, "len".bytes)
 
     const wblk_bytes = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         wblk_id,
         syms.sixty_four
     )
 
     const shn_init = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         items_len,
         wblk_bytes
     )
 
     const bb_gt_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         bb_id,
         syms.zero
     )
 
     const bb_m1 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         bb_id,
         syms.one
     )
 
-    const fill_bb = subscript(s.ast.context, fill_id, bb_id)
+    const fill_bb = subscript(s.context, fill_id, bb_id)
 
     const f_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.usize_prim,
         fill_bb,
         false
     )
 
     const shn_sub = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         shn_id,
         f_id
     )
 
     const bb_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         bb_id,
         syms.zero
     )
 
-    const bend_prev = subscript(s.ast.context, bend_id, bb_m1)
+    const bend_prev = subscript(s.context, bend_id, bb_m1)
 
     const s_blk = conditional(
-        s.ast.context,
+        s.context,
         { condition: bb_eq_0, yes: syms.zero, no: bend_prev }
     )
 
     const s_idx_val = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         s_blk,
         syms.sixty_four
     )
 
-    const bend_bb = subscript(s.ast.context, bend_id, bb_id)
+    const bend_bb = subscript(s.context, bend_id, bb_id)
 
     const e_idx_val = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         bend_bb,
         syms.sixty_four
     )
 
     const blen_val = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         e_idx_id,
         s_idx_id
     )
 
     const e_plus_shn = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         e_idx_id,
         shn_id
     )
 
     const f_gt_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         f_id,
         syms.zero
     )
 
     const fsrc_val = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         bb_id,
         syms.sixty_four
     )
 
     const fdst_end = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         fdst_id,
         f_id
     )
 
     const fsrc_end = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         fsrc_id,
         f_id
     )
 
-    const out_bb = subscript(s.ast.context, syms.out_end, bb_id)
+    const out_bb = subscript(s.context, syms.out_end, bb_id)
 
     const end_val = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         e_plus_shn,
         f_id
     )
 
-    emitBind(s, {
-        name: "shift_n".bytes,
-        type_expr: syms.usize_prim,
-        value: shn_init,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: "bb".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.sixty_four,
-        mutable: true
-    })
-
-    const w_bb = openScope(s)
-
-    emitAssign(s, bb_id, bb_m1)
-
-    emitBind(s, {
-        name: "f".bytes,
-        type_expr: syms.usize_prim,
-        value: f_val,
-        mutable: false
-    })
-
-    emitAssign(s, shn_id, shn_sub)
-
-    emitBind(s, {
-        name: "s_idx".bytes,
-        type_expr: syms.usize_prim,
-        value: s_idx_val,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "e_idx".bytes,
-        type_expr: syms.usize_prim,
-        value: e_idx_val,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "blen".bytes,
-        type_expr: syms.usize_prim,
-        value: blen_val,
-        mutable: false
-    })
-
-    emitShift(s, syms, {
+    const shift = emitShift(s, syms, {
         s_idx_id,
         e_idx_id,
         blen_id,
         shn_id
     })
 
-    const sc_f = openScope(s)
+    const fill_start = stmtPos(s)
 
-    emitBind(s, {
-        name: "fdst".bytes,
-        type_expr: syms.usize_prim,
-        value: e_plus_shn,
-        mutable: false
-    })
+    binding(s.context, { name: "fdst", type_expr: syms.usize_prim, value: e_plus_shn })
 
-    emitBind(s, {
-        name: "fsrc".bytes,
-        type_expr: syms.usize_prim,
-        value: fsrc_val,
-        mutable: false
-    })
+    binding(s.context, { name: "fsrc", type_expr: syms.usize_prim, value: fsrc_val })
 
     memcpyStmt(s, {
         dst: syms.items,
@@ -232,8 +181,41 @@ export default function phase3(mut s: MemState, syms: Symbols): void {
         src_end: fsrc_end
     })
 
-    closeBranch(s, sc_f, f_gt_0)
+    const fill_count = stmtPos(s) - fill_start
 
-    emitAssign(s, out_bb, end_val)
-    closeWhile(s, w_bb, bb_gt_0)
+    const buckets_start = stmtPos(s)
+
+    assignment(s.context, bb_id, bb_m1)
+
+    binding(s.context, { name: "f", type_expr: syms.usize_prim, value: f_val })
+
+    assignment(s.context, shn_id, shn_sub)
+
+    binding(s.context, { name: "s_idx", type_expr: syms.usize_prim, value: s_idx_val })
+
+    binding(s.context, { name: "e_idx", type_expr: syms.usize_prim, value: e_idx_val })
+
+    binding(s.context, { name: "blen", type_expr: syms.usize_prim, value: blen_val })
+    branch(s.context, shift)
+
+    branch(s.context, {
+        condition: f_gt_0,
+        yes_start: fill_start,
+        yes_count: fill_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, out_bb, end_val)
+
+    const buckets_count = stmtPos(s) - buckets_start
+
+    return {
+        shift: shn_init,
+        buckets: {
+            condition: bb_gt_0,
+            body_start: buckets_start,
+            body_count: buckets_count
+        }
+    }
 }

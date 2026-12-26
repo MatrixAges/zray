@@ -1,5 +1,19 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, comptime, identifier, integer, text } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    comptime,
+    identifier,
+    integer,
+    result,
+    text,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -7,142 +21,132 @@ import {
 } from "@/printer/model"
 
 import { bindPtrs, sliceChunk, vecDiff } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Context } from "@/ast/emit"
-import type { MemState, Symbols } from "./model"
+import type { Symbols } from "./model"
 
-export default function lessThanBytesLarge(mut s: MemState, syms: Symbols): void {
-    const simd_ct = comptime(s.ast.context, syms.use_simd_id)
-    const k48 = integer(s.ast.context, 48)
+export default function lessThanBytesLarge(mut s: RuntimeState, syms: Symbols): void {
+    const simd_ct = comptime(s.context, syms.use_simd_id)
+    const k48 = integer(s.context, 48)
 
     const i_plus_16 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.sixteen
     )
 
     const i_plus_32 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.thirty_two
     )
 
     const i_plus_48 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         k48
     )
 
     const i_plus_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.sixty_four
     )
 
     const loop64_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         i_plus_64,
         syms.n
     )
 
-    const x0 = xorChunk(s.ast.context, syms, syms.i)
-    const x1 = xorChunk(s.ast.context, syms, i_plus_16)
-    const x2 = xorChunk(s.ast.context, syms, i_plus_32)
-    const x3 = xorChunk(s.ast.context, syms, i_plus_48)
+    const x0 = xorChunk(s.context, syms, syms.i)
+    const x1 = xorChunk(s.context, syms, i_plus_16)
+    const x2 = xorChunk(s.context, syms, i_plus_32)
+    const x3 = xorChunk(s.context, syms, i_plus_48)
 
-    const d0_id = identifier(s.ast.context, "d0".bytes)
-    const d1_id = identifier(s.ast.context, "d1".bytes)
-    const d2_id = identifier(s.ast.context, "d2".bytes)
-    const d3_id = identifier(s.ast.context, "d3".bytes)
+    const d0_id = identifier(s.context, "d0".bytes)
+    const d1_id = identifier(s.context, "d1".bytes)
+    const d2_id = identifier(s.context, "d2".bytes)
+    const d3_id = identifier(s.context, "d3".bytes)
 
     const or01 = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         d0_id,
         d1_id
     )
 
     const or23 = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         d2_id,
         d3_id
     )
 
     const or_all = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         or01,
         or23
     )
 
-    const diff_64 = reduceOr(s.ast.context, syms.zero, or_all)
-    const d0_diff = reduceOr(s.ast.context, syms.zero, d0_id)
-    const d1_diff = reduceOr(s.ast.context, syms.zero, d1_id)
-    const d2_diff = reduceOr(s.ast.context, syms.zero, d2_id)
+    const diff_64 = reduceOr(s.context, syms.zero, or_all)
+    const d0_diff = reduceOr(s.context, syms.zero, d0_id)
+    const d1_diff = reduceOr(s.context, syms.zero, d1_id)
+    const d2_diff = reduceOr(s.context, syms.zero, d2_id)
 
     const loop_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         i_plus_16,
         syms.n
     )
 
     const tail_cond = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         syms.n
     )
 
     const n_minus_16 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         syms.sixteen
     )
 
-    const va_expr = sliceChunk(s.ast.context, {
+    const va_expr = sliceChunk(s.context, {
         zero: syms.zero,
         target: syms.ap,
         offset: syms.i,
         len: syms.sixteen
     })
 
-    const vb_expr = sliceChunk(s.ast.context, {
+    const vb_expr = sliceChunk(s.context, {
         zero: syms.zero,
         target: syms.bp,
         offset: syms.i,
         len: syms.sixteen
     })
 
-    const va_id = identifier(s.ast.context, "va".bytes)
-    const vb_id = identifier(s.ast.context, "vb".bytes)
-    const diff = vecDiff(s.ast.context, va_id, vb_id)
+    const va_id = identifier(s.context, "va".bytes)
+    const vb_id = identifier(s.context, "vb".bytes)
+    const diff = vecDiff(s.context, va_id, vb_id)
 
-    const call_cmp0 = cmpBlockCall(s.ast, syms, syms.i)
-    const call_cmp16 = cmpBlockCall(s.ast, syms, i_plus_16)
-    const call_cmp32 = cmpBlockCall(s.ast, syms, i_plus_32)
-    const call_cmp48 = cmpBlockCall(s.ast, syms, i_plus_48)
-    const call_cmp_tail = cmpBlockCall(s.ast, syms, n_minus_16)
+    const call_cmp0 = cmpBlockCall(s, syms, syms.i)
+    const call_cmp16 = cmpBlockCall(s, syms, i_plus_16)
+    const call_cmp32 = cmpBlockCall(s, syms, i_plus_32)
+    const call_cmp48 = cmpBlockCall(s, syms, i_plus_48)
+    const call_cmp_tail = cmpBlockCall(s, syms, n_minus_16)
 
-    const call_fb = callId(s.ast.context, "lessThanBytes16", [
+    const call_fb = callId(s.context, "lessThanBytes16", [
         syms.a,
         syms.b,
         syms.zero,
@@ -150,8 +154,87 @@ export default function lessThanBytesLarge(mut s: MemState, syms: Symbols): void
         syms.len_lt
     ])
 
-    const fn_scope = openScope(s)
-    const sc_simd = openScope(s)
+    const compare_start = stmtPos(s)
+
+    result(s.context, call_cmp0)
+    result(s.context, call_cmp16)
+    result(s.context, call_cmp32)
+
+    const diff_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: d0_diff,
+        yes_start: compare_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: d1_diff,
+        yes_start: compare_start + 1,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: d2_diff,
+        yes_start: compare_start + 2,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, call_cmp48)
+
+    const diff_count = stmtPos(s) - diff_start
+
+    const wide_start = stmtPos(s)
+
+    binding(s.context, { name: "d0", type_expr: syms.vec16_id, value: x0 })
+
+    binding(s.context, { name: "d1", type_expr: syms.vec16_id, value: x1 })
+
+    binding(s.context, { name: "d2", type_expr: syms.vec16_id, value: x2 })
+
+    binding(s.context, { name: "d3", type_expr: syms.vec16_id, value: x3 })
+
+    branch(s.context, {
+        condition: diff_64,
+        yes_start: diff_start,
+        yes_count: diff_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, syms.i, i_plus_64)
+
+    const wide_count = stmtPos(s) - wide_start
+
+    const vector_start = stmtPos(s)
+
+    binding(s.context, { name: "va", type_expr: syms.vec16_id, value: va_expr })
+
+    binding(s.context, { name: "vb", type_expr: syms.vec16_id, value: vb_expr })
+
+    branch(s.context, {
+        condition: diff,
+        yes_start: compare_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, syms.i, i_plus_16)
+
+    const vector_count = stmtPos(s) - vector_start
+
+    const tail_ret_start = stmtPos(s)
+
+    result(s.context, call_cmp_tail)
+
+    const simd_start = stmtPos(s)
 
     bindPtrs(s, {
         left_slice: syms.a,
@@ -160,83 +243,45 @@ export default function lessThanBytesLarge(mut s: MemState, syms: Symbols): void
         right_name: "bp"
     })
 
-    emitBind(s, {
-        name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileLoop(
+        s.context,
+        { condition: loop64_cond, body_start: wide_start, body_count: wide_count }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: loop_cond, body_start: vector_start, body_count: vector_count }
+    )
+
+    branch(s.context, {
+        condition: tail_cond,
+        yes_start: tail_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    const w_scope64 = openScope(s)
+    result(s.context, syms.len_lt)
 
-    emitBind(s, {
-        name: "d0".bytes,
-        type_expr: syms.vec16_id,
-        value: x0,
-        mutable: false
+    const simd_count = stmtPos(s) - simd_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: simd_ct,
+        yes_start: simd_start,
+        yes_count: simd_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "d1".bytes,
-        type_expr: syms.vec16_id,
-        value: x1,
-        mutable: false
-    })
+    result(s.context, call_fb)
 
-    emitBind(s, {
-        name: "d2".bytes,
-        type_expr: syms.vec16_id,
-        value: x2,
-        mutable: false
-    })
+    const body_count = stmtPos(s) - body_start
 
-    emitBind(s, {
-        name: "d3".bytes,
-        type_expr: syms.vec16_id,
-        value: x3,
-        mutable: false
-    })
-
-    const sc_diff64 = openScope(s)
-
-    emitGuard(s, d0_diff, call_cmp0)
-    emitGuard(s, d1_diff, call_cmp16)
-    emitGuard(s, d2_diff, call_cmp32)
-    emitResult(s, call_cmp48)
-    closeBranch(s, sc_diff64, diff_64)
-
-    emitAssign(s, syms.i, i_plus_64)
-    closeWhile(s, w_scope64, loop64_cond)
-
-    const w_scope = openScope(s)
-
-    emitBind(s, {
-        name: "va".bytes,
-        type_expr: syms.vec16_id,
-        value: va_expr,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "vb".bytes,
-        type_expr: syms.vec16_id,
-        value: vb_expr,
-        mutable: false
-    })
-
-    emitGuard(s, diff, call_cmp0)
-    emitAssign(s, syms.i, i_plus_16)
-    closeWhile(s, w_scope, loop_cond)
-
-    emitGuard(s, tail_cond, call_cmp_tail)
-    emitResult(s, syms.len_lt)
-    closeBranch(s, sc_simd, simd_ct)
-
-    emitResult(s, call_fb)
-
-    const fn_closed = closeScope(s)
-
-    addFn(s.ast, {
+    addFn(s, {
         name: "lessThanBytesLarge",
         params: [
             { name: "a", value: syms.u8_const_slice },
@@ -245,8 +290,8 @@ export default function lessThanBytesLarge(mut s: MemState, syms: Symbols): void
             { name: "len_lt", value: syms.bool_prim }
         ],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

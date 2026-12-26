@@ -1,24 +1,19 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId, stdPath } from "@/analysis/runtime_ast/mut"
-import { call, comptime, unit } from "@/ast/emit"
+import { branch, call, comptime, expressionStatement, unit } from "@/ast/emit"
 
-import {
-    closeElseBranch,
-    closeScope,
-    emitEval,
-    openScope
-} from "./stmt"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-import type { MemState, Symbols } from "./model"
-
-export default function sortSlice(mut s: MemState, syms: Symbols): void {
-    const is_radix_call = callId(s.ast.context, "isRadixInt", [syms.t])
-    const is_radix_ct = comptime(s.ast.context, is_radix_call)
-    const radix_call = callId(s.ast.context, "radixSortInt", [syms.t, syms.items])
-    const std_sort = stdPath(s.ast.context, ["mem", "sortUnstable"])
-    const ctx_unit = unit(s.ast.context)
+export default function sortSlice(mut s: RuntimeState, syms: Symbols): void {
+    const is_radix_call = callId(s.context, "isRadixInt", [syms.t])
+    const is_radix_ct = comptime(s.context, is_radix_call)
+    const radix_call = callId(s.context, "radixSortInt", [syms.t, syms.items])
+    const std_sort = stdPath(s.context, ["mem", "sortUnstable"])
+    const ctx_unit = unit(s.context)
 
     const fallback = call(
-        s.ast.context,
+        s.context,
         std_sort,
         [
             syms.t,
@@ -29,24 +24,32 @@ export default function sortSlice(mut s: MemState, syms: Symbols): void {
         false
     )
 
-    const fn_scope = openScope(s)
-    const sc_radix = openScope(s)
+    const radix_start = stmtPos(s)
 
-    emitEval(s, radix_call)
+    expressionStatement(s.context, radix_call)
 
-    const cl_radix = closeScope(s)
+    const radix_count = stmtPos(s) - radix_start
 
-    emitEval(s, fallback)
+    const fallback_start = stmtPos(s)
 
-    closeElseBranch(
-        s,
-        sc_radix,
-        { condition: is_radix_ct, yes_first: cl_radix.first, yes_count: cl_radix.count }
-    )
+    expressionStatement(s.context, fallback)
 
-    const fn_closed = closeScope(s)
+    const fallback_count = stmtPos(s) - fallback_start
 
-    addFn(s.ast, {
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: is_radix_ct,
+        yes_start: radix_start,
+        yes_count: radix_count,
+        no_start: fallback_start,
+        no_count: fallback_count
+    })
+
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
+
+    addFn(s, {
         name: "sortSlice",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
@@ -54,8 +57,8 @@ export default function sortSlice(mut s: MemState, syms: Symbols): void {
             { name: "lessThan", value: syms.anytype_prim, comptime_parameter: true }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
+        body_start,
+        body_count,
+        exported
     })
 }

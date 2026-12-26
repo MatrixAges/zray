@@ -1,79 +1,43 @@
-import { binary, subscript } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { closeWhile, emitAssign, openScope } from "../stmt"
-
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type FixupSpec = {
-    starts: u32[],
-    ends: u32[],
-    adds: u32[],
+    cnt_d: u32,
+    end: u32,
+    add: u32,
     d_p1: u32
 }
 
 export default function prefixFixup(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
-    spec: FixupSpec
-): void {
-    const cnt_d = subscript(s.ast.context, syms.counts, syms.d)
-
-    emitFixupPart(s, syms, {
-        cnt_d,
-        start: spec.starts[0],
-        end: spec.ends[0],
-        add: spec.adds[0],
-        d_p1: spec.d_p1
-    })
-
-    emitFixupPart(s, syms, {
-        cnt_d,
-        start: spec.starts[1],
-        end: spec.ends[1],
-        add: spec.adds[1],
-        d_p1: spec.d_p1
-    })
-
-    emitFixupPart(s, syms, {
-        cnt_d,
-        start: spec.starts[2],
-        end: spec.ends[2],
-        add: spec.adds[2],
-        d_p1: spec.d_p1
-    })
-}
-
-function emitFixupPart(
-    mut s: MemState,
-    syms: Symbols,
-    part: {
-        cnt_d: u32,
-        start: u32,
-        end: u32,
-        add: u32,
-        d_p1: u32
-    }
-): void {
+    part: FixupSpec
+): WhileSpec {
     const cond = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.d,
         part.end
     )
 
     const sum = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         part.cnt_d,
         part.add
     )
 
-    emitAssign(s, syms.d, part.start)
+    const fix_start = stmtPos(s)
 
-    const w_fix = openScope(s)
+    assignment(s.context, part.cnt_d, sum)
+    assignment(s.context, syms.d, part.d_p1)
 
-    emitAssign(s, part.cnt_d, sum)
-    emitAssign(s, syms.d, part.d_p1)
-    closeWhile(s, w_fix, cond)
+    const fix_count = stmtPos(s) - fix_start
+
+    return { condition: cond, body_start: fix_start, body_count: fix_count }
 }

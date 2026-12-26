@@ -1,23 +1,30 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { callId } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, conditional, identifier, subscript } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    builtin,
+    conditional,
+    continueLoop,
+    identifier,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr, countBytes, memsetZero, orderDigit } from "../ast"
-import {
-    closeBranch,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitBreak,
-    emitContinue,
-    emitResult,
-    openScope
-} from "../stmt"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type MsdLoopIds = {
     items_len: u32,
@@ -26,199 +33,203 @@ export type MsdLoopIds = {
     idx_p1: u32
 }
 
-export default function skip(mut s: MemState, syms: Symbols, ids: MsdLoopIds): void {
-    const rem_in = identifier(s.ast.context, "rem_bits_in".bytes)
-    const k0_id = identifier(s.ast.context, "k0".bytes)
-    const d0_id = identifier(s.ast.context, "d0".bytes)
-    const diff_id = identifier(s.ast.context, "diff".bytes)
+export type Skip = { rem_in: u32, scan: WhileSpec }
+
+export default function skip(mut s: RuntimeState, syms: Symbols, ids: MsdLoopIds): Skip {
+    const rem_in = identifier(s.context, "rem_bits_in".bytes)
+    const k0_id = identifier(s.context, "k0".bytes)
+    const d0_id = identifier(s.context, "d0".bytes)
+    const diff_id = identifier(s.context, "diff".bytes)
 
     const rb_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.rb,
         syms.zero
     )
 
     const rb_ge_8 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.rb,
         syms.eight
     )
 
     const rb_m8 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.rb,
         syms.eight
     )
 
     const rb_u6 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u6_prim,
         rb_m8,
         true
     )
 
     const s_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: rb_ge_8, yes: rb_u6, no: syms.zero }
     )
 
-    const item_0 = subscript(s.ast.context, syms.items, syms.zero)
-    const k0_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_0])
+    const item_0 = subscript(s.context, syms.items, syms.zero)
+    const k0_call = callId(s.context, "radixOrderKey", [syms.t, item_0])
 
     const d0_digit = orderDigit(
-        s.ast,
+        s,
         syms,
         { item: item_0, shift: syms.s, mask: syms.two_fifty_five }
     )
 
-    const cnt_d0 = subscript(s.ast.context, syms.counts, d0_id)
+    const cnt_d0 = subscript(s.context, syms.counts, d0_id)
 
     const cnt_d0_us = castExpr(
-        s.ast.context,
+        s.context,
         syms.usize_prim,
         cnt_d0,
         false
     )
 
     const all_same = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         cnt_d0_us,
         ids.items_len
     )
 
     const s_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.s,
         syms.zero
     )
 
-    const ki_call = callId(s.ast.context, "radixOrderKey", [syms.t, ids.item_idx])
+    const ki_call = callId(s.context, "radixOrderKey", [syms.t, ids.item_idx])
 
     const ki_xor = binary(
-        s.ast.context,
+        s.context,
         Op.BitXor,
         ki_call,
         k0_id
     )
 
     const diff_or = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         diff_id,
         ki_xor
     )
 
     const diff_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         diff_id,
         syms.zero
     )
 
-    const clz_diff = builtin(s.ast.context, Fn.Clz, [diff_id])
+    const clz_diff = builtin(s.context, Fn.Clz, [diff_id])
 
     const next_rb_raw = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.sixty_four,
         clz_diff
     )
 
     const next_rb = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         next_rb_raw,
         true
     )
 
-    emitBind(s, {
-        name: "rb".bytes,
-        type_expr: syms.u8_prim,
-        value: rem_in,
-        mutable: true
+    const done_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const count = countBytes(s, syms, { shift: syms.s, mask: syms.two_fifty_five })
+
+    const low_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const diff_start = stmtPos(s)
+
+    assignment(s.context, diff_id, diff_or)
+    assignment(s.context, syms.idx, ids.idx_p1)
+
+    const diff_count = stmtPos(s) - diff_start
+
+    const equal_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const same_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: s_eq_0,
+        yes_start: low_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "s".bytes,
-        type_expr: syms.u6_prim,
-        value: syms.zero,
-        mutable: true
+    variable(s.context, { name: "diff", type_expr: syms.u64_prim, value: syms.zero })
+
+    assignment(s.context, syms.idx, syms.one)
+
+    whileLoop(
+        s.context,
+        { condition: ids.idx_lt_len, body_start: diff_start, body_count: diff_count }
+    )
+
+    branch(s.context, {
+        condition: diff_eq_0,
+        yes_start: equal_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "counts".bytes,
-        type_expr: syms.u16_256,
-        value: syms.undef_val,
-        mutable: true
+    assignment(s.context, syms.rb, next_rb)
+    continueLoop(s.context)
+
+    const same_count = stmtPos(s) - same_start
+
+    const skip_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: rb_eq_0,
+        yes_start: done_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "idx".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    const w_skip = openScope(s)
-    const sc_rb0 = openScope(s)
-
-    emitResult(s, null)
-    closeBranch(s, sc_rb0, rb_eq_0)
-
-    emitAssign(s, syms.s, s_val)
+    assignment(s.context, syms.s, s_val)
     memsetZero(s, syms.counts, syms.zero)
+    assignment(s.context, syms.idx, syms.zero)
+    whileLoop(s.context, count)
+    binding(s.context, { name: "k0", type_expr: syms.u64_prim, value: k0_call })
 
-    countBytes(s, syms, { shift: syms.s, mask: syms.two_fifty_five, reset_idx: true })
+    binding(s.context, { name: "d0", type_expr: syms.usize_prim, value: d0_digit })
 
-    emitBind(s, {
-        name: "k0".bytes,
-        type_expr: syms.u64_prim,
-        value: k0_call,
-        mutable: false
+    branch(s.context, {
+        condition: all_same,
+        yes_start: same_start,
+        yes_count: same_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "d0".bytes,
-        type_expr: syms.usize_prim,
-        value: d0_digit,
-        mutable: false
-    })
+    breakLoop(s.context)
 
-    const sc_same = openScope(s)
-    const sc_s0 = openScope(s)
+    const skip_count = stmtPos(s) - skip_start
 
-    emitResult(s, null)
-    closeBranch(s, sc_s0, s_eq_0)
-
-    emitBind(s, {
-        name: "diff".bytes,
-        type_expr: syms.u64_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitAssign(s, syms.idx, syms.one)
-
-    const w_diff = openScope(s)
-
-    emitAssign(s, diff_id, diff_or)
-    emitAssign(s, syms.idx, ids.idx_p1)
-    closeWhile(s, w_diff, ids.idx_lt_len)
-
-    const sc_d0 = openScope(s)
-
-    emitResult(s, null)
-    closeBranch(s, sc_d0, diff_eq_0)
-
-    emitAssign(s, syms.rb, next_rb)
-    emitContinue(s)
-    closeBranch(s, sc_same, all_same)
-
-    emitBreak(s)
-    closeWhile(s, w_skip, syms.yes)
+    return {
+        rem_in,
+        scan: { condition: syms.yes, body_start: skip_start, body_count: skip_count }
+    }
 }

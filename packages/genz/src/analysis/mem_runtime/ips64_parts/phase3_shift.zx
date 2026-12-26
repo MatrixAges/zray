@@ -1,10 +1,12 @@
-import { binary, conditional, identifier } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, binding, conditional, identifier } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { memcpyStmt } from "../ast"
-import { closeBranch, emitBind, openScope } from "../stmt"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type ShiftSpec = {
     s_idx_id: u32,
@@ -14,89 +16,79 @@ export type ShiftSpec = {
 }
 
 export default function phase3Shift(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     spec: ShiftSpec
-): void {
-    const m_id = identifier(s.ast.context, "m".bytes)
-    const mdst_id = identifier(s.ast.context, "mdst".bytes)
+): BranchSpec {
+    const m_id = identifier(s.context, "m".bytes)
+    const mdst_id = identifier(s.context, "mdst".bytes)
 
     const blen_gt_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         spec.blen_id,
         syms.zero
     )
 
     const shn_gt_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         spec.shn_id,
         syms.zero
     )
 
     const do_shift = binary(
-        s.ast.context,
+        s.context,
         Op.LogicalAnd,
         blen_gt_0,
         shn_gt_0
     )
 
     const blen_lt_shn = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         spec.blen_id,
         spec.shn_id
     )
 
     const m_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: blen_lt_shn, yes: spec.blen_id, no: spec.shn_id }
     )
 
     const e_plus_shn = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         spec.e_idx_id,
         spec.shn_id
     )
 
     const mdst_val = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         e_plus_shn,
         m_id
     )
 
     const mdst_end = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         mdst_id,
         m_id
     )
 
     const s_idx_end = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         spec.s_idx_id,
         m_id
     )
 
-    const sc_sh = openScope(s)
+    const shift_start = stmtPos(s)
 
-    emitBind(s, {
-        name: "m".bytes,
-        type_expr: syms.usize_prim,
-        value: m_val,
-        mutable: false
-    })
+    binding(s.context, { name: "m", type_expr: syms.usize_prim, value: m_val })
 
-    emitBind(s, {
-        name: "mdst".bytes,
-        type_expr: syms.usize_prim,
-        value: mdst_val,
-        mutable: false
-    })
+    binding(s.context, { name: "mdst", type_expr: syms.usize_prim, value: mdst_val })
 
     memcpyStmt(s, {
         dst: syms.items,
@@ -107,5 +99,13 @@ export default function phase3Shift(
         src_end: s_idx_end
     })
 
-    closeBranch(s, sc_sh, do_shift)
+    const shift_count = stmtPos(s) - shift_start
+
+    return {
+        condition: do_shift,
+        yes_start: shift_start,
+        yes_count: shift_count,
+        no_start: 0,
+        no_count: 0
+    }
 }

@@ -1,96 +1,138 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, field, integer, slice } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    expressionStatement,
+    field,
+    integer,
+    result,
+    slice,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { bindPtrs, copyVec64At } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitEval,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function copyBytesMedium(mut s: MemState, syms: Symbols): void {
+export default function copyBytesMedium(mut s: RuntimeState, syms: Symbols): void {
     if (!syms.needs.copy_bytes && !syms.needs.copy_fixed) {
         return
     }
 
-    const src_len = field(s.ast.context, syms.src, "len".bytes)
-    const k64k = integer(s.ast.context, 65536)
+    const src_len = field(s.context, syms.src, "len".bytes)
+    const k64k = integer(s.context, 65536)
 
     const ptr_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.d,
         syms.s
     )
 
     const ge_64 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.sixty_four
     )
 
     const le_64k = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         syms.n,
         k64k
     )
 
     const in_range = binary(
-        s.ast.context,
+        s.context,
         Op.LogicalAnd,
         ge_64,
         le_64k
     )
 
     const tail_off = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         syms.sixty_four
     )
 
     const i_plus_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.sixty_four
     )
 
     const loop_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         i_plus_64,
         syms.n
     )
 
     const i_lt_n = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         syms.n
     )
 
-    const d_full = slice(s.ast.context, { target: syms.d, start: syms.zero, end: syms.n })
-    const s_full = slice(s.ast.context, { target: syms.s, start: syms.zero, end: syms.n })
-    const memcpy = builtin(s.ast.context, Fn.Memcpy, [d_full, s_full])
+    const d_full = slice(s.context, { target: syms.d, start: syms.zero, end: syms.n })
+    const s_full = slice(s.context, { target: syms.s, start: syms.zero, end: syms.n })
+    const memcpy = builtin(s.context, Fn.Memcpy, [d_full, s_full])
 
-    const fn_scope = openScope(s)
+    const ptr_ret_start = stmtPos(s)
 
-    emitBind(s, { name: "n".bytes, value: src_len, mutable: false })
+    result(s.context, null)
+
+    const chunks_start = stmtPos(s)
+
+    copyVec64At(s, syms, syms.i)
+    assignment(s.context, syms.i, i_plus_64)
+
+    const chunks_count = stmtPos(s) - chunks_start
+
+    const tail_start = stmtPos(s)
+
+    copyVec64At(s, syms, tail_off)
+
+    const tail_count = stmtPos(s) - tail_start
+
+    const medium_start = stmtPos(s)
+
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileLoop(
+        s.context,
+        { condition: loop_cond, body_start: chunks_start, body_count: chunks_count }
+    )
+
+    branch(s.context, {
+        condition: i_lt_n,
+        yes_start: tail_start,
+        yes_count: tail_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, null)
+
+    const medium_count = stmtPos(s) - medium_start
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "n", value: src_len })
 
     bindPtrs(s, {
         left_slice: syms.dst,
@@ -99,43 +141,36 @@ export default function copyBytesMedium(mut s: MemState, syms: Symbols): void {
         right_name: "s"
     })
 
-    emitGuard(s, ptr_eq, null)
-
-    const sc_64k = openScope(s)
-
-    emitBind(s, {
-        name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
+    branch(s.context, {
+        condition: ptr_eq,
+        yes_start: ptr_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    const w_scope = openScope(s)
+    branch(s.context, {
+        condition: in_range,
+        yes_start: medium_start,
+        yes_count: medium_count,
+        no_start: 0,
+        no_count: 0
+    })
 
-    copyVec64At(s, syms, syms.i)
-    emitAssign(s, syms.i, i_plus_64)
-    closeWhile(s, w_scope, loop_cond)
+    expressionStatement(s.context, memcpy)
 
-    const sc_tail = openScope(s)
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
 
-    copyVec64At(s, syms, tail_off)
-    closeBranch(s, sc_tail, i_lt_n)
-    emitResult(s, null)
-    closeBranch(s, sc_64k, in_range)
-
-    emitEval(s, memcpy)
-
-    const fn_closed = closeScope(s)
-
-    addFn(s.ast, {
+    addFn(s, {
         name: "copyBytesLarge",
         params: [
             { name: "dst", value: syms.u8_slice },
             { name: "src", value: syms.u8_const_slice }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
+        body_start,
+        body_count,
+        exported
     })
 }

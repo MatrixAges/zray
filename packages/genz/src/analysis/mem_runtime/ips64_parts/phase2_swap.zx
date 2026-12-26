@@ -1,55 +1,52 @@
-import { binary, identifier, subscript } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { assignment, binary, binding, identifier, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { closeWhile, emitAssign, emitBind, openScope } from "../stmt"
-
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export default function phase2Swap(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     d_off_id: u32,
     swap_id: u32
-): void {
-    const k_id = identifier(s.ast.context, "k".bytes)
-    const old_v_id = identifier(s.ast.context, "old_v".bytes)
+): WhileSpec {
+    const k_id = identifier(s.context, "k".bytes)
+    const old_v_id = identifier(s.context, "old_v".bytes)
 
     const k_lt_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         k_id,
         syms.sixty_four
     )
 
     const d_off_pk = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         d_off_id,
         k_id
     )
 
-    const items_doff_k = subscript(s.ast.context, syms.items, d_off_pk)
-    const swap_k = subscript(s.ast.context, swap_id, k_id)
+    const items_doff_k = subscript(s.context, syms.items, d_off_pk)
+    const swap_k = subscript(s.context, swap_id, k_id)
 
     const k_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         k_id,
         syms.one
     )
 
-    emitBind(s, {
-        name: "k".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
+    const swap_start = stmtPos(s)
 
-    const w_swap = openScope(s)
+    binding(s.context, { name: "old_v", value: items_doff_k })
+    assignment(s.context, items_doff_k, swap_k)
+    assignment(s.context, swap_k, old_v_id)
+    assignment(s.context, k_id, k_p1)
 
-    emitBind(s, { name: "old_v".bytes, value: items_doff_k, mutable: false })
-    emitAssign(s, items_doff_k, swap_k)
-    emitAssign(s, swap_k, old_v_id)
-    emitAssign(s, k_id, k_p1)
-    closeWhile(s, w_swap, k_lt_64)
+    const swap_count = stmtPos(s) - swap_start
+
+    return { condition: k_lt_64, body_start: swap_start, body_count: swap_count }
 }

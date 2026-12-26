@@ -1,13 +1,15 @@
-import { binary, builtin, identifier } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import { binary, builtin, identifier, result } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
-import { emitBind, emitGuard } from "../stmt"
 import wordFromChunk from "./word_from_chunk"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BindingSpec, BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
 export type ByteSwapCmpSpec = {
     type_expr: u32,
@@ -17,16 +19,22 @@ export type ByteSwapCmpSpec = {
     right_name?: string
 }
 
+export type WordComparison = {
+    left: BindingSpec,
+    right: BindingSpec,
+    mismatch: BranchSpec
+}
+
 export default function byteSwapCmp(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     spec: ByteSwapCmpSpec
-): void {
+): WordComparison {
     const off = spec.offset ?? syms.i
     const lname = spec.left_name ?? "aw"
     const rname = spec.right_name ?? "bw"
 
-    const aw_word = wordFromChunk(s.ast.context, {
+    const aw_word = wordFromChunk(s.context, {
         zero: syms.zero,
         target: syms.ap,
         offset: off,
@@ -34,9 +42,9 @@ export default function byteSwapCmp(
         type_expr: spec.type_expr
     })
 
-    const aw_expr = builtin(s.ast.context, Fn.ByteSwap, [aw_word])
+    const aw_expr = builtin(s.context, Fn.ByteSwap, [aw_word])
 
-    const bw_word = wordFromChunk(s.ast.context, {
+    const bw_word = wordFromChunk(s.context, {
         zero: syms.zero,
         target: syms.bp,
         offset: off,
@@ -44,26 +52,38 @@ export default function byteSwapCmp(
         type_expr: spec.type_expr
     })
 
-    const bw_expr = builtin(s.ast.context, Fn.ByteSwap, [bw_word])
+    const bw_expr = builtin(s.context, Fn.ByteSwap, [bw_word])
 
-    const aw_id = identifier(s.ast.context, lname.bytes)
-    const bw_id = identifier(s.ast.context, rname.bytes)
+    const aw_id = identifier(s.context, lname.bytes)
+    const bw_id = identifier(s.context, rname.bytes)
 
     const neq = binary(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         aw_id,
         bw_id
     )
 
     const lt = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         aw_id,
         bw_id
     )
 
-    emitBind(s, { name: lname.bytes, value: aw_expr, mutable: false })
-    emitBind(s, { name: rname.bytes, value: bw_expr, mutable: false })
-    emitGuard(s, neq, lt)
+    const yes_start = stmtPos(s)
+
+    result(s.context, lt)
+
+    return {
+        left: { name: lname.bytes, value: aw_expr },
+        right: { name: rname.bytes, value: bw_expr },
+        mismatch: {
+            condition: neq,
+            yes_start,
+            yes_count: 1,
+            no_start: 0,
+            no_count: 0
+        }
+    }
 }

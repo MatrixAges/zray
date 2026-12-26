@@ -1,204 +1,227 @@
-import { binary, builtin, conditional, identifier, subscript, text } from "@/ast/emit"
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    builtin,
+    conditional,
+    expressionStatement,
+    identifier,
+    subscript,
+    text,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
     ExpressionsKind
 } from "@/printer/model"
 
-import {
-    closeElseBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitEval,
-    openScope
-} from "../stmt"
-import tripleInit from "./triple_init"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-import type { MemState, Symbols } from "../model"
+export type Triple = {
+    scan: WhileSpec,
+    items_lm2: u32,
+    items_lm1: u32,
+    prev3_id: u32
+}
 
 export default function tripleWindow(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     items_len: u32
-): void {
-    const prev3_id = tripleInit(s, syms)
-
-    const key_id = identifier(s.ast.context, "key".bytes)
-    const hi1_id = identifier(s.ast.context, "hi1".bytes)
-    const lo1_id = identifier(s.ast.context, "lo1".bytes)
-    const hi2_id = identifier(s.ast.context, "hi2".bytes)
-    const lo2_id = identifier(s.ast.context, "lo2".bytes)
-    const j_id = identifier(s.ast.context, "j".bytes)
+): Triple {
+    const prev3_id = identifier(s.context, "prev3".bytes)
+    const key_id = identifier(s.context, "key".bytes)
+    const hi1_id = identifier(s.context, "hi1".bytes)
+    const lo1_id = identifier(s.context, "lo1".bytes)
+    const hi2_id = identifier(s.context, "hi2".bytes)
+    const lo2_id = identifier(s.context, "lo2".bytes)
+    const j_id = identifier(s.context, "j".bytes)
 
     const i_lt_len = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         items_len
     )
 
-    const tmp_i = subscript(s.ast.context, syms.tmp, syms.i)
+    const tmp_i = subscript(s.context, syms.tmp, syms.i)
 
     const key_lt_a = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         key_id,
         syms.a
     )
 
     const hi1_expr = conditional(
-        s.ast.context,
+        s.context,
         { condition: key_lt_a, yes: syms.a, no: key_id }
     )
 
     const lo1_expr = conditional(
-        s.ast.context,
+        s.context,
         { condition: key_lt_a, yes: key_id, no: syms.a }
     )
 
     const lo1_lt_b = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         lo1_id,
         syms.b
     )
 
     const hi2_expr = conditional(
-        s.ast.context,
+        s.context,
         { condition: lo1_lt_b, yes: syms.b, no: lo1_id }
     )
 
     const lo2_expr = conditional(
-        s.ast.context,
+        s.context,
         { condition: lo1_lt_b, yes: lo1_id, no: syms.b }
     )
 
     const lo2_ge_prev3 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         lo2_id,
         prev3_id
     )
 
     const i_m2 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.i,
         syms.two
     )
 
-    const items_im2 = subscript(s.ast.context, syms.items, i_m2)
-    const cold_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "cold".bytes)
-    const cold_hint = builtin(s.ast.context, Fn.BranchHint, [cold_tag])
+    const items_im2 = subscript(s.context, syms.items, i_m2)
+    const cold_tag = text(s.context, ExpressionsKind.EnumLiteral, "cold".bytes)
+    const cold_hint = builtin(s.context, Fn.BranchHint, [cold_tag])
 
     const i_m3 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.i,
         syms.three
     )
 
     const j_gt_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         j_id,
         syms.zero
     )
 
     const j_m1 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         j_id,
         syms.one
     )
 
-    const items_jm1 = subscript(s.ast.context, syms.items, j_m1)
-    const items_j = subscript(s.ast.context, syms.items, j_id)
+    const items_jm1 = subscript(s.context, syms.items, j_m1)
+    const items_j = subscript(s.context, syms.items, j_id)
 
     const jm1_gt_lo2 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         items_jm1,
         lo2_id
     )
 
     const inner_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LogicalAnd,
         j_gt_0,
         jm1_gt_lo2
     )
 
     const i_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.one
     )
 
     const len_m2 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         items_len,
         syms.two
     )
 
     const len_m1 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         items_len,
         syms.one
     )
 
-    const items_lm2 = subscript(s.ast.context, syms.items, len_m2)
-    const items_lm1 = subscript(s.ast.context, syms.items, len_m1)
+    const items_lm2 = subscript(s.context, syms.items, len_m2)
+    const items_lm1 = subscript(s.context, syms.items, len_m1)
 
-    const w_outer = openScope(s)
+    const ordered_start = stmtPos(s)
 
-    emitBind(s, { name: "key".bytes, value: tmp_i, mutable: false })
-    emitBind(s, { name: "hi1".bytes, value: hi1_expr, mutable: false })
-    emitBind(s, { name: "lo1".bytes, value: lo1_expr, mutable: false })
-    emitBind(s, { name: "hi2".bytes, value: hi2_expr, mutable: false })
-    emitBind(s, { name: "lo2".bytes, value: lo2_expr, mutable: false })
+    assignment(s.context, items_im2, lo2_id)
+    assignment(s.context, prev3_id, lo2_id)
 
-    const sc_ge = openScope(s)
+    const ordered_count = stmtPos(s) - ordered_start
 
-    emitAssign(s, items_im2, lo2_id)
-    emitAssign(s, prev3_id, lo2_id)
+    const shift_start = stmtPos(s)
 
-    const cl_ge = closeScope(s)
+    assignment(s.context, items_j, items_jm1)
+    assignment(s.context, j_id, j_m1)
 
-    emitEval(s, cold_hint)
-    emitAssign(s, items_im2, prev3_id)
+    const shift_count = stmtPos(s) - shift_start
 
-    emitBind(s, {
-        name: "j".bytes,
-        type_expr: syms.usize_prim,
-        value: i_m3,
-        mutable: true
-    })
+    const insert_start = stmtPos(s)
 
-    const w_inner = openScope(s)
+    expressionStatement(s.context, cold_hint)
+    assignment(s.context, items_im2, prev3_id)
 
-    emitAssign(s, items_j, items_jm1)
-    emitAssign(s, j_id, j_m1)
-    closeWhile(s, w_inner, inner_cond)
+    variable(s.context, { name: "j", type_expr: syms.usize_prim, value: i_m3 })
 
-    emitAssign(s, items_j, lo2_id)
-
-    closeElseBranch(
-        s,
-        sc_ge,
-        { condition: lo2_ge_prev3, yes_first: cl_ge.first, yes_count: cl_ge.count }
+    whileLoop(
+        s.context,
+        { condition: inner_cond, body_start: shift_start, body_count: shift_count }
     )
 
-    emitAssign(s, syms.b, hi2_id)
-    emitAssign(s, syms.a, hi1_id)
-    emitAssign(s, syms.i, i_p1)
-    closeWhile(s, w_outer, i_lt_len)
+    assignment(s.context, items_j, lo2_id)
 
-    emitAssign(s, items_lm2, syms.b)
-    emitAssign(s, items_lm1, syms.a)
+    const insert_count = stmtPos(s) - insert_start
+
+    const outer_start = stmtPos(s)
+
+    binding(s.context, { name: "key", value: tmp_i })
+    binding(s.context, { name: "hi1", value: hi1_expr })
+    binding(s.context, { name: "lo1", value: lo1_expr })
+    binding(s.context, { name: "hi2", value: hi2_expr })
+    binding(s.context, { name: "lo2", value: lo2_expr })
+
+    branch(s.context, {
+        condition: lo2_ge_prev3,
+        yes_start: ordered_start,
+        yes_count: ordered_count,
+        no_start: insert_start,
+        no_count: insert_count
+    })
+
+    assignment(s.context, syms.b, hi2_id)
+    assignment(s.context, syms.a, hi1_id)
+    assignment(s.context, syms.i, i_p1)
+
+    const outer_count = stmtPos(s) - outer_start
+
+    return {
+        scan: { condition: i_lt_len, body_start: outer_start, body_count: outer_count },
+        items_lm2,
+        items_lm1,
+        prev3_id
+    }
 }

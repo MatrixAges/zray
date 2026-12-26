@@ -1,62 +1,74 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { callId, idents } from "@/analysis/runtime_ast/mut"
-import { binary, identifier, subscript } from "@/ast/emit"
+import { assignment, binary, identifier, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { closeWhile, emitAssign, emitBind, openScope } from "../stmt"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-import type { MemState, Symbols } from "../model"
+export type Scan = {
+    k0: u32,
+    combined: u32,
+    unrolled: WhileSpec,
+    tail: WhileSpec
+}
 
-export default function variesScan(mut s: MemState, syms: Symbols, items_len: u32): void {
-    const k0_id = identifier(s.ast.context, "k0".bytes)
-    const item_0 = subscript(s.ast.context, syms.items, syms.zero)
-    const k0_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_0])
+export default function variesScan(
+    mut s: RuntimeState,
+    syms: Symbols,
+    items_len: u32
+): Scan {
+    const k0_id = identifier(s.context, "k0".bytes)
+    const item_0 = subscript(s.context, syms.items, syms.zero)
+    const k0_call = callId(s.context, "radixOrderKey", [syms.t, item_0])
 
     const i_p4 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.four
     )
 
     const i_p4_le_len = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         i_p4,
         items_len
     )
 
     const i_lt_len = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         items_len
     )
 
-    const item_i = subscript(s.ast.context, syms.items, syms.i)
-    const ki_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_i])
+    const item_i = subscript(s.context, syms.items, syms.i)
+    const ki_call = callId(s.context, "radixOrderKey", [syms.t, item_i])
 
     const ki_xor = binary(
-        s.ast.context,
+        s.context,
         Op.BitXor,
         ki_call,
         k0_id
     )
 
     const varies_or = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         syms.varies,
         ki_xor
     )
 
     const i_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.one
     )
 
-    const v_ids = idents(s.ast.context, [
+    const v_ids = idents(s.context, [
         "v0",
         "v1",
         "v2",
@@ -64,69 +76,27 @@ export default function variesScan(mut s: MemState, syms: Symbols, items_len: u3
     ])
 
     const v01 = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         v_ids[0],
         v_ids[1]
     )
 
     const v23 = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         v_ids[2],
         v_ids[3]
     )
 
     const v_all = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         v01,
         v23
     )
 
-    emitBind(s, {
-        name: "v0".bytes,
-        type_expr: syms.u64_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: "v1".bytes,
-        type_expr: syms.u64_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: "v2".bytes,
-        type_expr: syms.u64_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: "v3".bytes,
-        type_expr: syms.u64_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: "k0".bytes,
-        type_expr: syms.u64_prim,
-        value: k0_call,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.one,
-        mutable: true
-    })
-
-    const w_unroll = openScope(s)
+    const unroll_start = stmtPos(s)
 
     emitVariesLane(s, syms, {
         k0_id,
@@ -152,31 +122,37 @@ export default function variesScan(mut s: MemState, syms: Symbols, items_len: u3
         offset: syms.three
     })
 
-    emitAssign(s, syms.i, i_p4)
-    closeWhile(s, w_unroll, i_p4_le_len)
+    assignment(s.context, syms.i, i_p4)
 
-    emitBind(s, {
-        name: "varies".bytes,
-        type_expr: syms.u64_prim,
-        value: v_all,
-        mutable: true
-    })
+    const unroll_count = stmtPos(s) - unroll_start
 
-    const w_var = openScope(s)
+    const tail_start = stmtPos(s)
 
-    emitAssign(s, syms.varies, varies_or)
-    emitAssign(s, syms.i, i_p1)
-    closeWhile(s, w_var, i_lt_len)
+    assignment(s.context, syms.varies, varies_or)
+    assignment(s.context, syms.i, i_p1)
+
+    const tail_count = stmtPos(s) - tail_start
+
+    return {
+        k0: k0_call,
+        combined: v_all,
+        unrolled: {
+            condition: i_p4_le_len,
+            body_start: unroll_start,
+            body_count: unroll_count
+        },
+        tail: { condition: i_lt_len, body_start: tail_start, body_count: tail_count }
+    }
 }
 
 function emitVariesLane(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     lane: { k0_id: u32, v_id: u32, offset: u32? }
 ): void {
     const idx_expr = match {
         lane.offset.is_not_null => binary(
-            s.ast.context,
+            s.context,
             Op.Add,
             syms.i,
             lane.offset
@@ -184,22 +160,22 @@ function emitVariesLane(
         _ => syms.i
     }
 
-    const item_k = subscript(s.ast.context, syms.items, idx_expr)
-    const kk_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_k])
+    const item_k = subscript(s.context, syms.items, idx_expr)
+    const kk_call = callId(s.context, "radixOrderKey", [syms.t, item_k])
 
     const kk_xor = binary(
-        s.ast.context,
+        s.context,
         Op.BitXor,
         kk_call,
         lane.k0_id
     )
 
     const vk_or = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         lane.v_id,
         kk_xor
     )
 
-    emitAssign(s, lane.v_id, vk_or)
+    assignment(s.context, lane.v_id, vk_or)
 }

@@ -1,86 +1,85 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
 import {
     address,
+    assignment,
     binary,
+    binding,
+    branch,
     conditional,
+    continueLoop,
+    expressionStatement,
     field,
     identifier,
+    result,
     slice,
-    subscript
+    subscript,
+    variable,
+    whileLoop
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { castExpr } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitContinue,
-    emitEval,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function radixSortMsdInplace(mut s: MemState, syms: Symbols): void {
-    const rem_in = identifier(s.ast.context, "rem_bits_in".bytes)
-    const rc_id = identifier(s.ast.context, "rc".bytes)
-    const b_lo_id = identifier(s.ast.context, "b_lo".bytes)
-    const b_hi_id = identifier(s.ast.context, "b_hi".bytes)
-    const items_len = field(s.ast.context, syms.items, "len".bytes)
+export default function radixSortMsdInplace(mut s: RuntimeState, syms: Symbols): void {
+    const rem_in = identifier(s.context, "rem_bits_in".bytes)
+    const rc_id = identifier(s.context, "rc".bytes)
+    const b_lo_id = identifier(s.context, "b_lo".bytes)
+    const b_hi_id = identifier(s.context, "b_hi".bytes)
+    const items_len = field(s.context, syms.items, "len".bytes)
 
     const le_4k = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         syms.four_k
     )
 
     const call_small = callId(
-        s.ast.context,
+        s.context,
         "radixSortSmallBuf",
         [syms.t, syms.items, syms.tmp_buf]
     )
 
     const rb_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.rb,
         syms.zero
     )
 
     const rb_ge_6 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.rb,
         syms.six
     )
 
     const rb_m6 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.rb,
         syms.six
     )
 
     const rb_u6 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u6_prim,
         rb_m6,
         true
     )
 
     const s_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: rb_ge_6, yes: rb_u6, no: syms.zero }
     )
 
-    const out_addr = address(s.ast.context, syms.out_end)
+    const out_addr = address(s.context, syms.out_end)
 
-    const call_step = callId(s.ast.context, "ips64Step", [
+    const call_step = callId(s.context, "ips64Step", [
         syms.t,
         syms.items,
         syms.s,
@@ -89,76 +88,73 @@ export default function radixSortMsdInplace(mut s: MemState, syms: Symbols): voi
     ])
 
     const rc_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         rc_id,
         syms.zero
     )
 
     const rc_le_64 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         rc_id,
         syms.sixty_four
     )
 
     const rc_lt_rb = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         rc_id,
         syms.rb
     )
 
     const skip_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LogicalAnd,
         rc_le_64,
         rc_lt_rb
     )
 
     const s_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.s,
         syms.zero
     )
 
     const b_lt_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.b,
         syms.sixty_four
     )
 
-    const out_b = subscript(s.ast.context, syms.out_end, syms.b)
+    const out_b = subscript(s.context, syms.out_end, syms.b)
 
     const span = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         b_hi_id,
         b_lo_id
     )
 
     const span_gt_1 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         span,
         syms.one
     )
 
-    const sub_sl = slice(
-        s.ast.context,
-        { target: syms.items, start: b_lo_id, end: b_hi_id }
-    )
+    const sub_sl = slice(s.context, { target: syms.items, start: b_lo_id, end: b_hi_id })
 
     const s_u8 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         syms.s,
         false
     )
 
-    const call_rec = callId(s.ast.context, "radixSortMsdInplace", [
+    const call_rec = callId(s.context, "radixSortMsdInplace", [
         syms.t,
         sub_sl,
         s_u8,
@@ -166,107 +162,137 @@ export default function radixSortMsdInplace(mut s: MemState, syms: Symbols): voi
     ])
 
     const b_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.b,
         syms.one
     )
 
-    const fn_scope = openScope(s)
-    const sc_4k = openScope(s)
+    const small_start = stmtPos(s)
 
-    emitEval(s, call_small)
-    emitResult(s, null)
-    closeBranch(s, sc_4k, le_4k)
+    expressionStatement(s.context, call_small)
+    result(s.context, null)
 
-    emitBind(s, {
-        name: "rb".bytes,
-        type_expr: syms.u8_prim,
-        value: rem_in,
-        mutable: true
+    const small_count = stmtPos(s) - small_start
+
+    const done_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const step_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const skip_start = stmtPos(s)
+
+    assignment(s.context, syms.rb, rc_id)
+    continueLoop(s.context)
+
+    const skip_count = stmtPos(s) - skip_start
+
+    const shift_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const recurse_start = stmtPos(s)
+
+    expressionStatement(s.context, call_rec)
+
+    const recurse_count = stmtPos(s) - recurse_start
+
+    const buckets_start = stmtPos(s)
+
+    binding(s.context, { name: "b_hi", type_expr: syms.usize_prim, value: out_b })
+
+    branch(s.context, {
+        condition: span_gt_1,
+        yes_start: recurse_start,
+        yes_count: recurse_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "out_end".bytes,
-        type_expr: syms.usize_64,
-        value: syms.undef_val,
-        mutable: true
+    assignment(s.context, b_lo_id, b_hi_id)
+    assignment(s.context, syms.b, b_p1)
+
+    const buckets_count = stmtPos(s) - buckets_start
+
+    const main_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: rb_eq_0,
+        yes_start: done_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    const w_main = openScope(s)
-    const sc_rb0 = openScope(s)
+    binding(s.context, { name: "s", type_expr: syms.u6_prim, value: s_val })
 
-    emitResult(s, null)
-    closeBranch(s, sc_rb0, rb_eq_0)
+    binding(s.context, { name: "rc", type_expr: syms.u8_prim, value: call_step })
 
-    emitBind(s, {
-        name: "s".bytes,
-        type_expr: syms.u6_prim,
-        value: s_val,
-        mutable: false
+    branch(s.context, {
+        condition: rc_eq_0,
+        yes_start: step_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "rc".bytes,
-        type_expr: syms.u8_prim,
-        value: call_step,
-        mutable: false
+    branch(s.context, {
+        condition: skip_cond,
+        yes_start: skip_start,
+        yes_count: skip_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const sc_rc0 = openScope(s)
-
-    emitResult(s, null)
-    closeBranch(s, sc_rc0, rc_eq_0)
-
-    const sc_skip = openScope(s)
-
-    emitAssign(s, syms.rb, rc_id)
-    emitContinue(s)
-    closeBranch(s, sc_skip, skip_cond)
-
-    const sc_s0 = openScope(s)
-
-    emitResult(s, null)
-    closeBranch(s, sc_s0, s_eq_0)
-
-    emitBind(s, {
-        name: "b_lo".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
+    branch(s.context, {
+        condition: s_eq_0,
+        yes_start: shift_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "b".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
+    variable(s.context, { name: "b_lo", type_expr: syms.usize_prim, value: syms.zero })
+
+    variable(s.context, { name: "b", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileLoop(
+        s.context,
+        { condition: b_lt_64, body_start: buckets_start, body_count: buckets_count }
+    )
+
+    result(s.context, null)
+
+    const main_count = stmtPos(s) - main_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_4k,
+        yes_start: small_start,
+        yes_count: small_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const w_rec = openScope(s)
+    variable(s.context, { name: "rb", type_expr: syms.u8_prim, value: rem_in })
 
-    emitBind(s, {
-        name: "b_hi".bytes,
-        type_expr: syms.usize_prim,
-        value: out_b,
-        mutable: false
-    })
+    variable(
+        s.context,
+        { name: "out_end", type_expr: syms.usize_64, value: syms.undef_val }
+    )
 
-    const sc_sp = openScope(s)
+    whileLoop(
+        s.context,
+        { condition: syms.yes, body_start: main_start, body_count: main_count }
+    )
 
-    emitEval(s, call_rec)
-    closeBranch(s, sc_sp, span_gt_1)
+    const body_count = stmtPos(s) - body_start
 
-    emitAssign(s, b_lo_id, b_hi_id)
-    emitAssign(s, syms.b, b_p1)
-    closeWhile(s, w_rec, b_lt_64)
-
-    emitResult(s, null)
-    closeWhile(s, w_main, syms.yes)
-
-    const fn_closed = closeScope(s)
-
-    addFn(s.ast, {
+    addFn(s, {
         name: "radixSortMsdInplace",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
@@ -275,8 +301,8 @@ export default function radixSortMsdInplace(mut s: MemState, syms: Symbols): voi
             { name: "tmp_buf", value: syms.t_4k_ptr }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

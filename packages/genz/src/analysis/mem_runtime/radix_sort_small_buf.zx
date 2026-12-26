@@ -1,43 +1,77 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
-import { binary, field } from "@/ast/emit"
+import {
+    binary,
+    binding,
+    branch,
+    expressionStatement,
+    field,
+    result,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { msdDispatch, variesScan } from "./small_buf_parts"
-import {
-    closeBranch,
-    closeScope,
-    emitEval,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function radixSortSmallBuf(mut s: MemState, syms: Symbols): void {
-    const items_len = field(s.ast.context, syms.items, "len".bytes)
+export default function radixSortSmallBuf(mut s: RuntimeState, syms: Symbols): void {
+    const items_len = field(s.context, syms.items, "len".bytes)
 
     const le_32 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         syms.thirty_two
     )
 
-    const call_ins = callId(s.ast.context, "insertionSort", [syms.t, syms.items])
+    const call_ins = callId(s.context, "insertionSort", [syms.t, syms.items])
 
-    const fn_scope = openScope(s)
-    const sc_32 = openScope(s)
+    const small_start = stmtPos(s)
 
-    emitEval(s, call_ins)
-    emitResult(s, null)
-    closeBranch(s, sc_32, le_32)
+    expressionStatement(s.context, call_ins)
+    result(s.context, null)
 
-    variesScan(s, syms, items_len)
-    msdDispatch(s, syms, items_len)
+    const small_count = stmtPos(s) - small_start
 
-    const fn_closed = closeScope(s)
+    const scan = variesScan(s, syms, items_len)
+    const dispatch = msdDispatch(s, syms, items_len)
 
-    addFn(s.ast, {
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_32,
+        yes_start: small_start,
+        yes_count: small_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    variable(s.context, { name: "v0", type_expr: syms.u64_prim, value: syms.zero })
+    variable(s.context, { name: "v1", type_expr: syms.u64_prim, value: syms.zero })
+    variable(s.context, { name: "v2", type_expr: syms.u64_prim, value: syms.zero })
+    variable(s.context, { name: "v3", type_expr: syms.u64_prim, value: syms.zero })
+    binding(s.context, { name: "k0", type_expr: syms.u64_prim, value: scan.k0 })
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.one })
+    whileLoop(s.context, scan.unrolled)
+
+    variable(
+        s.context,
+        { name: "varies", type_expr: syms.u64_prim, value: scan.combined }
+    )
+
+    whileLoop(s.context, scan.tail)
+
+    branch(s.context, dispatch.equal)
+    branch(s.context, dispatch.stack)
+    binding(s.context, { name: "top_rb", type_expr: syms.u8_prim, value: dispatch.top })
+    expressionStatement(s.context, dispatch.fallback)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
         name: "radixSortSmallBuf",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
@@ -45,8 +79,8 @@ export default function radixSortSmallBuf(mut s: MemState, syms: Symbols): void 
             { name: "tmp_buf", value: syms.t_4k_ptr }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

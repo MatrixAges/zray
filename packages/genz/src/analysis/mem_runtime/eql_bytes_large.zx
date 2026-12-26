@@ -1,66 +1,71 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn } from "@/analysis/runtime_ast/mut"
-import { binary, comptime, field, identifier, subscript, unary } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    comptime,
+    field,
+    identifier,
+    result,
+    subscript,
+    unary,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsUnaryOperator as UOp
 } from "@/printer/model"
 
 import { bindPtrs, sliceChunk, vecDiff, vecXor4 } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function eqlBytesLarge(mut s: MemState, syms: Symbols): void {
-    const a_len = field(s.ast.context, syms.a, "len".bytes)
-    const b_len = field(s.ast.context, syms.b, "len".bytes)
+export default function eqlBytesLarge(mut s: RuntimeState, syms: Symbols): void {
+    const a_len = field(s.context, syms.a, "len".bytes)
+    const b_len = field(s.context, syms.b, "len".bytes)
 
     const len_neq = binary(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         a_len,
         b_len
     )
 
     const ptr_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.ap,
         syms.bp
     )
 
-    const simd_ct = comptime(s.ast.context, syms.use_simd_id)
+    const simd_ct = comptime(s.context, syms.use_simd_id)
 
     const ge_16 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         syms.n,
         syms.sixteen
     )
 
     const i_plus_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.sixty_four
     )
 
     const simd64_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         i_plus_64,
         syms.n
     )
 
-    const diff_64 = vecXor4(s.ast.context, {
+    const diff_64 = vecXor4(s.context, {
         zero: syms.zero,
         sixteen: syms.sixteen,
         thirty_two: syms.thirty_two,
@@ -71,96 +76,217 @@ export default function eqlBytesLarge(mut s: MemState, syms: Symbols): void {
     })
 
     const i_plus_16 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.sixteen
     )
 
     const simd_cond = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         i_plus_16,
         syms.n
     )
 
-    const va_expr = sliceChunk(s.ast.context, {
+    const va_expr = sliceChunk(s.context, {
         zero: syms.zero,
         target: syms.ap,
         offset: syms.i,
         len: syms.sixteen
     })
 
-    const vb_expr = sliceChunk(s.ast.context, {
+    const vb_expr = sliceChunk(s.context, {
         zero: syms.zero,
         target: syms.bp,
         offset: syms.i,
         len: syms.sixteen
     })
 
-    const va_id = identifier(s.ast.context, "va".bytes)
-    const vb_id = identifier(s.ast.context, "vb".bytes)
-    const diff_loop = vecDiff(s.ast.context, va_id, vb_id)
+    const va_id = identifier(s.context, "va".bytes)
+    const vb_id = identifier(s.context, "vb".bytes)
+    const diff_loop = vecDiff(s.context, va_id, vb_id)
 
     const tail_cond = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         syms.n
     )
 
     const tail_off = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         syms.sixteen
     )
 
-    const tva_expr = sliceChunk(s.ast.context, {
+    const tva_expr = sliceChunk(s.context, {
         zero: syms.zero,
         target: syms.ap,
         offset: tail_off,
         len: syms.sixteen
     })
 
-    const tvb_expr = sliceChunk(s.ast.context, {
+    const tvb_expr = sliceChunk(s.context, {
         zero: syms.zero,
         target: syms.bp,
         offset: tail_off,
         len: syms.sixteen
     })
 
-    const diff_tail = vecDiff(s.ast.context, va_id, vb_id)
-    const eq_tail = unary(s.ast.context, UOp.Not, diff_tail)
+    const diff_tail = vecDiff(s.context, va_id, vb_id)
+    const eq_tail = unary(s.context, UOp.Not, diff_tail)
 
     const scalar_cond = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         syms.n
     )
 
-    const ai = subscript(s.ast.context, syms.ap, syms.i)
-    const bi = subscript(s.ast.context, syms.bp, syms.i)
+    const ai = subscript(s.context, syms.ap, syms.i)
+    const bi = subscript(s.context, syms.bp, syms.i)
 
     const byte_neq = binary(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         ai,
         bi
     )
 
     const i_plus_1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         syms.one
     )
 
-    const fn_scope = openScope(s)
+    const length_ret_start = stmtPos(s)
 
-    emitGuard(s, len_neq, syms.no)
-    emitBind(s, { name: "n".bytes, value: a_len, mutable: false })
+    result(s.context, syms.no)
+
+    const ptr_ret_start = stmtPos(s)
+
+    result(s.context, syms.yes)
+
+    const wide_ret_start = stmtPos(s)
+
+    result(s.context, syms.no)
+
+    const wide_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: diff_64,
+        yes_start: wide_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, syms.i, i_plus_64)
+
+    const wide_count = stmtPos(s) - wide_start
+
+    const vector_ret_start = stmtPos(s)
+
+    result(s.context, syms.no)
+
+    const vector_start = stmtPos(s)
+
+    binding(s.context, { name: "va", type_expr: syms.vec16_id, value: va_expr })
+
+    binding(s.context, { name: "vb", type_expr: syms.vec16_id, value: vb_expr })
+
+    branch(s.context, {
+        condition: diff_loop,
+        yes_start: vector_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, syms.i, i_plus_16)
+
+    const vector_count = stmtPos(s) - vector_start
+
+    const tail_start = stmtPos(s)
+
+    binding(s.context, { name: "va", type_expr: syms.vec16_id, value: tva_expr })
+
+    binding(s.context, { name: "vb", type_expr: syms.vec16_id, value: tvb_expr })
+
+    result(s.context, eq_tail)
+
+    const tail_count = stmtPos(s) - tail_start
+
+    const chunks_start = stmtPos(s)
+
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileLoop(
+        s.context,
+        { condition: simd64_cond, body_start: wide_start, body_count: wide_count }
+    )
+
+    whileLoop(
+        s.context,
+        { condition: simd_cond, body_start: vector_start, body_count: vector_count }
+    )
+
+    branch(s.context, {
+        condition: tail_cond,
+        yes_start: tail_start,
+        yes_count: tail_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, syms.yes)
+
+    const chunks_count = stmtPos(s) - chunks_start
+
+    const simd_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: ge_16,
+        yes_start: chunks_start,
+        yes_count: chunks_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const simd_count = stmtPos(s) - simd_start
+
+    const byte_ret_start = stmtPos(s)
+
+    result(s.context, syms.no)
+
+    const scalar_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: byte_neq,
+        yes_start: byte_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    assignment(s.context, syms.i, i_plus_1)
+
+    const scalar_count = stmtPos(s) - scalar_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: len_neq,
+        yes_start: length_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "n", value: a_len })
 
     bindPtrs(s, {
         left_slice: syms.a,
@@ -169,92 +295,42 @@ export default function eqlBytesLarge(mut s: MemState, syms: Symbols): void {
         right_name: "bp"
     })
 
-    emitGuard(s, ptr_eq, syms.yes)
-
-    const sc_simd = openScope(s)
-    const sc_ge16 = openScope(s)
-
-    emitBind(s, {
-        name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
+    branch(s.context, {
+        condition: ptr_eq,
+        yes_start: ptr_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    const w_simd64 = openScope(s)
-
-    emitGuard(s, diff_64, syms.no)
-    emitAssign(s, syms.i, i_plus_64)
-    closeWhile(s, w_simd64, simd64_cond)
-
-    const w_simd = openScope(s)
-
-    emitBind(s, {
-        name: "va".bytes,
-        type_expr: syms.vec16_id,
-        value: va_expr,
-        mutable: false
+    branch(s.context, {
+        condition: simd_ct,
+        yes_start: simd_start,
+        yes_count: simd_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "vb".bytes,
-        type_expr: syms.vec16_id,
-        value: vb_expr,
-        mutable: false
-    })
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.zero })
 
-    emitGuard(s, diff_loop, syms.no)
-    emitAssign(s, syms.i, i_plus_16)
-    closeWhile(s, w_simd, simd_cond)
+    whileLoop(
+        s.context,
+        { condition: scalar_cond, body_start: scalar_start, body_count: scalar_count }
+    )
 
-    const sc_tail = openScope(s)
+    result(s.context, syms.yes)
 
-    emitBind(s, {
-        name: "va".bytes,
-        type_expr: syms.vec16_id,
-        value: tva_expr,
-        mutable: false
-    })
+    const body_count = stmtPos(s) - body_start
 
-    emitBind(s, {
-        name: "vb".bytes,
-        type_expr: syms.vec16_id,
-        value: tvb_expr,
-        mutable: false
-    })
-
-    emitResult(s, eq_tail)
-    closeBranch(s, sc_tail, tail_cond)
-    emitResult(s, syms.yes)
-    closeBranch(s, sc_ge16, ge_16)
-    closeBranch(s, sc_simd, simd_ct)
-
-    emitBind(s, {
-        name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    const w_byte = openScope(s)
-
-    emitGuard(s, byte_neq, syms.no)
-    emitAssign(s, syms.i, i_plus_1)
-    closeWhile(s, w_byte, scalar_cond)
-
-    emitResult(s, syms.yes)
-
-    const fn_closed = closeScope(s)
-
-    addFn(s.ast, {
+    addFn(s, {
         name: "eqlBytesLarge",
         params: [
             { name: "a", value: syms.u8_const_slice },
             { name: "b", value: syms.u8_const_slice }
         ],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

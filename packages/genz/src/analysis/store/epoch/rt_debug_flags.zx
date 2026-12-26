@@ -19,23 +19,25 @@ export type Input = { state: State, debug_mode: u32 }
 export type Output = State
 
 export default function (in: Input): Output {
-    const state = in.state
-
     const disabled_expr = unary({
-        state: state.context,
+        state: in.state.context,
         operator: U.Not,
         operand: in.debug_mode
     })
 
     const disabled = comptime({ state: disabled_expr.state, value: disabled_expr.id })
 
-    const prepared = buildDebugFlags({
-        context: disabled.state,
-        declarations: state.declarations,
-        declaration_base: state.source.declaration_base,
-        cache_name: "rt_epoch_debug_cache",
-        include_guard: false
-    })
+    const state = { ...in.state, context: disabled.state }
+
+    const prepared = buildDebugFlags(
+        mut state.context,
+        mut state.declarations,
+        {
+            declaration_base: state.source.declaration_base,
+            cache_name: "rt_epoch_debug_cache",
+            include_guard: false
+        }
+    )
 
     const off = open(state.statements)
 
@@ -109,9 +111,7 @@ export default function (in: Input): Output {
     return addFunction({
         state: {
             ...state,
-            context: prepared.context,
             statements: result({ state: saved, value: prepared.mask }),
-            declarations: prepared.declarations,
             roots: state.roots.push(prepared.decl_id).value,
             valid: state.valid && prepared.valid
         },

@@ -1,55 +1,56 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { callId } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, identifier, integer } from "@/ast/emit"
+import { binary, branch, builtin, identifier, integer, result } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr } from "../ast"
-import {
-    closeBranch,
-    closeElseBranch,
-    closeScope,
-    emitBind,
-    emitEval,
-    emitResult,
-    openScope
-} from "../stmt"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
+
+export type Dispatch = {
+    equal: BranchSpec,
+    stack: BranchSpec,
+    top: u32,
+    fallback: u32
+}
 
 export default function msdDispatch(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     items_len: u32
-): void {
-    const top_rb_id = identifier(s.ast.context, "top_rb".bytes)
-    const n_10 = integer(s.ast.context, 10)
-    const n_12 = integer(s.ast.context, 12)
-    const n_1024 = integer(s.ast.context, 1024)
+): Dispatch {
+    const top_rb_id = identifier(s.context, "top_rb".bytes)
+    const n_10 = integer(s.context, 10)
+    const n_12 = integer(s.context, 12)
+    const n_1024 = integer(s.context, 1024)
 
     const varies_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.varies,
         syms.zero
     )
 
     const le_256 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         syms.two_fifty_six
     )
 
     const le_1024 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         n_1024
     )
 
-    const try_256 = callId(s.ast.context, "tryStackMsd", [
+    const try_256 = callId(s.context, "tryStackMsd", [
         syms.t,
         syms.two_fifty_six,
         syms.eight,
@@ -58,7 +59,7 @@ export default function msdDispatch(
         syms.tmp_buf
     ])
 
-    const try_1024 = callId(s.ast.context, "tryStackMsd", [
+    const try_1024 = callId(s.context, "tryStackMsd", [
         syms.t,
         n_1024,
         n_10,
@@ -67,7 +68,7 @@ export default function msdDispatch(
         syms.tmp_buf
     ])
 
-    const try_4096 = callId(s.ast.context, "tryStackMsd", [
+    const try_4096 = callId(s.context, "tryStackMsd", [
         syms.t,
         syms.four_k,
         n_12,
@@ -76,71 +77,109 @@ export default function msdDispatch(
         syms.tmp_buf
     ])
 
-    const clz_v = builtin(s.ast.context, Fn.Clz, [syms.varies])
+    const clz_v = builtin(s.context, Fn.Clz, [syms.varies])
 
     const top_raw = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.sixty_four,
         clz_v
     )
 
     const top_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         top_raw,
         true
     )
 
-    const call_msd = callId(s.ast.context, "radixSortMsdBuf", [
+    const call_msd = callId(s.context, "radixSortMsdBuf", [
         syms.t,
         syms.items,
         top_rb_id,
         syms.tmp_buf
     ])
 
-    const sc_v0 = openScope(s)
+    const equal_ret_start = stmtPos(s)
 
-    emitResult(s, null)
-    closeBranch(s, sc_v0, varies_eq_0)
+    result(s.context, null)
 
-    const sc_256 = openScope(s)
-    const sc_t1 = openScope(s)
+    const small_ret_start = stmtPos(s)
 
-    emitResult(s, null)
-    closeBranch(s, sc_t1, try_256)
+    result(s.context, null)
 
-    const cl_256 = closeScope(s)
-    const sc_1024 = openScope(s)
-    const sc_t2 = openScope(s)
+    const small_start = stmtPos(s)
 
-    emitResult(s, null)
-    closeBranch(s, sc_t2, try_1024)
-
-    const cl_1024 = closeScope(s)
-    const sc_t3 = openScope(s)
-
-    emitResult(s, null)
-    closeBranch(s, sc_t3, try_4096)
-
-    closeElseBranch(
-        s,
-        sc_1024,
-        { condition: le_1024, yes_first: cl_1024.first, yes_count: cl_1024.count }
-    )
-
-    closeElseBranch(
-        s,
-        sc_256,
-        { condition: le_256, yes_first: cl_256.first, yes_count: cl_256.count }
-    )
-
-    emitBind(s, {
-        name: "top_rb".bytes,
-        type_expr: syms.u8_prim,
-        value: top_val,
-        mutable: false
+    branch(s.context, {
+        condition: try_256,
+        yes_start: small_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitEval(s, call_msd)
+    const small_count = stmtPos(s) - small_start
+
+    const medium_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const medium_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: try_1024,
+        yes_start: medium_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const medium_count = stmtPos(s) - medium_start
+
+    const large_ret_start = stmtPos(s)
+
+    result(s.context, null)
+
+    const large_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: try_4096,
+        yes_start: large_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const large_count = stmtPos(s) - large_start
+
+    const wide_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_1024,
+        yes_start: medium_start,
+        yes_count: medium_count,
+        no_start: large_start,
+        no_count: large_count
+    })
+
+    const wide_count = stmtPos(s) - wide_start
+
+    return {
+        equal: {
+            condition: varies_eq_0,
+            yes_start: equal_ret_start,
+            yes_count: 1,
+            no_start: 0,
+            no_count: 0
+        },
+        stack: {
+            condition: le_256,
+            yes_start: small_start,
+            yes_count: small_count,
+            no_start: wide_start,
+            no_count: wide_count
+        },
+        top: top_val,
+        fallback: call_msd
+    }
 }

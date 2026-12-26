@@ -1,9 +1,9 @@
-import { identifier } from "@/ast/emit"
+import { assignment, binding, identifier } from "@/ast/emit"
 
-import { emitAssign, emitBind } from "../stmt"
 import sliceChunk from "./slice_chunk"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export type CopyPairSpec = {
     d_ptr: u32,
@@ -14,47 +14,37 @@ export type CopyPairSpec = {
 }
 
 export default function copyPair(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     spec: CopyPairSpec
 ): void {
     const zero = syms.zero
 
-    const s0 = sliceChunk(s.ast.context, { zero, target: spec.s_ptr, len: spec.len })
+    const s0 = sliceChunk(s.context, { zero, target: spec.s_ptr, len: spec.len })
 
-    const s1 = sliceChunk(s.ast.context, {
+    const s1 = sliceChunk(s.context, {
         zero,
         target: spec.s_ptr,
         offset: spec.offset_back,
         len: spec.len
     })
 
-    const d0 = sliceChunk(s.ast.context, { zero, target: spec.d_ptr, len: spec.len })
+    const d0 = sliceChunk(s.context, { zero, target: spec.d_ptr, len: spec.len })
 
-    const d1 = sliceChunk(s.ast.context, {
+    const d1 = sliceChunk(s.context, {
         zero,
         target: spec.d_ptr,
         offset: spec.offset_back,
         len: spec.len
     })
 
-    const c0_id = identifier(s.ast.context, "c0".bytes)
-    const c1_id = identifier(s.ast.context, "c1".bytes)
+    const c0_id = identifier(s.context, "c0".bytes)
+    const c1_id = identifier(s.context, "c1".bytes)
 
-    emitBind(s, {
-        name: "c0".bytes,
-        type_expr: spec.type_expr,
-        value: s0,
-        mutable: false
-    })
+    binding(s.context, { name: "c0", type_expr: spec.type_expr, value: s0 })
 
-    emitBind(s, {
-        name: "c1".bytes,
-        type_expr: spec.type_expr,
-        value: s1,
-        mutable: false
-    })
+    binding(s.context, { name: "c1", type_expr: spec.type_expr, value: s1 })
 
-    emitAssign(s, d0, c0_id)
-    emitAssign(s, d1, c1_id)
+    assignment(s.context, d0, c0_id)
+    assignment(s.context, d1, c1_id)
 }

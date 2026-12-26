@@ -1,14 +1,19 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId, stdPath, wrapper } from "@/analysis/runtime_ast/mut"
 import {
     address,
+    binding,
+    branch,
     builtin,
     call,
     comptime,
     conditional,
     constSlice,
+    expressionStatement,
     field,
     identifier,
-    optionalUnwrap
+    optionalUnwrap,
+    result
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
@@ -17,78 +22,67 @@ import {
 } from "@/printer/model"
 
 import { ctCmp, memcpyStmt, tagEq } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    emitBind,
-    emitEval,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec } from "@/ast/emit"
+import type { Symbols } from "./model"
 
-export default function copy(mut s: MemState, syms: Symbols): void {
+export type FixedCopy = { len: u32, known: BranchSpec }
+
+export default function copy(mut s: RuntimeState, syms: Symbols): void {
     if (!syms.needs.copy) {
         return
     }
 
-    const d_ty = builtin(s.ast.context, Fn.TypeOf, [syms.dst])
-    const s_ty = builtin(s.ast.context, Fn.TypeOf, [syms.src])
-    const d_id = identifier(s.ast.context, "D".bytes)
-    const s_id = identifier(s.ast.context, "S".bytes)
-    const s_slice_id = identifier(s.ast.context, "s_slice".bytes)
-    const meta_elem = stdPath(s.ast.context, ["meta", "Elem"])
+    const d_ty = builtin(s.context, Fn.TypeOf, [syms.dst])
+    const s_ty = builtin(s.context, Fn.TypeOf, [syms.src])
+    const d_id = identifier(s.context, "D".bytes)
+    const s_id = identifier(s.context, "S".bytes)
+    const s_slice_id = identifier(s.context, "s_slice".bytes)
+    const meta_elem = stdPath(s.context, ["meta", "Elem"])
 
     const elem_call = call(
-        s.ast.context,
+        s.context,
         meta_elem,
         [d_id],
         false
     )
 
-    const s_const_slice = constSlice(s.ast.context, syms.elem)
-    const s_ti = builtin(s.ast.context, Fn.TypeInfo, [s_id])
-    const s_is_arr_raw = tagEq(s.ast.context, s_ti, "array")
-    const s_is_arr = comptime(s.ast.context, s_is_arr_raw)
-    const src_addr = address(s.ast.context, syms.src)
+    const s_const_slice = constSlice(s.context, syms.elem)
+    const s_ti = builtin(s.context, Fn.TypeInfo, [s_id])
+    const s_is_arr_raw = tagEq(s.context, s_ti, "array")
+    const s_is_arr = comptime(s.context, s_is_arr_raw)
+    const src_addr = address(s.context, syms.src)
 
     const s_slice_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: s_is_arr, yes: src_addr, no: syms.src }
     )
 
-    const fn_scope = openScope(s)
-
-    emitBind(s, { name: "D".bytes, value: d_ty, mutable: false })
-    emitBind(s, { name: "S".bytes, value: s_ty, mutable: false })
-    emitBind(s, { name: "Elem".bytes, value: elem_call, mutable: false })
-
-    emitBind(s, {
-        name: "s_slice".bytes,
-        type_expr: s_const_slice,
-        value: s_slice_val,
-        mutable: false
-    })
-
-    emitByteCopy(
+    const bytes = byteCopy(
         s,
         syms,
         s_id,
         s_slice_id
     )
 
-    const d_slice_ty = wrapper(s.ast, ExpressionsKind.MutableSlice, syms.elem)
+    const d_slice_ty = wrapper(s, ExpressionsKind.MutableSlice, syms.elem)
+    const d_slice_id = identifier(s.context, "d_slice".bytes)
+    const s_len = field(s.context, s_slice_id, "len".bytes)
 
-    emitBind(s, {
-        name: "d_slice".bytes,
-        type_expr: d_slice_ty,
-        value: syms.dst,
-        mutable: false
-    })
+    const body_start = stmtPos(s)
 
-    const d_slice_id = identifier(s.ast.context, "d_slice".bytes)
-    const s_len = field(s.ast.context, s_slice_id, "len".bytes)
+    binding(s.context, { name: "D", value: d_ty })
+    binding(s.context, { name: "S", value: s_ty })
+    binding(s.context, { name: "Elem", value: elem_call })
+
+    binding(s.context, { name: "s_slice", type_expr: s_const_slice, value: s_slice_val })
+
+    if (bytes.is_not_null) {
+        branch(s.context, bytes)
+    }
+
+    binding(s.context, { name: "d_slice", type_expr: d_slice_ty, value: syms.dst })
 
     memcpyStmt(s, {
         dst: d_slice_id,
@@ -97,83 +91,108 @@ export default function copy(mut s: MemState, syms: Symbols): void {
         src: s_slice_id
     })
 
-    const fn_closed = closeScope(s)
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
 
-    addFn(s.ast, {
+    addFn(s, {
         name: "copy",
         params: [
             { name: "dst", value: syms.anytype_prim },
             { name: "src", value: syms.anytype_prim }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
+        body_start,
+        body_count,
+        exported
     })
 }
 
-function emitByteCopy(
-    mut s: MemState,
+function byteCopy(
+    mut s: RuntimeState,
     syms: Symbols,
     src_type: u32,
     src_slice: u32
-): void {
+): BranchSpec? {
     if (!syms.needs.copy_bytes) {
-        return
+        return null
     }
 
     const is_u8 = ctCmp(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.elem,
         syms.u8_prim
     )
 
-    const scope = openScope(s)
-
-    emitFixedCopy(
+    const fixed = fixedCopy(
         s,
         syms,
         src_type,
         src_slice
     )
 
-    const dynamic = callId(s.ast.context, "copyBytes", [syms.dst, src_slice])
+    const dynamic = callId(s.context, "copyBytes", [syms.dst, src_slice])
 
-    emitEval(s, dynamic)
-    emitResult(s, null)
-    closeBranch(s, scope, is_u8)
+    const bytes_start = stmtPos(s)
+
+    if (fixed.is_not_null) {
+        binding(s.context, { name: "s_len", value: fixed.len })
+        branch(s.context, fixed.known)
+    }
+
+    expressionStatement(s.context, dynamic)
+    result(s.context, null)
+
+    const bytes_count = stmtPos(s) - bytes_start
+
+    return {
+        condition: is_u8,
+        yes_start: bytes_start,
+        yes_count: bytes_count,
+        no_start: 0,
+        no_count: 0
+    }
 }
 
-function emitFixedCopy(
-    mut s: MemState,
+function fixedCopy(
+    mut s: RuntimeState,
     syms: Symbols,
     src_type: u32,
     src_slice: u32
-): void {
+): FixedCopy? {
     if (!syms.needs.copy_fixed) {
-        return
+        return null
     }
 
-    const len_call = callId(s.ast.context, "fixedByteLen", [src_type])
-    const len_ct = comptime(s.ast.context, len_call)
-    const len_id = identifier(s.ast.context, "s_len".bytes)
+    const len_call = callId(s.context, "fixedByteLen", [src_type])
+    const len_ct = comptime(s.context, len_call)
+    const len_id = identifier(s.context, "s_len".bytes)
 
     const known = ctCmp(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         len_id,
         syms.null_val
     )
 
-    const len_val = optionalUnwrap(s.ast.context, len_id)
-    const fixed = callId(s.ast.context, "copyBytesFixed", [len_val, syms.dst, src_slice])
+    const len_val = optionalUnwrap(s.context, len_id)
+    const fixed = callId(s.context, "copyBytesFixed", [len_val, syms.dst, src_slice])
 
-    emitBind(s, { name: "s_len".bytes, value: len_ct, mutable: false })
+    const fixed_start = stmtPos(s)
 
-    const scope = openScope(s)
+    expressionStatement(s.context, fixed)
+    result(s.context, null)
 
-    emitEval(s, fixed)
-    emitResult(s, null)
-    closeBranch(s, scope, known)
+    const fixed_count = stmtPos(s) - fixed_start
+
+    return {
+        len: len_ct,
+        known: {
+            condition: known,
+            yes_start: fixed_start,
+            yes_count: fixed_count,
+            no_start: 0,
+            no_count: 0
+        }
+    }
 }

@@ -1,14 +1,22 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
 import {
     address,
+    assignment,
     binary,
+    binding,
+    branch,
     builtin,
     comptime,
     conditional,
+    expressionStatement,
     field,
     identifier,
+    result,
     slice,
-    subscript
+    subscript,
+    variable,
+    whileLoop
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
@@ -16,268 +24,277 @@ import {
 } from "@/printer/model"
 
 import { castExpr, countBytes, memsetZero } from "./ast"
-import {
-    closeBranch,
-    closeElseBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitEval,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function radixSortInt(mut s: MemState, syms: Symbols): void {
-    const offset_id = identifier(s.ast.context, "offset".bytes)
-    const c_id = identifier(s.ast.context, "c".bytes)
-    const raw_b_id = identifier(s.ast.context, "raw_b".bytes)
-    const val_id = identifier(s.ast.context, "val".bytes)
-    const items_len = field(s.ast.context, syms.items, "len".bytes)
+export default function radixSortInt(mut s: RuntimeState, syms: Symbols): void {
+    const offset_id = identifier(s.context, "offset".bytes)
+    const c_id = identifier(s.context, "c".bytes)
+    const raw_b_id = identifier(s.context, "raw_b".bytes)
+    const val_id = identifier(s.context, "val".bytes)
+    const items_len = field(s.context, syms.items, "len".bytes)
 
     const le_1 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         syms.one
     )
 
     const le_32 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         syms.thirty_two
     )
 
-    const call_ins = callId(s.ast.context, "insertionSort", [syms.t, syms.items])
-    const sz_t = builtin(s.ast.context, Fn.SizeOf, [syms.t])
+    const call_ins = callId(s.context, "insertionSort", [syms.t, syms.items])
+    const sz_t = builtin(s.context, Fn.SizeOf, [syms.t])
 
     const sz_eq_1 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         sz_t,
         syms.one
     )
 
-    const is_byte_int = comptime(s.ast.context, sz_eq_1)
+    const is_byte_int = comptime(s.context, sz_eq_1)
 
     const b_lt_256 = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.b,
         syms.two_fifty_six
     )
 
-    const cnt_b = subscript(s.ast.context, syms.counts, syms.b)
+    const cnt_b = subscript(s.context, syms.counts, syms.b)
 
     const c_gt_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Greater,
         c_id,
         syms.zero
     )
 
     const b_cast = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         syms.b,
         true
     )
 
     const is_u8_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.t,
         syms.u8_prim
     )
 
-    const is_u8 = comptime(s.ast.context, is_u8_eq)
+    const is_u8 = comptime(s.context, is_u8_eq)
 
     const mask_u8 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         syms.one_twenty_eight,
         false
     )
 
     const flipped = binary(
-        s.ast.context,
+        s.context,
         Op.BitXor,
         raw_b_id,
         mask_u8
     )
 
-    const signed_val = builtin(s.ast.context, Fn.BitCast, [flipped])
+    const signed_val = builtin(s.context, Fn.BitCast, [flipped])
 
     const chosen_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: is_u8, yes: raw_b_id, no: signed_val }
     )
 
     const off_plus_c = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         offset_id,
         c_id
     )
 
     const fill_slice = slice(
-        s.ast.context,
+        s.context,
         { target: syms.items, start: offset_id, end: off_plus_c }
     )
 
-    const memset_fill = builtin(s.ast.context, Fn.Memset, [fill_slice, val_id])
+    const memset_fill = builtin(s.context, Fn.Memset, [fill_slice, val_id])
 
     const b_next = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.b,
         syms.one
     )
 
     const le_4k = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         items_len,
         syms.four_k
     )
 
-    const tmp_addr = address(s.ast.context, syms.tmp_buf)
+    const tmp_addr = address(s.context, syms.tmp_buf)
 
     const call_small = callId(
-        s.ast.context,
+        s.context,
         "radixSortSmallBuf",
         [syms.t, syms.items, tmp_addr]
     )
 
     const bit_sz = binary(
-        s.ast.context,
+        s.context,
         Op.Multiply,
         sz_t,
         syms.eight
     )
 
     const bit_sz_u8 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         bit_sz,
         false
     )
 
-    const call_inplace = callId(s.ast.context, "radixSortMsdInplace", [
+    const call_inplace = callId(s.context, "radixSortMsdInplace", [
         syms.t,
         syms.items,
         bit_sz_u8,
         tmp_addr
     ])
 
-    const fn_scope = openScope(s)
-    const sc_1 = openScope(s)
+    const single_ret_start = stmtPos(s)
 
-    emitResult(s, null)
-    closeBranch(s, sc_1, le_1)
+    result(s.context, null)
 
-    const sc_32 = openScope(s)
+    const small_start = stmtPos(s)
 
-    emitEval(s, call_ins)
-    emitResult(s, null)
-    closeBranch(s, sc_32, le_32)
+    expressionStatement(s.context, call_ins)
+    result(s.context, null)
 
-    const sc_byte = openScope(s)
+    const small_count = stmtPos(s) - small_start
 
-    emitBind(s, {
-        name: "counts".bytes,
-        type_expr: syms.usize_256,
-        value: syms.undef_val,
-        mutable: true
+    const count = countBytes(s, syms, {})
+
+    const nonempty_start = stmtPos(s)
+
+    binding(s.context, { name: "raw_b", type_expr: syms.u8_prim, value: b_cast })
+
+    binding(s.context, { name: "val", type_expr: syms.t, value: chosen_val })
+
+    expressionStatement(s.context, memset_fill)
+    assignment(s.context, offset_id, off_plus_c)
+
+    const nonempty_count = stmtPos(s) - nonempty_start
+
+    const fill_start = stmtPos(s)
+
+    binding(s.context, { name: "c", value: cnt_b })
+
+    branch(s.context, {
+        condition: c_gt_0,
+        yes_start: nonempty_start,
+        yes_count: nonempty_count,
+        no_start: 0,
+        no_count: 0
     })
+
+    assignment(s.context, syms.b, b_next)
+
+    const fill_count = stmtPos(s) - fill_start
+
+    const bytes_start = stmtPos(s)
+
+    variable(
+        s.context,
+        { name: "counts", type_expr: syms.usize_256, value: syms.undef_val }
+    )
 
     memsetZero(s, syms.counts, syms.zero)
-    countBytes(s, syms, {})
+    variable(s.context, { name: "idx", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, count)
+    variable(s.context, { name: "offset", type_expr: syms.usize_prim, value: syms.zero })
 
-    emitBind(s, {
-        name: "offset".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
+    variable(s.context, { name: "b", type_expr: syms.usize_prim, value: syms.zero })
 
-    emitBind(s, {
-        name: "b".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    const w_fill = openScope(s)
-
-    emitBind(s, { name: "c".bytes, value: cnt_b, mutable: false })
-
-    const sc_c = openScope(s)
-
-    emitBind(s, {
-        name: "raw_b".bytes,
-        type_expr: syms.u8_prim,
-        value: b_cast,
-        mutable: false
-    })
-
-    emitBind(s, {
-        name: "val".bytes,
-        type_expr: syms.t,
-        value: chosen_val,
-        mutable: false
-    })
-
-    emitEval(s, memset_fill)
-    emitAssign(s, offset_id, off_plus_c)
-    closeBranch(s, sc_c, c_gt_0)
-
-    emitAssign(s, syms.b, b_next)
-    closeWhile(s, w_fill, b_lt_256)
-
-    const cl_byte = closeScope(s)
-
-    emitBind(s, {
-        name: "tmp_buf".bytes,
-        type_expr: syms.t_4k,
-        value: syms.undef_val,
-        mutable: true
-    })
-
-    const sc_sm = openScope(s)
-
-    emitEval(s, call_small)
-
-    const cl_sm = closeScope(s)
-
-    emitEval(s, call_inplace)
-
-    closeElseBranch(
-        s,
-        sc_sm,
-        { condition: le_4k, yes_first: cl_sm.first, yes_count: cl_sm.count }
+    whileLoop(
+        s.context,
+        { condition: b_lt_256, body_start: fill_start, body_count: fill_count }
     )
 
-    closeElseBranch(
-        s,
-        sc_byte,
-        { condition: is_byte_int, yes_first: cl_byte.first, yes_count: cl_byte.count }
-    )
+    const bytes_count = stmtPos(s) - bytes_start
 
-    const fn_closed = closeScope(s)
+    const buffer_start = stmtPos(s)
 
-    addFn(s.ast, {
+    expressionStatement(s.context, call_small)
+
+    const buffer_count = stmtPos(s) - buffer_start
+
+    const inplace_start = stmtPos(s)
+
+    expressionStatement(s.context, call_inplace)
+
+    const inplace_count = stmtPos(s) - inplace_start
+
+    const wide_start = stmtPos(s)
+
+    variable(s.context, { name: "tmp_buf", type_expr: syms.t_4k, value: syms.undef_val })
+
+    branch(s.context, {
+        condition: le_4k,
+        yes_start: buffer_start,
+        yes_count: buffer_count,
+        no_start: inplace_start,
+        no_count: inplace_count
+    })
+
+    const wide_count = stmtPos(s) - wide_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: le_1,
+        yes_start: single_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: le_32,
+        yes_start: small_start,
+        yes_count: small_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: is_byte_int,
+        yes_start: bytes_start,
+        yes_count: bytes_count,
+        no_start: wide_start,
+        no_count: wide_count
+    })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
         name: "radixSortInt",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
             { name: "items", value: syms.t_slice }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

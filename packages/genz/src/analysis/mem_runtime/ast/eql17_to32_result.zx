@@ -1,31 +1,31 @@
-import { binary, identifier } from "@/ast/emit"
+import { binary, binding, identifier, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import { emitBind, emitResult } from "../stmt"
 import wordOp from "./word_op"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 
 export default function eql17To32Result(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
     len_expr: u32
 ): void {
     const off_b0 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         len_expr,
         syms.sixteen
     )
 
     const off_b1 = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         len_expr,
         syms.eight
     )
 
-    const x0 = wordOp(s.ast.context, {
+    const x0 = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -34,7 +34,7 @@ export default function eql17To32Result(
         type_expr: syms.u64_prim
     })
 
-    const x1 = wordOp(s.ast.context, {
+    const x1 = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -44,7 +44,7 @@ export default function eql17To32Result(
         type_expr: syms.u64_prim
     })
 
-    const x2 = wordOp(s.ast.context, {
+    const x2 = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -54,7 +54,7 @@ export default function eql17To32Result(
         type_expr: syms.u64_prim
     })
 
-    const x3 = wordOp(s.ast.context, {
+    const x3 = wordOp(s.context, {
         operator: Op.BitXor,
         zero: syms.zero,
         a: syms.ap,
@@ -64,42 +64,42 @@ export default function eql17To32Result(
         type_expr: syms.u64_prim
     })
 
-    const a0 = identifier(s.ast.context, "a0".bytes)
-    const a1 = identifier(s.ast.context, "a1".bytes)
-    const b0 = identifier(s.ast.context, "b0".bytes)
-    const b1 = identifier(s.ast.context, "b1".bytes)
+    const a0 = identifier(s.context, "a0".bytes)
+    const a1 = identifier(s.context, "a1".bytes)
+    const b0 = identifier(s.context, "b0".bytes)
+    const b1 = identifier(s.context, "b1".bytes)
 
     const or_a = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         a0,
         a1
     )
 
     const or_b = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         b0,
         b1
     )
 
     const or_all = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         or_a,
         or_b
     )
 
     const eq_zero = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         or_all,
         syms.zero
     )
 
-    emitBind(s, { name: "a0".bytes, value: x0, mutable: false })
-    emitBind(s, { name: "a1".bytes, value: x1, mutable: false })
-    emitBind(s, { name: "b0".bytes, value: x2, mutable: false })
-    emitBind(s, { name: "b1".bytes, value: x3, mutable: false })
-    emitResult(s, eq_zero)
+    binding(s.context, { name: "a0", value: x0 })
+    binding(s.context, { name: "a1", value: x1 })
+    binding(s.context, { name: "b0", value: x2 })
+    binding(s.context, { name: "b1", value: x3 })
+    result(s.context, eq_zero)
 }

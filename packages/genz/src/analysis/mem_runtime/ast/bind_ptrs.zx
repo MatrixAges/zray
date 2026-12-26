@@ -1,8 +1,6 @@
-import { field } from "@/ast/emit"
+import { binding, field } from "@/ast/emit"
 
-import { emitBind } from "../stmt"
-
-import type { MemState } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
 
 export type BindPtrsSpec = {
     left_slice: u32,
@@ -11,10 +9,10 @@ export type BindPtrsSpec = {
     right_name: string
 }
 
-export default function bindPtrs(mut s: MemState, spec: BindPtrsSpec): void {
-    const lp = field(s.ast.context, spec.left_slice, "ptr".bytes)
-    const rp = field(s.ast.context, spec.right_slice, "ptr".bytes)
+export default function bindPtrs(mut s: RuntimeState, spec: BindPtrsSpec): void {
+    const lp = field(s.context, spec.left_slice, "ptr".bytes)
+    const rp = field(s.context, spec.right_slice, "ptr".bytes)
 
-    emitBind(s, { name: spec.left_name.bytes, value: lp, mutable: false })
-    emitBind(s, { name: spec.right_name.bytes, value: rp, mutable: false })
+    binding(s.context, { name: spec.left_name.bytes, value: lp })
+    binding(s.context, { name: spec.right_name.bytes, value: rp })
 }

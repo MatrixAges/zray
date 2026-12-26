@@ -1,29 +1,29 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, text } from "@/ast/emit"
+import { binary, builtin, result, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
     ExpressionsKind
 } from "@/printer/model"
 
-import { closeScope, emitResult, openScope } from "./stmt"
-
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Context } from "@/ast/emit"
-import type { MemState, Symbols } from "./model"
+import type { Symbols } from "./model"
 
-export default function isRadixInt(mut s: MemState, syms: Symbols): void {
-    const signed_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "signed".bytes)
-    const i8_ty = builtin(s.ast.context, Fn.Int, [signed_tag, syms.eight])
-    const i16_ty = builtin(s.ast.context, Fn.Int, [signed_tag, syms.sixteen])
+export default function isRadixInt(mut s: RuntimeState, syms: Symbols): void {
+    const signed_tag = text(s.context, ExpressionsKind.EnumLiteral, "signed".bytes)
+    const i8_ty = builtin(s.context, Fn.Int, [signed_tag, syms.eight])
+    const i16_ty = builtin(s.context, Fn.Int, [signed_tag, syms.sixteen])
 
-    const unsigned_or = orGroup(s.ast.context, syms.t, [
+    const unsigned_or = orGroup(s.context, syms.t, [
         syms.u8_prim,
         syms.u16_prim,
         syms.u32_prim,
         syms.u64_prim
     ])
 
-    const signed_or = orGroup(s.ast.context, syms.t, [
+    const signed_or = orGroup(s.context, syms.t, [
         i8_ty,
         i16_ty,
         syms.i32_prim,
@@ -31,24 +31,24 @@ export default function isRadixInt(mut s: MemState, syms: Symbols): void {
     ])
 
     const combined = binary(
-        s.ast.context,
+        s.context,
         Op.LogicalOr,
         unsigned_or,
         signed_or
     )
 
-    const fn_scope = openScope(s)
+    const body_start = stmtPos(s)
 
-    emitResult(s, combined)
+    result(s.context, combined)
 
-    const fn_closed = closeScope(s)
+    const body_count = stmtPos(s) - body_start
 
-    addFn(s.ast, {
+    addFn(s, {
         name: "isRadixInt",
         params: [{ name: "T", value: syms.type_prim, comptime_parameter: true }],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

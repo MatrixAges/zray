@@ -1,79 +1,184 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn } from "@/analysis/runtime_ast/mut"
-import { binary, comptime, identifier, subscript } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    comptime,
+    identifier,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { bindPtrs, byteSwapCmp } from "./ast"
-import {
-    closeBranch,
-    closeScope,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function lessThanBytes16(mut s: MemState, syms: Symbols): void {
-    const simd_ct = comptime(s.ast.context, syms.use_simd_id)
+export default function lessThanBytes16(mut s: RuntimeState, syms: Symbols): void {
+    const simd_ct = comptime(s.context, syms.use_simd_id)
 
     const rem = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.n,
         syms.i
     )
 
     const ge_8 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         rem,
         syms.eight
     )
 
     const ge_4 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         rem,
         syms.four
     )
 
     const ge_2 = binary(
-        s.ast.context,
+        s.context,
         Op.GreaterEqual,
         rem,
         syms.two
     )
 
     const i_lt_n = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         syms.i,
         syms.n
     )
 
-    const ai = subscript(s.ast.context, syms.ap, syms.i)
-    const bi = subscript(s.ast.context, syms.bp, syms.i)
-    const ac_id = identifier(s.ast.context, "ac".bytes)
-    const bc_id = identifier(s.ast.context, "bc".bytes)
+    const ai = subscript(s.context, syms.ap, syms.i)
+    const bi = subscript(s.context, syms.bp, syms.i)
+    const ac_id = identifier(s.context, "ac".bytes)
+    const bc_id = identifier(s.context, "bc".bytes)
 
     const byte_neq = binary(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         ac_id,
         bc_id
     )
 
     const byte_lt = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         ac_id,
         bc_id
     )
 
-    const fn_scope = openScope(s)
+    const word8 = byteSwapCmp(s, syms, { type_expr: syms.u64_prim, len: syms.eight })
+    const word4 = byteSwapCmp(s, syms, { type_expr: syms.u32_prim, len: syms.four })
+    const word2 = byteSwapCmp(s, syms, { type_expr: syms.u16_prim, len: syms.two })
+
+    const chunk8_start = stmtPos(s)
+
+    binding(s.context, word8.left)
+    binding(s.context, word8.right)
+    branch(s.context, word8.mismatch)
+    stepAdd(s, syms, syms.eight)
+
+    const chunk8_count = stmtPos(s) - chunk8_start
+
+    const chunk4_start = stmtPos(s)
+
+    binding(s.context, word4.left)
+    binding(s.context, word4.right)
+    branch(s.context, word4.mismatch)
+    stepAdd(s, syms, syms.four)
+
+    const chunk4_count = stmtPos(s) - chunk4_start
+
+    const chunk2_start = stmtPos(s)
+
+    binding(s.context, word2.left)
+    binding(s.context, word2.right)
+    branch(s.context, word2.mismatch)
+    stepAdd(s, syms, syms.two)
+
+    const chunk2_count = stmtPos(s) - chunk2_start
+
+    const byte_ret_start = stmtPos(s)
+
+    result(s.context, byte_lt)
+
+    const last_byte_start = stmtPos(s)
+
+    binding(s.context, { name: "ac", value: ai })
+    binding(s.context, { name: "bc", value: bi })
+
+    branch(s.context, {
+        condition: byte_neq,
+        yes_start: byte_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const last_byte_count = stmtPos(s) - last_byte_start
+
+    const simd_start = stmtPos(s)
+
+    whileLoop(
+        s.context,
+        { condition: ge_8, body_start: chunk8_start, body_count: chunk8_count }
+    )
+
+    branch(s.context, {
+        condition: ge_4,
+        yes_start: chunk4_start,
+        yes_count: chunk4_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: ge_2,
+        yes_start: chunk2_start,
+        yes_count: chunk2_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: i_lt_n,
+        yes_start: last_byte_start,
+        yes_count: last_byte_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, syms.len_lt)
+
+    const simd_count = stmtPos(s) - simd_start
+
+    const scalar_start = stmtPos(s)
+
+    binding(s.context, { name: "ac", value: ai })
+    binding(s.context, { name: "bc", value: bi })
+
+    branch(s.context, {
+        condition: byte_neq,
+        yes_start: byte_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    stepAdd(s, syms, syms.one)
+
+    const scalar_count = stmtPos(s) - scalar_start
+
+    const body_start = stmtPos(s)
 
     bindPtrs(s, {
         left_slice: syms.a,
@@ -82,62 +187,26 @@ export default function lessThanBytes16(mut s: MemState, syms: Symbols): void {
         right_name: "bp"
     })
 
-    emitBind(s, {
-        name: "i".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.start,
-        mutable: true
+    variable(s.context, { name: "i", type_expr: syms.usize_prim, value: syms.start })
+
+    branch(s.context, {
+        condition: simd_ct,
+        yes_start: simd_start,
+        yes_count: simd_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    const sc_simd = openScope(s)
-    const w8 = openScope(s)
+    whileLoop(
+        s.context,
+        { condition: i_lt_n, body_start: scalar_start, body_count: scalar_count }
+    )
 
-    byteSwapCmp(s, syms, { type_expr: syms.u64_prim, len: syms.eight })
-    stepAdd(s, syms, syms.eight)
-    closeWhile(s, w8, ge_8)
+    result(s.context, syms.len_lt)
 
-    const sc4 = openScope(s)
+    const body_count = stmtPos(s) - body_start
 
-    byteSwapCmp(s, syms, { type_expr: syms.u32_prim, len: syms.four })
-    stepAdd(s, syms, syms.four)
-    closeBranch(s, sc4, ge_4)
-
-    const sc2 = openScope(s)
-
-    byteSwapCmp(s, syms, { type_expr: syms.u16_prim, len: syms.two })
-    stepAdd(s, syms, syms.two)
-    closeBranch(s, sc2, ge_2)
-
-    const sc1 = openScope(s)
-
-    cmpByteTail(s, {
-        ac: ai,
-        bc: bi,
-        byte_neq,
-        byte_lt
-    })
-
-    closeBranch(s, sc1, i_lt_n)
-    emitResult(s, syms.len_lt)
-    closeBranch(s, sc_simd, simd_ct)
-
-    const w_byte = openScope(s)
-
-    cmpByteTail(s, {
-        ac: ai,
-        bc: bi,
-        byte_neq,
-        byte_lt
-    })
-
-    stepAdd(s, syms, syms.one)
-    closeWhile(s, w_byte, i_lt_n)
-
-    emitResult(s, syms.len_lt)
-
-    const fn_closed = closeScope(s)
-
-    addFn(s.ast, {
+    addFn(s, {
         name: "lessThanBytes16",
         params: [
             { name: "a", value: syms.u8_const_slice },
@@ -147,33 +216,19 @@ export default function lessThanBytes16(mut s: MemState, syms: Symbols): void {
             { name: "len_lt", value: syms.bool_prim }
         ],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }
 
-function stepAdd(mut s: MemState, syms: Symbols, step: u32): void {
+function stepAdd(mut s: RuntimeState, syms: Symbols, step: u32): void {
     const added = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         syms.i,
         step
     )
 
-    emitAssign(s, syms.i, added)
-}
-
-function cmpByteTail(
-    mut s: MemState,
-    spec: {
-        ac: u32,
-        bc: u32,
-        byte_neq: u32,
-        byte_lt: u32
-    }
-): void {
-    emitBind(s, { name: "ac".bytes, value: spec.ac, mutable: false })
-    emitBind(s, { name: "bc".bytes, value: spec.bc, mutable: false })
-    emitGuard(s, spec.byte_neq, spec.byte_lt)
+    assignment(s.context, syms.i, added)
 }

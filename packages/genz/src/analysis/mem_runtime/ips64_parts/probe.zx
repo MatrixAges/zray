@@ -1,245 +1,260 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { callId } from "@/analysis/runtime_ast/mut"
-import { binary, builtin, field, identifier, subscript } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    breakLoop,
+    builtin,
+    field,
+    identifier,
+    result,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn
 } from "@/printer/model"
 
 import { castExpr } from "../ast"
-import {
-    closeBranch,
-    closeWhile,
-    emitAssign,
-    emitBind,
-    emitBreak,
-    emitResult,
-    openScope
-} from "../stmt"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { BranchSpec, WhileSpec } from "@/ast/emit"
+import type { Symbols } from "../model"
 
-export default function probe(mut s: MemState, syms: Symbols): void {
-    const k0_id = identifier(s.ast.context, "k0".bytes)
-    const d0_id = identifier(s.ast.context, "d0".bytes)
-    const same_id = identifier(s.ast.context, "same_probe".bytes)
-    const pi_id = identifier(s.ast.context, "pi".bytes)
-    const diff_id = identifier(s.ast.context, "diff".bytes)
-    const si_id = identifier(s.ast.context, "si".bytes)
-    const next_rb_id = identifier(s.ast.context, "next_rb".bytes)
-    const items_len = field(s.ast.context, syms.items, "len".bytes)
-    const item_0 = subscript(s.ast.context, syms.items, syms.zero)
-    const k0_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_0])
+export type Probe = {
+    k0: u32,
+    d0: u32,
+    scan: WhileSpec,
+    same: BranchSpec
+}
+
+export default function probe(mut s: RuntimeState, syms: Symbols): Probe {
+    const k0_id = identifier(s.context, "k0".bytes)
+    const d0_id = identifier(s.context, "d0".bytes)
+    const same_id = identifier(s.context, "same_probe".bytes)
+    const pi_id = identifier(s.context, "pi".bytes)
+    const diff_id = identifier(s.context, "diff".bytes)
+    const si_id = identifier(s.context, "si".bytes)
+    const next_rb_id = identifier(s.context, "next_rb".bytes)
+    const items_len = field(s.context, syms.items, "len".bytes)
+    const item_0 = subscript(s.context, syms.items, syms.zero)
+    const k0_call = callId(s.context, "radixOrderKey", [syms.t, item_0])
 
     const k0_sh = binary(
-        s.ast.context,
+        s.context,
         Op.ShiftRight,
         k0_id,
         syms.shift
     )
 
     const k0_mk = binary(
-        s.ast.context,
+        s.context,
         Op.BitAnd,
         k0_sh,
         syms.sixty_three
     )
 
     const d0_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.usize_prim,
         k0_mk,
         true
     )
 
     const pi_lt_64 = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         pi_id,
         syms.sixty_four
     )
 
-    const item_pi = subscript(s.ast.context, syms.items, pi_id)
-    const kpi_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_pi])
+    const item_pi = subscript(s.context, syms.items, pi_id)
+    const kpi_call = callId(s.context, "radixOrderKey", [syms.t, item_pi])
 
     const kpi_sh = binary(
-        s.ast.context,
+        s.context,
         Op.ShiftRight,
         kpi_call,
         syms.shift
     )
 
     const kpi_mk = binary(
-        s.ast.context,
+        s.context,
         Op.BitAnd,
         kpi_sh,
         syms.sixty_three
     )
 
     const dpi_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.usize_prim,
         kpi_mk,
         true
     )
 
     const dpi_ne_d0 = binary(
-        s.ast.context,
+        s.context,
         Op.NotEqual,
         dpi_val,
         d0_id
     )
 
     const pi_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         pi_id,
         syms.one
     )
 
     const si_lt_len = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         si_id,
         items_len
     )
 
-    const item_si = subscript(s.ast.context, syms.items, si_id)
-    const ksi_call = callId(s.ast.context, "radixOrderKey", [syms.t, item_si])
+    const item_si = subscript(s.context, syms.items, si_id)
+    const ksi_call = callId(s.context, "radixOrderKey", [syms.t, item_si])
 
     const ksi_xor = binary(
-        s.ast.context,
+        s.context,
         Op.BitXor,
         ksi_call,
         k0_id
     )
 
     const diff_or = binary(
-        s.ast.context,
+        s.context,
         Op.BitOr,
         diff_id,
         ksi_xor
     )
 
     const si_p1 = binary(
-        s.ast.context,
+        s.context,
         Op.Add,
         si_id,
         syms.one
     )
 
     const diff_eq_0 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         diff_id,
         syms.zero
     )
 
-    const clz_d = builtin(s.ast.context, Fn.Clz, [diff_id])
+    const clz_d = builtin(s.context, Fn.Clz, [diff_id])
 
     const nrb_raw = binary(
-        s.ast.context,
+        s.context,
         Op.Subtract,
         syms.sixty_four,
         clz_d
     )
 
     const nrb_val = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         nrb_raw,
         true
     )
 
     const shift_u8 = castExpr(
-        s.ast.context,
+        s.context,
         syms.u8_prim,
         syms.shift,
         false
     )
 
     const nrb_le_sh = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         next_rb_id,
         shift_u8
     )
 
-    emitBind(s, {
-        name: "k0".bytes,
-        type_expr: syms.u64_prim,
-        value: k0_call,
-        mutable: false
+    const different_start = stmtPos(s)
+
+    assignment(s.context, same_id, syms.no)
+    breakLoop(s.context)
+
+    const different_count = stmtPos(s) - different_start
+
+    const probe_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: dpi_ne_d0,
+        yes_start: different_start,
+        yes_count: different_count,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "d0".bytes,
-        type_expr: syms.usize_prim,
-        value: d0_val,
-        mutable: false
+    assignment(s.context, pi_id, pi_p1)
+
+    const probe_count = stmtPos(s) - probe_start
+
+    const scan_start = stmtPos(s)
+
+    assignment(s.context, diff_id, diff_or)
+    assignment(s.context, si_id, si_p1)
+
+    const scan_count = stmtPos(s) - scan_start
+
+    const equal_ret_start = stmtPos(s)
+
+    result(s.context, syms.zero)
+
+    const skip_ret_start = stmtPos(s)
+
+    result(s.context, next_rb_id)
+
+    const same_start = stmtPos(s)
+
+    variable(s.context, { name: "diff", type_expr: syms.u64_prim, value: syms.zero })
+
+    variable(s.context, { name: "si", type_expr: syms.usize_prim, value: syms.one })
+
+    whileLoop(
+        s.context,
+        { condition: si_lt_len, body_start: scan_start, body_count: scan_count }
+    )
+
+    branch(s.context, {
+        condition: diff_eq_0,
+        yes_start: equal_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "same_probe".bytes,
-        type_expr: syms.bool_prim,
-        value: syms.yes,
-        mutable: true
+    binding(s.context, { name: "next_rb", type_expr: syms.u8_prim, value: nrb_val })
+
+    branch(s.context, {
+        condition: nrb_le_sh,
+        yes_start: skip_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 
-    emitBind(s, {
-        name: "pi".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.one,
-        mutable: true
-    })
+    const same_count = stmtPos(s) - same_start
 
-    const w_probe = openScope(s)
-    const sc_ne = openScope(s)
-
-    emitAssign(s, same_id, syms.no)
-    emitBreak(s)
-    closeBranch(s, sc_ne, dpi_ne_d0)
-
-    emitAssign(s, pi_id, pi_p1)
-    closeWhile(s, w_probe, pi_lt_64)
-
-    const sc_same = openScope(s)
-
-    emitBind(s, {
-        name: "diff".bytes,
-        type_expr: syms.u64_prim,
-        value: syms.zero,
-        mutable: true
-    })
-
-    emitBind(s, {
-        name: "si".bytes,
-        type_expr: syms.usize_prim,
-        value: syms.one,
-        mutable: true
-    })
-
-    const w_diff = openScope(s)
-
-    emitAssign(s, diff_id, diff_or)
-    emitAssign(s, si_id, si_p1)
-    closeWhile(s, w_diff, si_lt_len)
-
-    const sc_d0 = openScope(s)
-
-    emitResult(s, syms.zero)
-    closeBranch(s, sc_d0, diff_eq_0)
-
-    emitBind(s, {
-        name: "next_rb".bytes,
-        type_expr: syms.u8_prim,
-        value: nrb_val,
-        mutable: false
-    })
-
-    const sc_le = openScope(s)
-
-    emitResult(s, next_rb_id)
-    closeBranch(s, sc_le, nrb_le_sh)
-
-    closeBranch(s, sc_same, same_id)
+    return {
+        k0: k0_call,
+        d0: d0_val,
+        scan: { condition: pi_lt_64, body_start: probe_start, body_count: probe_count },
+        same: {
+            condition: same_id,
+            yes_start: same_start,
+            yes_count: same_count,
+            no_start: 0,
+            no_count: 0
+        }
+    }
 }

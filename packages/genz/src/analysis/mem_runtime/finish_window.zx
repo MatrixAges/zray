@@ -1,69 +1,100 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
-import { binary, field } from "@/ast/emit"
+import {
+    assignment,
+    binary,
+    branch,
+    expressionStatement,
+    field,
+    result,
+    whileLoop
+} from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
 import { memcpyStmt } from "./ast"
-import { pairWindow, tripleWindow } from "./finish_window_parts"
-import {
-    closeBranch,
-    closeScope,
-    emitEval,
-    emitResult,
-    openScope
-} from "./stmt"
+import { pairWindow, tripleInit, tripleWindow } from "./finish_window_parts"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-export default function finishWindow(mut s: MemState, syms: Symbols): void {
-    const items_len = field(s.ast.context, syms.items, "len".bytes)
+export default function finishWindow(mut s: RuntimeState, syms: Symbols): void {
+    const items_len = field(s.context, syms.items, "len".bytes)
 
     const max_le_1 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         syms.max_b,
         syms.one
     )
 
     const len_lt_3 = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         items_len,
         syms.three
     )
 
     const max_eq_2 = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.max_b,
         syms.two
     )
 
-    const call_ins = callId(s.ast.context, "insertionSort", [syms.t, syms.items])
+    const call_ins = callId(s.context, "insertionSort", [syms.t, syms.items])
 
-    const fn_scope = openScope(s)
-    const sc_max1 = openScope(s)
-
-    memcpyStmt(s, { dst: syms.items, src: syms.tmp })
-    emitResult(s, null)
-    closeBranch(s, sc_max1, max_le_1)
-
-    const sc_lt3 = openScope(s)
+    const single_start = stmtPos(s)
 
     memcpyStmt(s, { dst: syms.items, src: syms.tmp })
-    emitEval(s, call_ins)
-    emitResult(s, null)
-    closeBranch(s, sc_lt3, len_lt_3)
+    result(s.context, null)
 
-    const sc_max2 = openScope(s)
+    const single_count = stmtPos(s) - single_start
 
-    pairWindow(s, syms, items_len)
-    closeBranch(s, sc_max2, max_eq_2)
+    const short_start = stmtPos(s)
 
-    tripleWindow(s, syms, items_len)
+    memcpyStmt(s, { dst: syms.items, src: syms.tmp })
+    expressionStatement(s.context, call_ins)
+    result(s.context, null)
 
-    const fn_closed = closeScope(s)
+    const short_count = stmtPos(s) - short_start
 
-    addFn(s.ast, {
+    const pair = pairWindow(
+        s,
+        syms,
+        items_len,
+        max_eq_2
+    )
+
+    const triple = tripleWindow(s, syms, items_len)
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: max_le_1,
+        yes_start: single_start,
+        yes_count: single_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: len_lt_3,
+        yes_start: short_start,
+        yes_count: short_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, pair)
+
+    tripleInit(s, syms, triple.prev3_id)
+    whileLoop(s.context, triple.scan)
+    assignment(s.context, triple.items_lm2, syms.b)
+    assignment(s.context, triple.items_lm1, syms.a)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
         name: "finishWindow",
         params: [
             { name: "T", value: syms.type_prim, comptime_parameter: true },
@@ -72,8 +103,8 @@ export default function finishWindow(mut s: MemState, syms: Symbols): void {
             { name: "max_b", value: syms.u16_prim }
         ],
         return_type: syms.void_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
+        body_start,
+        body_count,
         exported: false
     })
 }

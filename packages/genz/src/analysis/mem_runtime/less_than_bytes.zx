@@ -1,57 +1,51 @@
+import { stmtPos } from "@/analysis/runtime_ast"
 import { addFn, callId } from "@/analysis/runtime_ast/mut"
-import { binary, conditional, field } from "@/ast/emit"
+import { binary, binding, branch, conditional, field, result } from "@/ast/emit"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
 
-import {
-    closeScope,
-    emitBind,
-    emitGuard,
-    emitResult,
-    openScope
-} from "./stmt"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 
-import type { MemState, Symbols } from "./model"
-
-export default function lessThanBytes(mut s: MemState, syms: Symbols): void {
-    const a_len = field(s.ast.context, syms.a, "len".bytes)
-    const b_len = field(s.ast.context, syms.b, "len".bytes)
-    const a_ptr = field(s.ast.context, syms.a, "ptr".bytes)
-    const b_ptr = field(s.ast.context, syms.b, "ptr".bytes)
+export default function lessThanBytes(mut s: RuntimeState, syms: Symbols): void {
+    const a_len = field(s.context, syms.a, "len".bytes)
+    const b_len = field(s.context, syms.b, "len".bytes)
+    const a_ptr = field(s.context, syms.a, "ptr".bytes)
+    const b_ptr = field(s.context, syms.b, "ptr".bytes)
 
     const ptr_eq = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         a_ptr,
         b_ptr
     )
 
     const lt_expr = binary(
-        s.ast.context,
+        s.context,
         Op.Less,
         a_len,
         b_len
     )
 
     const n_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: syms.len_lt, yes: a_len, no: b_len }
     )
 
     const n_zero = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         syms.n,
         syms.zero
     )
 
     const n_le16 = binary(
-        s.ast.context,
+        s.context,
         Op.LessEqual,
         syms.n,
         syms.sixteen
     )
 
-    const call_16 = callId(s.ast.context, "lessThanBytes16", [
+    const call_16 = callId(s.context, "lessThanBytes16", [
         syms.a,
         syms.b,
         syms.zero,
@@ -59,33 +53,69 @@ export default function lessThanBytes(mut s: MemState, syms: Symbols): void {
         syms.len_lt
     ])
 
-    const call_large = callId(s.ast.context, "lessThanBytesLarge", [
+    const call_large = callId(s.context, "lessThanBytesLarge", [
         syms.a,
         syms.b,
         syms.n,
         syms.len_lt
     ])
 
-    const fn_scope = openScope(s)
+    const ptr_ret_start = stmtPos(s)
 
-    emitBind(s, { name: "len_lt".bytes, value: lt_expr, mutable: false })
-    emitGuard(s, ptr_eq, syms.len_lt)
-    emitBind(s, { name: "n".bytes, value: n_val, mutable: false })
-    emitGuard(s, n_zero, syms.len_lt)
-    emitGuard(s, n_le16, call_16)
-    emitResult(s, call_large)
+    result(s.context, syms.len_lt)
 
-    const fn_closed = closeScope(s)
+    const empty_ret_start = stmtPos(s)
 
-    addFn(s.ast, {
+    result(s.context, syms.len_lt)
+
+    const short_ret_start = stmtPos(s)
+
+    result(s.context, call_16)
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "len_lt", value: lt_expr })
+
+    branch(s.context, {
+        condition: ptr_eq,
+        yes_start: ptr_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "n", value: n_val })
+
+    branch(s.context, {
+        condition: n_zero,
+        yes_start: empty_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: n_le16,
+        yes_start: short_ret_start,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
+    })
+
+    result(s.context, call_large)
+
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
+
+    addFn(s, {
         name: "lessThanBytes",
         params: [
             { name: "a", value: syms.u8_const_slice },
             { name: "b", value: syms.u8_const_slice }
         ],
         return_type: syms.bool_prim,
-        body_start: fn_closed.first,
-        body_count: fn_closed.count,
-        exported: true
+        body_start,
+        body_count,
+        exported
     })
 }

@@ -1,25 +1,83 @@
-import countScan from "./count_scan"
-import prefixSum from "./prefix_sum"
+import { assignment, binding, branch, variable, whileLoop } from "@/ast/emit"
 
-import type { MemState, Symbols } from "../model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
 import type { ScanResult } from "./count_scan"
-import type { SetupIds } from "./setup"
-
-export type CountResult = ScanResult & { mask_id: u32, exact_id: u32 }
+import type { Prefix } from "./prefix_sum"
 
 export default function count(
-    mut s: MemState,
+    mut s: RuntimeState,
     syms: Symbols,
-    ids: SetupIds
-): CountResult {
-    const scanned = countScan(s, syms, ids.mask_id)
+    scan: ScanResult,
+    prefix: Prefix
+): void {
+    variable(s.context, { name: "idx", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, scan.unrolled)
+    whileLoop(s.context, scan.tail)
 
-    prefixSum(
+    binding(s.context, { name: "q", type_expr: syms.usize_prim, value: prefix.q_val })
+    binding(s.context, { name: "q2", type_expr: syms.usize_prim, value: prefix.q2_val })
+    binding(s.context, { name: "q3", type_expr: syms.usize_prim, value: prefix.q3_val })
+
+    emitInitVars(
         s,
         syms,
-        ids.nb_id,
-        ids.exact_id
+        "s0",
+        "max0"
     )
 
-    return { ...scanned, mask_id: ids.mask_id, exact_id: ids.exact_id }
+    emitInitVars(
+        s,
+        syms,
+        "s1",
+        "max1"
+    )
+
+    emitInitVars(
+        s,
+        syms,
+        "s2",
+        "max2"
+    )
+
+    emitInitVars(
+        s,
+        syms,
+        "s3",
+        "max3"
+    )
+
+    variable(s.context, { name: "d", type_expr: syms.usize_prim, value: syms.zero })
+    whileLoop(s.context, prefix.scan)
+
+    binding(s.context, { name: "max_b", type_expr: syms.u16_prim, value: prefix.max_all })
+    branch(s.context, prefix.abort)
+
+    binding(s.context, { name: "o1", type_expr: syms.u16_prim, value: prefix.o1_val })
+    binding(s.context, { name: "o2", type_expr: syms.u16_prim, value: prefix.o2_val })
+    binding(s.context, { name: "o3", type_expr: syms.u16_prim, value: prefix.o3_val })
+
+    assignment(s.context, syms.d, prefix.q_id)
+    whileLoop(s.context, prefix.fix1)
+    assignment(s.context, syms.d, prefix.q2_id)
+    whileLoop(s.context, prefix.fix2)
+    assignment(s.context, syms.d, prefix.q3_id)
+    whileLoop(s.context, prefix.fix3)
+}
+
+function emitInitVars(
+    mut s: RuntimeState,
+    syms: Symbols,
+    s_name: string,
+    m_name: string
+): void {
+    variable(
+        s.context,
+        { name: s_name.bytes, type_expr: syms.u16_prim, value: syms.zero }
+    )
+
+    variable(
+        s.context,
+        { name: m_name.bytes, type_expr: syms.u16_prim, value: syms.zero }
+    )
 }

@@ -23,46 +23,47 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import type { MemState, Symbols } from "./model"
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
 import type { MemNeeds } from "./program_needs_mem"
 
-export default function prepare(mut s: MemState, needs: MemNeeds): Symbols {
-    const u8_prim = primitive(s.ast.context, P.U8)
-    const u16_prim = primitive(s.ast.context, P.U16)
-    const u32_prim = primitive(s.ast.context, P.U32)
-    const u64_prim = primitive(s.ast.context, P.U64)
-    const i32_prim = primitive(s.ast.context, P.I32)
-    const i64_prim = primitive(s.ast.context, P.I64)
-    const u6_prim = primitive(s.ast.context, P.U6)
-    const usize_prim = primitive(s.ast.context, P.Usize)
-    const bool_prim = primitive(s.ast.context, P.Bool)
-    const type_prim = primitive(s.ast.context, P.Type)
-    const void_prim = primitive(s.ast.context, P.Void)
-    const anytype_prim = primitive(s.ast.context, P.Anytype)
+export default function prepare(mut s: RuntimeState, needs: MemNeeds): Symbols {
+    const u8_prim = primitive(s.context, P.U8)
+    const u16_prim = primitive(s.context, P.U16)
+    const u32_prim = primitive(s.context, P.U32)
+    const u64_prim = primitive(s.context, P.U64)
+    const i32_prim = primitive(s.context, P.I32)
+    const i64_prim = primitive(s.context, P.I64)
+    const u6_prim = primitive(s.context, P.U6)
+    const usize_prim = primitive(s.context, P.Usize)
+    const bool_prim = primitive(s.context, P.Bool)
+    const type_prim = primitive(s.context, P.Type)
+    const void_prim = primitive(s.context, P.Void)
+    const anytype_prim = primitive(s.context, P.Anytype)
 
-    const zero = integer(s.ast.context, 0)
-    const one = integer(s.ast.context, 1)
-    const two = integer(s.ast.context, 2)
-    const three = integer(s.ast.context, 3)
-    const four = integer(s.ast.context, 4)
-    const six = integer(s.ast.context, 6)
-    const eight = integer(s.ast.context, 8)
-    const sixteen = integer(s.ast.context, 16)
-    const thirty_two = integer(s.ast.context, 32)
-    const sixty_three = integer(s.ast.context, 63)
-    const sixty_four = integer(s.ast.context, 64)
-    const one_twenty_eight = integer(s.ast.context, 128)
-    const two_fifty_five = integer(s.ast.context, 255)
-    const two_fifty_six = integer(s.ast.context, 256)
-    const four_k = integer(s.ast.context, 4096)
-    const yes = boolean(s.ast.context, true)
-    const no = boolean(s.ast.context, false)
-    const null_val = nullValue(s.ast.context)
-    const undef_val = undefined(s.ast.context)
+    const zero = integer(s.context, 0)
+    const one = integer(s.context, 1)
+    const two = integer(s.context, 2)
+    const three = integer(s.context, 3)
+    const four = integer(s.context, 4)
+    const six = integer(s.context, 6)
+    const eight = integer(s.context, 8)
+    const sixteen = integer(s.context, 16)
+    const thirty_two = integer(s.context, 32)
+    const sixty_three = integer(s.context, 63)
+    const sixty_four = integer(s.context, 64)
+    const one_twenty_eight = integer(s.context, 128)
+    const two_fifty_five = integer(s.context, 255)
+    const two_fifty_six = integer(s.context, 256)
+    const four_k = integer(s.context, 4096)
+    const yes = boolean(s.context, true)
+    const no = boolean(s.context, false)
+    const null_val = nullValue(s.context)
+    const undef_val = undefined(s.context)
 
-    const u8_const_slice = constSlice(s.ast.context, u8_prim)
+    const u8_const_slice = constSlice(s.context, u8_prim)
 
-    const ids = idents(s.ast.context, [
+    const ids = idents(s.context, [
         "use_simd",
         "Vec16",
         "dst",
@@ -97,71 +98,71 @@ export default function prepare(mut s: MemState, needs: MemNeeds): Symbols {
     const vec16_id = ids[1]
     const t = ids[7]
 
-    const t_const_slice = constSlice(s.ast.context, t)
-    const t_4k = fixedArray(s.ast.context, four_k, t)
-    const t_4k_ptr = pointer(s.ast.context, t_4k)
-    const t_64 = fixedArray(s.ast.context, sixty_four, t)
-    const u8_64 = fixedArray(s.ast.context, sixty_four, u8_prim)
-    const u16_256 = fixedArray(s.ast.context, two_fifty_six, u16_prim)
-    const usize_64 = fixedArray(s.ast.context, sixty_four, usize_prim)
-    const usize_64_ptr = pointer(s.ast.context, usize_64)
-    const usize_256 = fixedArray(s.ast.context, two_fifty_six, usize_prim)
+    const t_const_slice = constSlice(s.context, t)
+    const t_4k = fixedArray(s.context, four_k, t)
+    const t_4k_ptr = pointer(s.context, t_4k)
+    const t_64 = fixedArray(s.context, sixty_four, t)
+    const u8_64 = fixedArray(s.context, sixty_four, u8_prim)
+    const u16_256 = fixedArray(s.context, two_fifty_six, u16_prim)
+    const usize_64 = fixedArray(s.context, sixty_four, usize_prim)
+    const usize_64_ptr = pointer(s.context, usize_64)
+    const usize_256 = fixedArray(s.context, two_fifty_six, usize_prim)
 
-    const builtin_mod = importPath(s.ast.context, "builtin".bytes)
-    const backend = field(s.ast.context, builtin_mod, "zig_backend".bytes)
-    const llvm_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "stage2_llvm".bytes)
+    const builtin_mod = importPath(s.context, "builtin".bytes)
+    const backend = field(s.context, builtin_mod, "zig_backend".bytes)
+    const llvm_tag = text(s.context, ExpressionsKind.EnumLiteral, "stage2_llvm".bytes)
 
     const is_llvm = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         backend,
         llvm_tag
     )
 
-    const cpu = field(s.ast.context, builtin_mod, "cpu".bytes)
-    const arch = field(s.ast.context, cpu, "arch".bytes)
+    const cpu = field(s.context, builtin_mod, "cpu".bytes)
+    const arch = field(s.context, cpu, "arch".bytes)
 
     const endian_call = method(
-        s.ast.context,
+        s.context,
         arch,
         ["endian"],
         []
     )
 
-    const little_tag = text(s.ast.context, ExpressionsKind.EnumLiteral, "little".bytes)
+    const little_tag = text(s.context, ExpressionsKind.EnumLiteral, "little".bytes)
 
     const is_little = binary(
-        s.ast.context,
+        s.context,
         Op.Equal,
         endian_call,
         little_tag
     )
 
     const use_simd_val = binary(
-        s.ast.context,
+        s.context,
         Op.LogicalAnd,
         is_llvm,
         is_little
     )
 
-    const vec_ty = builtin(s.ast.context, Fn.Vector, [sixteen, u8_prim])
-    const arr_ty = fixedArray(s.ast.context, sixteen, u8_prim)
+    const vec_ty = builtin(s.context, Fn.Vector, [sixteen, u8_prim])
+    const arr_ty = fixedArray(s.context, sixteen, u8_prim)
 
     const vec16_val = conditional(
-        s.ast.context,
+        s.context,
         { condition: use_simd_id, yes: vec_ty, no: arr_ty }
     )
 
-    const u8_slice = wrapper(s.ast, ExpressionsKind.MutableSlice, u8_prim)
-    const t_slice = wrapper(s.ast, ExpressionsKind.MutableSlice, t)
+    const u8_slice = wrapper(s, ExpressionsKind.MutableSlice, u8_prim)
+    const t_slice = wrapper(s, ExpressionsKind.MutableSlice, t)
 
     const byte_copy = needs.copy_bytes || needs.copy_fixed
     const emit_simd = byte_copy || needs.eql || needs.order
 
     if (emit_simd) {
-        addConst(s.ast, { name: "use_simd", value: use_simd_val, exported: false })
+        addConst(s, { name: "use_simd", value: use_simd_val, exported: false })
 
-        addConst(s.ast, { name: "Vec16", value: vec16_val, exported: false })
+        addConst(s, { name: "Vec16", value: vec16_val, exported: false })
     }
 
     return {
