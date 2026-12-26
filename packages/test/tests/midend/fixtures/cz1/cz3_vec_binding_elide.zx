@@ -1,0 +1,11 @@
+import simd from "std:simd"
+
+export type Input = u8
+
+export type Output = u16
+
+export default function (in: Input): Output {
+    const lanes: Vec<u8, 16> = Vec.splat(in)
+
+    return simd.movemask16(lanes)
+}

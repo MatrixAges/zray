@@ -1,0 +1,66 @@
+import { emitMaterialize } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+import { initialize } from "@/ast/context"
+import { object } from "@/ast/expressions"
+import { empty as emptyFields } from "@/ast/fields"
+
+import publishAst from "./publish_ast"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Published } from "./execute_model"
+
+export type Input = { state: EmitState, type_id: u32 }
+
+export type Output = Published
+
+export default function (in: Input): Output {
+    const materialized = emitMaterialize({
+        state: in.state,
+        type_id: in.type_id,
+        representation: Representation.StateType
+    })
+
+    const next_state = materialized.state
+    const field_base = next_state.log.field_count
+
+    const context = initialize({
+        capture: null,
+        expression_base: next_state.log.expr_count,
+        statement_base: 0,
+        field_base,
+        serial: 0
+    })
+
+    const result = object({
+        table: {
+            ...context.expressions.pick("tags", "offsets"),
+            ...context.forms.pick(
+                "object_type_expr",
+                "object_fields_start",
+                "object_fields_len"
+            )
+        },
+        base: context.source.expression_base,
+        type_expr: materialized.id,
+        start: field_base,
+        count: 0
+    })
+
+    const expressions = {
+        ...context.expressions,
+        ...result.table.pick("tags", "offsets")
+    }
+
+    const forms = { ...context.forms, ...result.table.omit("tags", "offsets") }
+
+    return publishAst({
+        state: next_state,
+        output: {
+            expressions,
+            forms,
+            fields: emptyFields({}),
+            root: result.id,
+            valid: context.valid && result.valid
+        }
+    })
+}

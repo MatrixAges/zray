@@ -36,13 +36,17 @@ export default function (in: Input): Output {
         return isBoolRhs(tree, val)
     }
 
-    return constructorMatches(
+    if (constructorMatches(
         tree,
         input.breaks,
         val,
         ann
-    ) ||
-        (isNominalAbiType(tree, ann) && isConcreteRhs(input, val))
+    )) {
+        return true
+    }
+
+    return (isNominalAbiType(tree, ann) || isVecType(tree, ann)) &&
+        isConcreteRhs(input, val)
 }
 
 function isBoolRhs(tree: Expressions, val: u32): bool {
@@ -98,6 +102,37 @@ function isNominalAbiType(tree: Expressions, ann: u32): bool {
     const name = kind == E.Field ? tree.field_name[row] : tree.identifier[row]
 
     return bytes.startsWithText(name, 0, "typ_") || bytes.startsWithText(name, 0, "val_")
+}
+
+function isVecType(tree: Expressions, ann: u32): bool {
+    if (tree.tags[ann] != E.Call) {
+        return false
+    }
+
+    const callee = tree.call_callee[tree.offsets[ann]]
+    const row = tree.offsets[callee]
+
+    if (tree.tags[callee] != E.Field ||
+        !bytes.equals(tree.field_name[row], "Vec".bytes)) {
+            return false
+        }
+
+    const target = tree.field_target[row]
+    const offset = tree.offsets[target]
+
+    if (tree.tags[target] == E.Identifier) {
+        return bytes.equals(tree.identifier[offset], "zx".bytes)
+    }
+
+    if (tree.tags[target] != E.Field ||
+        !bytes.equals(tree.field_name[offset], "zx".bytes)) {
+            return false
+        }
+
+    const root = tree.field_target[offset]
+
+    return tree.tags[root] == E.Identifier &&
+        bytes.equals(tree.identifier[tree.offsets[root]], "zx_abi".bytes)
 }
 
 function isConcreteRhs(input: Step, val: u32): bool {

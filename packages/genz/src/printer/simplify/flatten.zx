@@ -109,7 +109,7 @@ function flattenBlockStmt(input: Input, item: Item): Flattened? {
     }
 
     const binding = kind == S.Constant || kind == S.Variable
-    const inner = tree.tags[rhs] == E.Block ? rhs : unwrapExpr(tree, input.breaks, rhs)
+    const inner = unwrapExpr(tree, input.breaks, rhs)
 
     const id = match {
         binding && item.field_id.is_null => bindingValue(input, item.id, inner),

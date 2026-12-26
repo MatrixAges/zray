@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { identifier } from "../../ast/context"
 import { empty as emptyStatements } from "../../ast/statements"
 import { constant_native_result, StatementsKind } from "../../printer/model"
@@ -27,47 +29,25 @@ export default function (in: Input): Output {
         _ => { tags, offsets, discard }
     }
 
-    const bound = {
-        tags: initial.tags.push(StatementsKind.Constant).value,
-        offsets: initial.offsets.push(0).value,
-        discard: initial.discard
-    }
-
-    if (!in.uses_allocator) {
-        const [discard, discard_off] = bound.discard.append(in.state.allocator)
-
-        return {
-            expressions: result.state.expressions,
-            forms: result.state.forms,
-            statements: {
-                ...emptyStatements({}),
-                tags:
-                    bound.tags.push(StatementsKind.Discard).value.push(
-                        StatementsKind.Result
-                    ).value,
-                offsets:
-                    bound.offsets.push(discard_off).value.push(0).value,
-                discard,
-                constant_name: [result_name.bytes],
-                constant_synthetic: [constant_native_result],
-                constant_type_expr: [null],
-                constant_value: [in.returned],
-                constant_exported: [false],
-                result: [result.id]
-            },
-            uses_allocator: in.uses_allocator,
-            valid: result.state.valid
+    const prefix = match {
+        in.uses_allocator => initial,
+        _ => {
+            tags: initial.tags.push(StatementsKind.Discard).value,
+            offsets: initial.offsets.push(integers.narrow(initial.discard.length)).value,
+            discard: initial.discard.push(in.state.allocator).value
         }
     }
+
+    const bound = prefix.tags.push(StatementsKind.Constant).value
 
     return {
         expressions: result.state.expressions,
         forms: result.state.forms,
         statements: {
             ...emptyStatements({}),
-            tags: bound.tags.push(StatementsKind.Result).value,
-            offsets: bound.offsets.push(0).value,
-            discard: bound.discard,
+            tags: bound.push(StatementsKind.Result).value,
+            offsets: prefix.offsets.push(0).value.push(0).value,
+            discard: prefix.discard,
             constant_name: [result_name.bytes],
             constant_synthetic: [constant_native_result],
             constant_type_expr: [null],

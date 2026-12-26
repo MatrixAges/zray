@@ -1,0 +1,23 @@
+export type Input = u8[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const end = in.length
+
+    return loop({ i: 0, trailing: 0 }, {
+        while: s => s.i < end,
+        next: s => {
+            const byte = in[s.i]
+
+            if (byte.is_ascii) {
+                s.trailing += 1
+            } else {
+                s.trailing = 0
+            }
+
+            s.i += 1
+        },
+        return: s => s.trailing
+    })
+}

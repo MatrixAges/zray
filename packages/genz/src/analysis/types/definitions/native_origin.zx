@@ -7,6 +7,7 @@ import type { GrowthInput } from "../../string_append"
 
 export type Input = {
     growth_scan?: GrowthInput,
+    reachable_types?: bool[],
     native_namespaces: NativeNamespaceSource,
     types: u32[],
     layouts: u32[],
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
     return {
         ...in.native_namespaces,
         called_functions: scan.is_null ? null : scan.reachable_functions,
+        reachable_types: in.reachable_types,
         types: in.types,
         layouts: in.layouts,
         expression_base:

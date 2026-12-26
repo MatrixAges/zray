@@ -1971,6 +1971,113 @@ test "CZ-3: a single-use local inlines into arithmetic without losing its intege
     );
 }
 
+test "CZ-3: loop body trampoline discard block flattens and executes" {
+    var ast = try compileZx(@embedFile("fixtures/cz1/cz3_flatten_loop_discard.zx"));
+
+    defer freeZig(&ast);
+
+    const generated = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated loop:\n{s}\n", .{generated});
+
+    try testing.expect(std.mem.indexOf(u8, generated, "while (") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "_ = l") == null);
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "count only ASCII bytes after the last non-ASCII byte" {
+        \\    const alloc = std.testing.allocator;
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(alloc, ""));
+        \\    try std.testing.expectEqual(@as(u64, 2), try gen.executeIn(alloc, "abc\x80\x7fz"));
+        \\    try std.testing.expectEqual(@as(u64, 0), try gen.executeIn(alloc, "xy\xff"));
+        \\}
+    );
+}
+
+test "CZ-3: indexed assignment absorbs trivial temp alias" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    var bundle = functionBundle("store", 2, 2);
+
+    bundle.fields.name = &.{ "s0", "v0" };
+    bundle.fields.value = &.{ 1, 2 };
+    bundle.fields.default_value = &.{ null, null };
+    bundle.fields.comptime_parameter = &.{ false, false };
+    bundle.fields.alignment = &.{ 0, 0 };
+    const stmts = &bundle.statements;
+    stmts.tags = &.{ .Constant, .Assignment };
+    stmts.offsets = &.{ 0, 0 };
+    stmts.constant_name = &.{"o0"};
+    stmts.constant_synthetic = &.{4}; // constant_temp_operand
+    stmts.constant_type_expr = &.{null};
+    stmts.constant_value = &.{4};
+    stmts.constant_exported = &.{false};
+    stmts.assignment_target = &.{8};
+    stmts.assignment_value = &.{5};
+
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Primitive, .Primitive, .Primitive, .Identifier, .Identifier, .Identifier, .Field, .Integer, .Index };
+    exprs.offsets = &.{ 0, 1, 2, 0, 1, 2, 0, 0, 0 };
+    exprs.primitive = &.{ .Void, .Anytype, .U64 };
+    exprs.identifier = &.{ "s0", "v0", "o0" };
+    exprs.field_target = &.{3};
+    exprs.field_name = &.{"ptr"};
+    exprs.integer = &.{0};
+    exprs.index_target = &.{6};
+    exprs.index_index = &.{7};
+
+    const generated = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    errdefer std.debug.print("generated assignment:\n{s}\n", .{generated});
+
+    try testing.expect(std.mem.indexOf(u8, generated, "s0.ptr[0] = v0;") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "const o0") == null);
+}
+
+test "CZ-3: !uses_allocator external wrapper folds native_result into return" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+
+    defer arena.deinit();
+
+    var bundle = functionBundle("wrapper", 2, 3);
+    bundle.fields.name = &.{ "allocator", "foo" };
+    bundle.fields.value = &.{ 1, 1 };
+    bundle.fields.default_value = &.{ null, null };
+    bundle.fields.comptime_parameter = &.{ false, true };
+    bundle.fields.alignment = &.{ 0, 0 };
+    const stmts = &bundle.statements;
+    stmts.tags = &.{ .Discard, .Constant, .Result };
+    stmts.offsets = &.{ 0, 0, 0 };
+    stmts.discard = &.{2};
+    stmts.constant_name = &.{"native_result"};
+    stmts.constant_synthetic = &.{2}; // constant_native_result
+    stmts.constant_type_expr = &.{null};
+    stmts.constant_value = &.{4};
+    stmts.constant_exported = &.{false};
+    stmts.result = &.{5};
+
+    const exprs = &bundle.expressions;
+    exprs.tags = &.{ .Primitive, .Primitive, .Identifier, .Identifier, .Call, .Identifier };
+    exprs.offsets = &.{ 0, 1, 0, 1, 0, 2 };
+    exprs.primitive = &.{ .U64, .Anytype };
+    exprs.identifier = &.{ "allocator", "foo", "native_result" };
+    exprs.call_kind = &.{0};
+    exprs.call_callee = &.{3};
+    exprs.call_arguments = &.{&.{}};
+
+    const generated = (try extract(arena.allocator(), &bundle)).sources[0];
+
+    errdefer std.debug.print("generated wrapper:\n{s}\n", .{generated});
+
+    try testing.expect(std.mem.indexOf(u8, generated, "_ = allocator;\nreturn foo();") != null);
+    try testing.expect(std.mem.indexOf(u8, generated, "native_result") == null);
+}
+
 test "CZ-3: a single-use typed local feeds a loop field assignment directly" {
     var ast = try compileZx(@embedFile("fixtures/cz1/cz3_loop_field_assign.zx"));
 
@@ -2154,6 +2261,59 @@ test "CZ-3: matching fromSlice and empty constructors need no outer cast" {
         \\test "both branches produce the requested type" {
         \\    try std.testing.expectEqualStrings("abc", gen.choose(List, "abc", true).items);
         \\    try std.testing.expectEqualStrings("", gen.choose(List, "abc", false).items);
+        \\}
+    );
+}
+
+test "CZ-4: empty State list emits default brace literal instead of fromSlice comptime empty slice" {
+    var ast = try compileZx(@embedFile("fixtures/cz1/cz3_empty_state_list.zx"));
+
+    defer freeZig(&ast);
+    errdefer std.debug.print("generated list module:\n{s}\n", .{ast.source});
+
+    try testing.expect(std.mem.indexOf(u8, ast.source, ".fromSlice(@as([]const u64, comptime &[_]u64{})") == null);
+
+    var found_empty = false;
+
+    for (1..ast.nodes.len) |i| {
+        const node: Ast.Node.Index = @fromBackingInt(@intCast(i));
+        var fields: [2]Ast.Node.Index = undefined;
+
+        if (ast.fullStructInit(&fields, node)) |init| {
+            if (init.ast.fields.len != 0) continue;
+
+            const literal = ast.getNodeSource(node);
+
+            if (std.mem.eql(u8, literal, ".{ }") or std.mem.eql(u8, literal, ".{}") or std.mem.startsWith(u8, literal, "val_")) {
+                found_empty = true;
+            }
+
+            continue;
+        }
+
+        var buffer: [1]Ast.Node.Index = undefined;
+        const call = ast.fullCall(&buffer, node) orelse continue;
+        const callee = ast.getNodeSource(call.ast.fn_expr);
+
+        if (!std.mem.endsWith(u8, callee, ".fromSlice")) continue;
+
+        const items = ast.getNodeSource(call.ast.params[0]);
+
+        try testing.expect(std.mem.indexOf(u8, items, "{}") == null);
+    }
+
+    try testing.expect(found_empty);
+
+    try runGeneratedLoop(ast.source, null,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "return an empty list or grow it from the first index" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try std.testing.expectEqualSlices(u64, &.{}, try gen.execute(&arena, 0));
+        \\    try std.testing.expectEqualSlices(u64, &.{ 0, 1, 2, 3 }, try gen.execute(&arena, 4));
         \\}
     );
 }
@@ -2479,7 +2639,7 @@ test "short names avoid collisions with user locals and Zig primitive types" {
     );
 }
 
-fn emitAndRun(source: []const u8, comptime runner: []const u8) !void {
+fn emitZxBundle(source: []const u8) !compiler.zig.Bundle {
     const allocator = testing.allocator;
     var analysis = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
 
@@ -2491,9 +2651,13 @@ fn emitAndRun(source: []const u8, comptime runner: []const u8) !void {
         return error.TestUnexpectedCompileFailure;
     }
 
-    const bundle = try compiler.zig.emitBundle(allocator, analysis.value.ir);
+    return compiler.zig.emitBundle(allocator, analysis.value.ir);
+}
 
-    defer bundle.deinit(allocator);
+fn emitAndRun(source: []const u8, comptime runner: []const u8) !void {
+    const bundle = try emitZxBundle(source);
+
+    defer bundle.deinit(testing.allocator);
 
     try expectNoRedundantAliases(bundle.types);
 
@@ -2653,6 +2817,45 @@ test "CZ-4: replacing preallocated records keeps drop without growth or unused v
         \\    defer arena.deinit();
         \\
         \\    try testing.expectEqual(@as(u64, 7105), try gen.execute(&arena, 7));
+        \\}
+    );
+}
+
+test "CZ-3 & CZ-4: concrete Vec binding omits annotation and prunes dead native Vec structs" {
+    const bundle = try emitZxBundle(@embedFile("fixtures/cz1/cz3_vec_binding_elide.zx"));
+
+    defer bundle.deinit(testing.allocator);
+
+    const body = try executeInBody(bundle.source);
+
+    errdefer std.debug.print("generated SIMD entry:\n{s}\n", .{body});
+
+    var lines = std.mem.tokenizeScalar(u8, body, '\n');
+
+    while (lines.next()) |line| {
+        if (std.mem.indexOf(u8, line, ".vec.splat(") == null) continue;
+        try testing.expect(std.mem.indexOf(u8, line, "const ") != null);
+        try testing.expect(std.mem.indexOf(u8, line, ": zx_abi.zx.Vec(") == null);
+        try testing.expect(std.mem.indexOf(u8, line, ": zx.Vec(") == null);
+
+        break;
+    } else return error.MissingVectorBinding;
+
+    try testing.expect(std.mem.indexOf(u8, bundle.types, "movemask16") != null);
+
+    for ([_][]const u8{ "Vec16x3", "Vec8x3", "Vec16x4", "Vec24" }) |name| {
+        try testing.expect(std.mem.indexOf(u8, bundle.types, name) == null);
+    }
+
+    try runGeneratedLoop(bundle.source, bundle.types,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "each lane contributes its high bit to the mask" {
+        \\    const alloc = std.testing.allocator;
+        \\
+        \\    try std.testing.expectEqual(@as(u16, 0), try gen.executeIn(alloc, 0x7f));
+        \\    try std.testing.expectEqual(@as(u16, 0xffff), try gen.executeIn(alloc, 0x80));
         \\}
     );
 }

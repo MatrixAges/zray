@@ -5,6 +5,29 @@
     <Args in={Sequence.NextInput} out={Finished.Output} />
 
     <Call
+        fn="@/analysis/state/list/emit/select_type"
+        in={{
+            type_id: $in.cursor.source.type_id,
+            state_active: $in.cursor.source.state_active,
+            represented: $in.cursor.conversion.selected,
+            type_kinds: $in.cursor.source.types.kinds
+        }}
+    />
+
+    <If on={$in.cursor.values.is_empty && $in.cursor.spans.is_empty}>
+        <If on={$ctx.select_type}>
+            <Call
+                fn="@/analysis/state/list/emit/emit_empty"
+                in={{ state: $in.emit, type_id: $in.cursor.source.type_id }}
+            />
+
+            <Return
+                value={{ emit: $ctx.emit_empty.state, value: $ctx.emit_empty.root }}
+            />
+        </If>
+    </If>
+
+    <Call
         fn="@/analysis/state/elements/materialize_type"
         in={{
             state: $in.emit,
@@ -40,16 +63,6 @@
             emit: $ctx.materialize_type.state,
             base: $ctx.origin.expression_base,
             rows: $ctx.build
-        }}
-    />
-
-    <Call
-        fn="@/analysis/state/list/emit/select_type"
-        in={{
-            type_id: $in.cursor.source.type_id,
-            state_active: $in.cursor.source.state_active,
-            represented: $in.cursor.conversion.selected,
-            type_kinds: $in.cursor.source.types.kinds
         }}
     />
 

@@ -13,21 +13,32 @@
 
     <If on={$in.cursor.static_list}>
         <Call
-            fn="@/analysis/static_list/lower"
-            in={{
-                emit: $in.emit,
-                ...$in.cursor.source.pick("type_id", "types"),
-                values: $in.cursor.values
-            }}
-        />
-
-        <Call
             fn="@/analysis/state/list/emit/select_type"
             in={{
                 type_id: $in.cursor.source.type_id,
                 state_active: $in.cursor.source.state_active,
                 represented: $in.cursor.conversion.selected,
                 type_kinds: $in.cursor.source.types.kinds
+            }}
+        />
+
+        <If on={$in.cursor.values.is_empty && $ctx.select_type}>
+            <Call
+                fn="@/analysis/state/list/emit/emit_empty"
+                in={{ state: $in.emit, type_id: $in.cursor.source.type_id }}
+            />
+
+            <Return
+                value={{ emit: $ctx.emit_empty.state, expression: $ctx.emit_empty.root }}
+            />
+        </If>
+
+        <Call
+            fn="@/analysis/static_list/lower"
+            in={{
+                emit: $in.emit,
+                ...$in.cursor.source.pick("type_id", "types"),
+                values: $in.cursor.values
             }}
         />
 

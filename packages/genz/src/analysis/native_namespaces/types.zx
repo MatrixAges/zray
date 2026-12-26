@@ -20,6 +20,7 @@ export default function (in: Input): Output {
         while: current => current.index < current.previous.length,
         next: current => {
             const previous = current.previous[current.index]
+            const reachable = current.source.reachable_types
 
             const selected = loop({
                 modules: current.source.modules,
@@ -35,6 +36,8 @@ export default function (in: Input): Output {
                         key({ modules: modules.modules, index: modules.index }) ==
                             modules.key
                     ) {
+                        const ids = modules.modules.type_ids[modules.index]
+
                         const bindings = loop({
                             claimed: modules.claimed,
                             types: modules.types,
@@ -45,17 +48,23 @@ export default function (in: Input): Output {
                         }, {
                             while: bindings => bindings.index < bindings.bindings.length,
                             next: bindings => {
-                                const slot = position({
-                                    names: bindings.names,
-                                    name: bindings.bindings[bindings.index]
-                                })
+                                const type_id: u64 = ids[bindings.index]
+                                const used = reachable.is_null ||
+                                    (type_id < reachable.length && reachable[type_id])
 
-                                if (!bindings.claimed[slot]) {
-                                    bindings.claimed[slot] = true
-                                    bindings.types = bindings.types.push({
-                                        module: bindings.module,
-                                        binding: bindings.index
-                                    }).value
+                                if (used) {
+                                    const slot = position({
+                                        names: bindings.names,
+                                        name: bindings.bindings[bindings.index]
+                                    })
+
+                                    if (!bindings.claimed[slot]) {
+                                        bindings.claimed[slot] = true
+                                        bindings.types = bindings.types.push({
+                                            module: bindings.module,
+                                            binding: bindings.index
+                                        }).value
+                                    }
                                 }
 
                                 bindings.index += 1

@@ -15,8 +15,14 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const seen: bool[] = Array.filled(in.type_count, false)
     const extra = markIds(seen, in.extra_roots)
-    const native = markNamespaces(extra, in.native_namespaces)
-    const marked = markScan(native, in.growth_scan)
+    const scan = in.growth_scan
+
+    const native = match {
+        scan.is_not_null && scan.reachable_functions.is_not_null => extra,
+        _ => markNamespaces(extra, in.native_namespaces)
+    }
+
+    const marked = markScan(native, scan)
     const roots: u32[] = []
 
     return loop({ i: 0, roots }, {
