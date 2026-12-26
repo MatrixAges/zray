@@ -10,6 +10,7 @@ import {
     StatementsKind as S
 } from "../model"
 import deadDiscard from "./dead_discard"
+import fieldRoot from "./field_root"
 import flatten from "./flatten"
 import trivial from "./trivial_binding"
 import typeSafe from "./type_safe"
@@ -131,7 +132,8 @@ export default function (in: Input): Output {
                     const tree = in.ast[0].expressions
                     const view = viewReceiver(tree, unwrapExpr(tree, in.breaks, rhs))
                     const simple_view =
-                        view.is_not_null && tree.tags[view] == E.Identifier
+                        view.is_not_null &&
+                        tree.tags[fieldRoot(tree, view)] == E.Identifier
 
                     const movable = match {
                         named || simple_view => false,

@@ -1237,7 +1237,11 @@ test "CZ-4: a single library entry keeps only the live record and reuses its lis
 
     defer analysis.deinit();
 
-    try testing.expect(analysis.value == .ir);
+    if (analysis.value == .diagnostic) {
+        std.debug.print("diagnostic ({s}): {s}\n", .{ @tagName(analysis.value.diagnostic.code), analysis.value.diagnostic.message });
+
+        return error.TestUnexpectedResult;
+    }
 
     var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analysis }});
 
@@ -1780,6 +1784,184 @@ test "both Zig modes preserve user value_0 and simplify the same loop bounds" {
     try runGeneratedLoop(readable.source, readable.types, runner);
 }
 
+test "CZ-3: local concrete bindings omit redundant nominal ABI and constructor types while literals retain types" {
+    const main_source =
+        \\import describe from "./helper"
+        \\
+        \\export type Input = { items: u8[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const row = describe(in.items)
+        \\    const empty: u8[] = []
+        \\
+        \\    return loop({ a: 0, b: 0, items: empty }, {
+        \\        while: s => s.a < row.a,
+        \\        next: s => {
+        \\            s.items = s.items.push(row.items[s.a]).value
+        \\            s.b += row.b
+        \\            s.a += 1
+        \\        },
+        \\        return: s => s.b + s.items[1]
+        \\    })
+        \\}
+    ;
+    const helper_source =
+        \\export type Input = u8[]
+        \\
+        \\export type Output = { a: u64, b: u64, items: u8[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const total = loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < in.length,
+        \\        next: s => {
+        \\            s.acc += in[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    return { a: in.length, b: total, items: in }
+        \\}
+    ;
+    const source =
+        \\export type Input = { items: u8[] }
+        \\
+        \\export type Row = { a: u64, b: u64, items: u8[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const row = describe(in.items)
+        \\    const empty: u8[] = []
+        \\
+        \\    return loop({ a: 0, b: 0, items: empty }, {
+        \\        while: s => s.a < row.a,
+        \\        next: s => {
+        \\            s.items = s.items.push(row.items[s.a]).value
+        \\            s.b += row.b
+        \\            s.a += 1
+        \\        },
+        \\        return: s => s.b + s.items[1]
+        \\    })
+        \\}
+        \\
+        \\function describe(items: u8[]): Row {
+        \\    const total = loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < items.length,
+        \\        next: s => {
+        \\            s.acc += items[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\
+        \\    return { a: items.length, b: total, items }
+        \\}
+    ;
+
+    var analysis = try compiler.project.analyze(testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_source },
+        .{ .path = "helper.zx", .source = helper_source },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("diagnostic ({s}): {s}\n", .{ @tagName(analysis.value.diagnostic.code), analysis.value.diagnostic.message });
+
+        return error.TestUnexpectedResult;
+    }
+
+    var bundle = try compiler.zig.emitModules(testing.allocator, &analysis);
+
+    defer bundle.deinit();
+
+    const body = try executeInBody(bundle.entry.source);
+
+    errdefer std.debug.print("generated entry:\n{s}\n", .{body});
+
+    const state = std.mem.sliceTo(body[try findLoopStateLine(body)..], '\n');
+
+    try testing.expect(hasNumbered(state, "var s", ": zx_abi."));
+    try testing.expect(std.mem.indexOf(u8, state, " = .{") != null);
+
+    var lines = std.mem.tokenizeScalar(u8, body, '\n');
+    var found_call = false;
+
+    while (lines.next()) |line| {
+        const eq = std.mem.indexOf(u8, line, " = ") orelse continue;
+        const lhs = line[0..eq];
+        const rhs = line[eq + 3 ..];
+
+        if (isNumberedDecl(line, "const v") and !std.mem.startsWith(u8, rhs, ".{")) {
+            try testing.expect(!hasNumbered(lhs, "const v", ": zx_abi.typ_"));
+            try testing.expect(!hasNumbered(lhs, "const v", ": zx_abi.val_"));
+
+            if (std.mem.indexOf(u8, rhs, "try ") != null) {
+                try testing.expect(hasNumbered(line, "const v", " = "));
+
+                found_call = true;
+            }
+        }
+
+        const colon = std.mem.indexOf(u8, lhs, ": ") orelse continue;
+        const ty = lhs[colon + 2 ..];
+
+        if (!std.mem.startsWith(u8, rhs, ty)) continue;
+        try testing.expect(!std.mem.startsWith(u8, rhs[ty.len..], ".fromSlice("));
+        try testing.expect(!std.mem.startsWith(u8, rhs[ty.len..], ".empty;"));
+    }
+
+    try testing.expect(found_call);
+
+    try emitAndRun(source,
+        \\test "the accumulated row uses the helper and copied bytes" {
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    const result = try gen.execute(&arena, .{ .items = &.{ 2, 5, 9 } });
+        \\    try testing.expectEqual(@as(u64, 53), result);
+        \\}
+    );
+}
+
+test "CZ-3: field-chain .view() bindings inline and literal @intCast index simplifies to ptr[N]" {
+    const source =
+        \\export type Input = { nums: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.nums[0] + in.nums[1]
+        \\}
+    ;
+
+    var ast = try compileZx(source);
+
+    defer freeZig(&ast);
+
+    const body = try executeInBody(ast.source);
+
+    errdefer std.debug.print("generated entry:\n{s}\n", .{body});
+
+    for ([_][]const u8{ ".ptr[0]", ".ptr[1]", ".len" }) |pattern| {
+        try testing.expect(std.mem.indexOf(u8, body, pattern) != null);
+    }
+
+    try testing.expect(std.mem.indexOf(u8, body, ".view()") == null);
+    try testing.expect(std.mem.indexOf(u8, body, "@intCast(@as(") == null);
+
+    try emitAndRun(source,
+        \\test "sum the first two elements and check the second bound" {
+        \\    const sum = try gen.executeIn(testing.allocator, .{ .nums = &.{ 3, 7, 11 } });
+        \\    try testing.expectEqual(@as(u64, 10), sum);
+        \\    try testing.expectError(error.IndexOutOfBounds, gen.executeIn(testing.allocator, .{ .nums = &.{3} }));
+        \\}
+    );
+}
+
 test "CZ-3: compact Zig reads list length and elements directly and inlines literal casts" {
     var ast = try compileZx(
         \\export type Input = { items: u32[] }
@@ -2057,6 +2239,102 @@ fn emitAndRun(source: []const u8, comptime runner: []const u8) !void {
     ;
 
     try runGeneratedLoop(bundle.source, bundle.types, imports ++ runner);
+}
+
+test "CZ-4: owned loop-carried list updates emit drop without duplicate/mem while aliased snapshots preserve duplicate" {
+    const init =
+        \\export type Item = { nums: u64[] }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const ring0: Item[] = Array.withCapacity(8)
+        \\
+        \\    const ring = loop({ i: 0, ring: ring0 }, {
+        \\        while: s => s.i < 8,
+        \\        next: s => {
+        \\            s.ring = s.ring.appendAssumeCapacity(item(s.i))
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ring
+        \\    })
+        \\
+        \\    return loop({ i: 0, acc: 0, ring }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            const idx = s.i % 8
+        \\
+    ;
+    const owned =
+        \\
+        \\            s.acc += s.ring[idx].nums[0]
+        \\            s.ring[idx] = item(s.i + 8)
+        \\
+    ;
+    const aliased =
+        \\            const snap = s.ring
+        \\
+        \\            s.ring[idx] = item(s.i + 8)
+        \\            s.acc += snap[idx].nums[0]
+        \\
+    ;
+    const finish =
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc * 100 + s.ring[0].nums[0]
+        \\    })
+        \\}
+        \\
+        \\function item(n: u64): Item {
+        \\    const nums: u64[] = Array.withCapacity(1)
+        \\
+        \\    return { nums: nums.appendAssumeCapacity(n) }
+        \\}
+    ;
+
+    for ([_]bool{ false, true }) |snapshot| {
+        const source: []const u8 = if (snapshot) init ++ aliased ++ finish else init ++ owned ++ finish;
+        var analysis = try compiler.project.analyze(testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx" });
+
+        defer analysis.deinit();
+
+        if (analysis.value == .diagnostic) {
+        std.debug.print("diagnostic ({s}): {s}\n", .{ @tagName(analysis.value.diagnostic.code), analysis.value.diagnostic.message });
+
+        return error.TestUnexpectedResult;
+    }
+
+        var lib = try compiler.library.link(testing.allocator, &.{.{ .name = ".", .analysis = &analysis }});
+
+        defer lib.deinit();
+
+        var bundle = try compiler.zig.emitLibrary(testing.allocator, &lib);
+
+        defer bundle.deinit();
+
+        for ([_][]const u8{ "fn duplicate(", "fn reserveExclusive(" }) |helper| {
+            try testing.expectEqual(snapshot, std.mem.indexOf(u8, bundle.types, helper) != null);
+        }
+
+        if (!snapshot) {
+            try testing.expect(std.mem.indexOf(u8, bundle.types, "pub fn drop(") != null);
+
+            for ([_][]const u8{ "fn allocate(", "pub const mem", "pub fn convert(" }) |helper| {
+                try testing.expect(std.mem.indexOf(u8, bundle.types, helper) == null);
+            }
+        }
+
+        try emitAndRun(source,
+            \\test "nine replacements read old values zero through eight and leave sixteen in slot zero" {
+            \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+            \\    defer arena.deinit();
+            \\
+            \\    try testing.expectEqual(@as(u64, 3616), try gen.execute(&arena, 9));
+            \\}
+        );
+    }
 }
 
 test "CZ-4: replacing preallocated records keeps drop without growth or unused vector operations" {

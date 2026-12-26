@@ -1,0 +1,25 @@
+export type Input = { kinds: u8[], reachable_types?: bool[] }
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const mask = in.reachable_types
+
+    if (mask.is_null) {
+        return in.kinds
+    }
+
+    const kinds: u8[] = []
+
+    return loop({ i: 0, kinds }, {
+        while: s => s.i < in.kinds.length,
+        next: s => {
+            if (mask[s.i]) {
+                s.kinds = s.kinds.push(in.kinds[s.i]).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.kinds
+    })
+}

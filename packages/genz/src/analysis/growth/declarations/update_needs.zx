@@ -5,8 +5,10 @@ import { kind_list } from "core/type_table/const"
 
 import heapSource from "../../collections/update/heap_source"
 import { closure } from "../../types"
+import listUses from "./list_uses"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Expressions as Operands } from "../../collections/update/heap_source"
 import type { GrowthInput } from "../../string_append"
 
 export type Input = GrowthInput & { selected: bool[] }
@@ -66,12 +68,20 @@ function analyze(
         return { mutate: false, duplicate: false, reserve: false }
     }
 
+    const expressions = table.pick(
+        "kinds",
+        "types",
+        "lhs",
+        "rhs",
+        "extra"
+    )
+
     if (!table.kinds.some(tag => tag == ExpressionKind.Iteration)) {
         return {
             duplicate: true,
             reserve: table.kinds.some((tag, i) =>
                 tag == ExpressionKind.ListUpdate &&
-                needsReserve(scan.selected, table, table.rhs[i])
+                needsReserve(scan.selected, expressions, table.rhs[i])
             ),
             mutate: table.kinds.some((tag, i) =>
                 tag == ExpressionKind.ListUpdate &&
@@ -87,18 +97,10 @@ function analyze(
 
     const allocated = Array.filled(types.kinds.length, false)
 
-    const expressions = table.pick(
-        "kinds",
-        "types",
-        "lhs",
-        "rhs",
-        "extra"
-    )
-
     const carried = Array.filled(symbols, false)
     const read = Array.filled(symbols, false)
     const scope_origin: u32?[] = Array.filled(symbols, null)
-    const inspected = inspections(table)
+    const uses = listUses(table)
 
     const sources = loop({
         i: 0,
@@ -137,12 +139,11 @@ function analyze(
                         if (sym.is_not_null && sym < symbols) {
                             const val = table.extra[base + 1 + count + b.j]
 
-                            if (types.kinds[table.types[val]] == kind_list) {
-                                const origin = sourceSymbol(table, val)
-
-                                if (origin.is_not_null) {
-                                    b.origins[sym] = origin
-                                }
+                            if (table.kinds[val] == ExpressionKind.Object) {
+                                b.origins[sym] =
+                                    objectOrigin(expressions, types.kinds, val)
+                            } else if (types.kinds[table.types[val]] == kind_list) {
+                                b.origins[sym] = sourceSymbol(expressions, val)
                             }
                         }
 
@@ -153,12 +154,12 @@ function analyze(
             } else if (external) {
                 s.roots = s.roots.push(ty).value
             } else if (types.kinds[ty] == kind_list) {
-                const origin = heapSource([expressions, integers.narrow(s.i)])
+                const id = integers.narrow(s.i)
+                const origin = heapSource([expressions, id])
+                const symbol = sourceSymbol(expressions, id)
 
-                const symbol = sourceSymbol(table, integers.narrow(s.i))
-
-                if (!inspected[s.i] && symbol.is_not_null) {
-                    if (s.read[symbol]) {
+                if (uses[s.i].is_not_zero && symbol.is_not_null) {
+                    if (s.read[symbol] || uses[s.i] > 1) {
                         s.roots = s.roots.push(ty).value
                     }
 
@@ -190,7 +191,7 @@ function analyze(
                 const list = table.types[target]
 
                 if (types.kinds[list] == kind_list) {
-                    const symbol = sourceSymbol(table, target)
+                    const symbol = sourceSymbol(expressions, target)
                     const carried_root = symbol.is_not_null && isCarried(
                         sources.carried,
                         sources.scope_origin,
@@ -241,28 +242,10 @@ function isCarried(carried: bool[], origins: u32?[], start: u32): bool {
     })
 }
 
-function needsReserve(selected: bool[], table: Expressions, target: u32): bool {
+function needsReserve(selected: bool[], table: Operands, target: u32): bool {
     const symbol = sourceSymbol(table, target)
 
     return selected[table.types[target]] || symbol.is_null || symbol.is_not_zero
-}
-
-function inspections(table: Expressions): bool[] {
-    const inspected = Array.filled(table.kinds.length, false)
-
-    return loop({ i: 0, inspected }, {
-        while: s => s.i < table.kinds.length,
-        next: s => {
-            const tag = table.kinds[s.i]
-
-            if (tag == ExpressionKind.Index || tag == ExpressionKind.Length) {
-                s.inspected[table.lhs[s.i]] = true
-            }
-
-            s.i += 1
-        },
-        return: s => s.inspected
-    })
 }
 
 function forwarded(tag: ExpressionKind): bool {
@@ -275,10 +258,38 @@ function forwarded(tag: ExpressionKind): bool {
     }
 }
 
-function sourceSymbol(table: Expressions, target: u32): u32? {
+function sourceSymbol(table: Operands, target: u32): u32? {
     const tag = table.kinds[target]
     const projection = tag == ExpressionKind.Field || tag == ExpressionKind.TupleField
     const base = projection ? table.lhs[target] : target
 
     return table.kinds[base] == ExpressionKind.Reference ? table.lhs[base] : null
+}
+
+function objectOrigin(table: Operands, kinds: u8[], id: u32): u32? {
+    const base: u64 = table.lhs[id]
+    const count: u64 = table.rhs[id]
+    const first = base + 1 + count
+    const origin: u32? = null
+
+    return loop({ i: first, origin, valid: true }, {
+        while: s => s.valid && s.i < first + count,
+        next: s => {
+            const field = table.extra[s.i]
+
+            if (kinds[table.types[field]] == kind_list) {
+                const symbol = sourceSymbol(table, field)
+
+                if (symbol.is_not_null) {
+                    s.valid = s.origin.is_null || s.origin == symbol
+                    s.origin = symbol
+                } else {
+                    s.valid = heapSource([table, field]).allocated
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.valid ? s.origin : null
+    })
 }

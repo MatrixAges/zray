@@ -44,6 +44,8 @@ export default function (in: Input): Output {
             current.index < current.source.types.kinds.length,
         next: current => {
             const index = current.index
+            const mask = current.source.reachable_types
+            const reachable = mask.is_null || mask[index]
             const target = kind(current.source.types.kinds[index])
             const named = isNamed(target)
             const first = current.source.types.first[index]
@@ -111,8 +113,6 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    const mask = current.source.reachable_types
-                    const reachable = mask.is_null || mask[index]
                     const fresh = current.source.names.is_null || !current.claimed[slot]
 
                     if (reachable && fresh) {
@@ -268,7 +268,7 @@ export default function (in: Input): Output {
                     ...current,
                     values: current.values.push(value).value,
                     layouts: current.layouts.push(layout).value,
-                    has_lists: current.has_lists || target == Kind.List,
+                    has_lists: current.has_lists || (reachable && target == Kind.List),
                     index: current.index + 1
                 }
             }

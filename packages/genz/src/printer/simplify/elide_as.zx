@@ -65,12 +65,6 @@ export default function (in: Input): Output {
             _ => false
         }
 
-        const substituted = tree.tags[frame.id] == E.Identifier
-
-        if (substituted && isSafeTypedLiteral(in, inner)) {
-            return { ...frame, id, flags: 0 }
-        }
-
         const candidate = duplicate || annotated || literal
 
         const safe_float =

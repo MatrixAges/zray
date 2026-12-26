@@ -1,0 +1,91 @@
+import bytes from "std:bytes"
+
+import { ExpressionsKind as E } from "../model"
+import elideAs from "./elide_as"
+import exprEquals from "./expr_eq"
+import unwrapExpr from "./unwrap"
+
+import type { Expressions, Step } from "../model"
+
+export type Input = [Step, u32, u32]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [input, annotation, value] = in
+
+    const tree = input.ast[0].expressions
+    const ann = unwrapExpr(tree, input.breaks, annotation)
+    const val = resolve(input, value)
+
+    if (input.frame.index.is_not_zero) {
+        const field = tree.field_name[input.frame.index - 1]
+
+        return isNominalAbiType(tree, ann) ||
+            (bytes.equals(field, "empty".bytes) && exprEquals(tree, ann, val))
+    }
+
+    const kind = tree.tags[val]
+    const row = tree.offsets[val]
+
+    if (kind == E.Call || kind == E.Field) {
+        const member = kind == E.Call ? tree.call_callee[row] : val
+        const name = kind == E.Call ? "fromSlice" : "empty"
+        const offset = tree.offsets[member]
+
+        if (tree.tags[member] == E.Field &&
+            bytes.equals(tree.field_name[offset], name.bytes)) {
+                const recv = unwrapExpr(tree, input.breaks, tree.field_target[offset])
+
+                if (exprEquals(tree, ann, recv)) {
+                    return true
+                }
+            }
+    }
+
+    return isNominalAbiType(tree, ann) && isConcreteRhs(input, val)
+}
+
+function resolve(input: Step, id: u32): u32 {
+    const resolved = elideAs({
+        ...input.pick("ast", "scopes", "breaks"),
+        frame: { ...input.frame, id, flags: 0 }
+    })
+
+    return resolved.id
+}
+
+function isNominalAbiType(tree: Expressions, ann: u32): bool {
+    const row = tree.offsets[ann]
+    const kind = tree.tags[ann]
+
+    if (kind == E.Field) {
+        const target = tree.field_target[row]
+
+        if (tree.tags[target] != E.Identifier ||
+            !bytes.equals(tree.identifier[tree.offsets[target]], "zx_abi".bytes)) {
+                return false
+            }
+    } else if (kind != E.Identifier) {
+        return false
+    }
+
+    const name = kind == E.Field ? tree.field_name[row] : tree.identifier[row]
+
+    return bytes.startsWithText(name, 0, "typ_") || bytes.startsWithText(name, 0, "val_")
+}
+
+function isConcreteRhs(input: Step, val: u32): bool {
+    const tree = input.ast[0].expressions
+
+    return match tree.tags[val] {
+        E.Identifier => true,
+        E.Field => true,
+        E.Index => true,
+        E.Dereference => true,
+        E.Call => true,
+        E.TryValue =>
+            tree.tags[resolve(input, tree.try_value[tree.offsets[val]])] == E.Call,
+        _ => false
+    }
+}

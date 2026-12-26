@@ -7,6 +7,7 @@ import {
 } from "../model"
 import booleanType from "./boolean_type"
 import exprEquals from "./expr_eq"
+import fieldRoot from "./field_root"
 import unwrapExpr from "./unwrap"
 import viewReceiver from "./view_receiver"
 
@@ -50,7 +51,10 @@ export default function (in: Input): Output {
     const receiver = viewReceiver(tree, id)
 
     if (receiver.is_not_null) {
-        return stableIdentifier(input, receiver, true)
+        const root = fieldRoot(tree, receiver)
+        const local = root == receiver
+
+        return (local || count <= 2) && stableIdentifier(input, root, local)
     }
 
     if (tree.tags[id] != E.Unary && literal(tree, id)) {
@@ -61,14 +65,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const root = loop({ id, depth: 0 }, {
-        while: s => tree.tags[s.id] == E.Field && s.depth < 4,
-        next: s => {
-            s.id = tree.field_target[tree.offsets[s.id]]
-            s.depth += 1
-        },
-        return: s => s.id
-    })
+    const root = fieldRoot(tree, id)
 
     return stableIdentifier(input, root, false)
 }

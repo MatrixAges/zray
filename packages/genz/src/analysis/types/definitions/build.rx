@@ -83,6 +83,7 @@
                 "has_stores"
             ),
             growth_scan: $ctx.growth_scan,
+            reachable_types: $ctx.reachable_types,
             abi: $ctx.fields,
             state: $ctx.build
         }}
@@ -93,13 +94,18 @@
     </If>
 
     <Call
+        fn="reachable_kinds"
+        in={{ kinds: $in.types.kinds, reachable_types: $ctx.reachable_types }}
+    />
+
+    <Call
         module="map"
         in={{
             ...$in.pick("origin", "declaration_base", "exported"),
             abi: $ctx.fields,
             state: $ctx.build,
             growth: $ctx.growth,
-            kinds: $in.types.kinds
+            kinds: $ctx.reachable_kinds
         }}
     />
 
@@ -152,7 +158,7 @@
                 maps: $ctx.map
             },
             arena: $ctx.arena,
-            kinds: $in.types.kinds
+            kinds: $ctx.reachable_kinds
         }}
     />
 
@@ -206,7 +212,7 @@
             arena: $ctx.arena,
             vectors: $ctx.vector,
             mem: $ctx.mem,
-            kinds: $in.types.kinds,
+            kinds: $ctx.reachable_kinds,
             first: $in.types.first
         }}
     />

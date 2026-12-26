@@ -9,6 +9,7 @@ import programNeedsParallelMap from "../../parallel_map_runtime/program_needs_pa
 import { programNeedsGrowth as stringAppendNeedsGrowth } from "../../string_append"
 import { programHasVectors } from "../../vector_runtime"
 import reachableFunctions from "./reachable_functions"
+import reachableKinds from "./reachable_kinds"
 import reachableTypes from "./reachable_types"
 
 import type { GrowthNeeds } from "../../growth/declarations/program_needs_growth"
@@ -33,7 +34,8 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const kinds = in.types.kinds
+    const reachable = reachableTypes(in.pick("types", "root_types"))
+    const kinds = reachableKinds({ kinds: in.types.kinds, reachable_types: reachable })
     const has_lists = kinds.some(raw => kind(raw) == Kind.List)
     const has_maps = programHasMaps({ kinds })
 
@@ -56,6 +58,7 @@ export default function (in: Input): Output {
                 "has_stores"
             ),
             force_growth: false,
+            reachable_types: reachable,
             growth_scan: resolved_scan
         }),
         _ => {
@@ -92,7 +95,7 @@ export default function (in: Input): Output {
     })
 
     const mem = programNeedsMem({
-        kinds,
+        kinds: in.types.kinds,
         first: in.types.first,
         has_lists,
         has_growth: growth_active && growth.mutate,
@@ -149,8 +152,6 @@ export default function (in: Input): Output {
         },
         return: s => s.bits
     })
-
-    const reachable = reachableTypes(in.pick("types", "root_types"))
 
     return { bits: runtime, types_hash: typesHash(reachable) }
 }

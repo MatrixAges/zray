@@ -1,7 +1,13 @@
 import bytes from "std:bytes"
 
-import { Action, ByteSource, ExpressionsKind, Token } from "../model"
-import { elideAs, viewReceiver } from "../simplify"
+import {
+    Action,
+    ByteSource,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind,
+    Token
+} from "../model"
+import { elideAs, typed_ctx, viewReceiver } from "../simplify"
 import compactBinary from "./compact_binary"
 
 import type { Step, Frame } from "../model"
@@ -135,7 +141,7 @@ export default function (in: Input): Output {
 
     const right = match kind {
         ExpressionsKind.FixedArrayType => tree.fixed_array_type_element[row],
-        ExpressionsKind.Index => tree.index_index[row],
+        ExpressionsKind.Index => indexOperand(in, frame, tree.index_index[row]),
         _ => tree.range_end[row],
     }
 
@@ -211,4 +217,33 @@ export default function (in: Input): Output {
         }).value,
         _ => operands
     }
+}
+
+function indexOperand(input: Step, frame: Frame, right: u32): u32 {
+    const tree = input.ast[0].expressions
+    const context = input.pick("ast", "scopes", "breaks")
+    const cast = elideAs({ ...context, frame: { ...frame, id: right } })
+    const row = tree.offsets[cast.id]
+
+    if (tree.tags[cast.id] != ExpressionsKind.Builtin ||
+        tree.builtin_name[row] != B.IntCast) {
+            return right
+        }
+
+    const args = tree.builtin_arguments[row]
+
+    if (!args.is_single) {
+        return right
+    }
+
+    const inner = elideAs({
+        ...context,
+        frame: {
+            ...frame,
+            id: args[0],
+            flags: typed_ctx
+        }
+    })
+
+    return tree.tags[inner.id] == ExpressionsKind.Integer ? inner.id : right
 }

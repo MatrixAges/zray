@@ -40,6 +40,7 @@ export type Input = TypeTable.Pick(
     force_growth: bool,
     has_stores: bool,
     growth_scan?: GrowthInput,
+    reachable_types?: bool[],
     selected: bool[],
     element_storage: bool[],
     state_elements: bool[]
@@ -69,15 +70,21 @@ export default function (in: Input): Output {
 
     const storage = in.pick("selected", "element_storage", "state_elements")
 
-    const mutate = stores || in.kinds.some((tag, i) => match kind(tag) {
-        Kind.Map => true,
-        Kind.Set => true,
-        Kind.List => stateStored({
-            ...storage,
-            types: scan.types,
-            list: integers.narrow(i)
-        }),
-        _ => false
+    const mask = in.reachable_types
+
+    const mutate = stores || in.kinds.some((tag, i) => {
+        const used = mask.is_null || mask[i]
+
+        return used && match kind(tag) {
+            Kind.Map => true,
+            Kind.Set => true,
+            Kind.List => stateStored({
+                ...storage,
+                types: scan.types,
+                list: integers.narrow(i)
+            }),
+            _ => false
+        }
     })
 
     const needs = scanExpressions(scan.types, scan.body_expressions, {
@@ -117,6 +124,7 @@ export default function (in: Input): Output {
 }
 
 function needsConversion(types: Input): bool {
+    const mask = types.reachable_types
     const minimum_nodes: u64 = 6
     const leaf: ConversionRow = { nodes: 1, has_list: false }
     const rows = Array.filled(types.kinds.length, leaf)
@@ -146,13 +154,15 @@ function needsConversion(types: Input): bool {
                         const row = conversionRow(types, s.i, s.rows)
                         const previous = s.rows[s.i]
                         const large = row.nodes >= minimum_nodes
+                        const reachable = mask.is_null || mask[s.i]
+                        const selected = reachable && types.selected[s.i]
                         const nodes = large ? minimum_nodes : row.nodes
                         const changed = nodes != previous.nodes ||
                             row.has_list != previous.has_list
 
                         s.rows[s.i] = { nodes, has_list: row.has_list }
                         s.changed = s.changed || changed
-                        s.found = large && row.has_list
+                        s.found = selected && large && row.has_list
                     }
 
                     s.i += 1

@@ -1,5 +1,6 @@
 import { binding } from "./declaration"
 import { Action, ByteSource, StatementsKind, Token } from "./model"
+import { omitBindingType } from "./simplify"
 import { branch, loopValue as iteration, scope, value } from "./statement"
 
 import type { Step, Frame } from "./model"
@@ -14,35 +15,54 @@ export default function (in: Input): Output {
     const id = tree.offsets[in.frame.id]
     const row: u64 = id
 
-    const name: Frame = {
-        action: Action.Identifier,
-        token: Token.Empty,
-        bytes: ByteSource.None,
-        id,
-        count: 0,
-        index: 0,
-        number: 0,
-        flags: 0,
-        prec: 0
+    const constant = kind == StatementsKind.Constant
+
+    if (constant || kind == StatementsKind.Variable) {
+        const name: Frame = {
+            action: Action.Identifier,
+            token: Token.Empty,
+            bytes: constant ? ByteSource.StatementConstant : ByteSource.StatementVariable,
+            id,
+            count: 0,
+            index: 0,
+            number: 0,
+            flags: 0,
+            prec: 0
+        }
+
+        const rhs = match {
+            in.frame.flags.is_not_zero => in.frame.count,
+            constant => tree.constant_value[row],
+            _ => tree.variable_value[row]
+        }
+
+        const annotation = match {
+            constant => tree.constant_type_expr[row],
+            _ => tree.variable_type_expr[row]
+        }
+
+        const exported = match {
+            constant => tree.constant_exported[row],
+            _ => tree.variable_exported[row]
+        }
+
+        const omit = match {
+            exported => false,
+            annotation.is_null => false,
+            _ => omitBindingType(in, annotation, rhs)
+        }
+
+        return binding({
+            name,
+            projection: in.frame.index,
+            type_expr: omit ? null : annotation,
+            value: rhs,
+            exported: constant && exported,
+            mutable: !constant && in.frame.number.is_zero
+        })
     }
 
     return match kind {
-        StatementsKind.Constant => binding({
-            name: { ...name, bytes: ByteSource.StatementConstant },
-            projection: in.frame.index,
-            type_expr: tree.constant_type_expr[row],
-            value: in.frame.flags.is_not_zero ? in.frame.count : tree.constant_value[row],
-            exported: tree.constant_exported[row],
-            mutable: false
-        }),
-        StatementsKind.Variable => binding({
-            name: { ...name, bytes: ByteSource.StatementVariable },
-            projection: in.frame.index,
-            type_expr: tree.variable_type_expr[row],
-            value: in.frame.flags.is_not_zero ? in.frame.count : tree.variable_value[row],
-            exported: false,
-            mutable: in.frame.number.is_zero
-        }),
         StatementsKind.ForLoop => iteration(in),
         StatementsKind.WhileLoop => iteration(in),
         StatementsKind.Branch => branch(in),
