@@ -55,10 +55,12 @@ zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 - `zxc pkg index` — レジストリインデックス内のパッケージを表示
 - `zxc pkg resolve` — インデックスからバージョン範囲を解決
 
+スコープ付きパッケージは `pkg.yaml`（`name`、`dependencies`、および `workspace:~scope/pkg@^1.0.0` のような `workspace:` 指定）で `~scope/pkg` 形式を使用します。`@` はパスプレフィックス専用です。また、`pkg.yaml` の `prefixes` にパッケージ全体のパス別名（例: `"@ops": shared/ops`）を定義し、`@ops/<subpath>` としてインポートできます。
+
 ### ヘルプとパス解決
 
 すべての階層で `--help` または `-h`（`zxc --help`、`zxc build --help`、`zxc pkg --help`、`zxc pkg init --help`）が使えます。
 
-相対インポートはインポート元ファイルから、`@/` は CLI の作業ディレクトリから解決します。ローカルと自動化で同じ意味になるよう、意図したプロジェクトルートから実行してください。
+相対インポート（`./`、`../`、`../../`）と数値指定の親階層パス（`..N/`）は、所属パッケージルート内でインポート元ファイルから解決します。祖先ディレクトリアンカー（`^<dir>/`）、パッケージルート `@/`、および `@<prefix>/` 別名は所属パッケージルート（プロジェクト設定がない場合は CLI の作業ディレクトリ）から解決し、スコープ付き外部パッケージには `~scope/pkg` を使用します。ローカルと自動化で同じ意味になるよう、意図したプロジェクトルートから実行してください。
 
 続いて[診断](/docs/troubleshooting)または [Zig ホストとの統合](/docs/host-integration)を読んでください。

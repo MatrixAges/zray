@@ -60,16 +60,23 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - `.listener.zx`：事件监听器定义。
     - `.d.zx`：底层原生接口声明（应用层一般不写）。
     - `.rx` / `.gateway.rx` / `.entry.rx`：RX 流程编排与网关/入口模块。
-- **包清单 `pkg.yaml` 边界**：应用/可执行程序/服务使用 `entry`，**仅接受包内 `.rx` 文件（含 `.gateway.rx`）**；库包使用 `exports`（与 `entry` 互斥），编排模块直指 `.rx`，纯计算/类型/常量直指 `.zx`，无需空 `.rx` 包装。
+- **包清单 `pkg.yaml` 边界**：
+    - 应用/可执行程序/服务使用 `entry`，**仅接受包内 `.rx` 文件（含 `.gateway.rx`）**；库包使用 `exports`（与 `entry` 互斥），编排模块直指 `.rx`，纯计算/类型/常量直指 `.zx`，无需空 `.rx` 包装。
+    - **作用域包命名切换为 `~scope/pkg`**：全面替代旧 `@scope/pkg`；包名中严禁出现 `@`（`name` / `dependencies` / `dev_dependencies` / `zxc pkg init` 写 `@scope/name` 直接报错 `invalid package name; use lowercase name or ~scope/name`）；`workspace:` 依赖支持 `workspace:~`、`workspace:~1.2.0` 与 `workspace:~scope/b@^2.0.0`。
+    - **可选包级 `prefixes` 路径别名**：支持在 `pkg.yaml` 顶层声明 `prefixes: { "@<name>": "<dir>" }`（key 匹配 `^@[a-zA-Z0-9_-]+$`，value 为相对当前包源码根的规范化包内目录路径）。
 - **命名约定**：
     - 文件名统一小写 `snake_case`（仅 `labels/` 目录允许 `PascalCase`）。
     - 变量、参数、对象字段、常量：`snake_case`；函数名：`camelCase`；类型、枚举名、联合名与变体名：`PascalCase`。
 - **`.zx` 文件标准结构顺序**（`zxc format` 自动校验并排序）：
-    1. 值导入（`import ... from "..."`，按 `std:*` → 跨包 → `@/` 包根 → 相对路径分组；枚举与标签联合既是类型又是值，凡作为值/构造器/`match` 或 `switch` 分支/`.count` 使用时，必须直接用 `import { JsonValue } from "std:json"`，单条导入同时引入类型与值）
-    2. 类型导入（`import type { ... } from "..."`；用于纯类型与能力类型，或仅作类型标注、完全不当值使用的枚举/标签联合，严禁将 `import type` 引入的枚举/标签联合当值使用）
-    3. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、`export type Output = ...`）
-    4. `export default function (in: Input): Output { ... }`（或具名导出函数）
-    5. 文件内私有纯函数（**必须写在 `export default function` 之后**）
+    1. **Group 0 — 文件内局部前缀声明**（置于最顶部，与下方导入空一行）：`import prefix <name> from "<base>"`（按 `<name>` 字典序排列；`prefix` 为上下文关键字，普通默认导入 `import prefix from "./prefix"` 仍合法；严禁 `export prefix` 与 `import type prefix`）
+    2. **值导入**（`import ... from "..."`，按以下 3 组及组内顺序排列；枚举与标签联合既是类型又是值，凡作为值/构造器/`match` 或 `switch` 分支/`.count` 使用时，必须直接用 `import { JsonValue } from "std:json"`，单条导入同时引入类型与值）：
+        - **Group 1（内置与外部包）**：`std:*` → `zig:*` → `c:` → `<pkg>/...` 与 `~scope/pkg/...`
+        - **Group 2（包内命名锚点）**：`@/` → `@<prefix>/` → `^<dir>/`
+        - **Group 3（局部相对路径）**：`..N/`（按层数 `N` 降序再按子路径字典序）→ `../../` → `../` → `./`
+    3. **Group 4 — 类型导入**（`import type { ... } from "..."`，内部子顺序与值导入 Group 1–3 一致；用于纯类型与能力类型，或仅作类型标注、完全不当值使用的枚举/标签联合，严禁将 `import type` 引入的枚举/标签联合当值使用）
+    4. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、`export type Output = ...`）
+    5. `export default function (in: Input): Output { ... }`（或具名导出函数）
+    6. 文件内私有纯函数（**必须写在 `export default function` 之后**）
 - **硬性长度与注释约束**：
     - 普通 `.zx` 建议 ≤180 行，180–360 行为复杂状态机/算法缓冲区间，`zxc lint` 硬上限 **360 行**（超限时按职责拆到同名子目录，禁止删空行压行或造纯转发壳）。
     - 本仓 `.zx`/`.rx` 源码**禁止任何形式的注释**（`//`、`/* ... */`、`<!-- ... -->`），用清晰命名和小函数表达意图。
@@ -531,17 +538,19 @@ export default function (in: Input): Output {
 ### 3.1 模块声明、路径解析与直转简写
 
 - 每个普通 `.rx` 文件以 `<Module>` 为根（不加 `name`，不套 `<Pipeline>`），靠规范化文件路径区分身份。
-- 先 `<Type from="..." as="..." />`（`as` 必填且模块内唯一）与 `<State from="..." as="..." />`，再写 `<Args in={...} out={...} />`（最多一个，无输入/输出写 `void`），随后是编排步骤。
+- `<Module>` 顶部先写 `<Prefix as="<name>" from="<base>" />`（纯编译期局部前缀声明，由 `zxc format` 自动置顶，位于 `<Type>`、`<State>`、`<Args>` 及所有执行节点之前），接着写 `<Type from="..." as="..." />`（`as` 必填且模块内唯一）与 `<State from="..." as="..." />`，再写 `<Args in={...} out={...} />`（最多一个，无输入/输出写 `void`），随后是编排步骤。
 - **单函数直转简写**：`<Module fn="./calculate_total" />`（自动继承目标 `Input`/`Output`，不可再包含任何子标签）。
 - **路径规则**：
-    - `Call.fn` / `Type.from` 省略 `.zx`（`Type.from` 亦省前导 `./`，保留 `../` 和 `@/`）；`Call.module` 省略 `.rx`（支持 `users/load`、`./load`、`../users/load`、`@/users/load`）。
-    - 命名导出函数调用写 `<Call fn="totals.calculateTotal" in={$in} />`：先查完整文件/目录入口，找不到时按最后一个 `.` 拆分查找模块的公开具名导出（**严禁指向私有纯函数**），结果名为 `$ctx.calculateTotal`。
+    - `Call.fn`、`Call.module`、`Module.fn`、`Type.from`、`State.from`、`Import.from` 均统一支持 `./`、`../`、`../../`、`..N/`、`^<dir>/`（及多段消歧 `^<parent>/<dir>/`）、`@/`、`@<name>/`（文件内 `<Prefix>` 或 `pkg.yaml` `prefixes`）、`~scope/pkg/...` 与 `<pkg>/...`。
+    - `Call.fn` / `Type.from` 省略 `.zx`（`Type.from` 亦省前导 `./`，保留 `../`、`..N/`、`^<dir>/`、`@/`、`@<name>/` 等前缀）；`Call.module` 省略 `.rx`。
+    - 命名导出函数调用支持任意上述路径写法后接 `.公开函数名`，如 `<Call fn="^dir/totals.calculateTotal" in={$in} />`：先查完整文件/目录入口，找不到时按最后一个 `.` 拆分查找模块的公开具名导出（**严禁指向私有纯函数**），结果名为 `$ctx.calculateTotal`。
 
 ### 3.2 全部核心标签详解
 
 | 标签                                                                         | 精确用法与约束                                                                                                                                                                                                                                                                                                                                                                                                     |
 | :--------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<Module>`                                                                   | 根流程标签；或单函数简写 `<Module fn="..." />`                                                                                                                                                                                                                                                                                                                                                                     |
+| `<Prefix as from />`                                                         | `<Module>` 顶部纯编译期局部前缀声明（`as="<name>"` 不带 `@`，`from="<base>"` 支持跨包、`@/`、`@<pkg_prefix>/`、`^<dir>/`、`../`/`..N/`，禁 `std:*`/`zig:*`/`c:` 与同文件前缀套娃），模块内按 `@<name>/<subpath>` 引用                                                                                                                                                                                              |
 | `<Type from as />`                                                           | 引入 ZX 公开类型/枚举/联合命名空间（如 `Order.Input`、`Order.Status.Ready`、`Order.Action.Batch(x)`）                                                                                                                                                                                                                                                                                                              |
 | `<Args in out />`                                                            | 声明模块输入/输出类型表达式，约束调用方与所有 `<Return>` 路径                                                                                                                                                                                                                                                                                                                                                      |
 | `<Call fn\|module in? />`                                                    | `fn`（ZX 函数）与 `module`（RX 模块）必须二选一；**禁止写 `name` 或 `out`**。结果名取路径末段（点号取函数名）绑定为 `$ctx.<name>`；目标名不可为保留字 `task`；同作用域同类结果禁重名；`void` 调用仍执行但不产生绑定。**默认输入省略规则**：同层顺序中直接引用紧邻前一个 `<Call>`、`<Loop>` 或 `<Task out={...}>` 的完整结果时省略 `in`；访问字段、跨步引用、引用 `$in` 或 `<Parallel>` 内直属 Call 必须显式写 `in` |
@@ -663,7 +672,17 @@ export type * from "./types"
 5. **`barrel-local-exports-only`**：`index.zx` 只允许再导出本目录及子目录下的 `./...` 本地模块，禁止放本地实现或转发 `../`/`@/`/`std:` 等外部依赖。
 6. **`barrel-min-sources`**：`index.zx` 必须汇总至少 **2 个**不同本地来源，禁止单来源空壳。
 
-- **包根别名 `@/`**：0–2 层（`./`、`../`、`../../`）保留相对路径表达局部内聚；**≥3 层上溯**统一写 `@/<包内路径>`；跨包使用包前缀。
+### 4.1.1 正交模块路径、前缀与作用域包
+
+所有模块路径按首字符（或协议头）完全正交分区，编译期展开为唯一规范化物理路径或包目标（共享同一 `ModuleId`、类型身份与 State 边界）：
+
+- **4 种模块路径形式**：
+    1. **局部相对路径（`0–2` 层 `./`/`../`/`../../` vs `..N/<subpath>`）**：`0–2` 层直接写 `./`、`../`、`../../`；`≥3` 层使用 `..N/<subpath>`（`N` 为无前导零正整数 `1..64`，严禁越出所属包根或混写 `..N/../`）。`zxc format --write` 自动将 `≥3` 层原始 `../` 折叠为 `..N/`，并将手写 `..1/` / `..2/` 展开为 `../` / `../../`。
+    2. **祖先目录名锚点（`^<dir>/<subpath>`）**：从当前文件父目录向所属包根匹配祖先目录段（单段如 `^zig/partition/print`）。若包内祖先链命中多个同名目录，编译器与 `zxc lint` 报阻断 `error[ambiguous-ancestor-prefix]`，需写多段消歧（如 `^<parent>/<dir>/<subpath>`）。
+    3. **文件内局部前缀（`import prefix` / `<Prefix>` + `@<name>/<subpath>`）**：在 ZX 顶部写 `import prefix part from "genz/analysis/partition"` 或 RX 顶部写 `<Prefix as="part" from="genz/analysis/partition" />`，下方按 `"@part/exports/indexed"` 引用。`<base>` 禁指向 `std:*`/`zig:*`/`c:*` 且禁套娃引用同文件另一局部前缀；禁同文件重名或与包级 `prefixes` 重名遮蔽（`prefix-shadow-conflict`），零次引用报 `unused-prefix`。
+    4. **包级路径别名（`pkg.yaml` `prefixes` + `@/` / `@<name>/<subpath>`）**：`@/` 指向当前包源码根；在 `pkg.yaml` 顶层声明 `prefixes: { "@<name>": "<dir>" }` 后，包内可用 `@<name>/<subpath>` 直达对应子系统目录。
+- **作用域包 `~scope/pkg`**：全面取代 `@scope/pkg`（包名禁用 `@`，误写报 `invalid package name; use lowercase name or ~scope/name`）。`workspace:` 依赖支持 `workspace:~`、`workspace:~1.2.0` 与 `workspace:~scope/b@^2.0.0`（`@` 唯一分隔包名与版本范围）。
+- **与 Barrel 6 规则交互**：`index.zx` 的 `barrel-local-exports-only` 仍严禁转发 `@/`、`@<prefix>/`、`^<dir>/`、`..N/`、`~scope/` 等非 `./...` 路径；其余 5 条 barrel 规则均按展开后的规范化目标路径生效。
 
 ### 4.2 90 列灵活排版规则
 
@@ -679,18 +698,19 @@ export type * from "./types"
 
 #### 常规 `zxc lint` 直接阻断报错
 
-| 规则类别             | 禁止 / 报错写法                                                                                                                       | 必须改用                                                                               |
-| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- |
-| 数值比较             | `x == 0` / `!= 0` / `> 0` / `< 0` / `% 2 == 0` / `% 2 != 0`                                                                           | `.is_zero` / `.is_not_zero` / `.is_positive` / `.is_negative` / `.is_even` / `.is_odd` |
-| 空值与回退           | `x == null` / `!= null` / `?? 0` / `?? ""` / `?? []` / `?? false` / `?? true`                                                         | `.is_null` / `.is_not_null` / `.or_zero` / `.or_empty` / `.or_false` / `.or_true`      |
-| 集合长度与切片       | `xs.length == 0` / `> 0` / `== 1` / `xs[xs.length - 1]` / `xs.slice(1, xs.length)`                                                    | `.is_empty` / `.is_not_empty` / `.is_single` / `.last` / `.tail` / `.init`             |
-| 二元组下标           | `.push(v)[0]` / `.pop()[1]` / `pair[0]`                                                                                               | `.value` / `.part`                                                                     |
-| 嵌套对象展开         | `{ ...s, a: { ...s.a, b: 1 } }`                                                                                                       | `{ ...s, a.b: 1 }`                                                                     |
-| 冗余标准包装         | `bytes.fromText`、`strings.trim`、`math.abs/floor/ceil/round/sqrt`、`floats.bits/isFinite/widen/narrow`、`utils.isNil/head/last/drop` | 对应内建 `snake_case` 属性                                                             |
-| 布尔与三元           | `if` 条件 >2 项、普通布尔 >3 项、条件列表 >30 列或换行；多行/嵌套三元                                                                 | 命名布尔变量或单行 ≤30 列条件列表；单行简单三元或 `if`/`match`/RX `<If>`/`<Switch>`    |
-| 表达式列表与二元折行 | 算术、位运算或空合并折行（`multiline-binary-expression`），列表不足 2 项、嵌套、单项跨行或整行超过 90 列                              | 提取具名常量或使用同一族连接词的 `const expression` 列表                               |
-| 管道与循环           | 少于 3 步或跨行单步的 `->`；`loop(...).value`                                                                                         | 管道 ≥3 步且单行；后处理写进 `loop` 的 `return: s => ...`                              |
-| 文件/顺序/杂项       | 私有函数在默认导出前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                               | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                      |
+| 规则类别             | 禁止 / 报错写法                                                                                                                                                          | 必须改用                                                                                                                   |
+| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| 数值比较             | `x == 0` / `!= 0` / `> 0` / `< 0` / `% 2 == 0` / `% 2 != 0`                                                                                                              | `.is_zero` / `.is_not_zero` / `.is_positive` / `.is_negative` / `.is_even` / `.is_odd`                                     |
+| 空值与回退           | `x == null` / `!= null` / `?? 0` / `?? ""` / `?? []` / `?? false` / `?? true`                                                                                            | `.is_null` / `.is_not_null` / `.or_zero` / `.or_empty` / `.or_false` / `.or_true`                                          |
+| 集合长度与切片       | `xs.length == 0` / `> 0` / `== 1` / `xs[xs.length - 1]` / `xs.slice(1, xs.length)`                                                                                       | `.is_empty` / `.is_not_empty` / `.is_single` / `.last` / `.tail` / `.init`                                                 |
+| 二元组下标           | `.push(v)[0]` / `.pop()[1]` / `pair[0]`                                                                                                                                  | `.value` / `.part`                                                                                                         |
+| 嵌套对象展开         | `{ ...s, a: { ...s.a, b: 1 } }`                                                                                                                                          | `{ ...s, a.b: 1 }`                                                                                                         |
+| 冗余标准包装         | `bytes.fromText`、`strings.trim`、`math.abs/floor/ceil/round/sqrt`、`floats.bits/isFinite/widen/narrow`、`utils.isNil/head/last/drop`                                    | 对应内建 `snake_case` 属性                                                                                                 |
+| 布尔与三元           | `if` 条件 >2 项、普通布尔 >3 项、条件列表 >30 列或换行；多行/嵌套三元                                                                                                    | 命名布尔变量或单行 ≤30 列条件列表；单行简单三元或 `if`/`match`/RX `<If>`/`<Switch>`                                        |
+| 表达式列表与二元折行 | 算术、位运算或空合并折行（`multiline-binary-expression`），列表不足 2 项、嵌套、单项跨行或整行超过 90 列                                                                 | 提取具名常量或使用同一族连接词的 `const expression` 列表                                                                   |
+| 管道与循环           | 少于 3 步或跨行单步的 `->`；`loop(...).value`                                                                                                                            | 管道 ≥3 步且单行；后处理写进 `loop` 的 `return: s => ...`                                                                  |
+| 模块路径与前缀       | 原始 `≥3` 层 `../`（`deep-relative-import`）；局部与包级重名遮蔽（`prefix-shadow-conflict`）；声明未用（`unused-prefix`）；重名祖先未消歧（`ambiguous-ancestor-prefix`） | 改用 `..N/`（`zxc format` 自动折叠）、`^<dir>/`（重名改 `^<parent>/<dir>/`）、`@/` 或 `@<prefix>/`；避免重名并清理未用前缀 |
+| 文件/顺序/杂项       | 私有函数在默认导出前；注释；超 360 行（`*.const.zx` 例外但禁函数）；单行微包装；命名违例；未用导出/导入                                                                  | 按顺序重排；删注释；按职责拆分或直调；遵守命名与 6 条 Barrel 规则                                                          |
 
 #### 语义快捷与生成器检查（`zxc check` 警告 / `zxc lint --semantic` 报错）
 

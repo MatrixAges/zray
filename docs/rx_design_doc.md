@@ -2,7 +2,7 @@
 
 > 统一模块与 lib（2026-10-05）：RX 是模块内部的编排层，ZX 是逻辑层，类似同一组件的模板与逻辑。lib 以模块公共接口及实现闭包为单位，不按 RX/ZX 分类，也不以扩展源码入口作为统一方案。完整边界、实现差距及验收见 [统一库设计](2026-10-05/统一库设计.md)。
 
-> 模块语法更新（2026-09-22）：普通 RX 现以完整文件路径作为唯一模块标识，取消 `Module.name`、`Pipeline`、`out="ctx.x"` 和引号式 `in="{...}"`。流程直接放在 `<Module>` 下，使用 `<Type>`、`<Args>`、`<Call module="users" in={...} />` 或 `<Call fn="query_user" in={...} />` 编排（跨目录引用按当前文件目录解析）。模块组合与直接调用必须无环。下文保留早期设计背景，当前已实现语法及准确边界以 [RX 包文档](../packages/compiler/src/rx/README.md) 为准。
+> 模块语法更新（2026-09-22，路径前缀与作用域包扩展）：普通 RX 现以完整文件路径作为唯一模块标识，取消 `Module.name`、`Pipeline`、`out="ctx.x"` 和引号式 `in="{...}"`。流程直接放在 `<Module>` 下，支持 `<Prefix as="<name>" from="<base>" />` 声明文件级路径前缀，并使用 `<Type>`、`<Args>`、`<Call module="users" in={...} />` 或 `<Call fn="query_user" in={...} />` 编排（跨目录与跨包路径统一支持 `./`、`../`、`..N/`、`^<dir>/`、`@/`、`@<name>/`、`~scope/pkg/...` 与 `<pkg>/...`）。模块组合与直接调用必须无环。下文保留早期设计背景，当前已实现语法及准确边界以 [RX 包文档](../packages/compiler/src/rx/README.md) 为准。
 
 > 目标：用一组有限、稳定、可静态验证的能力，让 AI 通过组合配置、实现领域函数和扩展数据内容，完成开放式需求，而不是不断发明新标签或绕过运行时边界。
 
@@ -76,12 +76,13 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 
 ### 3.1 绝对核心标签
 
-| 标签       | 作用                                               | 必要性 |
-| ---------- | -------------------------------------------------- | ------ |
-| `<Module>` | 文件级边界（以文件路径为唯一标识，无 `name` 属性） | 必需   |
-| `<Type>`   | 声明 ZX 公开类型来源（`from` / `as`）              | 可选   |
-| `<Args>`   | 声明模块输入/输出契约（`in={...}` / `out={...}`）  | 推荐   |
-| `<Call>`   | 调用 `.zx` 函数（`fn`）或子模块（`module`）        | 必需   |
+| 标签       | 作用                                                          | 必要性 |
+| ---------- | ------------------------------------------------------------- | ------ |
+| `<Module>` | 文件级边界（以文件路径为唯一标识，无 `name` 属性）            | 必需   |
+| `<Prefix>` | 模块顶部编译期路径前缀声明（`as="<name>"` / `from="<base>"`） | 可选   |
+| `<Type>`   | 声明 ZX 公开类型来源（`from` / `as`）                         | 可选   |
+| `<Args>`   | 声明模块输入/输出契约（`in={...}` / `out={...}`）             | 推荐   |
+| `<Call>`   | 调用 `.zx` 函数（`fn`）或子模块（`module`）                   | 必需   |
 
 最小合法 Module：
 
@@ -96,6 +97,23 @@ AI 可以在这些边界内生成大量业务内容，但不能自行创造新�
 ```
 
 这里没有显式返回节点。`$ctx.query_user` 是该执行路径最后一个产生值的节点，因此自动成为 Module 输出。
+
+**模块顶部 `<Prefix>` 与统一路径形式**：
+
+- `<Prefix as="<name>" from="<base>" />` 只能写在 `<Module>` 顶部（位于 `<Type>`、`<State>`、`<Args>` 与所有执行节点之前），将 `@<name>/<subpath>` 静态展开为 `<base>/<subpath>`（不产生运行时对象）；`<base>` 支持 `./`、`../`、`..N/`、`^<dir>/`、`@/`、包级 `prefixes`（`@<pkg_prefix>/...`）、`~scope/pkg/...` 与 `<pkg>/...`，禁止指向 `std:`/`zig:`/`c:` 或链式引用当前文件内另一个 `<Prefix>`，且禁止遮蔽 `pkg.yaml` `prefixes`（`prefix-shadow-conflict`）或声明后零引用（`unused-prefix`）。
+- 统一路径形式（`./`、`../`、`..N/`、`^<dir>/`、`@/`、`@<name>/`、`~scope/pkg/...`、`<pkg>/...`）在 `Type.from`、`State.from`、`Import.from`、`Call.fn`（含 `mod.fn` 点号具名导出写法）、`Call.module` 与 `Module.fn` 中全位置通用。
+
+```rx
+<Module>
+    <Prefix as="ops" from="@/domain/math/ops" />
+
+    <Args in={u64} out={u64} />
+
+    <Call fn="@ops/double" in={$in} />
+
+    <Return value={$ctx.double} />
+</Module>
+```
 
 ### 3.2 按场景启用的标签
 
@@ -607,16 +625,16 @@ export default function (in: Input): Output {
 
 ## 11. 嵌套约束
 
-| 父级                   | 允许的直接子级                                                                                                                                                               |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<Module>`             | `<Type>`、`<Args>`、`<Import>`、`<State>`、`<Provider>`、`<Dispatch>`、`<Transaction>`、`<Call>`、`<If>`、`<Switch>`、`<Parallel>`、`<Loop>`、`<Task>`、`<Emit>`、`<Return>` |
-| `<Task>`               | `<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                   |
-| `<Parallel>`           | `<Task>`、`<Call>`                                                                                                                                                           |
-| `<If>`                 | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`、末尾 `<Else>`                                                                          |
-| `<Else>`               | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                         |
-| `<Loop>`               | 单个 `<Call>`                                                                                                                                                                |
-| `<Switch>`             | `<Case>`、`<Default>`                                                                                                                                                        |
-| `<Case>` / `<Default>` | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                         |
+| 父级                   | 允许的直接子级                                                                                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<Module>`             | `<Prefix>`（仅限顶部）、`<Type>`、`<Args>`、`<Import>`、`<State>`、`<Provider>`、`<Dispatch>`、`<Transaction>`、`<Call>`、`<If>`、`<Switch>`、`<Parallel>`、`<Loop>`、`<Task>`、`<Emit>`、`<Return>` |
+| `<Task>`               | `<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                                           |
+| `<Parallel>`           | `<Task>`、`<Call>`                                                                                                                                                                                   |
+| `<If>`                 | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`、末尾 `<Else>`                                                                                                  |
+| `<Else>`               | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                                 |
+| `<Loop>`               | 单个 `<Call>`                                                                                                                                                                                        |
+| `<Switch>`             | `<Case>`、`<Default>`                                                                                                                                                                                |
+| `<Case>` / `<Default>` | `<Task>`、`<Call>`、`<Parallel>`、`<If>`、`<Switch>`、`<Loop>`、`<Emit>`、`<Return>`                                                                                                                 |
 
 Module 内的 `<State from="..." as="..." />` 是能力声明；已彻底移除旧版 `.store.rx`、`<Store>`、`$store` 与 `setter`。
 
@@ -659,6 +677,8 @@ Module 内的 `<State from="..." as="..." />` 是能力声明；已彻底移除�
 ```text
 Module / Call / Return / Task / Parallel / If / Else / Switch / Case / Default / Loop / State / Dispatch / Transaction / Provider / Emit
 ```
+
+其中 `<Prefix>`（与 `<Type>`、`<Import>`）作为 `<Module>` 顶部的纯编译期声明标签，用于声明文件级路径前缀别名、类型命名空间与模块依赖，不参与运行时执行。
 
 状态声明与模块访问边界遵循：
 

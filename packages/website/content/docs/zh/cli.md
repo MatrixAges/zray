@@ -55,10 +55,12 @@ zxc report-unreferenced --reports comp.json cli=cli.json --fail-on-findings
 - `zxc pkg index` — 查看索引中的可用包
 - `zxc pkg resolve` — 按版本范围解析索引中的目标包版本
 
+作用域包在 `pkg.yaml` 中使用 `~scope/pkg` 命名（用于 `name`、`dependencies` 以及 `workspace:~scope/pkg@^1.0.0` 等 `workspace:` 依赖声明）；`@` 专用于路径前缀。你也可以在 `pkg.yaml` 中通过 `prefixes` 定义包级路径别名（例如 `"@ops": shared/ops`），使模块能够以 `@ops/<subpath>` 导入。
+
 ### 内置帮助与路径解析
 
 可在任意命令层级附加 `--help` 或 `-h`（例如 `zxc --help`、`zxc build --help`、`zxc pkg --help`、`zxc pkg init --help`）查看完整选项与约束规则。
 
-相对导入以导入方文件为起点，`@/` 导入以 CLI 工作目录为起点。应从明确的项目根目录运行命令，确保同一导入在本地和自动化环境中含义一致。
+相对导入（`./`、`../`、`../../`）和数字回退路径（`..N/`）以导入方文件为起点且位于所属包根目录内；祖先目录锚点（`^<dir>/`）、包根路径（`@/`）和前缀别名（`@<prefix>/`）相对于所属包根目录解析（无项目配置时相对于 CLI 工作目录），而作用域外部包使用 `~scope/pkg`。应从明确的项目根目录运行命令，确保同一导入在本地和自动化环境中含义一致。
 
 继续阅读[诊断信息](/docs/troubleshooting)或 [Zig 宿主集成](/docs/host-integration)。

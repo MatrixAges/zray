@@ -31,7 +31,8 @@ const FENCE_OPEN_PATTERN = /^(`{3,})(zx|rx|ts|typescript|xml)(?:\s.*)?$/i
 const NEGATIVE_PATTERN = /❌|反例|\b(?:invalid|negative)\b/i
 const ELLIPSIS_PLACEHOLDER_PATTERN = /(?:^\s*\.\.\.\s*$|\/\/\s*\.\.\.|\/\*\s*\.\.\.\s*\*\/|\.\.\.\s*;)/m
 const ZX_TOP_LEVEL_EXPORT_PATTERN = /^export\s+(?:default|type|enum|const|capability|extern)\b/m
-const FICTITIOUS_IMPORT_PATTERN = /\b(?:import|export)\b[^;\n]*\bfrom\s+["'](?:\.\.?\/|pkg:|@app\/|@\/)/
+const FICTITIOUS_IMPORT_PATTERN =
+    /\b(?:import|export)\b[^;\n]*\bfrom\s+["'](?:\.\.?\/|\.\.[1-9]\d*\/|\^[a-zA-Z0-9_-]+\/|@[a-zA-Z0-9_-]*\/|~[a-z0-9_-]+\/|pkg:|lib:)/
 const WEBSITE = 'packages/website/content/docs'
 const LOCALES = ['en', 'zh', 'ja', 'ko']
 
@@ -333,4 +334,213 @@ export default function (in: Input): Output {
     assert.ok(matchCount > 0, 'missing standalone ZX match examples')
     assert.ok(rxCount > 0, 'missing standalone RX examples')
     assert.ok(rejected >= 2, 'missing standalone negative examples')
+})
+
+test('module path prefixes and ~scope/pkg examples validate against zxc', () => {
+    assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
+    assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
+
+    const tempRoot = mkdtempSync(join(tmpdir(), 'zxc-prefix-examples-'))
+    try {
+        writeFileSync(
+            join(tempRoot, 'pkg.yaml'),
+            `name: "~acme/demo"
+version: "0.1.0"
+private: true
+
+prefixes:
+  "@math": "domain/math"
+`,
+            'utf8'
+        )
+
+        mkdirSync(join(tempRoot, 'domain/math/ops/nested'), { recursive: true })
+        mkdirSync(join(tempRoot, 'features/order/deep'), { recursive: true })
+        mkdirSync(join(tempRoot, 'dup/inner/dup'), { recursive: true })
+
+        writeFileSync(
+            join(tempRoot, 'domain/math/ops/double.zx'),
+            `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in * 2
+}
+`,
+            'utf8'
+        )
+
+        writeFileSync(
+            join(tempRoot, 'domain/math/ops/nested/quad.zx'),
+            `import double from "^domain/math/ops/double"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return double(in) + double(in)
+}
+`,
+            'utf8'
+        )
+
+        writeFileSync(
+            join(tempRoot, 'features/order/deep/prefix.zx'),
+            `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in + 1
+}
+`,
+            'utf8'
+        )
+
+        writeFileSync(
+            join(tempRoot, 'features/order/deep/leaf.zx'),
+            `import prefix ops from "@math/ops"
+
+import doubleFromPkg from "@math/ops/double"
+import quad from "@ops/nested/quad"
+
+import doubleFromClimb from "..3/domain/math/ops/double"
+import prefix from "./prefix"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return doubleFromPkg(in) + quad(in) + doubleFromClimb(in) + prefix(in)
+}
+`,
+            'utf8'
+        )
+
+        writeFileSync(
+            join(tempRoot, 'features/order/deep/flow.rx'),
+            `<Module>
+    <Prefix as="ops" from="@math/ops" />
+
+    <Args in={u64} out={u64} />
+
+    <Call fn="@ops/double" in={$in} />
+
+    <Return value={$ctx.double} />
+</Module>
+`,
+            'utf8'
+        )
+
+        const pkgLint = runZxc(['lint', '--no-comments', 'pkg.yaml'], tempRoot)
+        assert.equal(pkgLint.ok, true, `pkg.yaml lint failed:\n${pkgLint.output}`)
+
+        const validFiles: Array<string> = [
+            'domain/math/ops/double.zx',
+            'domain/math/ops/nested/quad.zx',
+            'features/order/deep/prefix.zx',
+            'features/order/deep/leaf.zx',
+            'features/order/deep/flow.rx'
+        ]
+
+        for (const relPath of validFiles) {
+            const fmt = runZxc(['format', '--check', relPath], tempRoot)
+            assert.equal(fmt.ok, true, `format --check failed for ${relPath}:\n${fmt.output}`)
+
+            const chk = runZxc(['check', relPath, '--project', 'pkg.yaml'], tempRoot)
+            assert.equal(chk.ok, true, `check failed for ${relPath}:\n${chk.output}`)
+
+            const lnt = runZxc(['lint', '--no-comments', relPath], tempRoot)
+            assert.equal(lnt.ok, true, `lint failed for ${relPath}:\n${lnt.output}`)
+        }
+
+        writeFileSync(
+            join(tempRoot, 'dup/helper.zx'),
+            `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in + 1
+}
+`,
+            'utf8'
+        )
+
+        const negativeCases: Array<{ relPath: string; source: string; expected: string }> = [
+            {
+                relPath: 'features/order/deep/neg_deep_relative.zx',
+                source: `import double from "../../../domain/math/ops/double"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return double(in) + 1
+}
+`,
+                expected: 'deep-relative-import'
+            },
+            {
+                relPath: 'features/order/deep/neg_unused_prefix.zx',
+                source: `import prefix ops from "@math/ops"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return in
+}
+`,
+                expected: 'unused-prefix'
+            },
+            {
+                relPath: 'features/order/deep/neg_shadow_prefix.zx',
+                source: `import prefix math from "./"
+
+import inc from "@math/prefix"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return inc(in) + 1
+}
+`,
+                expected: 'prefix-shadow-conflict'
+            },
+            {
+                relPath: 'dup/inner/dup/leaf.zx',
+                source: `import helper from "^dup/helper"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return helper(in) + 1
+}
+`,
+                expected: 'ambiguous-ancestor-prefix'
+            }
+        ]
+
+        for (const negativeCase of negativeCases) {
+            writeFileSync(join(tempRoot, negativeCase.relPath), negativeCase.source, 'utf8')
+            const lnt = runZxc(['lint', '--no-comments', negativeCase.relPath], tempRoot)
+            assert.equal(lnt.ok, false, `expected lint failure for ${negativeCase.relPath}`)
+            assert.ok(
+                lnt.output.includes(negativeCase.expected),
+                `expected "${negativeCase.expected}" for ${negativeCase.relPath}, got:\n${lnt.output}`
+            )
+        }
+    } finally {
+        rmSync(tempRoot, { recursive: true, force: true })
+    }
 })

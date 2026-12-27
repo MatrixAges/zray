@@ -328,12 +328,16 @@ DbEffect<Order?>
 
 ### 5.1 导入协议
 
-| 路径形式    | 含义                                                           | 示例                                         |
-| ----------- | -------------------------------------------------------------- | -------------------------------------------- |
-| `./`、`../` | 相对路径项目 `.zx`                                             | `import normalize from "./normalize"`        |
-| `@/`        | 项目 `.zx` 根目录别名；API 使用 root_dir，CLI 使用当前工作目录 | `import type { Money } from "@/types/money"` |
-| `lib:`      | 已声明的第三方 Zig 库                                          | `import crypto from "lib:crypto"`            |
-| `zig:`      | Zig 内置库的受限纯计算接口                                     | `import std from "zig:std"`                  |
+| 路径形式                                         | 含义                                                                                                            | 示例                                                          |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `./`、`../`、`../../`                            | 0–2 层相对路径项目 `.zx`（`..1/`、`..2/` 由 `zxc format` 自动展开为 `../`、`../../`）                           | `import normalize from "./normalize"`                         |
+| `..N/<subpath>`                                  | 数字回退 `N` 层父目录（`N >= 1` 无前导零、`N <= 64`，禁越出包根；`zxc format` 折叠 `>=3` 层 `../`）             | `import shared from "..3/domain/shared/const"`                |
+| `^<dir>/<subpath>` / `^<parent>/<dir>/<subpath>` | 包内祖先目录锚点（同名祖先多处匹配时报 `ambiguous-ancestor-prefix`）                                            | `import helper from "^domain/calc/helper"`                    |
+| `@/`                                             | 包或项目 `.zx` 根目录别名；API 使用 `root_dir`，CLI 使用当前工作目录或包根                                      | `import type { Money } from "@/types/money"`                  |
+| `@<name>/<subpath>`                              | 100% 专属路径前缀：文件内 `import prefix <name> from "<base>"` 或 `pkg.yaml` `prefixes: { "@<name>": "<dir>" }` | `import add from "@calc/add"`                                 |
+| `~<scope>/<pkg>[/<subpath>]`                     | 作用域包（替代旧 `@scope/pkg`；包名禁 `@`，与 `workspace:~` / `workspace:~scope/b@^2.0.0` 零歧义）              | `import round from "~scope/math/round"`                       |
+| `<pkg>[/<subpath>]`                              | 无作用域包依赖                                                                                                  | `import render from "genz/printer/render_checked"`            |
+| `std:`、`lib:`、`zig:`、`c:`                     | 标准库、已声明第三方 Zig 库、受限 Zig 内置接口与 C 头文件接口                                                   | `import fs from "std:fs"` / `import crypto from "lib:crypto"` |
 
 项目 `.zx` 导入可以省略 `.zx` 后缀（`.state.zx` / `.listener.zx` 通过 `<path>.state` / `<path>.listener` 导入）。`.zx` 不能导入任何 `.rx` 文件，包括普通 `*.rx`、`*.gateway.rx` 和 `app.rx`。`zx:` 不是合法的导入协议。
 
@@ -341,28 +345,37 @@ DbEffect<Order?>
 
 类型导入：
 
-```ts
-import type { Money, User } from '@/types/models'
+```zx
+import type { Money, User } from "@/types/models"
 ```
 
 `import type` 只能读取纯类型或模块导出契约 `.zx` 文件；State 切片、选择器与动作由 `*.state.zx` 导出供 `useState` / `useSelector` / `useDispatch` 引用，`.zx` 仍需显式声明 `Input` / `Output` 契约，编译器根据调用者 Module、`<State>` 与 Call `in` 进行静态检查。
 
-默认函数导入：
+默认函数与包/协议导入：
 
-```ts
-import normalizePrice from './normalize_price'
+```zx
+import normalizePrice from "./normalize_price"
+import shared from "..3/domain/shared/const"
+import helper from "^domain/calc/helper"
+import round from "~scope/math/round"
+import crypto from "lib:crypto"
 ```
+
+文件内局部路径前缀声明与消费：
+
+```zx
+import prefix calc from "@/domain/calc"
+
+import add from "@calc/add"
+import type { Scale } from "@calc/model"
+```
+
+`prefix` 为上下文修饰词：仅当 `import prefix <name> from "<base>"` 在 `prefix` 后紧跟标识符 `<name>` 与 `from` 时解析为局部路径前缀声明；普通默认导入 `import prefix from "./prefix"`（`prefix` 后直接接 `from`）保持完全合法。禁止 `export prefix` 与 `import type prefix`。
 
 枚举导入：
 
-```ts
-import { PaymentStatus } from '@/types/payment'
-```
-
-第三方纯计算模块导入：
-
-```ts
-import crypto from 'lib:crypto'
+```zx
+import { PaymentStatus } from "@/types/payment"
 ```
 
 ### 5.3 复用边界
@@ -373,6 +386,10 @@ import crypto from 'lib:crypto'
 - 普通函数只能调用纯函数；
 - `lib:` 中会访问文件、网络、时钟、随机源或全局状态的 API 不能作为普通纯函数调用；
 - 普通 Runtime 数据通过 Call 的 `in` 映射传入；共享 State 与环境能力通过 `std:state` hooks 与 `std:*` Effect Module 导入，并由编译器结合 `<State>` / `<Provider>` 静态校验；
+- **包边界与路径锚点约束**：`..N/<subpath>` 与 `^<dir>/<subpath>` 严格限定在当前文件所属包根目录（`package_root`）之内，越出包根直接报跨包越界错误；`^<dir>/` 在包内祖先链命中多个同名目录时由编译器与 `zxc lint` 报 `ambiguous-ancestor-prefix`，需写成 `^<parent>/<dir>/<subpath>` 消歧；
+- **局部前缀无链式与禁遮蔽约束**：`import prefix <name> from "<base>"` 的 `<base>` 禁止指向 `std:`/`zig:`/`c:`，禁止链式引用同一文件内声明的另一个局部 `prefix`；不得与同文件或所属包 `pkg.yaml` `prefixes` 中的 `@<name>` 冲突（否则报 `prefix-shadow-conflict`），声明后未在当前文件使用报 `unused-prefix`；
+- **禁手写深层相对路径**：`>=3` 层原始 `../../../` 触发 `error[deep-relative-import]`，应改用 `^<dir>/`、`..N/`、`@/` 或 `@<name>/`；
+- **5 组导入排序（`zxc format` 自动校验与排序）**：`import prefix` → `std:` / `zig:` / `c:` / `<pkg>` / `~scope/pkg` → `@/` / `@<prefix>/` / `^<dir>/` → `..N/` / `../../` / `../` / `./` → `import type`；
 - 导入任何 `.rx` 配置文件都属于编译错误；
 - 动态导入、运行时模块解析和循环依赖不进入最小语法。
 

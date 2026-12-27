@@ -39,7 +39,7 @@ orders/
 
 ### 声明输入输出
 
-在 `Module` 内先用 `Type` 引入类型，再用 `Args` 声明接口。`Type` 的 `as` 必填且当前模块唯一，`from` 默认省略前导 `./` 和 `.zx`（与 `Call.fn` 一样相对当前模块解析，保留 `../`）；`in`/`out` 使用类型表达式：
+在 `Module` 顶部可先声明纯编译期局部前缀 `<Prefix as="<name>" from="<base>" />`（由 `zxc format` 自动置于 `<Type>`、`<State>`、`<Args>` 及所有执行节点之前），再用 `<Type>` 引入类型、`<State>` 声明状态边界、`<Args>` 声明接口。`Type` 的 `as` 必填且当前模块唯一，`from` 默认省略前导 `./` 和 `.zx`（与 `Call.fn`、`Call.module`、`Module.fn`、`State.from`、`Import.from` 一样支持 `../`、`../../`、`..N/`、`^<dir>/`、`@/`、`@<name>/`、`~scope/pkg/...` 与 `<pkg>/...`）；`in`/`out` 使用类型表达式：
 
 ```xml
 <Module>
@@ -65,7 +65,7 @@ orders/
 
 ### 复用目录接口
 
-目录中的 `index.zx` 只负责汇总本目录及子目录的对外公开接口（`./...`，且至少汇总 `2` 个不同的本地来源模块），不写本地函数或类型实现，也不转发 `../`、`@/`、`std:`、`zig:`、`c:` 等外部路径。例如 `totals/index.zx`：
+目录中的 `index.zx` 只负责汇总本目录及子目录的对外公开接口（`./...`，且至少汇总 `2` 个不同的本地来源模块），不写本地函数或类型实现，也不转发 `../`、`..N/`、`^<dir>/`、`@/`、`@<prefix>/`、`~scope/`、`std:`、`zig:`、`c:` 等外部路径。例如 `totals/index.zx`：
 
 ```zx
 export { default as calculateTotal } from "./calculate_total"
@@ -75,29 +75,35 @@ export type { Input, Output } from "./model"
 
 ZX 消费者可以通过 `import { calculateTotal } from "./totals"` 调用函数，通过 `import type { Input, Output } from "./totals"` 复用类型；`as` 支持显式别名。
 
-`@/` 指向当前项目或包源码根（适用于 ZX `import`/`export` 与 RX `<Type from>`、`<Call fn>`、`<Call module>`）：同目录 `./` 及 1–2 层上溯（`../`、`../../`）保留相对路径表达局部内聚；超过 2 层的上溯（`≥3` 层 `../`）优先写作 `@/<包内路径>`，跨包依赖仍使用包名或显式声明前缀。
+除 `0–2` 层相对路径（`./`、`../`、`../../`）、`<pkg>/...` 与作用域包 `~scope/pkg/...` 外，跨深层目录或模块内高频前缀复用统一支持四种正交路径语法（适用于 ZX `import`/`export` 与 RX `<Type from>`、`<State from>`、`<Import from>`、`<Call fn>`、`<Call module>`、`<Module fn>`）：
+
+1. **`..N/<subpath>`**：数字回退 `N` 层父目录（`N = 1..64`，严禁越出包根）。`zxc lint` 对原始 `≥3` 层 `../` 报阻断 `error[deep-relative-import]`，`zxc format --write` 自动将 `≥3` 层 `../` 折叠为 `..N/`，并将 `..1/` / `..2/` 展开为 `../` / `../../`。
+2. **`^<dir>/<subpath>`**：沿当前文件到包根的祖先链匹配目录锚点；包内命中多个同名祖先时报阻断 `error[ambiguous-ancestor-prefix]`，须改写为 `^<parent>/<dir>/<subpath>` 消歧。
+3. **文件内局部前缀（`import prefix` / `<Prefix>` + `@<name>/<subpath>`）**：RX 在 `<Module>` 顶部写 `<Prefix as="part" from="genz/analysis/partition" />`（`as` 不带 `@`，`from` 禁 `std:*`/`zig:*`/`c:` 与同文件前缀套娃），模块内按 `"@part/exports/indexed"` 引用；与包级 `prefixes` 重名遮蔽报 `prefix-shadow-conflict`，零次引用报 `unused-prefix`。
+4. **包根 `@/` 与 `pkg.yaml` `prefixes`（`@<name>/<subpath>`）**：`@/` 指向当前包源码根；在 `pkg.yaml` 顶层声明 `prefixes: { "@<name>": "<dir>" }` 后，包内可用 `@<name>/<subpath>` 引用对应目录。
 
 RX 使用 `<Type from="totals" as="Total" />` 后，通过 `Total.Input`、`Total.Output` 声明 `Args`。
 
 `export * from "./const"` 汇总命名类型、常量和函数；`export type * from "./model"` 只汇总类型。普通 `import` 不自动公开，星号不包含默认函数。需要让默认调用 `<Module fn="./totals" />` 或 `Call.fn` 调用目录时，在 `index.zx` 中明确写出 `export { default } from "./calculate_total"`。
 
-调用上例的命名导出写 `<Call fn="totals.calculateTotal" in={$in} />`，结果为 `$ctx.calculateTotal`。完整名称对应的 ZX 文件或目录入口优先，找不到时在 `totals.zx` 或 `totals/index.zx` 中查找 `calculateTotal`。
+调用上例的命名导出写 `<Call fn="totals.calculateTotal" in={$in} />`（同样支持 `^dir/totals.calculateTotal`、`@part/totals.calculateTotal`、`..3/totals.calculateTotal`、`~scope/pkg/totals.calculateTotal` 等展开路径），结果为 `$ctx.calculateTotal`。完整名称对应的 ZX 文件或目录入口优先，找不到时在 `totals.zx` 或 `totals/index.zx` 中查找 `calculateTotal`。
 
 引用目录 barrel 时直接写目录路径 `./totals` 或 `@/totals`（若目录下存在子目录 barrel `./index/index.zx`，同目录写成 `./index` 允许访问该子桶）。存在 `totals.zx` 时优先选择文件，否则选择 `totals/index.zx`。公开名字必须唯一，所有导入和重导出均参与无环检查。
 
-`zxc lint` 会以阻断式错误强制执行以下 6 条目录聚合规范：
+`zxc lint` 会以阻断式错误强制执行以下 6 条目录聚合规范（后 5 条均按展开后的规范化目标路径检查）：
 
 - **`prefer-barrel-import`**：从同一非当前、非祖先目录导入 `2` 个及以上不同非子桶模块时，必须通过该目录的 `index.zx` 合并导入（同目录 `./`、纯祖先上溯 `../` 及子目录 barrel 目标豁免）；
 - **`no-barrel-bypass`**：当目标非当前、非祖先目录已存在 `index.zx` 时，禁止直接导入其内部子文件；
 - **`barrel-explicit-index`**：ZX `import`/`export` 与 RX `from`/`module`/`fn` 禁止显式书写冗余 `/index` 后缀（子目录 barrel 目标除外），应直接写目录路径；
 - **`barrel-self-import`**：禁止同目录 `.zx` / `.rx` 回引自身目录的 `index.zx`（如 `"."`、`"./"`、`"./index"` 或 RX 中的 `index` / `index.*`），目录内部直接引用 `./` 兄弟文件；
-- **`barrel-local-exports-only`**：`index.zx` 只能再导出本目录及子目录下的 `./...` 模块，禁止重导出 `../`、`@/`、`std:` 等外部依赖；
+- **`barrel-local-exports-only`**：`index.zx` 只能再导出本目录及子目录下的 `./...` 模块，禁止重导出 `../`、`..N/`、`^<dir>/`、`@/`、`@<prefix>/`、`~scope/`、`std:`、`zig:`、`c:` 等外部依赖；
 - **`barrel-min-sources`**：`index.zx` 必须汇总至少 `2` 个不同的本地来源模块，禁止只包装单一来源的转发空壳。
 
 ### 包入口与导出
 
 应用、可执行程序和服务在 `pkg.yaml` 中用 `entry` 指定入口，只接受包内的 `.rx` 文件（含 `.gateway.rx`）。
 库包用 `exports` 声明公开模块，与 `entry` 互斥。编排模块直接指向 `.rx`，纯计算、类型或常量模块直接指向 `.zx`，禁止添加空的 `.rx` 包装文件。
+作用域包名使用 `~scope/pkg`（替代旧 `@scope/pkg`，包名禁用 `@`，误写报 `invalid package name; use lowercase name or ~scope/name`）；`pkg.yaml` 顶层可选声明 `prefixes: { "@<name>": "<dir>" }` 供包内模块通过 `@<name>/<subpath>` 引用。
 
 ### 调用其他模块与 ZX 函数
 
@@ -116,7 +122,7 @@ RX 使用 `<Type from="totals" as="Total" />` 后，通过 `Total.Input`、`Tota
 </Module>
 ```
 
-`module` 对本地 RX 按当前文件所在目录填写，通常省略 `.rx`：
+`module` 对本地 RX 按当前文件所在目录填写，通常省略 `.rx`（同时支持 `..N/`、`^<dir>/`、`^<parent>/<dir>/`、`@/`、`@<name>/`、`~scope/pkg/...` 与 `<pkg>/...`；原始 `≥3` 层 `../` 触发阻断 `error[deep-relative-import]`，由 `zxc format --write` 自动折叠为 `..N/`）：
 
 | 当前文件         | module          | 调用的文件    |
 | ---------------- | --------------- | ------------- |
@@ -127,7 +133,7 @@ RX 使用 `<Type from="totals" as="Total" />` 后，通过 `Total.Input`、`Tota
 
 引用必须对应实际文件。不要把目录当作模块入口，也不要通过更换路径写法或复制文件来回避循环依赖。
 
-RX 模块中的具体计算使用 `Call.fn`，例如 `users/load.rx`：
+RX 模块中的具体计算使用 `Call.fn`（与 `Call.module`、`Module.fn`、`Type.from`、`State.from`、`Import.from` 共用同一静态路径展开规则，支持 `./`、`../`、`../../`、`..N/`、`^<dir>/`、`@/`、`@<name>/`、`~scope/pkg/...` 与 `<pkg>/...`），例如 `users/load.rx`：
 
 ```xml
 <Module fn="load_user" />
@@ -135,7 +141,7 @@ RX 模块中的具体计算使用 `Call.fn`，例如 `users/load.rx`：
 
 `Call.fn` 和 `Call.module` 必须二选一，不能同时填写；`service` 仅用于 `Route`。
 
-命名调用使用 `<Call fn="operations.normalize" in={$in} />`：先解析完整文件名及对应目录入口，找不到时按最后一个点拆分，解析模块并查找其公开函数。命中完整文件后，该文件的编译错误或缺少默认函数直接报错。`Call.fn` 只能解析模块的默认导出或显式 `export` 的公开函数，禁止并会在编译期拒绝指向 ZX 文件内私有纯函数。同一写法始终用 `$ctx.normalize` 绑定结果。名字、类型、State 授权、依赖图和 CLI 使用相同的静态选择。
+命名调用使用 `<Call fn="operations.normalize" in={$in} />`（同样支持 `^dir/operations.normalize`、`@part/operations.normalize` 等）：先解析完整文件名及对应目录入口，找不到时按最后一个点拆分，解析模块并查找其公开函数。命中完整文件后，该文件的编译错误或缺少默认函数直接报错。`Call.fn` 只能解析模块的默认导出或显式 `export` 的公开函数，禁止并会在编译期拒绝指向 ZX 文件内私有纯函数。同一写法始终用 `$ctx.normalize` 绑定结果。名字、类型、State 授权、依赖图和 CLI 使用相同的静态选择。
 
 `[...]`、`fn(...)`、`{ ... }` 已分行时，若只有 0–3 项、无注释且整行能放进 90 列，`zxc format` 会折回单行并去掉尾逗号。唯一的实参或数组元素必须分行时，外层括号仍紧贴它，如 `foo({ ... })`、`[{ ... }]`。
 
@@ -149,24 +155,25 @@ RX 模块中的具体计算使用 `Call.fn`，例如 `users/load.rx`：
 
 ### 组合与控制流程
 
-| 标签                  | 用途                             |
-| --------------------- | -------------------------------- |
-| Module                | 一个普通 RX 文件的业务流程       |
-| Type                  | 引入带明确命名空间的 ZX 公开类型 |
-| Args                  | 声明模块输入输出类型             |
-| Call                  | 调用 RX 模块或 ZX 函数           |
-| Task                  | 为一组相关步骤命名               |
-| Parallel              | 组合可并行的 Task 或 Call        |
-| If、Else              | 按布尔条件选择分支               |
-| Switch、Case、Default | 按值匹配多个分支                 |
-| Return                | 返回流程结果                     |
-| Emit                  | 发出业务事件                     |
-| Import                | 声明可选的模块组合依赖           |
-| Loop                  | 跨编排边界重复执行单个 Call      |
-| State                 | 声明模块可访问的共享状态边界     |
-| Provider              | 在子树内静态替换状态或能力实现   |
-| Dispatch              | 向 State 分发动作更新共享状态    |
-| Transaction           | 将多项 State 更新作为原子提交    |
+| 标签                  | 用途                                       |
+| --------------------- | ------------------------------------------ |
+| Module                | 一个普通 RX 文件的业务流程                 |
+| Prefix                | 在模块顶部声明局部路径前缀（`as`、`from`） |
+| Type                  | 引入带明确命名空间的 ZX 公开类型           |
+| Args                  | 声明模块输入输出类型                       |
+| Call                  | 调用 RX 模块或 ZX 函数                     |
+| Task                  | 为一组相关步骤命名                         |
+| Parallel              | 组合可并行的 Task 或 Call                  |
+| If、Else              | 按布尔条件选择分支                         |
+| Switch、Case、Default | 按值匹配多个分支                           |
+| Return                | 返回流程结果                               |
+| Emit                  | 发出业务事件                               |
+| Import                | 声明可选的模块组合依赖                     |
+| Loop                  | 跨编排边界重复执行单个 Call                |
+| State                 | 声明模块可访问的共享状态边界               |
+| Provider              | 在子树内静态替换状态或能力实现             |
+| Dispatch              | 向 State 分发动作更新共享状态              |
+| Transaction           | 将多项 State 更新作为原子提交              |
 
 旧 `<Store>` 标签已移除，统一改用 `*.state.zx` 与 `<State from="..." as="..." />`。
 

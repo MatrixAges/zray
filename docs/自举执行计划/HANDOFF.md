@@ -7,12 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-660.md](waves/wave-660.md)：完成 `[x] MP-5`（落地 `compiler`/`genz`/`cli`/`lint` 四大包 `pkg.yaml` `prefixes`、打通 `build/parser.zig` / `report_unreferenced.zig` 与 `cli` `build/pkg.yaml` 兜底解析；批量迁移 3,006 处源码文件至 `@<prefix>/`、`^<dir>/` 与高密度局部 `prefix`，生成 `.zig` `6542` 函数逐字节一致；`w660-stage1` 3x 冒烟 `10.04–10.09s / 253–254MB`，全部校验通过）。
+- [wave-661.md](waves/wave-661.md)：完成 `[x] MP-6`（同步 `SKILL.md`、`rules/{代码规范,RX开发约定}.md`、`docs/{zx,rx}_design_doc.md` 及官网四语种文档 `{en,zh,ja,ko}/{paths,cli,reference,troubleshooting}.md` 的 `~scope/pkg` 与 4 种模块路径语法，`MP-1..6` 全线收官；`doc_examples_drift_test.ts` 2/2 通过、`test-doc-examples` 全绿）。
 
 ## Next Queue
 
-1. **模块路径与前缀专项（紧邻下一波）**：
-    - `MP-6`（同步 `SKILL.md` / `rules/` / `docs/` / `packages/skills/rx/` / `packages/website/content/docs/{en,zh,ja,ko}/` 四种导入写法与 `~scope/pkg` 文档，更新 `doc_examples_drift_test.ts` 并跑 `test-doc-examples`）。
+1. **`mut` 无指针可变值语义基准与自举主线（紧邻下一波）**：
+    - `MVS-6`（以自然 `mut` 写法验收 `nested_map_vec_mut`/`alloc_churn_mixed`/`map_insert_u64`/`str_push`/`forest_lru_64x64`/`interner_100k`/1BRC 等全部基准耗时 `<= 1.06x` Blood、峰值 RSS `<= 1.50x` Blood，并将 `genz` `AstState` 迁为 `mut ctx: AstState` 组合子）→ `MVS-7`。
 2. **后续基准与自举队列**：
-    - `MVS-6..7`、`BT-12..20`、`BT-22`/`BT-25`、`BT-26..29`、`TK-2..4`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+    - `BT-12..20`、`BT-22`/`BT-25`、`BT-26..29`、`TK-2..4`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

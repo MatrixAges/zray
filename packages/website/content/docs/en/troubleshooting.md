@@ -23,7 +23,12 @@ The code describes the failure category. Keep the message and source location wh
 
 ### An import cannot be resolved
 
-Check the file exists, the import omits the `.zx` extension, and relative paths start at the importing file. For `@/`, check the owning package or project root, or the CLI working directory when no project configuration exists. Ensure type imports point to type-only files and function imports point to executable files.
+Check the file exists, the import omits the `.zx` extension, and type imports point to type-only files while function imports point to executable files. Then check the path form:
+
+- **Relative paths (`./`, `../`, `../../`) and `..N/`**: Relative paths start at the importing file. Raw imports with 3 or more leading `../` segments trigger `deep-relative-import`—use `..N/<subpath>` (or run `zxc format --write`) and verify `..N/` stays within the owning package root.
+- **Ancestor anchors (`^<dir>/`)**: Confirm the named directory exists in the ancestor chain inside the package root. If multiple ancestor directories share the same name (`ambiguous-ancestor-prefix`), disambiguate with parent segments such as `^<parent>/<dir>/<subpath>`.
+- **Package root (`@/`) and named prefixes (`@<prefix>/`)**: For `@/`, check the owning package or project root (or the CLI working directory when no project configuration exists). For `@<name>/`, verify it is declared in `pkg.yaml` `prefixes` or via a file-local `import prefix <name> from "..."` / `<Prefix as="..." from="..." />`, does not shadow `pkg.yaml` `prefixes` (`prefix-shadow-conflict`), and is actually used (`unused-prefix`).
+- **Scoped packages (`~scope/pkg`)**: External scoped packages use `~scope/pkg` rather than `@scope/pkg`, since `@` is reserved for paths and prefixes.
 
 ### A list cannot be used again
 
