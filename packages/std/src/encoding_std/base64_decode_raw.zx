@@ -6,11 +6,11 @@ import decodeScalar from "./scalar_table"
 
 import type { Block, Output as Tables } from "./base64_tables"
 
-export type Input = { raw: u8[], url: bool }
+export type Input = { raw: u8[], url: bool, padding_first: bool }
 
 export type Output = u8[]
 
-export default function (in: Input): Output {
+export default function decodeBase64Raw(in: Input): Output {
     const raw = in.raw
     const len = raw.length
 
@@ -111,40 +111,44 @@ export default function (in: Input): Output {
         return tail.out
     }
 
-    const x = raw[body]
-    const y = raw[body + 1]
-
-    const bad_pad_head = x == 61 || y == 61
-    const missing_pad = pad == 1 && raw[body + 2] == 61
-
-    if (bad_pad_head || missing_pad) {
+    if (in.padding_first && raw[body + 1] == 61) {
         throw error.InvalidPadding
     }
 
-    const a = decodeScalar({ byte: x, url: in.url })
-    const b = decodeScalar({ byte: y, url: in.url })
+    const a = decodePadByte(raw[body], in.url)
+    const b = decodePadByte(raw[body + 1], in.url)
 
-    const c: u8 = match {
-        pad == 1 => decodeScalar({
-            byte: raw[body + 2],
-            url: in.url
-        }),
-        _ => 0
+    if (pad == 2) {
+        if ((b & 15).is_not_zero) {
+            throw error.InvalidPadding
+        }
+
+        return tail.out.appendAssumeCapacity((a << 2) | (b >> 4))
     }
 
-    if ((a | b | c) == 255) {
-        throw error.InvalidCharacter
-    }
+    const c = decodePadByte(raw[body + 2], in.url)
 
-    const bad_two_pad = pad == 2 && (b & 15).is_not_zero
-
-    if ((c & 3).is_not_zero || bad_two_pad) {
+    if ((c & 3).is_not_zero) {
         throw error.InvalidPadding
     }
 
     const first = tail.out.appendAssumeCapacity((a << 2) | (b >> 4))
 
-    return pad == 2 ? first : first.appendAssumeCapacity((b << 4) | (c >> 2))
+    return first.appendAssumeCapacity((b << 4) | (c >> 2))
+}
+
+function decodePadByte(byte: u8, url: bool): u8 {
+    if (byte == 61) {
+        throw error.InvalidPadding
+    }
+
+    const value = decodeScalar({ byte, url })
+
+    if (value == 255) {
+        throw error.InvalidCharacter
+    }
+
+    return value
 }
 
 function sextets(lut: Tables, v: Block): Block {

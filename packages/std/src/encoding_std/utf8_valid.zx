@@ -1,100 +1,65 @@
 import simd from "std:simd"
 
+import checkUtf8 from "./check_utf8"
+
+import type { Block, Checker } from "./check_utf8"
+
 export type Input = u8[]
 
 export type Output = bool
 
 export default function isValidUtf8(in: Input): Output {
-    const len = in.length
+    const zero: Block = Vec.splat(0)
 
-    return loop({ pos: 0, ok: true }, {
-        while: s => s.ok && s.pos < len,
+    const initial: Checker = { errors: zero, previous: zero, incomplete: zero }
+
+    const blocks = loop({ pos: 0, state: initial, pending: false }, {
+        while: s => in.length - s.pos >= 64,
         next: s => {
-            if (s.pos + 16 <= len && simd.loadVec16(in, s.pos).reduce_max < 128) {
-                s.pos += 16
-            } else {
-                const b0 = in[s.pos]
+            const a = simd.loadVec16(in, s.pos)
+            const b = simd.loadVec16(in, s.pos + 16)
+            const c = simd.loadVec16(in, s.pos + 32)
+            const d = simd.loadVec16(in, s.pos + 48)
 
-                if (b0 < 0x80) {
-                    s.pos += 1
-                } else {
-                    const step = sequenceLength(in, s.pos, b0)
-
-                    if (step.is_zero) {
-                        s.ok = false
-                    } else {
-                        s.pos += step
+            if (((a | b) | (c | d)).reduce_max < 128) {
+                if (s.pending) {
+                    s.state = {
+                        errors: s.state.errors | s.state.incomplete,
+                        previous: d,
+                        incomplete: zero
                     }
+                    s.pending = false
                 }
+            } else {
+                s.state = checkUtf8({
+                    state: s.state,
+                    a,
+                    b,
+                    c,
+                    d
+                })
+                s.pending = s.state.incomplete.reduce_max.is_not_zero
             }
+
+            s.pos += 64
         },
-        return: s => s.ok
+        return: s => s
     })
-}
 
-function isContinuation(byte: u8): bool {
-    return (byte & 0xC0) == 0x80
-}
+    const pos = blocks.pos
+    const state = blocks.state
 
-function sequenceLength(bytes: u8[], pos: u64, b0: u8): u64 {
-    const len = bytes.length
-
-    if (b0 >= 0xC2 && b0 <= 0xDF) {
-        if (pos + 2 > len || !isContinuation(bytes[pos + 1])) {
-            return 0
-        }
-
-        return 2
+    if (pos == in.length) {
+        return (state.errors | state.incomplete).reduce_or.is_zero
     }
 
-    if (b0 >= 0xE0 && b0 <= 0xEF) {
-        if (pos + 3 > len) {
-            return 0
-        }
+    const tail = checkUtf8({
+        state,
+        a: simd.loadVec16Padded(in, pos),
+        b: simd.loadVec16Padded(in, pos +% 16),
+        c: simd.loadVec16Padded(in, pos +% 32),
+        d: simd.loadVec16Padded(in, pos +% 48)
+    })
 
-        const b1 = bytes[pos + 1]
-        const b2 = bytes[pos + 2]
-
-        if (!isContinuation(b1) || !isContinuation(b2)) {
-            return 0
-        }
-
-        if (b0 == 0xE0 && b1 < 0xA0) {
-            return 0
-        }
-
-        if (b0 == 0xED && b1 > 0x9F) {
-            return 0
-        }
-
-        return 3
-    }
-
-    if (b0 >= 0xF0 && b0 <= 0xF4) {
-        if (pos + 4 > len) {
-            return 0
-        }
-
-        const b1 = bytes[pos + 1]
-        const b2 = bytes[pos + 2]
-        const b3 = bytes[pos + 3]
-
-        const all_cont = isContinuation(b1) && isContinuation(b2) && isContinuation(b3)
-
-        if (!all_cont) {
-            return 0
-        }
-
-        if (b0 == 0xF0 && b1 < 0x90) {
-            return 0
-        }
-
-        if (b0 == 0xF4 && b1 > 0x8F) {
-            return 0
-        }
-
-        return 4
-    }
-
-    return 0
+    return (tail.errors | tail.incomplete).reduce_or.is_zero
 }

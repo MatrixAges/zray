@@ -382,3 +382,86 @@ test "bounds soundness: insufficient guard length and unmasked loop step keep In
 
     try std.testing.expect(std.mem.indexOf(u8, unmasked_slot, "IndexOutOfBounds") != null);
 }
+
+test "bounds soundness: only unconditional unit-stride wrapping additions can reduce" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = { xs: u64[], ys: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const checked = loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.sum = s.sum + in.xs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const stride = loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.sum = s.sum +% in.xs[s.i]
+        \\            s.i += 2
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const filtered = loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            if (in.xs[s.i].is_even) {
+        \\                s.sum = s.sum +% in.xs[s.i]
+        \\            }
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const product = loop({ i: 0, sum: 1 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.sum = s.sum *% in.xs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const parity = loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.sum = s.sum ^ in.xs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const other = loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.sum = s.sum +% in.ys[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const shifted = loop({ i: 0, sum: 0 }, {
+        \\        while: s => s.i < in.xs.length,
+        \\        next: s => {
+        \\            s.i += 1
+        \\            s.sum = s.sum +% in.xs[s.i]
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    return checked ^ stride ^ filtered ^ product ^ parity ^ other ^ shifted
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "@reduce(.Add") == null);
+}

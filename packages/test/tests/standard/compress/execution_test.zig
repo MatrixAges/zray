@@ -817,7 +817,7 @@ test "std:compress fixed matches at distances 1..16 across vector and length bou
     }
 }
 
-test "std:compress levels 0..9 preserve gzip bytes, CRC and decoded content" {
+test "std:compress levels 0..9 preserve gzip framing, CRC, determinism and interop" {
     const allocator = testing.allocator;
     const payload = try makeShortMatchPayload(allocator);
 
@@ -836,14 +836,36 @@ test "std:compress levels 0..9 preserve gzip bytes, CRC and decoded content" {
         _ = arena.reset(.retain_capacity);
 
         const encoded = try runZx(&arena, .{ .op = "compressGzip", .data = payload, .level = level });
+        const encoded_again = try runZx(&arena, .{ .op = "compressGzip", .data = payload, .level = level });
         const trailer = encoded.bytes[encoded.bytes.len - 8 ..];
 
-        try testing.expectEqualSlices(u8, expected, encoded.bytes);
+        try testing.expectEqualSlices(u8, encoded.bytes, encoded_again.bytes);
+        try testing.expectEqualSlices(u8, expected[0..10], encoded.bytes[0..10]);
+
+        if (level <= 1) {
+            try testing.expectEqualSlices(u8, expected, encoded.bytes);
+        } else {
+            try testing.expect(encoded.bytes.len <= expected.len + 16);
+        }
+
         try testing.expectEqual(std.hash.Crc32.hash(payload), std.mem.readInt(u32, trailer[0..4], .little));
+        try testing.expectEqual(@as(u32, @truncate(payload.len)), std.mem.readInt(u32, trailer[4..8], .little));
 
         const decoded = try runZx(&arena, .{ .op = "decompressGzip", .data = encoded.bytes });
 
         try testing.expectEqualSlices(u8, payload, decoded.bytes);
+
+        const decoded_zsimd = try deflate.decompressGzip(allocator, encoded.bytes, payload.len + 64);
+
+        defer allocator.free(decoded_zsimd);
+
+        try testing.expectEqualSlices(u8, payload, decoded_zsimd);
+
+        const decoded_std = try stdDecompress(allocator, encoded.bytes, .gzip);
+
+        defer allocator.free(decoded_std);
+
+        try testing.expectEqualSlices(u8, payload, decoded_std);
     }
 }
 

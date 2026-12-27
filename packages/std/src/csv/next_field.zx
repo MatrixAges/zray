@@ -11,6 +11,44 @@ export default function nextField(
     options: Options,
     mut scanner: CsvScanner
 ): CsvFieldStep {
+    const mask = scanner.struct_mask
+    const special = scanner.quote_mask | scanner.carried_quotes | scanner.cr_mask
+    const ready = !scanner.done && mask.is_not_zero
+
+    if (!ready || special.is_not_zero) {
+        return nextFieldSlow(source, options, mut scanner)
+    }
+
+    const bit = mask.trailing_zeros
+    const start = scanner.field_start
+    const end = scanner.base + bit
+    const row_end = ((scanner.row_end_mask >> (bit & 63)) & 1).is_not_zero
+    const count = scanner.row_fields + 1
+    const next = end + 1
+    const done = row_end && next == source.length
+
+    scanner.struct_mask = done ? 0 : (mask & (mask -% 1))
+    scanner.field_start = next
+    scanner.fields += 1
+    scanner.row_fields = row_end ? 0 : count
+    scanner.rows += row_end.to_u64
+    scanner.done = done
+
+    return {
+        has_field: true,
+        start,
+        end,
+        quoting: Quoting.Plain,
+        row_end,
+        row_fields: count
+    }
+}
+
+function nextFieldSlow(
+    source: u8[],
+    options: Options,
+    mut scanner: CsvScanner
+): CsvFieldStep {
     if (scanner.done) {
         return {
             has_field: false,
@@ -22,8 +60,8 @@ export default function nextField(
         }
     }
 
-    if (scanner.struct_mask.is_zero) {
-        refillNext(source, options, mut scanner)
+    if (scanner.struct_mask.is_zero && scanner.pos < source.length) {
+        refill(source, options, mut scanner)
     }
 
     const mask = scanner.struct_mask
@@ -70,15 +108,6 @@ export default function nextField(
         row_end,
         row_fields: count
     }
-}
-
-function refillNext(source: u8[], options: Options, mut scanner: CsvScanner): void {
-    scanner = loop(scanner, {
-        while: s => s.struct_mask.is_zero && s.pos < source.length,
-        next: s => {
-            refill(source, options, mut s)
-        }
-    })
 }
 
 function consumeQuotes(

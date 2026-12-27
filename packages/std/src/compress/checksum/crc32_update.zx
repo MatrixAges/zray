@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import simd from "std:simd"
 
 import { crc32_tables } from "./crc32_tables.const"
+import { crc32_upper } from "./crc32_upper.const"
 
 import type { ChecksumInput } from "../model"
 
@@ -102,6 +103,7 @@ function crc32Clmul(init_crc: u32, data: u8[]): u32 {
     const init_vec: Vec<u64, 2> = [crc64, 0]
 
     const start_state: FoldState = match {
+        data.length >= 256 => fold256Blocks(init_vec, data),
         data.length >= 64 => fold64Blocks(init_vec, data),
         _ => { x: simd.loadVec2U64FromBytes(data, 0) ^ init_vec, pos: 16 }
     }
@@ -140,10 +142,10 @@ function crc32Slice8(init_crc: u32, data: u8[], offset: u64): u32 {
             const lo = w.trunc_u32
             const hi = (w >> 32).trunc_u32
             const c = s.crc ^ lo
-            const t7 = crc32_tables[1792 + (c & 255)]
-            const t6 = crc32_tables[1536 + ((c >> 8) & 255)]
-            const t5 = crc32_tables[1280 + ((c >> 16) & 255)]
-            const t4 = crc32_tables[1024 + ((c >> 24) & 255)]
+            const t7 = crc32_upper[768 + (c & 255)]
+            const t6 = crc32_upper[512 + ((c >> 8) & 255)]
+            const t5 = crc32_upper[256 + ((c >> 16) & 255)]
+            const t4 = crc32_upper[(c >> 24) & 255]
             const t3 = crc32_tables[768 + (hi & 255)]
             const t2 = crc32_tables[512 + ((hi >> 8) & 255)]
             const t1 = crc32_tables[256 + ((hi >> 16) & 255)]
@@ -165,4 +167,107 @@ function crc32Slice8(init_crc: u32, data: u8[], offset: u64): u32 {
         },
         return: s => s.crc
     })
+}
+
+function fold256Blocks(init_vec: Vec<u64, 2>, data: u8[]): FoldState {
+    const k2048: Vec<u64, 2> = [0x11542778a, 0x1322d1430]
+    const k1024: Vec<u64, 2> = [0x1e88ef372, 0x14a7fe880]
+    const k512: Vec<u64, 2> = [0x154442bd4, 0x1c6e41596]
+    const k256: Vec<u64, 2> = [0x0f1da05aa, 0x15a546366]
+    const k128: Vec<u64, 2> = [0x1751997d0, 0x0ccaa009e]
+
+    const wide = loop({
+        v0: simd.loadVec2U64FromBytes(data, 0) ^ init_vec,
+        v1: simd.loadVec2U64FromBytes(data, 16),
+        v2: simd.loadVec2U64FromBytes(data, 32),
+        v3: simd.loadVec2U64FromBytes(data, 48),
+        v4: simd.loadVec2U64FromBytes(data, 64),
+        v5: simd.loadVec2U64FromBytes(data, 80),
+        v6: simd.loadVec2U64FromBytes(data, 96),
+        v7: simd.loadVec2U64FromBytes(data, 112),
+        v8: simd.loadVec2U64FromBytes(data, 128),
+        v9: simd.loadVec2U64FromBytes(data, 144),
+        v10: simd.loadVec2U64FromBytes(data, 160),
+        v11: simd.loadVec2U64FromBytes(data, 176),
+        v12: simd.loadVec2U64FromBytes(data, 192),
+        v13: simd.loadVec2U64FromBytes(data, 208),
+        v14: simd.loadVec2U64FromBytes(data, 224),
+        v15: simd.loadVec2U64FromBytes(data, 240),
+        pos: 256
+    }, {
+        while: s => s.pos + 256 <= data.length,
+        next: s => {
+            const p = s.pos
+
+            s.v0 = foldVec(s.v0, k2048) ^ simd.loadVec2U64FromBytes(data, p)
+            s.v1 = foldVec(s.v1, k2048) ^ simd.loadVec2U64FromBytes(data, p + 16)
+            s.v2 = foldVec(s.v2, k2048) ^ simd.loadVec2U64FromBytes(data, p + 32)
+            s.v3 = foldVec(s.v3, k2048) ^ simd.loadVec2U64FromBytes(data, p + 48)
+            s.v4 = foldVec(s.v4, k2048) ^ simd.loadVec2U64FromBytes(data, p + 64)
+            s.v5 = foldVec(s.v5, k2048) ^ simd.loadVec2U64FromBytes(data, p + 80)
+            s.v6 = foldVec(s.v6, k2048) ^ simd.loadVec2U64FromBytes(data, p + 96)
+            s.v7 = foldVec(s.v7, k2048) ^ simd.loadVec2U64FromBytes(data, p + 112)
+
+            s.v8 = foldVec(s.v8, k2048) ^ simd.loadVec2U64FromBytes(data, p + 128)
+            s.v9 = foldVec(s.v9, k2048) ^ simd.loadVec2U64FromBytes(data, p + 144)
+            s.v10 = foldVec(s.v10, k2048) ^ simd.loadVec2U64FromBytes(data, p + 160)
+            s.v11 = foldVec(s.v11, k2048) ^ simd.loadVec2U64FromBytes(data, p + 176)
+            s.v12 = foldVec(s.v12, k2048) ^ simd.loadVec2U64FromBytes(data, p + 192)
+            s.v13 = foldVec(s.v13, k2048) ^ simd.loadVec2U64FromBytes(data, p + 208)
+            s.v14 = foldVec(s.v14, k2048) ^ simd.loadVec2U64FromBytes(data, p + 224)
+            s.v15 = foldVec(s.v15, k2048) ^ simd.loadVec2U64FromBytes(data, p + 240)
+            s.pos += 256
+        }
+    })
+
+    const eight = loop({
+        v0: foldVec(wide.v0, k1024) ^ wide.v8,
+        v1: foldVec(wide.v1, k1024) ^ wide.v9,
+        v2: foldVec(wide.v2, k1024) ^ wide.v10,
+        v3: foldVec(wide.v3, k1024) ^ wide.v11,
+        v4: foldVec(wide.v4, k1024) ^ wide.v12,
+        v5: foldVec(wide.v5, k1024) ^ wide.v13,
+        v6: foldVec(wide.v6, k1024) ^ wide.v14,
+        v7: foldVec(wide.v7, k1024) ^ wide.v15,
+        pos: wide.pos
+    }, {
+        while: s => s.pos + 128 <= data.length,
+        next: s => {
+            const p = s.pos
+
+            s.v0 = foldVec(s.v0, k1024) ^ simd.loadVec2U64FromBytes(data, p)
+            s.v1 = foldVec(s.v1, k1024) ^ simd.loadVec2U64FromBytes(data, p + 16)
+            s.v2 = foldVec(s.v2, k1024) ^ simd.loadVec2U64FromBytes(data, p + 32)
+            s.v3 = foldVec(s.v3, k1024) ^ simd.loadVec2U64FromBytes(data, p + 48)
+            s.v4 = foldVec(s.v4, k1024) ^ simd.loadVec2U64FromBytes(data, p + 64)
+            s.v5 = foldVec(s.v5, k1024) ^ simd.loadVec2U64FromBytes(data, p + 80)
+            s.v6 = foldVec(s.v6, k1024) ^ simd.loadVec2U64FromBytes(data, p + 96)
+            s.v7 = foldVec(s.v7, k1024) ^ simd.loadVec2U64FromBytes(data, p + 112)
+            s.pos += 128
+        }
+    })
+
+    const four = loop({
+        v0: foldVec(eight.v0, k512) ^ eight.v4,
+        v1: foldVec(eight.v1, k512) ^ eight.v5,
+        v2: foldVec(eight.v2, k512) ^ eight.v6,
+        v3: foldVec(eight.v3, k512) ^ eight.v7,
+        pos: eight.pos
+    }, {
+        while: s => s.pos + 64 <= data.length,
+        next: s => {
+            const p = s.pos
+
+            s.v0 = foldVec(s.v0, k512) ^ simd.loadVec2U64FromBytes(data, p)
+            s.v1 = foldVec(s.v1, k512) ^ simd.loadVec2U64FromBytes(data, p + 16)
+            s.v2 = foldVec(s.v2, k512) ^ simd.loadVec2U64FromBytes(data, p + 32)
+            s.v3 = foldVec(s.v3, k512) ^ simd.loadVec2U64FromBytes(data, p + 48)
+            s.pos += 64
+        }
+    })
+
+    const lo = foldVec(four.v0, k256) ^ four.v2
+    const hi = foldVec(four.v1, k256) ^ four.v3
+
+    return { x: foldVec(lo, k128) ^ hi, pos: four.pos }
 }

@@ -58,6 +58,20 @@
     <Call module="../../frame/build" />
 
     <Call
+        module="../../reduction/lower"
+        in={{
+            frame: $ctx.build,
+            ...$in[0].pick("expressions", "body"),
+            storage: $in[0].pick("type_id", "state", "fields"),
+            types: $in[0].assignment_facts.types,
+            parameters: $in[0].parameters.pick("condition", "step"),
+            schedule: $in[0].schedule.pick("condition", "after_step", "first_test"),
+            update: $in[0].update.pick("condition", "mark"),
+            entry: $ctx.frame_input.pick("prefix_count", "guarded_initial")
+        }}
+    />
+
+    <Call
         module="recover"
         in={{
             ...$in[0].pick(
@@ -66,7 +80,7 @@
                 "assignment_facts",
                 "fields"
             ),
-            emit: $ctx.build.emit,
+            emit: $ctx.lower.emit,
             restore: $in[0].schedule.restore_projected
         }}
     />
@@ -78,7 +92,7 @@
             $ctx.recover.value,
             $in[1],
             $ctx.collectAstSpans.span,
-            $ctx.build.span
+            $ctx.lower.span
         ]}
     />
 

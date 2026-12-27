@@ -2809,8 +2809,9 @@ test "CZ-4: replacing preallocated records keeps drop without growth or unused v
         \\    }
         \\
         \\    if (comptime @hasDecl(zx, "vec")) {
-        \\        try testing.expect(!@hasDecl(zx.vec, "splat"));
-        \\        try testing.expect(!@hasDecl(zx.vec, "select"));
+        \\        inline for (.{ "unary", "eql", "get" }) |name| {
+        \\            try testing.expect(!@hasDecl(zx.vec, name));
+        \\        }
         \\    }
         \\
         \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);

@@ -1,12 +1,20 @@
 import simd from "std:simd"
 
-export type Input = { raw: u8[], alphabet: u8[] }
+export type Input = [u8[], u8[]]
 
 export type Output = u8[]
 
-export default function (in: Input): Output {
-    const raw = in.raw
-    const alphabet = in.alphabet
+export default function encodeHexRaw(in: Input): Output {
+    const [raw, alphabet] = in
+
+    if (raw.is_empty) {
+        return []
+    }
+
+    if (raw.length > u64.max / 2) {
+        throw error.Overflow
+    }
+
     const out: u8[] = Array.withCapacity(raw.length * 2)
     const lut = simd.loadVec16(alphabet, 0)
     const mask: Vec<u8, 16> = Vec.splat(15)

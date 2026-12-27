@@ -1,0 +1,42 @@
+import type { Bound } from "./condition"
+import type { Input as Source, Plan } from "./model"
+import type { Operands } from "./operands"
+
+export type Input = [
+    Source,
+    Bound,
+    u32,
+    Operands
+]
+
+export type Output = Plan?
+
+export default function (in: Input): Output {
+    const [
+        source,
+        bound,
+        sum,
+        operands
+    ] = in
+
+    const fields = source.storage.fields
+
+    if (fields.is_not_null) {
+        if (fields.borrowed[bound.index] || fields.borrowed[sum]) {
+            return null
+        }
+    }
+
+    const first: u64 = source.types.first[source.storage.type_id]
+    const names = source.types.field_names
+
+    return {
+        state: source.storage.state,
+        index_name: names[first + bound.index].bytes,
+        sum_name: names[first + sum].bytes,
+        bound,
+        operands,
+        mark: source.update.mark,
+        tail_test: source.schedule.after_step ? source.update.condition : null
+    }
+}

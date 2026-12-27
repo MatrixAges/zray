@@ -1,0 +1,151 @@
+import {
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_i32
+} from "core/const"
+
+import { sliceChunk } from "@/analysis/mem_runtime/ast"
+import { scalar } from "@/analysis/types/abi"
+import { binary, builtin, integer, primitive, text } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import type { Context } from "@/ast/emit"
+
+export type Input = {
+    element: u32,
+    accumulator: u32,
+    pointer: u32,
+    index: u32
+}
+
+export type Load = {
+    target: u32,
+    offset: u32,
+    zero: u32,
+    len: u32,
+    vector: u32,
+    wide?: u32
+}
+
+export default function vector(mut ctx: Context, spec: Input): { stride: u32, sum: u32 } {
+    const lanes: u64 = match spec.element {
+        type_id_u8 => 16,
+        type_id_u16 => 8,
+        type_id_u32 => 4,
+        type_id_i32 => 4,
+        _ => 2
+    }
+
+    const four = lanes == 16 || lanes == 2
+    const stride = integer(ctx, four ? lanes * 4 : lanes)
+    const zero = integer(ctx, 0)
+    const len = integer(ctx, lanes)
+    const child = primitive(ctx, scalar(spec.element))
+    const native = builtin(ctx, Fn.Vector, [len, child])
+    const total = primitive(ctx, scalar(spec.accumulator))
+
+    const wide = widenType(ctx, { lanes, len, total })
+
+    const word = primitive(ctx, P.Usize)
+    const cast = builtin(ctx, Fn.IntCast, [spec.index])
+    const offset = builtin(ctx, Fn.As, [word, cast])
+
+    const load: Load = {
+        target: spec.pointer,
+        offset,
+        zero,
+        len,
+        vector: native,
+        wide
+    }
+
+    const first = read(ctx, load, 0)
+
+    const sum = match {
+        four => combine(ctx, load, { first, lanes }),
+        _ => first
+    }
+
+    const add = text(ctx, E.EnumLiteral, "Add")
+    const reduced = builtin(ctx, Fn.Reduce, [add, sum])
+
+    return { stride, sum: builtin(ctx, Fn.As, [total, reduced]) }
+}
+
+function read(mut ctx: Context, load: Load, delta: u64): u32 {
+    const offset = advance(ctx, load.offset, delta)
+
+    const chunk = sliceChunk(ctx, { ...load.pick("target", "zero", "len"), offset })
+    const value = builtin(ctx, Fn.As, [load.vector, chunk])
+
+    if (load.wide.is_not_null) {
+        return builtin(ctx, Fn.As, [load.wide, value])
+    }
+
+    return value
+}
+
+function combine(mut ctx: Context, load: Load, group: { first: u32, lanes: u64 }): u32 {
+    const { first, lanes } = group
+
+    const second = read(ctx, load, lanes)
+    const third = read(ctx, load, lanes * 2)
+    const fourth = read(ctx, load, lanes * 3)
+    const op = lanes == 2 ? Op.WrapAdd : Op.Add
+
+    const a = binary(
+        ctx,
+        op,
+        first,
+        second
+    )
+
+    const b = binary(
+        ctx,
+        op,
+        third,
+        fourth
+    )
+
+    return binary(
+        ctx,
+        op,
+        a,
+        b
+    )
+}
+
+function advance(mut ctx: Context, offset: u32, delta: u64): u32 {
+    if (delta.is_zero) {
+        return offset
+    }
+
+    const amount = integer(ctx, delta)
+
+    return binary(
+        ctx,
+        Op.Add,
+        offset,
+        amount
+    )
+}
+
+function widenType(mut ctx: Context, spec: { lanes: u64, len: u32, total: u32 }): u32? {
+    if (spec.lanes == 2) {
+        return null
+    }
+
+    const child = match spec.lanes {
+        16 => primitive(ctx, P.U16),
+        8 => primitive(ctx, P.U32),
+        _ => spec.total
+    }
+
+    return builtin(ctx, Fn.Vector, [spec.len, child])
+}

@@ -1,0 +1,32 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { LoopProjection } from "lowering_host"
+import type { Output as Frame } from "../frame/model"
+import type { Slots } from "../parameters/model"
+import type { Tracker } from "../state/model"
+import type { Bound } from "./condition"
+import type { Operands } from "./operands"
+
+export type Input = {
+    frame: Frame,
+    expressions: Expressions,
+    types: Table,
+    body: u32,
+    storage: { type_id: u32, state: u32, fields?: LoopProjection },
+    parameters: Slots,
+    schedule: { condition: u32, after_step: bool, first_test?: u32 },
+    update: { condition: u32, mark?: Tracker },
+    entry: { prefix_count: u64, guarded_initial: bool }
+}
+
+export type Plan = {
+    state: u32,
+    index_name: u8[],
+    sum_name: u8[],
+    bound: Bound,
+    operands: Operands,
+    mark?: Tracker,
+    tail_test?: u32
+}
+
+export type Build = { frame: Frame, plan: Plan }

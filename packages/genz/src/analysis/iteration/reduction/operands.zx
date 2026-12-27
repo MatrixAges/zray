@@ -1,0 +1,83 @@
+import { packSpan } from "@/ast/log"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "@/printer/model"
+
+import { length_member } from "../../intrinsics/index"
+
+import type { AstLog } from "@/ast/log"
+
+export type Input = { log: AstLog, condition: u32 }
+
+export type Operands = { length: u32, slice: u32, bindings: u64[] }
+
+export type Output = Operands?
+
+export default function (in: Input): Output {
+    const tree = in.log.state.expressions.table
+    const statements = in.log.state.statements.table
+    const bindings: u64[] = []
+
+    const test = loop({ id: in.condition, bindings, valid: true }, {
+        while: s => s.valid && tree.tags[s.id] == E.Block,
+        next: s => {
+            const row = tree.offsets[s.id]
+            const start: u64 = tree.block_statements_start[row]
+            const end = start + tree.block_statements_len[row]
+            const last = end - 1
+
+            if (statements.tags[last] != S.BreakValue) {
+                s.valid = false
+            } else {
+                const prefix = statements.tags.slice(start, last)
+                s.valid = prefix.every(tag => tag == S.Constant)
+                s.id = statements.break_value_value[statements.offsets[last]]
+
+                if (prefix.is_not_empty) {
+                    s.bindings = s.bindings.push(packSpan({
+                        start: tree.block_statements_start[row],
+                        len: prefix.length
+                    })).value
+                }
+            }
+        }
+    })
+
+    if (!test.valid || tree.tags[test.id] != E.Binary) {
+        return null
+    }
+
+    const row = tree.offsets[test.id]
+
+    if (tree.binary_operator[row] != Op.Less) {
+        return null
+    }
+
+    const length = tree.binary_right[row]
+    const cast = tree.offsets[length]
+
+    if (tree.tags[length] != E.Builtin || tree.builtin_name[cast] != Fn.As) {
+        return null
+    }
+
+    const len = tree.builtin_arguments[cast][1]
+
+    if (tree.tags[len] != E.Field) {
+        return null
+    }
+
+    const member = tree.offsets[len]
+
+    if (tree.field_name[member] != length_member.bytes) {
+        return null
+    }
+
+    return {
+        length,
+        slice: tree.field_target[member],
+        bindings: test.bindings
+    }
+}

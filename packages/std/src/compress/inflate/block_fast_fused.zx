@@ -1,0 +1,180 @@
+import simd from "std:simd"
+
+import copyMatch from "./match_copy"
+import unpackStep from "./unpack_step"
+
+import type { BlockTailOutput, FusedTables } from "./model"
+
+export type Input = BlockTailOutput & FusedTables & { src: u8[] }
+
+export type Output = BlockTailOutput
+
+export default function inflateBlockFastFused(in: Input): Output {
+    const { src, totals, steps } = in
+
+    if (totals.length < 5120 || steps.length < 5120) {
+        throw error.InvalidCode
+    }
+
+    if (src.length < 16 || in.out.length < 128) {
+        return {
+            in_pos: in.in_pos,
+            bitbuf: in.bitbuf,
+            bitsleft: in.bitsleft,
+            out: in.out,
+            cap: in.cap
+        }
+    }
+
+    const res = loop({
+        in_pos: in.in_pos,
+        bitbuf: in.bitbuf,
+        bitsleft: in.bitsleft,
+        out: in.out,
+        cap: in.cap,
+        stop: false
+    }, {
+        while: s => !s.stop && s.in_pos + 16 <= src.length,
+        next: s => {
+            if (s.cap - s.out.length < 640) {
+                const next_cap = s.cap * 2 + 640
+                const larger: u8[] = Array.withCapacity(next_cap)
+
+                s.out = larger.appendSliceAssumeCapacity(s.out)
+                s.cap = next_cap
+            }
+
+            const fast = loop({
+                in_pos: s.in_pos,
+                bitbuf: s.bitbuf,
+                bitsleft: s.bitsleft,
+                out: s.out,
+                stop: false
+            }, {
+                while: f => {
+                    const ready = f.out.length >= 128 && f.out.length + 640 <= s.cap
+
+                    return !f.stop && ready && f.in_pos + 16 <= src.length
+                },
+                next: f => {
+                    const refill = simd.loadU64Le(src, f.in_pos)
+                    const word = f.bitbuf | (refill << (f.bitsleft & 63))
+                    const i = word & 4095
+                    const total: u64 = totals[i]
+                    const step = steps[i]
+
+                    f.in_pos += (63 - f.bitsleft) >> 3
+                    f.bitsleft = f.bitsleft | 56
+                    f.bitbuf = word
+
+                    if (total < 128) {
+                        const count = (step >> 40) & 255
+                        const run = (step >> 48) & 255
+
+                        f.bitbuf = word >> (total & 63)
+                        f.bitsleft -= total
+
+                        if (count.is_positive) {
+                            f.out = f.out.appendAssumeCapacity(step.trunc_u8)
+                        }
+
+                        if (count == 2) {
+                            f.out = f.out.appendAssumeCapacity((step >> 8).trunc_u8)
+                        } else if (run.is_positive) {
+                            const dp = f.out.length
+                            const dist = (step >> 16) & 65535
+
+                            if (dist > dp) {
+                                throw error.InvalidMatch
+                            }
+
+                            const chunk = match {
+                                dist >= 32 => simd.loadVec32(f.out, dp - dist),
+                                _ => simd.loadVec32Padded(f.out, dp - dist)
+                            }
+                            const full = f.out.appendSliceAssumeCapacity(chunk)
+
+                            f.out = full.assumeCapacitySlice(dp + run)
+                        }
+                    } else if (total == 128) {
+                        f.stop = true
+                    } else {
+                        const used = total - 128
+                        const dw = word >> (used & 63)
+                        const bi = 4096 + (dw & 1023)
+                        const back: u64 = totals[bi]
+
+                        if (back >= 128) {
+                            f.stop = true
+                        } else {
+                            const len = unpackStep(word, step)
+                            const dist = unpackStep(dw, steps[bi])
+                            const dp = f.out.length
+                            const target = dp + len
+
+                            if (dist > dp) {
+                                throw error.InvalidMatch
+                            }
+
+                            f.bitbuf = dw >> (back & 63)
+                            f.bitsleft = f.bitsleft - used - back
+
+                            if (dist >= 32) {
+                                f.out = loop({ out: f.out }, {
+                                    while: m => m.out.length < target,
+                                    next: m => {
+                                        const pos = m.out.length - dist
+                                        const a = simd.loadVec32(m.out, pos)
+                                        const half = m.out.appendSliceAssumeCapacity(a)
+                                        const b = simd.loadVec32(half, pos + 32)
+
+                                        m.out = half.appendSliceAssumeCapacity(b)
+                                    },
+                                    return: m => m.out.assumeCapacitySlice(target)
+                                })
+                            } else if (dist == 1) {
+                                const byte = f.out[f.out.length - 1]
+                                const fill: Vec<u8, 32> = Vec.splat(byte)
+
+                                f.out = loop({ out: f.out }, {
+                                    while: m => m.out.length < target,
+                                    next: m => {
+                                        m.out = m.out.appendSliceAssumeCapacity(fill)
+                                    },
+                                    return: m => m.out.assumeCapacitySlice(target)
+                                })
+                            } else if (dist >= 16) {
+                                f.out = loop({ out: f.out }, {
+                                    while: m => m.out.length < target,
+                                    next: m => {
+                                        const pos = m.out.length - dist
+                                        const lane = simd.loadVec16(m.out, pos)
+
+                                        m.out = m.out.appendSliceAssumeCapacity(lane)
+                                    },
+                                    return: m => m.out.assumeCapacitySlice(target)
+                                })
+                            } else {
+                                f.out = copyMatch({ out: f.out, dist, len })
+                            }
+                        }
+                    }
+                }
+            })
+
+            s.in_pos = fast.in_pos
+            s.bitbuf = fast.bitbuf
+            s.bitsleft = fast.bitsleft
+            s.out = fast.out
+            s.stop = fast.stop
+        }
+    })
+
+    return {
+        in_pos: res.in_pos,
+        bitbuf: res.bitbuf,
+        bitsleft: res.bitsleft,
+        out: res.out,
+        cap: res.cap
+    }
+}

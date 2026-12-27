@@ -19,7 +19,7 @@ import raise from "./raise"
 
 import type { BlockFastOutput, BlockInput } from "./model"
 
-export type Input = BlockInput
+export type Input = BlockInput & { warmup: bool }
 
 export type Output = BlockFastOutput
 
@@ -45,7 +45,10 @@ export default function inflateBlockFast(in: Input): Output {
         while: s => {
             const has_input = s.in_pos + 16 <= src.length
 
-            return !s.done && s.err == err_none && has_input
+            const active = !s.done && s.err == err_none
+            const needed = !in.warmup || s.out.length < 128
+
+            return active && has_input && needed
         },
         next: s => {
             if (s.cap - s.out.length < 288) {
@@ -70,7 +73,10 @@ export default function inflateBlockFast(in: Input): Output {
                     const can_read = f.in_pos + 16 <= src.length
                     const can_write = f.out.length + 288 <= f.cap
 
-                    return active && can_read && can_write
+                    const needed = !in.warmup || f.out.length < 128
+                    const ready = can_read && can_write
+
+                    return active && ready && needed
                 },
                 next: f => {
                     const word = simd.loadU64Le(src, f.in_pos)

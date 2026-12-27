@@ -1,0 +1,62 @@
+<Module>
+    <Type from="model" as="Reduction" />
+    <Type from="../frame/model" as="Frame" />
+
+    <Args in={Reduction.Input} out={Frame.Output} />
+
+    <If on={$in.entry.guarded_initial || $in.entry.prefix_count.is_positive}>
+        <Return value={$in.frame} />
+    </If>
+
+    <If on={$in.schedule.after_step && $in.schedule.first_test.is_null}>
+        <Return value={$in.frame} />
+    </If>
+
+    <Call
+        fn="condition"
+        in={{
+            ...$in.pick("expressions", "types"),
+            type_id: $in.storage.type_id,
+            condition: $in.schedule.condition,
+            parameter: $in.parameters.condition
+        }}
+    />
+
+    <If on={$ctx.condition.is_not_null}>
+        <Call
+            fn="body"
+            in={{
+                ...$in.pick("expressions", "body"),
+                parameter: $in.parameters.step,
+                bound: $ctx.condition
+            }}
+        />
+
+        <If on={$ctx.body.is_not_null}>
+            <Call
+                fn="operands"
+                in={{ log: $in.frame.emit.log, condition: $in.update.condition }}
+            />
+
+            <If on={$ctx.operands.is_not_null}>
+                <Call
+                    fn="plan"
+                    in={[
+                        $in,
+                        $ctx.condition,
+                        $ctx.body,
+                        $ctx.operands
+                    ]}
+                />
+
+                <If on={$ctx.plan.is_not_null}>
+                    <Call fn="emit" in={{ frame: $in.frame, plan: $ctx.plan }} />
+
+                    <Return value={$ctx.emit} />
+                </If>
+            </If>
+        </If>
+    </If>
+
+    <Return value={$in.frame} />
+</Module>

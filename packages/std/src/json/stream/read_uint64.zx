@@ -1,4 +1,4 @@
-import { isWhitespace } from "../value"
+import skipWsPos from "./skip_ws_pos"
 
 import type { StreamCursor } from "./model"
 
@@ -6,12 +6,7 @@ export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 
     const pos = cur.pos
 
     if (pos < raw.length && raw[pos] <= ' ') {
-        cur.pos = loop(pos, {
-            while: i => i < raw.length && isWhitespace(raw[i]),
-            next: i => {
-                i += 1
-            }
-        })
+        cur.pos = skipWsPos(raw, pos)
     }
 
     const start = cur.pos
@@ -20,26 +15,31 @@ export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 
         throw error.UnexpectedEndOfInput
     }
 
-    const first = raw[start]
+    const initial: u64 = raw[start] -% '0'
 
-    if (!first.is_digit) {
+    if (initial >= 10) {
         throw error.IncorrectType
     }
 
-    if (first == '0' && start + 1 < raw.length) {
+    if (initial.is_zero && start + 1 < raw.length) {
         if (raw[start + 1].is_digit) {
             throw error.InvalidJson
         }
     }
 
     const limit = raw.length - start > 19 ? start + 19 : raw.length
-    const initial: u64 = first - '0'
 
-    const digits = loop({ i: start + 1, n: initial }, {
-        while: s => s.i < limit && raw[s.i].is_digit,
+    const digits = loop({ i: start + 1, n: initial, done: false }, {
+        while: s => s.i < limit && !s.done,
         next: s => {
-            s.n = s.n * 10 + (raw[s.i] - '0')
-            s.i += 1
+            const d: u64 = raw[s.i] -% '0'
+
+            if (d < 10) {
+                s.n = s.n * 10 + d
+                s.i += 1
+            } else {
+                s.done = true
+            }
         }
     })
 
@@ -50,8 +50,15 @@ export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 
     if (end < raw.length) {
         const byte = raw[end]
 
-        const common = byte == ',' || byte == '}'
-        const separator = common || byte == ']' || isWhitespace(byte)
+        const separator = (
+            - byte == ','
+            - or byte == '}'
+            - or byte == ']'
+            - or byte == ' '
+            - or byte == '\t'
+            - or byte == '\n'
+            - or byte == '\r'
+        )
 
         if (!separator) {
             if (byte.is_digit) {

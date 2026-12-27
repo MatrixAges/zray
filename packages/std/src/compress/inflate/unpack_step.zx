@@ -1,0 +1,12 @@
+export type Input = [u64, u64]
+
+export type Output = u64
+
+export default function unpackStep(in: Input): Output {
+    const [word, step] = in
+
+    const base = (step >> 16) & 65535
+    const extra = word >> ((step >> 32) & 63)
+
+    return base + (extra & (step & 65535))
+}

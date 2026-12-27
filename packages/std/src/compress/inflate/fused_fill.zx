@@ -1,0 +1,99 @@
+import { dist_base, dist_extra, len_base, len_extra } from "../tables.const"
+
+import type { FusedTables } from "./model"
+
+export type Input = FusedTables & { lens: u8[], back: bool }
+
+export type Output = FusedTables
+
+export default function fillFused(in: Input): Output {
+    const { lens, back } = in
+
+    const width: u64 = back ? 10 : 12
+    const offset: u64 = back ? 4096 : 0
+    const size: u64 = back ? 1024 : 4096
+    const empty: FixedArray<u64, 16> = FixedArray.filled(0)
+
+    const counts = loop({ i: 0, bins: empty }, {
+        while: s => s.i < lens.length,
+        next: s => {
+            const bits = lens[s.i]
+
+            if (bits.is_positive) {
+                s.bins[bits] += 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.bins
+    })
+
+    const codes = loop({ bits: 1, code: 0, bins: counts }, {
+        while: s => s.bits <= width,
+        next: s => {
+            const count = s.bins[s.bits]
+
+            s.bins[s.bits] = s.code
+            s.code = (s.code + count) << 1
+            s.bits += 1
+        },
+        return: s => s.bins
+    })
+
+    return loop({
+        sym: 0,
+        codes,
+        totals: in.totals,
+        steps: in.steps
+    }, {
+        while: s => s.sym < lens.length,
+        next: s => {
+            const bits: u64 = lens[s.sym]
+
+            if (bits.is_positive && bits <= width) {
+                const code = s.codes[bits]
+                const rev = code.bit_reverse >> ((64 - bits) & 63)
+                const stride: u64 = 1 << (bits & 63)
+                const entry = symbolStep(s.sym, bits, back)
+
+                s.codes[bits] += 1
+
+                const filled = loop({ i: rev, totals: s.totals, steps: s.steps }, {
+                    while: f => f.i < size,
+                    next: f => {
+                        f.totals[offset + f.i] = entry.total
+                        f.steps[offset + f.i] = entry.step
+                        f.i += stride
+                    }
+                })
+
+                s.totals = filled.totals
+                s.steps = filled.steps
+            }
+
+            s.sym += 1
+        },
+        return: s => ({ totals: s.totals, steps: s.steps })
+    })
+}
+
+function symbolStep(sym: u64, bits: u64, back: bool): { total: u8, step: u64 } {
+    const one: u64 = 1
+
+    if (!back && sym < 256) {
+        return { total: bits.trunc_u8, step: sym | (one << 40) }
+    }
+
+    if (!back && sym == 256) {
+        return { total: 128, step: 0 }
+    }
+
+    const slot = back ? sym : sym - 257
+    const extra: u64 = back ? dist_extra[slot] : len_extra[slot]
+    const base: u64 = back ? dist_base[slot] : len_base[slot]
+    const mask = (one << (extra & 63)) - 1
+    const total = bits + extra
+    const tagged = back ? total : total + 128
+
+    return { total: tagged.trunc_u8, step: mask | (base << 16) | (bits << 32) }
+}

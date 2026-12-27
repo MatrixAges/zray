@@ -4,6 +4,7 @@ import {
     block_flush_bytes,
     block_hard_bytes,
     hash3_size,
+    hash_long_size,
     hash_size,
     none_u32,
     rebase_limit,
@@ -25,6 +26,7 @@ export default function compressLevelChain(in: Input): Output {
     const src = in.src
     const z16: u16 = 0
     const init_head = Array.filled(hash_size, none_u32)
+    const init_long = Array.filled(hash_long_size, none_u32)
     const init_head3 = Array.filled(hash3_size, none_u32)
     const init_prev = Array.filled(window_size, z16)
     const init_seqs: u32[] = Array.withCapacity(seq_buf_cap)
@@ -35,6 +37,7 @@ export default function compressLevelChain(in: Input): Output {
     const main = loop({
         bw: in.bw,
         head: init_head,
+        head_long: init_long,
         head3: init_head3,
         prev: init_prev,
         seqs: init_seqs,
@@ -53,11 +56,13 @@ export default function compressLevelChain(in: Input): Output {
                     pos: s.pos,
                     base_pos: s.base_pos,
                     head: s.head,
+                    head_long: s.head_long,
                     head3: s.head3
                 })
 
                 s.base_pos = rb.base_pos
                 s.head = rb.head
+                s.head_long = rb.head_long
                 s.head3 = rb.head3
             }
 
@@ -69,6 +74,7 @@ export default function compressLevelChain(in: Input): Output {
 
             const best = findBestMatch(
                 mut s.head,
+                mut s.head_long,
                 mut s.head3,
                 mut s.prev,
                 {
@@ -103,12 +109,14 @@ export default function compressLevelChain(in: Input): Output {
                 if (emit_len <= in.cfg.max_insert) {
                     s.base_pos = insertSpan(
                         mut s.head,
+                        mut s.head_long,
                         mut s.head3,
                         mut s.prev,
                         {
                             src,
                             start: s.pos + 1,
                             end: match_end,
+                            update_short: emit_len <= 4,
                             base_pos: s.base_pos,
                             can_rebase
                         }
@@ -161,12 +169,14 @@ export default function compressLevelChain(in: Input): Output {
                     if (s.prev_len <= in.cfg.max_insert) {
                         s.base_pos = insertSpan(
                             mut s.head,
+                            mut s.head_long,
                             mut s.head3,
                             mut s.prev,
                             {
                                 src,
                                 start: s.pos,
                                 end: match_end,
+                                update_short: s.prev_len <= 4,
                                 base_pos: s.base_pos,
                                 can_rebase
                             }

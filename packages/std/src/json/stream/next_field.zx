@@ -1,5 +1,9 @@
+import encoding from "std:encoding"
+import simd from "std:simd"
+
 import streamReadString from "./read_string"
 import skipWsPos from "./skip_ws_pos"
+import stringHits8 from "./string_hits8"
 
 import type { StreamCursor, StreamField } from "./model"
 
@@ -36,10 +40,32 @@ export default function streamNextField(
         cur.pos = at + 1
     }
 
-    const key = streamReadString(raw, mut cur)
     const pos = cur.pos
-    const immediate = pos < raw.length && raw[pos] == ':'
-    const colon = immediate ? pos : skipWsPos(raw, pos)
+    const quoted = pos < raw.length && raw[pos] == '"'
+
+    if (quoted && pos + 11 <= raw.length) {
+        const start = pos + 1
+        const hits = stringHits8(simd.loadU64Le(raw, start))
+
+        if (hits.is_not_zero) {
+            const end = start + ((hits.trailing_zeros >> 3) & 7)
+            const compact = raw[end] == '"' && raw[end + 1] == ':'
+
+            if (compact && raw[end + 2] > ' ') {
+                cur.pos = end + 2
+
+                return {
+                    found: true,
+                    key: encoding.trustValidatedUtf8Slice(raw.slice(start, end))
+                }
+            }
+        }
+    }
+
+    const key = streamReadString(raw, mut cur)
+    const after_key = cur.pos
+    const immediate = after_key < raw.length && raw[after_key] == ':'
+    const colon = immediate ? after_key : skipWsPos(raw, after_key)
 
     if (!immediate) {
         if (colon >= raw.length) {

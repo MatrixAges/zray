@@ -15,9 +15,14 @@ export type Quad = {
     d: Block
 }
 
-export default function (in: Input): Output {
+export default function encodeBase64Raw(in: Input): Output {
     const raw = in.raw
     const alphabet = in.alphabet
+
+    if (raw.is_empty) {
+        return []
+    }
+
     const out: u8[] = Array.withCapacity(base64EncodeLen(raw.length))
 
     const table: Quad = {

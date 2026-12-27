@@ -1,0 +1,156 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
+import { tagEq } from "@/analysis/mem_runtime/ast"
+import { collectAstSpans } from "@/analysis/statements/rows"
+import { initialize } from "@/ast/context"
+import {
+    assignment,
+    binary,
+    branchIf,
+    comptime,
+    field,
+    importPath,
+    whileLoop
+} from "@/ast/emit"
+import { packSpan, unpackSpan } from "@/ast/log"
+import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+
+import { ptr_member } from "../../intrinsics/index"
+import vector from "./vector"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { Context } from "@/ast/emit"
+import type { Output } from "../frame/model"
+import type { Build as Input, Plan } from "./model"
+
+export default function (in: Input): Output {
+    const { frame, plan } = in
+
+    const ctx = initialize(emitOrigin(frame.emit))
+    const llvm = buildLoop(mut ctx, plan)
+    const emitted = publish(frame.emit, ctx)
+
+    const body = collectAstSpans({
+        emit: emitted,
+        starts: [],
+        counts: [],
+        parts: plan.operands.bindings,
+        last: packSpan({ start: emitted.log.stmt_count - 1, len: 1 }),
+        at_tail: false,
+        declarations: false
+    })
+
+    const guards = initialize(emitOrigin(body.emit))
+    const block = unpackSpan(body.span)
+    const start = body.emit.log.stmt_count
+
+    branchIf(
+        mut guards,
+        llvm,
+        block.start,
+        block.len
+    )
+
+    if (plan.tail_test.is_not_null) {
+        const tail = unpackSpan(frame.span)
+
+        branchIf(
+            mut guards,
+            plan.tail_test,
+            tail.start,
+            tail.len
+        )
+
+        return { emit: publish(body.emit, guards), span: packSpan({ start, len: 2 }) }
+    }
+
+    return collectAstSpans({
+        emit: publish(body.emit, guards),
+        starts: [],
+        counts: [],
+        parts: [packSpan({ start, len: 1 })],
+        last: frame.span,
+        at_tail: false,
+        declarations: false
+    })
+}
+
+function buildLoop(mut ctx: Context, plan: Plan): u32 {
+    const module = importPath(ctx, "builtin")
+    const backend = field(ctx, module, "zig_backend")
+    const llvm = tagEq(ctx, backend, "stage2_llvm")
+    const enabled = comptime(ctx, llvm)
+
+    const index = field(ctx, plan.state, plan.index_name)
+    const sum = field(ctx, plan.state, plan.sum_name)
+    const pointer = field(ctx, plan.operands.slice, ptr_member.bytes)
+
+    const group = vector(
+        ctx,
+        { ...plan.bound.pick("element", "accumulator"), pointer, index }
+    )
+
+    const left = binary(
+        ctx,
+        Op.SaturatingSubtract,
+        plan.operands.length,
+        index
+    )
+
+    const full = binary(
+        ctx,
+        Op.GreaterEqual,
+        left,
+        group.stride
+    )
+
+    const total = binary(
+        ctx,
+        Op.WrapAdd,
+        sum,
+        group.sum
+    )
+
+    const next = binary(
+        ctx,
+        Op.Add,
+        index,
+        group.stride
+    )
+
+    assignment(ctx, sum, total)
+    assignment(ctx, index, next)
+
+    if (plan.mark.is_not_null) {
+        assignment(ctx, plan.mark.target, plan.mark.value)
+    }
+
+    const body_start = ctx.source.statement_base
+    const body_count = integers.narrow(ctx.statements.tags.length)
+
+    whileLoop(ctx, { condition: full, body_start, body_count })
+
+    return enabled
+}
+
+function publish(emit: EmitState, ctx: Context): EmitState {
+    requireAllocation(ctx.valid)
+
+    return emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: ctx.expressions,
+                forms: ctx.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: ctx.statements,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    }).state
+}

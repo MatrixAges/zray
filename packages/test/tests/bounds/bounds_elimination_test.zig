@@ -430,3 +430,186 @@ test "bounds elimination: std:process argv guarded access strips IndexOutOfBound
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
 }
+
+test "bounds elimination: wrapping slice sums reduce full vectors and preserve the scalar tail" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = {
+        \\    bytes: u8[],
+        \\    halves: u16[],
+        \\    words: u32[],
+        \\    longs: u64[],
+        \\    signed: i32[],
+        \\    wide: i64[],
+        \\    start: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    bytes: u64,
+        \\    halves: u64,
+        \\    words: u64,
+        \\    longs: u64,
+        \\    signed: i64,
+        \\    wide: i64
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs = in.bytes
+        \\
+        \\    const bytes = loop({ j: 0, sum: xs.length }, {
+        \\        while: s => s.j < xs.length,
+        \\        next: s => {
+        \\            const b: u64 = xs[s.j]
+        \\            s.sum = s.sum +% b
+        \\            s.j += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const halves = loop({ j: 0, sum: 0 }, {
+        \\        while: s => s.j < in.halves.length,
+        \\        next: s => {
+        \\            s.sum = s.sum +% in.halves[s.j]
+        \\            s.j += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const words = loop({ j: 0, sum: 0 }, {
+        \\        while: s => s.j < in.words.length,
+        \\        next: s => {
+        \\            s.sum = s.sum +% in.words[s.j]
+        \\            s.j += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const longs = loop({ j: in.start, sum: 9 }, {
+        \\        while: s => s.j < in.longs.length,
+        \\        next: s => {
+        \\            s.sum = s.sum +% in.longs[s.j]
+        \\            s.j = s.j +% 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const zero: i64 = 0
+        \\
+        \\    const signed = loop({ j: 0, sum: zero }, {
+        \\        while: s => s.j < in.signed.length,
+        \\        next: s => {
+        \\            const n: i64 = in.signed[s.j]
+        \\            s.sum = s.sum +% n
+        \\            s.j += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    const wide = loop({ j: 0, sum: zero }, {
+        \\        while: s => s.j < in.wide.length,
+        \\        next: s => {
+        \\            s.sum = s.sum +% in.wide[s.j]
+        \\            s.j += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\
+        \\    return {
+        \\        bytes,
+        \\        halves,
+        \\        words,
+        \\        longs,
+        \\        signed,
+        \\        wide
+        \\    }
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    for ([_][]const u8{
+        "stage2_llvm",     "@Vector(16, u8)", "@Vector(8, u16)", "@Vector(4, u32)",
+        "@Vector(2, u64)", "@Vector(4, i32)", "@Vector(2, i64)",
+    }) |needle| {
+        try std.testing.expect(std.mem.indexOf(u8, code, needle) != null);
+    }
+
+    try std.testing.expectEqual(@as(usize, 12), std.mem.count(u8, code, "@reduce(.Add"));
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = code });
+
+    try tmp.dir.writeFile(std.testing.io, .{
+        .sub_path = "runner.zig",
+        .data =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "wrapping sums with full blocks, offsets and remainders" {
+        \\    const halves: [4097]u16 = @splat(0xffff);
+        \\    const words: [4097]u32 = @splat(0xffffffff);
+        \\    const signed: [4097]i32 = @splat(std.math.minInt(i32));
+        \\    var bytes: [4098]u8 = @splat(0xff);
+        \\    var longs: [4097]u64 = undefined;
+        \\    var wide: [4097]i64 = undefined;
+        \\
+        \\    for (0..longs.len) |i| {
+        \\        longs[i] = std.math.maxInt(u64) - @as(u64, @intCast(i));
+        \\        wide[i] = if (i % 3 == 0) std.math.minInt(i64) else std.math.maxInt(i64);
+        \\    }
+        \\
+        \\    for ([_]u64{ 0, 1, std.math.maxInt(u64) }) |start| {
+        \\        for ([_]usize{ 0, 1, 3, 4, 7, 8, 9, 15, 16, 63, 64, 65, 127, 128, 129, 4097 }) |n| {
+        \\            const result = try gen.executeIn(std.testing.allocator, .{
+        \\                .bytes = bytes[1..][0..n], .halves = halves[0..n],
+        \\                .words = words[0..n], .longs = longs[0..n],
+        \\                .signed = signed[0..n], .wide = wide[0..n], .start = start,
+        \\            });
+        \\
+        \\            var byte_sum: u64 = n;
+        \\            var long_sum: u64 = 9;
+        \\            var wide_sum: i64 = 0;
+        \\
+        \\            for (0..n) |i| {
+        \\                byte_sum +%= bytes[i + 1];
+        \\                if (i >= start) long_sum +%= longs[i];
+        \\                wide_sum +%= wide[i];
+        \\            }
+        \\
+        \\            try std.testing.expectEqual(byte_sum, result.bytes);
+        \\            try std.testing.expectEqual(@as(u64, n) * 0xffff, result.halves);
+        \\            try std.testing.expectEqual(@as(u64, n) * 0xffffffff, result.words);
+        \\            try std.testing.expectEqual(long_sum, result.longs);
+        \\            try std.testing.expectEqual(@as(i64, @intCast(n)) * std.math.minInt(i32), result.signed);
+        \\            try std.testing.expectEqual(wide_sum, result.wide);
+        \\        }
+        \\
+        \\        for (&bytes, 0..) |*b, i| b.* = @truncate(i * 37);
+        \\    }
+        \\}
+        ,
+    });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(path);
+
+    const result = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .path = path },
+        .argv = &.{ "zig", "test", "runner.zig", "-fllvm" },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer allocator.free(result.stdout);
+    defer allocator.free(result.stderr);
+
+    if (result.term != .exited or result.term.exited != 0) {
+        std.debug.print("generated slice sums failed:\n{s}\n{s}\n", .{ result.stdout, result.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}

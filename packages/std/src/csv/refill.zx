@@ -16,32 +16,66 @@ export default function refill(
     options: Options,
     mut scanner: CsvScanner
 ): void {
-    const base = scanner.pos
-    const full = source.length - base >= 64
+    const block = loop({
+        pos: scanner.pos,
+        base: 0,
+        prev_inside_quote: scanner.prev_inside_quote,
+        pending_cr: scanner.pending_cr,
+        carried_quotes: scanner.carried_quotes,
+        quote_mask: scanner.quote_mask,
+        cr_mask: 0,
+        row_end_mask: 0,
+        struct_mask: 0
+    }, {
+        while: s => s.struct_mask.is_zero && s.pos < source.length,
+        next: s => {
+            const base = s.pos
+            const full = source.length - base >= 64
+            const masks = match full {
+                true => blockMasks(source, base, options),
+                _ => tailMasks(source, base, options)
+            }
 
-    const masks = match full {
-        true => blockMasks(source, base, options),
-        _ => tailMasks(source, base, options)
-    }
+            s.base = base
+            s.pos = full ? base + 64 : source.length
 
-    const inside = match {
-        masks.quotes.is_zero => scanner.prev_inside_quote,
-        _ => simd.prefixXor64(masks.quotes) ^ scanner.prev_inside_quote
-    }
+            const quotes = masks.quotes | s.prev_inside_quote | s.quote_mask
+            const special = quotes | s.carried_quotes | masks.cr | s.pending_cr
 
-    const cr = masks.cr & ~inside
-    const after_cr = (cr << 1) | scanner.pending_cr
-    const lf = masks.lf & ~inside & ~after_cr
+            if (special.is_zero) {
+                s.cr_mask = 0
+                s.row_end_mask = masks.lf
+                s.struct_mask = masks.delimiters | masks.lf
+            } else {
+                const inside = match {
+                    masks.quotes.is_zero => s.prev_inside_quote,
+                    _ => simd.prefixXor64(masks.quotes) ^ s.prev_inside_quote
+                }
 
-    scanner.base = base
-    scanner.pos = full ? base + 64 : source.length
-    scanner.pending_cr = cr >> 63
-    scanner.prev_inside_quote = 0 -% (inside >> 63)
-    scanner.carried_quotes += scanner.quote_mask.ones_count
-    scanner.quote_mask = masks.quotes
-    scanner.row_end_mask = cr | lf
-    scanner.cr_mask = cr
-    scanner.struct_mask = (masks.delimiters & ~inside) | scanner.row_end_mask
+                const cr = masks.cr & ~inside
+                const after_cr = (cr << 1) | s.pending_cr
+                const lf = masks.lf & ~inside & ~after_cr
+
+                s.pending_cr = cr >> 63
+                s.prev_inside_quote = 0 -% (inside >> 63)
+                s.carried_quotes += s.quote_mask.ones_count
+                s.quote_mask = masks.quotes
+                s.cr_mask = cr
+                s.row_end_mask = cr | lf
+                s.struct_mask = (masks.delimiters & ~inside) | s.row_end_mask
+            }
+        }
+    })
+
+    scanner.base = block.base
+    scanner.pos = block.pos
+    scanner.pending_cr = block.pending_cr
+    scanner.prev_inside_quote = block.prev_inside_quote
+    scanner.carried_quotes = block.carried_quotes
+    scanner.quote_mask = block.quote_mask
+    scanner.row_end_mask = block.row_end_mask
+    scanner.cr_mask = block.cr_mask
+    scanner.struct_mask = block.struct_mask
 }
 
 function blockMasks(source: u8[], base: u64, options: Options): Masks {

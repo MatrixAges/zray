@@ -6,7 +6,7 @@ export type Output = u8[]
 
 export type Block = Vec<u8, 16>
 
-export type Chunk = { nib: Block, bad: Block }
+export type Chunk = { nib: Block, ok: Vec<bool, 16> }
 
 export default function decodeHex(in: Input): Output {
     const raw = in.bytes
@@ -20,9 +20,9 @@ export default function decodeHex(in: Input): Output {
     }
 
     const out: u8[] = Array.withCapacity(raw.length / 2)
-    const zero: Block = Vec.splat(0)
+    const all_ok: Vec<bool, 16> = Vec.splat(true)
 
-    const bulk = loop({ pos: 0, out, errors: zero }, {
+    const bulk = loop({ pos: 0, out, all_ok }, {
         while: s => s.pos + 64 <= raw.length,
         next: s => {
             const a = decodeChunk(simd.loadVec16(raw, s.pos))
@@ -36,7 +36,7 @@ export default function decodeHex(in: Input): Output {
             const lo1 = simd.unzipOdd16(c.nib, d.nib)
             const first = s.out.appendSliceAssumeCapacity((hi0 << 4) | lo0)
 
-            s.errors = s.errors | ((a.bad | b.bad) | (c.bad | d.bad))
+            s.all_ok = s.all_ok & ((a.ok & b.ok) & (c.ok & d.ok))
             s.out = first.appendSliceAssumeCapacity((hi1 << 4) | lo1)
             s.pos += 64
         },
@@ -51,14 +51,14 @@ export default function decodeHex(in: Input): Output {
             const hi = simd.unzipEven16(a.nib, b.nib)
             const lo = simd.unzipOdd16(a.nib, b.nib)
 
-            s.errors = s.errors | (a.bad | b.bad)
+            s.all_ok = s.all_ok & (a.ok & b.ok)
             s.out = s.out.appendSliceAssumeCapacity((hi << 4) | lo)
             s.pos += 32
         },
         return: s => s
     })
 
-    if (blocks.errors.reduce_or >= 128) {
+    if (!blocks.all_ok.reduce_and) {
         throw error.InvalidCharacter
     }
 
@@ -76,26 +76,22 @@ export default function decodeHex(in: Input): Output {
 }
 
 function decodeChunk(v: Block): Chunk {
-    const mask15: Block = Vec.splat(15)
-    const one: Block = Vec.splat(1)
+    const digit_zero: Block = Vec.splat(48)
+    const lower_a: Block = Vec.splat(97)
+    const case_bit: Block = Vec.splat(32)
+    const nine: Block = Vec.splat(9)
+    const five: Block = Vec.splat(5)
+    const low_mask: Block = Vec.splat(15)
+    const alpha_bit: Block = Vec.splat(64)
 
-    const lo_mask: Block = [
-        1, 3, 3, 3, 3, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0
-    ]
+    const digit = v -% digit_zero
+    const letter = (v | case_bit) -% lower_a
+    const ok = digit.lteq(nine) | letter.lteq(five)
 
-    const hi_mask: Block = [
-        0, 0, 0, 1, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    ]
+    const bit6 = v & alpha_bit
+    const nib = (v & low_mask) +% ((bit6 >> 3) | (bit6 >> 6))
 
-    const hi_add: Block = [
-        0, 0, 0, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    ]
-
-    const lo = v & mask15
-    const hi = v >> 4
-    const ok = simd.tableLookup16(lo_mask, lo) & simd.tableLookup16(hi_mask, hi)
-
-    return { nib: lo +% simd.tableLookup16(hi_add, hi), bad: ok -% one }
+    return { nib, ok }
 }
 
 function nibble(byte: u8): u8 {

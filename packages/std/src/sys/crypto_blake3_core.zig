@@ -189,10 +189,13 @@ fn readCv(bytes: *const [cv_bytes]u8) Cv {
 pub const SimdBlake3 = struct {
     const lanes = if (builtin.zig_backend != .stage2_llvm) 1 else switch (builtin.cpu.arch) {
         .x86, .x86_64 => if (builtin.cpu.has(.x86, .avx2)) 8 else if (builtin.cpu.has(.x86, .sse4_1)) 4 else 1,
-        .aarch64 => if (builtin.cpu.has(.aarch64, .neon)) 4 else 1,
+        .aarch64 => if (builtin.cpu.has(.aarch64, .neon)) 8 else 1,
         else => 1,
     };
 
+    const width = lanes * chunk_bytes;
+    const max_level = 10;
+    const V = @Vector(lanes, u32);
     const Quad = @Vector(4, u32);
     const iv: Cv = Blake3.init(.{}).chunk.cv;
     const start = 1;
@@ -214,6 +217,7 @@ pub const SimdBlake3 = struct {
     depth: usize = 0,
     chunks: u64 = 0,
     pending: ?Cv = null,
+    pending_level: u6 = 0,
     buffer: [chunk_bytes]u8 = undefined,
     used: usize = 0,
     pub fn init() SimdBlake3 {
@@ -225,7 +229,8 @@ pub const SimdBlake3 = struct {
     }
 
     inline fn rotate(comptime T: type, x: T, comptime bits: u32) T {
-        if (T == u32 or builtin.cpu.arch.endian() != .little) return std.math.rotr(T, x, bits);
+        if (T == u32 or builtin.cpu.arch.endian() != .little or (builtin.cpu.arch == .aarch64 and bits == 8))
+            return std.math.rotr(T, x, bits);
 
         const Unit = if (bits == 16) u16 else u8;
         const n = lanes * (32 / bits);
@@ -236,11 +241,11 @@ pub const SimdBlake3 = struct {
     }
 
     inline fn mix(comptime T: type, s: *[16]T, comptime a: usize, comptime b: usize, comptime c: usize, comptime d: usize, x: T, y: T) void {
-        s[a] +%= s[b] +% x;
+        s[a] = (s[a] +% x) +% s[b];
         s[d] = rotate(T, s[d] ^ s[a], 16);
         s[c] +%= s[d];
         s[b] = std.math.rotr(T, s[b] ^ s[c], 12);
-        s[a] +%= s[b] +% y;
+        s[a] = (s[a] +% y) +% s[b];
         s[d] = rotate(T, s[d] ^ s[a], 8);
         s[c] +%= s[d];
         s[b] = std.math.rotr(T, s[b] ^ s[c], 7);
@@ -283,12 +288,16 @@ pub const SimdBlake3 = struct {
 
         return columns;
     }
-    fn batch(data: *const [lanes * chunk_bytes]u8, counter: u64) [lanes]Cv {
-        const V = @Vector(lanes, u32);
-        var cv: [8]V = undefined;
 
-        inline for (iv, 0..) |word, i| cv[i] = @splat(word);
+    const vector_iv: [8]V = initial: {
+        var words: [8]V = undefined;
 
+        for (iv, 0..) |word, i| words[i] = @splat(word);
+
+        break :initial words;
+    };
+    noinline fn batch(data: *const [width]u8, counter: u64) [8]V {
+        var cv = vector_iv;
         const counters = @as(@Vector(lanes, u64), @splat(counter)) + std.simd.iota(u64, lanes);
         const low: V = @truncate(counters);
         const high: V = @truncate(counters >> @splat(32));
@@ -322,11 +331,64 @@ pub const SimdBlake3 = struct {
                 }
             }
 
-            const flags: u32 = if (block == 0) start else if (block == 15) end else 0;
+            const flags = @as(u32, @intFromBool(block == 0)) * start |
+                @as(u32, @intFromBool(block == 15)) * end;
 
             cv = @call(.always_inline, compress, .{ V, cv, &words, low, high, 64, flags });
         }
 
+        return cv;
+    }
+
+    const even_mask: [lanes]i32 = mask: {
+        var mask: [lanes]i32 = undefined;
+
+        for (0..lanes / 2) |k| {
+            mask[k] = @intCast(2 * k);
+            mask[lanes / 2 + k] = -@as(i32, @intCast(2 * k + 1));
+        }
+
+        break :mask mask;
+    };
+
+    const odd_mask: [lanes]i32 = mask: {
+        var mask: [lanes]i32 = undefined;
+
+        for (0..lanes / 2) |k| {
+            mask[k] = @intCast(2 * k + 1);
+            mask[lanes / 2 + k] = -@as(i32, @intCast(2 * k + 2));
+        }
+
+        break :mask mask;
+    };
+
+    noinline fn mergeParent(left: [8]V, right: [8]V) [8]V {
+        var words: [16]V = undefined;
+
+        inline for (0..8) |i| {
+            words[i] = @shuffle(u32, left[i], right[i], even_mask);
+            words[i + 8] = @shuffle(u32, left[i], right[i], odd_mask);
+        }
+
+        const zero: V = @splat(0);
+
+        return @call(.always_inline, compress, .{ V, vector_iv, &words, zero, zero, 64, parent });
+    }
+    fn subtree(data: []const u8, counter: u64) [8]V {
+        var gstack: [max_level + 1][8]V = undefined;
+
+        for (0..data.len / width) |i| {
+            var cv = batch(data[i * width ..][0..width], counter + i * lanes);
+            const level = @ctz(i + 1);
+
+            for (0..level) |j| cv = mergeParent(gstack[j], cv);
+
+            gstack[level] = cv;
+        }
+
+        return gstack[@ctz(data.len / width)];
+    }
+    fn unpack(cv: [8]V) [lanes]Cv {
         const halves: [8][lanes / 4]Quad = @bitCast(cv);
         var result: [lanes]Cv = undefined;
 
@@ -371,12 +433,12 @@ pub const SimdBlake3 = struct {
             flags = 0;
         }
     }
-    fn push(self: *SimdBlake3, leaf: Cv) void {
-        self.chunks += 1;
+    fn push(self: *SimdBlake3, node: Cv, level: u6) void {
+        self.chunks += @as(u64, 1) << level;
 
-        var cv = leaf;
+        var cv = node;
 
-        for (0..@ctz(self.chunks)) |_| {
+        for (level..@ctz(self.chunks)) |_| {
             self.depth -= 1;
             cv = compress(u32, iv, &(self.stack[self.depth] ++ cv), 0, 0, 64, parent);
         }
@@ -385,26 +447,38 @@ pub const SimdBlake3 = struct {
         self.depth += 1;
     }
     pub fn update(self: *SimdBlake3, data: []const u8) void {
-        const width = lanes * chunk_bytes;
         var rest = data;
 
         while (rest.len != 0) {
-            // Only another byte proves the pending leaf's parent isn't the root.
+            // Only another byte proves the pending subtree's parent isn't the root.
             if (self.pending) |cv| {
-                self.push(cv);
+                self.push(cv, self.pending_level);
 
                 self.pending = null;
             }
 
             if (lanes > 1 and self.used == 0 and rest.len >= width) {
-                const values = batch(rest[0..width], self.chunks);
+                // Each lane covers 2^level chunks. Only merge aligned, complete groups.
+                const level: u6 = if (self.chunks % lanes == 0)
+                    @intCast(@min(max_level, @ctz(self.chunks / lanes), std.math.log2_int(usize, rest.len / width)))
 
-                for (values[0 .. lanes - 1]) |cv| self.push(cv);
+                else
+                    0;
+
+                const size = @as(usize, width) << @intCast(level);
+
+                const values = unpack(if (level == 0)
+                    batch(rest[0..width], self.chunks)
+                else
+                    subtree(rest[0..size], self.chunks));
+
+                for (values[0 .. lanes - 1]) |cv| self.push(cv, level);
 
                 self.pending = values[lanes - 1];
-                rest = rest[width..];
+                self.pending_level = level;
+                rest = rest[size..];
             } else if (self.used == 0 and rest.len > chunk_bytes) {
-                self.push(chunk(rest[0..chunk_bytes], self.chunks, 0));
+                self.push(chunk(rest[0..chunk_bytes], self.chunks, 0), 0);
 
                 rest = rest[chunk_bytes..];
             } else {
@@ -417,7 +491,7 @@ pub const SimdBlake3 = struct {
 
                 if (rest.len == 0) return;
 
-                self.push(chunk(&self.buffer, self.chunks, 0));
+                self.push(chunk(&self.buffer, self.chunks, 0), 0);
 
                 self.used = 0;
             }
@@ -448,11 +522,13 @@ pub const SimdBlake3 = struct {
 };
 
 test "BLAKE3 one-shot and unaligned updates agree at block, chunk and batch boundaries" {
-    var data: [131072]u8 = undefined;
+    const data = try std.testing.allocator.alloc(u8, 4 * 1024 * 1024 + 4096);
 
-    for (&data, 0..) |*byte, i| byte.* = @truncate(i * 37 + i / 251);
+    defer std.testing.allocator.free(data);
 
-    for ([_]usize{ 0, 1, 63, 64, 65, 1023, 1024, 1025, 4095, 4096, 4097, 8192, 16384, 65536, 131072 }) |len| {
+    for (data, 0..) |*byte, i| byte.* = @truncate(i * 37 + i / 251);
+
+    for ([_]usize{ 0, 1, 63, 64, 65, 1023, 1024, 1025, 4095, 4096, 4097, 8192, 16384, 16385, 65536, 131072, 524288, data.len }) |len| {
         var expected: [32]u8 = undefined;
         var actual: [32]u8 = undefined;
 
@@ -464,7 +540,7 @@ test "BLAKE3 one-shot and unaligned updates agree at block, chunk and batch boun
         var h = SimdBlake3.init();
         var pos: usize = 0;
 
-        for ([_]usize{ 1, 62, 966, 9211, 0, 8193, data.len }) |size| {
+        for ([_]usize{ 1, 62, 966, 9211, 0, 8193, 14335, 32768, 1, data.len }) |size| {
             const next = @min(pos + size, len);
 
             h.update(data[pos..next]);

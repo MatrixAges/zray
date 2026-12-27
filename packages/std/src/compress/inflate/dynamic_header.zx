@@ -19,6 +19,8 @@ export type Input = {
 }
 
 export type Output = {
+    litlen_lens: u8[],
+    dist_lens: u8[],
     in_pos: u64,
     bitbuf: u64,
     bitsleft: u64,
@@ -198,15 +200,18 @@ export default function decodeDynamicHeader(in: Input): Output {
         }
     })
 
+    const litlen_lens = rle.lens.slice(0, num_litlen)
+    const dist_lens = rle.lens.slice(num_litlen, total_syms)
+
     const litlen_table = buildHuffmanTable({
         kind: TreeKind.Litlen,
-        lens: rle.lens.slice(0, num_litlen),
+        lens: litlen_lens,
         table: in.litlen_table
     })
 
     const dist_table = buildHuffmanTable({
         kind: TreeKind.Dist,
-        lens: rle.lens.slice(num_litlen, total_syms),
+        lens: dist_lens,
         table: in.dist_table
     })
 
@@ -215,6 +220,8 @@ export default function decodeDynamicHeader(in: Input): Output {
         bitbuf: rle.bitbuf,
         bitsleft: rle.bitsleft,
         precode_table,
+        litlen_lens,
+        dist_lens,
         litlen_table,
         dist_table
     }

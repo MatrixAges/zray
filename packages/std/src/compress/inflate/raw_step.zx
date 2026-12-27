@@ -1,11 +1,13 @@
 import refillSlow from "./bitreader"
 import inflateBlockFast from "./block_fast"
+import inflateBlockFastFused from "./block_fast_fused"
 import inflateBlockTail from "./block_tail"
 import decodeDynamicHeader from "./dynamic_header"
 import { fixed_dist_table, fixed_litlen_table } from "./fixed_tables.const"
+import buildFusedTable from "./fused_table"
 
 import type { RawStepInput, RawStepOutput } from "../model"
-import type { BlockTailOutput } from "./model"
+import type { BlockInput, BlockTailOutput, FusedTables } from "./model"
 
 export type Input = RawStepInput
 
@@ -23,9 +25,10 @@ export default function decompressRawStep(in: Input): Output {
     const scaled = rem_in < 8388608 ? rem_in * 8 : max_init
     const est = scaled > 512 ? scaled : 512
     const base_cap = in.size_hint.is_positive ? in.size_hint : est
-    const init_cap = base_cap + 274
+    const init_cap = base_cap + 640
     const init_out: u8[] = Array.withCapacity(init_cap)
     const empty_table: u32[] = []
+    const empty_fused: FusedTables = { totals: [], steps: [] }
 
     const res = loop({
         in_pos: in.offset,
@@ -36,6 +39,7 @@ export default function decompressRawStep(in: Input): Output {
         precode_table: empty_table,
         litlen_table: empty_table,
         dist_table: empty_table,
+        fused: empty_fused,
         bfinal: false
     }, {
         while: s => !s.bfinal,
@@ -89,7 +93,7 @@ export default function decompressRawStep(in: Input): Output {
                 }
 
                 if (s.out.length + len > s.cap) {
-                    const min_cap = s.out.length + len + 274
+                    const min_cap = s.out.length + len + 640
                     const doubled = s.cap * 2
                     const next_cap = match {
                         doubled > min_cap => doubled,
@@ -115,7 +119,7 @@ export default function decompressRawStep(in: Input): Output {
                     cap: s.cap,
                     litlen_table: fixed_litlen_table,
                     dist_table: fixed_dist_table
-                })
+                }, empty_fused)
 
                 s.in_pos = blk.in_pos
                 s.bitbuf = blk.bitbuf
@@ -132,6 +136,18 @@ export default function decompressRawStep(in: Input): Output {
                     litlen_table: s.litlen_table,
                     dist_table: s.dist_table
                 })
+                const large = src.length - s.in_pos >= 64
+                const fused = match {
+                    large => buildFusedTable({
+                        totals: s.fused.totals,
+                        steps: s.fused.steps,
+                        litlen_lens: dyn.litlen_lens,
+                        dist_lens: dyn.dist_lens
+                    }),
+                    _ => s.fused
+                }
+
+                const active = large ? fused : empty_fused
                 const blk = inflateBlock({
                     src,
                     in_pos: dyn.in_pos,
@@ -141,7 +157,9 @@ export default function decompressRawStep(in: Input): Output {
                     cap: s.cap,
                     litlen_table: dyn.litlen_table,
                     dist_table: dyn.dist_table
-                })
+                }, active)
+
+                s.fused = fused
 
                 s.precode_table = dyn.precode_table
                 s.litlen_table = dyn.litlen_table
@@ -162,46 +180,30 @@ export default function decompressRawStep(in: Input): Output {
     return { bytes: res.out, consumed: final_pos - in.offset }
 }
 
-function inflateBlock(req: {
-    src: u8[],
-    in_pos: u64,
-    bitbuf: u64,
-    bitsleft: u64,
-    out: u8[],
-    cap: u64,
-    litlen_table: u32[],
-    dist_table: u32[]
-}): BlockTailOutput {
+function inflateBlock(req: BlockInput, fused: FusedTables): BlockTailOutput {
     const { src, litlen_table, dist_table } = req
 
-    const fast = inflateBlockFast({
-        src,
-        in_pos: req.in_pos,
-        bitbuf: req.bitbuf,
-        bitsleft: req.bitsleft,
-        out: req.out,
-        cap: req.cap,
-        litlen_table,
-        dist_table
-    })
+    const warmup = fused.totals.is_not_empty
+    const fast = inflateBlockFast({ ...req, warmup })
+    const state = fast.omit("done")
 
     if (fast.done) {
-        return {
-            in_pos: fast.in_pos,
-            bitbuf: fast.bitbuf,
-            bitsleft: fast.bitsleft,
-            out: fast.out,
-            cap: fast.cap
-        }
+        return state
+    }
+
+    const tail = match {
+        warmup => inflateBlockFastFused({
+            ...state,
+            src,
+            totals: fused.totals,
+            steps: fused.steps
+        }),
+        _ => state
     }
 
     return inflateBlockTail({
+        ...tail,
         src,
-        in_pos: fast.in_pos,
-        bitbuf: fast.bitbuf,
-        bitsleft: fast.bitsleft,
-        out: fast.out,
-        cap: fast.cap,
         litlen_table,
         dist_table
     })

@@ -1,0 +1,237 @@
+import { type_id_u64 } from "core/const"
+import binary from "core/expression_table/decode/binary_operator"
+import unary from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator as Op,
+    ExpressionKind as E,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import source from "../../bounds/source"
+import path from "./path"
+import scope from "./scope"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Bound } from "./condition"
+import type { Alias, PathKey } from "./scope"
+
+export type Input = {
+    expressions: Expressions,
+    body: u32,
+    parameter: u32,
+    bound: Bound
+}
+
+export type Check = Input.Omit("body") & { aliases: Alias[] }
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { expressions, body, parameter, bound } = in
+
+    const step = scope({ expressions, id: body, predicate: false })
+
+    if (step.is_null) {
+        return null
+    }
+
+    const aliases = step.aliases
+
+    const check: Check = {
+        expressions,
+        aliases,
+        bound,
+        parameter
+    }
+
+    const result = source({ expressions, aliases, id: step.value }).value
+
+    if (expressions.kinds[result] != E.Object) {
+        return null
+    }
+
+    const start: u64 = expressions.lhs[result]
+    const count: u64 = expressions.rhs[result]
+
+    if (expressions.extra[start].is_not_zero || count < 2) {
+        return null
+    }
+
+    if (step.value != result && expressions.kinds[step.value] != E.Reference) {
+        return null
+    }
+
+    const missing: u32? = null
+
+    const fields = loop({
+        i: 0,
+        sum: missing,
+        valid: true,
+        index: false
+    }, {
+        while: s => s.valid && s.i < count,
+        next: s => {
+            const slot = start + 1 + s.i
+            const field = expressions.extra[slot]
+            const value = expressions.extra[slot + count]
+            const resolved = source({ expressions, aliases, id: value }).value
+            const direct = value == resolved || expressions.kinds[value] == E.Reference
+
+            if (field == bound.index) {
+                s.index = direct && increment(check, resolved)
+                s.valid = s.index
+            } else if (stateMember(check, value, field)) {
+                s.valid = true
+            } else if (direct && s.sum.is_null) {
+                s.valid = addition(check, resolved, field)
+                s.sum = field
+            } else {
+                s.valid = false
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!fields.valid || !fields.index) {
+        return null
+    }
+
+    const sum = fields.sum
+
+    if (sum.is_null) {
+        return null
+    }
+
+    const clean = aliases.every(a => allowed(check, a.value, { result, sum }))
+
+    return clean ? sum : null
+}
+
+function stateMember(check: Check, value: u32, field: u32): bool {
+    const { expressions, aliases, parameter } = check
+
+    if (!path([expressions, value])) {
+        return false
+    }
+
+    const key = source({ expressions, aliases, id: value }).key
+    const state = key.valid && key.symbol == parameter
+
+    return state && key.field_depth == 1 && key.field0 == field
+}
+
+function increment(check: Check, id: u32): bool {
+    const { expressions, aliases, bound } = check
+
+    if (expressions.kinds[id] != E.Binary || expressions.types[id] != type_id_u64) {
+        return false
+    }
+
+    const op = binary(expressions.rhs[id])
+
+    if (op != Op.Add && op != Op.WrapAdd) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const value = expressions.extra[first + 1]
+
+    if (!stateMember(check, expressions.extra[first], bound.index)) {
+        return false
+    }
+
+    if (expressions.kinds[value] != E.Integer &&
+        expressions.kinds[value] != E.Reference) {
+            return false
+        }
+
+    const one = source({ expressions, aliases, id: value }).value
+
+    return expressions.kinds[one] == E.Integer &&
+        expressions.lhs[one] == 1 && expressions.rhs[one].is_zero
+}
+
+function addition(check: Check, id: u32, field: u32): bool {
+    const { expressions, bound } = check
+
+    if (expressions.kinds[id] != E.Binary || expressions.types[id] != bound.accumulator) {
+        return false
+    }
+
+    if (binary(expressions.rhs[id]) != Op.WrapAdd) {
+        return false
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const left = expressions.extra[first]
+    const right = expressions.extra[first + 1]
+
+    if (stateMember(check, left, field)) {
+        return element(check, right)
+    }
+
+    return stateMember(check, right, field) && element(check, left)
+}
+
+function element(check: Check, id: u32): bool {
+    const { expressions, aliases, bound } = check
+
+    const value = loop({ id, valid: true }, {
+        while: s => s.valid && expressions.kinds[s.id] == E.Unary,
+        next: s => {
+            s.valid = unary(expressions.rhs[s.id]) == UnaryOperator.Widen
+            s.id = expressions.lhs[s.id]
+        }
+    })
+
+    const kind = expressions.kinds[value.id]
+    const read = kind == E.Reference || kind == E.Index
+
+    if (!value.valid || !read) {
+        return false
+    }
+
+    const index = source({ expressions, aliases, id: value.id }).value
+
+    if (expressions.kinds[index] != E.Index ||
+        expressions.types[index] != bound.element) {
+            return false
+        }
+
+    const target = expressions.lhs[index]
+
+    if (!path([expressions, target])) {
+        return false
+    }
+
+    const key = source({ expressions, aliases, id: target }).key
+
+    if (!sameSlice(key, bound.slice)) {
+        return false
+    }
+
+    return stateMember(check, expressions.rhs[index], bound.index)
+}
+
+function sameSlice(a: PathKey, b: PathKey): bool {
+    if (!a.valid || a.symbol != b.symbol) {
+        return false
+    }
+
+    return a.field_depth == b.field_depth && a.field0 == b.field0 && a.field1 == b.field1
+}
+
+function allowed(check: Check, id: u32, fields: { result: u32, sum: u32 }): bool {
+    const expressions = check.expressions
+    const kind = expressions.kinds[id]
+
+    return match kind {
+        E.Object => id == fields.result,
+        E.Binary => increment(check, id) || addition(check, id, fields.sum),
+        E.Index => element(check, id),
+        E.Unary => element(check, id),
+        E.Integer => true,
+        _ => path([expressions, id])
+    }
+}
