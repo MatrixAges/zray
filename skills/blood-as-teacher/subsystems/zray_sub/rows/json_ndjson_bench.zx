@@ -1,12 +1,10 @@
+import bytes from "std:bytes"
 import json from "std:json"
 import { JsonValue } from "std:json"
 
 import fnvMix from "../fnv"
 
-export type Input = {
-    source: string,
-    use_dom: bool
-}
+export type Input = { source: string, use_dom: bool }
 
 export type Output = u64
 
@@ -25,14 +23,12 @@ export default function runJsonNdjson(in: Input): Output {
     }, {
         while: s => s.pos < n,
         next: s => {
-            const line_end = findNewline(raw, s.pos, n)
+            const line_end = bytes.indexOfScalar(raw, s.pos, '\n') ?? n
 
             if (line_end > s.pos) {
-                const line_str = in.source.slice(s.pos, line_end)
-
                 const rec = match in.use_dom {
-                    true => parseLineDom(line_str),
-                    _ => parseLineOndemand(line_str)
+                    true => parseLineDom(in.source.slice(s.pos, line_end)),
+                    _ => parseLineStream(raw.slice(s.pos, line_end))
                 }
 
                 const h1 = fnvMix({ h: s.h, v: rec.id })
@@ -55,20 +51,6 @@ export default function runJsonNdjson(in: Input): Output {
 
             return fnvMix({ h: c, v: s.levels })
         }
-    })
-}
-
-function findNewline(raw: u8[], start: u64, n: u64): u64 {
-    return loop({ p: start, done: false }, {
-        while: s => !s.done && s.p < n,
-        next: s => {
-            if (raw[s.p] == '\n') {
-                s.done = true
-            } else {
-                s.p += 1
-            }
-        },
-        return: s => s.p
     })
 }
 
@@ -105,17 +87,17 @@ function levelCode(s: string): u64 {
     return 5
 }
 
-function parseLineOndemand(line: string): {
+function parseLineStream(line: u8[]): {
     id: u64,
     ts: u64,
     msg: string,
     lat: u64,
     level_code: u64
 } {
-    const pos0 = json.iterate(line)
-    const start = json.cursorEnterObject(pos0)
+    const cur0 = json.streamInit()
+    const non_empty = json.streamEnterObject(line, mut cur0)
 
-    if (start.empty) {
+    if (!non_empty) {
         return {
             id: 0,
             ts: 0,
@@ -125,12 +107,10 @@ function parseLineOndemand(line: string): {
         }
     }
 
-    const doc = pos0.doc
-    const pdepth = start.parent_depth
     const zero_u64: u64 = 0
 
     return loop({
-        cur: start.cursor,
+        cur: cur0,
         started: false,
         done: false,
         id: zero_u64,
@@ -141,57 +121,27 @@ function parseLineOndemand(line: string): {
     }, {
         while: s => !s.done,
         next: s => {
-            const step = json.cursorNextField({
-                doc,
-                cursor: s.cur,
-                parent_depth: pdepth,
-                started: s.started
-            })
+            const step = json.streamNextField(line, mut s.cur, s.started)
 
             if (!step.found) {
                 s.done = true
             } else {
-                const vpos = { doc, cursor: step.value_cursor }
+                s.started = true
 
                 if (step.key == "id") {
-                    const r = json.cursorReadUint64(vpos)
-
-                    s.id = r.value
-                    s.cur = r.cursor
-                    s.started = true
+                    s.id = json.streamReadUint64(line, mut s.cur)
                 } else if (step.key == "ts") {
-                    const r = json.cursorReadUint64(vpos)
-
-                    s.ts = r.value
-                    s.cur = r.cursor
-                    s.started = true
+                    s.ts = json.streamReadUint64(line, mut s.cur)
                 } else if (step.key == "level") {
-                    const r = json.cursorReadString(vpos)
+                    const level = json.streamReadString(line, mut s.cur)
 
-                    s.level_code = levelCode(r.value)
-                    s.cur = r.cursor
-                    s.started = true
+                    s.level_code = levelCode(level)
                 } else if (step.key == "msg") {
-                    const r = json.cursorReadString(vpos)
-
-                    s.msg = r.value
-                    s.cur = r.cursor
-                    s.started = true
+                    s.msg = json.streamReadString(line, mut s.cur)
                 } else if (step.key == "lat") {
-                    const r = json.cursorReadUint64(vpos)
-
-                    s.lat = r.value
-                    s.cur = r.cursor
-                    s.started = true
+                    s.lat = json.streamReadUint64(line, mut s.cur)
                 } else {
-                    const nx = json.skipValue({
-                        doc,
-                        cursor: step.value_cursor,
-                        parent_depth: pdepth
-                    })
-
-                    s.cur = nx
-                    s.started = true
+                    json.streamSkipValue(line, mut s.cur)
                 }
             }
         },

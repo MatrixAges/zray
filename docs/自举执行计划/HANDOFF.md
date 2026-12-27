@@ -7,12 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-647.md](waves/wave-647.md)：编译器/标准库能力扩展与 `[x] DX-74` 收口（`AR-31` 零基准改动）：放开纯 SIMD/叶子 `inline fn`（含 `SetEvalBranchQuota(100_000)` 编译配额修复）、修复 `try`-capture 分配传播入 caller `zx_iteration_arena`、抽取共享 `expression_allocates.zx` 收口 `DX-74`，新增 `integer.parseDecimalU64`、硬件 SHA-256 / 多路 SIMD BLAKE3、流式零分配 `std:csv`/`std:json`/`std:compress`；单区 `w647-stage2 == w647-stage3`（`14.15 MiB`），3x 空载冒烟 `9.97–10.09s / 251–253MB`（较 `w645` 再降 `2MB`），已立项 `[ ] DX-75`。
+- [wave-648.md](waves/wave-648.md)：纯基准对接与孤立验证（`AR-31`，零 `packages/` 改动）：`csv_parse_18k`（`0.701ms / 2.88MiB`, `0.80x` Blood）、`utf8_validate_16mb`（`0.96x`）、`sha256_16mb`（`0.69x`）、`csv_count_18k`（`0.55x`）、`regex_teddy_16`（`0.61x`）、`gzip_enc_text`（`0.74x`）及 `MVS-6` 6 项 BVR（`0.40x–1.00x`）全过线；`json_ndjson_64k`（`1.24x`）、`str_to_u64`（`1.88x`）、`hex_decode`（`2.47x`）、`blake3_16mb`（`1.76x`）、`gzip_dec_text`（`3.18x`）、`gzip_enc_bin`（`1.83x`）与 `gzip_dec_bin`（`1.35x`）待 `Plan 649` 根治（`BT-22`/`BT-23`/`BT-25` 暂不勾选）。
 
 ## Next Queue
 
-1. **纯基准对接与闭环验收（`Plan 648`, `AR-31`）**：
-    - 更新 `skills/blood-as-teacher/` 中 `str_to_u64`/`csv_bench`/`json_ndjson_bench` 接入 `w647` 新流式 API，在完全空闲环境下以 `--zxc /Users/xwd/Documents/MatrixAges/zxc/zig-out/bin/zxc --assert-target` 实测 `BT-22`、`BT-23`、`BT-25` 及 `MVS-6` 剩余 BVR 基准（发现剩余编译器/标准库瓶颈即建新编译器优化计划修实后再跑），随后修复 `DX-73`/`DX-75` 并推进 `MVS-7`、`BT-12..20`、`BT-26..29`。
-2. **编译器与自举后续队列**：
-    - 推进 `TK-2..4`、`MP-1..6`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+1. **编译器 / 标准库 / 工具根因修复（`Plan 649`, `AR-31`）**：
+    - 诊断并修复 `str_to_u64`、`hex_decode`、`blake3_16mb`、`json_ndjson_64k` 与 `gzip_{dec_text,dec_bin,enc_bin}` 剩余编译器/标准库瓶颈，并顺手收口 `DX-73`（`smoke_stage1.py` 曲线正则）、`DX-75` 与 `MVS-6` 编译器 `AstState` 组合子。
+2. **后续基准与自举队列**：
+    - `MVS-7`、`BT-12..20`、`BT-26..29`、`TK-2..4`、`MP-1..6`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。
