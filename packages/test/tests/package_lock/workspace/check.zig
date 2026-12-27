@@ -7,7 +7,7 @@ pub fn check(allocator: std.mem.Allocator, case: Case) !void {
     var packages = [_]Lock.Package{
         .{ .name = "root", .version = "1.0.0", .source = .{ .workspace = "." }, .dependencies = &.{} },
         .{ .name = "a", .version = "1.2.3", .source = .{ .workspace = "apps/a" }, .dependencies = &.{} },
-        .{ .name = "@scope/b", .version = "2.0.0", .source = .{ .workspace = "libs/b" }, .dependencies = &.{} },
+        .{ .name = "~scope/b", .version = "2.0.0", .source = .{ .workspace = "libs/b" }, .dependencies = &.{} },
     };
 
     if (case.archive_owner) packages[1].source = .{ .archive = .{ .archive = "a.tgz", .sha256 = &@as([64:0]u8, @splat('a')) } };

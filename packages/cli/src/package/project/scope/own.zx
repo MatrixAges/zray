@@ -2,7 +2,11 @@ import strings from "std:string"
 
 import ownManifest from "../../manifest/decode/own"
 
-import type { ManifestData, YamlNativeModule } from "package_workspace_host"
+import type {
+    ManifestData,
+    YamlNativeModule,
+    YamlPathPrefix
+} from "package_workspace_host"
 import type { Result } from "./bind/model"
 import type { ScopePolicy } from "./firewall/model"
 
@@ -17,7 +21,7 @@ export type Package = { specifier: string, entry: string, compiled?: Compiled }
 
 export type Group = { root: string, packages: Package[] }
 
-export type Scope = Group & ScopePolicy
+export type Scope = Group & ScopePolicy & { path_prefixes: YamlPathPrefix[] }
 
 export type Output = { scopes: Scope[], manifests: ManifestData[] }
 
@@ -67,6 +71,14 @@ export default function (in: Input): Output {
         allowed_caps: strings.copyList(in.policies[row].allowed_caps),
         allow_ffi: in.policies[row].allow_ffi,
         via_chain: strings.copyList(in.policies[row].via_chain),
+        path_prefixes: in.manifests[row].prefixes.map(prefix => {
+            const entry: YamlPathPrefix = {
+                name: strings.copy(prefix.name),
+                target: strings.copy(prefix.target)
+            }
+
+            return entry
+        }).value,
         packages: in.plans[row].map(entry => ({
             ...groups[entry.target].packages[entry.row],
             specifier: strings.copy(entry.specifier)

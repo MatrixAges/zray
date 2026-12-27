@@ -232,7 +232,7 @@ flowchart LR
 
 ## 5. 分期排期与验收清单（对应 `todos_self_hosted.md` `MP-1..6`）
 
-- [ ] **`MP-1`（作用域包切换 `~scope/pkg`、`pkg.yaml` `prefixes` 清单支持 + `..N/` 与 `^<dir>/` 解析底座；免自举源码新语法）**：
+- [x] **`MP-1`（作用域包切换 `~scope/pkg`、`pkg.yaml` `prefixes` 清单支持 + `..N/` 与 `^<dir>/` 解析底座；免自举源码新语法）**：
     - 完成 `packages/pkgs`、`packages/cli`、`packages/compiler/src/zx/modules/specifier/` 对 `~scope/pkg` 的切换（禁包名 `@`，保持 `workspace:~` / `workspace:~scope/b@^2.0.0` 零歧义）并同步迁移 `packages/test/tests/` 下 11 个存量 `@scope/...` 测试文件 + 新增旧 `@scope/pkg` 报错提示测试；
     - 落地 `pkg.yaml` `prefixes` 字段解码/序列化/缓存指纹/`manifest_loader.zig` 透传，以及 ZX + RX 共用路径核的 `@<pkg_prefix>/...`、`..N/...`（含包根越界阻断）与 `^<dir>/...`（含多层同名祖先歧义阻断），补齐正反例与模块唯一身份单测。
 - [ ] **`MP-2`（ZX `import prefix` / RX `<Prefix>` + `zxc format` + `zxc lint` + `zxc map/show` 全工具链闭环；前置：`MP-1` `[x]`）**：

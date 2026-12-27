@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import { directory_separator, root_prefix } from "@/zx/modules/path"
+import { directory_separator, expand, ExpandKind, root_prefix } from "@/zx/modules/path"
 import { select } from "@/zx/modules/project/target"
 import hasPrefix from "@/zx/modules/project/target/package/prefix"
 
@@ -12,7 +12,7 @@ import resolve from "../../path_segments/reference/resolve"
 import { Issue } from "../model"
 import lookup from "./lookup"
 
-import type { Input, Output } from "./model"
+import type { Input, Output, Registry } from "./model"
 
 export default function (in: Input): Output {
     if (in.package_allowed && in.packages.length.is_positive) {
@@ -38,45 +38,36 @@ export default function (in: Input): Output {
         }
     }
 
+    const expanded = expand({
+        path: in.reference,
+        from: in.from.or_empty,
+        root: in.alias_root,
+        prefixes: in.path_prefixes.or_empty
+    })
+
+    if (expanded.kind == ExpandKind.Invalid) {
+        return { included: true, target: 0, issue: Issue.InvalidPath }
+    }
+
+    if (expanded.kind == ExpandKind.RootRelative) {
+        return resolveRootRelative({
+            tail: expanded.path,
+            alias_root: in.alias_root,
+            registry: in.registry
+        })
+    }
+
     const ref_bytes = in.reference.bytes
 
     if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
         const tail =
             encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
 
-        const tail_bytes = tail.bytes
-
-        const empty_or_abs =
-            tail_bytes.is_empty ||
-            bytes.startsWithText(tail_bytes, 0, directory_separator)
-
-        if (empty_or_abs) {
-            return { included: true, target: 0, issue: Issue.InvalidPath }
-        }
-
-        const empty_dir: u8[] = []
-
-        const normalized = normalize({
-            directory: empty_dir,
-            path: tail_bytes,
-            kind: Kind.ModuleReference,
-            suffix: "",
-            collect: true,
-            spelling: { directory: "", path: tail }
+        return resolveRootRelative({
+            tail,
+            alias_root: in.alias_root,
+            registry: in.registry
         })
-
-        if (!normalized.valid) {
-            return { included: true, target: 0, issue: Issue.InvalidPath }
-        }
-
-        const tail_text = normalized.spelling.or_empty
-
-        const target_text = match {
-            in.alias_root.is_empty => tail_text,
-            _ => strings.join(directory_separator, [in.alias_root, tail_text])
-        }
-
-        return lookup({ registry: in.registry, path: target_text.bytes })
     }
 
     const resolved = resolve({
@@ -90,4 +81,42 @@ export default function (in: Input): Output {
     }
 
     return lookup({ registry: in.registry, path: resolved.path })
+}
+
+function resolveRootRelative(
+    req: { tail: string, alias_root: string, registry: Registry }
+): Output {
+    const tail_bytes = req.tail.bytes
+
+    const empty_or_abs =
+        tail_bytes.is_empty ||
+        bytes.startsWithText(tail_bytes, 0, directory_separator)
+
+    if (empty_or_abs) {
+        return { included: true, target: 0, issue: Issue.InvalidPath }
+    }
+
+    const empty_dir: u8[] = []
+
+    const normalized = normalize({
+        directory: empty_dir,
+        path: tail_bytes,
+        kind: Kind.ModuleReference,
+        suffix: "",
+        collect: true,
+        spelling: { directory: "", path: req.tail }
+    })
+
+    if (!normalized.valid) {
+        return { included: true, target: 0, issue: Issue.InvalidPath }
+    }
+
+    const tail_text = normalized.spelling.or_empty
+
+    const target_text = match {
+        req.alias_root.is_empty => tail_text,
+        _ => strings.join(directory_separator, [req.alias_root, tail_text])
+    }
+
+    return lookup({ registry: req.registry, path: target_text.bytes })
 }

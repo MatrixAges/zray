@@ -14,6 +14,7 @@ pub const Source = struct {
     node: ast.Node,
     packages: []const @import("frontend").project.Package = &.{},
     package_prefixes: []const []const u8 = &.{},
+    path_prefixes: []const @import("frontend").project.PathPrefix = &.{},
     references: ?*const references.Index = null,
     schema: ?*const ValidatedSchema = null,
     pub fn indexedReferences(self: *const Source) ?[]const references.Entry {
@@ -243,11 +244,19 @@ const DependencyGraph = struct {
         const registry_val: RegistryInput = .{ .keys = registry.keys, .buckets = buckets_val, .capacity = registry.buckets.len };
         const alias_roots_val: AliasRootsInput = .{ .items = zx.columns.pointer(@FieldType(AliasRootsInput, "items"), &alias_roots), .length = alias_roots.count };
         const package_prefixes_val: AliasRootsInput = .{ .items = zx.columns.pointer(@FieldType(AliasRootsInput, "items"), &package_prefixes), .length = package_prefixes.count };
+        const PathPrefixesField = @FieldType(Input, "path_prefixes");
+        const PathPrefixSlice = std.meta.Elem(@typeInfo(PathPrefixesField).optional.child);
+        const path_prefixes = try temporary.alloc(PathPrefixSlice, sources.len);
+
+        for (sources, path_prefixes) |source, *dst| {
+            dst.* = zx.columns.view(PathPrefixSlice, source.path_prefixes);
+        }
 
         const sources_val: Input = .{
             .nodes = zx.columns.pointer(@FieldType(Input, "nodes"), &nodes),
             .alias_roots = alias_roots_val,
             .package_prefixes = package_prefixes_val,
+            .path_prefixes = path_prefixes,
             .packages = zx.columns.pointer(@FieldType(Input, "packages"), &packages),
             .indices = indices,
             .reference_layout = ref_layout,
@@ -294,7 +303,7 @@ const DependencyGraph = struct {
 pub const Text = struct {
     const SourceRow = ModuleSyntax.Source;
     const Validation = ModuleSyntax.Result;
-    pub const TextSource = struct { path: []const u8, source: []const u8, alias_root: []const u8 = "", packages: []const @import("frontend").project.Package = &.{}, package_prefixes: []const []const u8 = &.{} };
+    pub const TextSource = struct { path: []const u8, source: []const u8, alias_root: []const u8 = "", packages: []const @import("frontend").project.Package = &.{}, package_prefixes: []const []const u8 = &.{}, path_prefixes: []const @import("frontend").project.PathPrefix = &.{} };
 
     pub const TextResult = struct {
         arena: std.heap.ArenaAllocator,
@@ -334,7 +343,7 @@ pub const Text = struct {
 
             switch (item.xml.value) {
                 .diagnostic => |issue| return .{ .arena = arena, .parsed = parsed.items, .value = .{ .diagnostic = .{ .source_index = index, .issue = issue } } },
-                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .alias_root = source.alias_root, .packages = source.packages, .package_prefixes = source.package_prefixes, .references = item.references },
+                .node => |node| inputs[index] = .{ .path = source.path, .node = node, .alias_root = source.alias_root, .packages = source.packages, .package_prefixes = source.package_prefixes, .path_prefixes = source.path_prefixes, .references = item.references },
             }
         }
 

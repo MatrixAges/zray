@@ -3,7 +3,7 @@ import encoding from "std:encoding"
 
 import { Target } from "@/rx/dependency_graph/reference/model"
 import normalize from "@/rx/path_segments/normalize"
-import { directory_separator, root_prefix } from "@/zx/modules/path"
+import { directory_separator, expand, ExpandKind, root_prefix } from "@/zx/modules/path"
 import { select } from "@/zx/modules/project/target"
 import hasPrefix from "@/zx/modules/project/target/package/prefix"
 
@@ -11,6 +11,7 @@ import resolvePath from "../../resolve_source_path"
 import { Kind } from "./model"
 import pathKind from "./path_kind"
 
+import type { Kind as PathKind } from "@/rx/path_kind"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -71,58 +72,42 @@ export default function (in: Input): Output {
         }
     }
 
+    const expanded = expand({
+        path: in.reference,
+        from: in.from.or_empty,
+        root: in.root,
+        prefixes: in.path_prefixes.or_empty
+    })
+
+    if (expanded.kind == ExpandKind.Invalid) {
+        return {
+            kind: Kind.Invalid,
+            first: null,
+            duplicate: false,
+            path: "",
+            issue: expanded.issue
+        }
+    }
+
+    if (expanded.kind == ExpandKind.RootRelative) {
+        return resolveRootRelative({
+            tail_text: expanded.path,
+            root: in.root,
+            path_kind: placement.path,
+            destination: placement.destination
+        })
+    }
+
     if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
         const tail_text =
             encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
 
-        const tail_bytes = tail_text.bytes
-
-        const empty_or_abs =
-            tail_bytes.is_empty ||
-            bytes.startsWithText(tail_bytes, 0, directory_separator)
-
-        if (empty_or_abs) {
-            return {
-                kind: Kind.Invalid,
-                first: null,
-                duplicate: false,
-                path: ""
-            }
-        }
-
-        const empty_dir: u8[] = []
-
-        const resolved = normalize({
-            kind: placement.path,
-            directory: empty_dir,
-            path: tail_bytes,
-            suffix: "",
-            collect: true,
-            spelling: { directory: "", path: tail_text }
+        return resolveRootRelative({
+            tail_text,
+            root: in.root,
+            path_kind: placement.path,
+            destination: placement.destination
         })
-
-        if (!resolved.valid) {
-            return {
-                kind: Kind.Invalid,
-                first: null,
-                duplicate: false,
-                path: ""
-            }
-        }
-
-        const tail_path = resolved.spelling.or_empty
-
-        const full_path = match {
-            in.root.is_empty => tail_path,
-            _ => resolvePath({ root: in.root, path: tail_path })
-        }
-
-        return {
-            kind: placement.destination,
-            first: null,
-            duplicate: false,
-            path: full_path
-        }
     }
 
     const resolved = normalize({
@@ -141,5 +126,61 @@ export default function (in: Input): Output {
         first: null,
         duplicate: false,
         path: resolved.spelling.or_empty
+    }
+}
+
+function resolveRootRelative(req: {
+    tail_text: string,
+    root: string,
+    path_kind: PathKind,
+    destination: Kind
+}): Output {
+    const tail_bytes = req.tail_text.bytes
+
+    const empty_or_abs =
+        tail_bytes.is_empty ||
+        bytes.startsWithText(tail_bytes, 0, directory_separator)
+
+    if (empty_or_abs) {
+        return {
+            kind: Kind.Invalid,
+            first: null,
+            duplicate: false,
+            path: ""
+        }
+    }
+
+    const empty_dir: u8[] = []
+
+    const resolved = normalize({
+        kind: req.path_kind,
+        directory: empty_dir,
+        path: tail_bytes,
+        suffix: "",
+        collect: true,
+        spelling: { directory: "", path: req.tail_text }
+    })
+
+    if (!resolved.valid) {
+        return {
+            kind: Kind.Invalid,
+            first: null,
+            duplicate: false,
+            path: ""
+        }
+    }
+
+    const tail_path = resolved.spelling.or_empty
+
+    const full_path = match {
+        req.root.is_empty => tail_path,
+        _ => resolvePath({ root: req.root, path: tail_path })
+    }
+
+    return {
+        kind: req.destination,
+        first: null,
+        duplicate: false,
+        path: full_path
     }
 }

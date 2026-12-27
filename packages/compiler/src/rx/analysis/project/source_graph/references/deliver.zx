@@ -17,7 +17,13 @@ import type { Scan } from "./model"
 import type { Input as Route } from "./route"
 import type { ReferenceDelivery, Site } from "./send"
 
-export type Input = Route.Omit("packages", "package_prefixes", "reference") & {
+export type Input = Route.Omit(
+    "packages",
+    "package_prefixes",
+    "path_prefixes",
+    "from",
+    "reference"
+) & {
     scan: Scan,
     owner: string,
     reference?: string,
@@ -56,10 +62,12 @@ export default function (in: Input): Output {
     const route = resolve({
         directory: in.directory,
         root: in.root,
+        from: in.owner,
         target: in.target,
         package_allowed: in.package_allowed || is_std,
         packages: scan.packages,
         package_prefixes: scan.package_prefixes,
+        path_prefixes: scan.path_prefixes,
         reference: is_std ? std_base : reference
     })
 
@@ -146,6 +154,10 @@ export default function (in: Input): Output {
                 path: route.path
             })
         default:
-            return send({ kind: DeliveryKind.Diagnostic, site, value: invalid_reference })
+            return send({
+                kind: DeliveryKind.Diagnostic,
+                site,
+                value: route.issue ?? invalid_reference
+            })
     }
 }

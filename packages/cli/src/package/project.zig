@@ -61,6 +61,7 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
         target.* = .{
             .root = scope.root,
             .packages = try @import("zx").columns.bridge([]const compiler.project.Package, allocator, scope.packages),
+            .path_prefixes = try @import("zx").columns.bridge([]const compiler.project.PathPrefix, allocator, scope.path_prefixes),
             .external = scope.external,
             .package_name = scope.package_name,
             .allowed_caps = scope.allowed_caps,

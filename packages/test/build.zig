@@ -126,6 +126,28 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/template_preparation.zig").add(b, parser_programs, compiler, target, optimize));
     test_step.dependOn(@import("build/expression_preparation.zig").add(b, parser_programs, compiler, target, optimize));
     test_step.dependOn(@import("build/import_paths.zig").add(b, cli_dependency, compiler, target, optimize));
+
+    const mp1_paths_step = b.step("test-mp1-paths", "Validate MP-1 scoped package ~scope/pkg, ..N/, ^<dir>/, and @<prefix>/ module paths");
+
+    const mp1_paths_mod = b.createModule(.{
+        .root_source_file = b.path("tests/modules/mp1_module_paths_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const mp1_paths_test = b.addTest(.{
+        .name = "mp1-paths-tests",
+        .root_module = mp1_paths_mod,
+    });
+
+    mp1_paths_step.dependOn(&b.addRunArtifact(mp1_paths_test).step);
+    test_step.dependOn(mp1_paths_step);
     test_step.dependOn(@import("build/import_order.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/runtime.zig").add(b, compiler, cli_dependency, target, optimize, suites.runtime));
     test_step.dependOn(@import("build/object_shorthand.zig").add(b, compiler, target, optimize, suites.runtime));

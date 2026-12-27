@@ -52,6 +52,8 @@ test "directory references resolve index modules and explicit extensions preserv
     for (cases) |case| {
         var reporter = zx.Reporter{};
 
+        defer if (reporter.diagnostic) |d| d.deinit();
+
         try std.testing.expectError(error.InvalidSource, compiler.project.resolvePath(std.testing.allocator, "/project/app/main.zx", case.path, "/project", &reporter, span));
 
         const diagnostic = reporter.diagnostic orelse return error.MissingDiagnostic;
@@ -67,6 +69,8 @@ test "root alias rejects escaping or backslash paths" {
 
     for (escaped) |path| {
         var reporter = zx.Reporter{};
+
+        defer if (reporter.diagnostic) |d| d.deinit();
 
         try std.testing.expectError(error.InvalidSource, compiler.project.resolvePath(std.testing.allocator, "/project/app/main.zx", path, "/project", &reporter, span));
 

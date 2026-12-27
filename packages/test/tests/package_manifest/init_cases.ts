@@ -3,7 +3,7 @@ const bad_entry = 'entry must be a package-relative .rx file path; use exports f
 const usage = /^error: .+\nusage: zxc pkg init \[options\] <name>\n$/
 const cases: Array<Case> = [
     { name: 'default version', args: ['sample'], expected: { name: 'sample', version: '0.1.0' } },
-    { name: 'scoped name', args: ['@scope/sample'], expected: { name: '@scope/sample', version: '0.1.0' } },
+    { name: 'scoped name', args: ['~scope/sample'], expected: { name: '~scope/sample', version: '0.1.0' } },
     {
         name: 'all options',
         args: ['sample', '--version', '1.2.3-alpha.2+build', '--entry', 'src/main.gateway.rx', '--private'],
@@ -35,8 +35,9 @@ for (const args of [
 }
 
 for (const [args, message] of [
-    [['BadName'], 'invalid package name; use lowercase name or @scope/name'],
-    [['@scope'], 'invalid package name; use lowercase name or @scope/name'],
+    [['BadName'], 'invalid package name; use lowercase name or ~scope/name'],
+    [['~scope'], 'invalid package name; use lowercase name or ~scope/name'],
+    [['@scope/sample'], 'invalid package name; use lowercase name or ~scope/name'],
     [[''], 'empty strings and NUL are not allowed in this field'],
     [['sample', '--version', 'latest'], 'version must be a semantic version'],
     [['sample', '--version', '01.2.3'], 'version must be a semantic version'],

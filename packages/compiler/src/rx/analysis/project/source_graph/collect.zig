@@ -76,6 +76,9 @@ fn missingStore(self: *Self, owner: []const u8, location: rx.ast.Location) Error
 
 pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch, named: bool) Error!void {
     var reporter: zx.Reporter = .{};
+
+    defer if (reporter.diagnostic) |d| d.deinit();
+
     const temporary = self.temporary.allocator();
 
     const resolved = project.resolveIndexedTarget(.{ .source = temporary, .compiled = self.allocator }, self.ownerPath(), reference, route, self.options, self.scope(), known, &reporter, .{ .start = location.offset, .end = location.offset }) catch |err| {
@@ -374,12 +377,23 @@ pub const references = struct {
         const packages_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &packages), .length = packages.count };
         const prefixes_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &package_prefixes), .length = package_prefixes.count };
 
+        const path_prefix_slice: []const project.PathPrefix = if (comptime !discovering)
+            registration.scope.pathPrefixes(collector.options.path_prefixes)
+
+        else if (comptime @hasField(@TypeOf(collector.*), "import_scope") and @hasField(@TypeOf(collector.*), "project"))
+            collector.import_scope.pathPrefixes(collector.project.path_prefixes)
+        else
+            &.{};
+
+        const PathPrefixSlice = @typeInfo(@FieldType(ScanInput, "path_prefixes")).optional.child;
+
         const scan_val: ScanInput = .{
             .internal = if (discovering) null else internal_val,
             .registration = if (discovering) null else reg_val,
             .owner = if (discovering or input.imports == null) null else owner_val,
             .packages = packages_val,
             .package_prefixes = prefixes_val,
+            .path_prefixes = zx.columns.view(PathPrefixSlice, path_prefix_slice),
             .intrinsic = intrinsic,
             .discover = discovering,
         };

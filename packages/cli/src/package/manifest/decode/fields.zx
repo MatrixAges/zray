@@ -10,6 +10,7 @@ import name from "./name"
 import { externals, interfaces, modules } from "./native"
 import nodeAt from "./node_at"
 import path from "./path"
+import prefixes from "./prefixes"
 import strings from "./strings"
 import version from "./version"
 import workspace from "./workspace"
@@ -46,6 +47,7 @@ export default function (in: Input): Output {
             libraries: [],
             include_paths: [],
             library_paths: [],
+            prefixes: [],
             compiled_exports: 0
         }
     }
@@ -156,6 +158,11 @@ export default function (in: Input): Output {
                     const [parsed, problem] = strings({ ...value, workspace: false })
 
                     state.values.library_paths = parsed
+                    state.problem = problem
+                case Field.Prefixes:
+                    const [parsed, problem] = prefixes(value)
+
+                    state.values.prefixes = parsed
                     state.problem = problem
                 default:
                     state.problem = issue([key, unknown_manifest_field])

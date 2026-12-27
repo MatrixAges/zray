@@ -70,6 +70,7 @@ pub const std_bundle = @import("project/std_bundle/root.zig");
 pub const NativeInterface = @import("interface.zig").Native;
 pub const package_scope = @import("package_scope.zig");
 pub const Package = package_scope.Package;
+pub const PathPrefix = package_scope.PathPrefix;
 pub const PackageScope = package_scope.Scope;
 pub const specifier = @import("project/target/host.zig").Specifier;
 
@@ -80,6 +81,7 @@ pub const Options = struct {
     externals: []const External = &.{},
     packages: []const Package = &.{},
     package_scopes: []const PackageScope = &.{},
+    path_prefixes: []const PathPrefix = &.{},
     alias_roots: []const []const u8 = &.{},
     compiled_libraries: []const compiled.Library = &.{},
     entry: []const u8,

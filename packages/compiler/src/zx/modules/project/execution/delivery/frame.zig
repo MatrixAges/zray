@@ -38,7 +38,7 @@ fn itemSpan(self: *const Self) zx.Span {
     };
 }
 
-fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
+fn reject(self: *Self, issue: anytype) zx.Error!void {
     const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code).?;
 
     const span: zx.Span = switch (issue.location) {
@@ -47,7 +47,9 @@ fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
         .Module => .{ .start = 0, .end = 0 },
     };
 
-    return @errorCast(self.walk.project.reporter.fail(code, span, issue.message));
+    const message = try self.walk.project.allocator.dupe(u8, issue.message);
+
+    return self.walk.project.reporter.fail(code, span, message);
 }
 
 fn checkVisibility(project: *owner.Project, caller: ?usize, internal: bool, span: zx.Span) zx.Error!void {
@@ -92,7 +94,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
                 try checkVisibility(project, frame.active.index, std.mem.startsWith(u8, item.path, "zig:std"), item.span);
                 try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item);
 
-                file.bind(.{ .from = from, .path = item.path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
+                file.bind(.{ .from = from, .path = item.path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .path_prefixes = options.path_prefixes, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
             },
         }
     }

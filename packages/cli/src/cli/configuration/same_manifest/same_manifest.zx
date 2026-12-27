@@ -5,6 +5,7 @@ import grants from "./grants"
 import interfaces from "./interfaces"
 import modules from "./modules"
 import optionalStrings from "./optional_strings"
+import prefixes from "./prefixes"
 import strings from "./strings"
 
 import type { ManifestData } from "package_workspace_host"
@@ -47,6 +48,7 @@ export default function (in: Input): Output {
     const same_interfaces = interfaces([left.native_interfaces, right.native_interfaces])
     const same_externals = externals([left.externals, right.externals])
     const same_modules = modules([left.native_modules, right.native_modules])
+    const same_prefixes = prefixes([left.prefixes, right.prefixes])
 
     return (
         - same_workspace
@@ -60,5 +62,6 @@ export default function (in: Input): Output {
         - and same_interfaces
         - and same_externals
         - and same_modules
+        - and same_prefixes
     )
 }

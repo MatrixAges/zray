@@ -1,0 +1,131 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import relativeDirSegments from "./dir_segments"
+import { ExpandKind } from "./model"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const raw = in.path.bytes
+    const slash = bytes.indexOfScalar(raw, 0, '/')
+
+    if (slash.is_null) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid numeric parent import; expected ..N/<subpath>"
+        }
+    }
+
+    const digits_len = slash - 2
+
+    if (digits_len.is_zero || raw[2] == '0') {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                "invalid numeric parent import; level must be between 1 and 64 without leading zero"
+        }
+    }
+
+    const parsed = loop({ pos: 2, n: 0, valid: true }, {
+        while: s => s.valid && s.pos < slash,
+        next: s => {
+            const b = raw[s.pos]
+
+            if (b < '0' || b > '9') {
+                s.valid = false
+            } else {
+                const digit: u64 = b - '0'
+                const next_n = s.n * 10 + digit
+
+                if (next_n > 64) {
+                    s.valid = false
+                } else {
+                    s.n = next_n
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    if (!parsed.valid || parsed.n.is_zero) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid numeric parent import; level must be between 1 and 64"
+        }
+    }
+
+    const tail = encoding.sliceBytes(in.path, slash + 1, raw.length)
+    const tail_bytes = tail.bytes
+
+    const has_slash_head = tail_bytes.is_empty || tail_bytes[0] == '/'
+    const has_backslash = bytes.count(tail_bytes, '\\').is_not_zero
+    const bad_tail_head = has_slash_head || has_backslash
+
+    if (bad_tail_head || bytes.indexOfText(tail_bytes, 0, "//").is_not_null) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                "invalid numeric parent import; subpath must be a normalized relative path"
+        }
+    }
+
+    if (!hasValidSegments(tail_bytes)) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                "invalid numeric parent import; . and .. segments are not allowed in subpath"
+        }
+    }
+
+    const dir_segs = relativeDirSegments(in.pick("from", "root"))
+
+    if (parsed.n > dir_segs.length) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                "file import crosses a package boundary; declare and import the package dependency"
+        }
+    }
+
+    const prefix_len = dir_segs.length - parsed.n
+
+    const joined = match {
+        prefix_len.is_zero => tail,
+        _ => strings.join("/", [strings.join("/", dir_segs.slice(0, prefix_len)), tail])
+    }
+
+    return { kind: ExpandKind.RootRelative, path: joined, issue: null }
+}
+
+function hasValidSegments(tail_bytes: u8[]): bool {
+    return loop({ pos: 0, start: 0, ok: true }, {
+        while: s => s.ok && s.pos <= tail_bytes.length,
+        next: s => {
+            if (s.pos == tail_bytes.length || tail_bytes[s.pos] == '/') {
+                const width = s.pos - s.start
+                const is_dot = width == 1 && tail_bytes[s.start] == '.'
+                const is_pair = width == 2 && tail_bytes[s.start] == '.'
+                const is_parent = is_pair && tail_bytes[s.start + 1] == '.'
+
+                if (is_dot || is_parent) {
+                    s.ok = false
+                }
+
+                s.start = s.pos + 1
+            }
+
+            s.pos += 1
+        },
+        return: s => s.ok
+    })
+}

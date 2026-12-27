@@ -1,4 +1,11 @@
-import { directory as directoryReference } from "../../path"
+import strings from "std:string"
+
+import {
+    directory as directoryReference,
+    expand,
+    ExpandKind,
+    root_prefix
+} from "../../path"
 import base from "./base"
 import { invalid_extension, invalid_path } from "./const"
 import direction from "./direction"
@@ -9,8 +16,24 @@ import stem from "./stem"
 import type { FileRequest as Input, FileTarget as Output } from "./model"
 
 export default function (in: Input): Output {
-    const issue = direction({
+    const expanded = expand({
         path: in.path,
+        from: in.from,
+        root: in.root,
+        prefixes: in.path_prefixes.or_empty
+    })
+
+    if (expanded.kind == ExpandKind.Invalid) {
+        return { issue: expanded.issue, fallback: false }
+    }
+
+    const effective_path = match expanded.kind {
+        ExpandKind.RootRelative => strings.join("", [root_prefix, expanded.path]),
+        _ => in.path
+    }
+
+    const issue = direction({
+        path: effective_path,
         allow_rx: in.allow_rx || !in.check_direction
     })
 
@@ -18,7 +41,11 @@ export default function (in: Input): Output {
         return { issue, fallback: false }
     }
 
-    const source = stem(in.pick("path", "allow_rx", "windows_basename"))
+    const source = stem({
+        path: effective_path,
+        allow_rx: in.allow_rx,
+        windows_basename: in.windows_basename
+    })
 
     const directory = directoryReference(source.pick("path", "basename"))
 

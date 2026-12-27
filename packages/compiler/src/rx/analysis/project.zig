@@ -380,6 +380,7 @@ pub const Derivation = struct {
             for (items) |*source| {
                 source.packages = self.project_options.packages;
                 source.package_prefixes = self.project_options.alias_roots;
+                source.path_prefixes = self.project_options.path_prefixes;
 
                 const raw_root = self.project_options.aliasRoot(source.path, "");
 
@@ -396,7 +397,9 @@ pub const Derivation = struct {
                 defer temporary.free(owner);
 
                 const import_scope = frontend.project.ImportScope.init(self.project_options.package_scopes, owner);
+
                 source.packages = import_scope.dependencies(self.project_options.packages);
+                source.path_prefixes = import_scope.pathPrefixes(self.project_options.path_prefixes);
                 const raw_root = self.project_options.aliasRoot(owner, import_scope.root(self.project_options.root_dir));
 
                 source.alias_root = try relativeAliasRoot(allocator, self.project_options.root_dir, raw_root);

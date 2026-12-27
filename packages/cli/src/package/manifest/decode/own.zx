@@ -8,7 +8,8 @@ import type {
     YamlExternal,
     YamlGrant,
     YamlNativeInterface,
-    YamlNativeModule
+    YamlNativeModule,
+    YamlPathPrefix
 } from "package_workspace_host"
 
 export type Input = ManifestData
@@ -127,7 +128,15 @@ export default function (in: Input): Output {
         }).value,
         libraries: strings.copyList(in.libraries),
         include_paths: strings.copyList(in.include_paths),
-        library_paths: strings.copyList(in.library_paths)
+        library_paths: strings.copyList(in.library_paths),
+        prefixes: in.prefixes.map(value => {
+            const row: YamlPathPrefix = {
+                name: strings.copy(value.name),
+                target: strings.copy(value.target)
+            }
+
+            return row
+        }).value
     }
 }
 

@@ -1,0 +1,143 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import relativeDirSegments from "./dir_segments"
+import { ExpandKind } from "./model"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const body = encoding.sliceBytes(in.path, 1, in.path.bytes.length)
+
+    if (body.is_empty || bytes.count(body.bytes, '\\').is_not_zero) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid ancestor anchor; expected ^<dir>/<subpath>"
+        }
+    }
+
+    const segs = strings.split([body, "/"])
+
+    if (segs.length < 2) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid ancestor anchor; expected ^<dir>/<subpath>"
+        }
+    }
+
+    const all_valid = loop({ pos: 0, ok: true }, {
+        while: s => s.ok && s.pos < segs.length,
+        next: s => {
+            const seg = segs[s.pos]
+            const bad_seg = seg.is_empty || seg == "." || seg == ".."
+
+            if (bad_seg) {
+                s.ok = false
+            }
+
+            s.pos += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!all_valid) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid ancestor anchor; empty, ., and .. segments are not allowed"
+        }
+    }
+
+    const dir_segs = relativeDirSegments(in.pick("from", "root"))
+    const max_k = segs.length - 1 < dir_segs.length ? segs.length - 1 : dir_segs.length
+
+    const search = loop({
+        k: max_k,
+        count: 0,
+        end_idx: 0,
+        matched_k: 0
+    }, {
+        while: s => s.count.is_zero && s.k.is_positive,
+        next: s => {
+            const k = s.k
+            const scan = countAnchorMatches({ dir_segs, segs, k })
+
+            if (scan.count.is_positive) {
+                s.count = scan.count
+                s.end_idx = scan.end_idx
+                s.matched_k = k
+            } else {
+                s.k -= 1
+            }
+        },
+        return: s => s
+    })
+
+    if (search.count.is_zero) {
+        const avail = match {
+            dir_segs.is_empty => "none",
+            _ => strings.join(", ", dir_segs)
+        }
+
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: `unknown ancestor anchor "^${segs[0]}"; available ancestors: ${avail}`
+        }
+    }
+
+    if (search.count >= 2) {
+        const anchor_str = strings.join("/", segs.slice(0, search.matched_k))
+
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                `ambiguous ancestor anchor "^${anchor_str}"; matches multiple ancestor directories in package, disambiguate with parent segments`
+        }
+    }
+
+    const prefix_segs = dir_segs.slice(0, search.end_idx)
+    const suffix_segs = segs.slice(search.matched_k, segs.length)
+    const all_segs = prefix_segs.concat(suffix_segs).value
+
+    return {
+        kind: ExpandKind.RootRelative,
+        path: strings.join("/", all_segs),
+        issue: null
+    }
+}
+
+function countAnchorMatches(
+    req: { dir_segs: string[], segs: string[], k: u64 }
+): { count: u64, end_idx: u64 } {
+    const { dir_segs, segs, k } = req
+
+    return loop({ start: 0, count: 0, end_idx: 0 }, {
+        while: sc => sc.start + k <= dir_segs.length,
+        next: sc => {
+            const eq = loop({ offset: 0, same: true }, {
+                while: eqs => eqs.same && eqs.offset < k,
+                next: eqs => {
+                    if (dir_segs[sc.start + eqs.offset] != segs[eqs.offset]) {
+                        eqs.same = false
+                    }
+
+                    eqs.offset += 1
+                },
+                return: eqs => eqs.same
+            })
+
+            if (eq) {
+                sc.count += 1
+                sc.end_idx = sc.start + k
+            }
+
+            sc.start += 1
+        },
+        return: sc => sc.pick("count", "end_idx")
+    })
+}

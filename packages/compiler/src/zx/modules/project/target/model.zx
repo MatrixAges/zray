@@ -1,4 +1,5 @@
 import type { Table } from "core/bytes/index"
+import type { PathPrefix } from "../../path"
 import type { CheckInput as Scope } from "./scope"
 import type { Input as SelectInput } from "./select"
 
@@ -23,7 +24,12 @@ export type Base = { kind: PathBase, prefix: u64 }
 
 export type File = { path: string, allow_rx: bool, windows_basename?: string }
 
-export type FileRequest = File & { from: string, root: string, check_direction: bool }
+export type FileRequest = File & {
+    from: string,
+    root: string,
+    check_direction: bool,
+    path_prefixes?: PathPrefix[]
+}
 
 export type FileTarget = { issue?: string, path?: string, fallback: bool }
 

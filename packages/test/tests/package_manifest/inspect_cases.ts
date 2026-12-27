@@ -11,8 +11,8 @@ const cases: Array<Case> = [
     { name: 'minimal', source: base, expected: { name: 'sample', version: '1.0.0', entry: null, private: false } },
     {
         name: 'scoped prerelease',
-        source: 'name: "@scope/sample"\nversion: 1.2.3-alpha.1+build\n',
-        expected: { name: '@scope/sample', version: '1.2.3-alpha.1+build' }
+        source: 'name: "~scope/sample"\nversion: 1.2.3-alpha.1+build\n',
+        expected: { name: '~scope/sample', version: '1.2.3-alpha.1+build' }
     },
     { name: 'private boolean', source: base + 'private: true\n', expected: { private: true } },
     {
@@ -136,7 +136,7 @@ grants:
     {
         name: 'uppercase name',
         source: 'name: Sample\nversion: 1.0.0\n',
-        diagnostic: { message: 'invalid package name; use lowercase name or @scope/name', line: 1, column: 7 }
+        diagnostic: { message: 'invalid package name; use lowercase name or ~scope/name', line: 1, column: 7 }
     },
     {
         name: 'invalid version',
@@ -207,6 +207,68 @@ grants:
         name: 'escaping workspace',
         source: base + 'workspace:\n  packages: [../outside]\n',
         diagnostic: { message: 'workspace package patterns must stay inside the workspace', line: 4, column: 14 }
+    },
+    {
+        name: 'legacy @scope package name',
+        source: 'name: "@scope/sample"\nversion: 1.0.0\n',
+        diagnostic: { message: 'invalid package name; use lowercase name or ~scope/name', line: 1, column: 7 }
+    },
+    {
+        name: 'prefixes mapping',
+        source: base + 'prefixes:\n  "@frontend": zx/frontend\n  "@rx_analysis": rx/analysis\n',
+        expected: {
+            prefixes: [
+                { name: '@frontend', target: 'zx/frontend' },
+                { name: '@rx_analysis', target: 'rx/analysis' }
+            ]
+        }
+    },
+    {
+        name: 'prefixes non-mapping',
+        source: base + 'prefixes: []\n',
+        diagnostic: { message: 'expected a YAML mapping', line: 3, column: 11 }
+    },
+    {
+        name: 'prefixes key missing @',
+        source: base + 'prefixes:\n  frontend: zx/frontend\n',
+        diagnostic: { message: 'prefix names must start with @ followed by [a-zA-Z0-9_-]', line: 4, column: 3 }
+    },
+    {
+        name: 'prefixes key containing slash',
+        source: base + 'prefixes:\n  "@a/b": zx\n',
+        diagnostic: { message: 'prefix names must start with @ followed by [a-zA-Z0-9_-]', line: 4, column: 3 }
+    },
+    {
+        name: 'prefixes target escaping package',
+        source: base + 'prefixes:\n  "@a": ../outside\n',
+        diagnostic: {
+            message: 'prefix targets must be normalized package-relative directory paths',
+            line: 4,
+            column: 9
+        }
+    },
+    {
+        name: 'prefixes absolute target',
+        source: base + 'prefixes:\n  "@a": /abs\n',
+        diagnostic: {
+            message: 'prefix targets must be normalized package-relative directory paths',
+            line: 4,
+            column: 9
+        }
+    },
+    {
+        name: 'prefixes backslash target',
+        source: base + 'prefixes:\n  "@a": "a\\\\b"\n',
+        diagnostic: {
+            message: 'prefix targets must be normalized package-relative directory paths',
+            line: 4,
+            column: 9
+        }
+    },
+    {
+        name: 'prefixes empty target',
+        source: base + 'prefixes:\n  "@a": ""\n',
+        diagnostic: { message: 'empty strings and NUL are not allowed in this field', line: 4, column: 9 }
     }
 ]
 

@@ -1,0 +1,152 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { ExpandKind } from "./model"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const raw = in.path.bytes
+    const slash = bytes.indexOfScalar(raw, 0, '/')
+
+    if (slash.is_null || slash < 2) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; expected @<name>/<subpath>"
+        }
+    }
+
+    const key_valid = loop({ pos: 1, ok: true }, {
+        while: s => s.ok && s.pos < slash,
+        next: s => {
+            s.ok = isKeyChar(raw[s.pos])
+            s.pos += 1
+        },
+        return: s => s.ok
+    })
+
+    if (!key_valid) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; expected @[a-zA-Z0-9_-]+/<subpath>"
+        }
+    }
+
+    const key = encoding.sliceBytes(in.path, 0, slash)
+    const tail = encoding.sliceBytes(in.path, slash + 1, raw.length)
+    const tail_bytes = tail.bytes
+
+    if (tail_bytes.is_empty || tail_bytes[0] == '/') {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; subpath must be non-empty and relative"
+        }
+    }
+
+    if (bytes.count(tail_bytes, '\\').is_not_zero) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; backslashes are not allowed"
+        }
+    }
+
+    if (escapesPrefix(tail_bytes)) {
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue: "invalid path prefix; subpath escapes prefix root"
+        }
+    }
+
+    const empty_target: string? = null
+
+    const target: string? = loop({ pos: 0, found: empty_target }, {
+        while: s => s.found.is_null && s.pos < in.prefixes.length,
+        next: s => {
+            if (in.prefixes[s.pos].name == key) {
+                s.found = in.prefixes[s.pos].target
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+
+    if (target.is_null) {
+        const bare_name = encoding.sliceBytes(key, 1, key.length)
+
+        return {
+            kind: ExpandKind.Invalid,
+            path: "",
+            issue:
+                `unknown path prefix "${key}"; declare it in pkg.yaml prefixes or file-level prefix (use "~${bare_name}/..." for scoped packages)`
+        }
+    }
+
+    const clean_target = loop({ value: target }, {
+        while: s => strings.startsWith(s.value, "./"),
+        next: s => {
+            s.value = encoding.sliceBytes(s.value, 2, s.value.length)
+        },
+        return: s => s.value
+    })
+
+    const trimmed_target = loop({ end: clean_target.length }, {
+        while: s => s.end.is_positive && clean_target.bytes[s.end - 1] == '/',
+        next: s => {
+            s.end -= 1
+        },
+        return: s => encoding.sliceBytes(clean_target, 0, s.end)
+    })
+
+    const is_root_target = trimmed_target.is_empty || trimmed_target == "."
+
+    const resolved = match {
+        is_root_target => tail,
+        _ => strings.join("/", [trimmed_target, tail])
+    }
+
+    return { kind: ExpandKind.RootRelative, path: resolved, issue: null }
+}
+
+function isKeyChar(b: u8): bool {
+    return match b {
+        'a'..'z' => true,
+        'A'..'Z' => true,
+        '0'..'9' => true,
+        '_' => true,
+        '-' => true,
+        _ => false
+    }
+}
+
+function escapesPrefix(tail_bytes: u8[]): bool {
+    return loop({ offset: 0, depth: 0, bad: false }, {
+        while: s => !s.bad && s.offset < tail_bytes.length,
+        next: s => {
+            const end = bytes.indexOfText(tail_bytes, s.offset, "/") ?? tail_bytes.length
+            const width = end - s.offset
+            const is_dot = width == 1 && tail_bytes[s.offset] == '.'
+            const is_pair = width == 2 && tail_bytes[s.offset] == '.'
+            const is_parent = is_pair && tail_bytes[s.offset + 1] == '.'
+
+            if (is_parent) {
+                if (s.depth.is_zero) {
+                    s.bad = true
+                } else {
+                    s.depth -= 1
+                }
+            } else if (width.is_not_zero && !is_dot) {
+                s.depth += 1
+            }
+
+            s.offset = end < tail_bytes.length ? end + 1 : end
+        },
+        return: s => s.bad
+    })
+}

@@ -1,0 +1,80 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { Input as ExpandInput } from "./model"
+
+export type Input = ExpandInput.Pick("from", "root")
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const from_bytes = in.from.bytes
+    const last_slash = bytes.lastIndexOfScalar(from_bytes, '/')
+
+    const raw_dir = match {
+        last_slash.is_null => "",
+        last_slash.is_zero => "/",
+        _ => encoding.sliceBytes(in.from, 0, last_slash)
+    }
+
+    const dir_no_dot = stripDotSlash(raw_dir)
+    const norm_dir = dir_no_dot == "." ? "" : dir_no_dot
+    const root_no_dot = stripDotSlash(in.root)
+
+    const trimmed_root = loop({ end: root_no_dot.length }, {
+        while: s => s.end > 1 && root_no_dot.bytes[s.end - 1] == '/',
+        next: s => {
+            s.end -= 1
+        },
+        return: s => encoding.sliceBytes(root_no_dot, 0, s.end)
+    })
+
+    const norm_root = trimmed_root == "." ? "" : trimmed_root
+    const is_root_slash = norm_root == "/" && norm_dir.is_not_empty
+
+    const has_root_len = norm_dir.length > norm_root.length
+    const has_root_prefix = has_root_len && strings.startsWith(norm_dir, norm_root)
+    const starts_root = has_root_prefix && norm_dir.bytes[norm_root.length] == '/'
+
+    const rel = match {
+        norm_root.is_empty => norm_dir,
+        is_root_slash && norm_dir.bytes[0] == '/' =>
+            encoding.sliceBytes(norm_dir, 1, norm_dir.length),
+        norm_dir == norm_root => "",
+        starts_root =>
+            encoding.sliceBytes(norm_dir, norm_root.length + 1, norm_dir.length),
+        _ => norm_dir
+    }
+
+    if (rel.is_empty) {
+        return []
+    }
+
+    const raw_segs = strings.split([rel, "/"])
+    const empty: string[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: s => s.pos < raw_segs.length,
+        next: s => {
+            const seg = raw_segs[s.pos]
+
+            if (seg.is_not_empty && seg != ".") {
+                s.out = s.out.push(seg).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function stripDotSlash(text: string): string {
+    return loop({ value: text }, {
+        while: s => strings.startsWith(s.value, "./"),
+        next: s => {
+            s.value = encoding.sliceBytes(s.value, 2, s.value.length)
+        },
+        return: s => s.value
+    })
+}

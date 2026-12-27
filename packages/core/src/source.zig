@@ -62,4 +62,13 @@ pub const Reporter = struct {
 
         return error.InvalidSource;
     }
+    pub fn failOwned(self: *Reporter, allocator: std.mem.Allocator, code: Code, span: Span, message: []const u8) Error {
+        if (self.diagnostic == null) {
+            const owned = try allocator.dupe(u8, message);
+
+            self.diagnostic = .{ .code = code, .span = span, .message = owned, .message_allocator = allocator };
+        }
+
+        return error.InvalidSource;
+    }
 };

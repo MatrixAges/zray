@@ -175,7 +175,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const summary = switch (stage3.phase) {
         .Done => return try allocator.dupe(u8, stage3.text.?),
         .CompileFail => {
-            _ = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots);
+            _ = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes);
 
             return @errorFromInt(stage3.failure.?);
         },
@@ -186,7 +186,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
                 one_shot_finalize = try cloneFinalizeStage(FinalizeStage, finalize_arena.?.allocator(), observed, batches, stage3.external.?, stage3.digest.?);
             }
 
-            const prepared = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots);
+            const prepared = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes);
             const emission = stage3.emission.?;
             const fp = emission.fingerprints;
             const width = @sizeOf(fingerprint.Digest);
@@ -222,6 +222,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
                 .internal_modules = bindings[external_count..],
                 .packages = prepared.packages,
                 .alias_roots = alias_roots,
+                .path_prefixes = prepared.path_prefixes,
                 .frame = frame_digest,
                 .shape = shape_digest,
                 .rx_digests = digests,
@@ -253,6 +254,7 @@ const PreparedInputs = struct {
     sources: []const compiler.project.Source,
     modules: generation.PartitionedModules,
     packages: []const compiler.project.Package,
+    path_prefixes: []const compiler.project.PathPrefix,
 };
 
 fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool, allocator: std.mem.Allocator, io: std.Io, input: anytype) !ReadResult {
@@ -449,7 +451,7 @@ fn resolveOneShotSource(owned: std.mem.Allocator, resident: *Resident, path: []c
     return owned.dupe(u8, source);
 }
 
-fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, alias_roots: []const []const u8) !PreparedInputs {
+fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, alias_roots: []const []const u8, manifest_prefixes: []const @import("generation_manifest.zig").Prefix) !PreparedInputs {
     const catalog = plan.catalog;
     const templates = try owned.alloc(compiler.project.Resource, catalog.templates.len);
     const sources = try owned.alloc(compiler.project.Source, catalog.sources.len);
@@ -488,6 +490,15 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, a
         };
     }
 
+    const path_prefixes = try owned.alloc(compiler.project.PathPrefix, manifest_prefixes.len);
+
+    for (manifest_prefixes, path_prefixes) |src_prefix, *slot| {
+        slot.* = .{
+            .name = if (one_shot) try owned.dupe(u8, src_prefix.name) else try resident.retainText(owned, src_prefix.name),
+            .target = if (one_shot) try owned.dupe(u8, src_prefix.target) else try resident.retainText(owned, src_prefix.target),
+        };
+    }
+
     const input = try owned.alloc(@import("rx").TextSource, catalog.modules.len);
 
     for (input, catalog.modules) |*slot, doc| slot.* = .{
@@ -496,11 +507,12 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype, a
         .alias_root = (compiler.project.Options{ .entry = "", .alias_roots = alias_roots }).aliasRoot(doc.path, ""),
         .packages = packages,
         .package_prefixes = alias_roots,
+        .path_prefixes = path_prefixes,
     };
 
     const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;
 
-    return .{ .sources = sources, .modules = try resident.modules.prepare(owned, input, digest), .packages = packages };
+    return .{ .sources = sources, .modules = try resident.modules.prepare(owned, input, digest), .packages = packages, .path_prefixes = path_prefixes };
 }
 
 fn cloneFinalizeStage(comptime FinalizeStage: type, allocator: std.mem.Allocator, observed: anytype, batches: anytype, external: anytype, digest: []const u8) !FinalizeStage {

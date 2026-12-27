@@ -84,12 +84,8 @@ export default function (in: Input): Output {
 
                     if (!state.matched_wrapper && wrapper_target.is_not_null) {
                         const target = wrapper_target
-                        const prefix_rel = bytes.startsWithText(raw, 0, "./") ||
-                            bytes.startsWithText(raw, 0, "../")
-                        const local_pref =
-                            prefix_rel || bytes.startsWithText(raw, 0, "@/")
 
-                        if (local_pref) {
+                        if (isLocalFilePrefix(raw)) {
                             const matched = spans.some(
                                 s =>
                                     bytes.equals(source.slice(s.start, s.end), target)
@@ -161,4 +157,22 @@ export default function (in: Input): Output {
         items: constants,
         work
     })
+}
+
+function isLocalFilePrefix(raw: u8[]): bool {
+    const is_rel =
+        bytes.startsWithText(raw, 0, "./") || bytes.startsWithText(raw, 0, "../")
+
+    const is_root_or_caret =
+        raw.is_not_empty && (raw[0] == '@' || raw[0] == '^')
+
+    const is_dots = raw.length >= 4 && raw[0] == '.' && raw[1] == '.'
+
+    const has_num_parent =
+        is_dots && raw[2] >= '0' && raw[2] <= '9'
+
+    const is_num_parent =
+        has_num_parent && bytes.indexOfScalar(raw, 0, '/').is_not_null
+
+    return is_rel || is_root_or_caret || is_num_parent
 }

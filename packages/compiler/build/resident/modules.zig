@@ -244,7 +244,7 @@ fn invalid(path: []const u8, issue: rx.Diagnostic) error{InvalidParserModule} {
 
 fn view(version: *const Version, source: rx.TextSource, schema: bool) rx.ModuleSource {
     const node = &version.parsed.xml.value.node;
-    var input: rx.ModuleSource = .{ .path = source.path, .node = node.*, .alias_root = source.alias_root, .references = version.parsed.references, .packages = source.packages, .package_prefixes = source.package_prefixes };
+    var input: rx.ModuleSource = .{ .path = source.path, .node = node.*, .alias_root = source.alias_root, .references = version.parsed.references, .packages = source.packages, .package_prefixes = source.package_prefixes, .path_prefixes = source.path_prefixes };
 
     if (schema) rx.markModuleSchema(&input, node);
 

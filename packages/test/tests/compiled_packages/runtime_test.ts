@@ -108,7 +108,7 @@ test('compiled RX exports reject ZX imports and preserve branch behavior when ca
 
 test('compiled scoped workspace package resolves through dependency alias', () => {
     const fixture = createFixture({
-        package_name: '@scope/calc',
+        package_name: '~scope/calc',
         dependency_name: 'local',
         source: program('run(in)', 'import run from "local/nested/beta"\n')
     })

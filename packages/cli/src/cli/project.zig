@@ -22,6 +22,7 @@ pub const Loaded = struct {
         .entry = null,
         .library = null,
         .exports = &.{},
+        .prefixes = &.{},
         .private = false,
         .lint = null,
         .dependencies = &.{},

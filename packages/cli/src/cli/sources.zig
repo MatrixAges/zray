@@ -242,6 +242,8 @@ fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !ResolvedImport 
 
     var reporter: zx.Reporter = .{};
 
+    defer if (reporter.diagnostic) |d| d.deinit();
+
     const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imp_path, self.project, &reporter, imp_span) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
@@ -298,6 +300,8 @@ fn emptyTemplate(comptime State: type) State {
 
 fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.project.Source, project: compiler.project.Options, inputs: ?*Inputs) !compiler.project.Source {
     var reporter: zx.Reporter = .{};
+
+    defer if (reporter.diagnostic) |d| d.deinit();
 
     const references = resources.references(allocator, source.source, &reporter) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return err;

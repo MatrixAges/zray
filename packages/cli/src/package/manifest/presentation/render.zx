@@ -6,6 +6,7 @@ import renderGrant from "./grant"
 import renderInterface from "./interface_item"
 import renderModule from "./module_item"
 import object from "./object"
+import renderPrefix from "./prefix"
 import text from "./text"
 import textArray from "./text_array"
 
@@ -53,6 +54,8 @@ export default function (in: Input): Output {
         entry => renderModule([entry, item])
     ).value
 
+    const prefixes = manifest.prefixes.map(entry => renderPrefix([entry, item])).value
+
     const lint_config = manifest.lint
 
     const lint_text = match {
@@ -88,7 +91,8 @@ export default function (in: Input): Output {
         `"native_modules": ${array([modules, child])}`,
         `"libraries": ${textArray([manifest.libraries, child])}`,
         `"include_paths": ${textArray([manifest.include_paths, child])}`,
-        `"library_paths": ${textArray([manifest.library_paths, child])}`
+        `"library_paths": ${textArray([manifest.library_paths, child])}`,
+        `"prefixes": ${array([prefixes, child])}`
     ]
 
     return object([fields, indent])

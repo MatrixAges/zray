@@ -24,18 +24,17 @@ export default function (in: Input): Output {
         next: value => {
             const byte = value.source[value.offset]
 
-            value.valid =
-                (
-                    match byte {
-                        0 => false,
-                        9 => false,
-                        10 => false,
-                        13 => false,
-                        ' ' => false,
-                        '\\' => false,
-                        _ => true
-                    }
-                )
+            value.valid = (
+                match byte {
+                    0 => false,
+                    9 => false,
+                    10 => false,
+                    13 => false,
+                    ' ' => false,
+                    '\\' => false,
+                    _ => true
+                }
+            )
 
             if (byte == ':') {
                 value.valid =
@@ -92,11 +91,67 @@ export default function (in: Input): Output {
         return Kind.Invalid
     }
 
-    const condition_4 = (
-        - in.length >= 2
-        - and (in[0] == '.' || in[0] == '@')
-        - and in[1] == '/'
-    )
+    if (in[0] == '@') {
+        if (in.length >= 2 && in[1] == '/') {
+            return Kind.File
+        }
+
+        const at_scan = loop({ pos: 1, slash: in.length, valid: true }, {
+            while: s => s.valid && s.pos < in.length && s.slash == in.length,
+            next: s => {
+                const ch = in[s.pos]
+
+                if (ch == '/') {
+                    s.slash = s.pos
+                } else {
+                    s.valid = isPrefixChar(ch)
+                }
+
+                s.pos += 1
+            },
+            return: s => s
+        })
+
+        const valid_at_prefix =
+            at_scan.valid && at_scan.slash >= 2 && at_scan.slash + 1 < in.length
+
+        return valid_at_prefix ? Kind.File : Kind.Invalid
+    }
+
+    if (in[0] == '~') {
+        const scoped = checkSegments(in, 1)
+        const ok = scoped.valid && scoped.count >= 2
+
+        return ok ? Kind.Package : Kind.Invalid
+    }
+
+    if (in[0] == '^') {
+        const caret = checkSegments(in, 1)
+        const ok = caret.valid && caret.count >= 2
+
+        return ok ? Kind.File : Kind.Invalid
+    }
+
+    const is_dots = in.length >= 3 && in[0] == '.' && in[1] == '.'
+    const is_numeric_parent = is_dots && in[2] >= '0' && in[2] <= '9'
+
+    if (is_numeric_parent) {
+        const has_slash = loop({ pos: 3, found: false }, {
+            while: s => !s.found && s.pos < in.length,
+            next: s => {
+                if (in[s.pos] == '/') {
+                    s.found = true
+                }
+
+                s.pos += 1
+            },
+            return: s => s.found
+        })
+
+        return has_slash ? Kind.File : Kind.Invalid
+    }
+
+    const condition_4 = in.length >= 2 && in[0] == '.' && in[1] == '/'
 
     if (condition_4) {
         return Kind.File
@@ -114,34 +169,50 @@ export default function (in: Input): Output {
     }
 
     return match {
-        loop({
-            source: in,
-            offset: 0,
-            start: 0,
-            valid: true
-        }, {
-            while: value => value.valid && value.offset <= value.source.length,
-            next: value => {
-                if (
-                    value.offset == value.source.length ||
-                        value.source[value.offset] == '/'
-                ) {
-                    const length = value.offset - value.start
-
-                    value.valid = match length {
-                        0 => false,
-                        1 => value.source[value.start] != '.',
-                        2 => value.source[value.start] != '.' ||
-                            value.source[value.start + 1] != '.',
-                        _ => true
-                    }
-                    value.start = value.offset + 1
-                }
-
-                value.offset += 1
-            },
-            return: state => state.valid
-        }) => Kind.Package,
+        checkSegments(in, 0).valid => Kind.Package,
         _ => Kind.Invalid
     }
+}
+
+function isPrefixChar(b: u8): bool {
+    return match b {
+        'a'..'z' => true,
+        'A'..'Z' => true,
+        '0'..'9' => true,
+        '_' => true,
+        '-' => true,
+        _ => false
+    }
+}
+
+function checkSegments(source: string, first: u64): { valid: bool, count: u64 } {
+    if (first >= source.length) {
+        return { valid: false, count: 0 }
+    }
+
+    return loop({
+        offset: first,
+        start: first,
+        count: 0,
+        valid: true
+    }, {
+        while: value => value.valid && value.offset <= source.length,
+        next: value => {
+            if (value.offset == source.length || source[value.offset] == '/') {
+                const length = value.offset - value.start
+
+                value.valid = match length {
+                    0 => false,
+                    1 => source[value.start] != '.',
+                    2 => source[value.start] != '.' || source[value.start + 1] != '.',
+                    _ => true
+                }
+                value.count += 1
+                value.start = value.offset + 1
+            }
+
+            value.offset += 1
+        },
+        return: state => ({ valid: state.valid, count: state.count })
+    })
 }

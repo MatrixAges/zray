@@ -50,9 +50,9 @@ import type { LocalType } from "./zeta"
     },
     {
         name: 'case sensitive UTF8 and external scoped package',
-        source: 'import greek from "./α"\nimport accented from "./É"\nimport lower from "./z"\nimport upper from "./Z"\nimport parent from "../parent"\nimport root from "@/root"\nimport ordinary from "alpha"\nimport scoped from "@scope/zeta"\n\n',
+        source: 'import greek from "./α"\nimport accented from "./É"\nimport lower from "./z"\nimport upper from "./Z"\nimport parent from "../parent"\nimport root from "@/root"\nimport ordinary from "alpha"\nimport scoped from "~scope/zeta"\n\n',
         expected:
-            'import scoped from "@scope/zeta"\nimport ordinary from "alpha"\n\nimport root from "@/root"\n\nimport parent from "../parent"\nimport upper from "./Z"\nimport lower from "./z"\nimport accented from "./É"\nimport greek from "./α"\n\n'
+            'import ordinary from "alpha"\nimport scoped from "~scope/zeta"\n\nimport root from "@/root"\n\nimport parent from "../parent"\nimport upper from "./Z"\nimport lower from "./z"\nimport accented from "./É"\nimport greek from "./α"\n\n'
     },
     {
         name: 'line comments stay attached',

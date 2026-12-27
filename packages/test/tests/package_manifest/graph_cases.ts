@@ -54,15 +54,15 @@ const cases: Array<Case> = [
     },
     {
         name: 'scoped name',
-        root: { dependencies: { '@scope/a': 'workspace:*' } },
-        members: { 'pkgs/a': { name: '@scope/a' } },
-        edges: [['root', '@scope/a', '@scope/a', false]]
+        root: { dependencies: { '~scope/a': 'workspace:*' } },
+        members: { 'pkgs/a': { name: '~scope/a' } },
+        edges: [['root', '~scope/a', '~scope/a', false]]
     },
     {
         name: 'scoped alias',
-        root: { dependencies: { local: 'workspace:@scope/a@^1.0.0' } },
-        members: { 'pkgs/a': { name: '@scope/a' } },
-        edges: [['root', 'local', '@scope/a', false]]
+        root: { dependencies: { local: 'workspace:~scope/a@^1.0.0' } },
+        members: { 'pkgs/a': { name: '~scope/a' } },
+        edges: [['root', 'local', '~scope/a', false]]
     },
     {
         name: 'relative root target',

@@ -1,6 +1,7 @@
 import type { Table } from "core/bytes/index"
 import type { ReadColumn } from "memory"
 import type { IndirectTextColumn } from "memory/columns"
+import type { PathPrefix } from "@/zx/modules/path"
 import type { Rows as Packages } from "@/zx/modules/project/target"
 import type { Issue } from "../model"
 
@@ -25,10 +26,12 @@ export type Indexed = {
 export type Input = {
     directory: u8[],
     alias_root: string,
+    from?: string,
     reference: string,
     package_allowed: bool,
     packages: Packages,
     package_prefixes: Packages,
+    path_prefixes?: PathPrefix[],
     registry: Registry
 }
 

@@ -138,8 +138,8 @@ test "same paths preserve declaration order and named binding order without merg
 }
 
 test "paths sort by case sensitive UTF8 bytes and scoped packages stay external" {
-    const source = "import greek from \"./α\"\nimport accented from \"./É\"\nimport lower from \"./z\"\nimport upper from \"./Z\"\nimport parent from \"../parent\"\nimport root from \"@/root\"\nimport ordinary from \"alpha\"\nimport scoped from \"@scope/zeta\"\n\n" ++ f.body;
-    const expected = "import scoped from \"@scope/zeta\"\nimport ordinary from \"alpha\"\n\nimport root from \"@/root\"\n\nimport parent from \"../parent\"\nimport upper from \"./Z\"\nimport lower from \"./z\"\nimport accented from \"./É\"\nimport greek from \"./α\"\n\n" ++ f.body;
+    const source = "import greek from \"./α\"\nimport accented from \"./É\"\nimport lower from \"./z\"\nimport upper from \"./Z\"\nimport parent from \"../parent\"\nimport root from \"@/root\"\nimport ordinary from \"alpha\"\nimport scoped from \"~scope/zeta\"\n\n" ++ f.body;
+    const expected = "import ordinary from \"alpha\"\nimport scoped from \"~scope/zeta\"\n\nimport root from \"@/root\"\n\nimport parent from \"../parent\"\nimport upper from \"./Z\"\nimport lower from \"./z\"\nimport accented from \"./É\"\nimport greek from \"./α\"\n\n" ++ f.body;
 
     try f.check(std.testing.allocator, source, expected);
 }

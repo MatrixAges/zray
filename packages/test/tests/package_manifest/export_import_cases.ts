@@ -46,9 +46,9 @@ const cases: Array<Case> = [
     },
     {
         name: 'exports scoped package',
-        source: call('@scope/math/one'),
-        dependencies: { '@scope/math': 'workspace:*' },
-        members: { math: { ...member, name: '@scope/math' } },
+        source: call('~scope/math/one'),
+        dependencies: { '~scope/math': 'workspace:*' },
+        members: { math: { ...member, name: '~scope/math' } },
         increment: 1
     },
     {
