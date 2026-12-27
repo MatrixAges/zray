@@ -1,0 +1,43 @@
+export type Input = [
+    u8[],
+    u64,
+    u64,
+    u8
+]
+
+export type Output = u8[]
+
+export default function unescapeField(in: Input): Output {
+    const [
+        source,
+        start,
+        end,
+        quote
+    ] = in
+
+    const raw = source.slice(start, end)
+    const first = raw.indexOf(quote)
+
+    if (first.is_null) {
+        return raw
+    }
+
+    const out: u8[] = Array.withCapacity(raw.length)
+
+    return loop({ pos: first, out: out.appendSliceAssumeCapacity(raw.slice(0, first)) }, {
+        while: s => s.pos < raw.length,
+        next: s => {
+            const byte = raw[s.pos]
+
+            s.out = s.out.appendAssumeCapacity(byte)
+            s.pos += 1
+
+            const possible_pair = byte == quote && s.pos < raw.length
+
+            if (possible_pair && raw[s.pos] == quote) {
+                s.pos += 1
+            }
+        },
+        return: s => s.out
+    })
+}

@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import simd from "std:simd"
 
 import sha256Compress from "./sha256_compress"
 import sha256PutByte from "./sha256_put_byte"
@@ -29,14 +30,25 @@ export default function sha256Update(in: Input): Output {
         }
     }
 
-    const after_bulk = loop({ state: after_head.state, pos: after_head.pos }, {
-        while: s => s.pos + 64 <= len,
-        next: s => {
-            s.state = sha256Compress({ state: s.state, block: loadBlock(data, s.pos) })
-            s.pos += 64
+    const remaining = len - after_head.pos
+
+    const after_bulk = match simd.hasHardwareSha256() && remaining >= 64 {
+        true => {
+            state: hardwareBlocks(after_head.state, data, after_head.pos),
+            pos: after_head.pos + ((remaining >> 6) << 6)
         },
-        return: s => s
-    })
+        _ => loop({ state: after_head.state, pos: after_head.pos }, {
+            while: s => s.pos + 64 <= len,
+            next: s => {
+                s.state = sha256Compress({
+                    state: s.state,
+                    block: loadBlock(data, s.pos)
+                })
+                s.pos += 64
+            },
+            return: s => s
+        })
+    }
 
     const tail = loop({ buf: after_head.buf, used: after_head.used, pos: after_bulk.pos }, {
         while: s => s.pos < len,
@@ -96,6 +108,32 @@ function fillHead(ctx: Sha256Ctx, data: u8[], start: u64): {
         buf: filled.buf,
         used: filled.used,
         pos: filled.pos
+    }
+}
+
+function hardwareBlocks(st: Digest32, data: u8[], offset: u64): Digest32 {
+    const init_vec: Vec<u32, 8> = [
+        st.h0,
+        st.h1,
+        st.h2,
+        st.h3,
+        st.h4,
+        st.h5,
+        st.h6,
+        st.h7
+    ]
+
+    const hw = simd.sha256BlocksHw(init_vec, data, offset)
+
+    return {
+        h0: hw[0],
+        h1: hw[1],
+        h2: hw[2],
+        h3: hw[3],
+        h4: hw[4],
+        h5: hw[5],
+        h6: hw[6],
+        h7: hw[7]
     }
 }
 

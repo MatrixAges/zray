@@ -1,0 +1,19 @@
+import peek from "./peek"
+
+import type { StreamCursor } from "./model"
+
+export default function streamEnterObject(raw: u8[], mut cur: StreamCursor): bool {
+    if (peek(raw, mut cur) != '{') {
+        throw error.IncorrectType
+    }
+
+    cur.pos += 1
+
+    if (peek(raw, mut cur) == '}') {
+        cur.pos += 1
+
+        return false
+    }
+
+    return true
+}

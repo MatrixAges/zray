@@ -22,7 +22,7 @@ export default function decompressRawStep(in: Input): Output {
     const max_init: u64 = 67108864
     const scaled = rem_in < 8388608 ? rem_in * 8 : max_init
     const est = scaled > 512 ? scaled : 512
-    const base_cap = in.size_hint > est ? in.size_hint : est
+    const base_cap = in.size_hint.is_positive ? in.size_hint : est
     const init_cap = base_cap + 274
     const init_out: u8[] = Array.withCapacity(init_cap)
     const empty_table: u32[] = []

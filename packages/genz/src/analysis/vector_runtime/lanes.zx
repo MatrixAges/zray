@@ -2,13 +2,16 @@ import {
     assignment,
     binary,
     branch,
+    builtin,
+    expressionStatement,
+    integer,
     result,
     subscript,
     undefined as undefinedValue,
     variable,
     whileLoop
 } from "@/ast/emit"
-import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { ExpressionsBinaryOperator as Op, ExpressionsBuiltinName } from "@/printer/model"
 
 import { stmtPos } from "../runtime_ast"
 import { addFn } from "../runtime_ast/mut"
@@ -54,7 +57,17 @@ export default function (mut s: State, syms: Symbols, spec: LaneSpec): void {
     assignment(s.context, initial.is_not_null ? out : slot, spec.scalar)
     assignment(s.context, i, advance)
 
+    const quota_value = integer(s.context, 100000)
+
+    const quota_call = builtin(
+        s.context,
+        ExpressionsBuiltinName.SetEvalBranchQuota,
+        [quota_value]
+    )
+
     const start = stmtPos(s)
+
+    expressionStatement(s.context, quota_call)
 
     branch(s.context, {
         condition: syms.llvm,
@@ -87,7 +100,7 @@ export default function (mut s: State, syms: Symbols, spec: LaneSpec): void {
         params: spec.params,
         return_type: spec.return_type,
         body_start: start,
-        body_count: 5,
+        body_count: 6,
         exported: true,
         inlined: true
     })

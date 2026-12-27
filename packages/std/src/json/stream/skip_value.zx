@@ -1,0 +1,164 @@
+import { isWhitespace, literal } from "../value"
+import checkEnd from "./check_end"
+import scanString from "./scan_string"
+
+import type { StreamCursor } from "./model"
+
+export default function streamSkipValue(raw: u8[], mut cur: StreamCursor): void {
+    const closing: FixedArray<u8, 128> = FixedArray.filled(0)
+
+    const end_pos = loop({
+        pos: cur.pos,
+        closing,
+        depth: 0,
+        need_value: true
+    }, {
+        while: s => s.need_value || s.depth.is_positive,
+        next: s => {
+            const pos = peekPos(raw, s.pos)
+
+            s.pos = pos
+
+            const byte = raw[pos]
+
+            if (!s.need_value) {
+                const expected = s.closing[s.depth - 1]
+
+                if (byte == expected) {
+                    s.pos += 1
+                    s.depth -= 1
+                } else if (byte == ',') {
+                    s.pos += 1
+
+                    if (expected == '}') {
+                        s.pos = skipKeyPos(raw, s.pos)
+                    }
+
+                    s.need_value = true
+                } else {
+                    throw error.UnexpectedToken
+                }
+            } else if (byte == '{' || byte == '[') {
+                if (s.depth == s.closing.length) {
+                    throw error.DepthLimitExceeded
+                }
+
+                const expected: u8 = byte == '{' ? '}' : ']'
+                const inner = peekPos(raw, s.pos + 1)
+
+                if (raw[inner] == expected) {
+                    s.pos = inner + 1
+                    s.need_value = false
+                } else {
+                    s.closing[s.depth] = expected
+                    s.depth += 1
+                    s.pos = byte == '{' ? skipKeyPos(raw, inner) : inner
+                }
+            } else {
+                if (byte == '"') {
+                    s.pos = scanString(raw, s.pos).end + 1
+                } else if (byte == 't' || byte == 'f') {
+                    s.pos = consumeWordPos(raw, s.pos, byte == 't' ? "true" : "false")
+                } else if (byte == 'n') {
+                    s.pos = consumeWordPos(raw, s.pos, "null")
+                } else if (byte == '-' || byte.is_digit) {
+                    s.pos = numberEnd(raw, s.pos)
+                } else {
+                    throw error.UnexpectedToken
+                }
+
+                s.need_value = false
+            }
+        },
+        return: s => s.pos
+    })
+
+    cur.pos = end_pos
+
+    checkEnd(raw, cur.pos)
+}
+
+function skipWsPos(raw: u8[], start: u64): u64 {
+    if (start < raw.length && raw[start] > 32) {
+        return start
+    }
+
+    return loop(start, {
+        while: i => i < raw.length && isWhitespace(raw[i]),
+        next: i => {
+            i += 1
+        }
+    })
+}
+
+function peekPos(raw: u8[], start: u64): u64 {
+    const pos = skipWsPos(raw, start)
+
+    if (pos >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return pos
+}
+
+function skipKeyPos(raw: u8[], start: u64): u64 {
+    const after_key = scanString(raw, start).end + 1
+    const colon = peekPos(raw, after_key)
+
+    if (raw[colon] != ':') {
+        throw error.UnexpectedToken
+    }
+
+    return colon + 1
+}
+
+function consumeWordPos(raw: u8[], start: u64, word: string): u64 {
+    const end = start + word.length
+    const next_off = end < raw.length ? end : raw.length
+
+    literal({
+        raw,
+        start,
+        next_off,
+        word
+    })
+
+    checkEnd(raw, end)
+
+    return end
+}
+
+function numberEnd(raw: u8[], start: u64): u64 {
+    const first = raw[start] == '-' ? start + 1 : start
+    const whole = digitsEnd(raw, first)
+
+    if (whole > first + 1 && raw[first] == '0') {
+        throw error.InvalidJson
+    }
+
+    const dot = whole < raw.length && raw[whole] == '.'
+    const end = dot ? digitsEnd(raw, whole + 1) : whole
+    const exp = end < raw.length && (raw[end] == 'e' || raw[end] == 'E')
+
+    if (!exp) {
+        return end
+    }
+
+    const pos = end + 1
+    const signed = pos < raw.length && (raw[pos] == '+' || raw[pos] == '-')
+
+    return digitsEnd(raw, signed ? pos + 1 : pos)
+}
+
+function digitsEnd(raw: u8[], start: u64): u64 {
+    if (start >= raw.length || !raw[start].is_digit) {
+        throw error.InvalidJson
+    }
+
+    return loop(start + 1, {
+        while: i => i < raw.length && raw[i].is_digit,
+        next: i => {
+            i += 1
+        }
+    })
+}

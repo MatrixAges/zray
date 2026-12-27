@@ -26,6 +26,10 @@ export type Output = BlockFastOutput
 export default function inflateBlockFast(in: Input): Output {
     const { src, litlen_table, dist_table } = in
 
+    if (litlen_table.length < 1024 || dist_table.length < 256) {
+        throw error.InvalidCode
+    }
+
     const one64: u64 = 1
 
     const res = loop({
@@ -43,7 +47,7 @@ export default function inflateBlockFast(in: Input): Output {
             return !s.done && s.err == err_none && has_input
         },
         next: s => {
-            if (s.cap - s.out.length < 512) {
+            if (s.cap - s.out.length < 288) {
                 const next_cap = s.cap * 2 + 512
                 const larger: u8[] = Array.withCapacity(next_cap)
 
@@ -63,7 +67,7 @@ export default function inflateBlockFast(in: Input): Output {
                 while: f => {
                     const active = !f.done && f.err == err_none
                     const can_read = f.in_pos + 16 <= src.length
-                    const can_write = f.out.length + 274 <= f.cap
+                    const can_write = f.out.length + 288 <= f.cap
 
                     return active && can_read && can_write
                 },
@@ -103,7 +107,7 @@ export default function inflateBlockFast(in: Input): Output {
                         f.bitbuf = f.bitbuf >> (clen2 & 63)
                         f.bitsleft -= clen2
                     } else {
-                        if (first_is_lit && f.bitsleft <= 55) {
+                        if (first_is_lit && f.bitsleft < 48) {
                             const word2 = bytes.readU64LeOrZero(src, f.in_pos)
 
                             f.bitbuf = f.bitbuf | (word2 << (f.bitsleft & 63))
@@ -192,36 +196,60 @@ export default function inflateBlockFast(in: Input): Output {
                                     const target = out_start + len
 
                                     if (dist >= 16) {
-                                        const copied = loop({ out: f.out }, {
-                                            while: m => m.out.length < target,
-                                            next: m => {
-                                                const chunk = simd.loadVec16(
-                                                    m.out,
-                                                    m.out.length - dist
-                                                )
+                                        if (len <= 16) {
+                                            const chunk =
+                                                simd.loadVec16(f.out, out_start - dist)
+                                            const copied =
+                                                f.out.appendSliceAssumeCapacity(chunk)
 
-                                                m.out =
-                                                    m.out.appendSliceAssumeCapacity(chunk)
-                                            },
-                                            return: m => m.out
-                                        })
+                                            f.out = copied.assumeCapacitySlice(target)
+                                        } else {
+                                            const copied = loop({ out: f.out }, {
+                                                while: m => m.out.length < target,
+                                                next: m => {
+                                                    const chunk = simd.loadVec16(
+                                                        m.out,
+                                                        m.out.length - dist
+                                                    )
 
-                                        f.out = copied.assumeCapacitySlice(target)
+                                                    m.out =
+                                                        m.out.appendSliceAssumeCapacity(
+                                                            chunk
+                                                        )
+                                                },
+                                                return: m => m.out
+                                            })
+
+                                            f.out = copied.assumeCapacitySlice(target)
+                                        }
                                     } else if (dist == 1) {
                                         const fill: Vec<u8, 16> =
                                             Vec.splat(f.out[out_start - 1])
-                                        const copied = loop({ out: f.out }, {
-                                            while: m => m.out.length < target,
-                                            next: m => {
-                                                m.out =
-                                                    m.out.appendSliceAssumeCapacity(fill)
-                                            },
-                                            return: m => m.out
-                                        })
 
-                                        f.out = copied.assumeCapacitySlice(target)
+                                        if (len <= 16) {
+                                            const copied =
+                                                f.out.appendSliceAssumeCapacity(fill)
+
+                                            f.out = copied.assumeCapacitySlice(target)
+                                        } else {
+                                            const copied = loop({ out: f.out }, {
+                                                while: m => m.out.length < target,
+                                                next: m => {
+                                                    m.out =
+                                                        m.out.appendSliceAssumeCapacity(
+                                                            fill
+                                                        )
+                                                },
+                                                return: m => m.out
+                                            })
+
+                                            f.out = copied.assumeCapacitySlice(target)
+                                        }
                                     } else {
-                                        const period = ((15 / dist) + 1) * dist
+                                        const s1 = dist << 1
+                                        const s2 = s1 < 16 ? s1 << 1 : s1
+                                        const s3 = s2 < 16 ? s2 << 1 : s2
+                                        const period = s3 < 16 ? s3 << 1 : s3
                                         const prefix_len = len < period ? len : period
 
                                         const prefixed = loop({ k: 0, out: f.out }, {
@@ -235,21 +263,27 @@ export default function inflateBlockFast(in: Input): Output {
                                             return: m => m.out
                                         })
 
-                                        const copied = loop({ out: prefixed }, {
-                                            while: m => m.out.length < target,
-                                            next: m => {
-                                                const chunk = simd.loadVec16(
-                                                    m.out,
-                                                    m.out.length - period
-                                                )
+                                        if (len <= period) {
+                                            f.out = prefixed
+                                        } else {
+                                            const copied = loop({ out: prefixed }, {
+                                                while: m => m.out.length < target,
+                                                next: m => {
+                                                    const chunk = simd.loadVec16(
+                                                        m.out,
+                                                        m.out.length - period
+                                                    )
 
-                                                m.out =
-                                                    m.out.appendSliceAssumeCapacity(chunk)
-                                            },
-                                            return: m => m.out
-                                        })
+                                                    m.out =
+                                                        m.out.appendSliceAssumeCapacity(
+                                                            chunk
+                                                        )
+                                                },
+                                                return: m => m.out
+                                            })
 
-                                        f.out = copied.assumeCapacitySlice(target)
+                                            f.out = copied.assumeCapacitySlice(target)
+                                        }
                                     }
                                 }
                             }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const Blake3 = std.crypto.hash.Blake3;
 const Cv = [8]u32;
 const cv_bytes = @sizeOf(Cv);
@@ -34,9 +35,7 @@ pub const Blake3UpdateFileError = error{
     SystemFdQuotaExceeded, SystemResources, Unseekable, Unexpected, WouldBlock,
 };
 
-pub fn hash32(data: []const u8, out: *[32]u8) void {
-    Blake3.hash(data, out, .{});
-}
+pub const hash32 = SimdBlake3.hash;
 
 pub fn initHasher(input: []const u8) Blake3 {
     var hash = Blake3.init(.{});
@@ -185,4 +184,243 @@ fn readCv(bytes: *const [cv_bytes]u8) Cv {
     }
 
     return cv;
+}
+
+pub const SimdBlake3 = struct {
+    const lanes = if (builtin.zig_backend != .stage2_llvm) 1 else switch (builtin.cpu.arch) {
+        .x86, .x86_64 => if (builtin.cpu.has(.x86, .avx2)) 8 else if (builtin.cpu.has(.x86, .sse4_1)) 4 else 1,
+        .aarch64 => if (builtin.cpu.has(.aarch64, .neon)) 4 else 1,
+        else => 1,
+    };
+
+    const iv: Cv = Blake3.init(.{}).chunk.cv;
+    const start = 1;
+    const end = 2;
+    const parent = 4;
+    const root = 8;
+
+    stack: [stack_capacity]Cv = undefined,
+    depth: usize = 0,
+    chunks: u64 = 0,
+    pending: ?Cv = null,
+    buffer: [chunk_bytes]u8 = undefined,
+    used: usize = 0,
+    pub fn init() SimdBlake3 {
+        return .{};
+    }
+
+    inline fn broadcast(comptime T: type, word: u32) T {
+        return if (T == u32) word else @splat(word);
+    }
+
+    inline fn mix(comptime T: type, s: *[16]T, comptime a: usize, comptime b: usize, comptime c: usize, comptime d: usize, x: T, y: T) void {
+        s[a] +%= s[b] +% x;
+        s[d] = std.math.rotr(T, s[d] ^ s[a], 16);
+        s[c] +%= s[d];
+        s[b] = std.math.rotr(T, s[b] ^ s[c], 12);
+        s[a] +%= s[b] +% y;
+        s[d] = std.math.rotr(T, s[d] ^ s[a], 8);
+        s[c] +%= s[d];
+        s[b] = std.math.rotr(T, s[b] ^ s[c], 7);
+    }
+
+    fn compress(comptime T: type, cv: [8]T, block: [16]T, low: T, high: T, len: u32, flags: u32) [8]T {
+        @setEvalBranchQuota(10000);
+
+        var s: [16]T = undefined;
+        s[0..8].* = cv;
+
+        inline for (0..4) |i| s[8 + i] = broadcast(T, iv[i]);
+
+        s[12..16].* = .{ low, high, broadcast(T, len), broadcast(T, flags) };
+        const permutation = [16]u8{ 2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8 };
+        var m = block;
+
+        inline for (0..7) |round| {
+            inline for (0..4) |i| mix(T, &s, i, 4 + i, 8 + i, 12 + i, m[2 * i], m[2 * i + 1]);
+
+            inline for (0..4) |i| {
+                mix(T, &s, i, 4 + (i + 1) % 4, 8 + (i + 2) % 4, 12 + (i + 3) % 4, m[8 + 2 * i], m[9 + 2 * i]);
+            }
+
+            if (round != 6) {
+                const prev = m;
+
+                inline for (permutation, 0..) |from, i| m[i] = prev[from];
+            }
+        }
+
+        inline for (0..8) |i| s[i] ^= s[i + 8];
+
+        return s[0..8].*;
+    }
+    fn batch(data: *const [lanes * chunk_bytes]u8, counter: u64) [lanes]Cv {
+        const V = @Vector(lanes, u32);
+        var cv: [8]V = undefined;
+
+        inline for (iv, 0..) |word, i| cv[i] = @splat(word);
+
+        var low: V = undefined;
+        var high: V = undefined;
+
+        inline for (0..lanes) |lane| {
+            low[lane] = @truncate(counter + lane);
+            high[lane] = @truncate((counter + lane) >> 32);
+        }
+
+        for (0..16) |block| {
+            var words: [16]V = undefined;
+
+            inline for (0..16) |i| {
+                inline for (0..lanes) |lane| {
+                    const pos = lane * chunk_bytes + block * 64 + i * 4;
+                    words[i][lane] = std.mem.readInt(u32, data[pos..][0..4], .little);
+                }
+            }
+
+            const flags: u32 = if (block == 0) start else if (block == 15) end else 0;
+
+            cv = compress(V, cv, words, low, high, 64, flags);
+        }
+
+        var result: [lanes]Cv = undefined;
+
+        inline for (0..lanes) |lane| {
+            inline for (0..8) |i| result[lane][i] = cv[i][lane];
+        }
+
+        return result;
+    }
+    fn chunk(data: []const u8, counter: u64, root_flag: u32) Cv {
+        var cv = iv;
+        var rest = data;
+        var flags: u32 = start;
+
+        while (true) {
+            const len = @min(rest.len, 64);
+            var padded: [64]u8 = @splat(0);
+
+            if (len < 64) @memcpy(padded[0..len], rest);
+
+            const bytes = if (len == 64) rest[0..64] else &padded;
+            rest = rest[len..];
+
+            var words: [16]u32 = undefined;
+
+            inline for (0..16) |i| words[i] = std.mem.readInt(u32, bytes[i * 4 ..][0..4], .little);
+
+            if (rest.len == 0) flags |= end | root_flag;
+
+            cv = compress(u32, cv, words, @truncate(counter), @truncate(counter >> 32), @intCast(len), flags);
+
+            if (rest.len == 0) return cv;
+
+            flags = 0;
+        }
+    }
+    fn push(self: *SimdBlake3, leaf: Cv) void {
+        self.chunks += 1;
+
+        var cv = leaf;
+
+        for (0..@ctz(self.chunks)) |_| {
+            self.depth -= 1;
+            cv = compress(u32, iv, self.stack[self.depth] ++ cv, 0, 0, 64, parent);
+        }
+
+        self.stack[self.depth] = cv;
+        self.depth += 1;
+    }
+    pub fn update(self: *SimdBlake3, data: []const u8) void {
+        const width = lanes * chunk_bytes;
+        var rest = data;
+
+        while (rest.len != 0) {
+            // Only another byte proves the pending leaf's parent isn't the root.
+            if (self.pending) |cv| {
+                self.push(cv);
+
+                self.pending = null;
+            }
+
+            if (lanes > 1 and self.used == 0 and rest.len >= width) {
+                const values = batch(rest[0..width], self.chunks);
+
+                for (values[0 .. lanes - 1]) |cv| self.push(cv);
+
+                self.pending = values[lanes - 1];
+                rest = rest[width..];
+            } else if (self.used == 0 and rest.len > chunk_bytes) {
+                self.push(chunk(rest[0..chunk_bytes], self.chunks, 0));
+
+                rest = rest[chunk_bytes..];
+            } else {
+                const take = @min(chunk_bytes - self.used, rest.len);
+
+                @memcpy(self.buffer[self.used..][0..take], rest[0..take]);
+
+                self.used += take;
+                rest = rest[take..];
+
+                if (rest.len == 0) return;
+
+                self.push(chunk(&self.buffer, self.chunks, 0));
+
+                self.used = 0;
+            }
+        }
+    }
+
+    pub fn final(self: *const SimdBlake3, out: *[32]u8) void {
+        var depth = self.depth;
+        var cv = self.pending orelse chunk(self.buffer[0..self.used], self.chunks, if (depth == 0) root else 0);
+
+        while (depth != 0) {
+            depth -= 1;
+            const flags: u32 = if (depth == 0) parent | root else parent;
+            cv = compress(u32, iv, self.stack[depth] ++ cv, 0, 0, 64, flags);
+        }
+
+        writeCv(out, cv);
+    }
+
+    pub fn hash(data: []const u8, out: *[32]u8) void {
+        if (data.len <= chunk_bytes) return writeCv(out, chunk(data, 0, root));
+
+        var h = init();
+
+        h.update(data);
+        h.final(out);
+    }
+};
+
+test "BLAKE3 one-shot and unaligned updates agree at block, chunk and batch boundaries" {
+    var data: [131072]u8 = undefined;
+
+    for (&data, 0..) |*byte, i| byte.* = @truncate(i * 37 + i / 251);
+
+    for ([_]usize{ 0, 1, 63, 64, 65, 1023, 1024, 1025, 4095, 4096, 4097, 8192, 16384, 65536, 131072 }) |len| {
+        var expected: [32]u8 = undefined;
+        var actual: [32]u8 = undefined;
+
+        Blake3.hash(data[0..len], &expected, .{});
+        hash32(data[0..len], &actual);
+
+        try std.testing.expectEqual(expected, actual);
+
+        var h = SimdBlake3.init();
+        var pos: usize = 0;
+
+        for ([_]usize{ 1, 62, 966, 9211, 0, 8193, data.len }) |size| {
+            const next = @min(pos + size, len);
+
+            h.update(data[pos..next]);
+
+            pos = next;
+        }
+
+        h.final(&actual);
+
+        try std.testing.expectEqual(expected, actual);
+    }
 }

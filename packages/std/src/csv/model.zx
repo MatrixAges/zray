@@ -20,3 +20,34 @@ export type ParseInput = { source: u8[], options: Options }
 export type RowFieldsInput = { doc: CsvDocument, row: u64 }
 
 export type FieldBytesInput = { doc: CsvDocument, source: u8[], field: FieldRef }
+
+export enum Quoting {
+    Plain,
+    Quoted,
+    Escaped
+}
+
+export type CsvScanner = {
+    pos: u64,
+    base: u64,
+    prev_inside_quote: u64,
+    pending_cr: u64,
+    struct_mask: u64,
+    row_end_mask: u64,
+    quote_mask: u64,
+    carried_quotes: u64,
+    field_start: u64,
+    row_fields: u64,
+    rows: u64,
+    fields: u64,
+    done: bool
+}
+
+export type CsvFieldStep = {
+    has_field: bool,
+    start: u64,
+    end: u64,
+    quoting: Quoting,
+    row_end: bool,
+    row_fields: u64
+}

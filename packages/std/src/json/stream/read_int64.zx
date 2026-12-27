@@ -1,0 +1,34 @@
+import peek from "./peek"
+import streamReadUint64 from "./read_uint64"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadInt64(raw: u8[], mut cur: StreamCursor): i64 {
+    const negative = peek(raw, mut cur) == '-'
+
+    if (negative) {
+        cur.pos += 1
+
+        if (cur.pos >= raw.length) {
+            throw error.UnexpectedEndOfInput
+        }
+
+        if (!raw[cur.pos].is_digit) {
+            throw error.InvalidJson
+        }
+    }
+
+    const magnitude = streamReadUint64(raw, mut cur)
+
+    if (negative && magnitude == 9223372036854775808) {
+        return i64.min
+    }
+
+    const value = magnitude.try_i64
+
+    if (value.is_null) {
+        throw error.IntegerOverflow
+    }
+
+    return negative ? -value : value
+}

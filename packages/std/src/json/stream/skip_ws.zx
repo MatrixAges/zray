@@ -1,0 +1,18 @@
+import { isWhitespace } from "../value"
+
+import type { StreamCursor } from "./model"
+
+export default function streamSkipWs(raw: u8[], mut cur: StreamCursor): bool {
+    if (cur.pos < raw.length && raw[cur.pos] > 32) {
+        return true
+    }
+
+    cur.pos = loop(cur.pos, {
+        while: i => i < raw.length && isWhitespace(raw[i]),
+        next: i => {
+            i += 1
+        }
+    })
+
+    return cur.pos < raw.length
+}

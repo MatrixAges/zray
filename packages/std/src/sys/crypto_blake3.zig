@@ -8,6 +8,8 @@ fn abi() type {
 }
 
 pub const Blake3UpdateFileError = core.Blake3UpdateFileError;
+pub const hash32 = core.hash32;
+pub const SimdBlake3 = core.SimdBlake3;
 
 fn mapUpdateFileError(err: anyerror) Blake3UpdateFileError {
     inline for (@typeInfo(Blake3UpdateFileError).error_set.error_names.?) |name| {

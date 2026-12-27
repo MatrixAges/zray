@@ -61,9 +61,11 @@ pub fn Bind(comptime Abi: type) type {
         pub const loadVec2U64FromBytes = core.loadVec2U64FromBytes;
         pub const hasHardwareClmul = core.hasHardwareClmul;
         pub const hasHardwareCrc32 = core.hasHardwareCrc32;
+        pub const hasHardwareSha256 = core.hasHardwareSha256;
         pub const clmulLoLo = core.clmulLoLo;
         pub const clmulHiHi = core.clmulHiHi;
         pub const crc32Hw = core.crc32Hw;
+        pub const sha256BlocksHw = core.sha256BlocksHw;
 
         pub inline fn loadDeinterleave3(source: []const u8, offset: u64) Abi.native.@"std:simd".Vec16x3 {
             if (offset > source.len or source.len - offset < 48) {

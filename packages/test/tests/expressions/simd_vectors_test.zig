@@ -187,7 +187,7 @@ test "loads, padded tails, tables, byte permutations, bit masks and checked inde
     try testing.expectError(error.IndexOutOfBounds, ops.execute(&arena, input));
 }
 
-test "simd boolMask32 packs all lanes and little-endian loads reject incomplete ranges" {
+test "simd boolMask32, little-endian loads and SHA-256 blocks" {
     // This target imports only ops_program. Exercise the same SIMD core directly.
     const runner =
         \\const std = @import("std");
@@ -221,6 +221,33 @@ test "simd boolMask32 packs all lanes and little-endian loads reject incomplete 
         \\    try testing.expectEqual(@as(u64, 0), simd.loadU64Le(&data, 2));
         \\    try testing.expectEqual(@as(u32, 0), simd.loadU32Le(&data, std.math.maxInt(u64)));
         \\    try testing.expectEqual(@as(u64, 0), simd.loadU64Le(&data, std.math.maxInt(u64)));
+        \\}
+        \\
+        \\test "SHA-256 compresses complete blocks from an unaligned offset and ignores tails" {
+        \\    const Sha256 = std.crypto.hash.sha2.Sha256;
+        \\    const initial = Sha256.init(.{}).s;
+        \\    var data: [3 + 65536 + 63]u8 = undefined;
+        \\    for (&data, 0..) |*byte, i| byte.* = @truncate(i * 37 + i / 251);
+        \\
+        \\    for ([_]usize{ 64, 128, 65536 }) |len| {
+        \\        for ([_]usize{ 0, 3 }) |offset| {
+        \\            const end = offset + len;
+        \\            var expected = Sha256.init(.{});
+        \\            expected.update(data[offset..end]);
+        \\
+        \\            const actual: [8]u32 = simd.sha256BlocksHw(initial, data[0..end], offset);
+        \\            try testing.expectEqual(expected.s, actual);
+        \\
+        \\            const head = simd.sha256BlocksHw(initial, data[0 .. offset + 64], offset);
+        \\            const split: [8]u32 = simd.sha256BlocksHw(head, data[0 .. end + 63], offset + 64);
+        \\            try testing.expectEqual(expected.s, split);
+        \\        }
+        \\    }
+        \\
+        \\    for ([_]u64{ 1, 64, std.math.maxInt(u64) }) |offset| {
+        \\        const unchanged: [8]u32 = simd.sha256BlocksHw(initial, data[0..64], offset);
+        \\        try testing.expectEqual(initial, unchanged);
+        \\    }
         \\}
     ;
 

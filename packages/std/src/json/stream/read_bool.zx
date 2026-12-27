@@ -1,0 +1,18 @@
+import consumeLiteral from "./consume_literal"
+import peek from "./peek"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadBool(raw: u8[], mut cur: StreamCursor): bool {
+    const first = peek(raw, mut cur)
+
+    if (first != 't' && first != 'f') {
+        throw error.IncorrectType
+    }
+
+    const value = first == 't'
+
+    consumeLiteral(raw, mut cur, value ? "true" : "false")
+
+    return value
+}

@@ -54,7 +54,7 @@ pub fn randomBytes(allocator: Allocator, io: std.Io, length: u64) Allocator.Erro
 pub fn blake3(allocator: Allocator, data: []const u8) Allocator.Error![]const u8 {
     const output = try allocator.create([Blake3.digest_length]u8);
 
-    Blake3.hash(data, output, .{});
+    blake3_stream.hash32(data, output);
 
     return output;
 }
@@ -70,7 +70,7 @@ pub fn blake3File(allocator: Allocator, io: std.Io, path: []const u8) Blake3File
 
     defer allocator.free(buffer);
 
-    var hasher = Blake3.init(.{});
+    var hasher = blake3_stream.SimdBlake3.init();
     var offset: u64 = 0;
 
     while (true) {

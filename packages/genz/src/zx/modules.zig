@@ -86,6 +86,7 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
         .functions = zx.facade.ref(@FieldType(Program, "functions"), &functions_view),
         .local = facts.value.local,
         .pure = facts.value.pure,
+        .callee_allocates = facts.callee_allocates,
         .io = facts.io,
         .process = facts.process,
         .tasks = facts.tasks,

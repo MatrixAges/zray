@@ -653,3 +653,115 @@ fn unquotedCsv(arena: *Arena) !void {
 test "unquoted CSV index and parse reuse arena capacity without copies" {
     try allocation_testing.expectWarmArena(unquotedCsv);
 }
+
+fn expectScannerParity(src: []const u8, opts: csv.Options) !void {
+    var arena = Arena.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const parsed = try runZx(&arena, "parse", src, opts, 0, 0);
+    const summary = try runZx(&arena, "scan", src, opts, 0, 0);
+
+    try testing.expectEqual(parsed.row_count, summary.row_count);
+    try testing.expectEqual(parsed.doc.fields.len, summary.count);
+
+    for (0..docRowCount(parsed.doc)) |row| {
+        for (docRowFields(parsed.doc, row), 0..) |ref, col| {
+            const field = try runZx(&arena, "decode", src, opts, row, col);
+
+            try testing.expectEqualStrings(docFieldBytes(parsed.doc, src, ref), field.field_bytes);
+            try testing.expectEqual(docIsFieldUnescaped(ref), field.unescaped);
+        }
+    }
+}
+
+test "CSV streaming preserves empty fields, quotes, escaped spans and row endings" {
+    const opts: csv.Options = .{ .strict_quotes = true };
+
+    for ([_][]const u8{
+        "", ",", "x,", "\r", "\n", "\r\n", "a,b\r\n", "a,b\nc,d", "a\rb,\rc\n\n",
+        "\"\"", "\"a,\r\nb\",\"x\"\"y\"\r\nz,", "\"\"\"\"",
+    }) |src| {
+        try expectScannerParity(src, opts);
+    }
+
+    try expectScannerParity("a;'b;c';'d''e'\n", .{ .delimiter = ';', .quote = '\'', .strict_quotes = true });
+
+    var arena = Arena.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const src = "a,\"b,c\",\"x\"\"y\"";
+    const plain = try runZx(&arena, "scan", src, opts, 0, 0);
+    const quoted = try runZx(&arena, "scan", src, opts, 0, 1);
+    const escaped = try runZx(&arena, "scan", src, opts, 0, 2);
+
+    try testing.expect(!plain.has_quotes and !plain.unescaped);
+    try testing.expect(quoted.has_quotes and !quoted.unescaped);
+    try testing.expect(escaped.has_quotes and escaped.unescaped);
+    try testing.expectEqualStrings("b,c", quoted.field_bytes);
+    try testing.expectEqualStrings("x\"\"y", escaped.field_bytes);
+    try testing.expectEqual(@as(u64, 4), escaped.field_len);
+    try testing.expect(escaped.field_bytes.ptr == src[9..].ptr);
+}
+
+test "CSV streaming handles CRLF, lone CR and quote pairs on both sides of a block boundary" {
+    const opts: csv.Options = .{ .strict_quotes = true };
+    const padding: [192]u8 = @splat('x');
+
+    for (62..67) |offset| {
+        var buf: [320]u8 = undefined;
+
+        for ([_][]const u8{ "\r", "\r\n", "\n", ",", "\rx", "\r\n," }) |separator| {
+            const text = try std.fmt.bufPrint(&buf, "{s}{s}{s}", .{ padding[0..offset], separator, padding[0..72] });
+
+            try expectScannerParity(text, opts);
+            try expectScannerParity(text[0 .. offset + separator.len], opts);
+        }
+
+        const quoted = try std.fmt.bufPrint(&buf, "\"{s}\"\"\r\n,{s}\",z", .{ padding[0 .. offset - 1], &padding });
+
+        try expectScannerParity(quoted, opts);
+    }
+}
+
+test "CSV streaming distinguishes bare, unclosed and trailing quotes" {
+    var arena = Arena.init(testing.allocator);
+
+    defer arena.deinit();
+
+    const opts: csv.Options = .{ .strict_quotes = true };
+
+    try testing.expectError(error.BareQuote, runZx(&arena, "scan", "ok,ba\"re", opts, 0, 0));
+    try testing.expectError(error.BareQuote, runZx(&arena, "scan", "a\"x\"b,c", opts, 0, 0));
+    try testing.expectError(error.UnclosedQuote, runZx(&arena, "scan", "x,\"a\"\"", opts, 0, 0));
+    try testing.expectError(error.TrailingAfterQuote, runZx(&arena, "scan", "\"a\"x,\n", opts, 0, 0));
+
+    var unclosed: [129]u8 = @splat('x');
+    unclosed[0] = '"';
+
+    try testing.expectError(error.UnclosedQuote, runZx(&arena, "scan", &unclosed, opts, 0, 0));
+}
+
+test "CSV streaming allocates nothing even when escaped fields span blocks" {
+    var counting: allocation_testing.CountingAllocator = .{ .child = testing.allocator };
+    var arena = Arena.init(counting.allocator());
+
+    defer arena.deinit();
+
+    const row = "ab,\"b,c\",\"x\"\"y\"\r\n";
+    var src: [row.len * 32 + 4]u8 = undefined;
+
+    for (0..32) |i| {
+        @memcpy(src[i * row.len ..][0..row.len], row);
+    }
+
+    @memcpy(src[row.len * 32 ..], "end,");
+
+    const opts: csv.Options = .{ .strict_quotes = true };
+    const out = try allocation_testing.expectZeroHeapAllocsWith(&counting, runZx, .{ &arena, "scan", &src, opts, 0, 2 });
+
+    try testing.expectEqualStrings("x\"\"y", out.field_bytes);
+    try testing.expectEqual(@as(u64, 33), out.row_count);
+    try testing.expectEqual(@as(u64, 98), out.count);
+}

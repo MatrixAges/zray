@@ -1,0 +1,113 @@
+import simd from "std:simd"
+
+import { cr_byte, lf_byte } from "./const"
+
+import type { CsvScanner, Options } from "./model"
+
+export type Masks = {
+    quotes: u64,
+    delimiters: u64,
+    cr: u64,
+    lf: u64
+}
+
+export default function refill(
+    source: u8[],
+    options: Options,
+    mut scanner: CsvScanner
+): void {
+    const base = scanner.pos
+    const full = source.length - base >= 64
+
+    const masks = match full {
+        true => blockMasks(source, base, options),
+        _ => tailMasks(source, base, options)
+    }
+
+    const inside = match {
+        masks.quotes.is_zero => scanner.prev_inside_quote,
+        _ => simd.prefixXor64(masks.quotes) ^ scanner.prev_inside_quote
+    }
+
+    const cr = masks.cr & ~inside
+    const after_cr = (cr << 1) | scanner.pending_cr
+    const lf = masks.lf & ~inside & ~after_cr
+
+    scanner.base = base
+    scanner.pos = full ? base + 64 : source.length
+    scanner.pending_cr = cr >> 63
+    scanner.prev_inside_quote = 0 -% (inside >> 63)
+    scanner.carried_quotes += scanner.quote_mask.ones_count
+    scanner.quote_mask = masks.quotes
+    scanner.row_end_mask = cr | lf
+    scanner.struct_mask = (masks.delimiters & ~inside) | scanner.row_end_mask
+}
+
+function blockMasks(source: u8[], base: u64, options: Options): Masks {
+    const a = simd.loadVec16(source, base)
+    const b = simd.loadVec16(source, base + 16)
+    const c = simd.loadVec16(source, base + 32)
+    const d = simd.loadVec16(source, base + 48)
+
+    const q: Vec<u8, 16> = Vec.splat(options.quote)
+    const sep: Vec<u8, 16> = Vec.splat(options.delimiter)
+    const cr: Vec<u8, 16> = Vec.splat(cr_byte)
+    const lf: Vec<u8, 16> = Vec.splat(lf_byte)
+
+    return {
+        quotes: simd.boolMaskBulk64(
+            a.eq(q),
+            b.eq(q),
+            c.eq(q),
+            d.eq(q)
+        ),
+        delimiters: simd.boolMaskBulk64(
+            a.eq(sep),
+            b.eq(sep),
+            c.eq(sep),
+            d.eq(sep)
+        ),
+        cr: simd.boolMaskBulk64(
+            a.eq(cr),
+            b.eq(cr),
+            c.eq(cr),
+            d.eq(cr)
+        ),
+        lf: simd.boolMaskBulk64(
+            a.eq(lf),
+            b.eq(lf),
+            c.eq(lf),
+            d.eq(lf)
+        )
+    }
+}
+
+function tailMasks(source: u8[], base: u64, options: Options): Masks {
+    const masks: Masks = {
+        quotes: 0,
+        delimiters: 0,
+        cr: 0,
+        lf: 0
+    }
+
+    return loop({ pos: base, masks }, {
+        while: s => s.pos < source.length,
+        next: s => {
+            const byte = source[s.pos]
+            const bit: u64 = 1 << (s.pos - base)
+
+            if (byte == options.quote) {
+                s.masks.quotes = s.masks.quotes | bit
+            } else if (byte == options.delimiter) {
+                s.masks.delimiters = s.masks.delimiters | bit
+            } else if (byte == cr_byte) {
+                s.masks.cr = s.masks.cr | bit
+            } else if (byte == lf_byte) {
+                s.masks.lf = s.masks.lf | bit
+            }
+
+            s.pos += 1
+        },
+        return: s => s.masks
+    })
+}

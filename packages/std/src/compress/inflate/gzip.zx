@@ -14,11 +14,18 @@ export default function decompressGzip(in: Input): Output {
 
     const hdr0 = parseGzipHeader({ data: in, offset: 0 })
 
-    const step0 = decompressRawStep({
-        data: in,
-        offset: hdr0.payload_offset,
-        size_hint: 0
-    })
+    const rem_in = in.length - hdr0.payload_offset
+
+    const isize: u64 = match {
+        rem_in >= 8 => bytes.readU32LeOrZero(in, in.length - 4),
+        _ => 0
+    }
+
+    const scaled = rem_in * 32
+    const max_hint = scaled > 16777216 ? scaled : 16777216
+    const size_hint = isize <= max_hint ? isize : max_hint
+
+    const step0 = decompressRawStep({ data: in, offset: hdr0.payload_offset, size_hint })
 
     const next0 = verifyGzipTrailer({
         data: in,

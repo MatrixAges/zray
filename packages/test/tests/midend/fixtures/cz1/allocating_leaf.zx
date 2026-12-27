@@ -1,0 +1,20 @@
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, total: 0 }, {
+        while: s => s.i < in,
+        next: s => {
+            s.total += labelLength(s.i)
+            s.i += 1
+        },
+        return: s => s.total
+    })
+}
+
+function labelLength(value: u64): u64 {
+    const label = `item-${value}`
+
+    return label.length
+}

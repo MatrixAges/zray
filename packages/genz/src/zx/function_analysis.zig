@@ -12,6 +12,7 @@ pub const Entry = struct {
         self_function: ?ir.FunctionId = null,
         local: []const bool,
         pure: []const bool,
+        callee_allocates: ?[]const bool = null,
         io: []const bool,
         process: []const bool,
         tasks: []const bool,
@@ -38,6 +39,7 @@ pub const Entry = struct {
             .self_function = if (functions.self_function) |id| @as(?u64, @backingInt(id)) else null,
             .local = functions.local,
             .pure = functions.pure,
+            .callee_allocates = functions.callee_allocates,
             .io = functions.io,
             .process = functions.process,
             .tasks = functions.tasks,
@@ -78,7 +80,7 @@ uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,
 /// Replaces the entry plan for a body sharing the types and functions of the original analysis.
 pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) Uniqueness.Error!void {
-    self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .io = self.io, .process = self.process, .tasks = self.tasks, .state_queries = self.value.state.queries });
+    self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .callee_allocates = self.callee_allocates, .io = self.io, .process = self.process, .tasks = self.tasks, .state_queries = self.value.state.queries });
     self.uniqueness.entry = try Uniqueness.analyzeEntry(allocator, workspace, program, self.basis);
 }
 

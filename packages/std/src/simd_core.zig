@@ -150,6 +150,8 @@ const shuffle_prev16_masks: [16][16]i32 = blk: {
 };
 
 pub inline fn shufflePrev16(cur: Vec16, prev: Vec16, count: u8) Vec16 {
+    @setEvalBranchQuota(100_000);
+
     if (count == 0) return cur;
     if (count >= 16) return prev;
 
@@ -854,6 +856,12 @@ pub inline fn hasHardwareCrc32() bool {
     return comptime llvm and builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .crc);
 }
 
+pub inline fn hasHardwareSha256() bool {
+    return comptime llvm and
+        ((builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .sha2)) or
+            (builtin.cpu.arch == .x86_64 and builtin.cpu.hasAll(.x86, &.{ .sha, .avx2 })));
+}
+
 inline fn gf2Mul64(x: u64, y: u64) Vec(2, u64) {
     var lo: u64 = 0;
     var hi: u64 = 0;
@@ -987,4 +995,149 @@ pub inline fn crc32Hw(crc: u32, source: []const u8, offset: u64) u32 {
     }
 
     return c;
+}
+
+const sha256_k = [64]u32{
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+};
+
+fn sha256Scalar(initial: [8]u32, data: []const u8) [8]u32 {
+    const rotr = std.math.rotr;
+    var state = initial;
+    var i: usize = 0;
+
+    while (i + 64 <= data.len) : (i += 64) {
+        var w: [64]u32 = undefined;
+
+        for (0..16) |j| w[j] = std.mem.readInt(u32, data[i + j * 4 ..][0..4], .big);
+
+        for (16..64) |j| {
+            const x = w[j - 15];
+            const y = w[j - 2];
+            const s0 = rotr(u32, x, 7) ^ rotr(u32, x, 18) ^ (x >> 3);
+            const s1 = rotr(u32, y, 17) ^ rotr(u32, y, 19) ^ (y >> 10);
+            w[j] = w[j - 16] +% s0 +% w[j - 7] +% s1;
+        }
+
+        var work = state;
+
+        for (w, sha256_k) |word, k| {
+            const a, const b, const c, const d, const e, const f, const g, const h = work;
+            const s1 = rotr(u32, e, 6) ^ rotr(u32, e, 11) ^ rotr(u32, e, 25);
+            const s0 = rotr(u32, a, 2) ^ rotr(u32, a, 13) ^ rotr(u32, a, 22);
+            const t1 = h +% s1 +% ((e & f) ^ (~e & g)) +% k +% word;
+            const t2 = s0 +% ((a & b) ^ (a & c) ^ (b & c));
+
+            work = .{ t1 +% t2, a, b, c, d +% t1, e, f, g };
+        }
+
+        for (&state, work) |*dst, word| dst.* +%= word;
+    }
+
+    return state;
+}
+
+pub fn sha256BlocksHw(state: Vec(8, u32), source: []const u8, offset: u64) Vec(8, u32) {
+    if (offset >= source.len or source.len - offset < 64) return state;
+
+    const slice = source[@intCast(offset)..];
+
+    if (!hasHardwareSha256() or @inComptime()) return sha256Scalar(state, slice);
+
+    const Words = @Vector(4, u32);
+    const arm = builtin.cpu.arch == .aarch64;
+    const initial: [8]u32 = state;
+    // SHA-NI uses FEBA and HGDC. Keep that order across block boundaries.
+    var x: Words = if (arm) initial[0..4].* else .{ state[5], state[4], state[1], state[0] };
+    var y: Words = if (arm) initial[4..8].* else .{ state[7], state[6], state[3], state[2] };
+    var i: usize = 0;
+
+    while (i + 64 <= slice.len) : (i += 64) {
+        const prev_x = x;
+        const prev_y = y;
+        var schedule: [16]Words = undefined;
+
+        inline for (0..4) |k| {
+            schedule[k] = @byteSwap(@as(Words, @bitCast(slice[i + 16 * k ..][0..16].*)));
+        }
+
+        inline for (0..16) |k| {
+            const w = schedule[k] +% @as(Words, sha256_k[4 * k ..][0..4].*);
+
+            if (k < 12) {
+                if (arm) {
+                    schedule[k + 4] = asm (
+                        \\sha256su0.4s %[a], %[b]
+                        \\sha256su1.4s %[a], %[c], %[d]
+                        : [a] "=&w" (-> Words),
+                        : [_] "0" (schedule[k]),
+                          [b] "w" (schedule[k + 1]),
+                          [c] "w" (schedule[k + 2]),
+                          [d] "w" (schedule[k + 3]),
+                    );
+                } else {
+                    var tmp = schedule[k];
+
+                    schedule[k + 4] = asm (
+                        \\sha256msg1 %[b], %[a]
+                        \\vpalignr $4, %[c], %[d], %[result]
+                        \\paddd %[a], %[result]
+                        \\sha256msg2 %[d], %[result]
+                        : [a] "=&x" (tmp),
+                          [result] "=&x" (-> Words),
+                        : [_] "0" (tmp),
+                          [b] "x" (schedule[k + 1]),
+                          [c] "x" (schedule[k + 2]),
+                          [d] "x" (schedule[k + 3]),
+                    );
+                }
+            }
+
+            if (arm) {
+                const old_x = x;
+
+                x = asm ("sha256h.4s %[x], %[y], %[w]"
+                    : [x] "=w" (-> Words),
+                    : [_] "0" (x),
+                      [y] "w" (y),
+                      [w] "w" (w),
+                );
+
+                y = asm ("sha256h2.4s %[y], %[x], %[w]"
+                    : [y] "=w" (-> Words),
+                    : [_] "0" (y),
+                      [x] "w" (old_x),
+                      [w] "w" (w),
+                );
+            } else {
+                y = asm ("sha256rnds2 %[x], %[y]"
+                    : [y] "=x" (-> Words),
+                    : [_] "0" (y),
+                      [x] "x" (x),
+                      [_] "{xmm0}" (w),
+                );
+
+                x = asm ("sha256rnds2 %[y], %[x]"
+                    : [x] "=x" (-> Words),
+                    : [_] "0" (x),
+                      [y] "x" (y),
+                      [_] "{xmm0}" (@shuffle(u32, w, undefined, [4]i32{ 2, 3, 0, 1 })),
+                );
+            }
+        }
+
+        x +%= prev_x;
+        y +%= prev_y;
+    }
+
+    if (arm) return @as([4]u32, x) ++ @as([4]u32, y);
+
+    return .{ x[3], x[2], y[3], y[2], x[1], x[0], y[1], y[0] };
 }

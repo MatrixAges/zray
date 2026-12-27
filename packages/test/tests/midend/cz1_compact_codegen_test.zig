@@ -3216,3 +3216,116 @@ test "CZ-3: post-loop state snapshot aliases directly without copying while pres
         \\}
     );
 }
+
+test "SIMD vector, pair and five-field record helpers emit inline functions" {
+    const bundle = try emitZxBundle(@embedFile("fixtures/cz1/simd_leaf.zx"));
+
+    defer bundle.deinit(testing.allocator);
+    errdefer std.debug.print("generated SIMD helpers:\n{s}\n", .{bundle.source});
+
+    var helpers: usize = 0;
+    var lines = std.mem.tokenizeScalar(u8, bundle.source, '\n');
+
+    while (lines.next()) |line| {
+        if (std.mem.indexOf(u8, line, "fn function_") == null) continue;
+        try testing.expect(hasNumbered(line, "inline fn function_", ""));
+
+        helpers += 1;
+    }
+
+    try testing.expect(helpers >= 4);
+}
+
+test "copy, reserved and filled arrays, and calls to allocating scalar helpers prevent forced inlining" {
+    const bundle = try emitZxBundle(@embedFile("fixtures/cz1/allocating_scalar_helpers.zx"));
+
+    defer bundle.deinit(testing.allocator);
+    errdefer std.debug.print("generated scalar helpers:\n{s}\n", .{bundle.source});
+
+    try testing.expect(std.mem.count(u8, bundle.source, "fn function_") >= 4);
+    try testing.expect(!hasNumbered(bundle.source, "inline fn function_", ""));
+}
+
+test "loops and allocations keep helpers out of forced inlining" {
+    const cases = [_]struct { source: []const u8, allocates: bool }{
+        .{ .source = @embedFile("fixtures/cz1/loop_leaf.zx"), .allocates = false },
+        .{ .source = @embedFile("fixtures/cz1/allocating_leaf.zx"), .allocates = true },
+    };
+
+    for (cases) |case| {
+        const bundle = try emitZxBundle(case.source);
+
+        defer bundle.deinit(testing.allocator);
+        errdefer std.debug.print("generated helper:\n{s}\n", .{bundle.source});
+
+        try testing.expect(hasNumbered(bundle.source, "fn function_", ""));
+        try testing.expect(!hasNumbered(bundle.source, "inline fn function_", ""));
+
+        const entry = try executeInBody(bundle.source);
+
+        try testing.expectEqual(case.allocates, std.mem.indexOf(u8, entry, "zx_iteration_arena") != null);
+    }
+}
+
+test "a callee that catches decodeHex errors still uses the caller's iteration arena" {
+    const source = @embedFile("fixtures/cz1/capture_hex.zx");
+    const bundle = try emitZxBundle(source);
+
+    defer bundle.deinit(testing.allocator);
+
+    const entry = try executeInBody(bundle.source);
+
+    errdefer std.debug.print("generated caller:\n{s}\n", .{entry});
+
+    try testing.expect(std.mem.indexOf(u8, entry, "zx_iteration_arena") != null);
+    try testing.expect(std.mem.indexOf(u8, entry, ".rewindRetainingCapacity()") != null);
+
+    try testing.expect(hasNumbered(entry, "function_", "(zx_iteration_allocator,") or
+        hasNumbered(entry, "function_", "_value(zx_iteration_allocator,"));
+
+    try emitAndRun(source,
+        \\test "valid and invalid hex share scratch space without leaking" {
+        \\    const input = [_][]const u8{ "010203", "zz", "f", "ff", "", "abcd" };
+        \\    const total = try gen.executeIn(testing.allocator, &input);
+        \\
+        \\    try testing.expectEqual(@as(u64, 6), total);
+        \\}
+    );
+}
+
+test "std:integer.parseDecimalU64 accepts only one to twenty digits within u64 without allocation" {
+    try emitAndRun(@embedFile("fixtures/cz1/decimal_u64.zx"),
+        \\test "short inputs, full words, tails and overflow" {
+        \\    const valid = [_]struct { []const u8, u64 }{
+        \\        .{ "0", 0 },
+        \\        .{ "007", 7 },
+        \\        .{ "1234567", 1234567 },
+        \\        .{ "12345678", 12345678 },
+        \\        .{ "123456789", 123456789 },
+        \\        .{ "123456789012345", 123456789012345 },
+        \\        .{ "1234567890123456", 1234567890123456 },
+        \\        .{ "12345678901234567", 12345678901234567 },
+        \\        .{ "9999999999999999999", 9999999999999999999 },
+        \\        .{ "00000000000000000007", 7 },
+        \\        .{ "18446744073709551615", std.math.maxInt(u64) },
+        \\    };
+        \\
+        \\    for (valid) |case| {
+        \\        const parsed = try gen.executeIn(testing.failing_allocator, case[0]);
+        \\
+        \\        try testing.expectEqual(@as(?u64, case[1]), parsed);
+        \\    }
+        \\
+        \\    const invalid = [_][]const u8{
+        \\        "", "+1", "-0", "1_2", " 5", "9 ", "1\x002", "1234567:", "\xff2345678",
+        \\        "12345678/1234567", "1234567890123456x", "0000000000000000000a",
+        \\        "18446744073709551616", "18446744073709551620", "99999999999999999999",
+        \\        "000000000000000000000",
+        \\    };
+        \\
+        \\    for (invalid) |text| {
+        \\        try testing.expect((try gen.executeIn(testing.failing_allocator, text)) == null);
+        \\    }
+        \\}
+    );
+}

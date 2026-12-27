@@ -13,7 +13,7 @@ import {
 } from "./const"
 import emitBlock from "./emit_block"
 import initScratch from "./init_scratch"
-import { findBestMatch, insertHashOnly, maybeRebase } from "./match"
+import { findBestMatch, insertSpan, maybeRebase } from "./match"
 
 import type { BitWriter, LevelConfig, MatchResult } from "./model"
 
@@ -25,18 +25,8 @@ export type ProbeArgs = {
     src: u8[],
     pos: u64,
     base_pos: u64,
-    head: u32[],
-    head3: u32[],
-    prev: u16[],
     prev_len: u64,
     cfg: LevelConfig
-}
-
-export type ProbeOutput = {
-    best: MatchResult,
-    head: u32[],
-    head3: u32[],
-    prev: u16[]
 }
 
 export default function compressLevelChain(in: Input): Output {
@@ -77,30 +67,19 @@ export default function compressLevelChain(in: Input): Output {
                 s.head3 = rb.head3
             }
 
-            const cur_match = match {
-                s.pos + 4 <= in.src.length => probeNext({
+            const best = probeNext(
+                mut s.head,
+                mut s.head3,
+                mut s.prev,
+                {
                     src: in.src,
                     pos: s.pos,
                     base_pos: s.base_pos,
-                    head: s.head,
-                    head3: s.head3,
-                    prev: s.prev,
                     prev_len: s.prev_len,
                     cfg: in.cfg
-                }),
-                _ => {
-                    best: { len: 0, dist: 0 },
-                    head: s.head,
-                    head3: s.head3,
-                    prev: s.prev
                 }
-            }
+            )
 
-            s.head = cur_match.head
-            s.head3 = cur_match.head3
-            s.prev = cur_match.prev
-
-            const best = cur_match.best
             const emit_lazy = s.prev_len >= min_match_len && best.len <= s.prev_len
             const can_eager = s.prev_len < min_match_len && best.len >= min_match_len
             const force_eager = best.len >= in.cfg.max_lazy || s.pos + 4 >= in.src.length
@@ -121,42 +100,15 @@ export default function compressLevelChain(in: Input): Output {
                 s.block_bytes += emit_len
 
                 if (emit_len <= in.cfg.max_insert) {
-                    const span = loop({
-                        ins: s.pos + 1,
+                    const span = insertSpan({
+                        src: in.src,
+                        start: s.pos + 1,
+                        end: match_end,
                         base_pos: s.base_pos,
+                        can_rebase,
                         head: s.head,
                         head3: s.head3,
                         prev: s.prev
-                    }, {
-                        while: w => w.ins < match_end && w.ins + 4 <= in.src.length,
-                        next: w => {
-                            if (can_rebase) {
-                                const rb = maybeRebase({
-                                    pos: w.ins,
-                                    base_pos: w.base_pos,
-                                    head: w.head,
-                                    head3: w.head3
-                                })
-
-                                w.base_pos = rb.base_pos
-                                w.head = rb.head
-                                w.head3 = rb.head3
-                            }
-
-                            const res = insertHashOnly({
-                                src: in.src,
-                                pos: w.ins,
-                                base_pos: w.base_pos,
-                                head: w.head,
-                                head3: w.head3,
-                                prev: w.prev
-                            })
-
-                            w.head = res.head
-                            w.head3 = res.head3
-                            w.prev = res.prev
-                            w.ins += 1
-                        }
                     })
 
                     s.base_pos = span.base_pos
@@ -205,42 +157,15 @@ export default function compressLevelChain(in: Input): Output {
                     s.block_bytes += s.prev_len
 
                     if (s.prev_len <= in.cfg.max_insert) {
-                        const span_f = loop({
-                            ins: s.pos,
+                        const span_f = insertSpan({
+                            src: in.src,
+                            start: s.pos,
+                            end: match_end,
                             base_pos: s.base_pos,
+                            can_rebase,
                             head: s.head,
                             head3: s.head3,
                             prev: s.prev
-                        }, {
-                            while: w => w.ins < match_end && w.ins + 4 <= in.src.length,
-                            next: w => {
-                                if (can_rebase) {
-                                    const rb = maybeRebase({
-                                        pos: w.ins,
-                                        base_pos: w.base_pos,
-                                        head: w.head,
-                                        head3: w.head3
-                                    })
-
-                                    w.base_pos = rb.base_pos
-                                    w.head = rb.head
-                                    w.head3 = rb.head3
-                                }
-
-                                const res = insertHashOnly({
-                                    src: in.src,
-                                    pos: w.ins,
-                                    base_pos: w.base_pos,
-                                    head: w.head,
-                                    head3: w.head3,
-                                    prev: w.prev
-                                })
-
-                                w.head = res.head
-                                w.head3 = res.head3
-                                w.prev = res.prev
-                                w.ins += 1
-                            }
                         })
 
                         s.base_pos = span_f.base_pos
@@ -296,21 +221,32 @@ export default function compressLevelChain(in: Input): Output {
     return flushToByte(final_bw)
 }
 
-function probeNext(args: ProbeArgs): ProbeOutput {
+function probeNext(
+    mut head: u32[],
+    mut head3: u32[],
+    mut prev: u16[],
+    args: ProbeArgs
+): MatchResult {
+    if (args.pos + 4 > args.src.length) {
+        return { len: 0, dist: 0 }
+    }
+
     const budget = match {
         args.prev_len >= 12 && args.cfg.max_chain >= 4 => args.cfg.max_chain >> 2,
         args.prev_len >= 6 && args.cfg.max_chain >= 2 => args.cfg.max_chain >> 1,
         _ => args.cfg.max_chain
     }
 
-    return findBestMatch({
-        src: args.src,
-        pos: args.pos,
-        base_pos: args.base_pos,
-        head: args.head,
-        head3: args.head3,
-        prev: args.prev,
-        max_chain: budget,
-        nice_len: args.cfg.nice_len
-    })
+    return findBestMatch(
+        mut head,
+        mut head3,
+        mut prev,
+        {
+            src: args.src,
+            pos: args.pos,
+            base_pos: args.base_pos,
+            max_chain: budget,
+            nice_len: args.cfg.nice_len
+        }
+    )
 }

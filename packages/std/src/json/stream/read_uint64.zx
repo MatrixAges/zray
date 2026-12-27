@@ -1,0 +1,63 @@
+import { readDigits } from "../value"
+import checkEnd from "./check_end"
+import peek from "./peek"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 {
+    const first = peek(raw, mut cur)
+
+    if (!first.is_digit) {
+        throw error.IncorrectType
+    }
+
+    const start = cur.pos
+    const limit = raw.length - start > 19 ? start + 19 : raw.length
+
+    if (first == '0' && start + 1 < limit) {
+        if (raw[start + 1].is_digit) {
+            throw error.InvalidJson
+        }
+    }
+
+    const digits = readDigits({
+        raw,
+        start,
+        limit,
+        initial: 0
+    })
+
+    const extra = digits.i < raw.length && raw[digits.i].is_digit
+    const value = extra ? appendLast(digits.n, raw[digits.i]) : digits.n
+    const end = digits.i + extra.to_u64
+
+    if (end < raw.length) {
+        const byte = raw[end]
+
+        if (byte.is_digit) {
+            throw error.IntegerOverflow
+        }
+
+        const fractional = byte == '.' || byte == 'e' || byte == 'E'
+
+        if (fractional) {
+            throw error.IncorrectType
+        }
+
+        checkEnd(raw, end)
+    }
+
+    cur.pos = end
+
+    return value
+}
+
+function appendLast(prefix: u64, byte: u8): u64 {
+    const digit: u64 = byte - '0'
+
+    if (prefix > (u64.max - digit) / 10) {
+        throw error.IntegerOverflow
+    }
+
+    return prefix * 10 + digit
+}

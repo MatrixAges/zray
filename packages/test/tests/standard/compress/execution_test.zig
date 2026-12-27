@@ -679,6 +679,174 @@ test "std:compress 200-case deterministic PRNG fuzz matrix across containers and
     }
 }
 
+test "std:compress gzip ISIZE sizes stored binary output without the eightfold estimate" {
+    const allocator = testing.allocator;
+    const binary = try makeRandom(allocator, 64 * 1024, 0xfab1_510e);
+
+    defer allocator.free(binary);
+
+    const gz = try deflate.compressGzip(allocator, binary, 0);
+
+    defer allocator.free(gz);
+
+    const storage = try allocator.alloc(u8, 256 * 1024);
+
+    defer allocator.free(storage);
+
+    var fixed = std.heap.FixedBufferAllocator.init(storage);
+    var arena = Arena.init(fixed.allocator());
+
+    defer arena.deinit();
+
+    const decoded = try runZx(&arena, .{ .op = "decompressGzip", .data = gz });
+
+    try testing.expectEqualSlices(u8, binary, decoded.bytes);
+}
+
+test "std:compress gzip ISIZE is a hint only for concatenated text, empty and binary members" {
+    const allocator = testing.allocator;
+    var arena = Arena.init(allocator);
+
+    defer arena.deinit();
+
+    const text = try makeMixedJson(allocator, 8192);
+
+    defer allocator.free(text);
+
+    const binary = "\x00\xff\x80";
+    var stream: std.ArrayList(u8) = .empty;
+
+    defer stream.deinit(allocator);
+
+    for ([_][]const u8{ text, "", binary }) |payload| {
+        const gz = try deflate.compressGzip(allocator, payload, 6);
+
+        defer allocator.free(gz);
+
+        try stream.appendSlice(allocator, gz);
+
+        _ = arena.reset(.retain_capacity);
+
+        const member = try runZx(&arena, .{ .op = "decompressGzip", .data = gz });
+
+        try testing.expectEqualSlices(u8, payload, member.bytes);
+    }
+
+    _ = arena.reset(.retain_capacity);
+
+    const decoded = try runZx(&arena, .{ .op = "decompressGzip", .data = stream.items });
+
+    try testing.expectEqual(text.len + binary.len, decoded.bytes.len);
+    try testing.expectEqualSlices(u8, text, decoded.bytes[0..text.len]);
+    try testing.expectEqualSlices(u8, binary, decoded.bytes[text.len..]);
+}
+
+test "std:compress gzip clamps forged maximum ISIZE before allocating and reports InvalidLength" {
+    const allocator = testing.allocator;
+    const gz = try deflate.compressGzip(allocator, "tiny", 6);
+
+    defer allocator.free(gz);
+    @memset(gz[gz.len - 4 ..], 0xff);
+
+    const storage = try allocator.alloc(u8, 32 * 1024 * 1024);
+
+    defer allocator.free(storage);
+
+    var fixed = std.heap.FixedBufferAllocator.init(storage);
+    var arena = Arena.init(fixed.allocator());
+
+    defer arena.deinit();
+
+    try testing.expectError(error.InvalidLength, runZx(&arena, .{ .op = "decompressGzip", .data = gz }));
+}
+
+test "std:compress fixed matches at distances 1..16 across vector and length boundaries" {
+    const allocator = testing.allocator;
+    const tables = deflate.tables;
+    var arena = Arena.init(allocator);
+
+    defer arena.deinit();
+
+    for (1..17) |dist| {
+        for ([_]usize{ 3, 4, 7, 15, 16, 17, 32, 64, 258 }) |len| {
+            var bw: TestBitWriter = .{};
+
+            defer bw.deinit(allocator);
+
+            // Leave enough encoded literals after the match to stay in the fast decoder.
+            const suffix = "0123456789abcdef0123456789abcdef";
+            var expected: [16 + 258 + suffix.len]u8 = undefined;
+
+            try bw.writeBits(allocator, 0b011, 3);
+
+            for (0..dist) |j| {
+                expected[j] = @intCast('A' + j);
+
+                try bw.writeHuffCode(allocator, 0x30 + @as(u16, expected[j]), 8);
+            }
+
+            const slot = tables.len_to_slot[len];
+            const sym: u16 = 257 + @as(u16, slot);
+
+            if (sym < 280) {
+                try bw.writeHuffCode(allocator, sym - 256, 7);
+            } else {
+                try bw.writeHuffCode(allocator, 0xc0 + (sym - 280), 8);
+            }
+
+            try bw.writeBits(allocator, len - tables.len_base[slot], @intCast(tables.len_extra[slot]));
+
+            const dslot = tables.distToSlot(@intCast(dist));
+
+            try bw.writeHuffCode(allocator, dslot, 5);
+            try bw.writeBits(allocator, dist - tables.dist_base[dslot], @intCast(tables.dist_extra[dslot]));
+            for (0..len) |j| expected[dist + j] = expected[j % dist];
+            for (suffix) |b| try bw.writeHuffCode(allocator, 0x30 + @as(u16, b), 8);
+
+            @memcpy(expected[dist + len ..][0..suffix.len], suffix);
+
+            try bw.writeHuffCode(allocator, 0, 7);
+            try bw.alignToByte(allocator);
+
+            _ = arena.reset(.retain_capacity);
+
+            const decoded = try runZx(&arena, .{ .op = "decompressRaw", .data = bw.list.items });
+
+            try testing.expectEqualSlices(u8, expected[0 .. dist + len + suffix.len], decoded.bytes);
+        }
+    }
+}
+
+test "std:compress levels 0..9 preserve gzip bytes, CRC and decoded content" {
+    const allocator = testing.allocator;
+    const payload = try makeShortMatchPayload(allocator);
+
+    defer allocator.free(payload);
+
+    var arena = Arena.init(allocator);
+
+    defer arena.deinit();
+
+    for (0..10) |i| {
+        const level: i32 = @intCast(i);
+        const expected = try deflate.compressGzip(allocator, payload, level);
+
+        defer allocator.free(expected);
+
+        _ = arena.reset(.retain_capacity);
+
+        const encoded = try runZx(&arena, .{ .op = "compressGzip", .data = payload, .level = level });
+        const trailer = encoded.bytes[encoded.bytes.len - 8 ..];
+
+        try testing.expectEqualSlices(u8, expected, encoded.bytes);
+        try testing.expectEqual(std.hash.Crc32.hash(payload), std.mem.readInt(u32, trailer[0..4], .little));
+
+        const decoded = try runZx(&arena, .{ .op = "decompressGzip", .data = encoded.bytes });
+
+        try testing.expectEqualSlices(u8, payload, decoded.bytes);
+    }
+}
+
 test "std:compress multi-member gzip (2 and 3 members) and optional gzip header fields" {
     const allocator = testing.allocator;
     var arena = Arena.init(allocator);

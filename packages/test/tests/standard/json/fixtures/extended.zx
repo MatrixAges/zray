@@ -3,10 +3,7 @@ import { TapeKind, ValueKind } from "std:json"
 
 import type { ContainerStart, Cursor, Document } from "std:json"
 
-export type Input = {
-    op: string,
-    text: string
-}
+export type Input = { op: string, text: string }
 
 export type Output = {
     key: string,
@@ -31,6 +28,18 @@ export default function (in: Input): Output {
         ratio: 0,
         flag: false,
         valid: false
+    }
+
+    if (in.op == "stream") {
+        return readObjects(in.text.bytes, empty)
+    }
+
+    if (in.op == "skip") {
+        const cur = json.streamInit()
+
+        json.streamSkipValue(in.text.bytes, mut cur)
+
+        return { ...empty, unsigned: cur.pos, valid: cur.pos == in.text.length }
     }
 
     if (in.op == "utf8") {
@@ -131,10 +140,54 @@ export default function (in: Input): Output {
         unsigned: json.tapeUint64({ doc, idx: unsigned }),
         ratio: json.tapeFloat64({ doc, idx: ratio }),
         flag: json.tapeBool({ doc, idx: flag }),
-        valid: shape && missing.is_null && json.tapeIsNull(
-            { doc, idx: nil }
-        )
+        valid: shape && missing.is_null && json.tapeIsNull({ doc, idx: nil })
     }
+}
+
+function readObjects(raw: u8[], empty: Output): Output {
+    return loop({
+        cur: json.streamInit(),
+        result: empty,
+        inside: false,
+        started: false,
+        running: true
+    }, {
+        while: s => s.running,
+        next: s => {
+            if (!s.inside) {
+                if (json.streamSkipWs(raw, mut s.cur)) {
+                    s.inside = json.streamEnterObject(raw, mut s.cur)
+                    s.started = false
+                } else {
+                    s.running = false
+                }
+            } else {
+                const field = json.streamNextField(raw, mut s.cur, s.started)
+
+                if (field.found) {
+                    s.started = true
+                    s.result.key = field.key
+
+                    if (field.key == "id") {
+                        s.result.unsigned = json.streamReadUint64(raw, mut s.cur)
+                    } else if (field.key == "signed") {
+                        s.result.signed = json.streamReadInt64(raw, mut s.cur)
+                    } else if (field.key == "name") {
+                        s.result.name = json.streamReadString(raw, mut s.cur)
+                    } else if (field.key == "flag") {
+                        s.result.flag = json.streamReadBool(raw, mut s.cur)
+                    } else if (field.key == "nil") {
+                        json.streamReadNull(raw, mut s.cur)
+                    } else {
+                        json.streamSkipValue(raw, mut s.cur)
+                    }
+                } else {
+                    s.inside = false
+                }
+            }
+        },
+        return: s => ({ ...s.result, valid: s.cur.pos == raw.length })
+    })
 }
 
 function element(doc: Document, array: ContainerStart, cursor: Cursor): Cursor {
@@ -176,17 +229,20 @@ function readCursor(text: string): Output {
 
     const array = json.cursorEnterArray({ doc, cursor: values.value_cursor })
 
-    const signed = json.cursorReadInt64(
-        { doc, cursor: element(doc, array, array.cursor) }
-    )
+    const signed = json.cursorReadInt64({
+        doc,
+        cursor: element(doc, array, array.cursor)
+    })
 
-    const unsigned = json.cursorReadUint64(
-        { doc, cursor: element(doc, array, signed.cursor) }
-    )
+    const unsigned = json.cursorReadUint64({
+        doc,
+        cursor: element(doc, array, signed.cursor)
+    })
 
-    const ratio = json.cursorReadFloat64(
-        { doc, cursor: element(doc, array, unsigned.cursor) }
-    )
+    const ratio = json.cursorReadFloat64({
+        doc,
+        cursor: element(doc, array, unsigned.cursor)
+    })
 
     const flag = json.cursorReadBool({ doc, cursor: element(doc, array, ratio.cursor) })
     const nil = json.cursorReadNull({ doc, cursor: element(doc, array, flag.cursor) })

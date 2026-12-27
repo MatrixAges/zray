@@ -1,0 +1,61 @@
+import insertHashOnly from "./insert_hash"
+import maybeRebase from "./rebase"
+
+export type Input = {
+    src: u8[],
+    start: u64,
+    end: u64,
+    base_pos: u64,
+    can_rebase: bool,
+    head: u32[],
+    head3: u32[],
+    prev: u16[]
+}
+
+export type Output = {
+    base_pos: u64,
+    head: u32[],
+    head3: u32[],
+    prev: u16[]
+}
+
+export default function insertSpan(in: Input): Output {
+    return loop({
+        pos: in.start,
+        base_pos: in.base_pos,
+        head: in.head,
+        head3: in.head3,
+        prev: in.prev
+    }, {
+        while: s => s.pos < in.end && s.pos + 4 <= in.src.length,
+        next: s => {
+            if (in.can_rebase) {
+                const rb = maybeRebase({
+                    pos: s.pos,
+                    base_pos: s.base_pos,
+                    head: s.head,
+                    head3: s.head3
+                })
+
+                s.base_pos = rb.base_pos
+                s.head = rb.head
+                s.head3 = rb.head3
+            }
+
+            insertHashOnly(
+                mut s.head,
+                mut s.head3,
+                mut s.prev,
+                { src: in.src, pos: s.pos, base_pos: s.base_pos }
+            )
+
+            s.pos += 1
+        },
+        return: s => ({
+            base_pos: s.base_pos,
+            head: s.head,
+            head3: s.head3,
+            prev: s.prev
+        })
+    })
+}

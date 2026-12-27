@@ -1,8 +1,8 @@
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import scalar from "core/type_table/scalar"
 
 import { maximum_result_fields } from "./const"
+import leafType from "./leaf_type"
 
 import type { Table } from "core/type_table/model"
 
@@ -45,11 +45,10 @@ export default function (in: Input): Output {
         next: current => {
             const field_index = loop_scope.first + current.index
 
-            current.valid = scalar({
-                kinds: loop_scope.types.kinds,
-                first: loop_scope.types.first,
+            current.valid = leafType({
+                types: loop_scope.types,
                 type_id: loop_scope.types.field_types[field_index]
-            })
+            }).supported
             current.index += 1
         },
         return: state => state.valid

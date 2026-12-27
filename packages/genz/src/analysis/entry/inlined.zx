@@ -1,20 +1,24 @@
 import { ExpressionKind } from "core/expression_table/kinds"
+import { kind_vector } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
-import scalarType from "core/type_table/scalar"
 
 import body from "../calls/body"
+import { expressionAllocates } from "../uniqueness/order"
 import {
     minimum_record_fields,
     maximum_routing_fields,
+    maximum_leaf_expressions,
     maximum_body_expressions,
     maximum_result_fields,
     maximum_scalar_expressions,
     maximum_scalar_input_fields
 } from "./const"
+import leafType from "./leaf_type"
 import recordResult from "./record_result"
 import resultFields from "./result_fields"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Input } from "./model"
 
 export type Output = bool
@@ -39,20 +43,28 @@ export default function (in: Input): Output {
 
     const input_kind = kind(in.types.kinds[input])
 
-    if (input_kind != Kind.Object && input_kind != Kind.Tuple) {
-        return false
-    }
+    const aggregate = input_kind == Kind.Object || input_kind == Kind.Tuple
 
     const wide = input_kind == Kind.Object &&
         in.types.second[input] >= minimum_record_fields
 
-    const scalar = scalarType({
-        kinds: in.types.kinds,
-        first: in.types.first,
-        type_id: in.output_type
-    })
+    const input_leaf = leafType({ types: in.types, type_id: in.input_type })
+    const output_leaf = leafType({ types: in.types, type_id: in.output_type })
 
-    if (scalar) {
+    if (!aggregate) {
+        if (!input_leaf.supported) {
+            return false
+        }
+
+        if (
+            !output_leaf.supported && !recordResult({
+                types: in.types,
+                type_id: in.output_type
+            })
+        ) {
+            return false
+        }
+    } else if (output_leaf.supported) {
         if (
             in.types.second[input] > maximum_scalar_input_fields ||
                 in.expressions.kinds.length > maximum_scalar_expressions
@@ -82,11 +94,26 @@ export default function (in: Input): Output {
         return false
     }
 
-    const bounded = loop({ index: 0, bounded: true, cost: in.expressions.kinds.length }, {
+    const scan = loop({
+        index: 0,
+        bounded: true,
+        cost: in.expressions.kinds.length,
+        has_vector: input_leaf.vector || output_leaf.vector,
+        has_alloc: false
+    }, {
         while: state => state.bounded &&
             state.index < in.expressions.kinds.length,
         next: state => {
             const expression = in.expressions.kinds[state.index]
+            const tag = in.types.kinds[in.expressions.types[state.index]]
+
+            state.has_vector = state.has_vector || tag == kind_vector
+
+            const allocates =
+                expressionAllocates(in.types, in.expressions, state.index) ||
+                callAllocates(in.callee_allocates, in.expressions, state.index)
+
+            state.has_alloc = state.has_alloc || allocates
 
             state.bounded = (
                 match expression {
@@ -112,14 +139,34 @@ export default function (in: Input): Output {
             }
 
             state.index += 1
-        },
-        return: state => state.bounded
+        }
     })
 
-    return bounded && body({
+    if (!scan.bounded || scan.has_alloc) {
+        return false
+    }
+
+    const small = in.expressions.kinds.length <= maximum_leaf_expressions
+    const size_allowed = aggregate || scan.has_vector || small
+
+    return size_allowed && body({
         expressions: in.expressions,
         contracts: in.contracts,
         allowed: in.local,
         limit: owner
     })
+}
+
+function callAllocates(flags: bool[]?, exprs: Expressions, row: u64): bool {
+    if (exprs.kinds[row] != ExpressionKind.Call) {
+        return false
+    }
+
+    if (flags.is_null) {
+        return true
+    }
+
+    const target: u64 = exprs.extra[exprs.lhs[row]]
+
+    return target >= flags.length || flags[target]
 }

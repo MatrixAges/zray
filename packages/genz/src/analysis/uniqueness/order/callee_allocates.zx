@@ -1,23 +1,10 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 import { concurrency_unavailable } from "core/error_effects/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import {
-    BinaryOperator,
-    CollectionKind,
-    ExpressionKind,
-    SystemOpKind,
-    TransformKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
-import { kind_aligned_slice, kind_fixed_array } from "core/type_table/const"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import allocates from "../../functions/adapter/allocates"
-import staticCandidate from "../../static_list/candidate"
+import expressionAllocates from "./expression_allocates"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
@@ -81,8 +68,11 @@ export default function (in: Input): Output {
                 _ => no_group
             }
 
-            const known_non_alloc =
+            const excludes_alloc_error =
                 err_group.is_not_null && !group_flags.alloc[err_group]
+            const has_capture = !is_ext && excludes_alloc_error &&
+                in.expressions[r].kinds.includes(ExpressionKind.Capture)
+            const known_non_alloc = excludes_alloc_error && !has_capture
             const parallel_fn =
                 err_group.is_not_null && group_flags.parallel[err_group]
             const opaque_fn = r >= in.externals.length || !is_pure
@@ -243,74 +233,4 @@ function hasConcurrencyUnavailable(errors: string[]): bool {
     const target = concurrency_unavailable.bytes
 
     return errors.some(name => bytes.equals(name.bytes, target))
-}
-
-function expressionAllocates(types: Table, exprs: Expressions, row: u64): bool {
-    const kind = exprs.kinds[row]
-
-    return match kind {
-        ExpressionKind.ListOperation => match decodeCollectionKind(
-            exprs.extra[exprs.lhs[row]]
-        ) {
-            CollectionKind.Slice => exprs.rhs[row] != 2,
-            CollectionKind.MapGet => false,
-            CollectionKind.MapHas => false,
-            CollectionKind.SetHas => false,
-            _ => true
-        },
-        ExpressionKind.Transform => match decodeTransformKind(
-            exprs.extra[exprs.lhs[row]]
-        ) {
-            TransformKind.Map => true,
-            TransformKind.Filter => true,
-            TransformKind.Sort => true,
-            TransformKind.ParallelMap => true,
-            _ => false
-        },
-        ExpressionKind.Template => match {
-            exprs.rhs[row] > 1 => true,
-            exprs.rhs[row] == 1 =>
-                exprs.kinds[exprs.extra[exprs.lhs[row]]] != ExpressionKind.String,
-            _ => false
-        },
-        ExpressionKind.List => match {
-            types.kinds[exprs.types[row]] == kind_fixed_array => false,
-            exprs.rhs[row].is_zero => false,
-            _ => !staticCandidate({
-                type_id: exprs.types[row],
-                types,
-                items: exprs.extra,
-                first_item: exprs.lhs[row],
-                item_count: exprs.rhs[row],
-                kinds: exprs.kinds,
-                lhs: exprs.lhs,
-                rhs: exprs.rhs
-            })
-        },
-        ExpressionKind.ListUpdate =>
-            types.kinds[exprs.types[row]] != kind_fixed_array &&
-            types.kinds[exprs.types[row]] != kind_aligned_slice,
-        ExpressionKind.Map => exprs.rhs[row].is_positive,
-        ExpressionKind.MutProject => exprs.rhs[row].is_not_zero,
-        ExpressionKind.StoreGet => true,
-        ExpressionKind.Task => true,
-        ExpressionKind.AwaitTask => true,
-        ExpressionKind.Parallel => true,
-        ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[row]) {
-            UnaryOperator.Copy => true,
-            UnaryOperator.ArrayWithCapacity => true,
-            _ => false
-        },
-        ExpressionKind.Binary =>
-            decodeBinaryOperator(exprs.rhs[row]) == BinaryOperator.ArrayFilled,
-        ExpressionKind.SystemOp => match decodeSystemOpKind(
-            exprs.extra[exprs.lhs[row]]
-        ) {
-            SystemOpKind.AlignedSliceAlloc => true,
-            SystemOpKind.PageRegionMap => true,
-            SystemOpKind.FixedArrayToArray => true,
-            _ => false
-        },
-        _ => false
-    }
 }

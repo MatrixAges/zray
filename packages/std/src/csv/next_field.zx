@@ -1,0 +1,130 @@
+import bytes from "std:bytes"
+
+import { cr_byte, lf_byte } from "./const"
+import { Quoting } from "./model"
+import refill from "./refill"
+
+import type { CsvFieldStep, CsvScanner, Options } from "./model"
+
+export default function nextField(
+    source: u8[],
+    options: Options,
+    mut scanner: CsvScanner
+): CsvFieldStep {
+    if (scanner.done) {
+        return {
+            has_field: false,
+            start: source.length,
+            end: source.length,
+            quoting: Quoting.Plain,
+            row_end: false,
+            row_fields: 0
+        }
+    }
+
+    if (scanner.struct_mask.is_zero) {
+        scanner = loop(scanner, {
+            while: s => s.struct_mask.is_zero && s.pos < source.length,
+            next: s => {
+                refill(source, options, mut s)
+            }
+        })
+    }
+
+    const mask = scanner.struct_mask
+    const eof = mask.is_zero
+    const bit = mask.trailing_zeros
+    const end = eof ? source.length : scanner.base + bit
+    const row_end = eof || ((scanner.row_end_mask >> (bit & 63)) & 1).is_not_zero
+    const start = scanner.field_start
+    const through_end = mask ^ (mask -% 1)
+    const quotes = scanner.carried_quotes + (scanner.quote_mask & through_end).ones_count
+
+    const quoting = match {
+        quotes.is_not_zero && start < end => classify(
+            source,
+            start,
+            end,
+            quotes,
+            options
+        ),
+        _ => Quoting.Plain
+    }
+
+    const count = scanner.row_fields + 1
+    const next = eof ? end : end + 1
+    const cr = row_end && next < source.length && source[end] == cr_byte
+    const crlf = cr && source[next] == lf_byte
+
+    scanner.struct_mask = mask & (mask -% 1)
+    scanner.quote_mask = scanner.quote_mask & ~through_end
+    scanner.carried_quotes = 0
+    scanner.field_start = crlf ? next + 1 : next
+    scanner.fields += 1
+    scanner.row_fields = row_end ? 0 : count
+    scanner.rows += row_end.to_u64
+    scanner.done = row_end && scanner.field_start == source.length
+
+    const wrapped = quoting != Quoting.Plain
+
+    return {
+        has_field: true,
+        start: wrapped ? start + 1 : start,
+        end: wrapped ? end - 1 : end,
+        quoting,
+        row_end,
+        row_fields: count
+    }
+}
+
+function classify(
+    source: u8[],
+    start: u64,
+    end: u64,
+    quotes: u64,
+    options: Options
+): Quoting {
+    const quote = options.quote
+
+    if (source[start] != quote) {
+        if (options.strict_quotes) {
+            throw error.BareQuote
+        }
+
+        return Quoting.Plain
+    }
+
+    const wrapped = end > start + 1 && source[end - 1] == quote
+
+    if (wrapped && quotes == 2) {
+        return Quoting.Quoted
+    }
+
+    if (!options.strict_quotes) {
+        return wrapped ? Quoting.Escaped : Quoting.Plain
+    }
+
+    const field = source.slice(start, end)
+
+    return loop({ pos: 1, closed: false }, {
+        while: s => !s.closed,
+        next: s => {
+            const hit = bytes.indexOfScalar(field, s.pos, quote)
+
+            if (hit.is_null) {
+                throw error.UnclosedQuote
+            }
+
+            const next = hit + 1
+
+            if (next == field.length) {
+                s.closed = true
+            } else if (field[next] != quote) {
+                throw error.TrailingAfterQuote
+            } else {
+                s.pos = next + 1
+            }
+        },
+        return: s => Quoting.Escaped
+    })
+}

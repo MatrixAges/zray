@@ -1,0 +1,18 @@
+import encoding from "std:encoding"
+
+import { decodeString } from "../string"
+import scanString from "./scan_string"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadString(raw: u8[], mut cur: StreamCursor): string {
+    const span = scanString(raw, cur.pos)
+
+    cur.pos = span.end + 1
+
+    if (span.escaped) {
+        return decodeString({ raw, start: span.start - 1, limit: cur.pos }).value
+    }
+
+    return encoding.trustValidatedUtf8Slice(raw.slice(span.start, span.end))
+}

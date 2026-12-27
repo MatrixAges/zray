@@ -1,0 +1,41 @@
+import peek from "./peek"
+import streamReadString from "./read_string"
+import streamSkipWs from "./skip_ws"
+
+import type { StreamCursor, StreamField } from "./model"
+
+export default function streamNextField(
+    raw: u8[],
+    mut cur: StreamCursor,
+    started: bool
+): StreamField {
+    if (started) {
+        const separator = peek(raw, mut cur)
+
+        if (separator == '}') {
+            cur.pos += 1
+
+            return { found: false, key: "" }
+        }
+
+        if (separator != ',') {
+            throw error.UnexpectedToken
+        }
+
+        cur.pos += 1
+    }
+
+    const key = streamReadString(raw, mut cur)
+
+    if (peek(raw, mut cur) != ':') {
+        throw error.UnexpectedToken
+    }
+
+    cur.pos += 1
+
+    if (!streamSkipWs(raw, mut cur)) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    return { found: true, key }
+}

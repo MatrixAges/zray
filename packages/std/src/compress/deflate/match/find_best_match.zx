@@ -1,27 +1,25 @@
 import bytes from "std:bytes"
 
 import { max_match_len, window_mask, window_size } from "../../const"
-import { hash3_max_dist, hash3_shift, hash_mult, hash_shift, none_u32 } from "../const"
+import {
+    hash3_max_dist,
+    hash3_shift,
+    hash3_size,
+    hash_mult,
+    hash_shift,
+    hash_size,
+    none_u32
+} from "../const"
 import matchLength from "./match_length"
 
 import type { MatchResult } from "../model"
 
-export type Input = {
+export type MatchArgs = {
     src: u8[],
     pos: u64,
     base_pos: u64,
-    head: u32[],
-    head3: u32[],
-    prev: u16[],
     max_chain: u64,
     nice_len: u64
-}
-
-export type Output = {
-    best: MatchResult,
-    head: u32[],
-    head3: u32[],
-    prev: u16[]
 }
 
 export type ChainArgs = {
@@ -43,29 +41,41 @@ export type Hash3Args = {
     fallback: MatchResult
 }
 
-export default function findBestMatch(in: Input): Output {
-    const rel_pos = ((in.pos - in.base_pos) & 0xffffffff).try_u32.or_zero
-    const v4 = bytes.readU32LeOrZero(in.src, in.pos)
+export default function findBestMatch(
+    mut head: u32[],
+    mut head3: u32[],
+    mut prev: u16[],
+    args: MatchArgs
+): MatchResult {
+    if (head.length < hash_size || head3.length < hash3_size) {
+        return { len: 0, dist: 0 }
+    }
+
+    if (prev.length < window_size) {
+        return { len: 0, dist: 0 }
+    }
+
+    const rel_pos = ((args.pos - args.base_pos) & 0xffffffff).try_u32.or_zero
+    const v4 = bytes.readU32LeOrZero(args.src, args.pos)
     const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
-    const old_h3 = in.head3[h3]
-    const next_head3 = in.head3.with(h3, rel_pos)
+    const old_h3 = head3[h3]
 
     const h: u64 = (v4 *% hash_mult) >> hash_shift
-    const old_head = in.head[h]
-    const avail = in.src.length - in.pos
+    const old_head = head[h]
+    const avail = args.src.length - args.pos
     const max_len = avail < max_match_len ? avail : max_match_len
-    const limit_len = in.nice_len < max_len ? in.nice_len : max_len
+    const limit_len = args.nice_len < max_len ? args.nice_len : max_len
     const win32 = window_size.try_u32.or_zero
     const has_head = old_head != none_u32 && rel_pos - old_head <= win32
 
     const chain_res = match {
         has_head => searchChain({
-            src: in.src,
-            pos: in.pos,
+            src: args.src,
+            pos: args.pos,
             cur_u32: v4,
-            prev: in.prev,
+            prev,
             init_dist: rel_pos - old_head,
-            max_chain: in.max_chain,
+            max_chain: args.max_chain,
             max_len,
             limit_len
         }),
@@ -78,8 +88,8 @@ export default function findBestMatch(in: Input): Output {
 
     const final_match: MatchResult = match {
         try_h3 => probeHash3({
-            src: in.src,
-            pos: in.pos,
+            src: args.src,
+            pos: args.pos,
             dist3: rel_pos - old_h3,
             cur_u32: v4,
             fallback: chain_res
@@ -88,15 +98,12 @@ export default function findBestMatch(in: Input): Output {
     }
 
     const delta = has_head ? ((rel_pos - old_head) & 0xffff).try_u16.or_zero : 0
-    const next_prev = in.prev.with(in.pos & window_mask, delta)
-    const next_head = in.head.with(h, rel_pos)
 
-    return {
-        best: final_match,
-        head: next_head,
-        head3: next_head3,
-        prev: next_prev
-    }
+    head3[h3] = rel_pos
+    prev[args.pos & window_mask] = delta
+    head[h] = rel_pos
+
+    return final_match
 }
 
 function searchChain(args: ChainArgs): MatchResult {
