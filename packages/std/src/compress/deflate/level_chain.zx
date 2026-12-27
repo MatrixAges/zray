@@ -75,6 +75,7 @@ export default function compressLevelChain(in: Input): Output {
                     src,
                     pos: s.pos,
                     base_pos: s.base_pos,
+                    min_len: s.prev_len,
                     max_chain: budget,
                     nice_len: in.cfg.nice_len
                 }
@@ -100,21 +101,18 @@ export default function compressLevelChain(in: Input): Output {
                 s.block_bytes += emit_len
 
                 if (emit_len <= in.cfg.max_insert) {
-                    const span = insertSpan({
-                        src,
-                        start: s.pos + 1,
-                        end: match_end,
-                        base_pos: s.base_pos,
-                        can_rebase,
-                        head: s.head,
-                        head3: s.head3,
-                        prev: s.prev
-                    })
-
-                    s.base_pos = span.base_pos
-                    s.head = span.head
-                    s.head3 = span.head3
-                    s.prev = span.prev
+                    s.base_pos = insertSpan(
+                        mut s.head,
+                        mut s.head3,
+                        mut s.prev,
+                        {
+                            src,
+                            start: s.pos + 1,
+                            end: match_end,
+                            base_pos: s.base_pos,
+                            can_rebase
+                        }
+                    )
                 }
 
                 s.prev_len = 0
@@ -161,21 +159,18 @@ export default function compressLevelChain(in: Input): Output {
                     s.block_bytes += s.prev_len
 
                     if (s.prev_len <= in.cfg.max_insert) {
-                        const span_f = insertSpan({
-                            src,
-                            start: s.pos,
-                            end: match_end,
-                            base_pos: s.base_pos,
-                            can_rebase,
-                            head: s.head,
-                            head3: s.head3,
-                            prev: s.prev
-                        })
-
-                        s.base_pos = span_f.base_pos
-                        s.head = span_f.head
-                        s.head3 = span_f.head3
-                        s.prev = span_f.prev
+                        s.base_pos = insertSpan(
+                            mut s.head,
+                            mut s.head3,
+                            mut s.prev,
+                            {
+                                src,
+                                start: s.pos,
+                                end: match_end,
+                                base_pos: s.base_pos,
+                                can_rebase
+                            }
+                        )
                     }
 
                     s.prev_len = 0

@@ -68,19 +68,13 @@ function isMutSymbol(symbols: SymbolTables, sym: u32): bool {
         return true
     }
 
-    if (sym >= symbols.mut_pointer_symbols.length) {
-        return false
-    }
-
-    const ptr = symbols.mut_pointer_symbols[sym]
-    const shadow = symbols.mut_entry_shadows[sym].is_not_empty
-    const unpacked = symbols.unpacked_params.includes(sym)
-
-    if (ptr || shadow) {
+    if (sym < symbols.mut_pointer_symbols.length && symbols.mut_pointer_symbols[sym]) {
         return true
     }
 
-    if (unpacked) {
+    const shadows = symbols.mut_entry_shadows
+
+    if (sym < shadows.length && shadows[sym].is_not_empty) {
         return true
     }
 

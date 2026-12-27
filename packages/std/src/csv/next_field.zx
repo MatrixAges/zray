@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import { cr_byte, lf_byte } from "./const"
+import { lf_byte } from "./const"
 import { Quoting } from "./model"
 import refill from "./refill"
 
@@ -23,42 +23,37 @@ export default function nextField(
     }
 
     if (scanner.struct_mask.is_zero) {
-        scanner = loop(scanner, {
-            while: s => s.struct_mask.is_zero && s.pos < source.length,
-            next: s => {
-                refill(source, options, mut s)
-            }
-        })
+        refillNext(source, options, mut scanner)
     }
 
     const mask = scanner.struct_mask
     const eof = mask.is_zero
     const bit = mask.trailing_zeros
+    const shift = bit & 63
     const end = eof ? source.length : scanner.base + bit
-    const row_end = eof || ((scanner.row_end_mask >> (bit & 63)) & 1).is_not_zero
+    const row_end = eof || ((scanner.row_end_mask >> shift) & 1).is_not_zero
     const start = scanner.field_start
-    const through_end = mask ^ (mask -% 1)
-    const quotes = scanner.carried_quotes + (scanner.quote_mask & through_end).ones_count
+    const has_quotes = (scanner.quote_mask | scanner.carried_quotes).is_not_zero
 
-    const quoting = match {
-        quotes.is_not_zero && start < end => classify(
+    const quoting = match has_quotes {
+        true => consumeQuotes(
             source,
-            start,
+            options,
             end,
-            quotes,
-            options
+            mut scanner
         ),
         _ => Quoting.Plain
     }
 
     const count = scanner.row_fields + 1
     const next = eof ? end : end + 1
-    const cr = row_end && next < source.length && source[end] == cr_byte
+
+    const cr =
+        !eof && ((scanner.cr_mask >> shift) & 1).is_not_zero && next < source.length
+
     const crlf = cr && source[next] == lf_byte
 
     scanner.struct_mask = mask & (mask -% 1)
-    scanner.quote_mask = scanner.quote_mask & ~through_end
-    scanner.carried_quotes = 0
     scanner.field_start = crlf ? next + 1 : next
     scanner.fields += 1
     scanner.row_fields = row_end ? 0 : count
@@ -75,6 +70,43 @@ export default function nextField(
         row_end,
         row_fields: count
     }
+}
+
+function refillNext(source: u8[], options: Options, mut scanner: CsvScanner): void {
+    scanner = loop(scanner, {
+        while: s => s.struct_mask.is_zero && s.pos < source.length,
+        next: s => {
+            refill(source, options, mut s)
+        }
+    })
+}
+
+function consumeQuotes(
+    source: u8[],
+    options: Options,
+    end: u64,
+    mut scanner: CsvScanner
+): Quoting {
+    const start = scanner.field_start
+    const mask = scanner.struct_mask
+    const through_end = mask ^ (mask -% 1)
+    const quotes = scanner.carried_quotes + (scanner.quote_mask & through_end).ones_count
+
+    const quoting = match {
+        quotes.is_not_zero && start < end => classify(
+            source,
+            start,
+            end,
+            quotes,
+            options
+        ),
+        _ => Quoting.Plain
+    }
+
+    scanner.quote_mask = scanner.quote_mask & ~through_end
+    scanner.carried_quotes = 0
+
+    return quoting
 }
 
 function classify(

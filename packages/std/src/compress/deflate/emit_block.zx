@@ -27,15 +27,14 @@ export type Input = {
 export type Output = { bw: BitWriter, scratch: EmitScratch }
 
 export default function emitBlock(in: Input): Output {
-    const bad_freqs =
-        in.scratch.litlen_freqs.length < 286 || in.scratch.dist_freqs.length < 30
+    const { litlen_freqs: lit_buf, dist_freqs: dist_buf } = in.scratch
 
-    if (bad_freqs) {
+    if (lit_buf.length < 286 || dist_buf.length < 30) {
         return { bw: in.bw, scratch: in.scratch }
     }
 
-    const clean_lit_freqs = loop({ idx: 0, arr: in.scratch.litlen_freqs }, {
-        while: s => s.idx < 286,
+    const clean_lit_freqs = loop({ idx: 0, arr: lit_buf }, {
+        while: s => s.idx < 286 && s.idx < s.arr.length,
         next: s => {
             s.arr[s.idx] = 0
             s.idx += 1
@@ -43,8 +42,8 @@ export default function emitBlock(in: Input): Output {
         return: s => s.arr
     })
 
-    const clean_dist_freqs = loop({ idx: 0, arr: in.scratch.dist_freqs }, {
-        while: s => s.idx < 30,
+    const clean_dist_freqs = loop({ idx: 0, arr: dist_buf }, {
+        while: s => s.idx < 30 && s.idx < s.arr.length,
         next: s => {
             s.arr[s.idx] = 0
             s.idx += 1

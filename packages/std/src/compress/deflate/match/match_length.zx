@@ -34,11 +34,18 @@ export default function matchLength(in: Input): Output {
         }
     })
 
-    if (words.done) {
+    if (words.done || words.len == max_len) {
         return words.len
     }
 
-    return loop({ len: words.len }, {
+    if (max_len >= 8) {
+        const last = max_len - 8
+        const diff = simd.loadU64Le(src, a + last) ^ simd.loadU64Le(src, b + last)
+
+        return diff.is_zero ? max_len : last + (diff.trailing_zeros >> 3)
+    }
+
+    return loop({ len: 0 }, {
         while: s => {
             const left = a + s.len
             const right = b + s.len

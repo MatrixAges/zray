@@ -16,6 +16,8 @@ inline fn load(comptime n: usize, comptime padded: bool, source: []const u8, off
     if (source.len >= n and off <= source.len - n) {
         @branchHint(.likely);
 
+        if (comptime llvm) return @as(*align(1) const Vec(n, u8), @ptrCast(source.ptr + off)).*;
+
         return source[off..][0..n].*;
     }
 
@@ -266,6 +268,12 @@ pub inline fn movemaskBulk64(p0: Vec16, p1: Vec16, p2: Vec16, p3: Vec16) u64 {
 }
 
 pub inline fn prefixXor64(mask: u64) u64 {
+    if (comptime llvm and builtin.cpu.arch == .aarch64 and builtin.cpu.has(.aarch64, .aes)) {
+        const prod = clmulLoLo(.{ mask, 0 }, .{ std.math.maxInt(u64), 0 });
+
+        return prod[0];
+    }
+
     if (comptime x86 and builtin.cpu.has(.x86, .pclmul)) {
         const ones: Vec(2, u64) = @splat(std.math.maxInt(u64));
         const input: Vec(2, u64) = .{ mask, 0 };
@@ -331,7 +339,11 @@ pub inline fn loadVec8U16(source: []const u16, offset: u64) Vec(8, u16) {
     if (source.len >= 8 and offset <= source.len - 8) {
         @branchHint(.likely);
 
-        return source[@intCast(offset)..][0..8].*;
+        const off: usize = @intCast(offset);
+
+        if (comptime llvm) return @as(*align(1) const Vec(8, u16), @ptrCast(source.ptr + off)).*;
+
+        return source[off..][0..8].*;
     }
 
     return @splat(0);
@@ -341,7 +353,11 @@ pub inline fn loadVec4U32(source: []const u32, offset: u64) Vec(4, u32) {
     if (source.len >= 4 and offset <= source.len - 4) {
         @branchHint(.likely);
 
-        return source[@intCast(offset)..][0..4].*;
+        const off: usize = @intCast(offset);
+
+        if (comptime llvm) return @as(*align(1) const Vec(4, u32), @ptrCast(source.ptr + off)).*;
+
+        return source[off..][0..4].*;
     }
 
     return @splat(0);
@@ -351,7 +367,11 @@ pub inline fn loadVec2U64(source: []const u64, offset: u64) Vec(2, u64) {
     if (source.len >= 2 and offset <= source.len - 2) {
         @branchHint(.likely);
 
-        return source[@intCast(offset)..][0..2].*;
+        const off: usize = @intCast(offset);
+
+        if (comptime llvm) return @as(*align(1) const Vec(2, u64), @ptrCast(source.ptr + off)).*;
+
+        return source[off..][0..2].*;
     }
 
     return @splat(0);
@@ -361,7 +381,11 @@ pub inline fn loadVec4U64(source: []const u64, offset: u64) Vec(4, u64) {
     if (source.len >= 4 and offset <= source.len - 4) {
         @branchHint(.likely);
 
-        return source[@intCast(offset)..][0..4].*;
+        const off: usize = @intCast(offset);
+
+        if (comptime llvm) return @as(*align(1) const Vec(4, u64), @ptrCast(source.ptr + off)).*;
+
+        return source[off..][0..4].*;
     }
 
     return @splat(0);
@@ -828,14 +852,14 @@ pub inline fn loadVec8(source: []const u8, offset: u64) Vec(8, u8) {
 }
 
 pub inline fn loadVec2U64FromBytes(source: []const u8, offset: u64) Vec(2, u64) {
-    if (comptime llvm and builtin.cpu.arch.endian() == .little) {
-        return @bitCast(load(16, false, source, offset));
-    }
-
     if (source.len >= 16 and offset <= source.len - 16) {
         @branchHint(.likely);
 
         const off: usize = @intCast(offset);
+
+        if (comptime llvm and builtin.cpu.arch.endian() == .little) {
+            return @as(*align(1) const Vec(2, u64), @ptrCast(source.ptr + off)).*;
+        }
 
         return .{
             std.mem.readInt(u64, source[off..][0..8], .little),
@@ -1065,7 +1089,7 @@ pub fn sha256BlocksHw(state: Vec(8, u32), source: []const u8, offset: u64) Vec(8
         var schedule: [16]Words = undefined;
 
         inline for (0..4) |k| {
-            schedule[k] = @byteSwap(@as(Words, @bitCast(slice[i + 16 * k ..][0..16].*)));
+            schedule[k] = @byteSwap(@as(*align(1) const Words, @ptrCast(slice.ptr + i + 16 * k)).*);
         }
 
         inline for (0..16) |k| {

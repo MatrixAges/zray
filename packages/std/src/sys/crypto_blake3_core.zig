@@ -305,7 +305,7 @@ pub const SimdBlake3 = struct {
 
                         inline for (0..4) |i| {
                             const pos = (half * 4 + i) * chunk_bytes + block * 64 + g * 16;
-                            rows[i] = @bitCast(data[pos..][0..16].*);
+                            rows[i] = @as(*align(1) const Quad, @ptrCast(data[pos..][0..16])).*;
                         }
 
                         inline for (transpose(rows), 0..) |col, i| columns[i][half] = col;
@@ -328,18 +328,21 @@ pub const SimdBlake3 = struct {
         }
 
         const halves: [8][lanes / 4]Quad = @bitCast(cv);
-        var result: [lanes][2]Quad = undefined;
+        var result: [lanes]Cv = undefined;
 
         inline for (0..lanes / 4) |half| {
             inline for (0..2) |g| {
                 var rows: [4]Quad = undefined;
 
                 inline for (0..4) |i| rows[i] = halves[4 * g + i][half];
-                inline for (transpose(rows), 0..) |col, i| result[4 * half + i][g] = col;
+
+                inline for (transpose(rows), 0..) |col, i| {
+                    result[4 * half + i][g * 4 ..][0..4].* = col;
+                }
             }
         }
 
-        return @bitCast(result);
+        return result;
     }
     fn chunk(data: []const u8, counter: u64, root_flag: u32) Cv {
         var cv = iv;

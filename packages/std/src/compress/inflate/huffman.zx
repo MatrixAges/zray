@@ -55,7 +55,7 @@ export default function buildHuffmanTable(in: Input): Output {
                     throw error.InvalidDynamicBlockHeader
                 }
 
-                s.counts[len] += 1
+                s.counts[len & 15] += 1
 
                 if (len > s.max_len) {
                     s.max_len = len
@@ -79,7 +79,7 @@ export default function buildHuffmanTable(in: Input): Output {
         const invalid_entry = offset_exceptional | 1
 
         return loop({ idx: 0, table: base_table }, {
-            while: s => s.idx < root_size,
+            while: s => s.idx < root_size && s.idx < s.table.length,
             next: s => {
                 s.table[s.idx] = invalid_entry
                 s.idx += 1
@@ -89,7 +89,7 @@ export default function buildHuffmanTable(in: Input): Output {
     }
 
     const kraft = loop({ len: 1, left: 1 }, {
-        while: s => s.len <= max_code_bits,
+        while: s => s.len <= max_code_bits && s.len < counted.counts.length,
         next: s => {
             const doubled = s.left << 1
             const count = counted.counts[s.len]
@@ -129,7 +129,7 @@ export default function buildHuffmanTable(in: Input): Output {
         }
 
         return loop({ idx: 0, table: base_table }, {
-            while: s => s.idx < root_size,
+            while: s => s.idx < root_size && s.idx + 1 < s.table.length,
             next: s => {
                 s.table[s.idx] = even_entry
                 s.table[s.idx + 1] = odd_entry
@@ -140,7 +140,7 @@ export default function buildHuffmanTable(in: Input): Output {
     }
 
     const init_offsets = loop({ len: 1, offsets: Array.filled(16, zero64) }, {
-        while: s => s.len < max_code_bits,
+        while: s => s.len < max_code_bits && s.len + 1 < s.offsets.length,
         next: s => {
             s.offsets[s.len + 1] = s.offsets[s.len] + counted.counts[s.len]
             s.len += 1
@@ -155,7 +155,7 @@ export default function buildHuffmanTable(in: Input): Output {
     }, {
         while: s => s.sym < lens.length,
         next: s => {
-            const len: u64 = lens[s.sym]
+            const len: u64 = lens[s.sym] & 15
 
             if (len.is_not_zero) {
                 const pos = s.offsets[len]
@@ -174,7 +174,7 @@ export default function buildHuffmanTable(in: Input): Output {
             idx: 0,
             table: base_table
         }, {
-            while: s => s.idx < root_size,
+            while: s => s.idx < root_size && s.idx < s.table.length,
             next: s => {
                 s.table[s.idx] = 0
                 s.idx += 1

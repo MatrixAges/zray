@@ -1,6 +1,6 @@
 import simd from "std:simd"
 
-import { max_match_len, window_mask, window_size } from "../../const"
+import { max_match_len, min_match_len, window_mask, window_size } from "../../const"
 import {
     hash3_max_dist,
     hash3_shift,
@@ -18,6 +18,7 @@ export type MatchArgs = {
     src: u8[],
     pos: u64,
     base_pos: u64,
+    min_len: u64,
     max_chain: u64,
     nice_len: u64
 }
@@ -28,6 +29,7 @@ export type ChainArgs = {
     cur_u32: u32,
     prev: u16[],
     init_dist: u64,
+    min_len: u64,
     max_chain: u64,
     max_len: u64,
     limit_len: u64
@@ -65,16 +67,18 @@ export default function findBestMatch(
     const avail = args.src.length - args.pos
     const max_len = avail < max_match_len ? avail : max_match_len
     const limit_len = args.nice_len < max_len ? args.nice_len : max_len
+    const min_len = args.min_len < limit_len ? args.min_len : limit_len - 1
     const win32 = window_size.trunc_u32
     const has_head = old_head != none_u32 && rel_pos - old_head <= win32
 
     const chain_res = match {
-        has_head => searchChain({
+        has_head && args.min_len < max_len => searchChain({
             src: args.src,
             pos: args.pos,
             cur_u32: v4,
             prev,
             init_dist: rel_pos - old_head,
+            min_len,
             max_chain: args.max_chain,
             max_len,
             limit_len
@@ -84,7 +88,7 @@ export default function findBestMatch(
 
     const h3_max32 = hash3_max_dist.trunc_u32
     const has_h3 = old_h3 != none_u32 && rel_pos - old_h3 <= h3_max32
-    const try_h3 = chain_res.len < 4 && has_h3
+    const try_h3 = args.min_len < min_match_len && chain_res.len < 4 && has_h3
 
     const final_match: MatchResult = match {
         try_h3 => probeHash3({
@@ -107,10 +111,11 @@ export default function findBestMatch(
 }
 
 function searchChain(args: ChainArgs): MatchResult {
-    const src = args.src
-    const max_dist = args.pos < window_size ? args.pos : window_size
+    const { src, pos, max_len } = args
 
-    if (args.pos + args.max_len > args.src.length || args.limit_len > args.max_len) {
+    const max_dist = pos < window_size ? pos : window_size
+
+    if (pos + max_len > src.length || args.limit_len > max_len) {
         return { len: 0, dist: 0 }
     }
 
@@ -118,39 +123,60 @@ function searchChain(args: ChainArgs): MatchResult {
         return { len: 0, dist: 0 }
     }
 
+    const best_len = args.min_len >= min_match_len ? args.min_len : 0
+
+    const end_u32: u32 = match {
+        best_len >= 4 && pos + best_len < src.length =>
+            simd.loadU32Le(src, pos + best_len - 3),
+        _ => 0
+    }
+
+    const pos_next8 = max_len >= 12 ? simd.loadU64Le(src, pos + 4) : 0
+
     return loop({
         cur_dist: args.init_dist,
         chain: args.max_chain,
-        best_len: 0,
+        best_len,
+        end_u32,
         best_dist: 0,
         done: false
     }, {
         while: s => !s.done && s.chain.is_positive && s.best_len < args.limit_len,
         next: s => {
             s.chain -= 1
-            const cur = args.pos - s.cur_dist
+            const cur = pos - s.cur_dist
+            const candidate = s.best_len < 4 ||
+                simd.loadU32Le(src, cur + s.best_len - 3) == s.end_u32
 
-            const left = cur + s.best_len
-            const right = args.pos + s.best_len
-            const candidate = match {
-                s.best_len < 4 => true,
-                left < src.length && right < src.length => src[left] == src[right],
-                _ => false
-            }
+            if (candidate && simd.loadU32Le(src, cur) == args.cur_u32) {
+                const diff = match {
+                    max_len >= 12 => simd.loadU64Le(src, cur + 4) ^ pos_next8,
+                    _ => 0
+                }
 
-            if (candidate) {
-                if (simd.loadU32Le(src, cur) == args.cur_u32) {
-                    const m = 4 + matchLength({
+                const m = match {
+                    diff.is_not_zero => 4 + (diff.trailing_zeros >> 3),
+                    max_len >= 12 => 12 + matchLength({
+                        src,
+                        a: cur + 12,
+                        b: pos + 12,
+                        max_len: max_len - 12
+                    }),
+                    _ => 4 + matchLength({
                         src,
                         a: cur + 4,
-                        b: args.pos + 4,
-                        max_len: args.max_len - 4
+                        b: pos + 4,
+                        max_len: max_len - 4
                     })
+                }
 
-                    if (m > s.best_len) {
-                        s.best_len = m
-                        s.best_dist = s.cur_dist
-                        s.done = m >= args.limit_len
+                if (m > s.best_len) {
+                    s.best_len = m
+                    s.best_dist = s.cur_dist
+                    s.done = m >= args.limit_len
+
+                    if (!s.done && pos + m < src.length) {
+                        s.end_u32 = simd.loadU32Le(src, pos + m - 3)
                     }
                 }
             }

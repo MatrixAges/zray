@@ -68,6 +68,78 @@ fn validateZig(allocator: std.mem.Allocator, code: []const u8) ![:0]u8 {
     return zcode;
 }
 
+test "bounds soundness: conditional end beyond the slice throws on a 20-byte input" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = u8[]
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return finish(in, 0)
+        \\}
+        \\
+        \\function finish(raw: u8[], start: u64): u64 {
+        \\    const end = raw.length == 20 ? 21 : raw.length
+        \\
+        \\    return loop({ pos: start, sum: 0 }, {
+        \\        while: s => s.pos < end,
+        \\        next: s => {
+        \\            s.sum += raw[s.pos]
+        \\            s.pos += 1
+        \\        },
+        \\        return: s => s.sum
+        \\    })
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = code });
+
+    try tmp.dir.writeFile(std.testing.io, .{
+        .sub_path = "runner.zig",
+        .data =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "only the longer conditional end overruns" {
+        \\    const alloc = std.testing.allocator;
+        \\    const bytes: [20]u8 = @splat(1);
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 19), try gen.executeIn(alloc, bytes[0..19]));
+        \\    try std.testing.expectError(error.IndexOutOfBounds, gen.executeIn(alloc, &bytes));
+        \\}
+        ,
+    });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(path);
+
+    const result = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .path = path },
+        .argv = &.{ "zig", "test", "runner.zig" },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer allocator.free(result.stdout);
+    defer allocator.free(result.stderr);
+
+    if (result.term != .exited or result.term.exited != 0) {
+        std.debug.print("generated bounds test failed:\n{s}\n{s}\n", .{ result.stdout, result.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
 test "bounds soundness: off-by-one loop s.i <= in.xs.length keeps IndexOutOfBounds" {
     const allocator = std.testing.allocator;
 

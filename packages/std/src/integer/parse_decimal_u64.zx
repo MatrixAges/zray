@@ -11,86 +11,90 @@ export default function parseDecimalU64(in: Input): Output {
         return null
     }
 
-    if (raw.length < 4) {
-        return finish(raw, 0, 0)
-    }
-
     if (raw.length < 8) {
-        const word = simd.loadU32Le(raw, 0)
+        if (raw.length < 4) {
+            const d0: u8 = raw[0] -% '0'
+            const d1: u8 = raw[raw.length > 1 ? 1 : 0] -% '0'
+            const d2: u8 = raw[raw.length - 1] -% '0'
+            const invalid = d0 > 9 || d1 > 9 || d2 > 9
 
-        if (!isFourDigits(word)) {
+            if (invalid) {
+                return null
+            }
+
+            const first: u64 = d0
+            const pair = first * 10 + d1
+            const longer = raw.length == 2 ? pair : pair * 10 + d2
+
+            return raw.is_single ? first : longer
+        }
+
+        const rem = raw.length - 4
+        const lo = simd.loadU32Le(raw, 0)
+        const hi = simd.loadU32Le(raw, rem)
+
+        if (!isFourDigits(lo) || !isFourDigits(hi)) {
             return null
         }
 
-        const value = fourDigits(word)
+        const shift = ((4 - rem) * 8) & 31
+        const mask: u32 = rem.is_zero ? 0 : u32.max << shift
+        const lo_d: u32 = lo -% 0x30303030
+        const hi_d: u32 = (hi -% 0x30303030) & mask
 
-        if (raw.length == 4) {
-            return value
+        return fourDigitsRaw(lo_d) * pow10Small(rem) + fourDigitsRaw(hi_d)
+    }
+
+    const lo = simd.loadU64Le(raw, 0)
+
+    if (raw.length <= 16) {
+        const rem = raw.length - 8
+        const hi = simd.loadU64Le(raw, rem)
+
+        if (!isEightDigits(lo) || !isEightDigits(hi)) {
+            return null
         }
 
-        return finish(raw, 4, value)
-    }
+        const prefix = eightDigitsRaw(lo -% 0x3030303030303030)
 
-    const first = simd.loadU64Le(raw, 0)
-
-    if (!isEightDigits(first)) {
-        return null
-    }
-
-    const prefix = eightDigits(first)
-
-    if (raw.length == 8) {
-        return prefix
-    }
-
-    if (raw.length < 16) {
-        return finish(raw, 8, prefix)
-    }
-
-    const second = simd.loadU64Le(raw, 8)
-
-    if (!isEightDigits(second)) {
-        return null
-    }
-
-    const combined = prefix * 100000000 + eightDigits(second)
-
-    if (raw.length == 16) {
-        return combined
-    }
-
-    return finish(raw, 16, combined)
-}
-
-function finish(raw: u8[], start: u64, prefix: u64): u64? {
-    const tail = loop({ pos: start, acc: prefix, valid: true }, {
-        while: s => s.valid && s.pos < raw.length && s.pos < 19,
-        next: s => {
-            const digit: u8 = raw[s.pos] -% '0'
-
-            s.valid = digit <= 9
-            s.acc = s.acc * 10 + digit
-            s.pos += 1
+        if (rem.is_zero) {
+            return prefix
         }
-    })
 
-    if (!tail.valid) {
+        const mask = u64.max << (((8 - rem) * 8) & 63)
+        const hi_d = (hi -% 0x3030303030303030) & mask
+
+        return prefix * pow10Medium(rem) + eightDigitsRaw(hi_d)
+    }
+
+    const mid = simd.loadU64Le(raw, 8)
+    const tail = simd.loadU32Le(raw, raw.length - 4)
+    const valid = isEightDigits(lo) && isEightDigits(mid) && isFourDigits(tail)
+
+    if (!valid) {
         return null
     }
+
+    const first = eightDigitsRaw(lo -% 0x3030303030303030)
+    const second = eightDigitsRaw(mid -% 0x3030303030303030)
+    const hi16 = first * 100000000 + second
+    const rem = raw.length - 16
+    const mask: u32 = u32.max << (((4 - rem) * 8) & 31)
+    const tail_d: u32 = (tail -% 0x30303030) & mask
+    const tail_val = fourDigitsRaw(tail_d)
 
     if (raw.length < 20) {
-        return tail.acc
+        return hi16 * pow10Small(rem) + tail_val
     }
 
-    const digit: u8 = raw[19] -% '0'
-    const limit: u64 = 1844674407370955161
-    const overflow = tail.acc > limit || (tail.acc == limit && digit > 5)
+    const limit: u64 = 1844674407370955
+    const overflow = hi16 > limit || (hi16 == limit && tail_val > 1615)
 
-    if (digit > 9 || overflow) {
+    if (overflow) {
         return null
     }
 
-    return tail.acc * 10 + digit
+    return hi16 * 10000 + tail_val
 }
 
 function isFourDigits(word: u32): bool {
@@ -100,23 +104,44 @@ function isFourDigits(word: u32): bool {
     return ((high | low) & 0x80808080).is_zero
 }
 
-function fourDigits(word: u32): u64 {
-    const w: u64 = word & 0x0f0f0f0f
-    const pairs = (w *% 2561) >> 8
+function fourDigitsRaw(digits: u64): u64 {
+    const pairs = (digits *% 2561) >> 8
 
     return (((pairs & 0x00ff00ff) *% 6553601) >> 16) & 0xffff
 }
 
 function isEightDigits(word: u64): bool {
-    const high = word +% 5063812098665367110
-    const low = word -% 3472328296227680304
+    const high = word +% 0x4646464646464646
+    const low = word -% 0x3030303030303030
 
-    return ((high | low) & 9259542123273814144).is_zero
+    return ((high | low) & 0x8080808080808080).is_zero
 }
 
-function eightDigits(word: u64): u64 {
-    const pairs = ((word & 1085102592571150095) *% 2561) >> 8
-    const groups = ((pairs & 71777214294589695) *% 6553601) >> 16
+function eightDigitsRaw(digits: u64): u64 {
+    const pairs = (digits *% 2561) >> 8
+    const groups = ((pairs & 0x00ff00ff00ff00ff) *% 6553601) >> 16
 
-    return ((groups & 281470681808895) *% 42949672960001) >> 32
+    return ((groups & 0x0000ffff0000ffff) *% 42949672960001) >> 32
+}
+
+function pow10Small(rem: u64): u64 {
+    return match rem {
+        0 => 1,
+        1 => 10,
+        2 => 100,
+        _ => 1000
+    }
+}
+
+function pow10Medium(rem: u64): u64 {
+    return match rem {
+        1 => 10,
+        2 => 100,
+        3 => 1000,
+        4 => 10000,
+        5 => 100000,
+        6 => 1000000,
+        7 => 10000000,
+        _ => 100000000
+    }
 }

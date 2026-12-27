@@ -3,6 +3,7 @@ import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import arrayFacts from "./array_facts"
+import branchBounds from "./branch_bounds"
 import resolveKey from "./key"
 import literal from "./literal"
 import loopReturn from "./loop_return"
@@ -57,16 +58,18 @@ export default function (in: Input): Output {
             _ => empty
         }
 
-        const ub = upperBound({
-            expressions,
-            aliases: unwrapped.aliases,
+        const request = {
+            ...ctx,
             facts,
             index: in.index,
             root: val
-        })
+        }
+
+        const bounds = branchBounds({ ...request, sym_key, initial: min_out })
+        const ub = upperBound(request)
 
         if (ub.is_not_null && ub.bound < max_u64) {
-            return min_out.push({
+            return bounds.push({
                 kind: FactKind.LessConst,
                 idx: sym_key,
                 arr: sym_key,
@@ -74,7 +77,7 @@ export default function (in: Input): Output {
             }).value
         }
 
-        return min_out
+        return bounds
     }
 
     const is_filled = kind == ExpressionKind.Binary &&

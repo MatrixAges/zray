@@ -31,6 +31,7 @@ export default function inflateBlockFast(in: Input): Output {
     }
 
     const one64: u64 = 1
+    const sub_flags = huffdec_exceptional | huffdec_subtable_pointer
 
     const res = loop({
         in_pos: in.in_pos,
@@ -55,9 +56,7 @@ export default function inflateBlockFast(in: Input): Output {
                 s.cap = next_cap
             }
 
-            const empty_entry: u32 = 0
             const fast = loop({
-                entry: empty_entry,
                 in_pos: s.in_pos,
                 bitbuf: s.bitbuf,
                 bitsleft: s.bitsleft,
@@ -74,53 +73,52 @@ export default function inflateBlockFast(in: Input): Output {
                     return active && can_read && can_write
                 },
                 next: f => {
-                    if (f.bitsleft <= 55) {
-                        const word = simd.loadU64Le(src, f.in_pos)
+                    const word = simd.loadU64Le(src, f.in_pos)
 
-                        f.bitbuf = f.bitbuf | (word << (f.bitsleft & 63))
-                        f.in_pos += (63 - f.bitsleft) >> 3
-                        f.bitsleft = f.bitsleft | 56
-                    }
+                    f.bitbuf = f.bitbuf | (word << (f.bitsleft & 63))
+                    f.in_pos += (63 - f.bitsleft) >> 3
+                    f.bitsleft = f.bitsleft | 56
 
                     const root_entry = litlen_table[f.bitbuf & litlen_root_mask]
+                    const first_literal = (root_entry & huffdec_literal).is_not_zero
 
-                    if ((root_entry & huffdec_literal).is_not_zero) {
+                    if (first_literal) {
                         const literal = (root_entry >> 16).trunc_u8
                         const clen: u64 = root_entry & 63
 
                         f.out = f.out.appendAssumeCapacity(literal)
                         f.bitbuf = f.bitbuf >> (clen & 63)
                         f.bitsleft -= clen
-
-                        const entry_next = litlen_table[f.bitbuf & litlen_root_mask]
-
-                        f.entry = entry_next
-
-                        if (f.bitsleft < 48 && (entry_next & huffdec_literal).is_zero) {
-                            const word = simd.loadU64Le(src, f.in_pos)
-
-                            f.bitbuf = f.bitbuf | (word << (f.bitsleft & 63))
-                            f.in_pos += (63 - f.bitsleft) >> 3
-                            f.bitsleft = f.bitsleft | 56
-                        }
-                    } else {
-                        f.entry = root_entry
                     }
 
-                    const is_sub =
-                        (f.entry & huffdec_exceptional).is_not_zero &&
-                        (f.entry & huffdec_subtable_pointer).is_not_zero
+                    const entry_next = match {
+                        first_literal => litlen_table[f.bitbuf & litlen_root_mask],
+                        _ => root_entry
+                    }
+                    const next_literal = (entry_next & huffdec_literal).is_not_zero
+
+                    if (f.bitsleft < 48 && !next_literal) {
+                        const refill = simd.loadU64Le(src, f.in_pos)
+
+                        f.bitbuf = f.bitbuf | (refill << (f.bitsleft & 63))
+                        f.in_pos += (63 - f.bitsleft) >> 3
+                        f.bitsleft = f.bitsleft | 56
+                    }
+
+                    const is_sub = (entry_next & sub_flags) == sub_flags
                     const resolved = match {
                         is_sub => subLookup({
                             table: litlen_table,
                             bitbuf: f.bitbuf,
                             root_bits: litlen_table_bits,
-                            entry: f.entry
+                            entry: entry_next
                         }),
-                        _ => f.entry
+                        _ => entry_next
                     }
 
-                    if ((resolved & huffdec_literal).is_not_zero) {
+                    const sub_literal = is_sub && (resolved & huffdec_literal).is_not_zero
+
+                    if (next_literal || sub_literal) {
                         const literal: u8 = (resolved >> 16).trunc_u8
                         const clen: u64 = resolved & 63
 
@@ -142,23 +140,19 @@ export default function inflateBlockFast(in: Input): Output {
                         const l_extra: u64 = (resolved >> 8) & 255
                         const l_base: u64 = (resolved >> 16) & 511
 
-                        f.bitbuf = f.bitbuf >> (l_clen & 63)
-                        f.bitsleft -= l_clen
-
+                        const l_total = l_clen + l_extra
+                        const d_bitbuf = f.bitbuf >> (l_total & 63)
+                        const d_root = dist_table[d_bitbuf & offset_root_mask]
                         const l_mask = (one64 << (l_extra & 63)) - 1
-                        const len = l_base + (f.bitbuf & l_mask)
+                        const len = l_base + ((f.bitbuf >> (l_clen & 63)) & l_mask)
 
-                        f.bitbuf = f.bitbuf >> (l_extra & 63)
-                        f.bitsleft -= l_extra
-
-                        const d_root = dist_table[f.bitbuf & offset_root_mask]
                         const d_is_sub =
                             (d_root & offset_exceptional).is_not_zero &&
                             (d_root & huffdec_subtable_pointer).is_not_zero
                         const d_entry = match {
                             d_is_sub => subLookup({
                                 table: dist_table,
-                                bitbuf: f.bitbuf,
+                                bitbuf: d_bitbuf,
                                 root_bits: offset_table_bits,
                                 entry: d_root
                             }),
@@ -172,17 +166,23 @@ export default function inflateBlockFast(in: Input): Output {
                             const d_extra: u64 = (d_entry >> 8) & 15
                             const d_base: u64 = (d_entry >> 12) & 32767
 
-                            f.bitbuf = f.bitbuf >> (d_clen & 63)
-                            f.bitsleft -= d_clen
-
+                            const d_total = d_clen + d_extra
                             const d_mask = (one64 << (d_extra & 63)) - 1
-                            const dist = d_base + (f.bitbuf & d_mask)
+                            const d_bits = d_bitbuf >> (d_clen & 63)
+                            const dist = d_base + (d_bits & d_mask)
 
-                            f.bitbuf = f.bitbuf >> (d_extra & 63)
-                            f.bitsleft -= d_extra
+                            f.bitbuf = d_bitbuf >> (d_total & 63)
+                            f.bitsleft = f.bitsleft - l_total - d_total
 
-                            if (dist > f.out.length) {
+                            const out_start = f.out.length
+
+                            if (dist > out_start) {
                                 f.err = err_invalid_match
+                            } else if (dist >= 16 && len <= 16) {
+                                const chunk = simd.loadVec16(f.out, out_start - dist)
+                                const copied = f.out.appendSliceAssumeCapacity(chunk)
+
+                                f.out = copied.assumeCapacitySlice(out_start + len)
                             } else {
                                 f.out = copyMatch({ out: f.out, dist, len })
                             }

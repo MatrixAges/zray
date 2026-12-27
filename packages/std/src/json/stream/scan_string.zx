@@ -30,10 +30,9 @@ export default function scanString(in: Input): Output {
     const ctrl: Vec<u8, 16> = Vec.splat(32)
 
     if (start + 16 <= raw.length) {
-        const high_bit: Vec<u8, 16> = Vec.splat(128)
         const a = simd.loadVec16(raw, start)
-        const special = a.eq(quote) | a.eq(slash) | a.lt(ctrl)
-        const hits = simd.boolMask16(special | a.gteq(high_bit))
+        const special = a.eq(quote) | a.eq(slash) | simd.signedLteq16(a, 31)
+        const hits = simd.boolMask16(special)
 
         if (hits.is_not_zero) {
             const end = start + hits.trailing_zeros

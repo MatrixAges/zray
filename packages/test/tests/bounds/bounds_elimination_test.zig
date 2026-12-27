@@ -68,6 +68,58 @@ fn validateZig(allocator: std.mem.Allocator, code: []const u8) ![:0]u8 {
     return zcode;
 }
 
+test "bounds elimination: both conditional ends fit the captured byte slice" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Input = { raw: u8[], start: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return finish(in.raw, in.start)
+        \\}
+        \\
+        \\function finish(raw: u8[], start: u64): u64 {
+        \\    const end = raw.length == 20 ? 19 : raw.length
+        \\
+        \\    return loop({ pos: start, valid: true }, {
+        \\        while: s => s.valid && s.pos < end,
+        \\        next: s => {
+        \\            s.valid = raw[s.pos].is_digit
+        \\            s.pos += 1
+        \\        },
+        \\        return: s => s.pos
+        \\    })
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+
+    var tree = try std.zig.Ast.parse(allocator, code, .{ .mode = .zig });
+
+    defer tree.deinit(allocator);
+
+    var found_loop = false;
+
+    for (0..tree.nodes.len) |i| {
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
+
+        if (tree.fullWhile(node) == null) continue;
+
+        found_loop = true;
+
+        try std.testing.expect(std.mem.indexOf(u8, tree.getNodeSource(node), ".fromSlice(") == null);
+    }
+
+    try std.testing.expect(found_loop);
+}
+
 test "bounds elimination: min(n, words.length) loop strips IndexOutOfBounds (vec_sum_i64 pattern)" {
     const allocator = std.testing.allocator;
 

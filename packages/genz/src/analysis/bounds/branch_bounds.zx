@@ -1,0 +1,260 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import extract from "./extract"
+import factUpper from "./fact_upper"
+import resolveKey from "./key"
+import literal from "./literal"
+import { FactKind } from "./model"
+import offset from "./offset"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+
+import type { Fact, PathKey } from "./model"
+import type { Input as Context } from "./upper_bound"
+
+export type Input = Context & { sym_key: PathKey, initial: Fact[] }
+
+export type Output = Fact[]
+
+export type Operand = { key: PathKey, amount: u64, maximum?: u64 }
+
+export default function (in: Input): Output {
+    const { expressions, root } = in
+
+    if (!isUnsigned(expressions.types[root])) {
+        return in.initial
+    }
+
+    const first: u64 = expressions.lhs[root]
+    const yes = collect(in, expressions.extra[first], false)
+
+    if (yes.is_empty) {
+        return in.initial
+    }
+
+    const no = collect(in, expressions.extra[first + 1], true)
+
+    return loop({ i: 0, out: in.initial }, {
+        while: s => s.i < yes.length,
+        next: s => {
+            const bound = yes[s.i]
+            const other = no.find(f => sameTarget(f, bound))
+
+            if (other.is_not_null && !s.out.some(f => sameTarget(f, bound))) {
+                s.out = s.out.push(bound.len <= other.len ? bound : other).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function sameTarget(a: Fact, b: Fact): bool {
+    return a.kind == b.kind && sameKey({ a: a.arr, b: b.arr })
+}
+
+function collect(ctx: Input, id: u32, negated: bool): Fact[] {
+    const { expressions, aliases, facts, sym_key } = ctx
+
+    const resolved = source({ expressions, aliases, id })
+    const value = resolved.value
+    const empty: Fact[] = []
+
+    if (expressions.kinds[value] == ExpressionKind.Length) {
+        const arr = resolveKey({
+            expressions,
+            aliases,
+            id: expressions.lhs[value]
+        })
+
+        if (!arr.valid) {
+            return empty
+        }
+
+        return [{
+            kind: FactKind.LessEqLen,
+            idx: sym_key,
+            arr,
+            len: 0
+        }]
+    }
+
+    const constant = literal({ expressions, id: value })
+    const add = offset({ expressions, id: value, subtract: false })
+
+    const key = match {
+        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
+        _ => resolved.key
+    }
+
+    if (!key.valid && constant.is_null) {
+        return empty
+    }
+
+    const cond = expressions.rhs[ctx.root]
+
+    const local = extract({
+        expressions,
+        aliases,
+        facts,
+        outer_index: ctx.index,
+        cond,
+        negated
+    })
+
+    const amount: u64 = add.is_not_null ? add.amount : 0
+
+    const maximum = match {
+        constant.is_not_null => constant,
+        _ => upperLimit(ctx, local, { key, amount })
+    }
+
+    const operand: Operand = { key, amount, maximum }
+
+    const direct: Fact[] = match {
+        resolved.key.valid => [{
+            kind: FactKind.LessVar,
+            idx: sym_key,
+            arr: resolved.key,
+            len: 0
+        }],
+        _ => empty
+    }
+
+    const equal = match {
+        maximum.is_not_null => equalLength(ctx, negated, maximum),
+        _ => null
+    }
+
+    const seeded = equal.is_not_null ? direct.push(equal).value : direct
+
+    return loop({ i: 0, out: seeded }, {
+        while: s => s.i < facts.length + local.length,
+        next: s => {
+            const fact = s.i < facts.length ? facts[s.i] : local[s.i - facts.length]
+            const bound = implied(fact, operand, sym_key)
+
+            if (bound.is_not_null) {
+                s.out = s.out.push(bound).value
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function upperLimit(ctx: Input, local: Fact[], operand: Operand): u64? {
+    const { key, amount } = operand
+
+    const outer = factUpper({ facts: ctx.facts, index: ctx.index, key })
+    const inner = factUpper({ facts: local, key })
+
+    const tighter = inner.is_not_null && (outer.is_null || inner.bound < outer.bound)
+    const limit = tighter ? inner : outer
+
+    if (limit.is_null || limit.bound > max_u64 - amount) {
+        return null
+    }
+
+    return limit.bound + amount
+}
+
+function implied(fact: Fact, operand: Operand, idx: PathKey): Fact? {
+    const { key, amount, maximum } = operand
+
+    if (maximum.is_not_null && maximum <= fact.len) {
+        if (fact.kind == FactKind.StaticLength || fact.kind == FactKind.NonEmpty) {
+            return {
+                kind: FactKind.LessEqLen,
+                idx,
+                arr: fact.arr,
+                len: 0
+            }
+        }
+
+        if (fact.kind == FactKind.Positive) {
+            return {
+                kind: FactKind.LessVar,
+                idx,
+                arr: fact.arr,
+                len: fact.len - maximum
+            }
+        }
+    }
+
+    if (amount > fact.len || !sameKey({ a: key, b: fact.idx })) {
+        return null
+    }
+
+    return match fact.kind {
+        FactKind.LessVar => { ...fact, idx, len: fact.len - amount },
+        FactKind.LessEqLen => { ...fact, idx },
+        FactKind.LengthEqVar => { ...fact, idx, kind: FactKind.LessEqLen },
+        FactKind.UpperBound => {
+            ...fact,
+            idx,
+            kind: FactKind.LessEqLen,
+            len: 0
+        },
+        _ => null
+    }
+}
+
+function equalLength(ctx: Input, negated: bool, maximum: u64): Fact? {
+    const { expressions, aliases } = ctx
+
+    const cond = expressions.rhs[ctx.root]
+    const id = source({ expressions, aliases, id: cond }).value
+    const op = negated ? BinaryOperator.NotEqual : BinaryOperator.Equal
+
+    if (
+        expressions.kinds[id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[id]) != op
+    ) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const lhs = expressions.extra[first]
+    const rhs = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[lhs]) || !isUnsigned(expressions.types[rhs])) {
+        return null
+    }
+
+    const left = source({ expressions, aliases, id: lhs }).value
+    const right = source({ expressions, aliases, id: rhs }).value
+    const reverse = expressions.kinds[right] == ExpressionKind.Length
+    const length = reverse ? right : left
+    const len = literal({ expressions, id: reverse ? left : right })
+
+    if (len.is_null || maximum > len) {
+        return null
+    }
+
+    if (expressions.kinds[length] != ExpressionKind.Length) {
+        return null
+    }
+
+    const arr = resolveKey({
+        expressions,
+        aliases,
+        id: expressions.lhs[length]
+    })
+
+    if (!arr.valid) {
+        return null
+    }
+
+    return {
+        kind: FactKind.LessEqLen,
+        idx: ctx.sym_key,
+        arr,
+        len: 0
+    }
+}

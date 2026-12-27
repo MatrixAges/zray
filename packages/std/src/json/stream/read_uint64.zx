@@ -36,29 +36,22 @@ export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 
     const initial: u64 = first - '0'
 
     const digits = loop({ i: start + 1, n: initial }, {
-        while: s => s.i < raw.length && s.i < limit && raw[s.i].is_digit,
+        while: s => s.i < limit && raw[s.i].is_digit,
         next: s => {
             s.n = s.n * 10 + (raw[s.i] - '0')
             s.i += 1
         }
     })
 
-    const extra = digits.i < raw.length && raw[digits.i].is_digit
-    const value = extra ? appendLast(digits.n, raw[digits.i]) : digits.n
+    const extra = digits.i == limit && limit < raw.length && raw[limit].is_digit
+    const value = extra ? appendLast(digits.n, raw[limit]) : digits.n
     const end = digits.i + extra.to_u64
 
     if (end < raw.length) {
         const byte = raw[end]
 
-        const separator = (
-            - byte == ','
-            - or byte == '}'
-            - or byte == ']'
-            - or byte == ' '
-            - or byte == '\n'
-            - or byte == '\r'
-            - or byte == '\t'
-        )
+        const common = byte == ',' || byte == '}'
+        const separator = common || byte == ']' || isWhitespace(byte)
 
         if (!separator) {
             if (byte.is_digit) {

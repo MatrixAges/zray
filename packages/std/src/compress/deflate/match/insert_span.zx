@@ -11,52 +11,40 @@ import {
 } from "../const"
 import maybeRebase from "./rebase"
 
-export type Input = {
+export type SpanArgs = {
     src: u8[],
     start: u64,
     end: u64,
     base_pos: u64,
-    can_rebase: bool,
-    head: u32[],
-    head3: u32[],
-    prev: u16[]
+    can_rebase: bool
 }
 
-export type Output = {
-    base_pos: u64,
-    head: u32[],
-    head3: u32[],
-    prev: u16[]
-}
+export default function insertSpan(
+    mut head: u32[],
+    mut head3: u32[],
+    mut prev: u16[],
+    args: SpanArgs
+): u64 {
+    if (head.length < hash_size || head3.length < hash3_size) {
+        return args.base_pos
+    }
 
-export default function insertSpan(in: Input): Output {
-    const invalid = (
-        - in.head.length < hash_size
-        - or in.head3.length < hash3_size
-        - or in.prev.length < window_size
-    )
-
-    if (invalid) {
-        return in.pick(
-            "base_pos",
-            "head",
-            "head3",
-            "prev"
-        )
+    if (prev.length < window_size) {
+        return args.base_pos
     }
 
     const win32 = window_size.trunc_u32
 
     return loop({
-        pos: in.start,
-        base_pos: in.base_pos,
-        head: in.head,
-        head3: in.head3,
-        prev: in.prev
+        pos: args.start,
+        base_pos: args.base_pos,
+        head,
+        head3,
+        prev
     }, {
-        while: s => s.pos < in.end && s.pos + 4 <= in.src.length,
+        while: s => s.pos < args.end && s.pos + 4 <= args.src.length,
         next: s => {
-            if (in.can_rebase) {
+            if (args.can_rebase) {
                 const rb = maybeRebase({
                     pos: s.pos,
                     base_pos: s.base_pos,
@@ -70,9 +58,11 @@ export default function insertSpan(in: Input): Output {
             }
 
             const rel_pos = (s.pos - s.base_pos).trunc_u32
-            const v4 = simd.loadU32Le(in.src, s.pos)
-            const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
-            const h: u64 = (v4 *% hash_mult) >> hash_shift
+            const v4 = simd.loadU32Le(args.src, s.pos)
+            const hash3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
+            const hash: u64 = (v4 *% hash_mult) >> hash_shift
+            const h3 = hash3 & (hash3_size - 1)
+            const h = hash & (hash_size - 1)
             const old_head = s.head[h]
             const has_prev = old_head != none_u32 && rel_pos - old_head <= win32
             const delta = has_prev ? (rel_pos - old_head).trunc_u16 : 0
@@ -83,11 +73,6 @@ export default function insertSpan(in: Input): Output {
 
             s.pos += 1
         },
-        return: s => ({
-            base_pos: s.base_pos,
-            head: s.head,
-            head3: s.head3,
-            prev: s.prev
-        })
+        return: s => s.base_pos
     })
 }

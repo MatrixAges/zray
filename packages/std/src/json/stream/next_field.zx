@@ -13,9 +13,9 @@ export default function streamNextField(
         const compact = pos < raw.length && raw[pos] > ' '
         const at = compact ? pos : skipWsPos(raw, pos)
 
-        cur.pos = at
-
         if (at >= raw.length) {
+            cur.pos = at
+
             throw error.UnexpectedEndOfInput
         }
 
@@ -28,6 +28,8 @@ export default function streamNextField(
         }
 
         if (separator != ',') {
+            cur.pos = at
+
             throw error.UnexpectedToken
         }
 
@@ -35,36 +37,31 @@ export default function streamNextField(
     }
 
     const key = streamReadString(raw, mut cur)
-
     const pos = cur.pos
+    const immediate = pos < raw.length && raw[pos] == ':'
+    const colon = immediate ? pos : skipWsPos(raw, pos)
 
-    if (pos < raw.length && raw[pos] == ':') {
-        cur.pos += 1
-    } else {
-        const colon = skipWsPos(raw, pos)
-
-        cur.pos = colon
-
+    if (!immediate) {
         if (colon >= raw.length) {
+            cur.pos = colon
+
             throw error.UnexpectedEndOfInput
         }
 
         if (raw[colon] != ':') {
+            cur.pos = colon
+
             throw error.UnexpectedToken
         }
-
-        cur.pos += 1
     }
 
-    const next = cur.pos
+    const next = colon + 1
+    const compact = next < raw.length && raw[next] > ' '
+    const value = compact ? next : skipWsPos(raw, next)
 
-    if (next < raw.length && raw[next] > ' ') {
-        return { found: true, key }
-    }
+    cur.pos = value
 
-    cur.pos = skipWsPos(raw, next)
-
-    if (cur.pos >= raw.length) {
+    if (value >= raw.length) {
         throw error.UnexpectedEndOfInput
     }
 
