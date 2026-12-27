@@ -1,14 +1,24 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
+import fs from "std:fs"
 import strings from "std:string"
 
 import { basename, parent } from "@/standard/path"
 
+import { maximum_source_bytes } from "../../sources/const"
+import parsePrefixes from "./parse_prefixes"
 import regular from "./regular"
+
+import type { PathPrefix } from "./model"
 
 export type Input = string
 
-export type Output = { primary: string, secondary?: string }
+export type Output = {
+    primary: string,
+    secondary?: string,
+    package_root?: string,
+    pkg_prefixes: PathPrefix[]
+}
 
 export default function (in: Input): Output {
     const directory = in
@@ -31,24 +41,46 @@ export default function (in: Input): Output {
     if (scan.manifest.is_not_empty) {
         const root = scan.manifest
 
+        const [err, yaml] = try fs.readText({
+            path: `${root}/pkg.yaml`,
+            max_bytes: maximum_source_bytes
+        })
+
+        const pkg_prefixes: PathPrefix[] = match {
+            err.is_null => parsePrefixes(yaml),
+            _ => []
+        }
+
         const src = match root {
             "/" => "/src",
             _ => `${root}/src`
         }
 
         if (directory == src || strings.startsWith(directory, `${src}/`)) {
-            return { primary: src, secondary: root }
+            return {
+                primary: src,
+                secondary: root,
+                package_root: root,
+                pkg_prefixes
+            }
         }
 
-        return { primary: root }
+        return { primary: root, package_root: root, pkg_prefixes }
     }
 
     if (scan.src.is_empty || scan.src == directory) {
-        return { primary: directory }
+        const pkg_root: string? = scan.src.is_empty ? null : scan.src
+
+        return { primary: directory, package_root: pkg_root, pkg_prefixes: [] }
     }
 
     const start = scan.src.length + 1
     const end = bytes.indexOfText(directory.bytes, start, "/") ?? directory.length
 
-    return { primary: scan.src, secondary: encoding.sliceBytes(directory, 0, end) }
+    return {
+        primary: scan.src,
+        secondary: encoding.sliceBytes(directory, 0, end),
+        package_root: scan.src,
+        pkg_prefixes: []
+    }
 }

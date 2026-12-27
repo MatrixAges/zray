@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
@@ -5,51 +6,309 @@ import { resolvePlatform } from "@/standard/path"
 
 import ancestor from "./ancestor"
 import regular from "./regular"
+import resolveAncestor from "./resolve_ancestor"
+import resolveNumeric from "./resolve_numeric"
 
-import type { Paths } from "./model"
+import type { LocalPrefix, Paths } from "./model"
 
-export type Input = [Paths, string]
+export type Input = {
+    paths: Paths,
+    local_prefixes: LocalPrefix[],
+    norm: string,
+    is_rx: bool
+}
 
-export type Output = string?
+export type Output = { target?: string, issue?: string, is_prefix?: bool }
 
 export default function (in: Input): Output {
-    const [paths, norm] = in
+    const { paths, local_prefixes, norm, is_rx } = in
 
-    if (strings.startsWith(norm, "./") || strings.startsWith(norm, "../")) {
-        return resolvePlatform([[paths.directory, norm], false])
+    const local = expandLocal(local_prefixes, norm)
+
+    if (local.issue.is_not_null) {
+        return { issue: local.issue, is_prefix: true }
     }
 
-    if (!strings.startsWith(norm, "@/")) {
-        return null
+    const effective = local.path
+    const dot_rel = effective == "." || effective == ".."
+
+    const slash_rel =
+        strings.startsWith(effective, "./") || strings.startsWith(effective, "../")
+
+    if (dot_rel || slash_rel) {
+        return { target: resolvePlatform([[paths.directory, effective], false]) }
     }
 
-    const tail = encoding.sliceBytes(norm, 2, norm.length)
+    const starts_up = effective.length >= 3 && strings.startsWith(effective, "..")
+    const is_num = starts_up && effective.bytes[2] >= '0' && effective.bytes[2] <= '9'
 
+    if (is_num) {
+        return resolveNumeric({ paths, norm: effective })
+    }
+
+    if (strings.startsWith(effective, "^")) {
+        return resolveAncestor({ paths, norm: effective })
+    }
+
+    if (strings.startsWith(effective, "@/")) {
+        const pair =
+            rootAliasPair(paths, encoding.sliceBytes(effective, 2, effective.length))
+
+        const first = pair.first
+
+        if (first.is_null) {
+            return {}
+        }
+
+        const second = pair.second
+
+        const first_hit =
+            regular(`${first}.zx`) || regular(`${first}.rx`) ||
+            regular(`${first}/index.zx`)
+
+        if (second.is_null || first_hit) {
+            return { target: first }
+        }
+
+        const second_hit =
+            regular(`${second}.zx`) || regular(`${second}.rx`) ||
+            regular(`${second}/index.zx`)
+
+        return { target: second_hit ? second : first }
+    }
+
+    if (strings.startsWith(effective, "@")) {
+        const pkg = packagePrefixPair(paths, effective)
+
+        if (pkg.issue.is_not_null) {
+            return { issue: pkg.issue, is_prefix: true }
+        }
+
+        const first = pkg.first
+
+        if (first.is_null) {
+            return {}
+        }
+
+        const second = pkg.second
+
+        const first_hit =
+            regular(`${first}.zx`) || regular(`${first}.rx`) ||
+            regular(`${first}/index.zx`)
+
+        const return_first = second.is_null || first_hit || pkg.prefer_first
+
+        if (return_first) {
+            return { target: first }
+        }
+
+        const second_hit =
+            regular(`${second}.zx`) || regular(`${second}.rx`) ||
+            regular(`${second}/index.zx`)
+
+        return { target: second_hit ? second : first }
+    }
+
+    const skip_rx = strings.startsWith(effective, "~") || !is_rx || effective.is_empty
+
+    if (skip_rx) {
+        return {}
+    }
+
+    const cand = resolvePlatform([[paths.directory, effective], false])
+
+    const rx_hit = (
+        - regular(`${cand}.zx`)
+        - or regular(`${cand}.rx`)
+        - or regular(`${cand}/index.zx`)
+        - or regular(`${cand}.state.zx`)
+    )
+
+    if (rx_hit) {
+        return { target: cand }
+    }
+
+    return {}
+}
+
+function expandLocal(
+    local_prefixes: LocalPrefix[],
+    norm: string
+): { path: string, issue?: string } {
+    if (!strings.startsWith(norm, "@") || strings.startsWith(norm, "@/")) {
+        return { path: norm }
+    }
+
+    const slash = bytes.indexOfScalar(norm.bytes, 0, '/')
+
+    if (slash.is_null || slash < 2) {
+        return { path: norm, issue: "invalid path prefix; expected @<name>/<subpath>" }
+    }
+
+    const key_name = encoding.sliceBytes(norm, 1, slash)
+    const matched = local_prefixes.find(entry => entry.name == key_name)
+
+    if (matched.is_null) {
+        return { path: norm }
+    }
+
+    const tail = encoding.sliceBytes(norm, slash + 1, norm.length)
+    const tail_issue = validatePrefixTail(tail.bytes)
+
+    if (tail_issue.is_not_null) {
+        return { path: norm, issue: tail_issue }
+    }
+
+    const trimmed = trimPrefixBase(matched.target, false)
+
+    if (trimmed.is_empty) {
+        return { path: norm, issue: "local path prefix base cannot be empty" }
+    }
+
+    return { path: `${trimmed}/${tail}` }
+}
+
+function rootAliasPair(paths: Paths, tail: string): { first?: string, second?: string } {
     const primary = resolvePlatform([[paths.primary, tail], false])
 
     if (!ancestor([paths.primary, primary])) {
-        return null
+        return {}
     }
 
     const root = paths.secondary
 
     if (root.is_null) {
-        return primary
-    }
-
-    if (regular(`${primary}.zx`) || regular(`${primary}/index.zx`)) {
-        return primary
+        return { first: primary }
     }
 
     const secondary = resolvePlatform([[root, tail], false])
 
-    if (!ancestor([root, secondary])) {
-        return primary
+    if (ancestor([root, secondary])) {
+        return { first: primary, second: secondary }
     }
 
-    if (regular(`${secondary}.zx`) || regular(`${secondary}/index.zx`)) {
-        return secondary
+    return { first: primary }
+}
+
+function packagePrefixPair(paths: Paths, norm: string): {
+    first?: string,
+    second?: string,
+    prefer_first: bool,
+    issue?: string
+} {
+    const slash = bytes.indexOfScalar(norm.bytes, 0, '/')
+
+    if (slash.is_null || slash < 2) {
+        return {
+            prefer_first: true,
+            issue: "invalid path prefix; expected @<name>/<subpath>"
+        }
     }
 
-    return primary
+    const key = encoding.sliceBytes(norm, 0, slash)
+    const tail = encoding.sliceBytes(norm, slash + 1, norm.length)
+    const tail_issue = validatePrefixTail(tail.bytes)
+
+    if (tail_issue.is_not_null) {
+        return { prefer_first: true, issue: tail_issue }
+    }
+
+    const matched = paths.pkg_prefixes.find(entry => entry.name == key)
+
+    if (matched.is_null) {
+        const bare = encoding.sliceBytes(key, 1, key.length)
+
+        return {
+            prefer_first: true,
+            issue:
+                `unknown path prefix "${key}"; declare it in pkg.yaml prefixes or file-level prefix (use "~${bare}/..." for scoped packages)`
+        }
+    }
+
+    const trimmed = trimPrefixBase(matched.target, true)
+    const empty_rel = trimmed.is_empty || trimmed == "."
+
+    const rel = match empty_rel {
+        true => tail,
+        _ => `${trimmed}/${tail}`
+    }
+
+    const fallback = paths.secondary ?? paths.primary
+    const root = paths.package_root ?? fallback
+    const at_root = resolvePlatform([[root, rel], false])
+
+    if (!ancestor([root, at_root])) {
+        return { prefer_first: true }
+    }
+
+    const at_primary = resolvePlatform([[paths.primary, rel], false])
+    const same_primary = paths.primary == root || !ancestor([paths.primary, at_primary])
+    const no_second: string? = null
+
+    return {
+        first: at_root,
+        second: same_primary ? no_second : at_primary,
+        prefer_first: paths.primary == root
+    }
+}
+
+function trimPrefixBase(text: string, strip_dot: bool): string {
+    const stripped = match strip_dot {
+        true => loop({ value: text }, {
+            while: s => strings.startsWith(s.value, "./"),
+            next: s => {
+                s.value = encoding.sliceBytes(s.value, 2, s.value.length)
+            },
+            return: s => s.value
+        }),
+        _ => text
+    }
+
+    return loop({ end: stripped.length }, {
+        while: s => s.end.is_positive && stripped.bytes[s.end - 1] == '/',
+        next: s => {
+            s.end -= 1
+        },
+        return: s => encoding.sliceBytes(stripped, 0, s.end)
+    })
+}
+
+function validatePrefixTail(tail_bytes: u8[]): string? {
+    if (tail_bytes.is_empty || tail_bytes[0] == '/') {
+        return "invalid path prefix; subpath must be non-empty and relative"
+    }
+
+    if (bytes.count(tail_bytes, '\\').is_not_zero) {
+        return "invalid path prefix; backslashes are not allowed"
+    }
+
+    const escapes = loop({ offset: 0, depth: 0, bad: false }, {
+        while: s => !s.bad && s.offset < tail_bytes.length,
+        next: s => {
+            const end = bytes.indexOfText(tail_bytes, s.offset, "/") ?? tail_bytes.length
+            const width = end - s.offset
+            const is_dot = width == 1 && tail_bytes[s.offset] == '.'
+            const is_pair = width == 2 && tail_bytes[s.offset] == '.'
+            const is_parent = is_pair && tail_bytes[s.offset + 1] == '.'
+
+            if (is_parent) {
+                if (s.depth.is_zero) {
+                    s.bad = true
+                } else {
+                    s.depth -= 1
+                }
+            } else if (width.is_not_zero && !is_dot) {
+                s.depth += 1
+            }
+
+            s.offset = end < tail_bytes.length ? end + 1 : end
+        },
+        return: s => s.bad
+    })
+
+    if (escapes) {
+        return "invalid path prefix; subpath escapes prefix root"
+    }
+
+    return null
 }

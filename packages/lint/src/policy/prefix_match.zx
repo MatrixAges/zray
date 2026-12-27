@@ -1,0 +1,24 @@
+import bytes from "std:bytes"
+
+export type Input = { path: u8[], name: u8[] }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { path, name } = in
+
+    if (name.is_empty || path.length <= name.length) {
+        return false
+    }
+
+    if (path[0] != '@') {
+        return false
+    }
+
+    if (path.length == name.length + 1) {
+        return bytes.equals(path.slice(1, path.length), name)
+    }
+
+    return path[1 + name.length] == '/' &&
+        bytes.equals(path.slice(1, 1 + name.length), name)
+}

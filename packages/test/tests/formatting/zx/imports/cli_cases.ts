@@ -92,6 +92,44 @@ import type { LocalType } from "./zeta"
         name: 'excess internal blank lines',
         source: 'import alpha from "./alpha"\n\n\nimport zeta from "./zeta"\n\n',
         expected: 'import alpha from "./alpha"\nimport zeta from "./zeta"\n\n'
+    },
+    {
+        name: 'local prefix hoists sorted above value imports and keeps compat default import',
+        file: 'anc/d1/d2/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import localFn from "./zeta"\nimport prefix zebra from "^anc/zeta"\nimport prefix from "./prefix"\nimport prefix alpha from "./alpha"\nimport alphaFn from "@alpha/one"\nimport zebraFn from "@zebra/two"\n\n',
+        expected:
+            'import prefix alpha from "./alpha"\nimport prefix zebra from "^anc/zeta"\n\nimport alphaFn from "@alpha/one"\nimport zebraFn from "@zebra/two"\n\nimport prefix from "./prefix"\nimport localFn from "./zeta"\n\n'
+    },
+    {
+        name: 'new prefix, ancestor, scoped package, and descending ..N/ groups',
+        file: 'anc/zeta/x1/x2/d1/d2/d3/d4/d5/d6/d7/d8/d9/d10/d11/d12/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\nprefixes:\n  "@pkg_a": a\n',
+        source: 'import type { LocalType } from "./two/local"\nimport type { Parent1Type } from "../two/parent1"\nimport type { Parent2Type } from "../../two/parent2"\nimport type { Up3Type } from "..3/two/up3"\nimport type { Up4Type } from "..4/two/up4"\nimport type { CaretAncType } from "^anc/two/types"\nimport type { PrefixPkgType } from "@pkg_a/two/types"\nimport type { PrefixAlphaType } from "@alpha/two/types"\nimport type { RootType } from "@/two/types"\nimport type { ScopedType } from "~scope/pkg"\nimport type { StdType } from "std:zeta"\nimport localFn from "./one/local"\nimport parent1Fn from "../one/parent1"\nimport parent2Fn from "../../one/parent2"\nimport up3Fn from "..3/one/up3"\nimport up4Fn from "..4/one/up4"\nimport up12Fn from "..12/one/up12"\nimport caretZetaFn from "^zeta/one/fn"\nimport caretAncFn from "^anc/one/fn"\nimport prefixPkgFn from "@pkg_a/one/fn"\nimport prefixBetaFn from "@beta/one/fn"\nimport prefixAlphaFn from "@alpha/one/fn"\nimport rootFn from "@/one/fn"\nimport scopedFn from "~scope/pkg"\nimport pkgFn from "alpha/fn"\nimport cFn from "c:zeta"\nimport zigFn from "zig:zeta"\nimport stdFn from "std:zeta"\nimport prefix beta from "./sub_b"\nimport prefix alpha from "./sub_a"\n\n',
+        expected:
+            'import prefix alpha from "./sub_a"\nimport prefix beta from "./sub_b"\n\nimport stdFn from "std:zeta"\nimport zigFn from "zig:zeta"\nimport cFn from "c:zeta"\nimport pkgFn from "alpha/fn"\nimport scopedFn from "~scope/pkg"\n\nimport rootFn from "@/one/fn"\nimport prefixAlphaFn from "@alpha/one/fn"\nimport prefixBetaFn from "@beta/one/fn"\nimport prefixPkgFn from "@pkg_a/one/fn"\nimport caretAncFn from "^anc/one/fn"\nimport caretZetaFn from "^zeta/one/fn"\n\nimport up12Fn from "..12/one/up12"\nimport up4Fn from "..4/one/up4"\nimport up3Fn from "..3/one/up3"\nimport parent2Fn from "../../one/parent2"\nimport parent1Fn from "../one/parent1"\nimport localFn from "./one/local"\n\nimport type { StdType } from "std:zeta"\nimport type { ScopedType } from "~scope/pkg"\nimport type { RootType } from "@/two/types"\nimport type { PrefixAlphaType } from "@alpha/two/types"\nimport type { PrefixPkgType } from "@pkg_a/two/types"\nimport type { CaretAncType } from "^anc/two/types"\nimport type { Up4Type } from "..4/two/up4"\nimport type { Up3Type } from "..3/two/up3"\nimport type { Parent2Type } from "../../two/parent2"\nimport type { Parent1Type } from "../two/parent1"\nimport type { LocalType } from "./two/local"\n\n'
+    },
+    {
+        name: 'single ..1/ import normalizes to ../',
+        file: 'd1/d2/d3/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import foo from "..1/foo"\n\n',
+        expected: 'import foo from "../foo"\n\n'
+    },
+    {
+        name: 'single ..2/ import normalizes to ../../',
+        file: 'd1/d2/d3/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import bar from "..2/bar"\n\n',
+        expected: 'import bar from "../../bar"\n\n'
+    },
+    {
+        name: 'multi-import ..1/ and ..2/ normalize and sort with ../ and ../../',
+        file: 'd1/d2/d3/d4/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import foo from "..1/one/foo"\nimport bar from "..2/one/bar"\nimport alpha2 from "../../two/alpha"\nimport alpha1 from "../two/alpha"\nimport baz from "..3/baz"\nimport local from "./local"\n\n',
+        expected:
+            'import baz from "..3/baz"\nimport bar from "../../one/bar"\nimport alpha2 from "../../two/alpha"\nimport foo from "../one/foo"\nimport alpha1 from "../two/alpha"\nimport local from "./local"\n\n'
     }
 ].map(entry => ({ ...entry, source: entry.source + body, expected: entry.expected + body }))
 

@@ -1,0 +1,157 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { prefix_decl, prefix_invalid } from "./const"
+
+import type { Attribute, Node, Tree } from "../../rx/syntax/document"
+import type { Finding } from "./model"
+
+export type PrefixEntry = {
+    name: u8[],
+    line: u64,
+    column: u64,
+    start: u64,
+    end: u64,
+    dup: bool,
+    used: bool
+}
+
+export type Input = {
+    source: u8[],
+    decoded: u8[],
+    tree: Tree,
+    total: u64
+}
+
+export type Output = { prefixes: PrefixEntry[], items: Finding[] }
+
+export default function (in: Input): Output {
+    const { source, decoded, tree, total } = in
+
+    const empty_entries: PrefixEntry[] = []
+    const empty_items: Finding[] = []
+    const empty_bytes: u8[] = ""
+
+    return loop({ idx: 0, prefixes: empty_entries, items: empty_items }, {
+        while: state => state.idx < total,
+        next: state => {
+            const node = tree.nodes[state.idx]
+            const tag = source.slice(node.name.start, node.name.end)
+
+            if (bytes.equals(tag, "Prefix")) {
+                const attrs = readPrefixAttrs(source, tree, node)
+                const as_attr = attrs.as_attr
+
+                if (as_attr.is_not_null) {
+                    const as_val = value(source, decoded, as_attr)
+                    const from_attr = attrs.from_attr
+
+                    const from_val = match {
+                        from_attr.is_not_null => value(source, decoded, from_attr),
+                        _ => empty_bytes
+                    }
+
+                    const as_str = safeDecode(as_val)
+                    const loc = as_attr.value_location
+                    const span = as_attr.value.span
+
+                    if (as_val.is_empty) {
+                        state.items = state.items.push({
+                            kind: prefix_invalid,
+                            line: loc.line,
+                            column: loc.column,
+                            start: span.start,
+                            end: span.end,
+                            text: "invalid empty local path prefix",
+                            extra: ""
+                        }).value
+                    } else {
+                        state.items = state.items.push({
+                            kind: prefix_decl,
+                            line: loc.line,
+                            column: loc.column,
+                            start: span.start,
+                            end: span.end,
+                            text: as_str,
+                            extra: safeDecode(from_val)
+                        }).value
+
+                        const is_dup = state.prefixes.some(
+                            entry => bytes.equals(entry.name, as_val)
+                        )
+
+                        if (is_dup) {
+                            state.items = state.items.push({
+                                kind: prefix_invalid,
+                                line: loc.line,
+                                column: loc.column,
+                                start: span.start,
+                                end: span.end,
+                                text: `duplicate local path prefix "@${as_str}"`,
+                                extra: ""
+                            }).value
+                        }
+
+                        state.prefixes = state.prefixes.push({
+                            name: as_val,
+                            line: loc.line,
+                            column: loc.column,
+                            start: span.start,
+                            end: span.end,
+                            dup: is_dup,
+                            used: false
+                        }).value
+                    }
+                }
+            }
+
+            state.idx += 1
+        },
+        return: state => state.pick("prefixes", "items")
+    })
+}
+
+function readPrefixAttrs(
+    source: u8[],
+    tree: Tree,
+    node: Node
+): { as_attr?: Attribute, from_attr?: Attribute } {
+    const empty_attr: Attribute? = null
+    const end = node.attribute_start + node.attribute_count
+
+    return loop({ row: node.attribute_start, as_attr: empty_attr, from_attr: empty_attr }, {
+        while: state => state.row < end,
+        next: state => {
+            const attr = tree.attributes[state.row]
+
+            if (!attr.expression) {
+                const name = source.slice(attr.name.start, attr.name.end)
+
+                if (bytes.equals(name, "as")) {
+                    state.as_attr = attr
+                } else if (bytes.equals(name, "from")) {
+                    state.from_attr = attr
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.pick("as_attr", "from_attr")
+    })
+}
+
+function value(source: u8[], decoded: u8[], attr: Attribute): u8[] {
+    const { span, decoded_start, decoded_end } = attr.value
+
+    if (decoded_start == decoded_end) {
+        return source.slice(span.start, span.end)
+    }
+
+    return decoded.slice(decoded_start, decoded_end)
+}
+
+function safeDecode(raw: u8[]): string {
+    const [err, text] = try encoding.decodeUtf8(raw)
+
+    return err.is_null ? text : ""
+}

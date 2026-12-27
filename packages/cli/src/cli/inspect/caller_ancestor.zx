@@ -1,0 +1,114 @@
+import encoding from "std:encoding"
+import path from "std:path"
+import strings from "std:string"
+
+export type Input = { caller_dir: string, root: string, spec: string }
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const body = encoding.sliceBytes(in.spec, 1, in.spec.length)
+
+    if (body.is_empty) {
+        return []
+    }
+
+    const segs = strings.split([body, "/"]).filter(s => s.is_not_empty).value
+
+    if (segs.length < 2) {
+        return []
+    }
+
+    const dir_segs = relativeSegs(in.caller_dir, in.root)
+    const max_k = segs.length - 1 < dir_segs.length ? segs.length - 1 : dir_segs.length
+
+    const search = loop({
+        k: max_k,
+        count: 0,
+        end_idx: 0,
+        matched_k: 0
+    }, {
+        while: s => s.count.is_zero && s.k.is_positive,
+        next: s => {
+            const k = s.k
+            const hit = loop({ start: 0, count: 0, end_idx: 0 }, {
+                while: sc => sc.start + k <= dir_segs.length,
+                next: sc => {
+                    const eq = loop({ off: 0, same: true }, {
+                        while: eqs => eqs.same && eqs.off < k,
+                        next: eqs => {
+                            if (dir_segs[sc.start + eqs.off] != segs[eqs.off]) {
+                                eqs.same = false
+                            }
+
+                            eqs.off += 1
+                        },
+                        return: eqs => eqs.same
+                    })
+
+                    if (eq) {
+                        sc.count += 1
+                        sc.end_idx = sc.start + k
+                    }
+
+                    sc.start += 1
+                }
+            })
+
+            if (hit.count.is_positive) {
+                s.count = hit.count
+                s.end_idx = hit.end_idx
+                s.matched_k = k
+            } else {
+                s.k -= 1
+            }
+        }
+    })
+
+    if (search.count != 1) {
+        return []
+    }
+
+    const rel = strings.join(
+        "/",
+        dir_segs.slice(0, search.end_idx).concat(
+            segs.slice(search.matched_k, segs.length)
+        ).value
+    )
+
+    return [path.normalize(path.join([in.root, rel]))]
+}
+
+function relativeSegs(dir: string, root: string): string[] {
+    const empty: string[] = []
+
+    if (dir == root || !isInside(root, dir)) {
+        return empty
+    }
+
+    const start = match {
+        root == "/" => 1,
+        strings.endsWith(root, "/") => root.length,
+        _ => root.length + 1
+    }
+
+    if (start >= dir.length) {
+        return empty
+    }
+
+    return strings.split([encoding.sliceBytes(dir, start, dir.length), "/"])
+        .filter(s => s.is_not_empty && s != ".").value
+}
+
+function isInside(root: string, target: string): bool {
+    if (root == target) {
+        return true
+    }
+
+    if (!strings.startsWith(target, root)) {
+        return false
+    }
+
+    return root.is_empty || strings.endsWith(root, "/") ||
+        encoding.sliceBytes(target, root.length, root.length + 1) == "/"
+}

@@ -7,12 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-656.md](waves/wave-656.md)：完成 `MP-2a`（ZX `import prefix` 与 RX `<Prefix>` 词法/语法/Schema、AST/Header 与共用预分类局部前缀校验展开全链路落地，兼容文件与跨包目标及 `<Call fn="@p/ops.normalize" />`）；单区 `w656-stage1` **`14,983,136 B`**（3x `smoke_stage1.py` `10.08–10.14s / 252–255MB`，`ast_check=PASS`），`pkgs`/`compiler`/`cli`/root `ReleaseFast` 与 `test-mp2-prefixes` (`6/6`) 等 5 项测试套件全绿。
+- [wave-657.md](waves/wave-657.md)：完成 `[x] MP-2`（`MP-2b`：`zxc format` 前缀置顶与新分组排序、`..1/`/`..2/` 自动展开、RX `<Prefix>` 置顶与路径规范化；`zxc lint` `prefix-shadow-conflict`/`unused-prefix`/`ambiguous-ancestor-prefix` 与展开后 Barrel 6 规则；`zxc map`/`show --callers`）；单区 `w657-stage1` **`14,983,136 B`**（3x `smoke_stage1.py` `10.10–10.16s / 253–255MB`，`ast_check=PASS`），`pkgs`/`compiler`/`cli`/root `ReleaseFast` 与 `test-zx-import-order`/`test-rx-formatting`/`mp2_prefixes_lint` 全绿。
 
 ## Next Queue
 
 1. **模块路径与前缀专项（紧邻下一波）**：
-    - `MP-2b`（`zxc format` 顶部前缀排版与导入分组排序、`..1/`/`..2/` 展开、`>=3` `../` 折叠 `..N/`、RX `<Prefix>` 置顶；`zxc lint` 遮蔽冲突/未使用/重名祖先与展开后 Barrel 6 规则；`zxc map`/`show --callers`）→ `MP-3`（三阶段自编译晋升 `stage0`）→ `MP-4..6`。
+    - `MP-3`（清缓存三阶段自编译 `stage0 -> stage1 -> stage2 -> stage3` 字节一致后正式晋升新 `stage0`）→ `MP-4`（清零全仓 `348` 处原始 `>=3` 层 `../`、启用实时折叠与阻断 error）→ `MP-5..6`。
 2. **后续基准与自举队列**：
     - `MVS-6..7`、`BT-12..20`、`BT-22`/`BT-25`、`BT-26..29`、`TK-2..4`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

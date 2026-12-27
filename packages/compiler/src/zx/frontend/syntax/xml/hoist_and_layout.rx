@@ -1,0 +1,25 @@
+<Module>
+    <Type from="layout_model" as="Layout" />
+
+    <Args in={Layout.Document} out={u8[]?} />
+
+    <Call fn="hoist_prefixes" in={$in} />
+
+    <If on={$ctx.hoist_prefixes.is_not_null}>
+        <Call module="parse_layout" in={$ctx.hoist_prefixes} />
+
+        <If on={$ctx.parse_layout.is_not_null}>
+            <Call module="layout" in={$ctx.parse_layout} />
+
+            <Return value={$ctx.layout} />
+        </If>
+
+        <Return value={null} />
+
+        <Else>
+            <Call module="layout" in={$in} />
+
+            <Return value={$ctx.layout} />
+        </Else>
+    </If>
+</Module>

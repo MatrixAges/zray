@@ -53,8 +53,11 @@ export default function (in: Input): Output {
             const equal = i + 1 < in.length && in[i + 1].text == "="
             const pos = attr && equal ? i + 2 : i + 1
             const candidate = key == "from" || (attr && equal)
+            const skip = s.tag == "Prefix" || isPrefixDecl(in, s.begin)
 
-            if (candidate && pos < in.length) {
+            const emit = candidate && !skip && pos < in.length
+
+            if (emit) {
                 const token = in[pos]
                 const value = token.text
                 const quoted = strings.startsWith(value, "\"") && value.length >= 2
@@ -83,10 +86,22 @@ export default function (in: Input): Output {
     })
 }
 
+function isPrefixDecl(items: Token[], begin: u64): bool {
+    if (begin + 3 >= items.length) {
+        return false
+    }
+
+    const ok_kw = items[begin].text == "import" && items[begin + 1].text == "prefix"
+
+    return ok_kw && items[begin + 2].text != "from" && items[begin + 3].text == "from"
+}
+
 function tagEnd(items: Token[], start: u64): u64 {
     return loop({ i: start }, {
         while: s => s.i < items.length && items[s.i].text != ">",
-        next: s => { s.i += 1 },
+        next: s => {
+            s.i += 1
+        },
         return: s => s.i
     })
 }

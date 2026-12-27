@@ -12,12 +12,16 @@ import {
     micro_wrapper,
     prefer_loop_throw,
     prefer_message,
+    prefix_decl,
+    prefix_invalid,
     rx_boundary,
     rx_deep,
     rx_explicit,
+    rx_import,
     rx_self,
     self_message,
     std_boundary,
+    unused_prefix,
     zig_import,
     zx_deep,
     zx_import,
@@ -26,7 +30,13 @@ import {
 import fsChecks from "./fs_checks"
 
 import type { Output as Check } from "./fs_checks"
-import type { Finding, Paths, PolicyOutput, PolicyRequest } from "./model"
+import type {
+    Finding,
+    LocalPrefix,
+    Paths,
+    PolicyOutput,
+    PolicyRequest
+} from "./model"
 
 export type Input = { request: PolicyRequest, paths: Paths }
 
@@ -34,6 +44,8 @@ export type Output = PolicyOutput
 
 export default function (in: Input): Output {
     const { request, paths } = in
+
+    const local_prefixes = collectLocalPrefixes(request.items)
 
     const empty: string[] = []
     const counts: u64[] = []
@@ -50,11 +62,17 @@ export default function (in: Input): Output {
         next: s => {
             const item = request.items[s.index]
             const kind = item.kind
-            const check_import = kind == zx_import && request.parsed && !paths.is_index
+            const zx_check = kind == zx_import && request.parsed && !paths.is_index
+            const check_import = zx_check || kind == rx_import
             const check_fs = check_import || kind == zx_syntax || kind == zig_import
             const result: Check = match {
-                check_fs => fsChecks({ item, paths, source: request.source }),
-                _ => { message: messageFor(item, paths) }
+                check_fs => fsChecks({
+                    item,
+                    paths,
+                    local_prefixes,
+                    source: request.source
+                }),
+                _ => { message: messageFor(item, paths, local_prefixes) }
             }
             const target = result.target
             const message = result.message
@@ -64,7 +82,12 @@ export default function (in: Input): Output {
                     kind == large_input || kind == prefer_loop_throw ||
                     kind == borrowed_param_cow_copy
                 const warning = kind == rx_deep || kind == zx_deep || hint
-                const line = render(request.path, item, message)
+                const line = render(
+                    request.path,
+                    item,
+                    message,
+                    result.is_prefix.or_false
+                )
 
                 s.lines = s.lines.push(line).value
                 s.has_errors = s.has_errors || !warning
@@ -85,7 +108,12 @@ export default function (in: Input): Output {
                     s.dir_counts = s.dir_counts.with(slot, count)
 
                     if (count == 2) {
-                        const line = render(request.path, item, prefer_message)
+                        const line = render(
+                            request.path,
+                            item,
+                            prefer_message,
+                            false
+                        )
 
                         s.lines = s.lines.push(line).value
                         s.has_errors = true
@@ -99,7 +127,49 @@ export default function (in: Input): Output {
     })
 }
 
-function messageFor(item: Finding, paths: Paths): string? {
+function collectLocalPrefixes(items: Finding[]): LocalPrefix[] {
+    const empty: LocalPrefix[] = []
+
+    return loop({ i: 0, out: empty }, {
+        while: s => s.i < items.length,
+        next: s => {
+            const item = items[s.i]
+
+            const valid_decl =
+                isValidPrefixName(item.text) && item.extra.is_not_empty
+
+            if (item.kind == prefix_decl && valid_decl) {
+                const seen = s.out.some(entry => entry.name == item.text)
+
+                if (!seen) {
+                    s.out = s.out.push({ name: item.text, target: item.extra }).value
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function isValidPrefixName(name: string): bool {
+    if (name.is_empty) {
+        return false
+    }
+
+    return loop({ i: 0, ok: true }, {
+        while: s => s.ok && s.i < name.length,
+        next: s => {
+            const b = name.bytes[s.i]
+
+            s.ok = b.is_alnum || b == '_' || b == '-'
+            s.i += 1
+        },
+        return: s => s.ok
+    })
+}
+
+function messageFor(item: Finding, paths: Paths, local_prefixes: LocalPrefix[]): string? {
     const { kind, text, extra } = item
 
     return match {
@@ -107,7 +177,7 @@ function messageFor(item: Finding, paths: Paths): string? {
             "source filename must use snake_case with a valid suffix (.zx, .const.zx, .d.zx, .state.zx, .listener.zx, .rx, .gateway.rx, .entry.rx)",
         kind == rx_boundary => `forbidden RX <Call fn="memory.*"> escape '${text}'`,
         kind == rx_deep =>
-            "prefer package-root @/ import instead of >=3-level relative path",
+            "prefer ^<dir>/, ..N/, or @/ import instead of >=3-level relative path",
         kind == rx_self => self_message,
         kind == rx_explicit => explicit_message,
         kind == std_boundary && paths.in_std =>
@@ -125,18 +195,80 @@ function messageFor(item: Finding, paths: Paths): string? {
             `calling private helper '${text}' inside a loop updates a slice parameter that cannot be lowered in-place (pass an exclusive loop state field or simplify the helper to avoid whole-slice COW copies)`,
         kind == prefer_loop_throw =>
             `loop tracks error flag '${text}' only to throw after exiting; throw directly inside the loop instead`,
+        kind == prefix_decl => prefixDeclMessage(
+            text,
+            extra,
+            paths,
+            local_prefixes
+        ),
+        kind == unused_prefix =>
+            `unused-prefix: local prefix "@${text}" is declared but never used`,
+        kind == prefix_invalid => text,
         _ => null
     }
 }
 
-function render(path: string, item: Finding, message: string): string {
+function prefixDeclMessage(
+    name: string,
+    target: string,
+    paths: Paths,
+    local_prefixes: LocalPrefix[]
+): string? {
+    const at_name = `@${name}`
+
+    if (paths.pkg_prefixes.some(pkg => pkg.name == at_name)) {
+        return `prefix-shadow-conflict: local prefix "${at_name}" shadows package prefix declared in pkg.yaml`
+    }
+
+    const is_std = strings.startsWith(target, "std:")
+    const is_zig = strings.startsWith(target, "zig:")
+    const is_c = strings.startsWith(target, "c:")
+    const is_lib = strings.startsWith(target, "lib:")
+
+    const has_protocol = (
+        - is_std
+        - or is_zig
+        - or is_c
+        - or is_lib
+    )
+
+    if (has_protocol) {
+        return "local path prefix base cannot use protocol scheme"
+    }
+
+    const chains = local_prefixes.some(
+        other =>
+            target == `@${other.name}` || strings.startsWith(target, `@${other.name}/`)
+    )
+
+    if (chains) {
+        return "local path prefix base cannot reference another local prefix"
+    }
+
+    return null
+}
+
+function render(
+    path: string,
+    item: Finding,
+    message: string,
+    is_prefix: bool
+): string {
     const kind = item.kind
 
     if (kind == filename) {
         return `error[filename]: ${path}:1:1: ${message}\n`
     }
 
+    const prefix_kind = (
+        - is_prefix
+        - or kind == prefix_decl
+        - or kind == unused_prefix
+        - or kind == prefix_invalid
+    )
+
     const label = match {
+        prefix_kind => "error[prefix]",
         kind == rx_deep || kind == zx_deep => "warning[deep-relative-import]",
         kind == large_input => "hint[large-input]",
         kind == borrowed_param_cow_copy => "hint[borrowed-param-cow-copy]",
@@ -144,7 +276,7 @@ function render(path: string, item: Finding, message: string): string {
         kind == const_function => "error[const-file]",
         kind == micro_wrapper => "error[micro-wrapper]",
         kind == rx_self || kind == rx_explicit => "error[barrel]",
-        kind == zx_syntax || kind == zx_import => "error[barrel]",
+        kind == zx_syntax || kind == zx_import || kind == rx_import => "error[barrel]",
         _ => "error[boundary]"
     }
 

@@ -313,7 +313,63 @@ test "MP-2a ZX import prefix resolves file and package base targets with import,
 
     analyzed.deinit();
 
-    try expectCompileVerifiedOk(&sources, opts);
+    const verified_main_zx =
+        \\import prefix p_anc from "^dir/sub"
+        \\import prefix p_parent from "../sub"
+        \\import prefix p_pkg from "@pkg/sub"
+        \\import prefix p_rel from "./sub"
+        \\import prefix p_root from "@/root_area/sub"
+        \\import prefix p_scoped from "~scope/pkg/sub"
+        \\import prefix p_unscoped from "helperpkg/sub"
+        \\import prefix p_up3 from "..3/sub"
+        \\
+        \\import fnAnc from "@p_anc/fn"
+        \\import fnParent from "@p_parent/parent_fn"
+        \\import fnPkg from "@p_pkg/fn"
+        \\import fnRel from "@p_rel/pair_fn"
+        \\import fnRoot from "@p_root/fn"
+        \\import fnScoped from "@p_scoped/fn"
+        \\import fnUnscoped from "@p_unscoped/fn"
+        \\import fnUp3 from "@p_up3/fn"
+        \\
+        \\import { extra, reexportedFn } from "./reexport"
+        \\
+        \\import type { Pair } from "@p_rel/types"
+        \\import type { Extra } from "./reexport"
+        \\
+        \\export type Input = { pair: Pair, extra_val: Extra }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const base = fnRel(in.pair) + in.extra_val
+        \\    const step = fnUnscoped(fnScoped(fnParent(fnUp3(fnAnc(fnPkg(fnRoot(base)))))))
+        \\
+        \\    return extra(reexportedFn(step))
+        \\}
+        \\
+    ;
+
+    const verified_sources = [_]compiler.project.Source{
+        .{ .path = "a/dir/deep/main.zx", .source = verified_main_zx },
+        .{ .path = "a/dir/deep/reexport.zx", .source = reexport_zx },
+        .{ .path = "root_area/sub/fn.zx", .source = helper_zx },
+        .{ .path = "pkg_area/sub/fn.zx", .source = helper_zx },
+        .{ .path = "sub/fn.zx", .source = helper_zx },
+        .{ .path = "a/dir/sub/fn.zx", .source = helper_zx },
+        .{ .path = "a/sub/fn.zx", .source = helper_zx },
+        .{ .path = "a/dir/sub/parent_fn.zx", .source = helper_zx },
+        .{ .path = "a/dir/deep/sub/types.zx", .source = types_zx },
+        .{ .path = "a/dir/deep/sub/pair_fn.zx", .source = pair_helper_zx },
+        .{ .path = "a/dir/deep/sub/ops.zx", .source = reexport_ops_zx },
+        .{ .path = "a/dir/deep/sub/fn.zx", .source = helper_zx },
+        .{ .path = "a/dir/deep/sub/all.zx", .source = reexport_all_zx },
+        .{ .path = "a/dir/deep/sub/extra_impl.zx", .source = helper_zx },
+        .{ .path = "deps/helperpkg/sub/fn.zx", .source = helper_zx },
+        .{ .path = "deps/scope_pkg/sub/fn.zx", .source = helper_zx },
+    };
+
+    try expectCompileVerifiedOk(&verified_sources, opts);
 }
 
 test "MP-2a ZX import prefix preserves backwards compatibility for default import named prefix" {
@@ -963,5 +1019,57 @@ test "MP-2a local @p/, pkg.yaml @pkg/, ^dir/, ..2/, and ./ imports share unique 
     }
 
     try testing.expectEqual(@as(usize, 1), enum_count);
-    try expectCompileVerifiedOk(&sources, opts);
+
+    const up3_user_zx =
+        \\import helper from "..3/shared/helper"
+        \\
+        \\import type { Item } from "..3/shared/model"
+        \\
+        \\export type Input = Item
+        \\
+        \\export type Output = Item
+        \\
+        \\export default function (in: Input): Output {
+        \\    return helper(in)
+        \\}
+        \\
+    ;
+
+    const verified_main_zx =
+        \\import up3User from "./src/dir/a/b/c/up3_user"
+        \\import ancUser from "./src/dir/deep/anc_user"
+        \\import { Kind } from "./src/dir/shared/model"
+        \\import relUser from "./src/dir/shared/rel_user"
+        \\import localUser from "./src/dir/sub/local_user"
+        \\import pkgUser from "./src/dir/sub/pkg_user"
+        \\
+        \\import type { Item } from "./src/dir/shared/model"
+        \\
+        \\export type Input = Item
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const out = relUser(up3User(ancUser(pkgUser(localUser(in)))))
+        \\
+        \\    return match out.kind {
+        \\        Kind.Alpha => out.value + 10,
+        \\        Kind.Beta => out.value + 20
+        \\    }
+        \\}
+        \\
+    ;
+
+    const verified_sources = [_]compiler.project.Source{
+        .{ .path = "main.zx", .source = verified_main_zx },
+        .{ .path = "src/dir/shared/model.zx", .source = model_zx },
+        .{ .path = "src/dir/shared/helper.zx", .source = shared_helper_zx },
+        .{ .path = "src/dir/sub/local_user.zx", .source = local_user_zx },
+        .{ .path = "src/dir/sub/pkg_user.zx", .source = pkg_user_zx },
+        .{ .path = "src/dir/deep/anc_user.zx", .source = anc_user_zx },
+        .{ .path = "src/dir/a/b/c/up3_user.zx", .source = up3_user_zx },
+        .{ .path = "src/dir/shared/rel_user.zx", .source = rel_user_zx },
+    };
+
+    try expectCompileVerifiedOk(&verified_sources, opts);
 }

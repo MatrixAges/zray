@@ -1,0 +1,71 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import { applyEdits } from "../../../../lint/source"
+
+import type { Edit } from "../../../../lint/source"
+import type { Document } from "./layout_model"
+
+export type Input = Document
+
+export type Output = u8[]?
+
+export default function (in: Input): Output {
+    const empty: Edit[] = []
+
+    const edits = loop({ row: 0, out: empty }, {
+        while: state => state.row < in.tree.attributes.length,
+        next: state => {
+            const attr = in.tree.attributes[state.row]
+
+            if (!attr.expression) {
+                const name =
+                    encoding.sliceBytes(in.source, attr.name.start, attr.name.end)
+                const is_path = name == "from" || name == "module" || name == "fn"
+
+                if (is_path) {
+                    const span = attr.value.span
+                    const raw = encoding.sliceBytes(in.source, span.start, span.end)
+                    const next_path = rewritePrefix(raw)
+
+                    if (next_path.is_not_null) {
+                        state.out = state.out.push({
+                            start: span.start,
+                            end: span.end,
+                            replacement: next_path.bytes
+                        }).value
+                    }
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.out
+    })
+
+    if (edits.is_empty) {
+        return null
+    }
+
+    return applyEdits([in.source.bytes, edits])
+}
+
+function rewritePrefix(raw: string): string? {
+    if (raw.length <= 4) {
+        return null
+    }
+
+    if (strings.startsWith(raw, "..1/")) {
+        const rest = encoding.sliceBytes(raw, 4, raw.length)
+
+        return `../${rest}`
+    }
+
+    if (strings.startsWith(raw, "..2/")) {
+        const rest = encoding.sliceBytes(raw, 4, raw.length)
+
+        return `../../${rest}`
+    }
+
+    return null
+}

@@ -1,0 +1,223 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+import type { PathPrefix } from "./model"
+
+export type { PathPrefix } from "./model"
+
+export type Input = string
+
+export type Output = PathPrefix[]
+
+export default function (in: Input): Output {
+    const empty: PathPrefix[] = []
+    const lines = strings.split([in, "\n"])
+
+    return loop({
+        i: 0,
+        in_prefixes: false,
+        done: false,
+        out: empty
+    }, {
+        while: s => !s.done && s.i < lines.length,
+        next: s => {
+            const raw = cleanLine(lines[s.i])
+            const trimmed = raw.trimmed
+            const not_indented =
+                raw.is_empty || (raw.bytes[0] != ' ' && raw.bytes[0] != '\t')
+
+            if (trimmed.is_not_empty) {
+                if (!s.in_prefixes) {
+                    const is_key = strings.startsWith(trimmed, "prefixes") &&
+                        trimmed.length > 8 && trimmed.bytes[8] == ':'
+
+                    if (not_indented && is_key) {
+                        const after =
+                            encoding.sliceBytes(trimmed, 9, trimmed.length).trimmed
+
+                        if (after.is_empty) {
+                            s.in_prefixes = true
+                        } else if (
+                            strings.startsWith(after, "{") &&
+                                strings.endsWith(after, "}")
+                        ) {
+                            s.out =
+                                parseInline(
+                                    encoding.sliceBytes(after, 1, after.length - 1)
+                                )
+                            s.done = true
+                        }
+                    }
+                } else if (not_indented) {
+                    s.done = true
+                } else {
+                    const entry = parsePair(trimmed)
+
+                    if (entry.is_not_null) {
+                        s.out = s.out.push(entry).value
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function cleanLine(line: string): string {
+    const no_cr = match line.is_not_empty && line.bytes[line.length - 1] == '\r' {
+        true => encoding.sliceBytes(line, 0, line.length - 1),
+        _ => line
+    }
+
+    const raw = no_cr.bytes
+    const zero: u8 = 0
+
+    const cut = loop({
+        i: 0,
+        quote: zero,
+        stop: raw.length,
+        done: false
+    }, {
+        while: s => !s.done && s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+
+            if (s.quote.is_not_zero) {
+                if (b == s.quote) {
+                    s.quote = 0
+                }
+            } else if (b == '\'' || b == '"') {
+                s.quote = b
+            } else {
+                const delim = s.i.is_zero || raw[s.i - 1] == ' ' || raw[s.i - 1] == '\t'
+
+                if (b == '#' && delim) {
+                    s.stop = s.i
+                    s.done = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.stop
+    })
+
+    return encoding.sliceBytes(no_cr, 0, cut)
+}
+
+function parseInline(body: string): PathPrefix[] {
+    const raw = body.bytes
+    const zero: u8 = 0
+    const empty: PathPrefix[] = []
+
+    return loop({
+        i: 0,
+        start: 0,
+        quote: zero,
+        out: empty
+    }, {
+        while: s => s.i <= raw.length,
+        next: s => {
+            const at_end = s.i == raw.length
+            const b = at_end ? zero : raw[s.i]
+
+            if (!at_end && s.quote.is_not_zero) {
+                if (b == s.quote) {
+                    s.quote = 0
+                }
+            } else if (!at_end) {
+                const is_q = b == '\'' || b == '"'
+
+                if (is_q) {
+                    s.quote = b
+                } else if (b == ',') {
+                    const seg = encoding.sliceBytes(body, s.start, s.i).trimmed
+
+                    if (seg.is_not_empty) {
+                        const entry = parsePair(seg)
+
+                        if (entry.is_not_null) {
+                            s.out = s.out.push(entry).value
+                        }
+                    }
+
+                    s.start = s.i + 1
+                }
+            } else {
+                const seg = encoding.sliceBytes(body, s.start, s.i).trimmed
+
+                if (seg.is_not_empty) {
+                    const entry = parsePair(seg)
+
+                    if (entry.is_not_null) {
+                        s.out = s.out.push(entry).value
+                    }
+                }
+
+                s.start = s.i + 1
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function parsePair(text: string): PathPrefix? {
+    const raw = text.bytes
+    const zero: u8 = 0
+    const none: u64? = null
+
+    const colon = loop({ i: 0, quote: zero, hit: none }, {
+        while: s => s.hit.is_null && s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+
+            if (s.quote.is_not_zero) {
+                if (b == s.quote) {
+                    s.quote = 0
+                }
+            } else if (b == '\'' || b == '"') {
+                s.quote = b
+            } else if (b == ':') {
+                s.hit = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+
+    if (colon.is_null) {
+        return null
+    }
+
+    const key = unquote(encoding.sliceBytes(text, 0, colon).trimmed)
+    const target = unquote(encoding.sliceBytes(text, colon + 1, text.length).trimmed)
+    const bad_key = key.length < 2 || !strings.startsWith(key, "@")
+
+    if (bad_key || target.is_empty) {
+        return null
+    }
+
+    return { name: key, target }
+}
+
+function unquote(text: string): string {
+    if (text.length < 2) {
+        return text
+    }
+
+    const first = text.bytes[0]
+    const last = text.bytes[text.length - 1]
+    const single = first == '\'' && last == '\''
+    const double = first == '"' && last == '"'
+
+    if (single || double) {
+        return encoding.sliceBytes(text, 1, text.length - 1)
+    }
+
+    return text
+}

@@ -1,0 +1,25 @@
+<Module>
+    <Type from="layout_model" as="Layout" />
+
+    <Args in={Layout.Document} out={u8[]?} />
+
+    <Call fn="rewrite_paths" in={$in} />
+
+    <If on={$ctx.rewrite_paths.is_not_null}>
+        <Call module="parse_layout" in={$ctx.rewrite_paths} />
+
+        <If on={$ctx.parse_layout.is_not_null}>
+            <Call module="hoist_and_layout" in={$ctx.parse_layout} />
+
+            <Return value={$ctx.hoist_and_layout} />
+        </If>
+
+        <Return value={null} />
+
+        <Else>
+            <Call module="hoist_and_layout" in={$in} />
+
+            <Return value={$ctx.hoist_and_layout} />
+        </Else>
+    </If>
+</Module>

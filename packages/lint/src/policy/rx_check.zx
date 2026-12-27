@@ -3,10 +3,20 @@ import encoding from "std:encoding"
 
 import parse from "../../rx/syntax/document/parse"
 import decode from "../../rx/syntax/document/value/decode"
-import { rx_boundary, rx_deep, rx_self, rx_explicit } from "./const"
+import {
+    rx_boundary,
+    rx_deep,
+    rx_explicit,
+    rx_import,
+    rx_self,
+    unused_prefix
+} from "./const"
+import prefixMatch from "./prefix_match"
+import collectPrefixes from "./rx_prefix"
 
 import type { Attribute } from "../../rx/syntax/document"
 import type { Finding } from "./model"
+import type { PrefixEntry } from "./rx_prefix"
 
 export type Input = u8[]
 
@@ -24,46 +34,127 @@ export default function (in: Input): Output {
     }
 
     const decoded = decode([source, tree.parts])
+    const total = control.result + 1
 
-    const empty: Finding[] = []
+    const collected = collectPrefixes({
+        source,
+        decoded,
+        tree,
+        total
+    })
 
-    return loop({ remaining: control.result + 1, items: empty }, {
-        while: state => state.remaining.is_not_zero,
+    const inspected = loop({
+        idx: 0,
+        prefixes: collected.prefixes,
+        items: collected.items
+    }, {
+        while: state => state.idx < total,
         next: state => {
-            state.remaining -= 1
+            const node = tree.nodes[state.idx]
+            const tag = source.slice(node.name.start, node.name.end)
 
-            const node = tree.nodes[state.remaining]
-            const call =
-                bytes.equals(source.slice(node.name.start, node.name.end), "Call")
-            const end = node.attribute_start + node.attribute_count
+            if (!bytes.equals(tag, "Prefix")) {
+                const call = bytes.equals(tag, "Call")
+                const end = node.attribute_start + node.attribute_count
 
-            state.items = loop({ row: node.attribute_start, items: state.items }, {
-                while: attrs => attrs.row < end,
-                next: attrs => {
-                    const attr = tree.attributes[attrs.row]
-                    const name = source.slice(attr.name.start, attr.name.end)
-                    const fn_attr = bytes.equals(name, "fn")
-                    const ref_attr = fn_attr || bytes.equals(name, "from") ||
-                        bytes.equals(name, "module")
+                const attr_res = loop({
+                    row: node.attribute_start,
+                    prefixes: state.prefixes,
+                    items: state.items
+                }, {
+                    while: attrs => attrs.row < end,
+                    next: attrs => {
+                        const attr = tree.attributes[attrs.row]
+                        const name = source.slice(attr.name.start, attr.name.end)
+                        const fn_attr = bytes.equals(name, "fn")
 
-                    if (!attr.expression && ref_attr) {
-                        const val = value(source, decoded, attr)
+                        const ref_attr = (
+                            - fn_attr
+                            - or bytes.equals(name, "from")
+                            - or bytes.equals(name, "module")
+                        )
 
-                        attrs.items = inspect({
-                            items: attrs.items,
-                            attr,
-                            val,
-                            target: call && fn_attr
-                        })
-                    }
+                        if (!attr.expression && ref_attr) {
+                            const val = value(source, decoded, attr)
 
-                    attrs.row += 1
-                },
-                return: attrs => attrs.items
-            })
+                            attrs.prefixes = markPrefixUsed(attrs.prefixes, val)
+
+                            attrs.items = attrs.items.push({
+                                kind: rx_import,
+                                line: attr.value_location.line,
+                                column: attr.value_location.column,
+                                start: attr.value.span.start,
+                                end: attr.value.span.end,
+                                text: safeDecode(val),
+                                extra: safeDecode(name)
+                            }).value
+
+                            attrs.items = inspect({
+                                items: attrs.items,
+                                attr,
+                                val,
+                                target: call && fn_attr
+                            })
+                        }
+
+                        attrs.row += 1
+                    },
+                    return: attrs => attrs
+                })
+
+                state.prefixes = attr_res.prefixes
+                state.items = attr_res.items
+            }
+
+            state.idx += 1
+        },
+        return: state => state
+    })
+
+    return loop({ idx: 0, items: inspected.items }, {
+        while: state => state.idx < inspected.prefixes.length,
+        next: state => {
+            const entry = inspected.prefixes[state.idx]
+
+            if (!entry.dup && !entry.used) {
+                state.items = state.items.push({
+                    kind: unused_prefix,
+                    line: entry.line,
+                    column: entry.column,
+                    start: entry.start,
+                    end: entry.end,
+                    text: safeDecode(entry.name),
+                    extra: ""
+                }).value
+            }
+
+            state.idx += 1
         },
         return: state => state.items
     })
+}
+
+function markPrefixUsed(entries: PrefixEntry[], val: u8[]): PrefixEntry[] {
+    return loop({ idx: 0, entries }, {
+        while: state => state.idx < state.entries.length,
+        next: state => {
+            const entry = state.entries[state.idx]
+
+            if (!entry.used && prefixMatch({ path: val, name: entry.name })) {
+                mut row = state.entries[state.idx]
+                row.used = true
+            }
+
+            state.idx += 1
+        },
+        return: state => state.entries
+    })
+}
+
+function safeDecode(raw: u8[]): string {
+    const [err, text] = try encoding.decodeUtf8(raw)
+
+    return err.is_null ? text : ""
 }
 
 function value(source: u8[], decoded: u8[], attr: Attribute): u8[] {
@@ -98,7 +189,7 @@ function inspect(req: {
     const deep = val.length >= 9 && bytes.startsWithText(val, 0, "../../../")
 
     const first = match {
-        boundary => items.push({ ...base, text: encoding.decodeUtf8(val) }).value,
+        boundary => items.push({ ...base, text: safeDecode(val) }).value,
         deep => items.push({ ...base, kind: rx_deep }).value,
         _ => items
     }

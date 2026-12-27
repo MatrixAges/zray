@@ -1,0 +1,234 @@
+import encoding from "std:encoding"
+import fs from "std:fs"
+import { Kind } from "std:fs"
+import path from "std:path"
+import strings from "std:string"
+
+import parsePrefixes from "../lint/policy/parse_prefixes"
+import { maximum_source_bytes } from "../sources/const"
+
+import type { PathPrefix } from "../lint/policy/parse_prefixes"
+
+export type ExportEntry = { key: string, target: string }
+
+export type ManifestInfo = {
+    dir: string,
+    name: string,
+    prefixes: PathPrefix[],
+    exports: ExportEntry[]
+}
+
+export type Input = string
+
+export type Output = ManifestInfo
+
+export default function (in: Input): Output {
+    const empty: ManifestInfo = {
+        dir: "",
+        name: "",
+        prefixes: [],
+        exports: []
+    }
+
+    const dir = loop({ cursor: in, found: "" }, {
+        while: s => s.found.is_empty && s.cursor.is_not_empty,
+        next: s => {
+            const candidate = path.join([s.cursor, "pkg.yaml"])
+            const [err, info] = try fs.stat(candidate)
+
+            if (err.is_null && info.kind == Kind.File) {
+                s.found = s.cursor
+            } else {
+                const parent_dir = path.dirname(s.cursor)
+
+                s.cursor = parent_dir == s.cursor ? "" : parent_dir
+            }
+        },
+        return: s => s.found
+    })
+
+    if (dir.is_empty) {
+        return empty
+    }
+
+    const [err, yaml] = try fs.readText({
+        path: path.join([dir, "pkg.yaml"]),
+        max_bytes: maximum_source_bytes
+    })
+
+    if (err.is_not_null) {
+        return empty
+    }
+
+    return {
+        dir,
+        name: parseName(yaml),
+        prefixes: parsePrefixes(yaml),
+        exports: parseExports(yaml)
+    }
+}
+
+function parseName(yaml: string): string {
+    const lines = strings.split([yaml, "\n"])
+
+    return loop({ i: 0, found: "" }, {
+        while: s => s.found.is_empty && s.i < lines.length,
+        next: s => {
+            const raw = cleanLine(lines[s.i])
+            const trimmed = raw.trimmed
+            const not_indented =
+                raw.is_empty || (raw.bytes[0] != ' ' && raw.bytes[0] != '\t')
+
+            if (not_indented && strings.startsWith(trimmed, "name:")) {
+                s.found = unquote(encoding.sliceBytes(trimmed, 5, trimmed.length).trimmed)
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}
+
+function parseExports(yaml: string): ExportEntry[] {
+    const empty: ExportEntry[] = []
+    const lines = strings.split([yaml, "\n"])
+
+    return loop({
+        i: 0,
+        in_exports: false,
+        done: false,
+        out: empty
+    }, {
+        while: s => !s.done && s.i < lines.length,
+        next: s => {
+            const raw = cleanLine(lines[s.i])
+            const trimmed = raw.trimmed
+            const not_indented =
+                raw.is_empty || (raw.bytes[0] != ' ' && raw.bytes[0] != '\t')
+
+            if (trimmed.is_not_empty) {
+                if (!s.in_exports) {
+                    if (not_indented && strings.startsWith(trimmed, "exports:")) {
+                        if (
+                            encoding.sliceBytes(
+                                trimmed,
+                                8,
+                                trimmed.length
+                            ).trimmed.is_empty
+                        ) {
+                            s.in_exports = true
+                        }
+                    }
+                } else if (not_indented) {
+                    s.done = true
+                } else {
+                    const colon = findColon(trimmed)
+
+                    if (colon.is_not_null) {
+                        const key =
+                            unquote(encoding.sliceBytes(trimmed, 0, colon).trimmed)
+                        const target = unquote(
+                            encoding.sliceBytes(
+                                trimmed,
+                                colon + 1,
+                                trimmed.length
+                            ).trimmed
+                        )
+
+                        if (key.is_not_empty && target.is_not_empty) {
+                            s.out = s.out.push({ key, target }).value
+                        }
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function findColon(text: string): u64? {
+    const raw = text.bytes
+    const zero: u8 = 0
+    const none: u64? = null
+
+    return loop({ i: 0, quote: zero, hit: none }, {
+        while: s => s.hit.is_null && s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+
+            if (s.quote.is_not_zero) {
+                if (b == s.quote) {
+                    s.quote = 0
+                }
+            } else if (b == '\'' || b == '"') {
+                s.quote = b
+            } else if (b == ':') {
+                s.hit = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function cleanLine(line: string): string {
+    const no_cr = match line.is_not_empty && line.bytes[line.length - 1] == '\r' {
+        true => encoding.sliceBytes(line, 0, line.length - 1),
+        _ => line
+    }
+
+    const raw = no_cr.bytes
+    const zero: u8 = 0
+
+    const cut = loop({
+        i: 0,
+        quote: zero,
+        stop: raw.length,
+        done: false
+    }, {
+        while: s => !s.done && s.i < raw.length,
+        next: s => {
+            const b = raw[s.i]
+
+            if (s.quote.is_not_zero) {
+                if (b == s.quote) {
+                    s.quote = 0
+                }
+            } else if (b == '\'' || b == '"') {
+                s.quote = b
+            } else {
+                const delim = s.i.is_zero || raw[s.i - 1] == ' ' || raw[s.i - 1] == '\t'
+
+                if (b == '#' && delim) {
+                    s.stop = s.i
+                    s.done = true
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.stop
+    })
+
+    return encoding.sliceBytes(no_cr, 0, cut)
+}
+
+function unquote(text: string): string {
+    if (text.length < 2) {
+        return text
+    }
+
+    const first = text.bytes[0]
+    const last = text.bytes[text.length - 1]
+    const single = first == '\'' && last == '\''
+    const double = first == '"' && last == '"'
+
+    if (single || double) {
+        return encoding.sliceBytes(text, 1, text.length - 1)
+    }
+
+    return text
+}

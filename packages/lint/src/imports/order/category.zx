@@ -1,5 +1,7 @@
 import bytes from "std:bytes"
 
+import numericParent from "./numeric_parent"
+
 import type { Classified, Item } from "./model"
 
 export type Input = Item
@@ -7,38 +9,39 @@ export type Input = Item
 export type Output = Classified
 
 export default function (in: Input): Output {
+    if (in.prefix) {
+        return { category: 0, group: 0 }
+    }
+
     const is_at_prefix =
         in.path.length >= 2 && in.path[0] == '@' && in.path[1] != '/'
 
     const is_caret = in.path.is_not_empty && in.path[0] == '^'
-    const is_dots = in.path.length >= 4 && in.path[0] == '.' && in.path[1] == '.'
-
-    const has_num_parent =
-        is_dots && in.path[2] >= '0' && in.path[2] <= '9'
-
-    const is_num_parent =
-        has_num_parent && bytes.indexOfScalar(in.path, 0, '/').is_not_null
+    const is_num_parent = numericParent(in.path).is_not_null
 
     const kind: u8 = match {
-        bytes.startsWithText(in.path, 0, "std:") => 0,
-        bytes.startsWithText(in.path, 0, "zig:") => 1,
-        bytes.startsWithText(in.path, 0, "c:") => 2,
-        bytes.startsWithText(in.path, 0, "@/") => 4,
-        is_at_prefix || is_caret => 5,
-        bytes.startsWithText(in.path, 0, "./") ||
-            bytes.startsWithText(in.path, 0, "../") ||
-            is_num_parent => 6,
+        bytes.startsWithText(in.path, 0, "std:") => 1,
+        bytes.startsWithText(in.path, 0, "zig:") => 2,
+        bytes.startsWithText(in.path, 0, "c:") => 3,
+        bytes.startsWithText(in.path, 0, "@/") => 5,
+        is_at_prefix => 6,
+        is_caret => 7,
+        is_num_parent => 8,
+        bytes.startsWithText(in.path, 0, "../../") => 9,
+        bytes.startsWithText(in.path, 0, "../") => 10,
+        bytes.startsWithText(in.path, 0, "./") => 11,
+        _ => 4
+    }
+
+    if (in.type_only) {
+        return { category: 11 + kind, group: 4 }
+    }
+
+    const group: u8 = match {
+        kind <= 4 => 1,
+        kind <= 7 => 2,
         _ => 3
     }
 
-    const category: u8 = kind + (in.type_only ? 7 : 0)
-
-    const group: u8 = match {
-        category >= 7 => 3,
-        category >= 6 => 2,
-        category >= 4 => 1,
-        _ => 0
-    }
-
-    return { category, group }
+    return { category: kind, group }
 }

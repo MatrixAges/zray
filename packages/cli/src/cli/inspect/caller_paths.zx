@@ -1,0 +1,273 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import path from "std:path"
+import strings from "std:string"
+
+import resolveAncestorSpec from "./caller_ancestor"
+
+import type { LocalPrefix } from "../lint/policy/model"
+import type { ManifestInfo } from "./manifest"
+
+export type CallerContext = {
+    file: string,
+    root: string,
+    symbol: string,
+    unique: bool,
+    caller_dir: string,
+    caller_pkg: ManifestInfo,
+    target_pkg: ManifestInfo,
+    local_prefixes: LocalPrefix[]
+}
+
+export type Input = { ctx: CallerContext, spec: string }
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { ctx, spec } = in
+
+    if (strings.startsWith(spec, "@") && !strings.startsWith(spec, "@/")) {
+        const slash = bytes.indexOfScalar(spec.bytes, 0, '/')
+
+        if (slash.is_not_null && slash >= 2) {
+            const key = encoding.sliceBytes(spec, 1, slash)
+            const matched = ctx.local_prefixes.find(entry => entry.name == key)
+
+            if (matched.is_not_null) {
+                const tail = encoding.sliceBytes(spec, slash + 1, spec.length)
+                const base = trimPrefixBase(matched.target, false)
+
+                if (base.is_not_empty && tail.is_not_empty) {
+                    return resolveNonLocal(ctx, `${base}/${tail}`)
+                }
+
+                return []
+            }
+        }
+    }
+
+    return resolveNonLocal(ctx, spec)
+}
+
+function resolveNonLocal(ctx: CallerContext, spec: string): string[] {
+    if (strings.startsWith(spec, "@/")) {
+        const local = spec.slice(2, spec.length)
+        const base_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
+
+        return [
+            path.normalize(path.join([base_root, "src", local])),
+            path.normalize(path.join([base_root, local]))
+        ]
+    }
+
+    if (strings.startsWith(spec, "@")) {
+        return resolvePkgPrefix(ctx, spec)
+    }
+
+    if (strings.startsWith(spec, "^")) {
+        const anc_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
+
+        return resolveAncestorSpec({ caller_dir: ctx.caller_dir, root: anc_root, spec })
+    }
+
+    const starts_up = spec.length >= 4 && strings.startsWith(spec, "..")
+    const is_num = starts_up && spec.bytes[2] >= '1' && spec.bytes[2] <= '9'
+
+    if (is_num) {
+        return resolveNumericSpec(ctx, spec)
+    }
+
+    if (strings.startsWith(spec, "~")) {
+        return resolvePackageSpec(ctx, spec)
+    }
+
+    if (path.isAbsolute(spec)) {
+        return [path.normalize(spec)]
+    }
+
+    const pkg_cands = resolvePackageSpec(ctx, spec)
+
+    return pkg_cands.push(path.normalize(path.join([ctx.caller_dir, spec]))).value
+}
+
+function resolvePkgPrefix(ctx: CallerContext, spec: string): string[] {
+    const slash = bytes.indexOfScalar(spec.bytes, 0, '/')
+
+    if (slash.is_null || slash < 2) {
+        return []
+    }
+
+    const key = encoding.sliceBytes(spec, 0, slash)
+    const tail = encoding.sliceBytes(spec, slash + 1, spec.length)
+
+    const prefixes = match ctx.caller_pkg.dir.is_not_empty {
+        true => ctx.caller_pkg.prefixes,
+        _ => ctx.target_pkg.prefixes
+    }
+
+    const matched = prefixes.find(entry => entry.name == key)
+
+    if (matched.is_null || tail.is_empty) {
+        return []
+    }
+
+    const clean = trimPrefixBase(matched.target, true)
+    const empty_rel = clean.is_empty || clean == "."
+
+    const rel = match empty_rel {
+        true => tail,
+        _ => `${clean}/${tail}`
+    }
+
+    const base_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
+
+    return [
+        path.normalize(path.join([base_root, rel])),
+        path.normalize(path.join([base_root, "src", rel]))
+    ]
+}
+
+function resolvePackageSpec(ctx: CallerContext, spec: string): string[] {
+    const pkg = ctx.target_pkg
+    const empty: string[] = []
+
+    if (pkg.dir.is_empty || pkg.name.is_empty) {
+        return empty
+    }
+
+    if (spec == pkg.name) {
+        const hits = pkg.exports.filter(entry => entry.key == ".").value
+
+        const root_paths = hits.map(
+            entry => path.resolve({ cwd: pkg.dir, paths: [entry.target] })
+        ).value
+
+        return root_paths.concat([
+            path.normalize(path.join([pkg.dir, "src", "main"])),
+            path.normalize(path.join([pkg.dir, "main"]))
+        ]).value
+    }
+
+    if (!strings.startsWith(spec, `${pkg.name}/`)) {
+        return empty
+    }
+
+    const sub = encoding.sliceBytes(spec, pkg.name.length + 1, spec.length)
+
+    const hits_dot = pkg.exports.filter(entry => entry.key == `./${sub}`).value
+    const hits_raw = pkg.exports.filter(entry => entry.key == sub).value
+
+    const paths_dot = hits_dot.map(
+        entry => path.resolve({ cwd: pkg.dir, paths: [entry.target] })
+    ).value
+
+    const paths_raw = hits_raw.map(
+        entry => path.resolve({ cwd: pkg.dir, paths: [entry.target] })
+    ).value
+
+    return paths_dot
+        .concat(paths_raw).value
+        .concat([
+            path.normalize(path.join([pkg.dir, "src", sub])),
+            path.normalize(path.join([pkg.dir, sub]))
+        ]).value
+}
+
+function resolveNumericSpec(ctx: CallerContext, spec: string): string[] {
+    const slash = bytes.indexOfScalar(spec.bytes, 0, '/')
+    const no_slash = slash.is_null || slash <= 2
+
+    if (no_slash || spec.bytes[2] == '0') {
+        return []
+    }
+
+    const parsed = loop({ i: 2, n: 0, valid: true }, {
+        while: s => s.valid && s.i < slash,
+        next: s => {
+            const b = spec.bytes[s.i]
+
+            if (b < '0' || b > '9') {
+                s.valid = false
+            } else {
+                const digit: u64 = b - '0'
+                const next_n = s.n * 10 + digit
+
+                if (next_n > 64) {
+                    s.valid = false
+                } else {
+                    s.n = next_n
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (!parsed.valid || parsed.n.is_zero) {
+        return []
+    }
+
+    const tail = encoding.sliceBytes(spec, slash + 1, spec.length)
+
+    if (tail.is_empty) {
+        return []
+    }
+
+    const pkg_dir = ctx.caller_pkg.dir
+
+    const walked = loop({ step: 0, cur: ctx.caller_dir, ok: true }, {
+        while: s => s.ok && s.step < parsed.n,
+        next: s => {
+            const next_dir = path.dirname(s.cur)
+
+            if (next_dir == s.cur) {
+                s.ok = false
+            } else if (pkg_dir.is_not_empty && !isInside(pkg_dir, next_dir)) {
+                s.ok = false
+            } else {
+                s.cur = next_dir
+                s.step += 1
+            }
+        }
+    })
+
+    if (!walked.ok) {
+        return []
+    }
+
+    return [path.normalize(path.join([walked.cur, tail]))]
+}
+
+function isInside(root: string, target: string): bool {
+    if (root == target) {
+        return true
+    }
+
+    if (!strings.startsWith(target, root)) {
+        return false
+    }
+
+    return root.is_empty || strings.endsWith(root, "/") ||
+        encoding.sliceBytes(target, root.length, root.length + 1) == "/"
+}
+
+function trimPrefixBase(text: string, strip_dot: bool): string {
+    const stripped = match strip_dot {
+        true => loop({ value: text }, {
+            while: s => strings.startsWith(s.value, "./"),
+            next: s => {
+                s.value = encoding.sliceBytes(s.value, 2, s.value.length)
+            },
+            return: s => s.value
+        }),
+        _ => text
+    }
+
+    return loop({ end: stripped.length }, {
+        while: s => s.end.is_positive && stripped.bytes[s.end - 1] == '/',
+        next: s => {
+            s.end -= 1
+        },
+        return: s => encoding.sliceBytes(stripped, 0, s.end)
+    })
+}

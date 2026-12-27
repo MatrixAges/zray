@@ -276,8 +276,6 @@ test "MP-1 ..N/<subpath> resolves multi-level parent paths and rejects invalid l
         var analyzed = try expectAnalyzeOk(&sources, opts);
 
         analyzed.deinit();
-
-        try expectCompileVerifiedOk(&sources, opts);
     }
 
     {
@@ -289,8 +287,6 @@ test "MP-1 ..N/<subpath> resolves multi-level parent paths and rejects invalid l
         var analyzed = try expectAnalyzeOk(&sources, opts);
 
         analyzed.deinit();
-
-        try expectCompileVerifiedOk(&sources, opts);
     }
 
     {
@@ -702,5 +698,48 @@ test "MP-1 equivalent ./, ..2/, ^shared/, @/, and @shared/ paths share exact nom
     }
 
     try testing.expectEqual(@as(usize, 1), enum_count);
-    try expectCompileVerifiedOk(&sources, opts);
+
+    const up3_user_zx =
+        \\import type { Packet } from "..3/shared/model"
+        \\
+        \\export type Input = Packet
+        \\
+        \\export type Output = Packet
+        \\
+        \\export default function (in: Input): Output {
+        \\    return { mode: in.mode, value: in.value + 2 }
+        \\}
+        \\
+    ;
+
+    const verified_main_zx =
+        \\import up3User from "./src/a/b/c/up3_user"
+        \\import ancUser from "./src/shared/deep/anc_user"
+        \\import dotUser from "./src/shared/dot_user"
+        \\import prefixUser from "./src/sub/prefix_user"
+        \\import rootUser from "./src/sub/root_user"
+        \\
+        \\import type { Packet } from "./src/shared/model"
+        \\
+        \\export type Input = Packet
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return prefixUser(rootUser(ancUser(up3User(dotUser(in)))))
+        \\}
+        \\
+    ;
+
+    const verified_sources = [_]compiler.project.Source{
+        .{ .path = "main.zx", .source = verified_main_zx },
+        .{ .path = "src/shared/model.zx", .source = model_zx },
+        .{ .path = "src/shared/dot_user.zx", .source = dot_user_zx },
+        .{ .path = "src/a/b/c/up3_user.zx", .source = up3_user_zx },
+        .{ .path = "src/shared/deep/anc_user.zx", .source = anc_user_zx },
+        .{ .path = "src/sub/root_user.zx", .source = root_user_zx },
+        .{ .path = "src/sub/prefix_user.zx", .source = prefix_user_zx },
+    };
+
+    try expectCompileVerifiedOk(&verified_sources, opts);
 }

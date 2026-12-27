@@ -90,6 +90,20 @@ export default function (in: Input): Output {
 
             state.out = state.out.push({
                 ...item,
+                path_start: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: item.path_start,
+                    is_end: false
+                }),
+                path_end: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: item.path_end,
+                    is_end: true
+                }),
                 start: remapOffset({
                     edits,
                     added,

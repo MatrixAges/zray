@@ -1,0 +1,87 @@
+import strings from "std:string"
+
+import type { LocalPrefix } from "../lint/policy/model"
+import type { Token } from "./model"
+
+export type Input = Token[]
+
+export type Output = LocalPrefix[]
+
+export default function (in: Input): Output {
+    const empty: LocalPrefix[] = []
+
+    return loop({ i: 0, out: empty }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const cur = in[s.i].text
+
+            if (cur == "import" && s.i + 4 < in.length) {
+                const is_prefix = in[s.i + 1].text == "prefix"
+                const name = in[s.i + 2].text
+                const is_from = in[s.i + 3].text == "from"
+                const val = in[s.i + 4].text
+
+                const ok = is_prefix && name != "from" && is_from
+
+                if (ok && isQuoted(val)) {
+                    s.out = s.out.push({
+                        name,
+                        target: val.slice(1, val.length - 1)
+                    }).value
+                }
+            } else if (cur == "<" && s.i + 1 < in.length) {
+                if (in[s.i + 1].text == "Prefix") {
+                    const parsed = parseRxPrefix(in, s.i + 2)
+
+                    if (parsed.is_not_null) {
+                        s.out = s.out.push(parsed).value
+                    }
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}
+
+function parseRxPrefix(toks: Token[], start: u64): LocalPrefix? {
+    const res = loop({
+        i: start,
+        as_name: "",
+        from_val: "",
+        done: false
+    }, {
+        while: s => !s.done && s.i < toks.length,
+        next: s => {
+            const t = toks[s.i].text
+
+            if (t == ">") {
+                s.done = true
+            } else if (s.i + 2 < toks.length && toks[s.i + 1].text == "=") {
+                const val = toks[s.i + 2].text
+
+                if (isQuoted(val)) {
+                    if (t == "as") {
+                        s.as_name = val.slice(1, val.length - 1)
+                    } else if (t == "from") {
+                        s.from_val = val.slice(1, val.length - 1)
+                    }
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (res.as_name.is_not_empty && res.from_val.is_not_empty) {
+        return { name: res.as_name, target: res.from_val }
+    }
+
+    return null
+}
+
+function isQuoted(text: string): bool {
+    return text.length >= 2 && strings.startsWith(text, "\"") &&
+        strings.endsWith(text, "\"")
+}

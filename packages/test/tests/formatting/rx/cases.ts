@@ -99,6 +99,25 @@ const cases: Array<Case> = [
         source: '<Gateway>\n\n <Route method="GET" path="/a" service="missing" />\n\n <Route method="POST" path="/b" service="absent" />\n</Gateway>\n',
         expected:
             '<Gateway>\n    <Route method="GET" path="/a" service="missing" />\n    <Route method="POST" path="/b" service="absent" />\n</Gateway>\n'
+    },
+    {
+        name: 'Prefix declarations hoist to top of Module sorted alphabetically by as',
+        file: 'prefix_hoist.rx',
+        source: '<Module>\n    <Type from="@alpha/model" as="Model" />\n\n    <Args in={Model.Input} out={Model.Output} />\n\n    <Prefix as="zeta" from="^anc/zeta" />\n    <Call fn="@zeta/step" in={$in} />\n    <Prefix as="alpha" from="./alpha" />\n\n    <Return value={$ctx.step} />\n</Module>\n',
+        expected:
+            '<Module>\n    <Prefix as="alpha" from="./alpha" />\n    <Prefix as="zeta" from="^anc/zeta" />\n\n    <Type from="@alpha/model" as="Model" />\n\n    <Args in={Model.Input} out={Model.Output} />\n\n    <Call fn="@zeta/step" in={$in} />\n\n    <Return value={$ctx.step} />\n</Module>\n'
+    },
+    {
+        name: 'Prefix and attribute ..1/ and ..2/ paths normalize to ../ and ../../',
+        file: 'normalize_paths.rx',
+        source: '<Module>\n    <Prefix as="p" from="..1/sub" />\n\n    <Type from="..1/model" as="Model" />\n\n    <Args in={Model.Input} out={Model.Output} />\n\n    <Call module="..1/flow" in={$in} />\n    <Call fn="..2/ops.normalize" in={$ctx.flow} />\n\n    <Return value={$ctx.normalize} />\n</Module>\n',
+        expected:
+            '<Module>\n    <Prefix as="p" from="../sub" />\n\n    <Type from="../model" as="Model" />\n\n    <Args in={Model.Input} out={Model.Output} />\n\n    <Call module="../flow" in={$in} />\n\n    <Call fn="../../ops.normalize" />\n\n    <Return value={$ctx.normalize} />\n</Module>\n'
+    },
+    {
+        name: 'normalized Prefix and relative attributes are idempotent',
+        file: 'normalize_idempotent.rx',
+        source: '<Module>\n    <Prefix as="alpha" from="../sub" />\n    <Prefix as="beta" from="..3/deep" />\n\n    <Type from="../model" as="Model" />\n\n    <Args in={Model.Input} out={Model.Output} />\n\n    <Call module="../flow" in={$in} />\n\n    <Call fn="../../ops.normalize" />\n\n    <Return value={$ctx.normalize} />\n</Module>\n'
     }
 ]
 

@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import memory from "memory"
 
 import { classify } from "../order"
+import normalizePath from "./normalize_path"
 import sortUnits from "./sort_units"
 import trailingEnd from "./trailing_end"
 
@@ -20,8 +21,16 @@ export type Input = {
 export type Output = Edit?
 
 export default function (in: Input): Output {
-    if (in.stop - in.start < 2) {
+    if (in.stop <= in.start) {
         return null
+    }
+
+    if (in.stop - in.start == 1) {
+        const single = in.imports[in.start]
+
+        if (bytes.equals(single.path, normalizePath(single.path))) {
+            return null
+        }
     }
 
     const empty_units: Unit[] = []
@@ -29,7 +38,8 @@ export default function (in: Input): Output {
     const units = loop({ index: in.start, out: empty_units }, {
         while: state => state.index < in.stop,
         next: state => {
-            const item = in.imports[state.index]
+            const raw_item = in.imports[state.index]
+            const item = { ...raw_item, path: normalizePath(raw_item.path) }
             const next_limit = match {
                 state.index + 1 < in.stop => in.imports[state.index + 1].start,
                 _ => in.limit
@@ -65,11 +75,15 @@ export default function (in: Input): Output {
                 const pair = classify({
                     left: {
                         path: previous.path,
+                        name: previous.name,
+                        prefix: previous.prefix,
                         type_only: previous.type_only,
                         start: previous.start
                     },
                     right: {
                         path: item.path,
+                        name: item.name,
+                        prefix: item.prefix,
                         type_only: item.type_only,
                         start: item.start
                     }
@@ -78,10 +92,48 @@ export default function (in: Input): Output {
                 state.out = state.out.push(pair.same_group ? nl : blank).value
             }
 
-            const slice =
-                memory.borrowU8Range(in.source, item.start, unit.end - item.start)
+            const after_start = item.path_start >= item.start
+            const ordered_span = item.path_end >= item.path_start
+            const within_unit = item.path_end <= unit.end
 
-            state.out = state.out.push(slice).value
+            const valid_span = (
+                - after_start
+                - and ordered_span
+                - and within_unit
+            )
+
+            const original_path = match valid_span {
+                true => memory.borrowU8Range(
+                    in.source,
+                    item.path_start,
+                    item.path_end - item.path_start
+                ),
+                _ => item.path
+            }
+
+            if (valid_span && !bytes.equals(item.path, original_path)) {
+                const before = memory.borrowU8Range(
+                    in.source,
+                    item.start,
+                    item.path_start - item.start
+                )
+
+                const after = memory.borrowU8Range(
+                    in.source,
+                    item.path_end,
+                    unit.end - item.path_end
+                )
+
+                state.out = state.out.push(before).value
+                state.out = state.out.push(item.path).value
+                state.out = state.out.push(after).value
+            } else {
+                const slice =
+                    memory.borrowU8Range(in.source, item.start, unit.end - item.start)
+
+                state.out = state.out.push(slice).value
+            }
+
             state.index += 1
         },
         return: state => state.out

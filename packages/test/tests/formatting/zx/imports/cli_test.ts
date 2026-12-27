@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import cases, { containers } from './cli_cases.ts'
 import createFixture from './cli_fixture.ts'
@@ -16,10 +16,17 @@ for (const entry of [...cases, ...containers]) {
             try {
                 const source = entry.source.replaceAll('\n', newline)
                 const expected = entry.expected.replaceAll('\n', newline)
-                const path = join(fixture.root, 'imports.zx')
+                const relPath = 'file' in entry && typeof entry.file === 'string' ? entry.file : 'imports.zx'
+                const path = join(fixture.root, relPath)
 
+                mkdirSync(dirname(path), { recursive: true })
                 writeFileSync(path, source)
-                writeFileSync(join(fixture.root, 'pkg.yaml'), 'malformed: [ project\n')
+                writeFileSync(
+                    join(fixture.root, 'pkg.yaml'),
+                    'manifest' in entry && typeof entry.manifest === 'string'
+                        ? entry.manifest
+                        : 'malformed: [ project\n'
+                )
                 if (source.includes('zig:zeta')) {
                     writeFileSync(
                         join(fixture.root, 'zeta.d.zx'),
@@ -28,7 +35,7 @@ for (const entry of [...cases, ...containers]) {
                 }
 
                 if (imports) {
-                    const original_lint = fixture.run(['lint', 'imports.zx'])
+                    const original_lint = fixture.run(['lint', relPath])
 
                     assert.equal(original_lint.status, source === expected ? 0 : 1, original_lint.stderr)
                     assert.equal(original_lint.stdout, '')
@@ -36,19 +43,21 @@ for (const entry of [...cases, ...containers]) {
                     if (source !== expected)
                         assert.match(
                             original_lint.stderr,
-                            /^imports\.zx:\d+:\d+: spacing: import order or grouping does not match built-in rules; run zxc format\n$/
+                            new RegExp(
+                                `^${relPath.replaceAll('.', '\\.')}:\\d+:\\d+: spacing: import order or grouping does not match built-in rules; run zxc format\\n$`
+                            )
                         )
                     else assert.equal(original_lint.stderr, '')
                 }
 
-                const formatted = fixture.run(['format', 'imports.zx'])
+                const formatted = fixture.run(['format', relPath])
 
                 assert.equal(formatted.status, 0, formatted.stderr)
                 assert.equal(formatted.stderr, '')
                 assert.equal(formatted.stdout, expected)
                 assert.equal(readFileSync(path, 'utf8'), source)
 
-                const checked = fixture.run(['format', 'imports.zx', '--check'])
+                const checked = fixture.run(['format', relPath, '--check'])
 
                 assert.equal(checked.status, source === expected ? 0 : 1, checked.stderr)
                 assert.equal(checked.stdout, '')
@@ -59,21 +68,21 @@ for (const entry of [...cases, ...containers]) {
 
                 assert.equal(readFileSync(path, 'utf8'), source)
 
-                const written = fixture.run(['format', 'imports.zx', '--write'])
+                const written = fixture.run(['format', relPath, '--write'])
 
                 assert.equal(written.status, 0, written.stderr)
                 assert.equal(written.stdout, '')
                 assert.equal(readFileSync(path, 'utf8'), expected)
 
-                const repeated = fixture.run(['format', 'imports.zx'])
+                const repeated = fixture.run(['format', relPath])
 
                 assert.equal(repeated.status, 0, repeated.stderr)
                 assert.equal(repeated.stdout, expected)
                 assert.equal(readFileSync(path, 'utf8'), expected)
 
                 for (const argv of [
-                    ['lint', 'imports.zx'],
-                    ['format', 'imports.zx', '--check']
+                    ['lint', relPath],
+                    ['format', relPath, '--check']
                 ]) {
                     const clean = fixture.run(argv)
 

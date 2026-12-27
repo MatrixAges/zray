@@ -235,13 +235,13 @@ flowchart LR
 - [x] **`MP-1`（作用域包切换 `~scope/pkg`、`pkg.yaml` `prefixes` 清单支持 + `..N/` 与 `^<dir>/` 解析底座；免自举源码新语法）**：
     - 完成 `packages/pkgs`、`packages/cli`、`packages/compiler/src/zx/modules/specifier/` 对 `~scope/pkg` 的切换（禁包名 `@`，保持 `workspace:~` / `workspace:~scope/b@^2.0.0` 零歧义）并同步迁移 `packages/test/tests/` 下 11 个存量 `@scope/...` 测试文件 + 新增旧 `@scope/pkg` 报错提示测试；
     - 落地 `pkg.yaml` `prefixes` 字段解码/序列化/缓存指纹/`manifest_loader.zig` 透传，以及 ZX + RX 共用路径核的 `@<pkg_prefix>/...`、`..N/...`（含包根越界阻断）与 `^<dir>/...`（含多层同名祖先歧义阻断），补齐正反例与模块唯一身份单测。
-- [ ] **`MP-2`（ZX `import prefix` / RX `<Prefix>` + `zxc format` + `zxc lint` + `zxc map/show` 全工具链闭环；前置：`MP-1` `[x]`）**：
+- [x] **`MP-2`（ZX `import prefix` / RX `<Prefix>` + `zxc format` + `zxc lint` + `zxc map/show` 全工具链闭环；前置：`MP-1` `[x]`）**：
     - 落地 ZX 上下文 `import prefix <name> from "<base>"`（保留 `import prefix from "./prefix"` 默认导入兼容）与 RX `<Prefix as="..." from="..." />`；
-    - 落地 `zxc format`（顶部前缀排版、新导入分组排序、`..1/`/`..2/` 展开与 `≥3` 层 `../../../` 自动折叠 `..N/`）、`zxc lint`（`prefix-shadow-conflict`、`unused-prefix`、`ambiguous-ancestor-prefix`、展开后 Barrel 6 规则校验）及 `zxc map`/`zxc show --callers`/`report-unreferenced` 适配，补齐格式化幂等与 Lint 正反例测试。
+    - 落地 `zxc format`（顶部前缀排版、新导入分组排序、`..1/`/`..2/` 实时展开与 `≥3` 层原始 `../../../` 折叠 `..N/` 辅助实现；实时开启推迟至 `MP-4` 以免阻塞 `MP-3` 三阶段自编译）、`zxc lint`（`prefix-shadow-conflict`、`unused-prefix`、`ambiguous-ancestor-prefix`、展开后 Barrel 6 规则校验）及 `zxc map`/`zxc show --callers`/`report-unreferenced` 适配，补齐格式化幂等与 Lint 正反例测试。
 - [ ] **`MP-3`（三阶段自编译不动点与新 `stage0` 晋升；前置：`MP-2` `[x]`）**：
     - 清缓存执行 `stage0 -> stage1 -> stage2 -> stage3`，确认 `stage2 == stage3` 逐字节一致且空闲隔离 `smoke_stage1.py` 编译耗时与峰值 RSS 零退化，正式晋升新 `stage0` 并更新 `.zig-cache/.cleanup-keep`。
-- [ ] **`MP-4`（现有代码改造第一批：清零全仓 `348` 处原始 `≥3` 层 `../../../` 并启用阻断 Lint；前置：`MP-3` `[x]`）**：
-    - 全量归位 `compiler`/`cli`/`lint`/`genz` 中跨包越界相对路径与同包 `≥3` 层 `../../../`，确认生成 `.zig` 逐字节不变、`unref == 0`，并将 `zxc lint` 手写原始 `≥3` 层 `../` 升格为阻断 error。
+- [ ] **`MP-4`（现有代码改造第一批：清零全仓 `348` 处原始 `≥3` 层 `../../../` 并启用实时折叠与阻断 Lint；前置：`MP-3` `[x]`）**：
+    - 全量归位 `compiler`/`cli`/`lint`/`genz` 中跨包越界相对路径与同包 `≥3` 层 `../../../`，确认生成 `.zig` 逐字节不变、`unref == 0`，启用 `zxc format` `≥3` 层 `../../../` 自动折叠 `..N/` 并将 `zxc lint` 手写原始 `≥3` 层 `../` 升格为阻断 error。
 - [ ] **`MP-5`（现有代码改造第二、三批：四大包 `pkg.yaml` `prefixes` 落地、深层 `@/` 与 `^<dir>/` 瘦身及高密度文件局部 `prefix` 抽取；前置：`MP-4` `[x]`）**：
     - 为 `compiler`/`genz`/`cli`/`lint` 配置 `pkg.yaml` `prefixes`，批量收敛 `2,663` 处超长 `@/a/b/c/...` 与同子系统 `^<dir>/`，对 `71–176` 个高密度重复前缀文件抽取 `import prefix` / `<Prefix>` + `zxc format --write` 折叠单行；验证生成 `.zig` 逐字节一致、`zxc lint` 全仓零告警、`smoke_stage1.py` 零退化。
 - [ ] **`MP-6`（全仓规范、技能与官网四语种文档同步及防漂移闭环；前置：`MP-5` `[x]`）**：
