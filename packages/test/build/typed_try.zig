@@ -9,7 +9,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path(b.fmt("tests/language/expressions/typed_try/native_contract/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }) });
 
@@ -26,7 +26,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path(b.fmt("tests/language/expressions/typed_try/analysis/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }) });
 
@@ -43,7 +43,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path(b.fmt("tests/language/expressions/typed_try/library/{s}_test.zig", .{name})),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }) });
 

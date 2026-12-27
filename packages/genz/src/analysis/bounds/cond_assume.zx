@@ -52,16 +52,16 @@ function pushSlot(base: CondAssumptions, slot: CondSlot): Output {
         return { ca: base, matched: none }
     }
 
-    const res = loop({ items: base.items, len: base.len, done: false }, {
-        while: s => !s.done,
-        next: s => {
-            s.items[s.len] = slot
-            s.len += 1
-            s.done = true
-        }
-    })
+    const next_ca = copy(base)
 
-    return { ca: { len: res.len, items: res.items }, matched: none }
+    writeSlot(mut next_ca, slot)
+
+    return { ca: next_ca, matched: none }
+}
+
+function writeSlot(mut ca: CondAssumptions, slot: CondSlot): void {
+    ca.items[ca.len] = slot
+    ca.len += 1
 }
 
 function matchSlot(base: CondAssumptions, key: PathKey): bool? {

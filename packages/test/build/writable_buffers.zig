@@ -129,7 +129,7 @@ fn compilerRoot(b: *std.Build, compiler: *std.Build.Dependency, comptime file: [
         .root_source_file = b.path(dir ++ file),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
     });
 
     root.addImport("compiler", compiler.module("compiler"));

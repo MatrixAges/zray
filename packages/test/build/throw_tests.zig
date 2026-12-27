@@ -8,7 +8,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path(directory ++ "/rejection_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
 
@@ -16,7 +16,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path(directory ++ "/compile.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler.module("compiler") },
             .{ .name = "rx", .module = compiler.module("rx") },

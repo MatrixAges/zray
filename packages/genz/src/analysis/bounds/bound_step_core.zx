@@ -1,0 +1,354 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import binaryBound from "./binary_bound"
+import { StepAction, StepCoreInput, StepDecision } from "./bound_step_types"
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
+import literal from "./literal"
+import member from "./member"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import unsignedLimits from "./unsigned_limits"
+import unwrapScopes from "./unwrap_scopes"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { KnownBound, PreparedTarget } from "./bound_step_types"
+import type { CondAssumptions } from "./cond_assume"
+import type { Alias, PathKey } from "./model"
+
+export type Input = StepCoreInput
+
+export type Output = StepDecision
+
+export default function (in: Input): Output {
+    return match in {
+        StepCoreInput.Prepare(p) => prepareStep(p),
+        StepCoreInput.Finish(f) => StepDecision.Action(finishStep(f))
+    }
+}
+
+function prepareStep(
+    p: {
+        expressions: Expressions,
+        aliases: Alias[],
+        ca: CondAssumptions,
+        id: u32,
+        proj_field?: u32,
+        proj_limit: u64
+    }
+): StepDecision {
+    if (p.proj_field.is_not_null) {
+        return prepareProjected(
+            p.expressions,
+            p.omit("expressions", "proj_field"),
+            p.proj_field
+        )
+    }
+
+    const { expressions } = p
+
+    const resolved = source({ expressions, aliases: p.aliases, id: p.id })
+    const id = resolved.value
+    const type_id = expressions.types[id]
+
+    if (!isUnsigned(type_id)) {
+        return StepDecision.Action(StepAction.StopInvalid)
+    }
+
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Integer) {
+        const value = literal({ expressions, id })
+
+        if (value.is_null) {
+            return StepDecision.Action(StepAction.StopInvalid)
+        }
+
+        return StepDecision.Action(
+            StepAction.StopValue({ base: value, max_fact: no_fact, clear_proj: false })
+        )
+    }
+
+    return StepDecision.NeedKnown({
+        target: {
+            id,
+            kind,
+            key: resolved.key,
+            limit: unsignedLimits(type_id).maximum,
+            is_proj: false
+        }
+    })
+}
+
+function prepareProjected(
+    expressions: Expressions,
+    ctx: {
+        aliases: Alias[],
+        ca: CondAssumptions,
+        id: u32,
+        proj_limit: u64
+    },
+    fld: u32
+): StepDecision {
+    const aliases_changed = expressions.kinds[ctx.id] == ExpressionKind.Scope
+
+    const unwrapped = match {
+        aliases_changed => unwrapScopes({
+            expressions,
+            aliases: ctx.aliases,
+            start: ctx.id
+        }),
+        _ => { id: ctx.id, aliases: ctx.aliases }
+    }
+
+    const cur_aliases = aliases_changed ? unwrapped.aliases : ctx.aliases
+    const no_aliases: Alias[]? = null
+    const next_aliases: Alias[]? = aliases_changed ? unwrapped.aliases : no_aliases
+    const resolved = source({ expressions, aliases: cur_aliases, id: unwrapped.id })
+    const id = resolved.value
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const selected = member({ expressions, id, field: fld })
+
+        if (selected.is_null) {
+            return StepDecision.Action(StepAction.StopInvalid)
+        }
+
+        const act = StepAction.Continue({
+            id: selected,
+            clear_proj: true,
+            scope_aliases: next_aliases
+        })
+
+        return StepDecision.Action(act)
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const next_id = resolveConditional(expressions, cur_aliases, { ca: ctx.ca, id })
+
+        if (next_id.is_not_null) {
+            const act = StepAction.Continue({
+                id: next_id,
+                clear_proj: false,
+                scope_aliases: next_aliases
+            })
+
+            return StepDecision.Action(act)
+        }
+
+        const act = StepAction.Branch({
+            id,
+            base: ctx.proj_limit,
+            max_fact: no_fact,
+            scope_aliases: next_aliases
+        })
+
+        return StepDecision.Action(act)
+    }
+
+    const base_key = resolved.key
+
+    if (base_key.valid && base_key.field_depth < 2) {
+        const d = base_key.field_depth
+
+        const proj_key: PathKey = {
+            ...base_key,
+            field_depth: d.is_zero ? 1 : 2,
+            field0: d.is_zero ? fld : base_key.field0,
+            field1: d.is_zero ? 0 : fld
+        }
+
+        return StepDecision.NeedKnown({
+            target: {
+                id,
+                kind,
+                key: proj_key,
+                limit: ctx.proj_limit,
+                is_proj: true
+            },
+            scope_aliases: next_aliases
+        })
+    }
+
+    const act = StepAction.StopValue({
+        base: ctx.proj_limit,
+        max_fact: no_fact,
+        clear_proj: false,
+        scope_aliases: next_aliases
+    })
+
+    return StepDecision.Action(act)
+}
+
+function finishStep(
+    f: {
+        expressions: Expressions,
+        aliases: Alias[],
+        ca: CondAssumptions,
+        target: PreparedTarget,
+        known?: KnownBound,
+        can_branch: bool,
+        ops_full: bool
+    }
+): StepAction {
+    const { expressions, target } = f
+
+    const has_known = f.known.is_not_null
+    const known_bound = has_known ? f.known.bound : 0
+    const known_fact = has_known ? f.known.fact_idx : no_fact
+    const use_known = has_known && known_bound < target.limit
+    const maximum: u64 = use_known ? known_bound : target.limit
+    const max_fact: u32 = use_known ? known_fact : no_fact
+    const can_follow = !has_known || f.ca.len.is_positive
+
+    if (target.is_proj) {
+        return stopOrFollow(target, { can_follow, base: maximum, max_fact })
+    }
+
+    const id = target.id
+    const kind = target.kind
+
+    if (kind == ExpressionKind.Unary) {
+        return stepUnary(expressions, id, { maximum, max_fact })
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const next_id = resolveConditional(expressions, f.aliases, { ca: f.ca, id })
+
+        if (next_id.is_not_null) {
+            return StepAction.Continue({ id: next_id, clear_proj: false })
+        }
+
+        if (f.can_branch) {
+            return StepAction.Branch({ id, base: maximum, max_fact })
+        }
+
+        return StepAction.StopValue({ base: maximum, max_fact, clear_proj: false })
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const lhs_id = expressions.lhs[id]
+        const base = source({ expressions, aliases: f.aliases, id: lhs_id })
+        const bk = expressions.kinds[base.value]
+        const proj_ok = bk == ExpressionKind.Conditional || bk == ExpressionKind.Scope
+
+        if (proj_ok && can_follow) {
+            return StepAction.Project({
+                id: base.value,
+                field: expressions.rhs[id],
+                limit: maximum
+            })
+        }
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const result = binaryBound({
+            expressions,
+            aliases: f.aliases,
+            id,
+            maximum,
+            stop: has_known || f.ops_full
+        })
+
+        if (result.step.is_not_null) {
+            const step = result.step
+
+            return StepAction.PushOp({ id: step.id, op: step.op, amt: step.amt })
+        }
+
+        const mf = result.base < maximum ? no_fact : max_fact
+
+        return stopOrFollow(target, { can_follow, base: result.base, max_fact: mf })
+    }
+
+    return stopOrFollow(target, { can_follow, base: maximum, max_fact })
+}
+
+function stopOrFollow(
+    target: PreparedTarget,
+    ctx: { can_follow: bool, base: u64, max_fact: u32 }
+): StepAction {
+    if (ctx.can_follow) {
+        return StepAction.FollowLessVar({
+            id: target.id,
+            key: target.key,
+            fallback_base: ctx.base,
+            fallback_fact: ctx.max_fact,
+            clear_proj: target.is_proj
+        })
+    }
+
+    return StepAction.StopValue({
+        base: ctx.base,
+        max_fact: ctx.max_fact,
+        clear_proj: target.is_proj
+    })
+}
+
+function stepUnary(
+    expressions: Expressions,
+    id: u32,
+    info: { maximum: u64, max_fact: u32 }
+): StepAction {
+    const uop = decodeUnaryOperator(expressions.rhs[id])
+    const operand = expressions.lhs[id]
+    const operand_type = expressions.types[operand]
+
+    if (uop == UnaryOperator.Widen) {
+        if (!isUnsigned(operand_type)) {
+            return StepAction.StopInvalid
+        }
+
+        return StepAction.Continue({ id: operand, clear_proj: false })
+    }
+
+    const bit_count =
+        uop == UnaryOperator.IntClz ||
+        uop == UnaryOperator.IntCtz ||
+        uop == UnaryOperator.IntPopCount
+
+    if (bit_count && isUnsigned(operand_type)) {
+        const width = unsignedLimits(operand_type).width
+        const base = width <= info.maximum ? width : info.maximum
+        const max_fact = width <= info.maximum ? no_fact : info.max_fact
+
+        return StepAction.StopValue({ base, max_fact, clear_proj: false })
+    }
+
+    return StepAction.StopValue({
+        base: info.maximum,
+        max_fact: info.max_fact,
+        clear_proj: false
+    })
+}
+
+function resolveConditional(
+    expressions: Expressions,
+    aliases: Alias[],
+    ctx: { ca: CondAssumptions, id: u32 }
+): u32? {
+    const ck = condKey({
+        expressions,
+        aliases,
+        id: expressions.rhs[ctx.id]
+    })
+
+    if (ck.is_null) {
+        return null
+    }
+
+    const matched = condAssume({ ca: ctx.ca, action: CondAction.Match(ck.key) }).matched
+
+    if (matched.is_null) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[ctx.id]
+    const take_yes = matched != ck.negated
+
+    return expressions.extra[first + (take_yes ? 0 : 1)]
+}

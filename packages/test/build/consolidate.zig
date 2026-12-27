@@ -11,7 +11,7 @@ pub fn addTestRun(
     optimize: std.builtin.OptimizeMode,
     module: *std.Build.Module,
 ) *std.Build.Step {
-    if (optimize == .safe and module.strip == null) module.strip = true;
+    if ((optimize == .safe or optimize == .fast) and module.strip == null) module.strip = true;
 
     const clean_name = b.allocator.dupe(u8, name) catch @panic("out of memory");
 

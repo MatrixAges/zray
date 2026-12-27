@@ -96,7 +96,7 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - 支持标量、枚举及一维标量/枚举数组；不支持函数调用、读取 State、结构体、元组、二维嵌套数组、可空类型或 `Vec`。不抽取 0/1 起点或空集合等结构值。
 - **运算符集合与缺失运算符**：
     - **不存在的运算符**：无 `===`、`!==`、`>>>`、`**`、`++`、`--`，也无 `as` 强转。
-    - 算术：`+` `-` `*` `/` `%`；复合赋值（限 `loop` 状态与 `State` draft）：`+=` `-=` `*=` `/=` `%=`。
+    - 算术：`+` `-` `*` `/` `%`；复合赋值（限 `mut` 绑定/参数、`loop` 状态与 `State` draft）：`+=` `-=` `*=` `/=` `%=`。
     - 无溢出检查回绕算术：`+%` `-%` `*%`；无符号饱和减：`-|`（无 `+|` / `*|`）。
     - 位运算：`&` `|` `^` `~` `<<` `>>`（移位右侧操作数必须为无符号整数）。
     - 逻辑与空合并：`&&` `||` `!` `??`。
@@ -196,14 +196,42 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
     - 仅在必须保留旧值快照时显式 `const next = copy(in.items).push(x).value`；
     - 在 `loop` 中更新已独占的状态字段时直接写 `s.items = s.items.push(x).value`，编译器自动原地扩容，**绝对不要加 `copy(s.items)`**。
 
-#### 可写局部缓冲（零额外分配）
+#### 可变绑定 `mut`、`mut` 参数与可写局部缓冲（零额外分配）
 
 - 构造调用不写泛型参数 `<T>`，依靠左侧目标类型推导：
     ```zx
     const buf: u8[] = Array.withCapacity(in.len)
     const counts: u32[] = Array.filled(in.len, 0)
     ```
-- **严格位置约束**：下标写入 `s.buf[i] = val` **只能在 `loop` 的 `next` 块内部，且仅限修改 `loop` 的状态参数字段**；必须先把 `buf` 放入 `loop` 初始状态对象，不能直接修改外层局部变量。
+- **局部 `mut` 投影绑定**：对独占局部变量、`loop` 状态字段、元素下标或 `Map` 槽位建立可变投影（右值必须是位置表达式或 `map.get(k) ?? init`，不可直接写字面量或构造调用），即可直接做 `=`、`+=`/`-=` 等赋值与下标写入：
+    ```zx
+    const buf: u32[] = Array.filled(in.len, 0)
+    mut xs = buf
+
+    xs[0] = 1
+    mut node = s.nodes[i]
+    node.count += 1
+    mut bucket = s.m.get(k) ?? []
+    bucket = bucket.push(v).value
+    ```
+- **`mut` 函数参数与调用点**：私有或导出 ZX 函数可声明 `mut` 参数（含 `mut` 参数的函数总参数上限为 31），外层调用点必须在对应实参前写 `mut`；位于 `mut` 函数或 `mut` 投影内部向下转发时，允许省略调用点 `mut`（Scale A 转发）：
+    ```zx
+    function step(mut nodes: u64[], mut cur: State): void {
+        nodes[0] += 1
+        cur.count += 1
+        bumpLeaf(nodes)
+    }
+
+    const extra = step(mut local_nodes, mut local_cur)
+    ```
+- **直接下标写入范围**：`List`（`T[]`）、`FixedArray<T, N>` 与 `AlignedSlice<T, A>` 可通过局部 `mut` 绑定、`mut` 函数参数或 `loop` 的 `next` 状态字段（`s.buf[i] = val`）直接按 `[i]` 原地写入（`Vec` 与 `string` 元素不可原地改写）。
+- **`MVS-2` 边界（`E1..E5`）**：
+    - `E1`：只读根（函数入参 `in` / `in.*`、`useState` 快照、模块 `export const`、`walk` `frame`、`loop` 捕获的外层只读绑定）不可作为 `mut` 传入、投影或写入；
+    - `E2`：外层调用 `mut` 参数必须在实参前写 `mut`（仅 `mut` 函数/投影内部转发可省略），非 `mut` 参数禁止多写 `mut`；
+    - `E3`：同一调用或活性区间内禁止重叠读写或双重 `mut` 借用（如 `step(mut s.nodes, s.nodes.length)`、`swap(mut a[i], mut a[j])`、`both(mut s.st, mut s.st.nodes)`，或在 `mut` 投影存活期间读取其父容器）；
+    - `E4`：零逃逸——`mut` 绑定/投影不可经 `return` 返回、不可跨闭包（`.map`/`.parallelMap`、`async Task`）或生成器 `yield` 捕获、`extern "c"` 函数禁用 `mut` 参数；
+    - `E5`：RX 编排边界（`<Call>`/`<Module>`/`<Loop>`）严禁调用含 `mut` 参数的 ZX 函数，保持 RX 模块边界纯值进出。
+- **严禁单轮假 `loop` 绕写**：更新局部结构体或 `FixedArray` 时直接用局部 `mut` 投影或 `mut` 辅助函数，**严禁**写成 `loop({ ..., done: false }, { while: s => !s.done, next: s => { ...; s.done = true } })` 假循环。
 
 ### 2.6 控制流、表达式、循环、`walk` 与私有函数
 
@@ -411,7 +439,7 @@ const out: { state: State, value: Value } = walk({
     - 内建方法：按道比较 `.eq`/`.ne`/`.lt`/`.lteq`/`.gt`/`.gteq`（返回 `Vec<bool, N>`）；掩码选择 `mask.select(yes_vec, no_vec)`；内建规约属性 `.reduce_add`/`.reduce_and`/`.reduce_or`/`.reduce_max`/`.reduce_min`。
     - 硬件 SIMD 辅助模块 `import simd from "std:simd"` 提供：`loadVec16/32/64`（及 `*Padded`、`loadVec8U16`/`loadVec4U32`/`loadVec2U64`/`loadVec4U64`）、`tableLookup16/64/128`、`tableLookup16Or`、`pairAdd16`、`shufflePrev16`、`movemask16`/`movemaskBulk64`、`boolMask16`/`boolMaskBulk64`、`prefixXor64`、`bytePopCount64`、`popCountU64x4`、`widen*`/`truncate*`、`zipLo16`/`zipHi16`/`unzipEven16`/`unzipOdd16`、`loadDeinterleave3/4`/`interleave3/4`、`u64x4ToBytesLe`。
 - **栈定长数组 `FixedArray<T, N>`**：`const arr: FixedArray<u32, 8> = FixedArray.filled(0)`，需要切片时调用 `.toArray()`。
-  元素也可以是结构体。假设 `empty_slot` 和 `item` 都是 `Slot` 结构体，下面的循环用 `item` 填充前 `count` 个槽位，最多写 4 项。先检查容量，再在 `next` 内按下标原地写入栈上的数组，整个过程无需堆分配。只有前 `len` 项有效。
+  元素也可以是结构体。单次或局部原地修改先绑定 `const` 再用局部 `mut` 投影（`mut view = arr; view[0] = item`）或传给 `mut` 参数函数（禁止包单轮假 `loop`）；真正需要按条件迭代多轮时，再在 `loop` 的 `next` 内按 `s.slots[s.len] = item` 原地写入栈上数组，全程零堆分配：
     ```zx
     const slots: FixedArray<Slot, 4> = FixedArray.filled(empty_slot)
     return loop({ slots, len: 0 }, {

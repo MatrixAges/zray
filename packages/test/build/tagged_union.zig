@@ -10,7 +10,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = b.path("tests/language/types/tagged_union/compile.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }),
     });
@@ -51,7 +51,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
                 .root_source_file = b.path(b.fmt("tests/language/types/tagged_union/{s}_test.zig", .{name})),
                 .target = target,
                 .optimize = optimize,
-                .strip = if (optimize == .safe) true else null,
+                .strip = if (optimize == .safe or optimize == .fast) true else null,
                 .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
             }),
         });

@@ -61,7 +61,7 @@ pub fn add(
             .root_source_file = b.path("tests/midend/mem_lowering/compile.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler.module("compiler") },
             },

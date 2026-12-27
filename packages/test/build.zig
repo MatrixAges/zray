@@ -6,7 +6,7 @@ fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.bu
     if (!target.query.isNative()) return 0;
     if (optimize == .debug) return 64;
 
-    if (optimize == .safe or optimize == .small) {
+    if (optimize == .safe or optimize == .small or optimize == .fast) {
         const cpus: u32 = @intCast(std.Thread.getCpuCount() catch 4);
 
         return @min(@max(cpus, 4), 4);
@@ -19,7 +19,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
-    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
+    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small/Fast, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
     const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
@@ -287,7 +287,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/collections/s4a2b_loop_string_copy_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -306,7 +306,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/builtin_properties_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -328,7 +328,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs2b_system_memory_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -350,7 +350,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/m2a_system_memory_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -370,7 +370,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/m2b_parallel_map_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -400,7 +400,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/m4_provider_monomorphization_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -422,7 +422,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs2c_cabi_export_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -454,7 +454,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs2d_privileged_bindings_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -478,7 +478,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/fs3a_source_capability_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -506,7 +506,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/dx123_diagnostics_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -528,7 +528,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/dx46_capacity_exhaustiveness_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -572,7 +572,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/shortcut_lint_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -595,7 +595,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/integer_widening_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -616,7 +616,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ergonomics/expression_list_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -636,7 +636,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/rx/union_switch_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -658,7 +658,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/literals_patterns_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -680,7 +680,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/collections/find_append_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -700,7 +700,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/private_functions_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -722,7 +722,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/walk_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -744,7 +744,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/language/pipeline_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -767,7 +767,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/generators/census_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -790,7 +790,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/generators/cursor/cursor_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -813,7 +813,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/state/root.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -836,7 +836,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/collections/s4b1_map_set_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -855,7 +855,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/collections/bt16_runtime_opt_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
         },
@@ -1251,7 +1251,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ownership/returns_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "allocation_testing", .module = allocation_testing },
@@ -1273,7 +1273,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ownership/mut_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "lint", .module = compiler.module("lint") },
@@ -1295,7 +1295,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("tests/ownership/mut_lowering_test.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler_mod },
                 .{ .name = "rx", .module = compiler.module("rx") },
@@ -1320,7 +1320,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path(spec.path),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler_mod },
                 .{ .name = "rx", .module = compiler.module("rx") },
@@ -1342,7 +1342,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/ownership/bt17_memory_model_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -1377,7 +1377,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path(spec.path),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler_mod },
                 .{ .name = "rx", .module = compiler.module("rx") },
@@ -1601,7 +1601,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("tests/state/ref_host_gen.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{
                 .{ .name = "compiler", .module = compiler_mod },
                 .{ .name = "rx", .module = compiler.module("rx") },

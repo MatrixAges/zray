@@ -1655,7 +1655,14 @@ fn expectLoopConflict(source: []const u8, witness: []const u8) !void {
 
     defer result.deinit();
 
-    try testing.expect(result == .diagnostic);
+    if (result != .diagnostic) {
+        std.debug.print("expectLoopConflict: expected diagnostic, got bundle\n", .{});
+
+        return error.TestUnexpectedResult;
+    }
+
+    errdefer std.debug.print("expectLoopConflict: code={t}, msg={s}\n", .{ result.diagnostic.code, result.diagnostic.message });
+
     try testing.expectEqual(.ownership, result.diagnostic.code);
     try testing.expect(contains(result.diagnostic.message, "error[ownership-conflict]"));
     try testing.expect(contains(result.diagnostic.message, witness));
@@ -1729,4 +1736,370 @@ test "DX-75: discarded slice growth would leave the mutable caller with an obsol
         \\    })
         \\}
     , "list.push");
+}
+
+fn expectOwnershipError(source: []const u8, witness: []const u8) !void {
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    var result = try compiler.compileProjectModulesVerified(testing.allocator, .{
+        .io = testing.io,
+        .sources = &.{.{ .path = "main.zx", .source = source }},
+        .project = .{ .entry = "main.zx", .root_dir = "/project" },
+        .writer = &sink.writer,
+    });
+
+    defer result.deinit();
+
+    try testing.expect(result == .diagnostic);
+    try testing.expectEqual(.ownership, result.diagnostic.code);
+    try testing.expect(contains(result.diagnostic.message, witness));
+}
+
+test "DX-79: readonly input slice forwarded into mut loop state and rebound via field MutWrite compiles without copy or conflict" {
+    var tmp = try compileMutLoop(
+        \\export type Alias = { id: u64, val: u64 }
+        \\
+        \\export type StepState = { aliases: Alias[], opt_aliases?: Alias[], total: u64 }
+        \\
+        \\export type Input = { aliases: Alias[], next: Alias[], opt?: Alias[] }
+        \\
+        \\export type Output = { total: u64, len: u64, opt_len: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, total: 0, len: 0, opt_len: 0 }, {
+        \\        while: k => k.i < 2,
+        \\        next: k => {
+        \\            const out = outerWrapper(in.aliases, in.next, in.opt)
+        \\
+        \\            k.total += out.total
+        \\            k.len = out.len
+        \\            k.opt_len = out.opt_len
+        \\            k.i += 1
+        \\        },
+        \\        return: k => ({ total: k.total, len: k.len, opt_len: k.opt_len })
+        \\    })
+        \\}
+        \\
+        \\function outerWrapper(aliases: Alias[], next: Alias[], opt: Alias[]?): Output {
+        \\    return innerRunner(aliases, next, opt)
+        \\}
+        \\
+        \\function innerRunner(aliases: Alias[], next: Alias[], opt: Alias[]?): Output {
+        \\    const init_state: StepState = { aliases, opt_aliases: opt, total: 0 }
+        \\
+        \\    const res = loop({ i: 0, st: init_state }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            step(mut s.st, next)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.st
+        \\    })
+        \\
+        \\    return {
+        \\        total: res.total,
+        \\        len: res.aliases.length,
+        \\        opt_len: res.opt_aliases.or_empty.length
+        \\    }
+        \\}
+        \\
+        \\function step(mut st: StepState, next: Alias[]): void {
+        \\    const head = st.aliases.first
+        \\
+        \\    if (head.is_not_null) {
+        \\        st.total += head.val
+        \\    }
+        \\
+        \\    st.aliases = next
+        \\    st.opt_aliases = next
+        \\}
+    );
+
+    defer tmp.cleanup();
+
+    const Result = struct { total: u64, len: u64, opt_len: u64 };
+
+    try expectRun(
+        tmp.dir,
+        "{\"aliases\":[{\"id\":1,\"val\":10}],\"next\":[{\"id\":2,\"val\":25},{\"id\":3,\"val\":5}],\"opt\":null}",
+        Result{ .total = 70, .len = 2, .opt_len = 2 },
+        0,
+    );
+}
+
+test "DX-79: readonly fallback slice bound into ctx alongside mut state while step rebinds s.opt_aliases" {
+    var tmp = try compileMutLoop(
+        \\export type Alias = { id: u64, val: u64 }
+        \\
+        \\export type StepState = { i: u64, opt_aliases?: Alias[], sum: u64 }
+        \\
+        \\export type Ctx = { aliases: Alias[], extra: u64 }
+        \\
+        \\export type Input = { aliases: Alias[], next: Alias[] }
+        \\
+        \\export type Output = { sum: u64, len: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return run(in.aliases, in.next)
+        \\}
+        \\
+        \\function run(aliases: Alias[], next: Alias[]): Output {
+        \\    const empty_opt: Alias[]? = null
+        \\    const init_state: StepState = { i: 0, opt_aliases: empty_opt, sum: 0 }
+        \\
+        \\    return loop(init_state, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            const cur = s.opt_aliases ?? aliases
+        \\            const ctx: Ctx = { aliases: cur, extra: s.i }
+        \\
+        \\            step(ctx, mut s, next)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ sum: s.sum, len: s.opt_aliases.or_empty.length })
+        \\    })
+        \\}
+        \\
+        \\function step(ctx: Ctx, mut s: StepState, next: Alias[]): void {
+        \\    const head = ctx.aliases.first
+        \\
+        \\    if (head.is_not_null) {
+        \\        s.sum += head.val + ctx.extra
+        \\    }
+        \\
+        \\    s.opt_aliases = next
+        \\}
+    );
+
+    defer tmp.cleanup();
+
+    const Result = struct { sum: u64, len: u64 };
+
+    try expectRun(
+        tmp.dir,
+        "{\"aliases\":[{\"id\":1,\"val\":10}],\"next\":[{\"id\":2,\"val\":25},{\"id\":3,\"val\":5}]}",
+        Result{ .sum = 36, .len = 2 },
+        0,
+    );
+}
+
+test "DX-79: struct rebinds readonly sibling field while indexed write mutates owned sibling field" {
+    var tmp = try compileMutLoop(
+        \\export type Pair = { ro: u64[], owned: u64[] }
+        \\
+        \\export type Input = { ro: u64[], other: u64[] }
+        \\
+        \\export type Output = { ro: u64[], owned: u64[] }
+        \\
+        \\export default function (in: Input): Output {
+        \\    return run(in.ro, in.other)
+        \\}
+        \\
+        \\function run(ro: u64[], other: u64[]): Output {
+        \\    const owned: u64[] = Array.filled(2, 1)
+        \\    const init: Pair = { ro, owned }
+        \\
+        \\    return loop({ i: 0, pair: init }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            step(mut s.pair, other)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.pair
+        \\    })
+        \\}
+        \\
+        \\function step(mut s: Pair, other: u64[]): void {
+        \\    if (s.owned.is_empty) {
+        \\        throw error.Empty
+        \\    }
+        \\
+        \\    s.ro = other
+        \\    s.owned[0] = 99
+        \\}
+    );
+
+    defer tmp.cleanup();
+
+    const Result = struct { ro: []const u64, owned: []const u64 };
+
+    try expectRun(
+        tmp.dir,
+        "{\"ro\":[10,20],\"other\":[30,40,50]}",
+        Result{ .ro = &.{ 30, 40, 50 }, .owned = &.{ 99, 1 } },
+        1,
+    );
+}
+
+test "DX-79 negative: genuine slice push, indexed write, and MutProject write on forwarded readonly input still fail with ownership-conflict" {
+    try expectLoopConflict(
+        \\export type Alias = { id: u64 }
+        \\
+        \\export type State = { aliases: Alias[] }
+        \\
+        \\export type Input = { aliases: Alias[], extra: Alias }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: k => k.i < 2,
+        \\        next: k => {
+        \\            k.acc += run(in.aliases, in.extra)
+        \\            k.i += 1
+        \\        },
+        \\        return: k => k.acc
+        \\    })
+        \\}
+        \\
+        \\function run(aliases: Alias[], extra: Alias): u64 {
+        \\    return loop({ i: 0, st: { aliases } }, {
+        \\        while: s => s.i < 1,
+        \\        next: s => {
+        \\            step(mut s.st, extra)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.st.aliases.length
+        \\    })
+        \\}
+        \\
+        \\function step(mut s: State, extra: Alias): void {
+        \\    s.aliases = s.aliases.push(extra).value
+        \\}
+    , "captured from outside the enclosing loop");
+
+    try expectLoopConflict(
+        \\export type State = { xs: u64[] }
+        \\
+        \\export type Input = { xs: u64[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: k => k.i < 2,
+        \\        next: k => {
+        \\            k.acc += run(in.xs)
+        \\            k.i += 1
+        \\        },
+        \\        return: k => k.acc
+        \\    })
+        \\}
+        \\
+        \\function run(xs: u64[]): u64 {
+        \\    return loop({ i: 0, st: { xs } }, {
+        \\        while: s => s.i < 1,
+        \\        next: s => {
+        \\            step(mut s.st)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.st.xs.length
+        \\    })
+        \\}
+        \\
+        \\function step(mut s: State): void {
+        \\    if (s.xs.is_empty) {
+        \\        return
+        \\    }
+        \\
+        \\    s.xs[0] = 99
+        \\}
+    , "captured from outside the enclosing loop");
+
+    try expectLoopConflict(
+        \\export type Row = { val: u64 }
+        \\
+        \\export type State = { rows: Row[] }
+        \\
+        \\export type Input = { rows: Row[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: k => k.i < 2,
+        \\        next: k => {
+        \\            k.acc += run(in.rows)
+        \\            k.i += 1
+        \\        },
+        \\        return: k => k.acc
+        \\    })
+        \\}
+        \\
+        \\function run(rows: Row[]): u64 {
+        \\    return loop({ i: 0, st: { rows } }, {
+        \\        while: s => s.i < 1,
+        \\        next: s => {
+        \\            step(mut s.st)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.st.rows.length
+        \\    })
+        \\}
+        \\
+        \\function step(mut s: State): void {
+        \\    if (s.rows.is_empty) {
+        \\        return
+        \\    }
+        \\
+        \\    mut row = s.rows[0]
+        \\
+        \\    row.val = 1
+        \\}
+    , "captured from outside the enclosing loop");
+}
+
+test "DX-79 negative: overlapping live borrow across mut step fails with ownership diagnostic" {
+    try expectOwnershipError(
+        \\export type Alias = { id: u64 }
+        \\
+        \\export type StepState = { aliases: Alias[], total: u64 }
+        \\
+        \\export type Input = { aliases: Alias[], next: Alias[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const st: StepState = { aliases: in.aliases, total: 0 }
+        \\    const snap = st.aliases
+        \\
+        \\    step(mut st, in.next)
+        \\
+        \\    return snap.length
+        \\}
+        \\
+        \\function step(mut st: StepState, next: Alias[]): void {
+        \\    st.aliases = next
+        \\    st.total += 1
+        \\}
+    , "overlapping access");
+
+    try expectOwnershipError(
+        \\export type Alias = { id: u64 }
+        \\
+        \\export type StepState = { i: u64, opt_aliases?: Alias[], total: u64 }
+        \\
+        \\export type Input = { aliases: Alias[], next: Alias[] }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty_opt: Alias[]? = null
+        \\    const init_state: StepState = { i: 0, opt_aliases: empty_opt, total: 0 }
+        \\
+        \\    return loop(init_state, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            step(s.opt_aliases ?? in.aliases, mut s, in.next)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+        \\
+        \\function step(cur: Alias[], mut s: StepState, next: Alias[]): void {
+        \\    s.total += cur.length
+        \\    s.opt_aliases = next
+        \\}
+    , "overlapping access");
 }

@@ -9,7 +9,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.
             .root_source_file = b.path("tests/standard/resources/bytes/compile_zx_bytes.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
         }),
     });

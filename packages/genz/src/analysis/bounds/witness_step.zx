@@ -1,28 +1,18 @@
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
-import {
-    BinaryOperator,
-    ExpressionKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
+import { BinaryOperator } from "core/expression_table/kinds"
 
-import binaryBound from "./binary_bound"
-import condAssume from "./cond_assume"
-import { CondAction } from "./cond_assume"
-import condKey from "./cond_key"
+import boundStepCore from "./bound_step_core"
+import { StepAction, StepCoreInput, StepDecision } from "./bound_step_types"
 import followLessVar from "./follow_less_var"
-import literal from "./literal"
-import source from "./source"
-import isUnsigned from "./unsigned"
-import unsignedLimits from "./unsigned_limits"
-import directFactUpper from "./witness_direct_upper"
-import stepProjected from "./witness_step_projected"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { KnownBound, PreparedTarget } from "./bound_step_types"
 import type { CondAssumptions } from "./cond_assume"
 import type { Alias, Fact, PathKey } from "./model"
 import type { Overrides } from "./witness_cond"
 import type { OpChain } from "./witness_ops"
-import type { State } from "./witness_step_projected"
 
 export type Input = {
     expressions: Expressions,
@@ -51,6 +41,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const no_aliases: Alias[]? = null
+    const no_proj: u32? = null
+    const no_op: BinaryOperator? = null
+    const zero_u64: u64 = 0
+
     const res = loop({
         id: in.root,
         aliases: in.aliases,
@@ -68,258 +63,264 @@ export default function (in: Input): Output {
         next: s => {
             s.steps += 1
 
-            if (s.proj_field.is_not_null) {
-                s = stepProjected({
-                    expressions: in.expressions,
-                    facts: in.facts,
-                    fact_c: in.fact_c,
-                    ov: in.ov,
-                    ca: in.ca,
-                    can_branch: in.can_branch,
-                    state: s
+            const prep = boundStepCore(StepCoreInput.Prepare({
+                expressions: in.expressions,
+                aliases: s.aliases,
+                ca: in.ca,
+                id: s.id,
+                proj_field: s.proj_field,
+                proj_limit: s.proj_limit
+            }))
+
+            const decision = match prep {
+                StepDecision.Action(act) => ({ action: act, aliases: no_aliases }),
+                StepDecision.NeedKnown(need) => ({
+                    action: finishKnown(
+                        in,
+                        {
+                            aliases: need.scope_aliases ?? s.aliases,
+                            target: need.target,
+                            ops_full: s.ops.len >= s.ops.items.length
+                        }
+                    ),
+                    aliases: need.scope_aliases
                 })
-            } else {
-                s = stepScalar(in, s)
             }
+
+            if (decision.aliases.is_not_null) {
+                s.aliases = decision.aliases
+            }
+
+            const base_out = {
+                id: s.id,
+                aliases: no_aliases,
+                clear_proj: false,
+                proj_field: no_proj,
+                proj_limit: s.proj_limit,
+                op: no_op,
+                amt: zero_u64,
+                base: s.base,
+                valid: false,
+                done: false,
+                conditional: false,
+                used_less_var: false
+            }
+
+            const outcome = match decision.action {
+                StepAction.StopInvalid => { ...base_out, done: true, valid: false },
+                StepAction.StopValue(act) => {
+                    ...base_out,
+                    aliases: act.scope_aliases,
+                    clear_proj: act.clear_proj,
+                    done: true,
+                    valid: true,
+                    base: act.base
+                },
+                StepAction.Continue(act) => {
+                    ...base_out,
+                    aliases: act.scope_aliases,
+                    clear_proj: act.clear_proj,
+                    id: act.id
+                },
+                StepAction.PushOp(act) => {
+                    ...base_out,
+                    id: act.id,
+                    op: act.op,
+                    amt: act.amt
+                },
+                StepAction.Project(act) => {
+                    ...base_out,
+                    id: act.id,
+                    proj_field: act.field,
+                    proj_limit: act.limit
+                },
+                StepAction.Branch(act) => {
+                    ...base_out,
+                    aliases: act.scope_aliases,
+                    id: act.id,
+                    conditional: in.can_branch,
+                    done: true,
+                    valid: true,
+                    base: act.base
+                },
+                StepAction.FollowLessVar(act) => ({
+                    ...base_out,
+                    ...resolveLessVar(in, {
+                        aliases: s.aliases,
+                        used_less_var: s.used_less_var,
+                        ops_full: s.ops.len >= s.ops.items.length,
+                        act
+                    })
+                })
+            }
+
+            if (outcome.aliases.is_not_null) {
+                s.aliases = outcome.aliases
+            }
+
+            if (outcome.clear_proj) {
+                s.proj_field = no_proj
+            }
+
+            if (outcome.proj_field.is_not_null) {
+                s.proj_field = outcome.proj_field
+                s.proj_limit = outcome.proj_limit
+            }
+
+            if (outcome.op.is_not_null && s.ops.len < s.ops.items.length) {
+                s.ops.items[s.ops.len] = { op: outcome.op, amt: outcome.amt }
+                s.ops.len += 1
+            }
+
+            if (outcome.used_less_var) {
+                s.used_less_var = true
+            }
+
+            s.id = outcome.id
+            s.done = outcome.done
+            s.valid = outcome.valid
+            s.conditional = outcome.conditional
+            s.base = outcome.base
         }
     })
 
     return res.omit("aliases", "used_less_var")
 }
 
-function stepScalar(input: Input, cur: State): State {
-    const { expressions } = input
-
-    const resolved = source({ expressions, aliases: cur.aliases, id: cur.id })
-    const id = resolved.value
-    const type_id = expressions.types[id]
-
-    if (!isUnsigned(type_id)) {
-        return { ...cur, done: true, valid: false }
-    }
-
-    const kind = expressions.kinds[id]
-
-    if (kind == ExpressionKind.Integer) {
-        const value = literal({ expressions, id })
-
-        return {
-            ...cur,
-            done: true,
-            valid: value.is_not_null,
-            base: value.or_zero
-        }
-    }
-
-    const type_max = unsignedLimits(type_id).maximum
-
-    const known = directFactUpper({
-        facts: input.facts,
-        fact_c: input.fact_c,
-        ov: input.ov,
-        key: resolved.key
-    })
-
-    const kv = known.or_zero
-    const maximum = known.is_not_null && kv < type_max ? kv : type_max
-
-    if (kind == ExpressionKind.Unary) {
-        return stepUnary(expressions, cur, { id, maximum })
-    }
-
-    if (kind == ExpressionKind.Conditional) {
-        const ck = condKey({
-            expressions,
-            aliases: cur.aliases,
-            id: expressions.rhs[id]
-        })
-
-        const matched = match {
-            ck.is_not_null => condAssume({
-                ca: input.ca,
-                action: CondAction.Match(ck.key)
-            }).matched,
-            _ => null
-        }
-
-        if (ck.is_not_null && matched.is_not_null) {
-            const first: u64 = expressions.lhs[id]
-            const take_yes = matched != ck.negated
-
-            return {
-                ...cur,
-                id: expressions.extra[first + (take_yes ? 0 : 1)]
-            }
-        }
-
-        return {
-            ...cur,
-            id,
-            conditional: input.can_branch,
-            base: maximum,
-            done: true,
-            valid: true
-        }
-    }
-
-    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
-        const base = source({
-            expressions,
-            aliases: cur.aliases,
-            id: expressions.lhs[id]
-        })
-
-        const bk = expressions.kinds[base.value]
-        const proj_ok = bk == ExpressionKind.Conditional || bk == ExpressionKind.Scope
-        const can_proj = proj_ok && (known.is_null || input.ca.len.is_positive)
-
-        if (can_proj) {
-            return {
-                ...cur,
-                id: base.value,
-                proj_field: expressions.rhs[id],
-                proj_limit: maximum
-            }
-        }
-    }
-
-    if (kind == ExpressionKind.Binary) {
-        const result = binaryBound({
-            expressions,
-            aliases: cur.aliases,
-            id,
-            maximum,
-            stop: known.is_not_null || cur.ops.len >= cur.ops.items.length
-        })
-
-        if (result.step.is_not_null) {
-            const step = result.step
-            const next_ops = pushOp(cur.ops, step.op, step.amt)
-
-            return { ...cur, ops: next_ops, id: step.id }
-        }
-
-        if (known.is_null || input.ca.len.is_positive) {
-            const next = tryFollowLessVar(input, cur, { key: resolved.key, cur_id: id })
-
-            if (next.is_not_null) {
-                return next
-            }
-        }
-
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: result.base
-        }
-    }
-
-    if (known.is_null || input.ca.len.is_positive) {
-        const next = tryFollowLessVar(input, cur, { key: resolved.key, cur_id: id })
-
-        if (next.is_not_null) {
-            return next
-        }
-    }
-
-    return {
-        ...cur,
-        done: true,
-        valid: true,
-        base: maximum
-    }
-}
-
-function tryFollowLessVar(
+function finishKnown(
     input: Input,
-    cur: State,
-    target: { key: PathKey, cur_id: u32 }
-): State? {
-    if (cur.used_less_var || !target.key.valid) {
-        return null
+    ctx: { aliases: Alias[], target: PreparedTarget, ops_full: bool }
+): StepAction {
+    const known_u64 = directFactUpper(input, ctx.target.key)
+
+    const known: KnownBound? = match {
+        known_u64.is_not_null => { bound: known_u64, fact_idx: no_fact },
+        _ => null
     }
 
-    const lv = followLessVar({
+    const decision = boundStepCore(StepCoreInput.Finish({
         expressions: input.expressions,
-        aliases: cur.aliases,
-        facts: input.facts,
-        fact_c: input.fact_c,
-        key: target.key,
-        cur_id: target.cur_id
-    })
+        aliases: ctx.aliases,
+        ca: input.ca,
+        target: ctx.target,
+        known,
+        can_branch: input.can_branch,
+        ops_full: ctx.ops_full
+    }))
 
-    if (lv.is_null) {
-        return null
-    }
-
-    if (lv.len.is_positive && cur.ops.len >= cur.ops.items.length) {
-        return null
-    }
-
-    const ops = match {
-        lv.len.is_positive => pushOp(cur.ops, BinaryOperator.Subtract, lv.len),
-        _ => cur.ops
-    }
-
-    return {
-        ...cur,
-        ops,
-        id: lv.rhs_expr,
-        used_less_var: true
+    return match decision {
+        StepDecision.Action(act) => act,
+        StepDecision.NeedKnown(_) => StepAction.StopInvalid
     }
 }
 
-function pushOp(chain: OpChain, op: BinaryOperator, amt: u64): OpChain {
-    const res = loop({ chain, done: false }, {
-        while: s => !s.done,
-        next: s => {
-            s.chain.items[s.chain.len] = { op, amt }
-            s.chain.len += 1
-            s.done = true
+function resolveLessVar(
+    input: Input,
+    ctx: {
+        aliases: Alias[],
+        used_less_var: bool,
+        ops_full: bool,
+        act: {
+            id: u32,
+            key: PathKey,
+            fallback_base: u64,
+            fallback_fact: u32,
+            clear_proj: bool
         }
-    })
-
-    return res.chain
-}
-
-function stepUnary(
-    expressions: Expressions,
-    cur: State,
-    info: { id: u32, maximum: u64 }
-): State {
-    const uop = decodeUnaryOperator(expressions.rhs[info.id])
-    const operand = expressions.lhs[info.id]
-    const op_type = expressions.types[operand]
-
-    if (uop == UnaryOperator.Widen) {
-        if (isUnsigned(op_type)) {
-            return { ...cur, id: operand }
-        }
-
-        return { ...cur, done: true, valid: false }
     }
+): {
+    id: u32,
+    clear_proj: bool,
+    op?: BinaryOperator,
+    amt: u64,
+    used_less_var: bool,
+    done: bool,
+    valid: bool,
+    base: u64
+} {
+    const { act } = ctx
 
-    const bit_cnt =
-        uop == UnaryOperator.IntClz ||
-        uop == UnaryOperator.IntCtz ||
-        uop == UnaryOperator.IntPopCount
+    const no_op: BinaryOperator? = null
+    const zero_u64: u64 = 0
 
-    if (bit_cnt && isUnsigned(op_type)) {
-        const w = unsignedLimits(op_type).width
+    if (!ctx.used_less_var && act.key.valid) {
+        const lv = followLessVar({
+            expressions: input.expressions,
+            aliases: ctx.aliases,
+            facts: input.facts,
+            fact_c: input.fact_c,
+            key: act.key,
+            cur_id: act.id
+        })
 
-        return {
-            ...cur,
-            done: true,
-            valid: true,
-            base: w <= info.maximum ? w : info.maximum
+        if (lv.is_not_null) {
+            const too_many_ops = lv.len.is_positive && ctx.ops_full
+
+            if (!too_many_ops) {
+                return {
+                    id: lv.rhs_expr,
+                    clear_proj: act.clear_proj,
+                    op: lv.len.is_positive ? BinaryOperator.Subtract : no_op,
+                    amt: lv.len,
+                    used_less_var: true,
+                    done: false,
+                    valid: false,
+                    base: zero_u64
+                }
+            }
         }
     }
 
     return {
-        ...cur,
+        id: act.id,
+        clear_proj: act.clear_proj,
+        op: no_op,
+        amt: zero_u64,
+        used_less_var: false,
         done: true,
         valid: true,
-        base: info.maximum
+        base: act.fallback_base
     }
+}
+
+function directFactUpper(input: Input, key: PathKey): u64? {
+    if (!key.valid) {
+        return null
+    }
+
+    const from_fact = checkDirectFact(input, key)
+    const ov = input.ov
+    const none: u64? = null
+
+    return loop({ pos: 0, found: from_fact.is_not_null, bound: from_fact.or_zero }, {
+        while: s => s.pos < ov.len,
+        next: s => {
+            const slot = ov.items[s.pos]
+
+            if (sameKey({ a: slot.key, b: key })) {
+                if (!s.found || slot.bound < s.bound) {
+                    s.found = true
+                    s.bound = slot.bound
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found ? s.bound : none
+    })
+}
+
+function checkDirectFact(input: Input, key: PathKey): u64? {
+    if (input.fact_c == no_fact || input.fact_c >= input.facts.length) {
+        return null
+    }
+
+    const fact = input.facts[input.fact_c]
+
+    const matches =
+        fact.kind == FactKind.LessConst &&
+        fact.len.is_positive &&
+        sameKey({ a: fact.idx, b: key })
+
+    return matches ? fact.len - 1 : null
 }

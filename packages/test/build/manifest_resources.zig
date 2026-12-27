@@ -18,7 +18,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         .root_source_file = root,
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "cli_source", .module = cli.module("cli_source") },
             .{ .name = "cli_abi", .module = cli.module("cli_source").import_table.get("zxc_abi").? },
@@ -47,7 +47,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, compiler: *std.Build.Depen
         .root_source_file = b.path("tests/package_manifest/resources/exports_test.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "manifest", .module = manifest }},
     }) });
 

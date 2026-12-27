@@ -5,7 +5,7 @@ fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.bu
     if (!target.query.isNative()) return 0;
     if (optimize == .debug) return 64;
 
-    if (optimize == .safe or optimize == .small) {
+    if (optimize == .safe or optimize == .small or optimize == .fast) {
         const cpus: u32 = @intCast(std.Thread.getCpuCount() catch 4);
 
         return @min(@max(cpus, 4), 4);
@@ -24,7 +24,7 @@ pub fn build(b: *std.Build) void {
         "Prioritize performance, safety, or binary size",
     ) orelse .safe;
 
-    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
+    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small/Fast, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const test_step = b.step("test", "Run package unit tests");
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
     const embed_zig = b.option(bool, "embed-zig", "Embed the official Zig archive in zxc, as release packages do") orelse false;
