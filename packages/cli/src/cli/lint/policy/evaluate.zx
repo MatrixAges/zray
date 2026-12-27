@@ -81,7 +81,7 @@ export default function (in: Input): Output {
                 const hint =
                     kind == large_input || kind == prefer_loop_throw ||
                     kind == borrowed_param_cow_copy
-                const warning = kind == rx_deep || kind == zx_deep || hint
+                const warning = hint
                 const line = render(
                     request.path,
                     item,
@@ -269,7 +269,7 @@ function render(
 
     const label = match {
         prefix_kind => "error[prefix]",
-        kind == rx_deep || kind == zx_deep => "warning[deep-relative-import]",
+        kind == rx_deep || kind == zx_deep => "error[deep-relative-import]",
         kind == large_input => "hint[large-input]",
         kind == borrowed_param_cow_copy => "hint[borrowed-param-cow-copy]",
         kind == prefer_loop_throw => "hint[prefer-loop-throw]",

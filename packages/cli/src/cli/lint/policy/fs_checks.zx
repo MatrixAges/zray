@@ -133,6 +133,18 @@ export default function (in: Input): Output {
         return {}
     }
 
+    const has_rx = regular(`${target}.rx`) || regular(`${target}/index.rx`)
+    const has_zx = regular(`${target}.zx`) || regular(`${target}/index.zx`)
+
+    const is_rx_target = match {
+        item.extra == "module" => has_rx || !has_zx,
+        _ => has_rx && !has_zx
+    }
+
+    if (is_rx && is_rx_target) {
+        return {}
+    }
+
     const direct = regular(`${target}.zx`) || regular(`${target}.rx`)
 
     if (target == current && !direct) {

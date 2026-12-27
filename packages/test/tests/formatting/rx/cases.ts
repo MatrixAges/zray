@@ -118,6 +118,18 @@ const cases: Array<Case> = [
         name: 'normalized Prefix and relative attributes are idempotent',
         file: 'normalize_idempotent.rx',
         source: '<Module>\n    <Prefix as="alpha" from="../sub" />\n    <Prefix as="beta" from="..3/deep" />\n\n    <Type from="../model" as="Model" />\n\n    <Args in={Model.Input} out={Model.Output} />\n\n    <Call module="../flow" in={$in} />\n\n    <Call fn="../../ops.normalize" />\n\n    <Return value={$ctx.normalize} />\n</Module>\n'
+    },
+    {
+        name: 'Prefix and Call >=3-level ../../../ and ../../../../ fold to ..3/ and ..4/',
+        file: 'fold_deep_paths.rx',
+        source: '<Module>\n    <Prefix as="p" from="../../../../base" />\n\n    <Args in={u64} out={u64} />\n\n    <Call fn="../../../helper" in={$in} />\n\n    <Return value={$ctx.helper} />\n</Module>\n',
+        expected:
+            '<Module>\n    <Prefix as="p" from="..4/base" />\n\n    <Args in={u64} out={u64} />\n\n    <Call fn="..3/helper" in={$in} />\n\n    <Return value={$ctx.helper} />\n</Module>\n'
+    },
+    {
+        name: 'folded ..3/ and ..4/ Prefix and Call paths are idempotent',
+        file: 'fold_deep_paths_idempotent.rx',
+        source: '<Module>\n    <Prefix as="p" from="..4/base" />\n\n    <Args in={u64} out={u64} />\n\n    <Call fn="..3/helper" in={$in} />\n\n    <Return value={$ctx.helper} />\n</Module>\n'
     }
 ]
 

@@ -7,7 +7,7 @@
 
     <If on={!$ctx.render_request.edit.remove}>
         <Call
-            fn="../../../../lint/layout/attribute_required"
+            fn="lint/layout/attribute_required"
             in={[
                 $ctx.render_request.bytes,
                 $ctx.render_request.edit.level,
@@ -16,7 +16,7 @@
         />
 
         <If on={$ctx.attribute_required}>
-            <Call fn="../../lexer/scan" in={$ctx.render_request.bytes} />
+            <Call fn="../../lexer.scan" in={$ctx.render_request.bytes} />
 
             <Call
                 fn="render_ready"
@@ -43,7 +43,7 @@
                     in={[$ctx.render_request, $in.newline, $ctx.render_projection]}
                 />
 
-                <Call module="../../../../lint/layout/entry" />
+                <Call module="lint/layout/entry" />
 
                 <Call
                     fn="render_edit"

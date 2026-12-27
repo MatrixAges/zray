@@ -4,14 +4,14 @@
     <Args in={Document.Spacing} out={u8[]} />
 
     <Call
-        fn="../../../../../lint/syntax/spacing_header"
+        fn="lint/syntax/spacing_header"
         in={[$in.original, $in.program]}
     />
 
     <Call module="document_body" in={$in.program} />
 
     <Call
-        fn="../../../../../lint/syntax/boundaries"
+        fn="lint/syntax/boundaries"
         in={[$ctx.document_body, $in.program.private_functions]}
     />
 
@@ -26,17 +26,17 @@
     />
 
     <Call
-        fn="../../../../../lint/imports/plan/plan"
+        fn="lint/imports/plan/plan"
         in={$ctx.remap_spacing.header.pick("source", "comments", "imports")}
     />
 
     <Call
-        fn="../../../../../lint/spacing/header"
+        fn="lint/spacing/header"
         in={$ctx.remap_spacing.header}
     />
 
     <Call
-        fn="../../../../../lint/spacing/body"
+        fn="lint/spacing/body"
         in={[
             $in.formatted,
             $ctx.remap_spacing.header.comments,
@@ -45,12 +45,12 @@
     />
 
     <Call
-        fn="../../../../../lint/source/merge"
+        fn="lint/source/merge"
         in={{ ordered: $ctx.plan, header: $ctx.header, body: $ctx.body }}
     />
 
     <Call
-        fn="../../../../../lint/source/apply_edits"
+        fn="lint/source/apply_edits"
         in={[$in.formatted, $ctx.merge]}
     />
 

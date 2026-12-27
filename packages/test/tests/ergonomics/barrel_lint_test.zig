@@ -177,5 +177,5 @@ test "H-barrel-1: index.zx local-exports-only and min-sources rules" {
     );
 
     try std.testing.expectEqual(@as(usize, 1), deep.len);
-    try expectHas(deep, "prefer package-root @/ import");
+    try expectHas(deep, "replace >=3-level relative path with ^<dir>/, ..N/, or @/");
 }

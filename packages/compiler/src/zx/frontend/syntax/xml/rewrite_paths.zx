@@ -1,9 +1,8 @@
 import encoding from "std:encoding"
 import strings from "std:string"
+import { applyEdits } from "lint/source"
 
-import { applyEdits } from "../../../../lint/source"
-
-import type { Edit } from "../../../../lint/source"
+import type { Edit } from "lint/source"
 import type { Document } from "./layout_model"
 
 export type Input = Document
@@ -67,5 +66,22 @@ function rewritePrefix(raw: string): string? {
         return `../../${rest}`
     }
 
-    return null
+    const counted = loop({ pos: 0, count: 0 }, {
+        while: state =>
+            state.pos + 3 <= raw.length &&
+            encoding.sliceBytes(raw, state.pos, state.pos + 3) == "../",
+        next: state => {
+            state.count += 1
+            state.pos += 3
+        },
+        return: state => state
+    })
+
+    if (counted.count < 3 || counted.pos >= raw.length) {
+        return null
+    }
+
+    const tail = encoding.sliceBytes(raw, counted.pos, raw.length)
+
+    return `..${counted.count}/${tail}`
 }

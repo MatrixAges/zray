@@ -367,7 +367,7 @@ test "deep-relative-import lint flags >=3-level relative imports and ignores sha
     );
 
     try std.testing.expectEqual(@as(usize, 2), dirty.len);
-    try expectHasMessage(dirty, "prefer package-root @/ import");
+    try expectHasMessage(dirty, "replace >=3-level relative path with ^<dir>/, ..N/, or @/");
 
     const clean = try lint.source.collectDeepRelativeImports(alloc,
         \\import a from "./a"

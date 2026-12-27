@@ -116,7 +116,7 @@ ${identityFn('return fn(in) + 1')}`,
     }
 })
 
-test('mp2 lint / ambiguous-ancestor-prefix fails in ZX and RX while disambiguated anchor and deep ../../../ warning behave properly', () => {
+test('mp2 lint / ambiguous-ancestor-prefix and deep ../../../ error fail in ZX and RX while disambiguated anchor passes', () => {
     const fixture = createFixture({
         'pkg.yaml': `name: anc-and-deep
 version: 1.0.0
@@ -179,8 +179,8 @@ ${identityFn('return helper(in) + 1')}`,
 
         for (const deep of ['src/a/b/c/deep_zx.zx', 'src/a/b/c/deep_rx.rx']) {
             const res = fixture.run(['lint', deep])
-            assert.equal(res.status, 0, `${deep} should exit 0 in MP-2: ${res.stderr}`)
-            assert.match(res.stderr, /warning\[deep-relative-import\]:/, deep)
+            assert.equal(res.status, 1, `${deep} should exit 1: ${res.stderr}`)
+            assert.match(res.stderr, /error\[deep-relative-import\]:/, deep)
         }
     } finally {
         fixture.cleanup()

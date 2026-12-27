@@ -4,7 +4,7 @@
     <Args in={Tree.Render} out={Tree.Render} />
 
     <Call
-        fn="../../partition/emission/stubs"
+        fn="../../partition/emission.stubs"
         in={[
             $in.names,
             $in.shards[$in.row]
@@ -21,22 +21,22 @@
 
     <If on={$ctx.render.root.is_not_null}>
         <Call
-            fn="../../partition/emission/variant_names"
+            fn="../../partition/emission.variantNames"
             in={$ctx.render.root.variants}
         />
 
         <Call
-            module="../../../../genz/analysis/partition/exports/indexed"
+            module="genz/analysis/partition/exports/indexed"
             in={{
                 names: $in.names,
                 entries: $ctx.render.root.entries,
-                variants: $ctx.variant_names
+                variants: $ctx.variantNames
             }}
         />
 
         <Call fn="../../partition/print" />
 
-        <Call module="../../../../genz/printer/render_checked" />
+        <Call module="genz/printer/render_checked" />
 
         <If on={$ctx.render_checked.is_not_null}>
             <Call

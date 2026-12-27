@@ -1,6 +1,6 @@
 <Module>
     <Type from="layout_model" as="Layout" />
-    <Type from="../../../../lint/rx/model" as="Rx" />
+    <Type from="lint/rx/model" as="Rx" />
 
     <Args in={Layout.Document} out={u8[]?} />
 
@@ -13,7 +13,7 @@
             in={{ document: $in, mode: Rx.Mode.Layout }}
         />
 
-        <Call module="../../../../lint/rx/entry" />
+        <Call module="lint/rx/entry" />
 
         <Call
             fn="layout_changed"
@@ -30,7 +30,7 @@
                 in={{ document: $ctx.parse_layout, mode: Rx.Mode.Structure }}
             />
 
-            <Call module="../../../../lint/rx/entry" />
+            <Call module="lint/rx/entry" />
 
             <Return value={$ctx.entry} />
         </If>
@@ -39,7 +39,7 @@
 
         <Else>
             <Call
-                module="../../../../lint/rx/entry"
+                module="lint/rx/entry"
                 in={{ ...$ctx.task.indent.view.omit("mode"), mode: Rx.Mode.Structure }}
             />
 

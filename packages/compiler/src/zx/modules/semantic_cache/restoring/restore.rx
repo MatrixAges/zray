@@ -1,10 +1,10 @@
 <Module>
     <Type from="model" as="Restore" />
-    <Type from="rebind/model" as="Rebind" />
+    <Type from="rebind" as="Rebind" />
 
     <Args in={Restore.Input} out={Restore.Output?} />
 
-    <Call fn="../../../../core/type_table/empty" in={{}} />
+    <Call fn="core/type_table/empty" in={{}} />
 
     <Call
         fn="planning"
@@ -25,12 +25,12 @@
 
     <If on={$ctx.plan.is_not_null}>
         <Call
-            fn="rebind/reserve"
+            fn="rebind.reserve"
             in={$in.cached.module.signatures.files.length}
         />
 
         <Call
-            fn="rebind/input"
+            fn="rebind.input"
             in={{
                 source: $ctx.planning.rebind,
                 types: $ctx.plan.mapping,

@@ -1,14 +1,14 @@
 <Module>
     <Type from="model" as="Tree" />
-    <Type from="../../partition/emission/model" as="Partition" />
+    <Type from="../../partition/emission" as="Partition" />
 
     <Args in={Partition.Input} out={Tree.File[]?} />
 
-    <Call fn="../../../../genz/analysis/partition/shard_header" in={{}} />
+    <Call fn="genz/analysis/partition/shard_header" in={{}} />
 
     <Call fn="../../partition/print" />
 
-    <Call module="../../../../genz/printer/render_checked" />
+    <Call module="genz/printer/render_checked" />
 
     <If on={$ctx.render_checked.is_not_null}>
         <Call module="../../partition/emission/run" in={$in} />

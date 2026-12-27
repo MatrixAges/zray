@@ -240,7 +240,7 @@ flowchart LR
     - 落地 `zxc format`（顶部前缀排版、新导入分组排序、`..1/`/`..2/` 实时展开与 `≥3` 层原始 `../../../` 折叠 `..N/` 辅助实现；实时开启推迟至 `MP-4` 以免阻塞 `MP-3` 三阶段自编译）、`zxc lint`（`prefix-shadow-conflict`、`unused-prefix`、`ambiguous-ancestor-prefix`、展开后 Barrel 6 规则校验）及 `zxc map`/`zxc show --callers`/`report-unreferenced` 适配，补齐格式化幂等与 Lint 正反例测试。
 - [x] **`MP-3`（三阶段自编译不动点与新 `stage0` 晋升；前置：`MP-2` `[x]`）**：
     - 清缓存执行 `stage0 -> stage1 -> stage2 -> stage3`，确认 `stage2 == stage3` 逐字节一致且空闲隔离 `smoke_stage1.py` 编译耗时与峰值 RSS 零退化，正式晋升新 `stage0` 并更新 `.zig-cache/.cleanup-keep`。
-- [ ] **`MP-4`（现有代码改造第一批：清零全仓 `348` 处原始 `≥3` 层 `../../../` 并启用实时折叠与阻断 Lint；前置：`MP-3` `[x]`）**：
+- [x] **`MP-4`（现有代码改造第一批：清零全仓 `366` 处原始 `≥3` 层 `../../../` 并启用实时折叠与阻断 Lint；前置：`MP-3` `[x]`）**：
     - 全量归位 `compiler`/`cli`/`lint`/`genz` 中跨包越界相对路径与同包 `≥3` 层 `../../../`，确认生成 `.zig` 逐字节不变、`unref == 0`，启用 `zxc format` `≥3` 层 `../../../` 自动折叠 `..N/` 并将 `zxc lint` 手写原始 `≥3` 层 `../` 升格为阻断 error。
 - [ ] **`MP-5`（现有代码改造第二、三批：四大包 `pkg.yaml` `prefixes` 落地、深层 `@/` 与 `^<dir>/` 瘦身及高密度文件局部 `prefix` 抽取；前置：`MP-4` `[x]`）**：
     - 为 `compiler`/`genz`/`cli`/`lint` 配置 `pkg.yaml` `prefixes`，批量收敛 `2,663` 处超长 `@/a/b/c/...` 与同子系统 `^<dir>/`，对 `71–176` 个高密度重复前缀文件抽取 `import prefix` / `<Prefix>` + `zxc format --write` 折叠单行；验证生成 `.zig` 逐字节一致、`zxc lint` 全仓零告警、`smoke_stage1.py` 零退化。

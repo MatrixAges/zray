@@ -7,7 +7,7 @@
     <State from="../translation" as="translation" />
 
     <Call
-        fn="@/workspace_files/native_header"
+        fn="@/workspace_files.nativeHeader"
         in={{ directory: $in.options.directory, name: $in.name, header: $in.header }}
     />
 
@@ -23,7 +23,7 @@
                 global: $in.options.global,
                 settings: $in.settings,
                 includes: $in.includes,
-                header: $ctx.native_header.path
+                header: $ctx.nativeHeader.path
             }
         }}
     />
@@ -68,11 +68,11 @@
             />
 
             <Call
-                fn="@/workspace_files/native_path"
+                fn="@/workspace_files.nativePath"
                 in={{ directory: $in.options.directory, name: $in.name }}
             />
 
-            <Call fn="../../../../genz/analysis/host/bindings/c_adapter" in={{}} />
+            <Call fn="genz/analysis/host/bindings/c_adapter" in={{}} />
 
             <Call fn="@/library/resources/adapter_declarations" />
 
@@ -80,11 +80,11 @@
 
             <Call
                 module="@/workspace_files/retain_file"
-                in={{ path: $ctx.native_path, source: $ctx.print_declarations }}
+                in={{ path: $ctx.nativePath, source: $ctx.print_declarations }}
             />
 
             <Return
-                value={{ path: $ctx.native_path, source: $ctx.cache_path }}
+                value={{ path: $ctx.nativePath, source: $ctx.cache_path }}
             />
         </Else>
     </If>

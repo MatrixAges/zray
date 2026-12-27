@@ -160,6 +160,56 @@ fn expectRxInferOk(entry: []const u8, mod_defs: []const ModuleDef, sources: []co
     try testing.expect(try compiler.validateIr(testing.allocator, inferred.value.contract.program) == null);
 }
 
+fn expectRxCompileOk(entry: []const u8, mod_defs: []const ModuleDef, sources: []const compiler.project.Source, options: compiler.project.Options) !void {
+    const parsed_list = try testing.allocator.alloc(ParsedXml, mod_defs.len);
+
+    defer testing.allocator.free(parsed_list);
+
+    const mods = try parseModules(testing.allocator, mod_defs, parsed_list);
+
+    defer {
+        deinitParsed(parsed_list);
+        testing.allocator.free(mods);
+    }
+
+    var inferred = try rx_analysis.project.infer(testing.allocator, .{
+        .entry = entry,
+        .modules = mods,
+        .sources = sources,
+        .project = options,
+    });
+
+    defer inferred.deinit();
+
+    if (inferred.value == .diagnostic) {
+        std.debug.print("unexpected rx diagnostic ({s}): {s}\n", .{ inferred.value.diagnostic.path, inferred.value.diagnostic.message });
+
+        return error.TestUnexpectedDiagnostic;
+    }
+
+    try testing.expect(try compiler.validateIr(testing.allocator, inferred.value.contract.program) == null);
+
+    const bundle = try compiler.zig.emitBundle(testing.allocator, inferred.value.contract.program);
+
+    defer bundle.deinit(testing.allocator);
+
+    try testing.expect(bundle.source.len > 0);
+
+    const zcode = try testing.allocator.dupeSentinel(u8, bundle.source, 0);
+
+    defer testing.allocator.free(zcode);
+
+    var ast = try std.zig.Ast.parse(testing.allocator, zcode, .{ .mode = .zig });
+
+    defer ast.deinit(testing.allocator);
+
+    if (ast.errors.len != 0) {
+        std.debug.print("emitted invalid zig:\n{s}\n", .{zcode});
+
+        return error.TestInvalidEmittedZig;
+    }
+}
+
 fn expectRxInferFailure(entry: []const u8, mod_defs: []const ModuleDef, sources: []const compiler.project.Source, options: compiler.project.Options, needle1: []const u8, needle2: []const u8) !void {
     const parsed_list = try testing.allocator.alloc(ParsedXml, mod_defs.len);
 
@@ -742,4 +792,83 @@ test "MP-1 equivalent ./, ..2/, ^shared/, @/, and @shared/ paths share exact nom
     };
 
     try expectCompileVerifiedOk(&verified_sources, opts);
+}
+
+test "MP-4 RX <Call fn=\"pkg/...\" /> resolves workspace package exports and package aliases end-to-end" {
+    const packages = [_]compiler.project.Package{
+        .{ .specifier = "helper_pkg/ops/add", .entry = "deps/helper_pkg/src/ops/add.zx" },
+        .{ .specifier = "helper_pkg/ops/flow", .entry = "deps/helper_pkg/src/ops/flow.rx" },
+    };
+
+    const scopes = [_]compiler.project.PackageScope{
+        .{ .root = "/ws/app", .packages = &packages },
+        .{ .root = "/ws/deps/helper_pkg", .packages = &.{} },
+    };
+
+    const ws_sources = [_]compiler.project.Source{
+        .{ .path = "/ws/deps/helper_pkg/src/ops/add.zx", .source = helper_zx },
+        .{ .path = "/ws/deps/helper_pkg/src/ops/step.zx", .source = helper_zx },
+    };
+
+    const ws_mods = [_]ModuleDef{
+        .{
+            .path = "app/src/main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\
+            \\    <Call fn="helper_pkg/ops/add" in={$in} />
+            \\
+            \\    <Call module="helper_pkg/ops/flow" in={$ctx.add} />
+            \\
+            \\    <Return value={$ctx.flow} />
+            \\</Module>
+            ,
+        },
+        .{
+            .path = "deps/helper_pkg/src/ops/flow.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\
+            \\    <Call fn="./step" in={$in} />
+            \\
+            \\    <Return value={$ctx.step} />
+            \\</Module>
+            ,
+        },
+    };
+
+    try expectRxCompileOk("app/src/main.rx", &ws_mods, &ws_sources, .{
+        .entry = "app/src/main.rx",
+        .root_dir = "/ws",
+        .package_scopes = &scopes,
+    });
+
+    const alias_roots = [_][]const u8{"helper_pkg"};
+
+    const alias_sources = [_]compiler.project.Source{
+        .{ .path = "helper_pkg/ops/add.zx", .source = helper_zx },
+    };
+
+    const alias_mods = [_]ModuleDef{
+        .{
+            .path = "app/main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\
+            \\    <Call fn="helper_pkg/ops/add" in={$in} />
+            \\
+            \\    <Return value={$ctx.add} />
+            \\</Module>
+            ,
+        },
+    };
+
+    try expectRxCompileOk("app/main.rx", &alias_mods, &alias_sources, .{
+        .entry = "app/main.rx",
+        .root_dir = ".",
+        .alias_roots = &alias_roots,
+    });
 }

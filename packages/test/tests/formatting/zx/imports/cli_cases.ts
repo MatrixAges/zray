@@ -130,6 +130,28 @@ import type { LocalType } from "./zeta"
         source: 'import foo from "..1/one/foo"\nimport bar from "..2/one/bar"\nimport alpha2 from "../../two/alpha"\nimport alpha1 from "../two/alpha"\nimport baz from "..3/baz"\nimport local from "./local"\n\n',
         expected:
             'import baz from "..3/baz"\nimport bar from "../../one/bar"\nimport alpha2 from "../../two/alpha"\nimport foo from "../one/foo"\nimport alpha1 from "../two/alpha"\nimport local from "./local"\n\n'
+    },
+    {
+        name: 'single ../../../ import folds to ..3/',
+        file: 'd1/d2/d3/d4/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import helper from "../../../a/b"\n\n',
+        expected: 'import helper from "..3/a/b"\n\n'
+    },
+    {
+        name: 'single ../../../../ import folds to ..4/',
+        file: 'd1/d2/d3/d4/d5/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import base from "../../../../c"\n\n',
+        expected: 'import base from "..4/c"\n\n'
+    },
+    {
+        name: 'multi-import ../../../ and ../../../../ fold and sort ..4/ > ..3/ > ../../ > ../ > ./',
+        file: 'd1/d2/d3/d4/d5/imports.zx',
+        manifest: 'name: cli_cases\nversion: 0.1.0\n',
+        source: 'import local from "./local"\nimport one from "../one"\nimport two from "../../two"\nimport up3 from "../../../a/b"\nimport up4 from "../../../../c"\n\n',
+        expected:
+            'import up4 from "..4/c"\nimport up3 from "..3/a/b"\nimport two from "../../two"\nimport one from "../one"\nimport local from "./local"\n\n'
     }
 ].map(entry => ({ ...entry, source: entry.source + body, expected: entry.expected + body }))
 

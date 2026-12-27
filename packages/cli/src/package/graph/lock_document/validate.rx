@@ -1,5 +1,5 @@
 <Module>
-    <Type from="../../../package_rules/lock/model" as="Lock" />
+    <Type from="package_rules/lock/model" as="Lock" />
     <Type from="../data" as="Graph" />
 
     <Args in={[string, u64]} out={Graph.Decoded} />
@@ -8,13 +8,13 @@
 
     <If on={$ctx.decode.value.is_not_null}>
         <Call
-            fn="../../../package_rules/lock/document_header"
+            fn="package_rules/lock/document_header"
             in={$ctx.decode.value}
         />
 
         <If on={$ctx.document_header != Lock.Status.Valid}>
             <Call
-                fn="../../../package_rules/lock/status_name"
+                fn="package_rules/lock/status_name"
                 in={$ctx.document_header}
             />
 
@@ -24,17 +24,17 @@
         </If>
 
         <Call
-            fn="../../../package_rules/lock/projection"
+            fn="package_rules/lock/projection"
             in={[
                 $ctx.decode.value,
                 $in[1]
             ]}
         />
 
-        <Call module="../../../package_rules/lock/validate" />
+        <Call module="package_rules/lock/validate" />
 
         <If on={$ctx.validate != Lock.Status.Valid}>
-            <Call fn="../../../package_rules/lock/status_name" in={$ctx.validate} />
+            <Call fn="package_rules/lock/status_name" in={$ctx.validate} />
 
             <Return
                 value={{ error_name: $ctx.status_name }}

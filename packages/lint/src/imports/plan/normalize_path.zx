@@ -5,8 +5,6 @@ export type Input = u8[]
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const fold_deep_relative: bool = false
-
     if (bytes.startsWithText(in, 0, "..1/")) {
         const prefix: u8[] = "../"
 
@@ -19,11 +17,7 @@ export default function (in: Input): Output {
         return bytes.join("", [prefix, in.slice(4, in.length)])
     }
 
-    if (fold_deep_relative) {
-        return foldDeepRelative(in)
-    }
-
-    return in
+    return foldDeepRelative(in)
 }
 
 function foldDeepRelative(path: u8[]): u8[] {
@@ -38,7 +32,7 @@ function foldDeepRelative(path: u8[]): u8[] {
         return: state => state
     })
 
-    if (counted.count < 3) {
+    if (counted.count < 3 || counted.pos >= path.length) {
         return path
     }
 

@@ -94,6 +94,14 @@ pub fn run(context: Compile.Context) !Compile.Status {
                 return .success;
             }
 
+            if (context.options.linting) {
+                if (outcome.diagnostic) |message| {
+                    if (std.mem.indexOf(u8, message, "run zxc format") != null or std.mem.indexOf(u8, message, lint.source.formatting_required) != null) {
+                        _ = try reportPolicyChecks(allocator, context.io, input.input_path, input.source, context.stderr);
+                    }
+                }
+            }
+
             return .failed;
         }
 

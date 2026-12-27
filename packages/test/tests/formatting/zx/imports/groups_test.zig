@@ -331,6 +331,38 @@ test "..1/ and ..2/ paths normalize to ../ and ../../ in single and multi-import
     );
 }
 
+test ">=3-level relative paths fold to ..N/ and sort ..4/ before ..3/ before ../../ before ../ before ./" {
+    try f.check(
+        std.testing.allocator,
+        "import helper from \"../../../a/b\"\n\n" ++ f.body,
+        "import helper from \"..3/a/b\"\n\n" ++ f.body,
+    );
+
+    try f.check(
+        std.testing.allocator,
+        "import base from \"../../../../c\"\n\n" ++ f.body,
+        "import base from \"..4/c\"\n\n" ++ f.body,
+    );
+
+    try f.check(
+        std.testing.allocator,
+        "import prefix p from \"../../../sub\"\n\n" ++ f.body,
+        "import prefix p from \"..3/sub\"\n\n" ++ f.body,
+    );
+
+    try f.check(
+        std.testing.allocator,
+        "import type { T } from \"../../../../types\"\n\n" ++ f.body,
+        "import type { T } from \"..4/types\"\n\n" ++ f.body,
+    );
+
+    try f.check(
+        std.testing.allocator,
+        "import local from \"./local\"\nimport one from \"../one\"\nimport two from \"../../two\"\nimport up3 from \"../../../a/b\"\nimport up4 from \"../../../../c\"\n\n" ++ f.body,
+        "import up4 from \"..4/c\"\nimport up3 from \"..3/a/b\"\nimport two from \"../../two\"\nimport one from \"../one\"\nimport local from \"./local\"\n\n" ++ f.body,
+    );
+}
+
 fn nextPermutation(values: []usize) bool {
     var pivot = values.len - 1;
 
