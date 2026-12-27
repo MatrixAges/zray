@@ -1,13 +1,13 @@
-import { deferScope, invoke } from "@/analysis/host/tree"
 import { boolean, path } from "@/ast/context"
-import { assignment, binding, header, open } from "@/ast/statements/builder"
 import { StatementsKind as S } from "@/printer/model"
+import { assignment, binding, header, open } from "@ast/statements/builder"
+import { deferScope, invoke } from "^host/tree"
 
 import { self_name, retain_name, release_name, busy_name } from "../../context"
 import { context_name } from "../const"
 import evaluate from "../evaluate"
 
-import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
+import type { ModelState as Input, ModelState as Output } from "^host/tree"
 
 export default function (in: Input): Output {
     const context = path({ state: in.ast.context, path: [self_name, context_name] })

@@ -3,8 +3,8 @@
 
     <Args in={Signature.Selected} out={Signature.Published} />
 
-    <Call fn="@/ast/builder/state.astOrigin" in={$in.ast} />
-    <Call fn="@/ast/builder/state.astCounts" in={$in.ast} />
+    <Call fn="@ast/builder/state.astOrigin" in={$in.ast} />
+    <Call fn="@ast/builder/state.astCounts" in={$in.ast} />
 
     <Call
         fn="source"
@@ -25,17 +25,17 @@
     </If>
 
     <Call
-        fn="@/ast/builder/commit.commitFields"
+        fn="@ast/builder/commit.commitFields"
         in={{ state: $in.ast, fields: $ctx.build.fields }}
     />
 
     <Call
-        fn="@/ast/builder/commit.commitSignatureModuleExpressions"
+        fn="@ast/builder/commit.commitSignatureModuleExpressions"
         in={{ state: $ctx.commitFields, expressions: $ctx.build.expressions }}
     />
 
     <Call
-        fn="@/ast/builder/commit.commitMinimalStatements"
+        fn="@ast/builder/commit.commitMinimalStatements"
         in={{
             state: $ctx.commitSignatureModuleExpressions,
             statements: $ctx.build.statements
@@ -43,17 +43,17 @@
     />
 
     <Call
-        fn="@/ast/builder/commit.commitFunctions"
+        fn="@ast/builder/commit.commitFunctions"
         in={{ state: $ctx.commitMinimalStatements, functions: $ctx.build.functions }}
     />
 
     <Call
-        fn="@/ast/builder/commit.commitConstants"
+        fn="@ast/builder/commit.commitConstants"
         in={{ state: $ctx.commitFunctions, constants: $ctx.build.aliases }}
     />
 
     <Call
-        fn="@/ast/builder/commit.commitModuleDeclarations"
+        fn="@ast/builder/commit.commitModuleDeclarations"
         in={{ state: $ctx.commitConstants, constants: $ctx.build.roots }}
     />
 

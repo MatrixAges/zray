@@ -16,33 +16,9 @@ import type {
     Work as CollectionWork
 } from "@/analysis/collections/workflow"
 import type {
-    SequenceRunModelCursor as SequenceCursor
-} from "@/analysis/expressions/aggregate/execute"
-import type {
-    ConditionalPending as Conditional,
-    FutureSourcePending as Future,
-    OperatorOutput as Operands,
-    RegularInput,
-    Receipt,
-    Request as Work,
-    ValueModelOutput as ValueOutput
-} from "@/analysis/expressions/evaluate"
-import type {
-    Expressions,
-    StoreFacts
-} from "@/analysis/expressions/evaluate/state/model"
-import type { Cursor as ReadCursor } from "@/analysis/expressions/read"
-import type {
-    Cursor as SystemOpCursor
-} from "@/analysis/expressions/system_op/model"
-import type {
-    Cursor as TaggedUnionCursor
-} from "@/analysis/expressions/tagged_union/model"
-import type {
     SavedPlan as InvocationPlan
 } from "@/analysis/invocation/execution/model"
 import type { LoopCapacity } from "@/analysis/iteration/fields/projection/model"
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Pending as MatchPending } from "@/analysis/match/workflow"
 import type { Sequence } from "@/analysis/node_headers/block/sequence"
 import type { Work as ObjectWork } from "@/analysis/object_update/emit/request"
@@ -52,16 +28,40 @@ import type {
     WorkerRequest as ParallelMapWorkerRequest
 } from "@/analysis/parallel_map/model"
 import type {
-    Prepared as TaskWorkerPrepared
-} from "@/analysis/tasks/worker/execute"
-import type {
     Outcome as TransformOutcome,
     SortWorker as TransformSortWorker
 } from "@/analysis/transform/execute/run_model"
-import type { Renewals } from "@/analysis/uniqueness/renewals"
 import type {
     Pending as MaterializePending
 } from "@/analysis/value/call/argument/materialize/model"
+import type {
+    SequenceRunModelCursor as SequenceCursor
+} from "@expr_analysis/aggregate/execute"
+import type {
+    ConditionalPending as Conditional,
+    FutureSourcePending as Future,
+    OperatorOutput as Operands,
+    RegularInput,
+    Receipt,
+    Request as Work,
+    ValueModelOutput as ValueOutput
+} from "@expr_analysis/evaluate"
+import type { Cursor as ReadCursor } from "@expr_analysis/read"
+import type {
+    Cursor as SystemOpCursor
+} from "@expr_analysis/system_op/model"
+import type {
+    Cursor as TaggedUnionCursor
+} from "@expr_analysis/tagged_union/model"
+import type {
+    Expressions,
+    StoreFacts
+} from "@lower/state/model"
+import type { EmitState } from "@lower_state/emit"
+import type { Renewals } from "@uniqueness/renewals"
+import type {
+    Prepared as TaskWorkerPrepared
+} from "^tasks/worker/execute"
 import type {
     HostOp as LoopHostOp,
     HostReply as LoopHostReply,
@@ -149,7 +149,7 @@ export type ObjectContext = {
 
 export type ObjectCursor = { operands?: OperandExchange, work?: ObjectWork }
 
-export { ReadAction } from "@/analysis/expressions/read"
+export { ReadAction } from "@expr_analysis/read"
 
 export { default as header } from "core/expression_table/header"
 export { ExpressionKind } from "core/expression_table/kinds"

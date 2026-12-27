@@ -1,18 +1,20 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_u64 } from "core/const"
-import appendBinary from "core/expression_table/append/binary"
-import appendConditional from "core/expression_table/append/conditional"
-import { ValueKind } from "core/expression_table/append/model"
-import appendIndex from "core/expression_table/append/subscript"
-import appendValue from "core/expression_table/append/value"
 import { BinaryOperator } from "core/expression_table/kinds"
 
-import { integer, object, reference } from "@/zx/analysis/analyzer/collections/building"
+import appendBinary from "@expr_append/binary"
+import appendConditional from "@expr_append/conditional"
+import { ValueKind } from "@expr_append/model"
+import appendIndex from "@expr_append/subscript"
+import appendValue from "@expr_append/value"
+import { integer, object, reference } from "^analyzer/collections/building"
 
 import { binary } from "../../operators"
 import { field } from "../../projections"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 
 export type Input = {

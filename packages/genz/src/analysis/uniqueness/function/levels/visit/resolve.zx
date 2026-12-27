@@ -1,9 +1,7 @@
+import prefix expr_decode from "core/expression_table/decode"
+
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeOptional from "core/expression_table/decode/optional"
-import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     ExpressionKind,
@@ -12,7 +10,11 @@ import {
 } from "core/expression_table/kinds"
 import memory from "memory"
 
-import { buffer_slot } from "@/analysis/uniqueness/flow/body"
+import decodeBinaryOperator from "@expr_decode/binary_operator"
+import decodeOptional from "@expr_decode/optional"
+import decodeSystemOpKind from "@expr_decode/system_op_kind"
+import decodeUnaryOperator from "@expr_decode/unary_operator"
+import { buffer_slot } from "^uniqueness/flow/body"
 
 import aggregate from "../aggregate"
 import { Knowledge, Operation, Table } from "../model"

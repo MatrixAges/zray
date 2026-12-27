@@ -8,15 +8,15 @@ import {
     retireOperands
 } from "@/analysis/aggregate/execute"
 import layoutPlan from "@/analysis/aggregate/layout/plan"
-import { emitMaterialize } from "@/analysis/lower_state/emit"
-import { convertStateValue } from "@/analysis/state/conversion"
 import { collectSpans } from "@/analysis/transform/execute/rows"
-import { Representation } from "@/ast/builder/types"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize } from "@lower_state/emit"
+import { convertStateValue } from "@state_analysis/conversion"
 
 import requireRow from "../../require_row"
 
 import type { StateConversion, StatementSpan } from "ast_rows"
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Output as Fields, Input as ObjectInput, Observed } from "./object"
 
 export type Input = ObjectInput & {

@@ -1,17 +1,17 @@
 import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { emitMaterialize, emitPublish } from "@/analysis/lower_state/emit"
-import { convertStateValue } from "@/analysis/state/conversion"
-import { Representation } from "@/ast/builder/types"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
 import { empty as emptyStatements } from "@/ast/statements"
+import { Representation } from "@ast/builder/types"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitMaterialize, emitPublish } from "@lower_state/emit"
+import { convertStateValue } from "@state_analysis/conversion"
 
 import finish from "./finish"
 import result from "./result"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Plan } from "./lower"
 
 export type Input = { emit: EmitState, plan: Plan, value: u32 }

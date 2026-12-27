@@ -1,6 +1,6 @@
 <Module>
     <Type from="element_input" as="Element" />
-    <Type from="@/ast/builder/types" as="Types" />
+    <Type from="@ast/builder/types" as="Types" />
 
     <Args in={Element.Input} out={Element.Output} />
 
@@ -12,7 +12,7 @@
 
     <If on={$in.choice.stored}>
         <Call
-            fn="@/analysis/lower_state/emit.emitMaterialize"
+            fn="@lower_state/emit.emitMaterialize"
             in={{
                 state: $in.emit,
                 type_id: $in.choice.type_id,
@@ -21,7 +21,7 @@
         />
 
         <Call
-            fn="@/analysis/lower_state/emit.emitOrigin"
+            fn="@lower_state/emit.emitOrigin"
             in={$ctx.emitMaterialize.state}
         />
 
@@ -52,7 +52,7 @@
     />
 
     <Call
-        fn="@/analysis/lower_state/emit.emitOrigin"
+        fn="@lower_state/emit.emitOrigin"
         in={$ctx.run.state}
     />
 

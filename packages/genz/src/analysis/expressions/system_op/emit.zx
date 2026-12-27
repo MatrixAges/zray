@@ -3,21 +3,21 @@ import { SystemOpKind } from "core/expression_table/kinds"
 import { requireAllocation } from "memory"
 
 import { sourceFlags } from "@/analysis/collections/workflow"
+import { initialize } from "@/ast/context"
+import { effects } from "@/ast/rows"
+import { Representation } from "@ast/builder/types"
 import {
     emitMaterialize,
     emitOrigin,
     emitPublish
-} from "@/analysis/lower_state/emit"
-import { Representation } from "@/ast/builder/types"
-import { initialize } from "@/ast/context"
-import { effects } from "@/ast/rows"
+} from "@lower_state/emit"
 
 import alignedSlice from "./aligned_slice"
 import atomic from "./atomic"
 import fixedArray from "./fixed_array"
 import pageRegion from "./page_region"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Cursor, DomainInput, EmitResult, StepInput } from "./model"
 
 export type Input = StepInput.Omit("cursor", "receipt") & { cursor: Cursor }

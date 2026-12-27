@@ -4,7 +4,7 @@
     <Args in={Document.Input} out={Document.Output} />
 
     <If on={$in.prepared.is_not_null}>
-        <Call module="@/rx/syntax/format/run" in={$in.prepared} />
+        <Call module="@rx_syntax/format/run" in={$in.prepared} />
 
         <Return
             value={{ formatted: $ctx.run }}
@@ -13,7 +13,7 @@
 
     <If on={$in.schema.is_not_null}>
         <Call
-            module="@/rx/syntax/format/prepare"
+            module="@rx_syntax/format/prepare"
             in={[$in.source, $in.schema]}
         />
 
@@ -22,7 +22,7 @@
         <If on={$in.format == true && $ctx.prepared.issue.is_null}>
             <Call fn="format_document" in={$ctx.prepare} />
 
-            <Call module="@/rx/syntax/format/run" />
+            <Call module="@rx_syntax/format/run" />
 
             <Return
                 value={{ document: $ctx.prepared.document, formatted: $ctx.run }}
@@ -33,7 +33,7 @@
     </If>
 
     <Call
-        module="@/rx/syntax/parse"
+        module="@rx_syntax/parse"
         in={[$in.source, true]}
     />
 

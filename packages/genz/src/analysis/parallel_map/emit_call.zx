@@ -2,14 +2,7 @@ import integers from "std:integer"
 import { AstAllocation, AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    collectSpans,
-    emitOrigin,
-    emitPublish,
-    publishSpan
-} from "@/analysis/lower_state/emit"
 import { word_radix } from "@/analysis/node_headers/block"
-import { convertStateValue } from "@/analysis/state/conversion"
 import {
     call,
     field,
@@ -20,10 +13,17 @@ import {
 import { block, empty as emptyExpressions } from "@/ast/expressions"
 import { breakValue, empty as emptyStatements } from "@/ast/statements"
 import { integer } from "@/printer/text"
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@lower_state/emit"
+import { convertStateValue } from "@state_analysis/conversion"
 
 import type { AstOrigin } from "ast_rows"
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node as ContextNode } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
 import type { Cursor } from "./model"
 
 export type Input = {

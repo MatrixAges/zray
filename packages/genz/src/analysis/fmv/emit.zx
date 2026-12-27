@@ -2,12 +2,6 @@ import bytes from "std:bytes"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    collectSpans,
-    emitOrigin,
-    emitPublish,
-    publishSpan
-} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import { fresh } from "@/ast"
 import {
@@ -26,11 +20,17 @@ import {
     emptyExtensions
 } from "@/ast/expressions"
 import { DeclarationsKind, ExpressionsBuiltinName } from "@/printer/model"
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@lower_state/emit"
 
 import emitArms from "./emit_arms"
 import emitSelect from "./emit_select"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Block, Signature } from "../functions/body/execute/model"
 import type { Plan } from "./model"
 

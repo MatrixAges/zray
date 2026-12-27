@@ -1,4 +1,6 @@
 <Module>
+    <Prefix as="obj_emit" from="@/analysis/object_update/emit" />
+
     <Type from="model" as="Parallel" />
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
@@ -13,7 +15,7 @@
                         $in.resume.receipt.expression.is_not_null}
                 >
                     <Call
-                        module="@/analysis/object_update/emit/expression"
+                        module="@obj_emit/expression"
                         in={{
                             emit: $ctx.object_source.emit,
                             source: $ctx.object_source.omit("emit"),
@@ -39,7 +41,7 @@
                     />
 
                     <Call
-                        module="@/analysis/object_update/emit/expression"
+                        module="@obj_emit/expression"
                         in={{
                             emit: $ctx.object_source.emit,
                             source: $ctx.object_source.omit("emit"),
@@ -51,7 +53,7 @@
                         <Call fn="object_environment" in={$in} />
 
                         <Call
-                            module="@/analysis/object_update/emit/resume"
+                            module="@obj_emit/resume"
                             in={{
                                 emit: $ctx.expression.emit,
                                 source: $ctx.object_source.omit("emit"),
@@ -74,7 +76,7 @@
     </If>
 
     <Call
-        module="@/analysis/object_update/emit/expression"
+        module="@obj_emit/expression"
         in={{ emit: $ctx.object_source.emit, source: $ctx.object_source.omit("emit") }}
     />
 
@@ -82,7 +84,7 @@
         <Call fn="object_environment" in={$in} />
 
         <Call
-            module="@/analysis/object_update/emit/resume"
+            module="@obj_emit/resume"
             in={{
                 emit: $ctx.expression.emit,
                 source: $ctx.object_source.omit("emit"),

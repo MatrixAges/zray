@@ -1,17 +1,17 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { identifier, initialize, integer, method, text } from "@/ast/context"
 import { empty as emptyStatements } from "@/ast/statements"
 import { ExpressionsKind, StatementsKind } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { context_name } from "../../comparison/const"
 import { invokeZx } from "../../store"
 import { atomic_ref_method } from "../../store/claim"
 import { publishSpan } from "../rows"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { SpanOutput as Output } from "../rows"
 
 export type Input = { emit: EmitState, slot: u32, value: u32 }

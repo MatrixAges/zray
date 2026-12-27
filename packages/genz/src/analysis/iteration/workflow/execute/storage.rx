@@ -22,7 +22,7 @@
         <If on={$ctx.execute.value.is_not_null}>
             <If on={$ctx.execute.value.span.is_not_zero}>
                 <Call
-                    fn="@/analysis/lower_state/emit.emitPublish"
+                    fn="@lower_state/emit.emitPublish"
                     in={{
                         state: $ctx.execute.emit,
                         publication: {
@@ -58,11 +58,11 @@
     >
         <Call fn="state_input" in={$in} />
 
-        <Call module="@/analysis/state/conversion/emit/execute" />
+        <Call module="@state_analysis/conversion/emit/execute" />
 
         <If on={$ctx.execute.parts.is_not_empty || $ctx.execute.last.is_not_zero}>
             <Call
-                fn="@/analysis/lower_state/emit.emitPublish"
+                fn="@lower_state/emit.emitPublish"
                 in={{
                     state: $ctx.execute.state,
                     publication: {
@@ -106,7 +106,7 @@
             $ctx.storage_value.value.last.is_not_zero}
     >
         <Call
-            fn="@/analysis/lower_state/emit.emitPublish"
+            fn="@lower_state/emit.emitPublish"
             in={{
                 state: $ctx.storage_value.emit,
                 publication: {

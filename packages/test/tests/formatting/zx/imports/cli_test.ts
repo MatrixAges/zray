@@ -44,7 +44,7 @@ for (const entry of [...cases, ...containers]) {
                         assert.match(
                             original_lint.stderr,
                             new RegExp(
-                                `^${relPath.replaceAll('.', '\\.')}:\\d+:\\d+: spacing: import order or grouping does not match built-in rules; run zxc format\\n$`
+                                `^${relPath.replaceAll('.', '\\.')}:\\d+:\\d+: spacing: import order or grouping does not match built-in rules; run zxc format\\n(?:error\\[deep-relative-import\\]: [^\\n]+\\n)*$`
                             )
                         )
                     else assert.equal(original_lint.stderr, '')

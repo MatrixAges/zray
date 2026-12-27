@@ -10,19 +10,19 @@ import {
     text
 } from "@/ast/context"
 import {
+    constant_temp,
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+import {
     assignment,
     binding,
     branch,
     evaluate,
     open,
     whileLoop
-} from "@/ast/statements/builder"
-import {
-    constant_temp,
-    ExpressionsBinaryOperator as Op,
-    ExpressionsKind as K,
-    ExpressionsPrimitive as P
-} from "@/printer/model"
+} from "@ast/statements/builder"
 
 import { arena_name, execute_name, self_name, value_prefix, name } from "../lifecycle"
 import { refsInfo } from "../objects"
@@ -36,7 +36,7 @@ import {
 import { addFunction, discardError } from "./ast"
 
 import type { State as Context } from "@/ast/context"
-import type { State as Statements } from "@/ast/statements/builder"
+import type { State as Statements } from "@ast/statements/builder"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {

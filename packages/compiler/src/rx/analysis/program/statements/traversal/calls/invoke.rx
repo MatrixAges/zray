@@ -1,5 +1,5 @@
 <Module>
-    <Type from="@/rx/analysis/program/functions/model" as="Functions" />
+    <Type from="^program/functions/model" as="Functions" />
     <Type from="model" as="Calls" />
     <Type from="../workflow" as="Traversal" />
 
@@ -10,7 +10,7 @@
     <If on={$ctx.read_prepared.is_not_null}>
         <If on={$ctx.read_prepared.shared.is_not_null}>
             <Call
-                module="@/rx/analysis/program/functions/check"
+                module="^program/functions/check"
                 in={{
                     actual: $in.base_functions,
                     expected: $ctx.read_prepared.shared.pick(
@@ -52,7 +52,7 @@
             </If>
 
             <Call
-                fn="@/rx/analysis/program/linking/unit"
+                fn="^program/linking/unit"
                 in={[$ctx.read_prepared.argument_start, $ctx.read_prepared.argument_end]}
             />
 
@@ -84,7 +84,7 @@
         </If>
 
         <Call
-            fn="@/rx/analysis/program/linking/unit"
+            fn="^program/linking/unit"
             in={[$ctx.read_prepared.argument_start, $ctx.read_prepared.argument_end]}
         />
 

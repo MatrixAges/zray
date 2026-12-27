@@ -1,11 +1,13 @@
+import prefix zx_parser from "../../zx/frontend/parser"
+
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
 import { locate } from "@/comments"
+import { StatementKind } from "@zx_parser/body"
+import { ExprKind } from "@zx_parser/expressions/state"
+import { TypeKind } from "@zx_parser/types/model"
 
-import { StatementKind } from "../../zx/frontend/parser/body"
-import { ExprKind } from "../../zx/frontend/parser/expressions/state"
-import { TypeKind } from "../../zx/frontend/parser/types/model"
 import borrowedCow from "./borrowed_cow"
 import { large_input, prefer_loop_throw } from "./const"
 import expression from "./expression"
@@ -15,8 +17,8 @@ import statement from "./statement"
 
 import type { Span } from "@/source"
 import type { Body } from "@/syntax/model"
-import type { Statement } from "../../zx/frontend/parser/body"
-import type { ExprNode } from "../../zx/frontend/parser/expressions/state"
+import type { Statement } from "@zx_parser/body"
+import type { ExprNode } from "@zx_parser/expressions/state"
 import type { Finding, Parsed, Visit } from "./model"
 
 export type Input = Parsed

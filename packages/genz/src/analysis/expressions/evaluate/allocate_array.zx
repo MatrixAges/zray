@@ -1,6 +1,4 @@
-import { emitMaterialize, emitOrigin } from "@/analysis/lower_state/emit"
 import { bind, block, evaluate } from "@/ast/body"
-import { Representation } from "@/ast/builder/types"
 import {
     builtin,
     checked,
@@ -13,14 +11,16 @@ import {
 } from "@/ast/context"
 import { empty } from "@/ast/fields"
 import { ExpressionsBuiltinName as F } from "@/printer/model"
+import { Representation } from "@ast/builder/types"
+import { emitMaterialize, emitOrigin } from "@lower_state/emit"
 
 import { resultOwner } from "../../allocator"
 import { publishAst as publish } from "../../collections/workflow"
 import { head } from "../../state/list"
 import { len_field, ptr_field } from "../../types/state"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Body, StateBody } from "@/ast/body"
+import type { EmitState } from "@lower_state/emit"
 
 export type ArrayLayout = {
     element: u32,

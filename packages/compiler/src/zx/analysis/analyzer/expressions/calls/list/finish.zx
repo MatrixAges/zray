@@ -1,18 +1,20 @@
+import prefix expr_append from "core/expression_table/append"
+
 import { type_id_bool, type_id_u32, type_id_void } from "core/const"
-import appendBinary from "core/expression_table/append/binary"
-import append from "core/expression_table/append/collection"
-import update from "core/expression_table/append/update"
 import { BinaryOperator, CollectionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { construct } from "@/zx/analysis/analyzer/types"
+import appendBinary from "@expr_append/binary"
+import append from "@expr_append/collection"
+import update from "@expr_append/update"
+import { construct } from "^analyzer/types"
 
 import finishLast from "./finish_last"
 import finishSearch from "./finish_search"
 
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Span } from "@/zx/frontend/lexer"
+import type { Span } from "@frontend/lexer"
+import type { Prepared } from "^analyzer/model"
 import type { Result } from "../../model"
 
 export type Input = {

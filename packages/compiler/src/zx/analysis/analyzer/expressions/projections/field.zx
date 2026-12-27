@@ -1,23 +1,25 @@
+import prefix expr_append from "core/expression_table/append"
+
 import integers from "std:integer"
 import { type_id_string, type_id_u64 } from "core/const"
-import { ValueKind } from "core/expression_table/append/model"
-import project from "core/expression_table/append/projection"
-import append from "core/expression_table/append/value"
 import { scalar_void } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { ValueKind } from "@expr_append/model"
+import project from "@expr_append/projection"
+import append from "@expr_append/value"
 import {
     containsValue as contains,
     unionVariant
-} from "@/zx/ir/canonical/refinement/facts"
+} from "@zx_ir/canonical/refinement/facts"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Tables } from "core/type_table/model"
-import type { Diagnostic } from "@/zx/analysis/semantic/resolving"
-import type { Name } from "@/zx/analysis/semantic/resolving/source"
-import type { Span } from "@/zx/frontend/lexer"
-import type { Facts } from "@/zx/ir/canonical/refinement/facts"
+import type { Span } from "@frontend/lexer"
+import type { Facts } from "@zx_ir/canonical/refinement/facts"
+import type { Diagnostic } from "^analysis/semantic/resolving"
+import type { Name } from "^analysis/semantic/resolving/source"
 
 export type Input = {
     expressions: Expressions,

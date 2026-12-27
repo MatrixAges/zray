@@ -1,15 +1,15 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { boolean, call, identifier, initialize } from "@/ast/context"
 import { effects } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { resultOwner } from "../../allocator"
 import { copy_name, copy_shallow_name } from "../../growth"
 import runtimeRef from "../../runtime/ref"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }

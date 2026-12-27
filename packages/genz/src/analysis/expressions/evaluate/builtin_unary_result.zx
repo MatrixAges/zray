@@ -3,14 +3,14 @@ import { UnaryOperator } from "core/expression_table/kinds"
 import { scalar_i32, scalar_i64 } from "core/type_table/const"
 import { requireAllocation } from "memory"
 
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { address, builtin, call, importPath, initialize, primitive } from "@/ast/context"
 import { ExpressionsBuiltinName, ExpressionsPrimitive } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import floatTryInt from "./float_try_int"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node, State } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
 import type { Unary } from "./operator"
 
 export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }

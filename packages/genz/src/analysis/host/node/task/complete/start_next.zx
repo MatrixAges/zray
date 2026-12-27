@@ -1,18 +1,18 @@
-import { catchValue as caught, invoke } from "@/analysis/host/tree"
 import { path } from "@/ast/context"
 import {
     assignment,
     continueLoop as continued,
     open,
     result
-} from "@/ast/statements/builder"
+} from "@ast/statements/builder"
+import { catchValue as caught, invoke } from "^host/tree"
 
 import { next_capture, start_name, output_name, error_capture } from "../const"
 import evaluate from "../evaluate"
 import releaseCompleted from "./release_completed"
 import { Target } from "./target"
 
-import type { ModelState as Input, ModelState as Output } from "@/analysis/host/tree"
+import type { ModelState as Input, ModelState as Output } from "^host/tree"
 
 export default function (in: Input): Output {
     const started = invoke({

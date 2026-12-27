@@ -1,7 +1,7 @@
 <Module>
     <Type from="state/model" as="Guard" />
     <Type from="@/ast/rows" as="AST" />
-    <Type from="@/analysis/lower_state/emit" as="Emit" />
+    <Type from="@lower_state/emit" as="Emit" />
 
     <Args
         in={Guard.Publication}
@@ -11,7 +11,7 @@
     <Call fn="state/model.requireAllocation" in={$in.fragment.valid} />
 
     <Call
-        fn="@/analysis/lower_state/emit.emitPublish"
+        fn="@lower_state/emit.emitPublish"
         in={{
             state: $in.emit,
             publication: {

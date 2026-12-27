@@ -3,10 +3,8 @@ import { AstPayloadOwnership } from "ast_rows"
 import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 
-import { emitPublish } from "@/analysis/lower_state/emit"
 import { collectAstSpans, publishBasic } from "@/analysis/statements/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
 import { packSpan, unpackSpan } from "@/ast/log"
 import { empty as emptyStatements } from "@/ast/statements"
 import {
@@ -14,11 +12,13 @@ import {
     ExpressionsUnaryOperator,
     StatementsKind
 } from "@/printer/model"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitPublish } from "@lower_state/emit"
 
 import basicStatements from "../../statements/basic/empty"
 import scratch from "./scratch"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Branch, Loop, Output, Publication as Input } from "./model"
 import type { Output as Scratch } from "./scratch"
 

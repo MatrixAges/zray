@@ -9,12 +9,12 @@
         />
 
         <Else>
-            <Call fn="@/analysis/expressions/require_row" in={$in.result.value} />
+            <Call fn="@expr_analysis/require_row" in={$in.result.value} />
             <Call fn="transfer_operand" in={$in.cursor} />
 
             <If on={$ctx.transfer_operand.cached.is_not_null}>
                 <Call
-                    fn="@/analysis/lower_state/emit.emitBindExpression"
+                    fn="@lower_state/emit.emitBindExpression"
                     in={{
                         state: $in.result.emit,
                         id: $ctx.transfer_operand.id,
@@ -53,7 +53,7 @@
                     />
 
                     <Call
-                        fn="@/analysis/lower_state/emit.emitBindExpression"
+                        fn="@lower_state/emit.emitBindExpression"
                         in={{
                             state: $ctx.execute.emit,
                             id: $ctx.transfer_operand.id,

@@ -1,17 +1,17 @@
 import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { emitPublish } from "@/analysis/lower_state/emit"
-import { convertStateValue } from "@/analysis/state/conversion"
 import { collectSpans } from "@/analysis/transform/execute/rows"
 import { empty as emptyExpressions } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
+import emptyForms from "@ast/expressions/forms/empty"
+import { emitPublish } from "@lower_state/emit"
+import { convertStateValue } from "@state_analysis/conversion"
 
 import { Result, reference } from "../../access"
 import { finishStored } from "../../aggregate/execute"
 
 import type { Index } from "core/integer/index/model"
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 
 export type Environment = {
     names: u8[][],

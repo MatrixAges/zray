@@ -1,6 +1,6 @@
 <Module>
     <Type from="prepare" as="Prelude" />
-    <Type from="@/analysis/module/exports/source" as="Ast" />
+    <Type from="^module/exports/source" as="Ast" />
 
     <Args in={Prelude.Source} out={Prelude.Result} />
 
@@ -14,11 +14,11 @@
 
     <Call module="@/analysis/imports/build" />
 
-    <Call fn="@/analysis/module/exports/source.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="^module/exports/source.requireAllocation" in={$ctx.build.valid} />
 
     <Task name="after_expr" out={$ctx.emitPublish}>
         <Call
-            fn="@/analysis/module/exports/source.emitPublish"
+            fn="^module/exports/source.emitPublish"
             in={{
                 state: $in.emit,
                 publication: {
@@ -43,7 +43,7 @@
 
     <Task name="after_decl" out={$ctx.emitPublish}>
         <Call
-            fn="@/analysis/module/exports/source.emitPublish"
+            fn="^module/exports/source.emitPublish"
             in={{
                 state: $ctx.task.after_expr.state,
                 publication: {

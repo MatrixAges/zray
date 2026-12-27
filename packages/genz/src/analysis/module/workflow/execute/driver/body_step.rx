@@ -1,7 +1,9 @@
 <Module>
+    <Prefix as="body_exec" from="@/analysis/functions/body/execute" />
+
     <Type from="@/analysis/lower_state" as="Driver" />
-    <Type from="@/analysis/lower_state/emit" as="Emit" />
-    <Type from="@/analysis/functions/body/execute/result_model" as="BodyResult" />
+    <Type from="@lower_state/emit" as="Emit" />
+    <Type from="@body_exec/result_model" as="BodyResult" />
     <Type from="../kind/operation" as="Op" />
 
     <Args
@@ -27,7 +29,7 @@
         />
 
         <Call
-            module="@/analysis/expressions/driver/pointer_invocation"
+            module="@expr_analysis/driver/pointer_invocation"
             in={{
                 emit: $ctx.enter_adapter.emit,
                 program: $in.program,
@@ -49,7 +51,7 @@
         />
 
         <Call
-            module="@/analysis/functions/body/execute/driver/run"
+            module="@body_exec/driver/run"
             in={{
                 emit: $ctx.pointer_invocation.emit,
                 program: $in.program,
@@ -80,7 +82,7 @@
             <Call fn="build_regular_request" in={$in.req} />
 
             <Call
-                module="@/analysis/functions/body/execute/driver/run"
+                module="@body_exec/driver/run"
                 in={{
                     emit: $ctx.enter_body_flags.emit,
                     program: $in.program,

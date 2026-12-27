@@ -4,7 +4,7 @@
 
     <Args in={Execution.StepInput} out={Execution.StepResult} />
 
-    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in.emit} />
+    <Call fn="@lower_state/emit.emitOrigin" in={$in.emit} />
 
     <Call
         fn="selection_finish"
@@ -17,7 +17,7 @@
 
     <Task name="expr" out={$ctx.emitPublish}>
         <Call
-            fn="@/analysis/lower_state/emit.emitPublish"
+            fn="@lower_state/emit.emitPublish"
             in={{
                 state: $in.emit,
                 publication: {
@@ -38,7 +38,7 @@
 
     <Task name="children" out={$ctx.emitPublish}>
         <Call
-            fn="@/analysis/lower_state/emit.emitPublish"
+            fn="@lower_state/emit.emitPublish"
             in={{
                 state: $ctx.task.expr.state,
                 publication: {
@@ -55,7 +55,7 @@
     </Task>
 
     <Call
-        fn="@/analysis/lower_state/emit.emitPublish"
+        fn="@lower_state/emit.emitPublish"
         in={{
             state: $ctx.task.children.state,
             publication: {

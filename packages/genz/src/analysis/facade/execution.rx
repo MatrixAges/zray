@@ -1,4 +1,6 @@
 <Module>
+    <Prefix as="mod_exec" from="../module/workflow/execute" />
+
     <Type from="execution_model" as="Facade" />
     <Type from="execution_response" as="Result" />
 
@@ -28,7 +30,7 @@
 
         <Case value={Facade.Request.LowerEntryDeclarations}>
             <Call
-                module="../module/workflow/execute/driver/entry"
+                module="@mod_exec/driver/entry"
                 in={$in.LowerEntryDeclarations}
             />
 
@@ -37,7 +39,7 @@
 
         <Case value={Facade.Request.LowerModuleSignatures}>
             <Call
-                module="../module/workflow/execute/signatures"
+                module="@mod_exec/signatures"
                 in={$in.LowerModuleSignatures}
             />
 
@@ -48,7 +50,7 @@
 
         <Case value={Facade.Request.LowerNativeFunction}>
             <Call
-                module="../module/workflow/execute/native_function/run"
+                module="@mod_exec/native_function/run"
                 in={$in.LowerNativeFunction}
             />
 
@@ -57,7 +59,7 @@
 
         <Case value={Facade.Request.LowerTypeOnlyEntry}>
             <Call
-                module="../module/workflow/execute/type_only/run"
+                module="@mod_exec/type_only/run"
                 in={$in.LowerTypeOnlyEntry}
             />
 
@@ -66,7 +68,7 @@
 
         <Case value={Facade.Request.LowerFunctionDeclarations}>
             <Call
-                module="../module/workflow/execute/driver/lower_function"
+                module="@mod_exec/driver/lower_function"
                 in={$in.LowerFunctionDeclarations}
             />
 

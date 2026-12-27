@@ -3,7 +3,6 @@ import { requireAllocation } from "memory"
 
 import { resultOwner } from "@/analysis/allocator"
 import { allocator_name } from "@/analysis/construction"
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import {
     call,
     expressionStatement,
@@ -11,12 +10,13 @@ import {
     initialize
 } from "@/ast/context"
 import { effects } from "@/ast/rows"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { policy as transactionMode } from "../../store/transaction"
 import { publishSpan } from "../rows"
 import resultPublish from "./result_publish"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { BodyEmit, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {

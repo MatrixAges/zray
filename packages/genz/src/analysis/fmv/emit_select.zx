@@ -2,11 +2,6 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    emitOrigin,
-    emitPublish,
-    publishSpan
-} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import {
     address,
@@ -22,13 +17,18 @@ import {
 import { appendFunction } from "@/ast/declarations"
 import { empty as emptyExpressions, selection } from "@/ast/expressions"
 import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+import {
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@lower_state/emit"
 
 import { simd_tier_count } from "./model"
 import tierName from "./tier_name"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
 import type { FunctionColumns } from "@/ast/declarations"
+import type { EmitState } from "@lower_state/emit"
 import type { Arm } from "./model"
 
 export type Input = {

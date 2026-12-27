@@ -1,18 +1,18 @@
 import integers from "std:integer"
 
-import { constant_namespace } from "@/analysis/module/constants/const"
+import { appendConstant, empty as emptyDeclarations } from "@/ast/declarations"
+import { builtin, empty as emptyExpressions, object } from "@/ast/expressions"
+import { append as appendField, empty as emptyFields } from "@/ast/fields"
+import { ExpressionsBuiltinName } from "@/printer/model"
 import {
     commitExpressionRows,
     commitFields,
     commitModuleDeclarations
-} from "@/ast/builder/commit"
-import { astCounts } from "@/ast/builder/state"
-import { materializeType, Representation } from "@/ast/builder/types"
-import { appendConstant, empty as emptyDeclarations } from "@/ast/declarations"
-import { builtin, empty as emptyExpressions, object } from "@/ast/expressions"
-import emptyForms from "@/ast/expressions/forms/empty"
-import { append as appendField, empty as emptyFields } from "@/ast/fields"
-import { ExpressionsBuiltinName } from "@/printer/model"
+} from "@ast/builder/commit"
+import { astCounts } from "@ast/builder/state"
+import { materializeType, Representation } from "@ast/builder/types"
+import emptyForms from "@ast/expressions/forms/empty"
+import { constant_namespace } from "^module/constants/const"
 
 import emitListConstant from "./emit_list_constant"
 import emitLiteral from "./emit_literal"

@@ -1,11 +1,11 @@
 <Module>
     <Type from="model" as="Driver" />
-    <Type from="@/analysis/expressions/driver" as="Expr" />
+    <Type from="@expr_analysis/driver" as="Expr" />
 
     <Args in={Driver.LoopState} out={Driver.LoopState} />
 
     <Call
-        fn="@/analysis/expressions/driver.handleReturnFast"
+        fn="@expr_analysis/driver.handleReturnFast"
         in={{ lower: $in.emit.lower, frames: $in.expr_frames, next: $in.expr_next }}
     />
 
@@ -44,7 +44,7 @@
 
         <Else>
             <Call
-                fn="@/analysis/expressions/driver.handleReturn"
+                fn="@expr_analysis/driver.handleReturn"
                 in={{
                     lower: $ctx.handleReturnFast.lower,
                     frames: $ctx.handleReturnFast.frames,

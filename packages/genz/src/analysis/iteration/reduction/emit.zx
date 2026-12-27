@@ -2,7 +2,6 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { tagEq } from "@/analysis/mem_runtime/ast"
 import { collectAstSpans } from "@/analysis/statements/rows"
 import { initialize } from "@/ast/context"
@@ -17,12 +16,13 @@ import {
 } from "@/ast/emit"
 import { packSpan, unpackSpan } from "@/ast/log"
 import { ExpressionsBinaryOperator as Op } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { ptr_member } from "../../intrinsics/index"
 import vector from "./vector"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Context } from "@/ast/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { Output } from "../frame/model"
 import type { Build as Input, Plan } from "./model"
 

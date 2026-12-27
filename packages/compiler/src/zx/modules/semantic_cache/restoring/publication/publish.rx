@@ -8,7 +8,7 @@
         in={{ target: $in.views.types, plan: $in.plan, scalars: $in.views.scalars }}
     />
 
-    <Call fn="@/zx/ir/canonical/stores/validate" in={$in.views.stores} />
+    <Call fn="@zx_ir/canonical/stores/validate" in={$in.views.stores} />
 
     <If on={!$ctx.validate}>
         <Return value={null} />
@@ -20,7 +20,7 @@
     />
 
     <Call
-        module="@/zx/modules/artifact/remapping/optional_body"
+        module="^modules/artifact/remapping/optional_body"
         in={{ source: $ctx.bind.body }}
     />
 
@@ -35,11 +35,11 @@
     />
 
     <Call
-        module="@/zx/modules/artifact/materializing/optional_control"
+        module="^modules/artifact/materializing/optional_control"
         in={$ctx.bind.control}
     />
 
-    <Call module="@/zx/modules/artifact/surface/owned" in={$ctx.bind.surface} />
+    <Call module="^modules/artifact/surface/owned" in={$ctx.bind.surface} />
 
     <Call
         fn="entry"
@@ -61,7 +61,7 @@
     />
 
     <Call
-        fn="@/zx/modules/artifact/validation/complete_program"
+        fn="^modules/artifact/validation/complete_program"
         in={{
             program: {
                 ports: $ctx.entry.ports,

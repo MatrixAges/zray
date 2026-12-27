@@ -4,6 +4,30 @@ const entries = @import("entries.zig");
 const source_graph = @import("source_graph/root.zig");
 const memory_columns = "memory/columns";
 const lowering_declarations = "analysis/expressions/evaluate/";
+
+const bootstrap_path_prefixes = [_]manifest.Prefix{
+    .{ .name = "@frontend", .target = "zx/frontend" },
+    .{ .name = "@zx_analysis", .target = "zx/analysis" },
+    .{ .name = "@zx_modules", .target = "zx/modules" },
+    .{ .name = "@zx_ir", .target = "zx/ir" },
+    .{ .name = "@zx_ownership", .target = "zx/ownership" },
+    .{ .name = "@rx_syntax", .target = "rx/syntax" },
+    .{ .name = "@rx_analysis", .target = "rx/analysis" },
+    .{ .name = "@zig_backend", .target = "backends/zig" },
+    .{ .name = "@ast", .target = "ast" },
+    .{ .name = "@printer", .target = "printer" },
+    .{ .name = "@lower", .target = "analysis/expressions/evaluate" },
+    .{ .name = "@lower_state", .target = "analysis/lower_state" },
+    .{ .name = "@runtime_ast", .target = "analysis/runtime_ast" },
+    .{ .name = "@expr_analysis", .target = "analysis/expressions" },
+    .{ .name = "@state_analysis", .target = "analysis/state" },
+    .{ .name = "@uniqueness", .target = "analysis/uniqueness" },
+    .{ .name = "@layout", .target = "layout" },
+    .{ .name = "@syntax", .target = "syntax" },
+    .{ .name = "@semantic", .target = "semantic" },
+    .{ .name = "@imports", .target = "imports" },
+};
+
 pub const Sources = struct { partition_tool: std.Build.LazyPath, standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, execution: std.Build.LazyPath, io: std.Build.LazyPath, host: std.Build.LazyPath };
 
 fn formatPackageYaml(allocator: std.mem.Allocator, set: entries.Set, directories: []const []const u8, interfaces: []const manifest.Interface) ![]const u8 {
@@ -23,6 +47,12 @@ fn formatPackageYaml(allocator: std.mem.Allocator, set: entries.Set, directories
         const requirement = try std.mem.concat(allocator, u8, &.{ "workspace:", dir });
 
         try yaml.print(allocator, "  {s}: {s}\n", .{ name, try std.json.Stringify.valueAlloc(allocator, requirement, .{}) });
+    }
+
+    try yaml.appendSlice(allocator, "\nprefixes:\n");
+
+    for (bootstrap_path_prefixes) |p| {
+        try yaml.print(allocator, "  '{s}': {s}\n", .{ p.name, p.target });
     }
 
     try yaml.appendSlice(allocator, "\nnative_interfaces:\n");
@@ -102,7 +132,7 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
         inputs.* = sourceInputs(b, root, directory) catch @panic("unable to track RX and ZX bootstrap sources");
     }
 
-    var dependencies = source_graph.Graph.index(b, &manifest_roots, &tracked) catch @panic("unable to index bootstrap sources");
+    var dependencies = source_graph.Graph.indexWithPrefixes(b, &manifest_roots, &tracked, &bootstrap_path_prefixes) catch @panic("unable to index bootstrap sources");
 
     const interfaces = [_]manifest.Interface{
         .{ .path = declarations.index_path, .module = "memory" },

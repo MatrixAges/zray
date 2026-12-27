@@ -2,12 +2,6 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    collectSpans,
-    emitOrigin,
-    emitPublish,
-    publishSpan
-} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import { fresh } from "@/ast"
 import {
@@ -21,13 +15,19 @@ import { appendFunction, emptyFunctions } from "@/ast/declarations"
 import { append as appendField, empty as emptyFields } from "@/ast/fields"
 import { header as statementHeader } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@lower_state/emit"
 
 import { Form } from "./model"
 
 import type { FieldRows } from "ast_rows"
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
 import type { FunctionColumns } from "@/ast/declarations"
+import type { EmitState } from "@lower_state/emit"
 import type { Plan } from "./model"
 
 export type Input = {

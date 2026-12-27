@@ -2,9 +2,9 @@ import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
-import { reference } from "@/zx/analysis/analyzer/expressions"
-import { path, prepare } from "@/zx/analysis/analyzer/iteration/update"
-import { validateMutPlace } from "@/zx/analysis/analyzer/mut_lower"
+import { reference } from "^analyzer/expressions"
+import { path, prepare } from "^analyzer/iteration/update"
+import { validateMutPlace } from "^analyzer/mut_lower"
 
 import { right } from "../../operators"
 import { Phase, Action } from "../model"
@@ -12,13 +12,13 @@ import findPending from "./find_pending"
 import flushPending from "./flush_pending"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Place } from "@/zx/analysis/analyzer/iteration/update"
-import type { Prepared } from "@/zx/analysis/analyzer/model"
-import type { Scopes } from "@/zx/analysis/analyzer/statements/scopes"
+import type { Span } from "@frontend/lexer"
+import type { Place } from "^analyzer/iteration/update"
+import type { Prepared } from "^analyzer/model"
+import type { Scopes } from "^analyzer/statements/scopes"
 import type {
     StateUpdate
-} from "@/zx/analysis/analyzer/statements/scopes/continuations/continuations"
-import type { Span } from "@/zx/frontend/lexer"
+} from "^analyzer/statements/scopes/continuations/continuations"
 import type { Work } from "../model"
 
 export type Input = {

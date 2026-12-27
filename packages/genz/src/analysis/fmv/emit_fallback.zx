@@ -2,12 +2,6 @@ import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import {
-    collectSpans,
-    emitOrigin,
-    emitPublish,
-    publishSpan
-} from "@/analysis/lower_state/emit"
 import { reference as unpackSpan } from "@/analysis/tasks/worker/execute"
 import {
     call,
@@ -23,13 +17,19 @@ import {
     selection
 } from "@/ast/expressions"
 import { ExpressionsKind } from "@/printer/model"
+import {
+    collectSpans,
+    emitOrigin,
+    emitPublish,
+    publishSpan
+} from "@lower_state/emit"
 
 import emitFallbackBlocks from "./emit_fallback_blocks"
 import { Form, simd_tier_count } from "./model"
 import tierName from "./tier_name"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { State } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
 import type { Block } from "../functions/body/execute/model"
 import type { Plan } from "./model"
 

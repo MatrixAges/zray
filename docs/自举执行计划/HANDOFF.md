@@ -7,12 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-659.md](waves/wave-659.md)：完成 `[x] MP-4`（清零全仓 366 处原始 `>=3` 层 `../../../`、修复 RX `<Call fn="pkg/..." />` 跨包解析并核验生成 `.zig` 逐字节一致；开启 `zxc format` ZX/RX 实时 `..N/` 折叠、`zxc lint` 升格阻断 `error[deep-relative-import]` 并透出；Clean-cache `w659-stage1 == w659-stage2 == w659-stage3` **`14,983,136 B`**，3x 冒烟 `10.06–10.17s / 253MB`，全部下游测试通过）。
+- [wave-660.md](waves/wave-660.md)：完成 `[x] MP-5`（落地 `compiler`/`genz`/`cli`/`lint` 四大包 `pkg.yaml` `prefixes`、打通 `build/parser.zig` / `report_unreferenced.zig` 与 `cli` `build/pkg.yaml` 兜底解析；批量迁移 3,006 处源码文件至 `@<prefix>/`、`^<dir>/` 与高密度局部 `prefix`，生成 `.zig` `6542` 函数逐字节一致；`w660-stage1` 3x 冒烟 `10.04–10.09s / 253–254MB`，全部校验通过）。
 
 ## Next Queue
 
 1. **模块路径与前缀专项（紧邻下一波）**：
-    - `MP-5`（四大包 `pkg.yaml` `prefixes` 落地、深层 `@/` 与 `^<dir>/` 瘦身及高密度文件局部 `prefix` 抽取，核验生成 `.zig` 逐字节一致、`zxc lint` 与 `smoke_stage1.py`）→ `MP-6`（同步 `SKILL.md`/`rules/`/`docs/`/官网四语种文档与 `doc_examples_drift_test.ts`）。
+    - `MP-6`（同步 `SKILL.md` / `rules/` / `docs/` / `packages/skills/rx/` / `packages/website/content/docs/{en,zh,ja,ko}/` 四种导入写法与 `~scope/pkg` 文档，更新 `doc_examples_drift_test.ts` 并跑 `test-doc-examples`）。
 2. **后续基准与自举队列**：
     - `MVS-6..7`、`BT-12..20`、`BT-22`/`BT-25`、`BT-26..29`、`TK-2..4`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

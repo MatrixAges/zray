@@ -242,8 +242,21 @@ function packagePrefixPair(paths: Paths, norm: string): {
     }
 
     const at_primary = resolvePlatform([[paths.primary, rel], false])
-    const same_primary = paths.primary == root || !ancestor([paths.primary, at_primary])
+    const secondary_root = paths.primary == root ? paths.secondary : null
     const no_second: string? = null
+
+    if (secondary_root.is_not_null) {
+        const at_secondary = resolvePlatform([[secondary_root, rel], false])
+        const valid_sec = ancestor([secondary_root, at_secondary])
+
+        return {
+            first: at_root,
+            second: valid_sec ? at_secondary : no_second,
+            prefer_first: false
+        }
+    }
+
+    const same_primary = paths.primary == root || !ancestor([paths.primary, at_primary])
 
     return {
         first: at_root,

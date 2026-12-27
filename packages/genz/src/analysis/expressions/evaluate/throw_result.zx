@@ -2,7 +2,6 @@ import { AstPayloadOwnership } from "ast_rows"
 import { scalar_void } from "core/type_table/const"
 import { requireAllocation } from "memory"
 
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { fresh } from "@/ast"
 import {
     address,
@@ -29,11 +28,12 @@ import {
     ExpressionsPrimitive,
     StatementsKind
 } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { cold_hint } from "../../intrinsics/index"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
 import type { Node, State as Context } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
 
 export type Input = {
     emit: EmitState,

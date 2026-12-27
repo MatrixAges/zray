@@ -1,16 +1,16 @@
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import { emitOrigin, emitPublish } from "@/analysis/lower_state/emit"
 import { assignment, dereference, identifier, initialize } from "@/ast/context"
 import { empty as emptyStatements } from "@/ast/statements"
 import { StatementsKind } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
 
 import { policy as transactionMode } from "../../store/transaction"
 import { publishSpan } from "../rows"
 import resultPublish from "./result_publish"
 
-import type { EmitState } from "@/analysis/lower_state/emit"
+import type { EmitState } from "@lower_state/emit"
 import type { BodyEmit, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & { emit: EmitState, value?: u32, object: bool }
