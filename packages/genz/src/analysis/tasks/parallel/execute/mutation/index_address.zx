@@ -37,6 +37,7 @@ export type Input = {
     base: u32,
     indirect: bool,
     index: u32,
+    proven: bool,
     element?: u32,
     entry: u8[],
     shared: bool
@@ -58,12 +59,16 @@ export default function (in: Input): Output {
     }
 
     const position = identifier({ state: base.state, name: idx.name })
-    const len = field({ state: position.state, target: base.id, name: "len" })
-
-    const start =
-        initial.source.statement_base + integers.narrow(initial.statements.tags.length)
-
     const element = in.element
+
+    const len: Node = match {
+        element.is_not_null || !in.proven =>
+            field({ state: position.state, target: base.id, name: "len" }),
+        _ => ({ state: position.state, id: 0 })
+    }
+
+    const statement_base = initial.source.statement_base
+    const start = statement_base + integers.narrow(initial.statements.tags.length)
 
     const guarded = match {
         element.is_not_null => reserve({
@@ -77,10 +82,11 @@ export default function (in: Input): Output {
         _ => ({ state: len.state, condition: 0 })
     }
 
-    const failure = errorValue({ state: guarded.state, value: "IndexOutOfBounds" })
-    const failed = result({ state: failure.state, value: failure.id })
+    const reserve_end =
+        statement_base + integers.narrow(guarded.state.statements.tags.length)
+
+    const failed = in.proven ? guarded.state : boundsFailure(guarded.state)
     const first = failed.statements.tags.length
-    const error_row = initial.source.statement_base + integers.narrow(first) - 1
 
     const saved = match {
         in.indirect => binding({
@@ -106,28 +112,22 @@ export default function (in: Input): Output {
             state: bound,
             condition: guarded.condition,
             yes_start: start,
-            yes_count: error_row - start,
+            yes_count: reserve_end - start,
             no_start: 0,
             no_count: 0
         }),
         _ => bound
     }
 
-    const invalid = binary({
-        state: writable,
-        operator: Op.GreaterEqual,
-        left: position.id,
-        right: len.id
-    })
-
-    const checked = branch({
-        state: invalid.state,
-        condition: invalid.id,
-        yes_start: error_row,
-        yes_count: 1,
-        no_start: 0,
-        no_count: 0
-    })
+    const checked = match {
+        in.proven => writable,
+        _ => checkBounds(
+            writable,
+            position.id,
+            len.id,
+            reserve_end
+        )
+    }
 
     const buffer: Node = match {
         element.is_not_null => field({ state: checked, target: base.id, name: "ptr" }),
@@ -149,6 +149,35 @@ export default function (in: Input): Output {
         label: tag.name,
         first,
         value: pointer.id
+    })
+}
+
+function boundsFailure(state: State): State {
+    const failure = errorValue({ state, value: "IndexOutOfBounds" })
+
+    return result({ state: failure.state, value: failure.id })
+}
+
+function checkBounds(
+    state: State,
+    position: u32,
+    len: u32,
+    error_row: u32
+): State {
+    const invalid = binary({
+        state,
+        operator: Op.GreaterEqual,
+        left: position,
+        right: len
+    })
+
+    return branch({
+        state: invalid.state,
+        condition: invalid.id,
+        yes_start: error_row,
+        yes_count: 1,
+        no_start: 0,
+        no_count: 0
     })
 }
 

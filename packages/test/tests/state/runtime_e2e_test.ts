@@ -3030,7 +3030,7 @@ export default function (in: Input): Output {
         let expected_a = 10n
         let expected_b = 10n
 
-        for (let step = 1n; step <= 10n; step += 1n) {
+        for (let step = 1n; step <= 400n; step += 1n) {
             expected_a += step
             expected_b += step * 2n
 

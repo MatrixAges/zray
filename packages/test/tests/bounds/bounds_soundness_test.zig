@@ -125,6 +125,68 @@ test "bounds soundness: loop push mutation breaks length invariance for external
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
 }
 
+test "bounds soundness: passing a literal slice to a mut helper invalidates its length" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [1, 2, 3]
+        \\
+        \\    shrink(mut xs)
+        \\
+        \\    return xs[2]
+        \\}
+        \\
+        \\function shrink(mut a: u64[]): void {
+        \\    a = []
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
+}
+
+test "bounds soundness: a void mut call can shrink a loop field before indexing" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ i: 0, xs: [1, 2, 3], acc: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            shrink(mut s.xs)
+        \\            s.acc += s.xs[2]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function shrink(mut a: u64[]): void {
+        \\    a = []
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") != null);
+}
+
 test "bounds soundness: wrapping arithmetic loop counter s.i +% 1 keeps IndexOutOfBounds" {
     const allocator = std.testing.allocator;
 

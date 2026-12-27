@@ -15,6 +15,7 @@ import type { Node } from "@/ast/context"
 export type Input = {
     emit: EmitState,
     table: Expressions,
+    proven_bounds: bool[],
     id: u32,
     values: u32[],
     offset: u64,
@@ -114,11 +115,16 @@ export default function (in: Input): Output {
                     _ => ({ state: context, id: s.value })
                 }
 
+                const step_row: u64 = step
+                const proven =
+                    step_row < in.proven_bounds.length && in.proven_bounds[step_row]
+
                 const elem = indexAddress({
                     state: parent_ptr.state,
                     base: parent_ptr.id,
                     indirect: s.indirect || nested,
                     index: in.values[s.offset],
+                    proven,
                     element: list ? item.id : null,
                     entry: match { parent == root.id => shadow, _ => [] },
                     shared: item.state.lower.flags.shared_types

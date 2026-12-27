@@ -16,6 +16,7 @@ import { idents, stdPath, wrapper } from "../runtime_ast/mut"
 import type { State } from "../runtime_ast"
 
 export type Prepared = {
+    u64_prim: u32,
     usize_prim: u32,
     bool_prim: u32,
     type_prim: u32,
@@ -68,6 +69,7 @@ export type Prepared = {
 
 export default function prepare(mut s: State): Prepared {
     const u8_p = primitive(s.context, P.U8)
+    const u64_prim = primitive(s.context, P.U64)
     const usize_p = primitive(s.context, P.Usize)
     const bool_p = primitive(s.context, P.Bool)
     const type_p = primitive(s.context, P.Type)
@@ -146,6 +148,7 @@ export default function prepare(mut s: State): Prepared {
     )
 
     return {
+        u64_prim,
         usize_prim: usize_p,
         bool_prim: bool_p,
         type_prim: type_p,

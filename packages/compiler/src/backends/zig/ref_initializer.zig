@@ -12,12 +12,13 @@ pub fn hasRefs(sources: anytype) bool {
     return false;
 }
 
-pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: std.mem.Allocator, app: *const zx.ir.Program, nominal_types: anytype, sources: anytype, expected: []const []const u8, cache: ?*Cache) modules.Error!void {
+pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: std.mem.Allocator, analysis: *const @import("frontend").AnalysisResult, sources: anytype, expected: []const []const u8, cache: ?*Cache) modules.Error!void {
+    const app = &analysis.value.ir;
     var prep_arena = std.heap.ArenaAllocator.init(backing);
 
     defer prep_arena.deinit();
 
-    var batch = try support.createBatch(owned, backing, prep_arena.allocator(), app, nominal_types, cache);
+    var batch = try support.createBatch(owned, backing, prep_arena.allocator(), app, analysis.nominal_types, cache);
 
     defer batch.deinit();
 
@@ -68,4 +69,45 @@ pub fn publishAll(bundle: *modules.Bundle, owned: std.mem.Allocator, backing: st
     try support.appendMissingFns(owned, backing, &batch, roots.items, calls, &out);
 
     bundle.modules, bundle.store_initializers = .{ out.items, entries };
+
+    try reemitPrunedTypes(bundle, prep_arena.allocator(), &batch, analysis, sources);
+}
+
+pub fn reemitPrunedTypes(bundle: *modules.Bundle, scratch: std.mem.Allocator, batch: *const modules.Batch, analysis: *const @import("frontend").AnalysisResult, sources: anytype) modules.Error!void {
+    const app = &batch.program;
+    var all_roots: std.ArrayList(*const zx.ir.Program) = .empty;
+    var types: std.ArrayList(u32) = .empty;
+
+    try all_roots.append(scratch, app);
+    try types.appendSlice(scratch, app.stores.types);
+
+    for (sources) |src| {
+        try all_roots.append(scratch, src.program);
+        if (src.dispose_program) |dispose| try all_roots.append(scratch, dispose);
+    }
+
+    for (all_roots.items[1..]) |root| {
+        try types.appendSlice(scratch, &.{ @backingInt(root.input_type), @backingInt(root.output_type) });
+        try types.appendSlice(scratch, root.symbols.types);
+        try types.appendSlice(scratch, root.expressions.types);
+        try types.appendSlice(scratch, root.stores.types);
+        for (root.contracts.symbols) |symbols| try types.appendSlice(scratch, symbols.types);
+        for (root.contracts.expressions) |exprs| try types.appendSlice(scratch, exprs.types);
+    }
+
+    const init_fns = try modules.initializerFunctions(scratch, analysis);
+    const graph = try @import("genz").zx.references.plan(scratch, batch.backing, app.functions, all_roots.items, init_fns);
+    var view = batch.*;
+
+    // Only the type renderer consumes this extended root column.
+    view.program.stores.types = types.items;
+    view.reachable_functions = graph.needed;
+    view.prune_unreachable_types = true;
+    view.compact = bundle.compact;
+    const owned = bundle.arena.allocator();
+    const rendered = try view.generateRendered(owned, batch.backing, .types);
+
+    owned.free(bundle.types);
+
+    bundle.types = rendered.takeSource(owned);
 }

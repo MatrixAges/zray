@@ -3,7 +3,7 @@ import { assignment, binding, evaluate, guard } from "@/ast/statements/builder"
 import { ExpressionsBinaryOperator as Op, ExpressionsKind as K } from "@/printer/model"
 
 import { parent_name } from "../adapter/const"
-import { claim_field, invalidate } from "../claim"
+import { claim_field, claim_lock_field, invalidate } from "../claim"
 import { self_name, Policy } from "../lifecycle"
 import {
     abort_tx_name,
@@ -77,8 +77,14 @@ export default function (in: Input): Output {
 
     const claim = field({ state: tx_log.state, target: in.self, name: claim_field.bytes })
 
-    const clear_log = invoke({
+    const lock = field({
         state: claim.state,
+        target: in.self,
+        name: claim_lock_field.bytes
+    })
+
+    const clear_log = invoke({
+        state: lock.state,
         target: tx_log.id,
         path: ["clearRetainingCapacity"],
         arguments: []
@@ -107,6 +113,7 @@ export default function (in: Input): Output {
     const cleared = invalidate({
         context: parent.state,
         statements: reset_effects,
+        lock: lock.id,
         claim: claim.id
     })
 

@@ -1,13 +1,17 @@
 import {
     address,
+    assignment,
     binary,
     binding,
     branchIf,
     builtin,
     call,
+    conditional,
     expressionStatement,
     field,
+    identifier,
     path,
+    pointer,
     result,
     unary,
     variable,
@@ -87,16 +91,40 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
     const arena_vtable = path(s.context, ["Arena", "vtable"])
     const arena_ref = address(s.context, arena_vtable)
 
-    const use_slab = binary(
+    const is_arena = binary(
         s.context,
         Op.Equal,
         vtable,
         arena_ref
     )
 
+    const use_slab = identifier(s.context, "use_slab")
+    const arena_type = identifier(s.context, "Arena")
+    const arena_ptr = pointer(s.context, arena_type)
+    const ptr = field(s.context, p.allocator_id, "ptr")
+    const aligned = builtin(s.context, B.AlignCast, [ptr])
+    const cast = builtin(s.context, B.PtrCast, [aligned])
+    const arena = asType(s.context, arena_ptr, cast)
+
+    const generation = methodCall(
+        s.context,
+        arena,
+        "ensureSlabGen",
+        []
+    )
+
+    const gen_value = conditional(
+        s.context,
+        { condition: use_slab, yes: generation, no: p.zero }
+    )
+
+    const arena_gen = identifier(s.context, "arena_gen")
+    const pooled = field(s.context, p.state_id, "pooled")
+
     const finish = emitParallelFinish(s, p, spec.ret_err_start)
     const fallback = stmtPos(s)
 
+    assignment(s.context, pooled, p.no)
     expressionStatement(s.context, main_call)
 
     const par_start = stmtPos(s)
@@ -118,6 +146,8 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
     )
 
     binding(s.context, { name: "shared_alloc".bytes, value: s_sh })
+    binding(s.context, { name: "use_slab", value: is_arena })
+    binding(s.context, { name: "arena_gen", type_expr: p.u64_prim, value: gen_value })
     binding(s.context, { name: "State".bytes, value: spec.state_struct_expr })
 
     const st_obj = objectValues(s, {
@@ -128,6 +158,8 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
             "ctx",
             "shared_alloc",
             "use_slab",
+            "arena_gen",
+            "pooled",
             "chunk"
         ],
         values: [
@@ -136,6 +168,8 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
             p.ctx_id,
             p.shared_alloc_id,
             use_slab,
+            arena_gen,
+            p.yes,
             p.chunk_id
         ]
     })
@@ -146,7 +180,7 @@ export default function emitParallelPath(mut s: State, p: Prepared, spec: Spec):
         s.context,
         inline_run,
         fallback,
-        1
+        par_start - fallback
     )
 
     variable(s.context, { name: "k".bytes, type_expr: p.usize_prim, value: p.zero })

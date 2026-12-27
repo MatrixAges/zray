@@ -569,6 +569,75 @@ test "MVS-3: nested literal projections promote read-only slices, copy isolates 
     try expectRun(tmp.dir, "{\"items\":[7,8],\"out_of_bounds\":true}", error.IndexOutOfBounds, null);
 }
 
+fn checkGuardedMutation(bundle: *const Bundle) !void {
+    var promotions: usize = 0;
+
+    for (bundle.modules) |mod| {
+        try testing.expect(!contains(mod.source, "IndexOutOfBounds"));
+
+        promotions += std.mem.count(u8, mod.source, "reserveExclusive");
+    }
+
+    try testing.expect(promotions >= 2);
+}
+
+test "guarded masked projections and mut writes skip bounds checks and promote literal storage" {
+    var tmp = try compileSingle(
+        \\export type Slot = { tag: u64, sum: u64 }
+        \\export type Cache = { fslots: Slot[] }
+        \\export type Input = { count: u64, hash: u64 }
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return accumulate(in.count, in.hash)
+        \\}
+        \\
+        \\function accumulate(count: u64, h: u64): u64[] {
+        \\    const empty: Slot = { tag: 1, sum: 0 }
+        \\    const cache: Cache = { fslots: Array.filled(count, empty) }
+        \\
+        \\    if (cache.fslots.length < 32) {
+        \\        throw error.Bad
+        \\    }
+        \\
+        \\    const arr: u64[] = [
+        \\        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        \\        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        \\    ]
+        \\
+        \\    return loop({ i: 0, cache, arr }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            mut slot = s.cache.fslots[(h >> 17) & 31]
+        \\
+        \\            slot.sum += s.i + 1
+        \\            const val = slot.sum
+        \\
+        \\            put(mut s.arr, h, val)
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.arr
+        \\    })
+        \\}
+        \\
+        \\function put(mut arr: u64[], h: u64, val: u64): void {
+        \\    if (arr.length < 32) {
+        \\        throw error.Bad
+        \\    }
+        \\
+        \\    arr[(h >> 17) & 31] = val
+        \\}
+    , checkGuardedMutation);
+
+    defer tmp.cleanup();
+
+    var expected: [32]u64 = @splat(0);
+    expected[31] = 6;
+
+    try expectRun(tmp.dir, "{\"count\":32,\"hash\":4063232}", expected, null);
+    try expectRun(tmp.dir, "{\"count\":31,\"hash\":4063232}", error.Bad, null);
+}
+
 test "MVS-3: one mutable tuple is distinct from two parameters with a mutable first argument" {
     var tmp = try compileSingle(
         \\export type Input = u64

@@ -229,6 +229,16 @@ export default function (in: Input): Output {
         },
         ExpressionKind.MutProject => match {
             expressions.rhs[in.index].is_not_zero => bit_out_of_memory,
+            mutPlaceReservesList(in.tables, expressions, expressions.extra[first]) =>
+                bit_out_of_memory,
+            _ => 0
+        },
+        ExpressionKind.MutWrite => match {
+            mutPlaceReservesList(in.tables, expressions, first) => bit_out_of_memory,
+            _ => 0
+        },
+        ExpressionKind.MutRef => match {
+            mutPlaceReservesList(in.tables, expressions, first) => bit_out_of_memory,
             _ => 0
         },
         ExpressionKind.Template => bit_out_of_memory,
@@ -240,4 +250,46 @@ export default function (in: Input): Output {
         bits: extra_bit.is_zero ? in.bits : integers.orBits(in.bits, extra_bit),
         names: in.names
     }
+}
+
+function mutPlaceReservesList(
+    tables: Tables,
+    expressions: Expressions,
+    start: u64
+): bool {
+    return loop({ cur: start, found: false, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            const k = expressions.kinds[s.cur]
+
+            const step = match k {
+                ExpressionKind.Field => true,
+                ExpressionKind.TupleField => true,
+                ExpressionKind.MutRef => true,
+                _ => false
+            }
+
+            if (k == ExpressionKind.Index) {
+                const parent: u64 = expressions.lhs[s.cur]
+                const parent_type = row({
+                    tables,
+                    id: expressions.types[parent]
+                })
+
+                if (parent_type.kind == Kind.List) {
+                    s.found = true
+                    s.done = true
+                } else {
+                    s.cur = parent
+                }
+            } else if (step) {
+                s.cur = expressions.lhs[s.cur]
+            } else if (k == ExpressionKind.MutProject && expressions.rhs[s.cur].is_zero) {
+                s.cur = expressions.extra[expressions.lhs[s.cur]]
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.found
+    })
 }

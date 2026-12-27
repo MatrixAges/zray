@@ -23,6 +23,7 @@ export type Input = {
     writable: bool[],
     in_tx: u32,
     claim: u32,
+    lock: u32,
     thunk_call: u32,
     box_bundle: u32,
     bndl_deref: u32,
@@ -121,6 +122,7 @@ export default function (in: Input): Output {
     const cleared = invalidate({
         context: sync_loop.ctx,
         statements: tx_branch,
+        lock: in.lock,
         claim: in.claim
     })
 

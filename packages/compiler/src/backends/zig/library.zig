@@ -1066,7 +1066,7 @@ pub const store_initializers = struct {
         }
 
         if (@import("ref_initializer.zig").hasRefs(sources)) {
-            return @import("ref_initializer.zig").publishAll(bundle, owned, backing, application, options.analysis.nominal_types, sources, expected, options.cache);
+            return @import("ref_initializer.zig").publishAll(bundle, owned, backing, options.analysis, sources, expected, options.cache);
         }
 
         const files = try owned.alloc(modules.File, @intCast(selected.file_count));
@@ -1083,6 +1083,14 @@ pub const store_initializers = struct {
 
         bundle.modules = files;
         bundle.store_initializers = entries;
+
+        if (sources.len != 0) {
+            var batch = try @import("ref_fn_support.zig").createBatch(scratch, backing, scratch, application, options.analysis.nominal_types, null);
+
+            defer batch.deinit();
+
+            try @import("ref_initializer.zig").reemitPrunedTypes(bundle, scratch, &batch, options.analysis, sources);
+        }
     }
     fn failure(err: anyerror) store_initializers.Error {
         return switch (err) {

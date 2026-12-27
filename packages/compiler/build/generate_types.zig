@@ -33,7 +33,7 @@ pub fn generate(init: std.process.Init, output_path: []const u8) !void {
         return error.InvalidStandardDeclarations;
     }
 
-    const bundle = try compiler.zig.emitBundle(allocator, analyzed.value.ir);
+    const bundle = try compiler.zig.emitStandardAbiBundle(allocator, analyzed.value.ir);
 
     defer bundle.deinit(allocator);
 

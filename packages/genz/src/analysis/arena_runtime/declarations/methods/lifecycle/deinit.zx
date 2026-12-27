@@ -4,6 +4,7 @@ import {
     assignment,
     binary,
     binding,
+    branchIf,
     expressionStatement,
     field,
     variable,
@@ -36,6 +37,13 @@ export default function deinit(mut s: RuntimeState, env: Env): void {
 
     const loop_count = stmtPos(s) - loop_start
     const deinit_start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        sym.slab_gen_active,
+        sym.clear_slab_gen,
+        1
+    )
 
     const clear_mapped = methodCall(
         s.context,

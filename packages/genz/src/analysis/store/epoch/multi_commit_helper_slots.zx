@@ -15,6 +15,7 @@ import {
     ExpressionsBuiltinName as Builtin
 } from "@/printer/model"
 
+import { claim_lock_field, lockClaim } from "../claim"
 import { store_prefix, name } from "../lifecycle"
 
 import type { State as Context } from "@/ast/context"
@@ -90,7 +91,15 @@ function emitRekeySlots(req: Input): Output {
     const no = boolean({ state: req.ctx, value: false })
     const rekey_fn = identifier({ state: no.state, name: "updateClaimSlot" })
 
-    return loop({ ctx: rekey_fn.state, stmts: req.stmts, i: 0 }, {
+    const lock = field({
+        state: rekey_fn.state,
+        target: req.req_id,
+        name: claim_lock_field.bytes
+    })
+
+    const held = lockClaim({ context: lock.state, statements: req.stmts, lock: lock.id })
+
+    const updated = loop({ ctx: held.context, stmts: held.statements, i: 0 }, {
         while: c => c.i < req.objects.count,
         next: c => {
             if (req.objects.writable[c.i]) {
@@ -138,7 +147,11 @@ function emitRekeySlots(req: Input): Output {
                 })
             }
             c.i += 1
-        },
-        return: c => ({ ctx: c.ctx, stmts: c.stmts })
+        }
     })
+
+    return {
+        ctx: updated.ctx,
+        stmts: evaluate({ state: updated.stmts, value: held.unlock, discard: false })
+    }
 }

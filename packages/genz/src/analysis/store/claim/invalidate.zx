@@ -2,6 +2,7 @@ import { call, identifier, method as invoke } from "@/ast/context"
 import { branch, evaluate, open } from "@/ast/statements/builder"
 
 import { invalidate_claim_name } from "../storage/const"
+import lockClaim from "./lock"
 
 import type { State as Context } from "@/ast/context"
 import type { State as Statements } from "@/ast/statements/builder"
@@ -10,16 +11,40 @@ export type Input = {
     context: Context,
     statements: Statements,
     claim: u32,
-    address?: u32
+    address?: u32,
+    lock?: u32
 }
 
 export type Output = Input
 
 export default function (in: Input): Output {
-    if (in.address.is_null) {
+    if (in.lock.is_null) {
+        return invalidate(in)
+    }
+
+    const held = lockClaim({
+        context: in.context,
+        statements: in.statements,
+        lock: in.lock
+    })
+
+    const changed = invalidate({ ...in, ...held.pick("context", "statements") })
+
+    return {
+        ...changed,
+        statements: evaluate({
+            state: changed.statements,
+            value: held.unlock,
+            discard: false
+        })
+    }
+}
+
+function invalidate(req: Input): Output {
+    if (req.address.is_null) {
         const name = "zx_claim"
 
-        const captured = identifier({ state: in.context, name })
+        const captured = identifier({ state: req.context, name })
 
         const clear = invoke({
             state: captured.state,
@@ -28,10 +53,10 @@ export default function (in: Input): Output {
             arguments: []
         })
 
-        const outer = open(in.statements)
+        const outer = open(req.statements)
 
         return {
-            ...in,
+            ...req,
             context: clear.state,
             statements: branch({
                 scope: {
@@ -42,26 +67,26 @@ export default function (in: Input): Output {
                         discard: false
                     })
                 },
-                condition: in.claim,
+                condition: req.claim,
                 capture: name
             })
         }
     }
 
-    const helper = identifier({ state: in.context, name: invalidate_claim_name.bytes })
+    const helper = identifier({ state: req.context, name: invalidate_claim_name.bytes })
 
     const invalidated = call({
         state: helper.state,
         callee: helper.id,
-        arguments: [in.claim, in.address],
+        arguments: [req.claim, req.address],
         fallible: false
     })
 
     return {
-        ...in,
+        ...req,
         context: invalidated.state,
         statements: evaluate({
-            state: in.statements,
+            state: req.statements,
             value: invalidated.id,
             discard: false
         })

@@ -1,20 +1,22 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-26 19:08`
-- **当前状态**：**健康（无止损项；含 `DX-69` 勾选边界提醒与 `DX-70` 登记）**（活跃会话 `6c62c18b` 按 `CODEX_DELEGATION=on` / `high` `fast` 推进 `plan-643` 底层能力，缓存已从 `125G` 降至 `41.3G`，`stage1` 针对性测试已收敛至 `359/360`，仅余 1 条 ASCII 切片边界证明单测在排障）。
+- **最新更新时间**：`2026-12-26 23:03`
+- **当前状态**：**健康（无止损项；新增待合入 `DX-72` 与缓存/测试拆批提醒）**（活跃会话 `6c62c18b` 正推进 `Plan 644` 编译器与运行时收口，已按 `AR-31` 将 `brc_10m` 基准改动隔离至暂存区；`w644-stage2 == w644-stage3` 逐字节一致 `14,868,192 B`，`DX-69`/`DX-71` 待完成本轮测试验收后勾满）。
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
 
-## 1. 本周期核查概况（17:07–19:08）
+## 1. 本周期核查概况（21:03–23:03）
 
-- **进展与性能**：`17:28` 提交 `5f26c8ad3`（`PROD_ZIG: +0 -0`，三阶段一致 `14.13 MiB`），`smoke_stage1.py` 稳在 **`10.14–10.22s / 253–255 MB`**（低于 `320–335 MB` 基线），`tasks_par_packed` 反超至 **`0.483ms`（`0.81x` Blood）/ `9.38 MiB`（`0.62x`）**，`tasks_par_nested` 降 **96x** 至 `0.523ms`，`brc_10m` 4 变体全对齐。`plan-643`（`AR-31` 干净隔离，未动基准源码）正按 `stage1` 先验原则推进：`329/333` → **`359/360`**（仅 `zc1_projection_test` `BT-25` ASCII `string.slice` 单测待修）。`DX-63`/`DX-68(2)` 保持待用户确认。
-- **并发与卫生**：`57/57` 子代理已全部回收，`run_codex.sh --list-active` 为空，零 worktree、零残留 `--serve` 或孤儿 `zig`；**上轮 `packages/test/.zig-cache` `88G` 风险已解除**，现 `packages/test/.zig-cache` **`2.7G`**，总缓存 **`41.3G`**，余盘 `633Gi`。
-- **源码深挖（`(g)` 已登记 `DX-70`）**：
-    1. **`collections/slice/proof.zx` 重复 `Scope`/常量扫描**：`proof.zx:140,159-182` 手写全表 `scopeBinding` 与 `constant_symbols.indexOf`，未复用 `DX-64` 统一的 `uniqueness/owned/ir_lookup.zx`（`ScopeBindingRhs`/`FindUniqueConstant`），缺失 `ref_node` 可达性并每跳线性重扫整表；`prove_argument.zx:128` 使用 `names.findIndex` 按名匹配，遮蔽场景宜改用符号 ID 或显式唯一性守卫。
-    2. **`guard.zx` 隐式 `_ =>` 默认分支**：`collections/slice/guard.zx:90-98`（`usesSlice`）以 `_ => control.results[payload]` 兜底，虽当前恰好仅剩 `StatementKind.Result`，仍宜改为显式枚举穷举。
-    3. **`DX-69` 未全覆盖**：`plan-643.md` 计划完成时勾选 `[x] DX-69`，但当前改动仅落地共享 `branchIf`（`231` 处 `no_start: 0` 存量待渐进收敛）与 `ParallelPool` 精确唤醒（`epochs[32]`）；**尚未落地 `WorkerSlab` 尾页复用（`DX-69(2a)`）与 `16 KiB` 双向 `resize`/`remap` + `align > 64` 跨边界单测（`DX-69(3)`）**。
+- **进展与性能**：`Plan 644` 三条并发轨已完成（Track A `MutProject`/`MutWrite` `proven_bounds` 与 `bounds` `mut` 健全性修复、Track B `Arena.slab_gen` + `WorkerSlab` 跨次尾页复用与 `16 KiB`/`>64 B` 边界测试、Track C `DX-71` 恢复 `<State>` ABI 裁剪与 `claim_lock` 并发加锁）；`w644-stage1` 单次探针 **`10.14s / 268MB`**（`rss_curve` 平稳，`PASS`），`w644-stage2 == w644-stage3` 一致（`14,868,192 B`，`SHA-256 e1e604d0...`）；`tasks_par_packed` `0.540ms`（`0.52x` Blood / `9.30 MiB`），`tasks_par_nested` `0.467ms`。
+- **测试拆批与耗时留意**：`task-6176` 将 5 个重测试目标（`test-state`、`test-standard-resources`、`test-native-declarations`、`test-ownership-contracts`、`test-state-runtime`）打进单条 `--timeout 600` 调用，在 `test-standard-resources` 50/50 通过及 `test-state-runtime` 跑至 `S5b-1`（含 `S2-multi-root-b2` `400x` 与 `S5a` `11,180 rps`）后于 `600s` 触发 `TIMEOUT`（`exit 124`）；另首轮 `standard_abi.zig` / `use_ref_test.zig` 缺口在 `stage3` 后才暴露导致重跑了第二轮三阶段自编译。后续建议先在 `stage1` 跑通 `test-standard-resources`/`test-state`，并把重测试拆为 2–3 组独立 `run_bounded` 批执行。
+- **并发与缓存卫生**：无多余 `git worktree`、无残留 `--serve` 或孤儿 `zig`/`codex` 进程，全部子会话已清理（`0 active`）；**`.zig-cache` 继续回升至 `69.1G`**（较 `21:03` 的 `58.3G` 再增 `+10.8G`：`packages/test` `16G -> 24G`、`packages/compiler` `17G -> 19G`、`packages/cli` `16G`、根 `9.2G -> 10G`；余盘 `600 GiB`，暂不告急，本轮收口时按 `build-artifact-cleanup` 清理）。
+- **源码深挖（`(g)` 发现新根因，因 `docs/todos_self_hosted.md` 正被修改，暂记此处由活跃会话合入）**：
+    - **`DX-72`（建议放入 `docs/todos_self_hosted.md` 的 `DX-*` 章节）**：**常量移位越界静默截断（归类：已有能力的局部缺陷与诊断盲区；零新公开语法、零新增生产 Zig）**。
+        - **实证位置**：`packages/compiler/src/zx/analysis/analyzer/expressions/operators/binary.zx:67-96` 与 `right.zx:67-84` 仅校验左操作数为整数、右操作数为无符号整数（无类型字面量固定给 `expected: scalar_u8`），从未检查编译期常量移位量是否 `>= bit_width(left_type)`；`packages/genz/src/analysis/expressions/evaluate/binary/request.zx:75-83` 仅在常量 `< width` 时标记 `constant_shift: true`，越界（如 `1 << 36` 在默认 `u32` 下）会静默回退 `constant_shift: false`；`packages/genz/src/analysis/operators/shift.zx:18-37` 与 `classify.zx:57-62` 随即发出 `@as(u5, @truncate(right))`，把 `1 << 36` 在运行时静默截断为 `1 << 4`（本周期 `brc_10m` 重写已实踩此坑）。
+        - **第一性原理改法与验收**：在前端 `operators/binary.zx`（或共享常量求值辅助）对编译期可确定的常量右操作数校验 `amount < bit_width(left_type)`（涵盖标量及向量移位），越界时直接报含左操作数位宽与实际移位值的诊断错误（不改动运行时动态移位语义）；补正反例测试覆盖 `u8`/`u32`/`u64` 边界（如 `1 << 31`、`1 << 32`、`1 << 36`、`1u64 << 36`）。
+    - **附记（`DX-71` 收口参考）**：`packages/compiler/src/backends/zig/modules.zig:1178-1182` 与 `packages/genz/src/zx/render.zig:546-549` 新增了 `bundleUnpruned` 专供 `generate_types.zig` 保留 `standard_abi.zig` 全量原生命名空间，而 `packages/compiler/src/backends/zig/ref_initializer.zig:123-161` 通过浅拷贝 `view = batch.*` 二次重渲染 `.types`；收口时确认 `test-standard-resources` 与 `test-state` 全绿且不漏裁用户应用死类型（若后续需去重，可改为按 `native_modules` 补根消除二次 `.types` 渲染）。
 
-## 2. 后续提醒（不打断当前排障）
+## 2. 后续提醒（不打断 `Plan 644`）
 
-1. **收口 `plan-643` 时勿提前勾满 `DX-69`**：若本轮不补 `WorkerSlab` 尾页复用与 `16 KiB`/`align > 64` 跨边界单测，请保持 `DX-69` 为 `[ ]`（仅注明已完成子项），待补齐后再勾选；先修通 `zc1_projection_test` 剩余 1 项并过 `stage1` 全套针对性测试，再跑 `stage2 -> stage3`。
-2. **后续按 [todos_self_hosted.md](todos_self_hosted.md) `DX-70` 收敛**：下沉共享 `ir_lookup` 供 `collections/slice/proof.zx` 复用，消除 `guard.zx` `_ =>` 默认分支，并核查 `prove_argument.zx:128` 按名匹配边界。
-3. **继续维持 `DX-63`/`DX-68(2)` 待用户确认状态**；`std:fs` `mapFile` + `encoding.decodeUtf8`（零拷贝校验）与 `Arena.clearMapped` 先于 `scrubInline` 已核实干净无越界。
+1. **安全合入 `DX-72` 到 `docs/todos_self_hosted.md`**：在当前 `Plan 644` 收口或下一轮规划时，将上述 `DX-72` 完整条目合入 `DX-*` 章节并按序修复。
+2. **拆分重测试批次 + 收口清缓存**：复测 `DX-71` 时拆开 `test-state-runtime` 与其余 4 套，避免单命令触顶 `600s`；收口前清理膨胀至 `24G` 的 `packages/test/.zig-cache` 与旧阶段目录。
+3. **继续保持 `DX-63`/`DX-68(2)` 待用户确认状态**；`Plan 644` 全绿后按 `AR-31` 独立提交 `brc_10m` 基准（`Plan 645`）并复核 `w644` 正式 3× 闲置 `smoke_stage1.py` 峰值内存（探针为 `268MB`，需确认相较 `w643` `253MB` 是否回落）。

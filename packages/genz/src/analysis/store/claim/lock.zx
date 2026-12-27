@@ -1,0 +1,31 @@
+import { method } from "@/ast/context"
+import { evaluate } from "@/ast/statements/builder"
+
+import type { State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+
+export type Input = { context: Context, statements: Statements, lock: u32 }
+
+export type Output = { context: Context, statements: Statements, unlock: u32 }
+
+export default function (in: Input): Output {
+    const acquire = method({
+        state: in.context,
+        target: in.lock,
+        path: ["lock"],
+        arguments: []
+    })
+
+    const release = method({
+        state: acquire.state,
+        target: in.lock,
+        path: ["unlock"],
+        arguments: []
+    })
+
+    return {
+        context: release.state,
+        statements: evaluate({ state: in.statements, value: acquire.id, discard: false }),
+        unlock: release.id
+    }
+}

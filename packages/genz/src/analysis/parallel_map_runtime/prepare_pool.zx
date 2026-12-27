@@ -8,7 +8,8 @@ import {
     identifier,
     primitive,
     subscript,
-    text
+    text,
+    undefined as undefinedValue
 } from "@/ast/emit"
 import {
     ExpressionsBuiltinName as B,
@@ -16,7 +17,7 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
-import { callId, stdPath, wrapper } from "../runtime_ast/mut"
+import { callId, objectValues, stdPath, wrapper } from "../runtime_ast/mut"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
@@ -108,6 +109,21 @@ export default function preparePool(mut s: State, p: Prepared): Pool {
         epoch_array,
         initial_epochs
     )
+
+    const slab = identifier(s.context, "WorkerSlab")
+    const slab_array = fixedArray(s.context, p.max_workers_val, slab)
+    const backing = undefinedValue(s.context)
+    const empty_slab = objectValues(s, { names: ["backing"], values: [backing] })
+    const initial_slabs = builtin(s.context, B.Splat, [empty_slab])
+
+    const declared = variable(s.declarations, {
+        name: "worker_slabs",
+        type_expr: slab_array,
+        value: initial_slabs,
+        exported: false
+    })
+
+    s.valid = s.valid && declared
 
     const pending = globalVar(
         s,

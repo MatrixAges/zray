@@ -12,6 +12,7 @@ import {
 import { binding, evaluate } from "@/ast/statements/builder"
 import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model"
 
+import { claim_lock_field, lockClaim } from "../claim"
 import { self_name } from "../lifecycle"
 import {
     arena_allocator_name,
@@ -20,7 +21,7 @@ import {
     published_root_field_name,
     published_root_type_name
 } from "../storage/const"
-import { addFunction, fallibleType } from "./ast"
+import { addFunction, deferExpr, fallibleType } from "./ast"
 import allocNextRoot from "./commit_alloc_root"
 import beginCommit from "./commit_begin"
 import emitConflicts from "./commit_helper_conflicts"
@@ -114,8 +115,25 @@ export default function (in: Input): Output {
         root_t: p1.root_t
     })
 
+    const lock = field({
+        state: nr.context,
+        target: req_id.id,
+        name: claim_lock_field.bytes
+    })
+
+    const held = lockClaim({
+        context: lock.state,
+        statements: nr.statements,
+        lock: lock.id
+    })
+
+    const guarded = deferExpr({
+        state: { ...nr, ...held.pick("context", "statements") },
+        value: held.unlock
+    })
+
     const s_prom = emitSlots({
-        s: nr,
+        s: guarded,
         b: p1,
         req_id: req_id.id,
         changes_id: changes_id.id,

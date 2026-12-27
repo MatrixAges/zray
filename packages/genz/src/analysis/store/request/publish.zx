@@ -9,7 +9,13 @@ export default function (in: Input): Output {
 
     return {
         expressions: { ...expressions(in.context), ...in.extra },
-        statements: { ...emptyStatements({}), ...body.statements, ...body.variables },
+        statements: {
+            ...emptyStatements({}),
+            ...body.statements,
+            ...body.variables,
+            ...in.scopes,
+            defer_expression: in.defer_expression
+        },
         fields: { ...in.fields, alignment: [] },
         declarations: { ...emptyDeclarations({}), ...in.declarations },
         next: advance({

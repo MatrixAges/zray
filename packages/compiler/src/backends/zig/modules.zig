@@ -76,6 +76,14 @@ pub const Bundle = struct {
     }
 };
 
+pub fn initializerFunctions(allocator: std.mem.Allocator, analysis: *const Analysis) ![]zx.ir.FunctionId {
+    const ids = try allocator.alloc(zx.ir.FunctionId, analysis.store_initializers.len);
+
+    for (analysis.store_initializers, ids) |init, *id| id.* = init.function;
+
+    return ids;
+}
+
 const OpenedBatch = struct {
     prepared: std.heap.ArenaAllocator,
     batch: Batch,
@@ -99,12 +107,16 @@ const OpenedBatch = struct {
 
         errdefer batch.deinit();
 
-        const graph = try references.plan(allocator, allocator, program.functions, &.{&program}, &.{});
+        const init_fns = try initializerFunctions(allocator, analysis);
+
+        defer allocator.free(init_fns);
+
+        const graph = try references.plan(allocator, allocator, program.functions, &.{&program}, init_fns);
 
         errdefer allocator.free(graph.needed);
 
         batch.reachable_functions = graph.needed;
-        batch.prune_unreachable_types = program.stores.count() == 0;
+        batch.prune_unreachable_types = true;
         batch.thread_needed = try references.thread(allocator, allocator, program, &.{&program}, batch.names.functions, graph.needed, batch.analysis.value.value.values);
 
         return .{ .prepared = prepared, .batch = batch, .graph = graph };
@@ -1162,6 +1174,11 @@ pub const Backend = struct {
 
     pub fn emitBundle(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!Backend.Bundle {
         return emitBundleWith(allocator, program, true);
+    }
+    pub fn emitStandardAbiBundle(allocator: std.mem.Allocator, program: zx.ir.Program) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!Backend.Bundle {
+        try validate(allocator, program);
+
+        return @import("genz").zx.bundleUnpruned(allocator, program);
     }
     pub fn emitBundleWith(allocator: std.mem.Allocator, program: zx.ir.Program, compact: bool) (std.mem.Allocator.Error || error{ InvalidIr, UnverifiedContracts, InternalOverflow })!Backend.Bundle {
         try validate(allocator, program);

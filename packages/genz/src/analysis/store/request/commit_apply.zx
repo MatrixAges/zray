@@ -15,7 +15,7 @@ import {
 } from "@/printer/model"
 
 import { parent_name } from "../adapter/const"
-import { claim_field } from "../claim"
+import { claim_field, claim_lock_field } from "../claim"
 import { arena_name, self_name, Policy } from "../lifecycle"
 import {
     commit_apply_mapped_name,
@@ -66,11 +66,13 @@ export default function (in: Input): Output {
 
     const claim = field({ state: in_tx.state, target: st0.self, name: claim_field.bytes })
 
-    const parent = field({
+    const lock = field({
         state: claim.state,
         target: st0.self,
-        name: parent_name.bytes
+        name: claim_lock_field.bytes
     })
+
+    const parent = field({ state: lock.state, target: st0.self, name: parent_name.bytes })
 
     const arena_f = field({
         state: parent.state,
@@ -126,6 +128,7 @@ export default function (in: Input): Output {
         count,
         writable,
         in_tx: in_tx.id,
+        lock: lock.id,
         claim: claim.id,
         thunk_call: thunk.thunk_call,
         box_bundle: thunk.box_bundle,

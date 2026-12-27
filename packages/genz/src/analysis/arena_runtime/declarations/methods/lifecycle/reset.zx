@@ -6,6 +6,7 @@ import {
     binary,
     binding,
     branch,
+    branchIf,
     expressionStatement,
     field,
     identifier,
@@ -134,6 +135,13 @@ export default function reset(mut s: RuntimeState, env: Env): void {
 
     const clear_count = stmtPos(s) - clear_start
     const fn_start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        sym.slab_gen_active,
+        sym.clear_slab_gen,
+        1
+    )
 
     const clear_mapped = methodCall(
         s.context,

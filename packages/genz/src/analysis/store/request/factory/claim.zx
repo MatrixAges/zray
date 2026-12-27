@@ -1,9 +1,15 @@
-import { field, nullValue } from "@/ast/context"
+import { emptyObject, field, identifier, nullValue } from "@/ast/context"
 import { append } from "@/ast/fields"
 import { result } from "@/ast/statements/builder"
 
-import { claim_field, claim_method, typeValue as claimType } from "../../claim"
+import {
+    claim_field,
+    claim_lock_field,
+    claim_method,
+    typeValue as claimType
+} from "../../claim"
 import { self_name, Policy } from "../../lifecycle"
+import { commit_lock_name } from "../../storage/const"
 import method from "../method"
 
 import type { State as Input, State as Output } from "../model"
@@ -23,16 +29,27 @@ export default function (in: Input): Output {
 
     const claim = field({ state: nil.state, target: in.self, name: claim_field.bytes })
 
+    const lock_type = identifier({ state: claim.state, name: commit_lock_name.bytes })
+    const empty = emptyObject(lock_type.state)
+
+    const members = append({
+        table: in.members,
+        name: claim_field.bytes,
+        value: type_node.id,
+        default_value: nil.id,
+        comptime_parameter: false
+    })
+
     return method({
         state: {
             ...in,
-            context: claim.state,
+            context: empty.state,
             extra.optional_type: type_node.types,
             members: append({
-                table: in.members,
-                name: claim_field.bytes,
-                value: type_node.id,
-                default_value: nil.id,
+                table: members,
+                name: claim_lock_field.bytes,
+                value: lock_type.id,
+                default_value: empty.id,
                 comptime_parameter: false
             }),
             statements: result({ state: in.statements, value: claim.id })

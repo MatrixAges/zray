@@ -54,11 +54,18 @@ function emitResize(
         ]
     )
 
-    const stays_direct = binary(
+    const stays_large = binary(
         s.context,
         O.Greater,
         slab.new_len,
         slab.threshold
+    )
+
+    const stays_direct = binary(
+        s.context,
+        O.LogicalOr,
+        stays_large,
+        slab.over_aligned
     )
 
     const stays_small = binary(

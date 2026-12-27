@@ -1,20 +1,17 @@
 import { checked, field, identifier, method as invoke } from "@/ast/context"
 import { branch, evaluate, open } from "@/ast/statements/builder"
 
-import { claim_field, prepared_name } from "../../claim"
+import { prepared_name } from "../../claim"
 
-import type { Commit as Input, Commit as Output } from "../model"
+import type { State as Context } from "@/ast/context"
+import type { State as Statements } from "@/ast/statements/builder"
+
+export type Output = { context: Context, statements: Statements }
+
+export type Input = Output & { allocator: u32, claim: u32 }
 
 export default function (in: Input): Output {
-    const { state } = in
-
-    const claim = field({
-        state: state.context,
-        target: state.self,
-        name: claim_field.bytes
-    })
-
-    const edits = identifier({ state: claim.state, name: prepared_name.bytes })
+    const edits = identifier({ state: in.context, name: prepared_name.bytes })
 
     const count = field({ state: edits.state, target: edits.id, name: "len" })
 
@@ -26,28 +23,24 @@ export default function (in: Input): Output {
         state: active.state,
         target: active.id,
         path: ["ensureTotalCapacity"],
-        arguments: [in.child_allocator, count.id]
+        arguments: [in.allocator, count.id]
     }))
 
-    const scope = open(state.statements)
+    const scope = open(in.statements)
 
     return {
-        ...in,
-        state: {
-            ...state,
-            context: reserved.state,
-            statements: branch({
-                scope: {
-                    ...scope,
-                    state: evaluate({
-                        state: scope.state,
-                        value: reserved.id,
-                        discard: false
-                    })
-                },
-                condition: claim.id,
-                capture
-            })
-        }
+        context: reserved.state,
+        statements: branch({
+            scope: {
+                ...scope,
+                state: evaluate({
+                    state: scope.state,
+                    value: reserved.id,
+                    discard: false
+                })
+            },
+            condition: in.claim,
+            capture
+        })
     }
 }

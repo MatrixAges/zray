@@ -46,6 +46,7 @@ export default function emitWorkerSlab(mut s: State, p: Prepared): u32 {
     return containerType(s, {
         fields: [
             { name: "backing", value: p.alloc_type },
+            { name: "owner_gen", value: p.u64_prim, default_value: p.zero },
             { name: "buf", value: p.opt_u8_many_ptr, default_value: p.null_val },
             { name: "pos", value: p.usize_prim, default_value: p.zero },
             { name: "end", value: p.usize_prim, default_value: p.zero }
@@ -170,6 +171,6 @@ function emitAllocator(mut s: State, p: Prepared, slab: Slab): void {
         return_type: p.alloc_type,
         body_start: start,
         body_count: 1,
-        exported: false
+        exported: true
     })
 }

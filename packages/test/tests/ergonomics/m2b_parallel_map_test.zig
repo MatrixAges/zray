@@ -95,23 +95,27 @@ fn expectCompileError(allocator: std.mem.Allocator, source: []const u8, expected
 }
 
 fn runGeneratedRunner(allocator: std.mem.Allocator, generated_code: []const u8, runner_code: []const u8) !void {
+    return runRunner(allocator, generated_code, null, runner_code);
+}
+
+fn runRunner(allocator: std.mem.Allocator, generated_code: []const u8, abi: ?[]const u8, runner_code: []const u8) !void {
     var tmp = std.testing.tmpDir(.{});
 
     defer tmp.cleanup();
 
-    const dir_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
-
-    defer allocator.free(dir_path);
-
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = generated_code });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = runner_code });
 
-    const runner_path = try std.fs.path.join(allocator, &.{ dir_path, "runner.zig" });
-
-    defer allocator.free(runner_path);
+    if (abi) |types| {
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "zxc_abi.zig", .data = types });
+    }
 
     const proc = try std.process.run(allocator, std.testing.io, .{
-        .argv = &.{ "zig", "test", runner_path },
+        .cwd = .{ .dir = tmp.dir },
+        .argv = if (abi != null)
+            &.{ "zig", "test", "--dep", "zxc_abi", "-Mroot=runner.zig", "-Mzxc_abi=zxc_abi.zig" }
+        else
+            &.{ "zig", "test", "runner.zig" },
         .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
     });
 
@@ -1350,4 +1354,267 @@ test "BT-24: WorkerSlab handles retired-slab Map/Slice growth and frees across 6
     ;
 
     try runGeneratedRunner(allocator, verified.source, runner_code);
+}
+
+test "DX-69: eight parallelMap calls share tail pages without overwriting earlier results" {
+    const allocator = std.testing.allocator;
+
+    // Returning a scalar puts all eight batches in execute's temporary zx.Arena.
+    const verified = try compileVerified(allocator,
+        \\export type Input = { items: u64[] }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const batches: u64[][][] = [
+        \\        in.items.parallelMap(x => row(x)),
+        \\        in.items.parallelMap(x => row(x + 1)),
+        \\        in.items.parallelMap(x => row(x + 2)),
+        \\        in.items.parallelMap(x => row(x + 3)),
+        \\        in.items.parallelMap(x => row(x + 4)),
+        \\        in.items.parallelMap(x => row(x + 5)),
+        \\        in.items.parallelMap(x => row(x + 6)),
+        \\        in.items.parallelMap(x => row(x + 7))
+        \\    ]
+        \\
+        \\    return batches.length == 8 && batches.every((rows, batch) => {
+        \\        return rows.length == in.items.length && rows.every((values, i) => {
+        \\            const expected = in.items[i] + batch
+        \\
+        \\            return values.length == 128 && values.every(v => v == expected)
+        \\        })
+        \\    })
+        \\}
+        \\
+        \\function row(value: u64): u64[] {
+        \\    const values: u64[] = Array.filled(128, value)
+        \\
+        \\    return values
+        \\}
+    );
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+    try std.testing.expect(std.mem.indexOf(u8, verified.source, "zx_exec_arena.allocator()") != null);
+
+    const runner_code = counting_runner ++
+        \\test "only two worker slots can own pages, even when the arena address repeats" {
+        \\    const parallel = (try std.Thread.getCpuCount()) > 1;
+        \\
+        \\    for (0..8) |round| {
+        \\        var counting: CountingAllocator = .{};
+        \\        const items = [_]u64{ round * 32, round * 32 + 16 };
+        \\
+        \\        {
+        \\            var caller_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\            defer caller_arena.deinit();
+        \\
+        \\            try std.testing.expect(try gen.execute(&caller_arena, .{ .items = &items }));
+        \\        }
+        \\
+        \\        try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\        try std.testing.expectEqual(counting.alloc_count, counting.free_count);
+        \\
+        \\        // Each slot needs at most 16 KiB. Allow two 64 KiB pages and small metadata.
+        \\        if (parallel) {
+        \\            try std.testing.expect(counting.alloc_count > 0 and counting.alloc_count <= 4);
+        \\            try std.testing.expect(counting.peak_live_bytes >= 64 * 1024);
+        \\            try std.testing.expect(counting.peak_live_bytes <= 144 * 1024);
+        \\        }
+        \\    }
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, verified.source, runner_code);
+}
+
+test "DX-69: generated parallelMap and WorkerSlab preserve the size and alignment partition" {
+    const allocator = std.testing.allocator;
+
+    const source =
+        \\export type Input = { lengths: u64[] }
+        \\
+        \\export type Output = bool
+        \\
+        \\export default function (in: Input): Output {
+        \\    const rows = in.lengths.parallelMap((length, i) => filledRow(length, i + 1))
+        \\
+        \\    return rows.length == in.lengths.length && rows.every((row, i) => {
+        \\        const expected = i + 1
+        \\
+        \\        return row.length == in.lengths[i] && row.every(v => v == expected)
+        \\    })
+        \\}
+        \\
+        \\function filledRow(length: u64, value: u64): u64[] {
+        \\    const row: u64[] = Array.filled(length, value)
+        \\
+        \\    return row
+        \\}
+    ;
+
+    var analysis = try compiler.analyzeProject(allocator, &.{.{ .path = "main.zx", .source = source }}, .{
+        .entry = "main.zx",
+        .root_dir = "/project",
+    });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+
+    const bundle = try compiler.zig.emitBundle(allocator, analysis.value.ir);
+
+    defer bundle.deinit(allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.source, "zx_exec_arena.allocator()") != null);
+
+    const runner_code = counting_runner ++
+        \\const WorkerSlab = gen.zx_abi.zx.WorkerSlab;
+        \\const expect = std.testing.expect;
+        \\const expectEqual = std.testing.expectEqual;
+        \\
+        \\test "worker rows below, at and above 16 KiB survive until the final comparison" {
+        \\    var counting: CountingAllocator = .{};
+        \\    const lengths = [_]u64{ 1024, 2048, 2560, 1024, 2048, 2560 };
+        \\
+        \\    {
+        \\        var caller_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer caller_arena.deinit();
+        \\
+        \\        try expect(try gen.execute(&caller_arena, .{ .lengths = &lengths }));
+        \\    }
+        \\
+        \\    try expect(counting.peak_live_bytes >= 2 * 20480);
+        \\    try expectEqual(@as(usize, 0), counting.live_bytes);
+        \\    try expectEqual(counting.alloc_count, counting.free_count);
+        \\}
+        \\
+        \\test "reset and deinit invalidate a generation even at the same address" {
+        \\    var arena = gen.zx_abi.zx.Arena.init(std.testing.allocator);
+        \\    const first = arena.ensureSlabGen();
+        \\    try expect(first != 0);
+        \\    try expectEqual(first, arena.ensureSlabGen());
+        \\
+        \\    arena.reset(0);
+        \\    try expectEqual(@as(u64, 0), arena.slab_gen);
+        \\    const second = arena.ensureSlabGen();
+        \\    try expect(second != 0 and second != first);
+        \\
+        \\    arena.deinit();
+        \\    try expectEqual(@as(u64, 0), arena.slab_gen);
+        \\}
+        \\
+        \\test "active tail adjusts in place and retired pages only shrink" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    var slab: WorkerSlab = .{ .backing = arena.allocator() };
+        \\    const alloc = slab.allocator();
+        \\    const ptr = alloc.rawAlloc(8192, .@"64", 0) orelse return error.OutOfMemory;
+        \\    try expect(ptr == slab.buf.?);
+        \\    try expect(!alloc.rawResize(ptr[0..8192], .@"64", 20480, 0));
+        \\    try expect(alloc.rawRemap(ptr[0..8192], .@"64", 20480, 0) == null);
+        \\    try expectEqual(@as(usize, 8192), slab.pos);
+        \\
+        \\    try expect(alloc.rawResize(ptr[0..8192], .@"64", 16384, 0));
+        \\    try expectEqual(@as(usize, 16384), slab.pos);
+        \\    try expect(alloc.rawResize(ptr[0..16384], .@"64", 8192, 0));
+        \\    try expectEqual(@as(usize, 8192), slab.pos);
+        \\    try expect(alloc.rawRemap(ptr[0..8192], .@"64", 16384, 0) == ptr);
+        \\    try expectEqual(@as(usize, 16384), slab.pos);
+        \\    try expect(alloc.rawRemap(ptr[0..16384], .@"64", 8192, 0) == ptr);
+        \\    try expectEqual(@as(usize, 8192), slab.pos);
+        \\
+        \\    for (0..4) |_| _ = try alloc.alloc(u8, 16384);
+        \\    try expect(slab.buf.? != ptr);
+        \\    const pos = slab.pos;
+        \\    try expect(!alloc.rawResize(ptr[0..8192], .@"64", 12288, 0));
+        \\    try expect(alloc.rawRemap(ptr[0..8192], .@"64", 12288, 0) == null);
+        \\    try expect(alloc.rawResize(ptr[0..8192], .@"64", 4096, 0));
+        \\    try expect(alloc.rawRemap(ptr[0..4096], .@"64", 2048, 0) == ptr);
+        \\    alloc.rawFree(ptr[0..2048], .@"64", 0);
+        \\    try expectEqual(pos, slab.pos);
+        \\}
+        \\
+        \\// A fixed buffer makes direct growth deterministic and records forwarded operations.
+        \\const Backing = struct {
+        \\    buffer: std.heap.FixedBufferAllocator,
+        \\    alignment: std.mem.Alignment,
+        \\    calls: [4]usize = @splat(0),
+        \\
+        \\    fn allocator(self: *Backing) std.mem.Allocator {
+        \\        return .{ .ptr = self, .vtable = &.{
+        \\            .alloc = alloc,
+        \\            .resize = resize,
+        \\            .remap = remap,
+        \\            .free = free,
+        \\        } };
+        \\    }
+        \\
+        \\    fn record(ctx: *anyopaque, alignment: std.mem.Alignment, index: usize) std.mem.Allocator {
+        \\        const self: *Backing = @ptrCast(@alignCast(ctx));
+        \\        std.debug.assert(self.alignment == alignment);
+        \\        self.calls[index] += 1;
+        \\        return self.buffer.allocator();
+        \\    }
+        \\
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+        \\        return record(ctx, alignment, 0).rawAlloc(len, alignment, ra);
+        \\    }
+        \\
+        \\    fn resize(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, len: usize, ra: usize) bool {
+        \\        return record(ctx, alignment, 1).rawResize(buf, alignment, len, ra);
+        \\    }
+        \\
+        \\    fn remap(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, len: usize, ra: usize) ?[*]u8 {
+        \\        return record(ctx, alignment, 2).rawRemap(buf, alignment, len, ra);
+        \\    }
+        \\
+        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ra: usize) void {
+        \\        record(ctx, alignment, 3).rawFree(buf, alignment, ra);
+        \\    }
+        \\};
+        \\
+        \\test "direct blocks stay direct for large sizes or alignment above 64" {
+        \\    var storage: [24576]u8 align(256) = undefined;
+        \\
+        \\    for ([_]std.mem.Alignment{ .@"64", .fromByteUnits(128), .fromByteUnits(256) }) |alignment| {
+        \\        var backing: Backing = .{ .buffer = .init(&storage), .alignment = alignment };
+        \\        var slab: WorkerSlab = .{ .backing = backing.allocator() };
+        \\        const alloc = slab.allocator();
+        \\        const large = alignment == .@"64";
+        \\        const initial: usize = if (large) 20480 else 64;
+        \\        const grown: usize = if (large) 24576 else 96;
+        \\        const shrunk: usize = if (large) 18000 else 32;
+        \\        const ptr = alloc.rawAlloc(initial, alignment, 0) orelse return error.OutOfMemory;
+        \\        try expect(alignment.check(@intFromPtr(ptr)));
+        \\        try expectEqual(initial, backing.buffer.end_index);
+        \\
+        \\        if (large) {
+        \\            try expect(!alloc.rawResize(ptr[0..initial], alignment, 8192, 0));
+        \\            try expect(alloc.rawRemap(ptr[0..initial], alignment, 8192, 0) == null);
+        \\            try expectEqual(initial, backing.buffer.end_index);
+        \\        }
+        \\
+        \\        try expect(alloc.rawResize(ptr[0..initial], alignment, grown, 0));
+        \\        try expectEqual(grown, backing.buffer.end_index);
+        \\        try expect(alloc.rawResize(ptr[0..grown], alignment, initial, 0));
+        \\        try expectEqual(initial, backing.buffer.end_index);
+        \\
+        \\        const moved = alloc.rawRemap(ptr[0..initial], alignment, shrunk, 0) orelse return error.RemapFailed;
+        \\        try expect(alignment.check(@intFromPtr(moved)));
+        \\        try expectEqual(shrunk, backing.buffer.end_index);
+        \\        const restored = alloc.rawRemap(moved[0..shrunk], alignment, initial, 0) orelse return error.RemapFailed;
+        \\        try expectEqual(initial, backing.buffer.end_index);
+        \\        alloc.rawFree(restored[0..initial], alignment, 0);
+        \\
+        \\        try expectEqual([_]usize{ 1, 2, 2, 1 }, backing.calls);
+        \\        try expectEqual(@as(usize, 0), backing.buffer.end_index);
+        \\        try expect(slab.buf == null and slab.pos == 0);
+        \\    }
+        \\}
+    ;
+
+    try runRunner(allocator, bundle.source, bundle.types, runner_code);
 }

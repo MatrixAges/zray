@@ -1,3 +1,4 @@
+import { max_u32 } from "core/const"
 import terminates from "core/control_table/terminates"
 import child from "core/error_effects/expression/child"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -5,7 +6,8 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import factIndex from "./fact_index"
 import { IndexAction } from "./fact_index"
 import isBoundsAccess from "./is_bounds_access"
-import { FrameKind } from "./model"
+import { FactKind, FrameKind } from "./model"
+import mutationTarget from "./mutation_target"
 import proveAccess from "./prove_access"
 import proveFacts from "./prove_facts"
 import seedEntryFacts from "./prove_seed"
@@ -197,6 +199,26 @@ export default function (in: Input): Output {
                         }
                     }
 
+                    const kind = expressions.kinds[top.a]
+
+                    if (
+                        kind == ExpressionKind.MutWrite ||
+                            kind == ExpressionKind.MutRef
+                    ) {
+                        const target = mutationTarget({
+                            expressions,
+                            id: expressions.lhs[top.a]
+                        })
+
+                        if (target.is_not_null) {
+                            s.frames = s.frames.push({
+                                ...zero,
+                                kind: FrameKind.InvalidateSym,
+                                a: target.symbol
+                            }).value
+                        }
+                    }
+
                     if (ex.is_index) {
                         s.frames = s.frames.push({ ...zero, a: ex.first }).value
                         s.frames = s.frames.push({ ...zero, a: ex.second }).value
@@ -234,6 +256,40 @@ export default function (in: Input): Output {
                         s.frames = s.frames.push({ ...top, b: top.b + 1 }).value
                         s.frames = s.frames.push({ ...zero, a: cid }).value
                     }
+                } else if (top.kind == FrameKind.InvalidateSym) {
+                    const sym = top.a
+
+                    s.facts = loop({ facts: s.facts, k: 0 }, {
+                        while: a => a.k < a.facts.length,
+                        next: a => {
+                            const fact = a.facts[a.k]
+                            const idx = fact.idx.valid && fact.idx.symbol == sym
+                            const arr = fact.arr.valid && fact.arr.symbol == sym
+
+                            if (idx || arr) {
+                                a.facts[a.k] = { ...fact, kind: FactKind.Invalidated }
+                            }
+
+                            a.k += 1
+                        },
+                        return: a => a.facts
+                    })
+
+                    s.aliases = loop({ aliases: s.aliases, j: 0 }, {
+                        while: a => a.j < a.aliases.length,
+                        next: a => {
+                            if (a.aliases[a.j].symbol == sym) {
+                                a.aliases[a.j] = {
+                                    symbol: max_u32,
+                                    value: 0,
+                                    field: null
+                                }
+                            }
+
+                            a.j += 1
+                        },
+                        return: a => a.aliases
+                    })
                 } else if (top.kind == FrameKind.RestoreCheckpoint) {
                     if (s.facts.length > top.a) {
                         const restored = factIndex({

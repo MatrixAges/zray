@@ -1,9 +1,13 @@
 import integers from "std:integer"
 
+import { stmtPos } from "@/analysis/runtime_ast"
 import { stdPath, wrapper } from "@/analysis/runtime_ast/mut"
 import {
+    assignment,
+    binary,
     builtin,
     constSlice,
+    field,
     fixedArray,
     identifier,
     integer,
@@ -14,6 +18,7 @@ import {
     undefined as undefinedValue
 } from "@/ast/emit"
 import {
+    ExpressionsBinaryOperator as O,
     ExpressionsBuiltinName,
     ExpressionsKind,
     ExpressionsPrimitive as P
@@ -39,6 +44,7 @@ import type { Env } from "./model"
 
 export default function prepare(mut s: RuntimeState): Env {
     const u8_prim = primitive(s.context, P.U8)
+    const u64_prim = primitive(s.context, P.U64)
     const usize_prim = primitive(s.context, P.Usize)
     const bool_prim = primitive(s.context, P.Bool)
     const void_prim = primitive(s.context, P.Void)
@@ -88,6 +94,19 @@ export default function prepare(mut s: RuntimeState): Env {
     const opt_mapped_node_ptr = wrapper(s, ExpressionsKind.OptionalType, mapped_node_ptr)
     const mapped_bytes = constSlice(s.context, u8_prim)
     const self_id = identifier(s.context, "self")
+    const slab_gen = field(s.context, self_id, "slab_gen")
+
+    const slab_gen_active = binary(
+        s.context,
+        O.NotEqual,
+        slab_gen,
+        zero
+    )
+
+    const clear_slab_gen = stmtPos(s)
+
+    assignment(s.context, slab_gen, zero)
+
     const this_type = builtin(s.context, ExpressionsBuiltinName.This, [])
     const this_ptr = pointer(s.context, this_type)
     const opt_this_ptr = wrapper(s, ExpressionsKind.OptionalType, this_ptr)
@@ -109,6 +128,10 @@ export default function prepare(mut s: RuntimeState): Env {
         debug,
         symbols: {
             u8_prim,
+            u64_prim,
+            slab_gen,
+            slab_gen_active,
+            clear_slab_gen,
             usize_prim,
             bool_prim,
             void_prim,
