@@ -1,30 +1,46 @@
-import { readDigits } from "../value"
-import checkEnd from "./check_end"
-import peek from "./peek"
+import { isWhitespace } from "../value"
 
 import type { StreamCursor } from "./model"
 
 export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 {
-    const first = peek(raw, mut cur)
+    const pos = cur.pos
+
+    if (pos < raw.length && raw[pos] <= ' ') {
+        cur.pos = loop(pos, {
+            while: i => i < raw.length && isWhitespace(raw[i]),
+            next: i => {
+                i += 1
+            }
+        })
+    }
+
+    const start = cur.pos
+
+    if (start >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const first = raw[start]
 
     if (!first.is_digit) {
         throw error.IncorrectType
     }
 
-    const start = cur.pos
-    const limit = raw.length - start > 19 ? start + 19 : raw.length
-
-    if (first == '0' && start + 1 < limit) {
+    if (first == '0' && start + 1 < raw.length) {
         if (raw[start + 1].is_digit) {
             throw error.InvalidJson
         }
     }
 
-    const digits = readDigits({
-        raw,
-        start,
-        limit,
-        initial: 0
+    const limit = raw.length - start > 19 ? start + 19 : raw.length
+    const initial: u64 = first - '0'
+
+    const digits = loop({ i: start + 1, n: initial }, {
+        while: s => s.i < raw.length && s.i < limit && raw[s.i].is_digit,
+        next: s => {
+            s.n = s.n * 10 + (raw[s.i] - '0')
+            s.i += 1
+        }
     })
 
     const extra = digits.i < raw.length && raw[digits.i].is_digit
@@ -34,17 +50,29 @@ export default function streamReadUint64(raw: u8[], mut cur: StreamCursor): u64 
     if (end < raw.length) {
         const byte = raw[end]
 
-        if (byte.is_digit) {
-            throw error.IntegerOverflow
+        const separator = (
+            - byte == ','
+            - or byte == '}'
+            - or byte == ']'
+            - or byte == ' '
+            - or byte == '\n'
+            - or byte == '\r'
+            - or byte == '\t'
+        )
+
+        if (!separator) {
+            if (byte.is_digit) {
+                throw error.IntegerOverflow
+            }
+
+            const fractional = byte == '.' || byte == 'e' || byte == 'E'
+
+            if (fractional) {
+                throw error.IncorrectType
+            }
+
+            throw error.UnexpectedToken
         }
-
-        const fractional = byte == '.' || byte == 'e' || byte == 'E'
-
-        if (fractional) {
-            throw error.IncorrectType
-        }
-
-        checkEnd(raw, end)
     }
 
     cur.pos = end

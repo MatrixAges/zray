@@ -1,4 +1,4 @@
-import bytes from "std:bytes"
+import simd from "std:simd"
 
 export type Input = string
 
@@ -11,36 +11,60 @@ export default function parseDecimalU64(in: Input): Output {
         return null
     }
 
-    if (raw.length < 8) {
+    if (raw.length < 4) {
         return finish(raw, 0, 0)
     }
 
-    const first = bytes.readU64LeOrZero(raw, 0)
+    if (raw.length < 8) {
+        const word = simd.loadU32Le(raw, 0)
 
-    if (digitCount(first) != 8) {
+        if (!isFourDigits(word)) {
+            return null
+        }
+
+        const value = fourDigits(word)
+
+        if (raw.length == 4) {
+            return value
+        }
+
+        return finish(raw, 4, value)
+    }
+
+    const first = simd.loadU64Le(raw, 0)
+
+    if (!isEightDigits(first)) {
         return null
     }
 
     const prefix = eightDigits(first)
 
+    if (raw.length == 8) {
+        return prefix
+    }
+
     if (raw.length < 16) {
         return finish(raw, 8, prefix)
     }
 
-    const second = bytes.readU64LeOrZero(raw, 8)
+    const second = simd.loadU64Le(raw, 8)
 
-    if (digitCount(second) != 8) {
+    if (!isEightDigits(second)) {
         return null
     }
 
-    return finish(raw, 16, prefix * 100000000 + eightDigits(second))
+    const combined = prefix * 100000000 + eightDigits(second)
+
+    if (raw.length == 16) {
+        return combined
+    }
+
+    return finish(raw, 16, combined)
 }
 
 function finish(raw: u8[], start: u64, prefix: u64): u64? {
-    const end = raw.length == 20 ? 19 : raw.length
-
     const tail = loop({ pos: start, acc: prefix, valid: true }, {
-        while: s => s.valid && s.pos < end,
+        while: s => s.valid && s.pos < raw.length && s.pos < 19,
         next: s => {
             const digit: u8 = raw[s.pos] -% '0'
 
@@ -69,12 +93,25 @@ function finish(raw: u8[], start: u64, prefix: u64): u64? {
     return tail.acc * 10 + digit
 }
 
-function digitCount(word: u64): u64 {
+function isFourDigits(word: u32): bool {
+    const high: u32 = word +% 0x46464646
+    const low: u32 = word -% 0x30303030
+
+    return ((high | low) & 0x80808080).is_zero
+}
+
+function fourDigits(word: u32): u64 {
+    const w: u64 = word & 0x0f0f0f0f
+    const pairs = (w *% 2561) >> 8
+
+    return (((pairs & 0x00ff00ff) *% 6553601) >> 16) & 0xffff
+}
+
+function isEightDigits(word: u64): bool {
     const high = word +% 5063812098665367110
     const low = word -% 3472328296227680304
-    const non_digits = (high | low) & 9259542123273814144
 
-    return non_digits.trailing_zeros >> 3
+    return ((high | low) & 9259542123273814144).is_zero
 }
 
 function eightDigits(word: u64): u64 {

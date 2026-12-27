@@ -1,4 +1,4 @@
-import bytes from "std:bytes"
+import simd from "std:simd"
 
 export type Input = {
     src: u8[],
@@ -10,22 +10,20 @@ export type Input = {
 export type Output = u64
 
 export default function matchLength(in: Input): Output {
-    const invalid_a = in.a > in.src.length || in.max_len > in.src.length - in.a
-    const invalid_b = in.b > in.src.length || in.max_len > in.src.length - in.b
+    const { src, a, b, max_len } = in
+
+    const invalid_a = a > src.length || max_len > src.length - a
+    const invalid_b = b > src.length || max_len > src.length - b
 
     if (invalid_a || invalid_b) {
         return 0
     }
 
-    const sa = in.src.slice(in.a, in.a + in.max_len)
-    const sb = in.src.slice(in.b, in.b + in.max_len)
-
     const words = loop({ len: 0, done: false }, {
-        while: s => !s.done && s.len + 8 <= sa.length && s.len + 8 <= sb.length,
+        while: s => !s.done && s.len + 8 <= max_len,
         next: s => {
-            const a = bytes.readU64LeOrZero(sa, s.len)
-            const b = bytes.readU64LeOrZero(sb, s.len)
-            const diff = a ^ b
+            const left = simd.loadU64Le(src, a + s.len)
+            const diff = left ^ simd.loadU64Le(src, b + s.len)
 
             if (diff.is_zero) {
                 s.len += 8
@@ -41,7 +39,17 @@ export default function matchLength(in: Input): Output {
     }
 
     return loop({ len: words.len }, {
-        while: s => s.len < sa.length && s.len < sb.length && sa[s.len] == sb[s.len],
+        while: s => {
+            const left = a + s.len
+            const right = b + s.len
+
+            return (
+                - s.len < max_len
+                - and left < src.length
+                - and right < src.length
+                - and src[left] == src[right]
+            )
+        },
         next: s => {
             s.len += 1
         },

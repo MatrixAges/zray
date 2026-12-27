@@ -63,7 +63,13 @@
                     in={{ source: $in.request.Start.source, storage: $ctx.block }}
                 />
 
-                <Call module="prepare_scope" />
+                <Call
+                    module="prepare_scope"
+                    in={{
+                        source: $ctx.locals,
+                        roots: $in.emit.lower.symbols.mutated_const_symbols
+                    }}
+                />
 
                 <Call
                     fn="changed"
@@ -101,7 +107,13 @@
                 <Return value={$ctx.prepared} />
             </If>
 
-            <Call module="prepare_scope" in={$in.request.Start.source} />
+            <Call
+                module="prepare_scope"
+                in={{
+                    source: $in.request.Start.source,
+                    roots: $in.emit.lower.symbols.mutated_const_symbols
+                }}
+            />
 
             <If on={$ctx.prepare_scope.in_place_loop_state}>
                 <Call

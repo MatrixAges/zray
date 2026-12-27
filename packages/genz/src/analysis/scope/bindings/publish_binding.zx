@@ -15,12 +15,23 @@ export type BindingInput = { binding: Binding, type_id: u32 }
 
 export type Resolved = { request: BindingInput, prepared?: BorrowedOperand }
 
-export type Input = [Scope, Resolved, u32]
+export type Input = [
+    Scope,
+    Resolved,
+    u32,
+    bool[]
+]
 
 export type Output = Publication.Omit("emit")
 
 export default function (in: Input): Output {
-    const [source, resolved, lowered] = in
+    const [
+        source,
+        resolved,
+        lowered,
+        roots
+    ] = in
+
     const { request, prepared } = resolved
     const { binding } = request
     const { variables, names } = source
@@ -37,6 +48,7 @@ export default function (in: Input): Output {
     }
 
     const type_id = used ? source.symbol_types[row] : 0
+    const mutated = symbol.is_not_null && row < roots.length && roots[row]
     const is_var = position < variables.length && variables[position]
     const raw_atomic = used && hasAtomic({ types: source.types, id: type_id })
 
@@ -60,7 +72,7 @@ export default function (in: Input): Output {
             used,
             by_value: action == Action.Value,
             loop_field,
-            mutable: is_var || is_atomic
+            mutable: is_var || is_atomic || mutated
         },
         name: match {
             used => names[row],

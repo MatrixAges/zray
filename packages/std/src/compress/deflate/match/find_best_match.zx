@@ -1,4 +1,4 @@
-import bytes from "std:bytes"
+import simd from "std:simd"
 
 import { max_match_len, window_mask, window_size } from "../../const"
 import {
@@ -51,12 +51,12 @@ export default function findBestMatch(
         return { len: 0, dist: 0 }
     }
 
-    if (prev.length < window_size) {
+    if (prev.length < window_size || args.pos + 4 > args.src.length) {
         return { len: 0, dist: 0 }
     }
 
-    const rel_pos = ((args.pos - args.base_pos) & 0xffffffff).try_u32.or_zero
-    const v4 = bytes.readU32LeOrZero(args.src, args.pos)
+    const rel_pos = (args.pos - args.base_pos).trunc_u32
+    const v4 = simd.loadU32Le(args.src, args.pos)
     const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
     const old_h3 = head3[h3]
 
@@ -65,7 +65,7 @@ export default function findBestMatch(
     const avail = args.src.length - args.pos
     const max_len = avail < max_match_len ? avail : max_match_len
     const limit_len = args.nice_len < max_len ? args.nice_len : max_len
-    const win32 = window_size.try_u32.or_zero
+    const win32 = window_size.trunc_u32
     const has_head = old_head != none_u32 && rel_pos - old_head <= win32
 
     const chain_res = match {
@@ -82,7 +82,7 @@ export default function findBestMatch(
         _ => { len: 0, dist: 0 }
     }
 
-    const h3_max32 = hash3_max_dist.try_u32.or_zero
+    const h3_max32 = hash3_max_dist.trunc_u32
     const has_h3 = old_h3 != none_u32 && rel_pos - old_h3 <= h3_max32
     const try_h3 = chain_res.len < 4 && has_h3
 
@@ -97,7 +97,7 @@ export default function findBestMatch(
         _ => chain_res
     }
 
-    const delta = has_head ? ((rel_pos - old_head) & 0xffff).try_u16.or_zero : 0
+    const delta = has_head ? (rel_pos - old_head).trunc_u16 : 0
 
     head3[h3] = rel_pos
     prev[args.pos & window_mask] = delta
@@ -107,6 +107,7 @@ export default function findBestMatch(
 }
 
 function searchChain(args: ChainArgs): MatchResult {
+    const src = args.src
     const max_dist = args.pos < window_size ? args.pos : window_size
 
     if (args.pos + args.max_len > args.src.length || args.limit_len > args.max_len) {
@@ -129,39 +130,28 @@ function searchChain(args: ChainArgs): MatchResult {
             s.chain -= 1
             const cur = args.pos - s.cur_dist
 
-            if (s.best_len >= 4) {
-                if (args.src[cur + s.best_len] == args.src[args.pos + s.best_len]) {
-                    if (bytes.readU32LeOrZero(args.src, cur) == args.cur_u32) {
-                        const m = 4 + matchLength({
-                            src: args.src,
-                            a: cur + 4,
-                            b: args.pos + 4,
-                            max_len: args.max_len - 4
-                        })
+            const left = cur + s.best_len
+            const right = args.pos + s.best_len
+            const candidate = match {
+                s.best_len < 4 => true,
+                left < src.length && right < src.length => src[left] == src[right],
+                _ => false
+            }
 
-                        if (m > s.best_len) {
-                            s.best_len = m
-                            s.best_dist = s.cur_dist
+            if (candidate) {
+                if (simd.loadU32Le(src, cur) == args.cur_u32) {
+                    const m = 4 + matchLength({
+                        src,
+                        a: cur + 4,
+                        b: args.pos + 4,
+                        max_len: args.max_len - 4
+                    })
 
-                            if (m >= args.limit_len) {
-                                s.done = true
-                            }
-                        }
+                    if (m > s.best_len) {
+                        s.best_len = m
+                        s.best_dist = s.cur_dist
+                        s.done = m >= args.limit_len
                     }
-                }
-            } else if (bytes.readU32LeOrZero(args.src, cur) == args.cur_u32) {
-                const m = 4 + matchLength({
-                    src: args.src,
-                    a: cur + 4,
-                    b: args.pos + 4,
-                    max_len: args.max_len - 4
-                })
-
-                s.best_len = m
-                s.best_dist = s.cur_dist
-
-                if (m >= args.limit_len) {
-                    s.done = true
                 }
             }
 
@@ -189,7 +179,7 @@ function searchChain(args: ChainArgs): MatchResult {
 
 function probeHash3(args: Hash3Args): MatchResult {
     const cur3 = args.pos - args.dist3
-    const diff3 = (bytes.readU32LeOrZero(args.src, cur3) ^ args.cur_u32) & 0xffffff
+    const diff3 = (simd.loadU32Le(args.src, cur3) ^ args.cur_u32) & 0xffffff
 
     if (diff3.is_zero) {
         return { len: 3, dist: args.dist3 }

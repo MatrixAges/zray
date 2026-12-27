@@ -13,10 +13,70 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import check_repo_rules as rules
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AUDIT = REPO_ROOT / "skills/codex-executor/scripts/audit_wave.py"
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import check_repo_rules as rules  # noqa: E402
+import smoke_stage1  # noqa: E402
+
+
+class SmokeRssTests(unittest.TestCase):
+    def history(self, *records: str) -> list[tuple[int, float]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            for wid, record in enumerate(records, 1):
+                (waves / f"wave-{wid}.md").write_text(record, encoding="utf-8")
+
+            return smoke_stage1.load_rss_history(waves)
+
+    def test_explicit_rss_formats(self):
+        history = self.history(
+            "max_rss=271 / 269 / 268 MB",
+            "`smoke_stage1.py`: wall 10.56s (avg 10.57s), `max_rss 270 / 268 / 269 MB`",
+            "smoke_stage1: 250MB; max_rss: 254.5 MiB",
+        )
+        self.assertEqual(history, [(1, 808 / 3), (2, 269.0), (3, 254.5)])
+
+    def test_compact_rss_samples(self):
+        history = self.history(
+            "3x idle `smoke_stage1.py`: **`9.97s / 251MB`**, **`10.03s / 252MB`**, "
+            "**`10.09s / 253MB`** (direct vs `w645-stage3` `10.23–10.32s / 253–255MB`: `-2MB` RSS);",
+            "`smoke_stage1`: `10.05s / 254.5MB`",
+            "smoke_stage1.py: `251 / 252 MiB`, `255MB`",
+        )
+        self.assertEqual(history, [(1, 252.0), (2, 254.5), (3, 758 / 3)])
+
+    def test_only_primary_smoke_measurements_count(self):
+        history = self.history(
+            "`14.15 MiB` 3x idle `smoke_stage1.py`: `10.1s/254MiB`, -2MB, +4MB; bench 18MB",
+            "smoke_stage1: -12.5MB, +24MB\nother 123MB",
+            "bench 15.5 MiB",
+            "smoke_stage1.py: 11.22s / 425MB / 12.97MB",
+            "smoke_stage1.py: 540 MB -> 528 MB",
+            "smoke_stage1: 502 MB to 239–243 MB\nsmoke_stage1 -> 7.34s / 243MB, 6.58s / 239MB",
+        )
+        self.assertEqual(history, [(1, 254.0), (4, 425.0), (6, 241.0)])
+
+    def test_full_sample_set_takes_precedence_over_summary_low(self):
+        history = self.history(
+            "`smoke_stage1` wall time to `10.17–10.20s` / `264 MB` (15w RSS low).\n"
+            "3x idle `smoke_stage1.py`: `10.17s / 264MB`, `10.20s / 264MB`, `10.20s / 267MB`"
+        )
+        self.assertEqual(history, [(1, 265.0)])
+
+    def test_spike_requires_both_thresholds(self):
+        _, breach = smoke_stage1.evaluate_rss_curve(276.0, [(1, 250.0)])
+        self.assertIn("rss_curve_spike", breach)
+
+        self.assertIsNone(smoke_stage1.evaluate_rss_curve(275.0, [(1, 250.0)])[1])
+        self.assertIsNone(smoke_stage1.evaluate_rss_curve(432.0, [(1, 400.0)])[1])
+
+    def test_climb_requires_three_steps_of_at_least_three_mb(self):
+        history = [(1, 250.0), (2, 253.0), (3, 256.0)]
+        _, breach = smoke_stage1.evaluate_rss_curve(259.0, history)
+        self.assertIn("rss_curve_monotonic_climb", breach)
+        self.assertIsNone(smoke_stage1.evaluate_rss_curve(258.9, history)[1])
 
 
 class CommitMessageRuleTests(unittest.TestCase):

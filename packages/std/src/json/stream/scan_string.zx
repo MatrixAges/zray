@@ -2,27 +2,47 @@ import simd from "std:simd"
 import utf from "std:utf"
 
 import { parseEscape } from "../string"
-import peek from "./peek"
-
-import type { StreamCursor } from "./model"
+import skipWsPos from "./skip_ws_pos"
 
 export type Input = [u8[], u64]
 
 export type Output = { start: u64, end: u64, escaped: bool }
 
 export default function scanString(in: Input): Output {
-    const [raw, pos] = in
+    const [raw, offset] = in
 
-    const cur: StreamCursor = { pos }
+    const quoted = offset < raw.length && raw[offset] == '"'
+    const pos = quoted ? offset : skipWsPos(raw, offset)
 
-    if (peek(raw, mut cur) != '"') {
-        throw error.IncorrectType
+    if (!quoted) {
+        if (pos >= raw.length) {
+            throw error.UnexpectedEndOfInput
+        }
+
+        if (raw[pos] != '"') {
+            throw error.IncorrectType
+        }
     }
 
-    const start = cur.pos + 1
+    const start = pos + 1
     const quote: Vec<u8, 16> = Vec.splat(34)
     const slash: Vec<u8, 16> = Vec.splat(92)
     const ctrl: Vec<u8, 16> = Vec.splat(32)
+
+    if (start + 16 <= raw.length) {
+        const high_bit: Vec<u8, 16> = Vec.splat(128)
+        const a = simd.loadVec16(raw, start)
+        const special = a.eq(quote) | a.eq(slash) | a.lt(ctrl)
+        const hits = simd.boolMask16(special | a.gteq(high_bit))
+
+        if (hits.is_not_zero) {
+            const end = start + hits.trailing_zeros
+
+            if (end < raw.length && raw[end] == '"') {
+                return { start, end, escaped: false }
+            }
+        }
+    }
 
     const scan = loop({
         pos: start,

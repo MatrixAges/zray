@@ -14,7 +14,7 @@ export type Alias = {
     borrowed: bool
 }
 
-export type Input = { source: Request, aliases?: Active }
+export type Input = { source: Request, roots: bool[], aliases?: Active }
 
 export type Output = {
     borrowed: bool[],
@@ -119,6 +119,7 @@ export default function (in: Input): Output {
             const picked = candidateAlias({
                 source,
                 aliases,
+                roots: in.roots,
                 names: state.names,
                 borrowed_symbols: state.borrowed_symbols,
                 pos: state.index

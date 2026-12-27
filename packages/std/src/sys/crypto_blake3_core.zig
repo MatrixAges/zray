@@ -193,11 +193,22 @@ pub const SimdBlake3 = struct {
         else => 1,
     };
 
+    const Quad = @Vector(4, u32);
     const iv: Cv = Blake3.init(.{}).chunk.cv;
     const start = 1;
     const end = 2;
     const parent = 4;
     const root = 8;
+
+    const msg_schedule: [7][16]u8 = schedule: {
+        const permutation = [16]i32{ 2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8 };
+        var rows: [7][16]u8 = undefined;
+        rows[0] = std.simd.iota(u8, 16);
+
+        for (1..7) |r| rows[r] = @shuffle(u8, rows[r - 1], undefined, permutation);
+
+        break :schedule rows;
+    };
 
     stack: [stack_capacity]Cv = undefined,
     depth: usize = 0,
@@ -213,18 +224,29 @@ pub const SimdBlake3 = struct {
         return if (T == u32) word else @splat(word);
     }
 
+    inline fn rotate(comptime T: type, x: T, comptime bits: u32) T {
+        if (T == u32 or builtin.cpu.arch.endian() != .little) return std.math.rotr(T, x, bits);
+
+        const Unit = if (bits == 16) u16 else u8;
+        const n = lanes * (32 / bits);
+        const offsets = if (bits == 16) [2]i32{ 1, -1 } else [4]i32{ 1, 1, 1, -3 };
+        const mask = comptime std.simd.iota(i32, n) + std.simd.repeat(n, offsets);
+
+        return @bitCast(@shuffle(Unit, @as(@Vector(n, Unit), @bitCast(x)), undefined, mask));
+    }
+
     inline fn mix(comptime T: type, s: *[16]T, comptime a: usize, comptime b: usize, comptime c: usize, comptime d: usize, x: T, y: T) void {
         s[a] +%= s[b] +% x;
-        s[d] = std.math.rotr(T, s[d] ^ s[a], 16);
+        s[d] = rotate(T, s[d] ^ s[a], 16);
         s[c] +%= s[d];
         s[b] = std.math.rotr(T, s[b] ^ s[c], 12);
         s[a] +%= s[b] +% y;
-        s[d] = std.math.rotr(T, s[d] ^ s[a], 8);
+        s[d] = rotate(T, s[d] ^ s[a], 8);
         s[c] +%= s[d];
         s[b] = std.math.rotr(T, s[b] ^ s[c], 7);
     }
 
-    fn compress(comptime T: type, cv: [8]T, block: [16]T, low: T, high: T, len: u32, flags: u32) [8]T {
+    fn compress(comptime T: type, cv: [8]T, block: *const [16]T, low: T, high: T, len: u32, flags: u32) [8]T {
         @setEvalBranchQuota(10000);
 
         var s: [16]T = undefined;
@@ -233,20 +255,14 @@ pub const SimdBlake3 = struct {
         inline for (0..4) |i| s[8 + i] = broadcast(T, iv[i]);
 
         s[12..16].* = .{ low, high, broadcast(T, len), broadcast(T, flags) };
-        const permutation = [16]u8{ 2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8 };
-        var m = block;
 
-        inline for (0..7) |round| {
-            inline for (0..4) |i| mix(T, &s, i, 4 + i, 8 + i, 12 + i, m[2 * i], m[2 * i + 1]);
-
+        inline for (msg_schedule) |row| {
             inline for (0..4) |i| {
-                mix(T, &s, i, 4 + (i + 1) % 4, 8 + (i + 2) % 4, 12 + (i + 3) % 4, m[8 + 2 * i], m[9 + 2 * i]);
+                mix(T, &s, i, 4 + i, 8 + i, 12 + i, block[row[2 * i]], block[row[2 * i + 1]]);
             }
 
-            if (round != 6) {
-                const prev = m;
-
-                inline for (permutation, 0..) |from, i| m[i] = prev[from];
+            inline for (0..4) |i| {
+                mix(T, &s, i, 4 + (i + 1) % 4, 8 + (i + 2) % 4, 12 + (i + 3) % 4, block[row[8 + 2 * i]], block[row[9 + 2 * i]]);
             }
         }
 
@@ -254,42 +270,76 @@ pub const SimdBlake3 = struct {
 
         return s[0..8].*;
     }
+
+    inline fn transpose(rows: [4]Quad) [4]Quad {
+        var columns: [4]Quad = undefined;
+
+        inline for (.{ [4]i32{ 0, -1, 1, -2 }, [4]i32{ 2, -3, 3, -4 } }, 0..) |mask, i| {
+            const ab = @shuffle(u32, rows[0], rows[1], mask);
+            const cd = @shuffle(u32, rows[2], rows[3], mask);
+            columns[2 * i] = @shuffle(u32, ab, cd, [4]i32{ 0, 1, -1, -2 });
+            columns[2 * i + 1] = @shuffle(u32, ab, cd, [4]i32{ 2, 3, -3, -4 });
+        }
+
+        return columns;
+    }
     fn batch(data: *const [lanes * chunk_bytes]u8, counter: u64) [lanes]Cv {
         const V = @Vector(lanes, u32);
         var cv: [8]V = undefined;
 
         inline for (iv, 0..) |word, i| cv[i] = @splat(word);
 
-        var low: V = undefined;
-        var high: V = undefined;
-
-        inline for (0..lanes) |lane| {
-            low[lane] = @truncate(counter + lane);
-            high[lane] = @truncate((counter + lane) >> 32);
-        }
+        const counters = @as(@Vector(lanes, u64), @splat(counter)) + std.simd.iota(u64, lanes);
+        const low: V = @truncate(counters);
+        const high: V = @truncate(counters >> @splat(32));
 
         for (0..16) |block| {
             var words: [16]V = undefined;
 
-            inline for (0..16) |i| {
-                inline for (0..lanes) |lane| {
-                    const pos = lane * chunk_bytes + block * 64 + i * 4;
-                    words[i][lane] = std.mem.readInt(u32, data[pos..][0..4], .little);
+            if (builtin.cpu.arch.endian() == .little) {
+                inline for (0..4) |g| {
+                    var columns: [4][lanes / 4]Quad = undefined;
+
+                    inline for (0..lanes / 4) |half| {
+                        var rows: [4]Quad = undefined;
+
+                        inline for (0..4) |i| {
+                            const pos = (half * 4 + i) * chunk_bytes + block * 64 + g * 16;
+                            rows[i] = @bitCast(data[pos..][0..16].*);
+                        }
+
+                        inline for (transpose(rows), 0..) |col, i| columns[i][half] = col;
+                    }
+
+                    inline for (columns, 0..) |col, i| words[4 * g + i] = @bitCast(col);
+                }
+            } else {
+                inline for (0..16) |i| {
+                    inline for (0..lanes) |lane| {
+                        const pos = lane * chunk_bytes + block * 64 + i * 4;
+                        words[i][lane] = std.mem.readInt(u32, data[pos..][0..4], .little);
+                    }
                 }
             }
 
             const flags: u32 = if (block == 0) start else if (block == 15) end else 0;
 
-            cv = compress(V, cv, words, low, high, 64, flags);
+            cv = @call(.always_inline, compress, .{ V, cv, &words, low, high, 64, flags });
         }
 
-        var result: [lanes]Cv = undefined;
+        const halves: [8][lanes / 4]Quad = @bitCast(cv);
+        var result: [lanes][2]Quad = undefined;
 
-        inline for (0..lanes) |lane| {
-            inline for (0..8) |i| result[lane][i] = cv[i][lane];
+        inline for (0..lanes / 4) |half| {
+            inline for (0..2) |g| {
+                var rows: [4]Quad = undefined;
+
+                inline for (0..4) |i| rows[i] = halves[4 * g + i][half];
+                inline for (transpose(rows), 0..) |col, i| result[4 * half + i][g] = col;
+            }
         }
 
-        return result;
+        return @bitCast(result);
     }
     fn chunk(data: []const u8, counter: u64, root_flag: u32) Cv {
         var cv = iv;
@@ -311,7 +361,7 @@ pub const SimdBlake3 = struct {
 
             if (rest.len == 0) flags |= end | root_flag;
 
-            cv = compress(u32, cv, words, @truncate(counter), @truncate(counter >> 32), @intCast(len), flags);
+            cv = compress(u32, cv, &words, @truncate(counter), @truncate(counter >> 32), @intCast(len), flags);
 
             if (rest.len == 0) return cv;
 
@@ -325,7 +375,7 @@ pub const SimdBlake3 = struct {
 
         for (0..@ctz(self.chunks)) |_| {
             self.depth -= 1;
-            cv = compress(u32, iv, self.stack[self.depth] ++ cv, 0, 0, 64, parent);
+            cv = compress(u32, iv, &(self.stack[self.depth] ++ cv), 0, 0, 64, parent);
         }
 
         self.stack[self.depth] = cv;
@@ -378,7 +428,7 @@ pub const SimdBlake3 = struct {
         while (depth != 0) {
             depth -= 1;
             const flags: u32 = if (depth == 0) parent | root else parent;
-            cv = compress(u32, iv, self.stack[depth] ++ cv, 0, 0, 64, flags);
+            cv = compress(u32, iv, &(self.stack[depth] ++ cv), 0, 0, 64, flags);
         }
 
         writeCv(out, cv);
@@ -422,5 +472,14 @@ test "BLAKE3 one-shot and unaligned updates agree at block, chunk and batch boun
         h.final(&actual);
 
         try std.testing.expectEqual(expected, actual);
+
+        if (len < data.len) {
+            const unaligned = data[1..][0..len];
+
+            Blake3.hash(unaligned, &expected, .{});
+            hash32(unaligned, &actual);
+
+            try std.testing.expectEqual(expected, actual);
+        }
     }
 }

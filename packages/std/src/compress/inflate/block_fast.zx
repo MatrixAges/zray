@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import simd from "std:simd"
 
 import {
@@ -15,6 +14,7 @@ import {
     offset_root_mask,
     offset_table_bits
 } from "./const"
+import copyMatch from "./match_copy"
 import raise from "./raise"
 
 import type { BlockFastOutput, BlockInput } from "./model"
@@ -55,7 +55,9 @@ export default function inflateBlockFast(in: Input): Output {
                 s.cap = next_cap
             }
 
+            const empty_entry: u32 = 0
             const fast = loop({
+                entry: empty_entry,
                 in_pos: s.in_pos,
                 bitbuf: s.bitbuf,
                 bitsleft: s.bitsleft,
@@ -73,7 +75,7 @@ export default function inflateBlockFast(in: Input): Output {
                 },
                 next: f => {
                     if (f.bitsleft <= 55) {
-                        const word = bytes.readU64LeOrZero(src, f.in_pos)
+                        const word = simd.loadU64Le(src, f.in_pos)
 
                         f.bitbuf = f.bitbuf | (word << (f.bitsleft & 63))
                         f.in_pos += (63 - f.bitsleft) >> 3
@@ -81,211 +83,108 @@ export default function inflateBlockFast(in: Input): Output {
                     }
 
                     const root_entry = litlen_table[f.bitbuf & litlen_root_mask]
-                    const first_is_lit = (root_entry & huffdec_literal).is_not_zero
 
-                    if (first_is_lit) {
-                        const b1: u8 = ((root_entry >> 16) & 255).try_u8.or_zero
-                        const clen1: u64 = root_entry & 63
+                    if ((root_entry & huffdec_literal).is_not_zero) {
+                        const literal = (root_entry >> 16).trunc_u8
+                        const clen: u64 = root_entry & 63
 
-                        f.out = f.out.appendAssumeCapacity(b1)
-                        f.bitbuf = f.bitbuf >> (clen1 & 63)
-                        f.bitsleft -= clen1
-                    }
+                        f.out = f.out.appendAssumeCapacity(literal)
+                        f.bitbuf = f.bitbuf >> (clen & 63)
+                        f.bitsleft -= clen
 
-                    const entry_next = match {
-                        first_is_lit => litlen_table[f.bitbuf & litlen_root_mask],
-                        _ => root_entry
-                    }
-                    const second_is_lit =
-                        first_is_lit && (entry_next & huffdec_literal).is_not_zero
+                        const entry_next = litlen_table[f.bitbuf & litlen_root_mask]
 
-                    if (second_is_lit) {
-                        const b2: u8 = ((entry_next >> 16) & 255).try_u8.or_zero
-                        const clen2: u64 = entry_next & 63
+                        f.entry = entry_next
 
-                        f.out = f.out.appendAssumeCapacity(b2)
-                        f.bitbuf = f.bitbuf >> (clen2 & 63)
-                        f.bitsleft -= clen2
-                    } else {
-                        if (first_is_lit && f.bitsleft < 48) {
-                            const word2 = bytes.readU64LeOrZero(src, f.in_pos)
+                        if (f.bitsleft < 48 && (entry_next & huffdec_literal).is_zero) {
+                            const word = simd.loadU64Le(src, f.in_pos)
 
-                            f.bitbuf = f.bitbuf | (word2 << (f.bitsleft & 63))
+                            f.bitbuf = f.bitbuf | (word << (f.bitsleft & 63))
                             f.in_pos += (63 - f.bitsleft) >> 3
                             f.bitsleft = f.bitsleft | 56
                         }
+                    } else {
+                        f.entry = root_entry
+                    }
 
-                        const is_sub =
-                            (entry_next & huffdec_exceptional).is_not_zero &&
-                            (entry_next & huffdec_subtable_pointer).is_not_zero
-                        const resolved = match {
-                            is_sub => subLookup({
-                                table: litlen_table,
+                    const is_sub =
+                        (f.entry & huffdec_exceptional).is_not_zero &&
+                        (f.entry & huffdec_subtable_pointer).is_not_zero
+                    const resolved = match {
+                        is_sub => subLookup({
+                            table: litlen_table,
+                            bitbuf: f.bitbuf,
+                            root_bits: litlen_table_bits,
+                            entry: f.entry
+                        }),
+                        _ => f.entry
+                    }
+
+                    if ((resolved & huffdec_literal).is_not_zero) {
+                        const literal: u8 = (resolved >> 16).trunc_u8
+                        const clen: u64 = resolved & 63
+
+                        f.out = f.out.appendAssumeCapacity(literal)
+                        f.bitbuf = f.bitbuf >> (clen & 63)
+                        f.bitsleft -= clen
+                    } else if ((resolved & huffdec_exceptional).is_not_zero) {
+                        if ((resolved & huffdec_end_of_block).is_not_zero) {
+                            const clen_eob: u64 = resolved & 63
+
+                            f.bitbuf = f.bitbuf >> (clen_eob & 63)
+                            f.bitsleft -= clen_eob
+                            f.done = true
+                        } else {
+                            f.err = err_invalid_code
+                        }
+                    } else {
+                        const l_clen: u64 = resolved & 63
+                        const l_extra: u64 = (resolved >> 8) & 255
+                        const l_base: u64 = (resolved >> 16) & 511
+
+                        f.bitbuf = f.bitbuf >> (l_clen & 63)
+                        f.bitsleft -= l_clen
+
+                        const l_mask = (one64 << (l_extra & 63)) - 1
+                        const len = l_base + (f.bitbuf & l_mask)
+
+                        f.bitbuf = f.bitbuf >> (l_extra & 63)
+                        f.bitsleft -= l_extra
+
+                        const d_root = dist_table[f.bitbuf & offset_root_mask]
+                        const d_is_sub =
+                            (d_root & offset_exceptional).is_not_zero &&
+                            (d_root & huffdec_subtable_pointer).is_not_zero
+                        const d_entry = match {
+                            d_is_sub => subLookup({
+                                table: dist_table,
                                 bitbuf: f.bitbuf,
-                                root_bits: litlen_table_bits,
-                                entry: entry_next
+                                root_bits: offset_table_bits,
+                                entry: d_root
                             }),
-                            _ => entry_next
+                            _ => d_root
                         }
 
-                        if ((resolved & huffdec_literal).is_not_zero) {
-                            const b_sub: u8 = ((resolved >> 16) & 255).try_u8.or_zero
-                            const clen_sub: u64 = resolved & 63
-
-                            f.out = f.out.appendAssumeCapacity(b_sub)
-                            f.bitbuf = f.bitbuf >> (clen_sub & 63)
-                            f.bitsleft -= clen_sub
-                        } else if ((resolved & huffdec_exceptional).is_not_zero) {
-                            if ((resolved & huffdec_end_of_block).is_not_zero) {
-                                const clen_eob: u64 = resolved & 63
-
-                                f.bitbuf = f.bitbuf >> (clen_eob & 63)
-                                f.bitsleft -= clen_eob
-                                f.done = true
-                            } else {
-                                f.err = err_invalid_code
-                            }
+                        if ((d_entry & offset_exceptional).is_not_zero) {
+                            f.err = err_invalid_code
                         } else {
-                            const l_clen: u64 = resolved & 63
-                            const l_extra: u64 = (resolved >> 8) & 255
-                            const l_base: u64 = (resolved >> 16) & 511
+                            const d_clen: u64 = d_entry & 63
+                            const d_extra: u64 = (d_entry >> 8) & 15
+                            const d_base: u64 = (d_entry >> 12) & 32767
 
-                            f.bitbuf = f.bitbuf >> (l_clen & 63)
-                            f.bitsleft -= l_clen
+                            f.bitbuf = f.bitbuf >> (d_clen & 63)
+                            f.bitsleft -= d_clen
 
-                            const l_mask = (one64 << (l_extra & 63)) - 1
-                            const len = l_base + (f.bitbuf & l_mask)
+                            const d_mask = (one64 << (d_extra & 63)) - 1
+                            const dist = d_base + (f.bitbuf & d_mask)
 
-                            f.bitbuf = f.bitbuf >> (l_extra & 63)
-                            f.bitsleft -= l_extra
+                            f.bitbuf = f.bitbuf >> (d_extra & 63)
+                            f.bitsleft -= d_extra
 
-                            const d_root = dist_table[f.bitbuf & offset_root_mask]
-                            const d_is_sub =
-                                (d_root & offset_exceptional).is_not_zero &&
-                                (d_root & huffdec_subtable_pointer).is_not_zero
-                            const d_entry = match {
-                                d_is_sub => subLookup({
-                                    table: dist_table,
-                                    bitbuf: f.bitbuf,
-                                    root_bits: offset_table_bits,
-                                    entry: d_root
-                                }),
-                                _ => d_root
-                            }
-
-                            if ((d_entry & offset_exceptional).is_not_zero) {
-                                f.err = err_invalid_code
+                            if (dist > f.out.length) {
+                                f.err = err_invalid_match
                             } else {
-                                const d_clen: u64 = d_entry & 63
-                                const d_extra: u64 = (d_entry >> 8) & 15
-                                const d_base: u64 = (d_entry >> 12) & 32767
-
-                                f.bitbuf = f.bitbuf >> (d_clen & 63)
-                                f.bitsleft -= d_clen
-
-                                const d_mask = (one64 << (d_extra & 63)) - 1
-                                const dist = d_base + (f.bitbuf & d_mask)
-
-                                f.bitbuf = f.bitbuf >> (d_extra & 63)
-                                f.bitsleft -= d_extra
-
-                                if (dist > f.out.length) {
-                                    f.err = err_invalid_match
-                                } else {
-                                    const out_start = f.out.length
-                                    const target = out_start + len
-
-                                    if (dist >= 16) {
-                                        if (len <= 16) {
-                                            const chunk =
-                                                simd.loadVec16(f.out, out_start - dist)
-                                            const copied =
-                                                f.out.appendSliceAssumeCapacity(chunk)
-
-                                            f.out = copied.assumeCapacitySlice(target)
-                                        } else {
-                                            const copied = loop({ out: f.out }, {
-                                                while: m => m.out.length < target,
-                                                next: m => {
-                                                    const chunk = simd.loadVec16(
-                                                        m.out,
-                                                        m.out.length - dist
-                                                    )
-
-                                                    m.out =
-                                                        m.out.appendSliceAssumeCapacity(
-                                                            chunk
-                                                        )
-                                                },
-                                                return: m => m.out
-                                            })
-
-                                            f.out = copied.assumeCapacitySlice(target)
-                                        }
-                                    } else if (dist == 1) {
-                                        const fill: Vec<u8, 16> =
-                                            Vec.splat(f.out[out_start - 1])
-
-                                        if (len <= 16) {
-                                            const copied =
-                                                f.out.appendSliceAssumeCapacity(fill)
-
-                                            f.out = copied.assumeCapacitySlice(target)
-                                        } else {
-                                            const copied = loop({ out: f.out }, {
-                                                while: m => m.out.length < target,
-                                                next: m => {
-                                                    m.out =
-                                                        m.out.appendSliceAssumeCapacity(
-                                                            fill
-                                                        )
-                                                },
-                                                return: m => m.out
-                                            })
-
-                                            f.out = copied.assumeCapacitySlice(target)
-                                        }
-                                    } else {
-                                        const s1 = dist << 1
-                                        const s2 = s1 < 16 ? s1 << 1 : s1
-                                        const s3 = s2 < 16 ? s2 << 1 : s2
-                                        const period = s3 < 16 ? s3 << 1 : s3
-                                        const prefix_len = len < period ? len : period
-
-                                        const prefixed = loop({ k: 0, out: f.out }, {
-                                            while: m => m.k < prefix_len,
-                                            next: m => {
-                                                const b = m.out[m.out.length - dist]
-
-                                                m.out = m.out.appendAssumeCapacity(b)
-                                                m.k += 1
-                                            },
-                                            return: m => m.out
-                                        })
-
-                                        if (len <= period) {
-                                            f.out = prefixed
-                                        } else {
-                                            const copied = loop({ out: prefixed }, {
-                                                while: m => m.out.length < target,
-                                                next: m => {
-                                                    const chunk = simd.loadVec16(
-                                                        m.out,
-                                                        m.out.length - period
-                                                    )
-
-                                                    m.out =
-                                                        m.out.appendSliceAssumeCapacity(
-                                                            chunk
-                                                        )
-                                                },
-                                                return: m => m.out
-                                            })
-
-                                            f.out = copied.assumeCapacitySlice(target)
-                                        }
-                                    }
-                                }
+                                f.out = copyMatch({ out: f.out, dist, len })
                             }
                         }
                     }

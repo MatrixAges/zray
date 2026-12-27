@@ -88,6 +88,7 @@ export default function (in: Input): Output {
                     const aliased = match {
                         in.has_return_aliases => callReturnAliased({
                             cow: true,
+                            mut_symbols: in.mut_symbols,
                             expressions: in.expressions,
                             slot_counts: in.slot_counts,
                             slot_layout: in.slot_layout,
@@ -174,6 +175,8 @@ function inspectSlot(
 
     const witness = match {
         root.has_root => subsequentWitness({
+            captured: null,
+            mut_symbols: source.mut_symbols,
             symbols: source.symbols,
             expressions: source.expressions,
             control: source.control,
@@ -186,6 +189,7 @@ function inspectSlot(
         }),
         _ => ({
             reason: classifyReadonly({
+                mut_symbols: source.mut_symbols,
                 expressions: source.expressions,
                 bindings: match {
                     source.bindings.is_local.length == source.symbols.names.length =>

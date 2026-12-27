@@ -53,6 +53,18 @@ export default function (in: Input): Output {
     const id: u64 = in.expr_id
     const kind = in.expressions.kinds[id]
 
+    if (kind == ExpressionKind.MutRef && in.strict_ownership) {
+        const target = in.expressions.lhs[id]
+        const target_type = in.expressions.types[target]
+
+        return {
+            ...empty,
+            matched: kindOf(in.types.kinds[target_type]) == Kind.List,
+            warn_kind: WarningKind.MutatingCall,
+            target
+        }
+    }
+
     if (kind == ExpressionKind.ListOperation) {
         const first: u64 = in.expressions.lhs[id]
         const op = decodeCollectionKind(in.expressions.extra[first])

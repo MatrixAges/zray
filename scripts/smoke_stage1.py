@@ -18,13 +18,12 @@ DEFAULT_BIN = ROOT / "packages" / "compiler" / "zig-out" / "bin" / "zxc-bootstra
 DEFAULT_CACHE_O = ROOT / "packages" / "compiler" / ".zig-cache" / "o"
 DEFAULT_WAVES_DIR = ROOT / "docs" / "自举执行计划" / "waves"
 _WAVE_FILE_RE = re.compile(r"^wave-(\d+)\.md$")
-_MAX_RSS_RE = re.compile(
-    r"max_rss\s*=\s*([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)"
-)
-_SMOKE_RSS_FALLBACK_RE = re.compile(
-    r"smoke_stage1(?:\.py)?[^\n]{0,140}?`([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)+)\s*(?:MB|MiB)`"
-)
-_FLOAT_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+_RSS_MB = r"([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)\b"
+_MAX_RSS_RE = re.compile(r"\bmax_rss(?:\s*[=:]\s*|\s+)" + _RSS_MB)
+_SMOKE_CLAUSE_RE = re.compile(r"\bsmoke_stage1(?:\.py)?\b[^;；(（\n|]*")
+_SMOKE_RSS_FALLBACK_RE = re.compile(r"(?<![+\-\d.])" + _RSS_MB)
+_RSS_COMPARISON_RE = re.compile(r"\d(?:\s*Mi?B)?\s*(?:->|–)\s*[\d.]+\s*Mi?B\b")
+_SMOKE_WITH_BIN_RE = re.compile(r"(\d+s\s*/\s*[\d.]+\s*Mi?B)\s*/\s*[\d.]+\s*Mi?B\b")
 
 
 def find_latest_main_manifest(cache_o_dir: Path) -> Path | None:
@@ -126,6 +125,29 @@ def _parse_time_l_rss_mb(stderr_text: str) -> float | None:
     return raw / 1024.0
 
 
+def _rss_samples(text: str) -> list[float]:
+    explicit = _MAX_RSS_RE.search(text)
+    if explicit:
+        return [float(value) for value in explicit.group(1).split("/")]
+
+    # A summary may quote just the low before the full set of measurements.
+    samples = []
+    for clause in _SMOKE_CLAUSE_RE.findall(text):
+        if _RSS_COMPARISON_RE.search(clause):
+            continue
+
+        # Legacy wall / RSS / binary triples include a non-RSS size.
+        clause = _SMOKE_WITH_BIN_RE.sub(r"\1", clause)
+        values = [
+            float(value)
+            for group in _SMOKE_RSS_FALLBACK_RE.findall(clause)
+            for value in group.split("/")
+        ]
+        if len(values) > len(samples):
+            samples = values
+    return samples
+
+
 def load_rss_history(waves_dir: Path) -> list[tuple[int, float]]:
     """Extract historical smoke_stage1 peak RSS (MB) series from wave-*.md records."""
     if not waves_dir.is_dir():
@@ -143,10 +165,7 @@ def load_rss_history(waves_dir: Path) -> list[tuple[int, float]]:
     points: list[tuple[int, float]] = []
     for wid, path in matched_files:
         text = path.read_text(encoding="utf-8", errors="ignore")
-        m_rss = _MAX_RSS_RE.search(text) or _SMOKE_RSS_FALLBACK_RE.search(text)
-        if not m_rss:
-            continue
-        nums = [float(x) for x in _FLOAT_RE.findall(m_rss.group(1))]
+        nums = _rss_samples(text)
         if nums:
             points.append((wid, sum(nums) / len(nums)))
     return points

@@ -15,6 +15,7 @@ import type { BindingsState } from "./control_bindings"
 
 export type Input = {
     cow?: bool,
+    mut_symbols?: u32[],
     outputs?: { rows: AtomicRows, lengths: ReadColumn },
     expressions: Expressions,
     slot_counts: u32[],
@@ -39,6 +40,7 @@ export default function (in: Input): Output {
     const { expressions, bindings } = in
 
     const cow = in.cow.or_false
+    const mut_symbols: u32[] = in.mut_symbols.or_empty
 
     const start = loop({
         expr_id: in.expr_id,
@@ -196,6 +198,10 @@ export default function (in: Input): Output {
                     const state =
                         loopState(expressions, loop_expr, expressions.lhs[expr_id])
 
+                    const mutable = frame.check_input &&
+                        mut_symbols.includes(expressions.lhs[expr_id])
+                    const bound = lhs < bindings.has_rhs.length && bindings.has_rhs[lhs]
+
                     if (loop_expr.is_not_null && state) {
                         s.stack = s.stack.push({
                             check_input: false,
@@ -203,12 +209,12 @@ export default function (in: Input): Output {
                             slot_offset,
                             loop_expr: null
                         }).value
-                    } else if (lhs < bindings.has_rhs.length && bindings.has_rhs[lhs]) {
+                    } else if (!mutable && bound) {
                         s.stack = s.stack.push({
                             ...frame,
                             expr_id: bindings.rhs[lhs]
                         }).value
-                    } else if (frame.check_input) {
+                    } else if (frame.check_input && !mutable) {
                         s.blocked = s.blocked || lhs >= bindings.is_local.length ||
                             !bindings.is_local[lhs]
                     }
@@ -230,6 +236,7 @@ export default function (in: Input): Output {
 
                     if (frame.check_input && arms.is_empty) {
                         s.blocked = s.blocked || classifyReadonly({
+                            mut_symbols,
                             expressions,
                             bindings,
                             expr_id

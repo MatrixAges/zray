@@ -16,6 +16,7 @@ import type { BindingsState } from "./control_bindings"
 
 export type Input = {
     expressions: Expressions,
+    mut_symbols: u32[],
     bindings: BindingsState,
     expr_id: u32,
     field?: u32
@@ -111,7 +112,9 @@ export default function (in: Input): Output {
                 } else if (kind == ExpressionKind.Reference) {
                     const sym: u64 = in.expressions.lhs[id]
 
-                    if (
+                    if (in.mut_symbols.includes(in.expressions.lhs[id])) {
+                        s.done = true
+                    } else if (
                         sym >= in.bindings.is_local.length ||
                             !in.bindings.is_local[sym]
                     ) {

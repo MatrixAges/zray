@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Role } from "../order"
 import callSlotHeld from "./call_slot_held"
@@ -29,11 +30,12 @@ export default function (in: Input): Output {
     const sites = in.plan.sites
     const role = sites.role[in.site]
 
-    if (role == Role.observe) {
-        return false
-    }
-
     const parent: u64 = sites.parent[in.site]
+
+    if (role == Role.observe) {
+        return parent < in.expressions.kinds.length &&
+            in.expressions.kinds[parent] == ExpressionKind.MutRef
+    }
 
     const slot_signed =
         integers.narrow(in.slot) + sites.delta[in.site]

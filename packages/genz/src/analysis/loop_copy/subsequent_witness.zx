@@ -19,6 +19,8 @@ import type { Symbols } from "core/symbol_table/model"
 export type Input = {
     symbols: Symbols,
     expressions: Expressions,
+    mut_symbols: u32[],
+    captured?: u32,
     control: Control,
     root_block: u32,
     loop_expr?: u32,
@@ -72,7 +74,12 @@ export default function (in: Input): Output {
         symbol_count: in.symbols.names.length
     })
 
-    const related = loop({ related: [in.root_symbol], pass: 0, changed: true }, {
+    const seeds: u32[] = match {
+        in.captured.is_not_null => [in.root_symbol, in.captured],
+        _ => [in.root_symbol]
+    }
+
+    const related = loop({ related: seeds, pass: 0, changed: true }, {
         while: p => p.changed && p.pass <= bindings.is_local.length,
         next: p => {
             const inner = loop({ sym: 0, related: p.related, changed: false }, {
@@ -165,15 +172,18 @@ export default function (in: Input): Output {
     }
 
     const origin_reason: ConflictReason? = match {
+        in.mut_symbols.includes(in.root_symbol) => null,
         rsi >= bindings.is_local.length || !bindings.is_local[rsi] =>
             ConflictReason.BorrowedInput,
         bindings.has_rhs[rsi] => classifyReadonly({
+            mut_symbols: in.mut_symbols,
             expressions: in.expressions,
             bindings,
             expr_id: bindings.rhs[rsi],
             field: in.root_field
         }),
         bindings.is_part[rsi] => classifyReadonly({
+            mut_symbols: in.mut_symbols,
             expressions: in.expressions,
             bindings,
             expr_id: bindings.part_rhs[rsi],

@@ -1,4 +1,14 @@
-import insertHashOnly from "./insert_hash"
+import simd from "std:simd"
+
+import { window_mask, window_size } from "../../const"
+import {
+    hash3_shift,
+    hash3_size,
+    hash_mult,
+    hash_shift,
+    hash_size,
+    none_u32
+} from "../const"
 import maybeRebase from "./rebase"
 
 export type Input = {
@@ -20,6 +30,23 @@ export type Output = {
 }
 
 export default function insertSpan(in: Input): Output {
+    const invalid = (
+        - in.head.length < hash_size
+        - or in.head3.length < hash3_size
+        - or in.prev.length < window_size
+    )
+
+    if (invalid) {
+        return in.pick(
+            "base_pos",
+            "head",
+            "head3",
+            "prev"
+        )
+    }
+
+    const win32 = window_size.trunc_u32
+
     return loop({
         pos: in.start,
         base_pos: in.base_pos,
@@ -42,12 +69,17 @@ export default function insertSpan(in: Input): Output {
                 s.head3 = rb.head3
             }
 
-            insertHashOnly(
-                mut s.head,
-                mut s.head3,
-                mut s.prev,
-                { src: in.src, pos: s.pos, base_pos: s.base_pos }
-            )
+            const rel_pos = (s.pos - s.base_pos).trunc_u32
+            const v4 = simd.loadU32Le(in.src, s.pos)
+            const h3: u64 = ((v4 & 0xffffff) *% hash_mult) >> hash3_shift
+            const h: u64 = (v4 *% hash_mult) >> hash_shift
+            const old_head = s.head[h]
+            const has_prev = old_head != none_u32 && rel_pos - old_head <= win32
+            const delta = has_prev ? (rel_pos - old_head).trunc_u16 : 0
+
+            s.head3[h3] = rel_pos
+            s.prev[s.pos & window_mask] = delta
+            s.head[h] = rel_pos
 
             s.pos += 1
         },

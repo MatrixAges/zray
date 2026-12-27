@@ -92,12 +92,16 @@ fn compileProject(sources: []const Source, inspect: ?Inspect) !testing.TmpDir {
 
     defer bundle.deinit();
 
+    return compileBundle(&bundle, inspect);
+}
+
+fn compileBundle(bundle: *const Bundle, inspect: ?Inspect) !testing.TmpDir {
     errdefer {
         std.debug.print("--- entry ---\n{s}\n", .{bundle.entry.source});
         for (bundle.modules) |mod| std.debug.print("--- {s} ---\n{s}\n", .{ mod.name, mod.source });
     }
 
-    if (inspect) |check| try check(&bundle);
+    if (inspect) |check| try check(bundle);
 
     var tmp = testing.tmpDir(.{});
 
@@ -1456,4 +1460,273 @@ test "indexed mut preserves nested list storage and unboxed scalar fields" {
         .x = 16,
         .y = 8,
     }, null);
+}
+
+test "DX-75: conditional loop update followed by a mutable nested projection" {
+    var tmp = try compileSingle(
+        \\export type ReadCursor = { pos: u64 }
+        \\export type Input = u8[]
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    return loop({ cursor: { pos: 0 }, total: 0 }, {
+        \\        while: s => s.cursor.pos < in.length,
+        \\        next: s => {
+        \\            if (in[s.cursor.pos] == 1) {
+        \\                s.cursor.pos += 1
+        \\                s.total += readByte(in, mut s.cursor)
+        \\            } else {
+        \\                s.cursor.pos += 1
+        \\            }
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+        \\
+        \\function readByte(raw: u8[], mut cursor: ReadCursor): u64 {
+        \\    const byte = raw[cursor.pos]
+        \\
+        \\    cursor.pos += 1
+        \\
+        \\    return byte
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    try expectRun(tmp.dir, "[0,1,7,1,4,0]", @as(u64, 11), 0);
+    try expectRun(tmp.dir, "[1,1,0]", @as(u64, 1), 0);
+    try expectRun(tmp.dir, "[1]", error.IndexOutOfBounds, null);
+}
+
+fn checkMutSliceLoops(bundle: *const Bundle) !void {
+    var loops: usize = 0;
+
+    for (bundle.modules) |mod| {
+        const source = try testing.allocator.dupeSentinel(u8, mod.source, 0);
+
+        defer testing.allocator.free(source);
+
+        var tree = try std.zig.Ast.parse(testing.allocator, source, .{});
+
+        defer tree.deinit(testing.allocator);
+
+        try testing.expectEqual(@as(usize, 0), tree.errors.len);
+
+        for (0..tree.nodes.len) |i| {
+            const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
+
+            if (tree.fullWhile(node) == null) continue;
+
+            const body = tree.getNodeSource(node);
+
+            for ([_][]const u8{ ".alloc(", ".rawAlloc(", ".dupe(", ".clone(", "@memcpy(", "mem.copy" }) |op| {
+                try testing.expect(!contains(body, op));
+            }
+
+            // A borrowed slice can still require a guarded promotion when cap is zero.
+            if (contains(body, ".duplicate(") or contains(body, ".copySlice(")) {
+                try testing.expect(contains(body, ".cap") and contains(body, "@constCast("));
+            }
+
+            loops += 1;
+        }
+    }
+
+    try testing.expect(loops > 0);
+}
+
+fn compileMutLoop(source: []const u8) !testing.TmpDir {
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    var result = try compiler.compileProjectModulesVerified(testing.allocator, .{
+        .io = testing.io,
+        .sources = &.{.{ .path = "main.zx", .source = source }},
+        .project = .{ .entry = "main.zx", .root_dir = "/project" },
+        .writer = &sink.writer,
+    });
+
+    defer result.deinit();
+
+    if (result == .diagnostic) {
+        std.debug.print("{s}\n", .{result.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    return compileBundle(&result.bundle, checkMutSliceLoops);
+}
+
+test "DX-75: a discarded loop writes through a single mutable slice parameter" {
+    const prefix =
+        \\export type Input = u64
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    const table: u32[] = Array.filled(in, 3)
+        \\
+        \\    fill(mut table)
+        \\
+        \\    return table[0] * 100 + table[in - 1]
+        \\}
+        \\
+        \\function fill(mut table: u32[]): void {
+        \\    loop({ i: 0, table }, {
+        \\        while: s => s.i < s.table.length,
+        \\        next: s => {
+        \\
+    ;
+    const suffix =
+        \\
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+    ;
+
+    for ([_][]const u8{
+        prefix ++ "            s.table[s.i] = s.i.trunc_u32 + 5" ++ suffix,
+        prefix ++ "            put(mut s.table, s.i)" ++ suffix ++
+            \\
+            \\
+            \\function put(mut table: u32[], i: u64): void {
+            \\    table[i] = i.trunc_u32 + 5
+            \\}
+        ,
+    }) |source| {
+        var tmp = try compileMutLoop(source);
+
+        defer tmp.cleanup();
+
+        try expectRun(tmp.dir, "1", @as(u32, 505), 1);
+        try expectRun(tmp.dir, "32", @as(u32, 536), 1);
+    }
+}
+
+test "DX-75: a discarded loop writes one unpacked mutable slice and forwards the other" {
+    var tmp = try compileMutLoop(
+        \\export type Input = u64
+        \\
+        \\export type Output = { first: u32, last: u32 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u32[] = Array.filled(in, 2)
+        \\    const b: u32[] = Array.filled(in, 9)
+        \\
+        \\    fill(mut a, mut b)
+        \\
+        \\    return { first: a[0] + b[0], last: a[in - 1] + b[in - 1] }
+        \\}
+        \\
+        \\function fill(mut a: u32[], mut b: u32[]): void {
+        \\    loop({ i: 0, a, b }, {
+        \\        while: s => s.i < s.a.length,
+        \\        next: s => {
+        \\            s.a[s.i] = s.i.trunc_u32 + 4
+        \\            put(mut s.b, s.i, s.a[s.i])
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function put(mut table: u32[], i: u64, value: u32): void {
+        \\    table[i] = value * 3
+        \\}
+    );
+
+    defer tmp.cleanup();
+
+    const Result = struct { first: u32, last: u32 };
+
+    try expectRun(tmp.dir, "1", Result{ .first = 16, .last = 16 }, 2);
+    try expectRun(tmp.dir, "32", Result{ .first = 16, .last = 140 }, 2);
+}
+
+fn expectLoopConflict(source: []const u8, witness: []const u8) !void {
+    var sink: std.Io.Writer.Discarding = .init(&.{});
+
+    var result = try compiler.compileProjectModulesVerified(testing.allocator, .{
+        .io = testing.io,
+        .sources = &.{.{ .path = "main.zx", .source = source }},
+        .project = .{ .entry = "main.zx", .root_dir = "/project" },
+        .writer = &sink.writer,
+    });
+
+    defer result.deinit();
+
+    try testing.expect(result == .diagnostic);
+    try testing.expectEqual(.ownership, result.diagnostic.code);
+    try testing.expect(contains(result.diagnostic.message, "error[ownership-conflict]"));
+    try testing.expect(contains(result.diagnostic.message, witness));
+}
+
+test "DX-75: a live snapshot prevents a mutable slice from entering a writing loop exclusively" {
+    const prefix =
+        \\export type Input = u64
+        \\
+        \\export type Output = u32
+        \\
+        \\export default function (in: Input): Output {
+        \\    const table: u32[] = Array.filled(in, 7)
+        \\
+        \\    return overwrite(mut table)
+        \\}
+        \\
+        \\function overwrite(mut table: u32[]): u32 {
+        \\    const snap = table
+        \\
+        \\    loop({ i: 0, table }, {
+        \\        while: s => s.i < s.table.length,
+        \\        next: s => {
+        \\
+    ;
+    const suffix =
+        \\
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\
+        \\    return snap[0]
+        \\}
+    ;
+
+    for ([_][]const u8{
+        prefix ++ "            s.table[s.i] = 1" ++ suffix,
+        prefix ++ "            put(mut s.table, s.i)" ++ suffix ++
+            \\
+            \\
+            \\function put(mut table: u32[], i: u64): void {
+            \\    table[i] = 1
+            \\}
+        ,
+    }) |source| {
+        try expectLoopConflict(source, "snap");
+    }
+}
+
+test "DX-75: discarded slice growth would leave the mutable caller with an obsolete buffer" {
+    try expectLoopConflict(
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const table: u32[] = Array.filled(in, 7)
+        \\
+        \\    grow(mut table)
+        \\
+        \\    return table.length
+        \\}
+        \\
+        \\function grow(mut table: u32[]): void {
+        \\    loop({ i: 0, table }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.table = s.table.push(1).value
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+    , "list.push");
 }

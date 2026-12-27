@@ -20,6 +20,7 @@ export type Candidate = {
 
 export type Input = {
     source: Request,
+    roots: bool[],
     aliases?: Active,
     names: u8[][],
     borrowed_symbols: bool[],
@@ -80,6 +81,10 @@ export default function (in: Input): Output {
     const sym_id = sym
     const sym_idx: u64 = sym_id
 
+    if (sym_idx < in.roots.length && in.roots[sym_idx]) {
+        return empty
+    }
+
     const is_atomic = hasAtomic({
         types: source.types,
         id: source.symbol_types[sym_idx]
@@ -100,6 +105,10 @@ export default function (in: Input): Output {
 
     const src = resolved_src
     const src_idx: u64 = src
+
+    if (src_idx < in.roots.length && in.roots[src_idx]) {
+        return empty
+    }
 
     if (env.is_null && !is_atomic) {
         return empty

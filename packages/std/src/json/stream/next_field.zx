@@ -1,6 +1,5 @@
-import peek from "./peek"
 import streamReadString from "./read_string"
-import streamSkipWs from "./skip_ws"
+import skipWsPos from "./skip_ws_pos"
 
 import type { StreamCursor, StreamField } from "./model"
 
@@ -10,10 +9,20 @@ export default function streamNextField(
     started: bool
 ): StreamField {
     if (started) {
-        const separator = peek(raw, mut cur)
+        const pos = cur.pos
+        const compact = pos < raw.length && raw[pos] > ' '
+        const at = compact ? pos : skipWsPos(raw, pos)
+
+        cur.pos = at
+
+        if (at >= raw.length) {
+            throw error.UnexpectedEndOfInput
+        }
+
+        const separator = raw[at]
 
         if (separator == '}') {
-            cur.pos += 1
+            cur.pos = at + 1
 
             return { found: false, key: "" }
         }
@@ -22,18 +31,40 @@ export default function streamNextField(
             throw error.UnexpectedToken
         }
 
-        cur.pos += 1
+        cur.pos = at + 1
     }
 
     const key = streamReadString(raw, mut cur)
 
-    if (peek(raw, mut cur) != ':') {
-        throw error.UnexpectedToken
+    const pos = cur.pos
+
+    if (pos < raw.length && raw[pos] == ':') {
+        cur.pos += 1
+    } else {
+        const colon = skipWsPos(raw, pos)
+
+        cur.pos = colon
+
+        if (colon >= raw.length) {
+            throw error.UnexpectedEndOfInput
+        }
+
+        if (raw[colon] != ':') {
+            throw error.UnexpectedToken
+        }
+
+        cur.pos += 1
     }
 
-    cur.pos += 1
+    const next = cur.pos
 
-    if (!streamSkipWs(raw, mut cur)) {
+    if (next < raw.length && raw[next] > ' ') {
+        return { found: true, key }
+    }
+
+    cur.pos = skipWsPos(raw, next)
+
+    if (cur.pos >= raw.length) {
         throw error.UnexpectedEndOfInput
     }
 

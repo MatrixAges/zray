@@ -1,19 +1,20 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
+import { eligible } from "../state/ownership"
+import { loop_reuse_plane } from "../uniqueness/function/plan"
 import { exclusivePlace } from "../uniqueness/order"
-import aliasWitness from "./alias_witness"
 import callReturnAliased from "./call_return_aliased"
 import classifyExpr from "./classify_expr"
-import classifyReadonly from "./classify_readonly"
 import inspectCall from "./inspect_call"
 import isEmptyList from "./is_empty_list"
 import isTransferred from "./is_transferred"
 import localBindings from "./local_bindings"
 import { Alias, ConflictReason, WarningKind } from "./model"
+import mutCapture from "./mut_capture"
 import peelRoot from "./peel_root"
 import resolveName from "./resolve_name"
-import subsequentWitness from "./subsequent_witness"
+import resolveWitness from "./resolve_witness"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
@@ -105,6 +106,45 @@ export default function (in: Input): Output {
     const zero_offset: u64 = 0
     const zero_u32: u32 = 0
 
+    const is_ref = in.expressions.kinds[t_idx] == ExpressionKind.Reference
+    const missing_bindings = in.bindings.is_local.length != in.symbols.names.length
+
+    const need_capture_bindings = (
+        - in.loop_expr.is_not_null
+        - and in.mut_symbols.is_not_empty
+        - and is_ref
+        - and missing_bindings
+    )
+
+    const capture_bindings = match {
+        need_capture_bindings => localBindings({
+            control: in.control,
+            expressions: in.expressions,
+            root_block: in.root_block,
+            symbol_count: in.symbols.names.length
+        }),
+        _ => in.bindings
+    }
+
+    const capture = mutCapture({
+        ...in.pick(
+            "expressions",
+            "loop_expr",
+            "mut_symbols",
+            "plan",
+            "slot_layout"
+        ),
+        bindings: capture_bindings,
+        target: classified.target,
+        type_kinds: in.types.kinds
+    })
+
+    const entry_shared = capture.is_not_null && !capture.transferred
+
+    if (kind == ExpressionKind.MutRef && !entry_shared) {
+        return null
+    }
+
     const base_transferred = isTransferred({
         plan: in.plan,
         target_id: t_idx,
@@ -118,6 +158,7 @@ export default function (in: Input): Output {
             check_ret_alias =>
                 callReturnAliased({
                     cow: !classified.requires_unique,
+                    mut_symbols: in.mut_symbols,
                     expressions: in.expressions,
                     slot_counts: in.slot_counts,
                     slot_layout: in.slot_layout,
@@ -130,7 +171,29 @@ export default function (in: Input): Output {
             _ => Alias.None
         }
 
-    const transferred = base_transferred && aliased_return == Alias.None
+    const changes_length = match classified.warn_kind {
+        WarningKind.ListPush => true,
+        WarningKind.ListAppend => true,
+        WarningKind.ListConcat => true,
+        WarningKind.ListPop => true,
+        WarningKind.ListSplice => true,
+        WarningKind.ListFilter => true,
+        WarningKind.AppendAssumeCapacity => true,
+        WarningKind.AppendSliceAssumeCapacity => true,
+        WarningKind.AssumeCapacitySlice => true,
+        _ => false
+    }
+
+    const check_length = in.include_non_loop && capture.is_not_null && changes_length
+
+    const discarded = match {
+        check_length && in.loop_expr.is_not_null =>
+            in.control.evaluations.includes(in.loop_expr),
+        _ => false
+    }
+
+    const entry_ok = !entry_shared && !discarded
+    const transferred = entry_ok && base_transferred && aliased_return == Alias.None
 
     const append = classified.warn_kind == WarningKind.AppendAssumeCapacity ||
         classified.warn_kind == WarningKind.AppendSliceAssumeCapacity
@@ -173,68 +236,58 @@ export default function (in: Input): Output {
 
     const root = peelRoot({ expressions: in.expressions, expr_id: classified.target })
 
-    const aw = match {
-        !in.include_non_loop && root.has_root && in.loop_body.is_not_null =>
-            aliasWitness({
-                symbols: in.symbols,
-                expressions: in.expressions,
-                scope_expr: in.loop_body,
-                root_symbol: root.root_symbol,
-                root_field: root.root_field,
-                op_expr_id: in.expr_id
-            }),
-        _ => ({ found: false, name: "", span_start: 0 })
-    }
-
-    const no_root_reason = match {
-        in.include_non_loop && !root.has_root => classifyReadonly({
-            expressions: in.expressions,
-            bindings: match {
-                in.bindings.is_local.length == in.symbols.names.length =>
-                    in.bindings,
-                _ => localBindings({
-                    control: in.control,
-                    expressions: in.expressions,
-                    root_block: in.root_block,
-                    symbol_count: in.symbols.names.length
-                })
-            },
-            expr_id: classified.target
-        }) ?? ConflictReason.SharedStorage,
-        _ => ConflictReason.SharedStorage
-    }
-
-    const witness = match {
-        in.include_non_loop && root.has_root => subsequentWitness({
-            symbols: in.symbols,
-            expressions: in.expressions,
-            control: in.control,
-            root_block: in.root_block,
-            loop_expr: in.loop_expr,
-            loop_body: in.loop_body,
-            root_symbol: root.root_symbol,
-            root_field: root.root_field,
-            op_expr_id: in.expr_id
-        }),
-        aw.found => {
-            reason: ConflictReason.AliasBinding,
-            found: true,
-            name: aw.name,
-            span_start: aw.span_start
+    const witness = resolveWitness({
+        context: {
+            ...in.pick(
+                "symbols",
+                "expressions",
+                "control",
+                "mut_symbols",
+                "root_block",
+                "include_non_loop"
+            ),
+            bindings: capture_bindings
         },
-        _ => {
-            reason: no_root_reason,
-            found: false,
-            name: "",
-            span_start: 0
-        }
-    }
+        op: {
+            ...in.pick("expr_id", "loop_expr", "loop_body"),
+            target: classified.target
+        },
+        root,
+        captured: capture.is_null ? null : capture.symbol,
+        entry_shared
+    })
 
     const shared = !witness.found && witness.reason == ConflictReason.SharedStorage
 
-    const can_detach = aliased_return == Alias.Snapshot && !classified.requires_unique
+    const can_detach = capture.is_null &&
+        aliased_return == Alias.Snapshot &&
+        !classified.requires_unique
 
     if (can_detach && shared) {
+        return null
+    }
+
+    const indexed = classified.warn_kind == WarningKind.ListUpdate
+
+    const captured_update = (
+        - shared
+        - and capture.is_not_null
+        - and entry_ok
+        - and indexed
+        - and !classified.requires_unique
+        - and aliased_return == Alias.None
+    )
+
+    const reuses_buffer = captured_update &&
+        eligible({
+            first: in.plan.slot_first,
+            transfers: in.plan.transfers,
+            node: classified.target,
+            slot: 0,
+            plane: loop_reuse_plane
+        })
+
+    if (reuses_buffer) {
         return null
     }
 

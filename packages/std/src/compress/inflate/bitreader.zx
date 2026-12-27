@@ -1,4 +1,4 @@
-import bytes from "std:bytes"
+import simd from "std:simd"
 
 export type Input = {
     src: u8[],
@@ -17,7 +17,7 @@ export default function refillSlow(in: Input): Output {
     const src = in.src
 
     if (in.in_pos + 8 <= src.length) {
-        const word = bytes.readU64LeOrZero(src, in.in_pos)
+        const word = simd.loadU64Le(src, in.in_pos)
 
         return {
             in_pos: in.in_pos + ((63 - in.bitsleft) >> 3),
