@@ -1,0 +1,269 @@
+import simd from "std:simd"
+
+import {
+    fast_hash_mult,
+    fast_hash_shift,
+    fast_mask_u32,
+    fast_size,
+    inc_sc,
+    mask_lut
+} from "./brc_model"
+
+import type { Cursors, ScanCache, StreamBounds } from "./brc_model"
+
+export default function scanKStream(
+    mut cache: ScanCache,
+    data: u8[],
+    b: StreamBounds,
+    cursors: Cursors
+): { positions: Cursors, miss: bool } {
+    if (cache.fslots.length < fast_size || data.length < 64) {
+        throw error.InvalidRow
+    }
+
+    const v_semi: Vec<u8, 32> = Vec.splat(';')
+
+    const res = loop({ ...cursors, cache, miss: false }, {
+        while: s => (
+            - !s.miss
+            - and s.p0 < b.e0
+            - and s.p1 < b.e1
+            - and s.p2 < b.e2
+            - and s.p3 < b.e3
+            - and s.p4 < b.e4
+            - and s.p5 < b.e5
+            - and s.p6 < b.e6
+            - and s.p7 < b.e7
+        ),
+        next: s => {
+            const raw0 = simd.loadVec32(data, s.p0)
+            const raw1 = simd.loadVec32(data, s.p1)
+            const raw2 = simd.loadVec32(data, s.p2)
+            const raw3 = simd.loadVec32(data, s.p3)
+            const raw4 = simd.loadVec32(data, s.p4)
+            const raw5 = simd.loadVec32(data, s.p5)
+            const raw6 = simd.loadVec32(data, s.p6)
+            const raw7 = simd.loadVec32(data, s.p7)
+
+            const l0: u64 = simd.boolMask32(raw0.eq(v_semi)).trailing_zeros
+            const l1: u64 = simd.boolMask32(raw1.eq(v_semi)).trailing_zeros
+            const l2: u64 = simd.boolMask32(raw2.eq(v_semi)).trailing_zeros
+            const l3: u64 = simd.boolMask32(raw3.eq(v_semi)).trailing_zeros
+            const l4: u64 = simd.boolMask32(raw4.eq(v_semi)).trailing_zeros
+            const l5: u64 = simd.boolMask32(raw5.eq(v_semi)).trailing_zeros
+            const l6: u64 = simd.boolMask32(raw6.eq(v_semi)).trailing_zeros
+            const l7: u64 = simd.boolMask32(raw7.eq(v_semi)).trailing_zeros
+
+            const m0 = 32 - l0
+            const m1 = 32 - l1
+            const m2 = 32 - l2
+            const m3 = 32 - l3
+            const m4 = 32 - l4
+            const m5 = 32 - l5
+            const m6 = 32 - l6
+            const m7 = 32 - l7
+
+            const k0 = raw0 & simd.loadVec32(mask_lut, m0)
+            const k1 = raw1 & simd.loadVec32(mask_lut, m1)
+            const k2 = raw2 & simd.loadVec32(mask_lut, m2)
+            const k3 = raw3 & simd.loadVec32(mask_lut, m3)
+            const k4 = raw4 & simd.loadVec32(mask_lut, m4)
+            const k5 = raw5 & simd.loadVec32(mask_lut, m5)
+            const k6 = raw6 & simd.loadVec32(mask_lut, m6)
+            const k7 = raw7 & simd.loadVec32(mask_lut, m7)
+
+            const lo0 = simd.loadU32Le(data, s.p0) & simd.loadU32Le(mask_lut, m0)
+            const hi0 = simd.loadU32Le(data, s.p0 + 4) & simd.loadU32Le(mask_lut, m0 + 4)
+            const lo1 = simd.loadU32Le(data, s.p1) & simd.loadU32Le(mask_lut, m1)
+            const hi1 = simd.loadU32Le(data, s.p1 + 4) & simd.loadU32Le(mask_lut, m1 + 4)
+            const lo2 = simd.loadU32Le(data, s.p2) & simd.loadU32Le(mask_lut, m2)
+            const hi2 = simd.loadU32Le(data, s.p2 + 4) & simd.loadU32Le(mask_lut, m2 + 4)
+            const lo3 = simd.loadU32Le(data, s.p3) & simd.loadU32Le(mask_lut, m3)
+            const hi3 = simd.loadU32Le(data, s.p3 + 4) & simd.loadU32Le(mask_lut, m3 + 4)
+            const lo4 = simd.loadU32Le(data, s.p4) & simd.loadU32Le(mask_lut, m4)
+            const hi4 = simd.loadU32Le(data, s.p4 + 4) & simd.loadU32Le(mask_lut, m4 + 4)
+            const lo5 = simd.loadU32Le(data, s.p5) & simd.loadU32Le(mask_lut, m5)
+            const hi5 = simd.loadU32Le(data, s.p5 + 4) & simd.loadU32Le(mask_lut, m5 + 4)
+            const lo6 = simd.loadU32Le(data, s.p6) & simd.loadU32Le(mask_lut, m6)
+            const hi6 = simd.loadU32Le(data, s.p6 + 4) & simd.loadU32Le(mask_lut, m6 + 4)
+            const lo7 = simd.loadU32Le(data, s.p7) & simd.loadU32Le(mask_lut, m7)
+            const hi7 = simd.loadU32Le(data, s.p7 + 4) & simd.loadU32Le(mask_lut, m7 + 4)
+
+            const h0 = (lo0 ^ hi0 ^ l0.trunc_u32) *% fast_hash_mult
+            const h1 = (lo1 ^ hi1 ^ l1.trunc_u32) *% fast_hash_mult
+            const h2 = (lo2 ^ hi2 ^ l2.trunc_u32) *% fast_hash_mult
+            const h3 = (lo3 ^ hi3 ^ l3.trunc_u32) *% fast_hash_mult
+            const h4 = (lo4 ^ hi4 ^ l4.trunc_u32) *% fast_hash_mult
+            const h5 = (lo5 ^ hi5 ^ l5.trunc_u32) *% fast_hash_mult
+            const h6 = (lo6 ^ hi6 ^ l6.trunc_u32) *% fast_hash_mult
+            const h7 = (lo7 ^ hi7 ^ l7.trunc_u32) *% fast_hash_mult
+
+            const idx0 = (h0 >> fast_hash_shift) & fast_mask_u32
+            const idx1 = (h1 >> fast_hash_shift) & fast_mask_u32
+            const idx2 = (h2 >> fast_hash_shift) & fast_mask_u32
+            const idx3 = (h3 >> fast_hash_shift) & fast_mask_u32
+            const idx4 = (h4 >> fast_hash_shift) & fast_mask_u32
+            const idx5 = (h5 >> fast_hash_shift) & fast_mask_u32
+            const idx6 = (h6 >> fast_hash_shift) & fast_mask_u32
+            const idx7 = (h7 >> fast_hash_shift) & fast_mask_u32
+
+            const diff = (
+                - (s.cache.fslots[idx0].key ^ k0)
+                - bit_or (s.cache.fslots[idx1].key ^ k1)
+                - bit_or (s.cache.fslots[idx2].key ^ k2)
+                - bit_or (s.cache.fslots[idx3].key ^ k3)
+                - bit_or (s.cache.fslots[idx4].key ^ k4)
+                - bit_or (s.cache.fslots[idx5].key ^ k5)
+                - bit_or (s.cache.fslots[idx6].key ^ k6)
+                - bit_or (s.cache.fslots[idx7].key ^ k7)
+            )
+
+            if (diff.reduce_or.is_not_zero) {
+                s.miss = true
+            } else {
+                const t0 = s.p0 + l0 + 1
+                const t1 = s.p1 + l1 + 1
+                const t2 = s.p2 + l2 + 1
+                const t3 = s.p3 + l3 + 1
+                const t4 = s.p4 + l4 + 1
+                const t5 = s.p5 + l5 + 1
+                const t6 = s.p6 + l6 + 1
+                const t7 = s.p7 + l7 + 1
+
+                const va: Vec<u32, 8> = [
+                    simd.loadU32Le(data, t0),
+                    simd.loadU32Le(data, t1),
+                    simd.loadU32Le(data, t2),
+                    simd.loadU32Le(data, t3),
+                    simd.loadU32Le(data, t4),
+                    simd.loadU32Le(data, t5),
+                    simd.loadU32Le(data, t6),
+                    simd.loadU32Le(data, t7)
+                ]
+                const vc: Vec<u32, 8> = [
+                    simd.loadU32Le(data, t0 + 2),
+                    simd.loadU32Le(data, t1 + 2),
+                    simd.loadU32Le(data, t2 + 2),
+                    simd.loadU32Le(data, t3 + 2),
+                    simd.loadU32Le(data, t4 + 2),
+                    simd.loadU32Le(data, t5 + 2),
+                    simd.loadU32Le(data, t6 + 2),
+                    simd.loadU32Le(data, t7 + 2)
+                ]
+                const [temps, adv] = parseEight(va, vc)
+
+                const t64_0: u64 = temps[0]
+                const u0 = t64_0.trunc_u16
+                mut slot0 = s.cache.fslots[idx0]
+
+                slot0.sum_count +%= inc_sc + t64_0
+                slot0.min_u = u0 < slot0.min_u ? u0 : slot0.min_u
+                slot0.max_u = u0 > slot0.max_u ? u0 : slot0.max_u
+                s.p0 = t0 + adv[0]
+
+                const t64_1: u64 = temps[1]
+                const u1 = t64_1.trunc_u16
+                mut slot1 = s.cache.fslots[idx1]
+
+                slot1.sum_count +%= inc_sc + t64_1
+                slot1.min_u = u1 < slot1.min_u ? u1 : slot1.min_u
+                slot1.max_u = u1 > slot1.max_u ? u1 : slot1.max_u
+                s.p1 = t1 + adv[1]
+
+                const t64_2: u64 = temps[2]
+                const u2 = t64_2.trunc_u16
+                mut slot2 = s.cache.fslots[idx2]
+
+                slot2.sum_count +%= inc_sc + t64_2
+                slot2.min_u = u2 < slot2.min_u ? u2 : slot2.min_u
+                slot2.max_u = u2 > slot2.max_u ? u2 : slot2.max_u
+                s.p2 = t2 + adv[2]
+
+                const t64_3: u64 = temps[3]
+                const u3 = t64_3.trunc_u16
+                mut slot3 = s.cache.fslots[idx3]
+
+                slot3.sum_count +%= inc_sc + t64_3
+                slot3.min_u = u3 < slot3.min_u ? u3 : slot3.min_u
+                slot3.max_u = u3 > slot3.max_u ? u3 : slot3.max_u
+                s.p3 = t3 + adv[3]
+
+                const t64_4: u64 = temps[4]
+                const u4 = t64_4.trunc_u16
+                mut slot4 = s.cache.fslots[idx4]
+
+                slot4.sum_count +%= inc_sc + t64_4
+                slot4.min_u = u4 < slot4.min_u ? u4 : slot4.min_u
+                slot4.max_u = u4 > slot4.max_u ? u4 : slot4.max_u
+                s.p4 = t4 + adv[4]
+
+                const t64_5: u64 = temps[5]
+                const u5 = t64_5.trunc_u16
+                mut slot5 = s.cache.fslots[idx5]
+
+                slot5.sum_count +%= inc_sc + t64_5
+                slot5.min_u = u5 < slot5.min_u ? u5 : slot5.min_u
+                slot5.max_u = u5 > slot5.max_u ? u5 : slot5.max_u
+                s.p5 = t5 + adv[5]
+
+                const t64_6: u64 = temps[6]
+                const u6 = t64_6.trunc_u16
+                mut slot6 = s.cache.fslots[idx6]
+
+                slot6.sum_count +%= inc_sc + t64_6
+                slot6.min_u = u6 < slot6.min_u ? u6 : slot6.min_u
+                slot6.max_u = u6 > slot6.max_u ? u6 : slot6.max_u
+                s.p6 = t6 + adv[6]
+
+                const t64_7: u64 = temps[7]
+                const u7 = t64_7.trunc_u16
+                mut slot7 = s.cache.fslots[idx7]
+
+                slot7.sum_count +%= inc_sc + t64_7
+                slot7.min_u = u7 < slot7.min_u ? u7 : slot7.min_u
+                slot7.max_u = u7 > slot7.max_u ? u7 : slot7.max_u
+                s.p7 = t7 + adv[7]
+            }
+        }
+    })
+
+    cache = res.cache
+
+    return { positions: res.omit("cache", "miss"), miss: res.miss }
+}
+
+function parseEight(va: Vec<u32, 8>, vc: Vec<u32, 8>): [Vec<u32, 8>, Vec<u32, 8>] {
+    const zero: Vec<u32, 8> = Vec.splat(0)
+    const one: Vec<u32, 8> = Vec.splat(1)
+    const four: Vec<u32, 8> = Vec.splat(4)
+    const byte: Vec<u32, 8> = Vec.splat(0xff)
+    const minus: Vec<u32, 8> = Vec.splat('-')
+    const digit: Vec<u32, 8> = Vec.splat('0')
+    const flag: Vec<u32, 8> = Vec.splat(0x1000)
+    const expected: Vec<u32, 8> = Vec.splat(0x302e_3030)
+    const digits: Vec<u32, 8> = Vec.splat(0x0f00_0f0f)
+    const six: Vec<u32, 8> = Vec.splat(0x0600_0606)
+    const carry: Vec<u32, 8> = Vec.splat(0x1000_1010)
+    const ten: Vec<u32, 8> = Vec.splat(10)
+    const hundred: Vec<u32, 8> = Vec.splat(100)
+    const bias: Vec<u32, 8> = Vec.splat(1000)
+
+    const neg = (va & byte).eq(minus)
+    const hi = vc >> 16
+    const vu = neg.select((va >> 8) | (hi << 24), va)
+    const two = (vu & flag).ne(zero)
+    const aligned = two.select(vu, (vu << 8) | digit)
+    const nl = two.select(neg.select(hi >> 8, hi), vu >> 24)
+    const x = aligned ^ expected
+    const d = x & digits
+    const bad = (x & ~digits) | ((d + six) & carry) | ((nl ^ ten) & byte)
+
+    if (bad.reduce_or.is_not_zero) {
+        throw error.InvalidRow
+    }
+
+    const mag = ((d & byte) * hundred) + (((d >> 8) & byte) * ten) + (d >> 24)
+    const adv = four + neg.select(one, zero) + two.select(one, zero)
+
+    return [neg.select(bias - mag, bias + mag), adv]
+}

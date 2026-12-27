@@ -1,275 +1,240 @@
 import bytes from "std:bytes"
 import utf from "std:utf"
 
-export type StationRow = {
-    name: string,
-    min: i32,
-    max: i32,
-    sum: i64,
-    count: u64
-}
+import recordAgg from "./brc_model"
+import { fast_size, sub_bytes, table_size } from "./brc_model"
+import scanChunk from "./brc_table"
 
-export type Input = {
-    data: string,
-    parallel: bool
-}
+import type { Entry, FastSlot, ScanCache, StationRow, WorkerTable } from "./brc_model"
+
+export type Input = { data: u8[], parallel: bool }
 
 export type Output = string
 
 export default function runBrc10m(in: Input): Output {
-    const raw = in.data.bytes
+    const single = !in.parallel || in.data.length < 65536
 
-    const merged = match in.parallel {
-        false => processChunk(in.data),
-        _ => mergeChunks(splitChunks(raw, 12).parallelMap(sp =>
-            processChunk(in.data.slice(sp.start, sp.end))
-        ))
+    const merged = match single {
+        true => scanRangeFast(in.data, 0, in.data.length),
+        _ => mergeTables(
+            splitChunks(in.data, 12).parallelMap(
+                sp =>
+                    scanRangeFast(in.data, sp.start, sp.end)
+            )
+        )
     }
 
-    const sorted = copy(merged).sort((a, b) => match {
-        bytes.lessThan([a.name.bytes, b.name.bytes]) => -1,
-        bytes.lessThan([b.name.bytes, a.name.bytes]) => 1,
+    const rows = merged.used.map(idx => stationRow(merged, idx)).value
+
+    const sorted = rows.sort((a, b) => match {
+        bytes.lessThan([a.name, b.name]) => -1,
+        bytes.lessThan([b.name, a.name]) => 1,
         _ => 0
     }).value
 
-    return formatRows(sorted)
+    return formatRows(sorted, merged.names.length)
+}
+
+function stationRow(wt: WorkerTable, idx: u32): StationRow {
+    const e = wt.slots[idx]
+
+    return {
+        name: wt.names.slice(e.key_off, e.key_off + e.key_len),
+        min: e.min,
+        max: e.max,
+        sum: e.sum,
+        count: e.count
+    }
 }
 
 function splitChunks(data: u8[], parts: u64): { start: u64, end: u64 }[] {
     const n = data.length
-    const empty: { start: u64, end: u64 }[] = []
-
-    if (n.is_zero) {
-        return empty
-    }
-
     const step = n / parts
-    const zero_u64: u64 = 0
+    const out: { start: u64, end: u64 }[] = Array.withCapacity(parts)
 
-    if (step < 4096) {
-        return [{ start: zero_u64, end: n }]
-    }
-
-    return loop({
-        i: zero_u64,
-        pos: zero_u64,
-        out: empty
-    }, {
-        while: s => s.i < parts && s.pos < n,
-        next: s => {
-            const target = s.i + 1 == parts ? n : s.pos + step
-            const end_pos = target >= n ? n : findNlAfter(data, target, n)
-
-            s.out = s.out.push({ start: s.pos, end: end_pos }).value
-            s.pos = end_pos
-            s.i += 1
-        },
-        return: s => s.out
-    })
-}
-
-function findNlAfter(data: u8[], start: u64, n: u64): u64 {
-    const nl = bytes.indexOfScalar([data, start, '\n'])
-
-    if (nl.is_null) {
-        return n
-    }
-
-    return nl + 1
-}
-
-function processChunk(chunk_text: string): StationRow[] {
-    const chunk = chunk_text.bytes
-    const n = chunk.length
-    const idx0: Map<string, u64> = Map.empty()
-    const names0: string[] = []
-    const mins0: i32[] = []
-    const maxs0: i32[] = []
-    const sums0: i64[] = []
-    const cnts0: u64[] = []
-    const zero_u64: u64 = 0
-
-    return loop({
-        pos: zero_u64,
-        idx_map: idx0,
-        names: names0,
-        mins: mins0,
-        maxs: maxs0,
-        sums: sums0,
-        counts: cnts0
-    }, {
+    return loop({ i: 1, pos: 0, out }, {
         while: s => s.pos < n,
         next: s => {
-            const semi = findByte(
-                chunk,
-                s.pos,
-                n,
-                ';'
-            )
-            const nl = findByte(
-                chunk,
-                semi + 1,
-                n,
-                '\n'
-            )
-            const key = chunk_text.slice(s.pos, semi)
-            const temp = parseTemp(chunk, semi + 1, nl)
-            const t64: i64 = temp
-            const existing = s.idx_map.get(key)
+            const target = s.i == parts ? n : s.i * step
+            const from = target < s.pos ? s.pos : target
+            const end = alignLine(data, from, n)
 
-            if (existing.is_not_null) {
-                const slot = existing
-
-                if (temp < s.mins[slot]) {
-                    s.mins[slot] = temp
-                }
-
-                if (temp > s.maxs[slot]) {
-                    s.maxs[slot] = temp
-                }
-
-                s.sums[slot] += t64
-                s.counts[slot] += 1
-            } else {
-                const next_id = s.names.length
-
-                s.idx_map = s.idx_map.set(key, next_id).value
-                s.names = s.names.push(key).value
-                s.mins = s.mins.push(temp).value
-                s.maxs = s.maxs.push(temp).value
-                s.sums = s.sums.push(t64).value
-                s.counts = s.counts.push(1).value
-            }
-
-            s.pos = nl < n ? nl + 1 : n
-        },
-        return: s => packRows(
-            s.names,
-            s.mins,
-            s.maxs,
-            s.sums,
-            s.counts
-        )
-    })
-}
-
-function packRows(
-    names: string[],
-    mins: i32[],
-    maxs: i32[],
-    sums: i64[],
-    counts: u64[]
-): StationRow[] {
-    const out: StationRow[] = Array.withCapacity(names.length)
-
-    return loop({ i: 0, out }, {
-        while: s => s.i < names.length,
-        next: s => {
-            s.out = s.out.appendAssumeCapacity({
-                name: names[s.i],
-                min: mins[s.i],
-                max: maxs[s.i],
-                sum: sums[s.i],
-                count: counts[s.i]
-            })
+            s.out = s.out.appendAssumeCapacity({ start: s.pos, end })
+            s.pos = end
             s.i += 1
         },
         return: s => s.out
     })
 }
 
-function mergeChunks(parts: StationRow[][]): StationRow[] {
-    const idx0: Map<string, u64> = Map.empty()
-    const rows0: StationRow[] = []
-    const zero_u64: u64 = 0
+function scanRangeFast(data: u8[], start: u64, end: u64): WorkerTable {
+    const fslots: FastSlot[] = Array.filled(fast_size, emptyFastSlot())
+    const fused: u32[] = Array.withCapacity(512)
+    const cache: ScanCache = { fslots, fused, wt: newWorkerTable() }
+    const limit = data.length -| 64
 
-    return loop({
-        p: zero_u64,
-        j: zero_u64,
-        idx_map: idx0,
-        rows: rows0
-    }, {
-        while: s => s.p < parts.length,
+    return loop({ pos: start, cache }, {
+        while: s => s.pos < end,
         next: s => {
-            const sub = parts[s.p]
+            const lo = s.pos
+            const hi = end - lo <= sub_bytes ? end : lastLine(data, lo, lo + sub_bytes)
 
-            if (s.j >= sub.length) {
-                s.p += 1
-                s.j = 0
-            } else {
-                const row = sub[s.j]
-                const existing = s.idx_map.get(row.name)
-
-                if (existing.is_not_null) {
-                    const slot = existing
-                    const cur = s.rows[slot]
-                    const nmin = row.min < cur.min ? row.min : cur.min
-                    const nmax = row.max > cur.max ? row.max : cur.max
-
-                    s.rows[slot] = {
-                        name: cur.name,
-                        min: nmin,
-                        max: nmax,
-                        sum: cur.sum + row.sum,
-                        count: cur.count + row.count
-                    }
-                } else {
-                    const next_id = s.rows.length
-
-                    s.idx_map = s.idx_map.set(row.name, next_id).value
-                    s.rows = s.rows.push(row).value
-                }
-
-                s.j += 1
+            if (hi == lo) {
+                throw error.InvalidRow
             }
+
+            const safe = hi < limit ? hi : limit
+            const e7 = safe > lo ? lastLine(data, lo, safe) : lo
+            const q = (e7 - lo) / 8
+
+            const fast_end = q >= 256 ? e7 : lo
+
+            scanChunk(mut s.cache, data, {
+                start: lo,
+                e0: alignLine(data, lo + q, fast_end),
+                e1: alignLine(data, lo + q * 2, fast_end),
+                e2: alignLine(data, lo + q * 3, fast_end),
+                e3: alignLine(data, lo + q * 4, fast_end),
+                e4: alignLine(data, lo + q * 5, fast_end),
+                e5: alignLine(data, lo + q * 6, fast_end),
+                e6: alignLine(data, lo + q * 7, fast_end),
+                e7: fast_end,
+                end: hi
+            })
+
+            flushFastCounts(
+                mut s.cache.fslots,
+                s.cache.fused,
+                mut s.cache.wt,
+                data
+            )
+            s.pos = hi
         },
-        return: s => s.rows
+        return: s => s.cache.wt
     })
 }
 
-function findByte(
-    buf: u8[],
-    start: u64,
-    lim: u64,
-    target: u8
-): u64 {
-    return loop({ p: start, done: false }, {
-        while: s => !s.done && s.p < lim,
+function emptyFastSlot(): FastSlot {
+    const key: Vec<u8, 32> = Vec.splat(';')
+
+    return {
+        key,
+        sum_count: 0,
+        min_u: u16.max,
+        max_u: 0,
+        used_flag: 0,
+        key_off: 0,
+        key_len: 0
+    }
+}
+
+function newWorkerTable(): WorkerTable {
+    const slots: Entry[] = Array.filled(table_size, emptyEntry())
+    const names: u8[] = Array.withCapacity(65536)
+    const used: u32[] = Array.withCapacity(512)
+
+    return { slots, names, used }
+}
+
+function emptyEntry(): Entry {
+    return {
+        w0: 0,
+        w1: 0,
+        tail_word: 0,
+        key_off: 0,
+        key_len: 0,
+        min: 0,
+        max: 0,
+        sum: 0,
+        count: 0
+    }
+}
+
+function lastLine(data: u8[], lo: u64, hi: u64): u64 {
+    return loop({ p: hi }, {
+        while: s => s.p > lo && data[s.p - 1] != '\n',
         next: s => {
-            if (buf[s.p] == target) {
-                s.done = true
-            } else {
-                s.p += 1
-            }
+            s.p -= 1
         },
         return: s => s.p
     })
 }
 
-function parseTemp(buf: u8[], start: u64, end: u64): i32 {
-    const neg = start < end && buf[start] == '-'
-    const pos0 = neg ? start + 1 : start
+function alignLine(data: u8[], pos: u64, end: u64): u64 {
+    if (pos >= end) {
+        return end
+    }
 
-    const zero_i32: i32 = 0
-    const ten_i32: i32 = 10
+    const nl = bytes.indexOfScalar([data, pos, '\n'])
 
-    const val = loop({ p: pos0, acc: zero_i32 }, {
-        while: s => s.p < end,
+    if (nl.is_null) {
+        return end
+    }
+
+    return nl + 1
+}
+
+function flushFastCounts(
+    mut fslots: FastSlot[],
+    fused: u32[],
+    mut wt: WorkerTable,
+    data: u8[]
+): void {
+    const res = loop({ i: 0, fslots, wt }, {
+        while: s => s.i < fused.length,
         next: s => {
-            const ch = buf[s.p]
+            const idx = fused[s.i]
+            const slot = s.fslots[idx]
+            const sc = slot.sum_count
 
-            if (ch >= '0' && ch <= '9') {
-                const d: i32 = ch - '0'
+            if (sc.is_not_zero) {
+                const cnt = sc >> 36
+                const biased_sum = sc & 0x0000_000f_ffff_ffff
+                const min: i32 = slot.min_u
+                const max: i32 = slot.max_u
 
-                s.acc = (s.acc * ten_i32) + d
+                recordAgg(mut s.wt, data, {
+                    key_off: slot.key_off,
+                    key_len: slot.key_len,
+                    sum: biased_sum.try_i64.or_zero - cnt.try_i64.or_zero * 1000,
+                    count: cnt,
+                    min: min - 1000,
+                    max: max - 1000
+                })
+
+                mut active = s.fslots[idx]
+
+                active.sum_count = 0
             }
 
-            s.p += 1
-        },
-        return: s => s.acc
+            s.i += 1
+        }
     })
 
-    return neg ? -val : val
+    fslots = res.fslots
+    wt = res.wt
+}
+
+function mergeTables(tables: WorkerTable[]): WorkerTable {
+    return loop({ i: 0, j: 0, wt: newWorkerTable() }, {
+        while: s => s.i < tables.length,
+        next: s => {
+            const src = tables[s.i]
+
+            if (s.j == src.used.length) {
+                s.i += 1
+                s.j = 0
+            } else {
+                const entry = src.slots[src.used[s.j]]
+                const delta = entry.omit("w0", "w1", "tail_word")
+
+                recordAgg(mut s.wt, src.names, delta)
+
+                s.j += 1
+            }
+        },
+        return: s => s.wt
+    })
 }
 
 function roundMeanTenths(sum: i64, count: u64): i64 {
@@ -286,47 +251,47 @@ function roundMeanTenths(sum: i64, count: u64): i64 {
     return q
 }
 
-function pushTenths(buf0: u8[], tenths: i64): u8[] {
-    const neg = tenths.is_negative
-    const mag = neg ? -tenths : tenths
-    const u = mag.try_u64.or_zero
-    const whole = u / 10
-    const frac = (u % 10).trunc_u8
-    const b0 = copy(buf0)
-    const frac_ch: u8 = '0' + frac
+function pushTenths(mut buf: u8[], tenths: i64): void {
+    const mag = tenths.abs
 
-    if (neg) {
-        return b0.push('-').value.concatText(`${whole}.`).value.push(frac_ch).value
+    if (tenths.is_negative) {
+        buf = buf.appendAssumeCapacity('-')
     }
 
-    return b0.concatText(`${whole}.`).value.push(frac_ch).value
+    if (mag >= 100) {
+        buf = buf.appendAssumeCapacity('0' + (mag / 100).trunc_u8)
+    }
+
+    const units = '0' + ((mag / 10) % 10).trunc_u8
+    const frac = '0' + (mag % 10).trunc_u8
+
+    buf = buf.appendAssumeCapacity(units)
+    buf = buf.appendAssumeCapacity('.')
+    buf = buf.appendAssumeCapacity(frac)
 }
 
-function formatRows(rows: StationRow[]): string {
-    if (rows.is_empty) {
-        return "{}\n"
-    }
+function formatRows(rows: StationRow[], name_bytes: u64): string {
+    const out: u8[] = Array.withCapacity(name_bytes + rows.length * 20 + 3)
 
-    const out0: u8[] = Array.withCapacity((rows.length * 48) + 16)
-    const with_open = out0.push('{').value
-    const zero_u64: u64 = 0
-
-    const filled = loop({ i: zero_u64, out: with_open }, {
+    const filled = loop({ i: 0, out: out.appendAssumeCapacity('{') }, {
         while: s => s.i < rows.length,
         next: s => {
             const r = rows[s.i]
-            const sep_out = s.i.is_not_zero ? s.out.concatText(", ").value : s.out
-            const named = sep_out.concat(r.name.bytes).value.push('=').value
-            const t_min: i64 = r.min
-            const t_mean = roundMeanTenths(r.sum, r.count)
-            const t_max: i64 = r.max
-            const o1 = pushTenths(named, t_min).push('/').value
-            const o2 = pushTenths(o1, t_mean).push('/').value
 
-            s.out = pushTenths(o2, t_max)
+            if (s.i.is_not_zero) {
+                s.out = s.out.appendSliceAssumeCapacity(", ")
+            }
+
+            s.out = s.out.appendSliceAssumeCapacity(r.name).appendAssumeCapacity('=')
+            pushTenths(mut s.out, r.min)
+            s.out = s.out.appendAssumeCapacity('/')
+            pushTenths(mut s.out, roundMeanTenths(r.sum, r.count))
+            s.out = s.out.appendAssumeCapacity('/')
+            pushTenths(mut s.out, r.max)
+
             s.i += 1
         },
-        return: s => s.out.concatText("}\n").value
+        return: s => s.out.appendSliceAssumeCapacity("}\n")
     })
 
     return utf.decode(filled)

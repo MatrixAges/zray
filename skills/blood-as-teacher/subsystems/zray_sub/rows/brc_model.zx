@@ -1,0 +1,211 @@
+import simd from "std:simd"
+
+export const table_bits: u64 = 14
+
+export const table_size: u64 = 16384
+
+export const table_mask: u64 = 16383
+
+export const fast_bits: u64 = 15
+
+export const fast_size: u64 = 32768
+
+export const fast_mask: u64 = 32767
+
+export const fast_mask_u32: u32 = 32767
+
+export const fast_hash_shift: u32 = 17
+
+export const inc_sc: u64 = 0x10_0000_0000
+
+export const fast_hash_mult: u32 = 0x27d4_eb2d
+
+export const hash_mult: u64 = 0x517c_c1b7_2722_0a95
+
+export const sub_bytes: u64 = 33554432
+
+export const mask_lut: u8[] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00
+]
+
+export type FastSlot = {
+    key: Vec<u8, 32>,
+    sum_count: u64,
+    min_u: u16,
+    max_u: u16,
+    used_flag: u32,
+    key_off: u64,
+    key_len: u64
+}
+
+export type AggDelta = {
+    key_off: u64,
+    key_len: u64,
+    min: i32,
+    max: i32,
+    sum: i64,
+    count: u64
+}
+
+export type Entry = AggDelta & { w0: u64, w1: u64, tail_word: u64 }
+
+export type WorkerTable = { slots: Entry[], names: u8[], used: u32[] }
+
+export type StationRow = {
+    name: u8[],
+    min: i32,
+    max: i32,
+    sum: i64,
+    count: u64
+}
+
+export type StreamBounds = {
+    start: u64,
+    e0: u64,
+    e1: u64,
+    e2: u64,
+    e3: u64,
+    e4: u64,
+    e5: u64,
+    e6: u64,
+    e7: u64,
+    end: u64
+}
+
+export type ScanCache = { fslots: FastSlot[], fused: u32[], wt: WorkerTable }
+
+export type Cursors = {
+    p0: u64,
+    p1: u64,
+    p2: u64,
+    p3: u64,
+    p4: u64,
+    p5: u64,
+    p6: u64,
+    p7: u64
+}
+
+export default function recordAgg(
+    mut wt: WorkerTable,
+    data: u8[],
+    delta: AggDelta
+): void {
+    const pos = delta.key_off
+    const len = delta.key_len
+    const tail = len -| 8
+    const off = tail < 8 ? tail : 8
+    const w0 = prefixWord(data, pos, len)
+    const w1 = off.is_zero ? w0 : simd.loadU64Le(data, pos + off)
+    const tail_word: u64 = len > 16 ? simd.loadU64Le(data, pos + tail) : 0
+
+    const entry: Entry = {
+        ...delta,
+        w0,
+        w1,
+        tail_word
+    }
+
+    const idx = findSlot(wt, data, entry)
+
+    if (wt.slots[idx].key_len.is_zero) {
+        if (wt.used.length + 1 >= table_size || wt.names.length + len > u32.max) {
+            throw error.TableOverflow
+        }
+
+        wt.slots[idx] = { ...entry, key_off: wt.names.length }
+        wt.names = wt.names.concat(data.slice(pos, pos + len)).value
+        wt.used = wt.used.push(idx.trunc_u32).value
+    } else {
+        mut slot = wt.slots[idx]
+
+        slot.sum += delta.sum
+        slot.count += delta.count
+
+        if (delta.min < slot.min) {
+            slot.min = delta.min
+        }
+
+        if (delta.max > slot.max) {
+            slot.max = delta.max
+        }
+    }
+}
+
+function prefixWord(data: u8[], pos: u64, len: u64): u64 {
+    if (len >= 8) {
+        return simd.loadU64Le(data, pos)
+    }
+
+    if (data.length - pos >= 8) {
+        return simd.loadU64Le(data, pos) & (u64.max >> ((8 - len) * 8))
+    }
+
+    const word: u64 = 0
+
+    return loop({ i: 0, word }, {
+        while: s => s.i < len,
+        next: s => {
+            const byte: u64 = data[pos + s.i]
+
+            s.word = s.word | (byte << (s.i * 8))
+            s.i += 1
+        },
+        return: s => s.word
+    })
+}
+
+function findSlot(wt: WorkerTable, data: u8[], entry: Entry): u64 {
+    const mix = (entry.w0 +% (entry.w1 << 1)) ^ entry.key_len
+    const idx = (mix *% hash_mult) >> (64 - table_bits)
+
+    return loop({ idx, found: false }, {
+        while: s => !s.found,
+        next: s => {
+            const slot = wt.slots[s.idx]
+
+            if (slot.key_len.is_zero || sameName(
+                slot,
+                wt.names,
+                entry,
+                data
+            )) {
+                s.found = true
+            } else {
+                s.idx = (s.idx + 1) & table_mask
+            }
+        },
+        return: s => s.idx
+    })
+}
+
+function sameName(
+    a: Entry,
+    names: u8[],
+    b: Entry,
+    data: u8[]
+): bool {
+    if (a.key_len != b.key_len || a.tail_word != b.tail_word) {
+        return false
+    }
+
+    if (a.w0 != b.w0 || a.w1 != b.w1) {
+        return false
+    }
+
+    if (a.key_len <= 24) {
+        return true
+    }
+
+    const left = names.slice(a.key_off + 16, a.key_off + a.key_len - 8)
+    const right = data.slice(b.key_off + 16, b.key_off + b.key_len - 8)
+
+    return left == right
+}
