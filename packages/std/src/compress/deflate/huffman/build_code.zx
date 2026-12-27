@@ -25,8 +25,20 @@ export type Output = {
 }
 
 export default function buildHuffmanCode(in: Input): Output {
+    if (in.num_syms > in.freqs.length || in.num_syms > in.packed_syms.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (in.num_syms > in.lens.length || in.num_syms > in.cw.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (in.max_bits > 15 || in.bl_count.length < 16) {
+        throw error.IndexOutOfBounds
+    }
+
     const clean_lens = loop({ idx: 0, lens: in.lens }, {
-        while: s => s.idx < in.lens.length,
+        while: s => s.idx < s.lens.length,
         next: s => {
             s.lens[s.idx] = 0
             s.idx += 1
@@ -52,7 +64,7 @@ export default function buildHuffmanCode(in: Input): Output {
 
     if (n.is_zero) {
         const zero_cw = loop({ idx: 0, cw: in.cw }, {
-            while: s => s.idx < in.cw.length,
+            while: s => s.idx < s.cw.length,
             next: s => {
                 s.cw[s.idx] = 0
                 s.idx += 1
@@ -70,6 +82,15 @@ export default function buildHuffmanCode(in: Input): Output {
         }
     }
 
+    const zero_bl = loop({ idx: 0, bl_count: in.bl_count }, {
+        while: s => s.idx < s.bl_count.length,
+        next: s => {
+            s.bl_count[s.idx] = 0
+            s.idx += 1
+        },
+        return: s => s.bl_count
+    })
+
     if (n == 1) {
         const sym0 = collected.packed_syms[0] & 0xffff
         const sym1: u64 = sym0.is_zero ? 1 : 0
@@ -80,7 +101,7 @@ export default function buildHuffmanCode(in: Input): Output {
             lens: one_lens,
             cw: in.cw,
             max_bits: in.max_bits,
-            bl_count: in.bl_count,
+            bl_count: zero_bl.with(1, 2),
             next_code: in.next_code
         })
 
@@ -96,6 +117,12 @@ export default function buildHuffmanCode(in: Input): Output {
 
     const sorted_syms = sortPackedAsc({ items: collected.packed_syms, count: n })
 
+    const total_nodes = 2 * n - 1
+
+    if (total_nodes > in.nodes.length || n > sorted_syms.length) {
+        throw error.IndexOutOfBounds
+    }
+
     const init_nodes = loop({ idx: 0, nodes: in.nodes }, {
         while: s => s.idx < n,
         next: s => {
@@ -108,8 +135,6 @@ export default function buildHuffmanCode(in: Input): Output {
         },
         return: s => s.nodes
     })
-
-    const total_nodes = 2 * n - 1
 
     const merged_nodes = loop({
         leaf_idx: 0,
@@ -162,13 +187,7 @@ export default function buildHuffmanCode(in: Input): Output {
         return: s => s.nodes
     })
 
-    const root_nodes = merged_nodes.with(total_nodes - 1, {
-        freq: merged_nodes[total_nodes - 1].freq,
-        parent: merged_nodes[total_nodes - 1].parent,
-        depth: 0
-    })
-
-    const depth_nodes = loop({ i: total_nodes - 1, nodes: root_nodes }, {
+    const depth_nodes = loop({ i: total_nodes - 1, nodes: merged_nodes }, {
         while: s => s.i.is_positive,
         next: s => {
             const idx = s.i - 1
@@ -185,15 +204,6 @@ export default function buildHuffmanCode(in: Input): Output {
         return: s => s.nodes
     })
 
-    const zero_bl = loop({ idx: 0, bl_count: in.bl_count }, {
-        while: s => s.idx <= in.max_bits,
-        next: s => {
-            s.bl_count[s.idx] = 0
-            s.idx += 1
-        },
-        return: s => s.bl_count
-    })
-
     const depth_counts = loop({ k: 0, bl_count: zero_bl, overflow: false }, {
         while: s => s.k < n,
         next: s => {
@@ -204,7 +214,7 @@ export default function buildHuffmanCode(in: Input): Output {
                 s.overflow = true
             }
 
-            s.bl_count[d] += 1
+            s.bl_count[d & 15] += 1
             s.k += 1
         }
     })
@@ -218,7 +228,7 @@ export default function buildHuffmanCode(in: Input): Output {
         while: s => s.bits >= 1,
         next: s => {
             const res = loop({
-                cnt: fixed_bl[s.bits],
+                cnt: fixed_bl[s.bits & 15],
                 sym_idx: s.sym_idx,
                 lens: s.lens
             }, {

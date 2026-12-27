@@ -1,4 +1,5 @@
 import { dist_base, dist_extra, len_base, len_extra } from "../tables.const"
+import { fused_eob } from "./const"
 
 import type { FusedTables } from "./model"
 
@@ -9,8 +10,11 @@ export type Output = FusedTables
 export default function fillFused(in: Input): Output {
     const { lens, back } = in
 
+    if (in.totals.length < 5120 || in.steps.length < 5120) {
+        throw error.InvalidCode
+    }
+
     const width: u64 = back ? 10 : 12
-    const offset: u64 = back ? 4096 : 0
     const size: u64 = back ? 1024 : 4096
     const empty: FixedArray<u64, 16> = FixedArray.filled(0)
 
@@ -20,7 +24,7 @@ export default function fillFused(in: Input): Output {
             const bits = lens[s.i]
 
             if (bits.is_positive) {
-                s.bins[bits] += 1
+                s.bins[bits & 15] += 1
             }
 
             s.i += 1
@@ -31,9 +35,9 @@ export default function fillFused(in: Input): Output {
     const codes = loop({ bits: 1, code: 0, bins: counts }, {
         while: s => s.bits <= width,
         next: s => {
-            const count = s.bins[s.bits]
+            const count = s.bins[s.bits & 15]
 
-            s.bins[s.bits] = s.code
+            s.bins[s.bits & 15] = s.code
             s.code = (s.code + count) << 1
             s.bits += 1
         },
@@ -51,18 +55,20 @@ export default function fillFused(in: Input): Output {
             const bits: u64 = lens[s.sym]
 
             if (bits.is_positive && bits <= width) {
-                const code = s.codes[bits]
+                const code = s.codes[bits & 15]
                 const rev = code.bit_reverse >> ((64 - bits) & 63)
                 const stride: u64 = 1 << (bits & 63)
                 const entry = symbolStep(s.sym, bits, back)
 
-                s.codes[bits] += 1
+                s.codes[bits & 15] += 1
 
                 const filled = loop({ i: rev, totals: s.totals, steps: s.steps }, {
                     while: f => f.i < size,
                     next: f => {
-                        f.totals[offset + f.i] = entry.total
-                        f.steps[offset + f.i] = entry.step
+                        const slot = back ? 4096 + (f.i & 1023) : f.i & 4095
+
+                        f.totals[slot] = entry.total
+                        f.steps[slot] = entry.step
                         f.i += stride
                     }
                 })
@@ -80,20 +86,41 @@ export default function fillFused(in: Input): Output {
 function symbolStep(sym: u64, bits: u64, back: bool): { total: u8, step: u64 } {
     const one: u64 = 1
 
-    if (!back && sym < 256) {
+    if (back) {
+        if (sym >= 30) {
+            throw error.InvalidCode
+        }
+
+        const extra: u64 = dist_extra[sym]
+        const base: u64 = dist_base[sym]
+        const mask = (one << (extra & 63)) - 1
+
+        return {
+            total: (bits + extra).trunc_u8,
+            step: mask | (base << 16) | (bits << 32)
+        }
+    }
+
+    if (sym < 256) {
         return { total: bits.trunc_u8, step: sym | (one << 40) }
     }
 
-    if (!back && sym == 256) {
-        return { total: 128, step: 0 }
+    if (sym == 256) {
+        return { total: fused_eob, step: bits }
     }
 
-    const slot = back ? sym : sym - 257
-    const extra: u64 = back ? dist_extra[slot] : len_extra[slot]
-    const base: u64 = back ? dist_base[slot] : len_base[slot]
-    const mask = (one << (extra & 63)) - 1
-    const total = bits + extra
-    const tagged = back ? total : total + 128
+    const slot = sym - 257
 
-    return { total: tagged.trunc_u8, step: mask | (base << 16) | (bits << 32) }
+    if (slot >= 29) {
+        throw error.InvalidCode
+    }
+
+    const extra: u64 = len_extra[slot]
+    const base: u64 = len_base[slot]
+    const mask = (one << (extra & 63)) - 1
+
+    return {
+        total: (128 + bits + extra).trunc_u8,
+        step: mask | (base << 16) | (bits << 32)
+    }
 }

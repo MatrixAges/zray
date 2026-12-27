@@ -1,3 +1,4 @@
+import { fused_eob } from "./const"
 import fillFused from "./fused_fill"
 import unpackStep from "./unpack_step"
 
@@ -37,18 +38,22 @@ export default function buildFusedTable(in: Input): Output {
 
     const main = fillFused({ ...back, lens: in.litlen_lens, back: false })
 
+    if (main.totals.length < 5120 || main.steps.length < 5120) {
+        throw error.InvalidCode
+    }
+
     return loop({ end: 4096, totals: main.totals, steps: main.steps }, {
         while: s => s.end.is_positive,
         next: s => {
-            const i = s.end - 1
+            const i = (s.end - 1) & 4095
             const total: u64 = s.totals[i]
             const step = s.steps[i]
 
             s.end = i
 
-            if (total != 128) {
+            if (total != 128 && total != fused_eob) {
                 const prefix = total < 128 ? total : 0
-                const next = i >> (prefix & 63)
+                const next = (i >> (prefix & 63)) & 4095
                 const second: u64 = s.totals[next]
                 const combined = prefix + second
                 const suffix = s.steps[next]
@@ -69,7 +74,10 @@ export default function buildFusedTable(in: Input): Output {
                         const run = unpackStep(next, suffix)
                         const dist = unpackStep(dw, s.steps[bi])
 
-                        if (run <= 32 && dist >= run) {
+                        const wide = dist >= 32 || dist >= 16 && run <= 16
+                        const fits = run <= 32 && dist >= run
+
+                        if (fits && wide) {
                             const lit = prefix.is_zero ? 0 : step & 255
                             const count: u64 = prefix.is_positive.to_u64
                             const short = lit | (dist << 16) | (count << 40)

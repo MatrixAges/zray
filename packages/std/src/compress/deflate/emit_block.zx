@@ -30,20 +30,20 @@ export default function emitBlock(in: Input): Output {
     const { litlen_freqs: lit_buf, dist_freqs: dist_buf } = in.scratch
 
     if (lit_buf.length < 286 || dist_buf.length < 30) {
-        return { bw: in.bw, scratch: in.scratch }
+        throw error.IndexOutOfBounds
     }
 
     const clean_lit_freqs = loop({ idx: 0, arr: lit_buf }, {
-        while: s => s.idx < 286 && s.idx < s.arr.length,
+        while: s => s.idx < s.arr.length,
         next: s => {
-            s.arr[s.idx] = 0
+            s.arr[s.idx] = s.idx == 256 ? 1 : 0
             s.idx += 1
         },
         return: s => s.arr
     })
 
     const clean_dist_freqs = loop({ idx: 0, arr: dist_buf }, {
-        while: s => s.idx < 30 && s.idx < s.arr.length,
+        while: s => s.idx < s.arr.length,
         next: s => {
             s.arr[s.idx] = 0
             s.idx += 1
@@ -86,7 +86,7 @@ export default function emitBlock(in: Input): Output {
         }
     })
 
-    const litlen_freqs = counted.litlen_freqs.with(256, counted.litlen_freqs[256] + 1)
+    const litlen_freqs = counted.litlen_freqs
     const dist_freqs = counted.dist_freqs
     const extra_bits_total = counted.extra_bits
 
@@ -145,6 +145,14 @@ export default function emitBlock(in: Input): Output {
         next_code: hlit.next_code
     })
 
+    if (hlit.lens.length < 286 || hdist.lens.length < 30) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (in.scratch.combined.length < 316) {
+        throw error.IndexOutOfBounds
+    }
+
     const hlit_count = loop({ c: 286 }, {
         while: s => s.c > 257 && hlit.lens[s.c - 1].is_zero,
         next: s => {
@@ -197,6 +205,14 @@ export default function emitBlock(in: Input): Output {
         bl_count: hdist.bl_count,
         next_code: hdist.next_code
     })
+
+    if (hpre.lens.length < 19 || hpre.cw.length < 19) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (rle.num_rle > rle.rle_items.length) {
+        throw error.IndexOutOfBounds
+    }
 
     const hclen_count = loop({ c: 19 }, {
         while: s => s.c > 4 && hpre.lens[precode_order[s.c - 1]].is_zero,
@@ -304,6 +320,10 @@ export default function emitBlock(in: Input): Output {
 }
 
 function sumCost(freqs: u32[], lens: u8[], count: u64): u64 {
+    if (count > freqs.length || count > lens.length) {
+        throw error.IndexOutOfBounds
+    }
+
     return loop({ idx: 0, total: 0 }, {
         while: s => s.idx < count,
         next: s => {

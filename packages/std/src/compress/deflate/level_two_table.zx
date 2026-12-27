@@ -1,0 +1,194 @@
+import simd from "std:simd"
+
+import { max_match_len, window_size } from "../const"
+import { flushToByte } from "./bitwriter"
+import {
+    block_flush_bytes,
+    hash_long_mult,
+    seq_buf_cap,
+    seq_flush_thresh
+} from "./const"
+import emitBlock from "./emit_block"
+import initScratch from "./init_scratch"
+import { matchLength } from "./match"
+
+import type { BitWriter } from "./model"
+
+export type Input = { bw: BitWriter, src: u8[] }
+
+export type Output = BitWriter
+
+export default function compressTwoTable(in: Input): Output {
+    const src = in.src
+    const n = src.length
+    const slab: u32[] = Array.filled(65536, 0)
+    const seqs: u32[] = Array.withCapacity(seq_buf_cap)
+    const short_key = hash_long_mult << 32
+    const long_key = hash_long_mult << 8
+
+    const bw = loop({
+        bw: in.bw,
+        slab,
+        seqs,
+        scratch: initScratch({}),
+        block_start: 0,
+        pos: 0
+    }, {
+        while: s => s.pos < n,
+        next: s => {
+            const at = s.pos
+
+            if (at + 4 <= n) {
+                const full = at + 8 <= n
+                const word: u64 = match {
+                    full => simd.loadU64Le(src, at),
+                    _ => simd.loadU32Le(src, at)
+                }
+
+                const hs = word *% short_key
+                const hl = word *% long_key
+                const ss = (hs >> 49) & 32767
+                const sl = 32768 + ((hl >> 49) & 32767)
+                const ns = ((hs >> 16) +% at).trunc_u32
+                const nl = ((hl >> 16) +% at).trunc_u32
+                const old_s = s.slab[ss]
+                const old_l = s.slab[sl]
+                const back_s: u64 = ns -% old_s
+                const back_l: u64 = nl -% old_l
+
+                s.slab[ss] = ns +% 1
+
+                if (full) {
+                    s.slab[sl] = nl +% 1
+                }
+
+                const hit_l = full && old_l.is_not_zero && back_l < window_size
+                const hit_s = old_s.is_not_zero && back_s < window_size
+                const long_ok = hit_l && back_l < at
+                const short_ok = hit_s && back_s < at
+                const use_long =
+                    long_ok && simd.loadU32Le(src, at - back_l - 1) == word.trunc_u32
+                const back = use_long ? back_l : back_s
+                const valid =
+                    use_long ||
+                    short_ok && simd.loadU32Le(src, at - back_s - 1) == word.trunc_u32
+
+                if (valid) {
+                    const len = extend(src, at, at - back - 1)
+                    const lazy = len < 32 && at + 9 <= n
+                    const more = match {
+                        lazy => lookAhead(src, s.slab, at + 1),
+                        _ => { len: 0, dist: 0 }
+                    }
+
+                    const skip = more.len > len
+                    const start = at + skip.to_u64
+                    const run = skip ? more.len : len
+                    const dist = skip ? more.dist : back + 1
+                    const end = start + run
+                    const packed = run.trunc_u32 | (dist.trunc_u32 << 16)
+
+                    if (skip) {
+                        s.seqs = s.seqs.appendAssumeCapacity(word.trunc_u8)
+                    }
+
+                    s.seqs = s.seqs.appendAssumeCapacity(packed)
+                    s.pos = end
+
+                    const stop = run <= 48 ? end : start + 3
+
+                    s.slab = loop({ i: at + 1, slab: s.slab }, {
+                        while: m => m.i < stop && m.i + 8 <= n,
+                        next: m => {
+                            const w = simd.loadU64Le(src, m.i)
+                            const a = w *% short_key
+                            const b = w *% long_key
+                            const va = ((a >> 16) +% m.i).trunc_u32
+                            const vb = ((b >> 16) +% m.i).trunc_u32
+
+                            m.slab[(a >> 49) & 32767] = va +% 1
+                            m.slab[32768 + ((b >> 49) & 32767)] = vb +% 1
+                            m.i += 1
+                        },
+                        return: m => m.slab
+                    })
+                }
+            }
+
+            if (s.pos == at) {
+                const lit: u32 = src[at]
+
+                s.seqs = s.seqs.appendAssumeCapacity(lit)
+                s.pos += 1
+            }
+
+            const final = s.pos == n
+            const flush = s.pos - s.block_start >= block_flush_bytes || final
+
+            if (flush || s.seqs.length >= seq_flush_thresh) {
+                const emitted = emitBlock({
+                    bw: s.bw,
+                    scratch: s.scratch,
+                    block_slice: src.slice(s.block_start, s.pos),
+                    seqs: s.seqs,
+                    is_final: final
+                })
+
+                s.bw = emitted.bw
+                s.scratch = emitted.scratch
+                s.seqs = s.seqs.assumeCapacitySlice(0)
+                s.block_start = s.pos
+            }
+        },
+        return: s => s.bw
+    })
+
+    return flushToByte(bw)
+}
+
+function lookAhead(src: u8[], slab: u32[], at: u64): { len: u64, dist: u64 } {
+    const word = simd.loadU64Le(src, at)
+    const hash = word *% (hash_long_mult << 8)
+    const old = slab[32768 + ((hash >> 49) & 32767)]
+    const back: u64 = ((hash >> 16) +% at).trunc_u32 -% old
+
+    const hit = old.is_not_zero && back < window_size && back < at
+
+    if (hit) {
+        const from = at - back - 1
+
+        if (simd.loadU32Le(src, from) == word.trunc_u32) {
+            return { len: extend(src, at, from), dist: back + 1 }
+        }
+    }
+
+    return { len: 0, dist: 0 }
+}
+
+function extend(src: u8[], at: u64, from: u64): u64 {
+    const avail = src.length - at
+    const limit = avail < max_match_len ? avail : max_match_len
+
+    const lanes = loop({ len: 0, done: false }, {
+        while: s => !s.done && s.len + 32 <= limit,
+        next: s => {
+            const a = simd.loadVec32(src, at + s.len)
+            const b = simd.loadVec32(src, from + s.len)
+            const mask = simd.boolMask32(a.ne(b))
+
+            s.len += mask.trailing_zeros
+            s.done = mask.is_not_zero
+        }
+    })
+
+    if (lanes.done || lanes.len == limit) {
+        return lanes.len
+    }
+
+    return lanes.len + matchLength({
+        src,
+        a: at + lanes.len,
+        b: from + lanes.len,
+        max_len: limit - lanes.len
+    })
+}

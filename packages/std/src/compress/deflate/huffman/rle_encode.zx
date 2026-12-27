@@ -13,8 +13,16 @@ export type Output = {
 }
 
 export default function rleEncodeCodeLens(in: Input): Output {
+    if (in.total_len > in.combined.length || in.total_len > in.rle_items.length) {
+        throw error.IndexOutOfBounds
+    }
+
+    if (in.precode_freqs.length < 19) {
+        throw error.IndexOutOfBounds
+    }
+
     const zero_freqs = loop({ idx: 0, freqs: in.precode_freqs }, {
-        while: s => s.idx < 19,
+        while: s => s.idx < s.freqs.length,
         next: s => {
             s.freqs[s.idx] = 0
             s.idx += 1
@@ -87,7 +95,7 @@ export default function rleEncodeCodeLens(in: Input): Output {
 
                 s.rle_items[s.count] = val16
                 s.count += 1
-                s.precode_freqs[val] += 1
+                s.precode_freqs[val & 15] += 1
                 s.i += 1
 
                 const rep = loop({ r: 0 }, {
@@ -131,7 +139,7 @@ export default function rleEncodeCodeLens(in: Input): Output {
                     next: w => {
                         w.rle_items[w.count] = val16
                         w.count += 1
-                        w.precode_freqs[val] += 1
+                        w.precode_freqs[val & 15] += 1
                         w.rem -= 1
                         w.i += 1
                     }

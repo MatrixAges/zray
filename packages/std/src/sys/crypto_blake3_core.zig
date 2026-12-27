@@ -194,7 +194,7 @@ pub const SimdBlake3 = struct {
     };
 
     const width = lanes * chunk_bytes;
-    const max_level = 10;
+    const max_level = 12;
     const V = @Vector(lanes, u32);
     const Quad = @Vector(4, u32);
     const iv: Cv = Blake3.init(.{}).chunk.cv;
@@ -229,8 +229,7 @@ pub const SimdBlake3 = struct {
     }
 
     inline fn rotate(comptime T: type, x: T, comptime bits: u32) T {
-        if (T == u32 or builtin.cpu.arch.endian() != .little or (builtin.cpu.arch == .aarch64 and bits == 8))
-            return std.math.rotr(T, x, bits);
+        if (T == u32 or builtin.cpu.arch.endian() != .little) return std.math.rotr(T, x, bits);
 
         const Unit = if (bits == 16) u16 else u8;
         const n = lanes * (32 / bits);
@@ -251,9 +250,12 @@ pub const SimdBlake3 = struct {
         s[b] = std.math.rotr(T, s[b] ^ s[c], 7);
     }
 
-    fn compress(comptime T: type, cv: [8]T, block: *const [16]T, low: T, high: T, len: u32, flags: u32) [8]T {
-        @setEvalBranchQuota(10000);
+    fn compress(comptime T: type, cv: [8]T, block: anytype, low: T, high: T, len: u32, flags: u32) [8]T {
+        @setEvalBranchQuota(30000);
 
+        const from_batch = @TypeOf(block) == BatchBlock;
+        var loaded: [16]T = undefined;
+        const words: *const [16]T = if (from_batch) &loaded else block;
         var s: [16]T = undefined;
         s[0..8].* = cv;
 
@@ -261,13 +263,21 @@ pub const SimdBlake3 = struct {
 
         s[12..16].* = .{ low, high, broadcast(T, len), broadcast(T, flags) };
 
-        inline for (msg_schedule) |row| {
-            inline for (0..4) |i| {
-                mix(T, &s, i, 4 + i, 8 + i, 12 + i, block[row[2 * i]], block[row[2 * i + 1]]);
-            }
+        inline for (msg_schedule, 0..) |row, round| {
+            inline for (0..2) |diagonal| {
+                inline for (0..4) |i| {
+                    const j = 8 * diagonal + 2 * i;
 
-            inline for (0..4) |i| {
-                mix(T, &s, i, 4 + (i + 1) % 4, 8 + (i + 2) % 4, 12 + (i + 3) % 4, block[row[8 + 2 * i]], block[row[9 + 2 * i]]);
+                    // Round zero uses consecutive words. Consume each transpose in two mixes.
+                    if (comptime from_batch and round == 0 and i % 2 == 0)
+                        loaded[j..][0..4].* = block.loadGroup(j / 4);
+
+                    const b = 4 + (i + diagonal) % 4;
+                    const c = 8 + (i + 2 * diagonal) % 4;
+                    const d = 12 + (i + 3 * diagonal) % 4;
+
+                    mix(T, &s, i, b, c, d, words[row[j]], words[row[j + 1]]);
+                }
             }
         }
 
@@ -296,48 +306,55 @@ pub const SimdBlake3 = struct {
 
         break :initial words;
     };
-    noinline fn batch(data: *const [width]u8, counter: u64) [8]V {
-        var cv = vector_iv;
-        const counters = @as(@Vector(lanes, u64), @splat(counter)) + std.simd.iota(u64, lanes);
-        const low: V = @truncate(counters);
-        const high: V = @truncate(counters >> @splat(32));
-
-        for (0..16) |block| {
-            var words: [16]V = undefined;
+    const BatchBlock = struct {
+        data: *const [width]u8,
+        index: usize,
+        inline fn loadGroup(self: BatchBlock, comptime group: usize) [4]V {
+            const offset = self.index * 64 + group * 16;
+            var words: [4]V = undefined;
 
             if (builtin.cpu.arch.endian() == .little) {
-                inline for (0..4) |g| {
-                    var columns: [4][lanes / 4]Quad = undefined;
+                var columns: [4][lanes / 4]Quad = undefined;
 
-                    inline for (0..lanes / 4) |half| {
-                        var rows: [4]Quad = undefined;
+                inline for (0..lanes / 4) |half| {
+                    var rows: [4]Quad = undefined;
 
-                        inline for (0..4) |i| {
-                            const pos = (half * 4 + i) * chunk_bytes + block * 64 + g * 16;
-                            rows[i] = @as(*align(1) const Quad, @ptrCast(data[pos..][0..16])).*;
-                        }
-
-                        inline for (transpose(rows), 0..) |col, i| columns[i][half] = col;
+                    inline for (0..4) |i| {
+                        const pos = (half * 4 + i) * chunk_bytes + offset;
+                        rows[i] = @as(*align(1) const Quad, @ptrCast(self.data[pos..][0..16])).*;
                     }
 
-                    inline for (columns, 0..) |col, i| words[4 * g + i] = @bitCast(col);
+                    inline for (transpose(rows), 0..) |col, i| columns[i][half] = col;
                 }
+
+                inline for (columns, 0..) |col, i| words[i] = @bitCast(col);
             } else {
-                inline for (0..16) |i| {
+                inline for (0..4) |i| {
                     inline for (0..lanes) |lane| {
-                        const pos = lane * chunk_bytes + block * 64 + i * 4;
-                        words[i][lane] = std.mem.readInt(u32, data[pos..][0..4], .little);
+                        const pos = lane * chunk_bytes + offset + i * 4;
+                        words[i][lane] = std.mem.readInt(u32, self.data[pos..][0..4], .little);
                     }
                 }
             }
 
-            const flags = @as(u32, @intFromBool(block == 0)) * start |
-                @as(u32, @intFromBool(block == 15)) * end;
-
-            cv = @call(.always_inline, compress, .{ V, cv, &words, low, high, 64, flags });
+            return words;
         }
+    };
+    inline fn batchBlock(data: *const [width]u8, index: usize, cv: [8]V, low: V, high: V, comptime flags: u32) [8]V {
+        const block = BatchBlock{ .data = data, .index = index };
 
-        return cv;
+        return @call(.always_inline, compress, .{ V, cv, block, low, high, 64, flags });
+    }
+
+    noinline fn batch(data: *const [width]u8, counter: u64) [8]V {
+        const counters = @as(@Vector(lanes, u64), @splat(counter)) + std.simd.iota(u64, lanes);
+        const low: V = @truncate(counters);
+        const high: V = @truncate(counters >> @splat(32));
+        var cv = batchBlock(data, 0, vector_iv, low, high, start);
+
+        for (1..15) |i| cv = batchBlock(data, i, cv, low, high, 0);
+
+        return batchBlock(data, 15, cv, low, high, end);
     }
 
     const even_mask: [lanes]i32 = mask: {

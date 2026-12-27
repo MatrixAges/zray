@@ -5,6 +5,7 @@ import inflateBlockTail from "./block_tail"
 import decodeDynamicHeader from "./dynamic_header"
 import { fixed_dist_table, fixed_litlen_table } from "./fixed_tables.const"
 import buildFusedTable from "./fused_table"
+import inflateSlowStep from "./slow_step"
 
 import type { RawStepInput, RawStepOutput } from "../model"
 import type { BlockInput, BlockTailOutput, FusedTables } from "./model"
@@ -136,7 +137,7 @@ export default function decompressRawStep(in: Input): Output {
                     litlen_table: s.litlen_table,
                     dist_table: s.dist_table
                 })
-                const large = src.length - s.in_pos >= 64
+                const large = src.length - s.in_pos >= 256
                 const fused = match {
                     large => buildFusedTable({
                         totals: s.fused.totals,
@@ -185,24 +186,45 @@ function inflateBlock(req: BlockInput, fused: FusedTables): BlockTailOutput {
 
     const warmup = fused.totals.is_not_empty
     const fast = inflateBlockFast({ ...req, warmup })
-    const state = fast.omit("done")
 
-    if (fast.done) {
+    const tail = loop(fast, {
+        while: s => warmup && !s.done && s.in_pos + 16 <= src.length,
+        next: s => {
+            const batch = inflateBlockFastFused({
+                ...s.omit("done"),
+                src,
+                totals: fused.totals,
+                steps: fused.steps
+            })
+
+            const resume = !batch.done && batch.in_pos + 16 <= src.length
+            const next = match {
+                resume => inflateSlowStep({
+                    ...batch.omit("done"),
+                    src,
+                    litlen_table,
+                    dist_table
+                }),
+                _ => batch
+            }
+
+            s.in_pos = next.in_pos
+            s.bitbuf = next.bitbuf
+            s.bitsleft = next.bitsleft
+            s.out = next.out
+            s.cap = next.cap
+            s.done = next.done
+        }
+    })
+
+    const state = tail.omit("done")
+
+    if (tail.done) {
         return state
     }
 
-    const tail = match {
-        warmup => inflateBlockFastFused({
-            ...state,
-            src,
-            totals: fused.totals,
-            steps: fused.steps
-        }),
-        _ => state
-    }
-
     return inflateBlockTail({
-        ...tail,
+        ...state,
         src,
         litlen_table,
         dist_table

@@ -24,6 +24,7 @@ export default function refill(
         carried_quotes: scanner.carried_quotes,
         quote_mask: scanner.quote_mask,
         cr_mask: 0,
+        crlf_mask: 0,
         row_end_mask: 0,
         struct_mask: 0
     }, {
@@ -44,6 +45,7 @@ export default function refill(
 
             if (special.is_zero) {
                 s.cr_mask = 0
+                s.crlf_mask = 0
                 s.row_end_mask = masks.lf
                 s.struct_mask = masks.delimiters | masks.lf
             } else {
@@ -55,12 +57,16 @@ export default function refill(
                 const cr = masks.cr & ~inside
                 const after_cr = (cr << 1) | s.pending_cr
                 const lf = masks.lf & ~inside & ~after_cr
+                const pending_cr = cr >> 63
+                const lookahead = pending_cr.is_not_zero && s.pos < source.length
+                const boundary_lf = lookahead && source[s.pos] == lf_byte
 
-                s.pending_cr = cr >> 63
+                s.pending_cr = pending_cr
                 s.prev_inside_quote = 0 -% (inside >> 63)
                 s.carried_quotes += s.quote_mask.ones_count
                 s.quote_mask = masks.quotes
                 s.cr_mask = cr
+                s.crlf_mask = cr & ((masks.lf >> 1) | (boundary_lf.to_u64 << 63))
                 s.row_end_mask = cr | lf
                 s.struct_mask = (masks.delimiters & ~inside) | s.row_end_mask
             }
@@ -75,6 +81,7 @@ export default function refill(
     scanner.quote_mask = block.quote_mask
     scanner.row_end_mask = block.row_end_mask
     scanner.cr_mask = block.cr_mask
+    scanner.crlf_mask = block.crlf_mask
     scanner.struct_mask = block.struct_mask
 }
 

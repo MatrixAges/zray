@@ -54,7 +54,6 @@ export default function prepare(mut s: RuntimeState): Env {
     const one = integer(s.context, 1)
     const two = integer(s.context, 2)
     const five = integer(s.context, 5)
-    const seven = integer(s.context, large_cache_classes)
     const eight = integer(s.context, freelist_classes)
     const sixteen = integer(s.context, 16)
     const thirty_two = integer(s.context, min_slot_bytes)
@@ -62,6 +61,7 @@ export default function prepare(mut s: RuntimeState): Env {
     const min_chunk = integer(s.context, 512)
     const inline_cap = integer(s.context, inline_capacity)
     const small_max = integer(s.context, small_max_bytes)
+    const large_classes = integer(s.context, large_cache_classes)
     const large_min = integer(s.context, large_cache_min_bytes)
     const large_max = integer(s.context, large_cache_max_bytes)
     const large_limit = integer(s.context, large_cache_limit_bytes)
@@ -119,7 +119,7 @@ export default function prepare(mut s: RuntimeState): Env {
     const u8_mut_slice = wrapper(s, ExpressionsKind.MutableSlice, u8_prim)
     const opt_chunk_ptr = wrapper(s, ExpressionsKind.OptionalType, chunk_ptr)
     const opt_large_node_ptr = wrapper(s, ExpressionsKind.OptionalType, large_node_ptr)
-    const large_cache_type = fixedArray(s.context, seven, opt_large_node_ptr)
+    const large_cache_type = fixedArray(s.context, large_classes, opt_large_node_ptr)
     const empty_cache: u32[] = Array.filled(large_cache_classes, null_val)
     const large_cache_default = tuple(s.context, empty_cache)
     const align_type = stdPath(s.context, ["mem", "Alignment"])
@@ -150,7 +150,6 @@ export default function prepare(mut s: RuntimeState): Env {
             one,
             two,
             five,
-            seven,
             eight,
             sixteen,
             thirty_two,
@@ -158,6 +157,7 @@ export default function prepare(mut s: RuntimeState): Env {
             min_chunk,
             inline_cap,
             small_max,
+            large_cache_classes: large_classes,
             large_min,
             large_max,
             large_limit,

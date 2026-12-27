@@ -19,7 +19,38 @@ export default function encodeHexRaw(in: Input): Output {
     const lut = simd.loadVec16(alphabet, 0)
     const mask: Vec<u8, 16> = Vec.splat(15)
 
-    const blocks = loop({ pos: 0, out }, {
+    const bulk = loop({ pos: 0, out }, {
+        while: s => s.pos + 64 <= raw.length,
+        next: s => {
+            const v0 = simd.loadVec16(raw, s.pos)
+            const v1 = simd.loadVec16(raw, s.pos + 16)
+            const v2 = simd.loadVec16(raw, s.pos + 32)
+            const v3 = simd.loadVec16(raw, s.pos + 48)
+
+            const hi0 = simd.tableLookup16(lut, v0 >> 4)
+            const lo0 = simd.tableLookup16(lut, v0 & mask)
+            const hi1 = simd.tableLookup16(lut, v1 >> 4)
+            const lo1 = simd.tableLookup16(lut, v1 & mask)
+            const hi2 = simd.tableLookup16(lut, v2 >> 4)
+            const lo2 = simd.tableLookup16(lut, v2 & mask)
+            const hi3 = simd.tableLookup16(lut, v3 >> 4)
+            const lo3 = simd.tableLookup16(lut, v3 & mask)
+
+            const out16 = s.out.appendSliceAssumeCapacity(simd.zipLo16(hi0, lo0))
+            const out32 = out16.appendSliceAssumeCapacity(simd.zipHi16(hi0, lo0))
+            const out48 = out32.appendSliceAssumeCapacity(simd.zipLo16(hi1, lo1))
+            const out64 = out48.appendSliceAssumeCapacity(simd.zipHi16(hi1, lo1))
+            const out80 = out64.appendSliceAssumeCapacity(simd.zipLo16(hi2, lo2))
+            const out96 = out80.appendSliceAssumeCapacity(simd.zipHi16(hi2, lo2))
+            const out112 = out96.appendSliceAssumeCapacity(simd.zipLo16(hi3, lo3))
+
+            s.out = out112.appendSliceAssumeCapacity(simd.zipHi16(hi3, lo3))
+            s.pos += 64
+        },
+        return: s => s
+    })
+
+    const blocks = loop(bulk, {
         while: s => s.pos + 16 <= raw.length,
         next: s => {
             const v = simd.loadVec16(raw, s.pos)

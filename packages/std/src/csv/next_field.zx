@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 
-import { lf_byte } from "./const"
 import { Quoting } from "./model"
 import refill from "./refill"
 
@@ -12,19 +11,38 @@ export default function nextField(
     mut scanner: CsvScanner
 ): CsvFieldStep {
     const mask = scanner.struct_mask
-    const special = scanner.quote_mask | scanner.carried_quotes | scanner.cr_mask
     const ready = !scanner.done && mask.is_not_zero
 
-    if (!ready || special.is_not_zero) {
+    if (!ready || scanner.carried_quotes.is_not_zero) {
         return nextFieldSlow(source, options, mut scanner)
     }
 
     const bit = mask.trailing_zeros
+    const shift = bit & 63
+    const prefix = mask ^ (mask -% 1)
+    const quotes = scanner.quote_mask & prefix
+    const quoted = quotes.is_not_zero
     const start = scanner.field_start
     const end = scanner.base + bit
-    const row_end = ((scanner.row_end_mask >> (bit & 63)) & 1).is_not_zero
+
+    if (quoted) {
+        const remaining = quotes & (quotes -% 1)
+        const after_two = remaining & (remaining -% 1)
+        const exactly_two = remaining.is_not_zero && after_two.is_zero
+        const candidate = exactly_two && start + 1 < end
+        const quote = options.quote
+        const wrapped = candidate && source[start] == quote && source[end - 1] == quote
+
+        if (!wrapped) {
+            return nextFieldSlow(source, options, mut scanner)
+        }
+
+        scanner.quote_mask = scanner.quote_mask & ~prefix
+    }
+
+    const row_end = ((scanner.row_end_mask >> shift) & 1).is_not_zero
     const count = scanner.row_fields + 1
-    const next = end + 1
+    const next = end + 1 + ((scanner.crlf_mask >> shift) & 1)
     const done = row_end && next == source.length
 
     scanner.struct_mask = done ? 0 : (mask & (mask -% 1))
@@ -36,9 +54,9 @@ export default function nextField(
 
     return {
         has_field: true,
-        start,
-        end,
-        quoting: Quoting.Plain,
+        start: quoted ? start + 1 : start,
+        end: quoted ? end - 1 : end,
+        quoting: quoted ? Quoting.Quoted : Quoting.Plain,
         row_end,
         row_fields: count
     }
@@ -84,19 +102,15 @@ function nextFieldSlow(
     }
 
     const count = scanner.row_fields + 1
-    const next = eof ? end : end + 1
-
-    const cr =
-        !eof && ((scanner.cr_mask >> shift) & 1).is_not_zero && next < source.length
-
-    const crlf = cr && source[next] == lf_byte
+    const crlf = (scanner.crlf_mask >> shift) & 1
+    const next = eof ? end : end + 1 + crlf
 
     scanner.struct_mask = mask & (mask -% 1)
-    scanner.field_start = crlf ? next + 1 : next
+    scanner.field_start = next
     scanner.fields += 1
     scanner.row_fields = row_end ? 0 : count
     scanner.rows += row_end.to_u64
-    scanner.done = row_end && scanner.field_start == source.length
+    scanner.done = row_end && next == source.length
 
     const wrapped = quoting != Quoting.Plain
 

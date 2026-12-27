@@ -10,38 +10,23 @@ export type Input = {
 export type Output = { cw: u16[], bl_count: u16[], next_code: u16[] }
 
 export default function fillCanonicalCodewords(in: Input): Output {
-    const zero_bl = loop({ idx: 0, bl_count: in.bl_count }, {
-        while: s => s.idx <= in.max_bits,
-        next: s => {
-            s.bl_count[s.idx] = 0
-            s.idx += 1
-        },
-        return: s => s.bl_count
-    })
+    if (in.num_syms > in.lens.length || in.num_syms > in.cw.length) {
+        throw error.IndexOutOfBounds
+    }
 
-    const counted_bl = loop({ idx: 0, bl_count: zero_bl }, {
-        while: s => s.idx < in.num_syms,
-        next: s => {
-            const l: u64 = in.lens[s.idx]
-
-            if (l.is_not_zero) {
-                s.bl_count[l] += 1
-            }
-
-            s.idx += 1
-        },
-        return: s => s.bl_count
-    })
+    if (in.bl_count.length < 16 || in.next_code.length < 16) {
+        throw error.IndexOutOfBounds
+    }
 
     const zero32: u32 = 0
 
     const built_next = loop({ bits: 1, code: zero32, next_code: in.next_code }, {
         while: s => s.bits <= in.max_bits,
         next: s => {
-            const prev_cnt: u32 = counted_bl[s.bits - 1]
+            const prev_cnt: u32 = in.bl_count[(s.bits - 1) & 15]
             const next_c: u32 = (s.code + prev_cnt) << 1
 
-            s.next_code[s.bits] = (next_c & 0xffff).try_u16.or_zero
+            s.next_code[s.bits & 15] = (next_c & 0xffff).try_u16.or_zero
             s.code = next_c
             s.bits += 1
         },
@@ -49,15 +34,15 @@ export default function fillCanonicalCodewords(in: Input): Output {
     })
 
     return loop({ sym: 0, cw: in.cw, next_code: built_next }, {
-        while: s => s.sym < in.cw.length,
+        while: s => s.sym < s.cw.length,
         next: s => {
             if (s.sym < in.num_syms) {
                 const l: u64 = in.lens[s.sym]
 
                 if (l.is_not_zero) {
-                    const c = s.next_code[l]
+                    const c = s.next_code[l & 15]
 
-                    s.next_code[l] = c + 1
+                    s.next_code[l & 15] = c + 1
                     s.cw[s.sym] = c.bit_reverse >> ((16 - l) & 15)
                 } else {
                     s.cw[s.sym] = 0
@@ -68,6 +53,6 @@ export default function fillCanonicalCodewords(in: Input): Output {
 
             s.sym += 1
         },
-        return: s => ({ cw: s.cw, bl_count: counted_bl, next_code: s.next_code })
+        return: s => ({ cw: s.cw, bl_count: in.bl_count, next_code: s.next_code })
     })
 }
