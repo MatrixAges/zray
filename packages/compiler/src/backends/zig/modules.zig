@@ -104,7 +104,7 @@ const OpenedBatch = struct {
         errdefer allocator.free(graph.needed);
 
         batch.reachable_functions = graph.needed;
-        batch.prune_unreachable_types = true;
+        batch.prune_unreachable_types = program.stores.count() == 0;
         batch.thread_needed = try references.thread(allocator, allocator, program, &.{&program}, batch.names.functions, graph.needed, batch.analysis.value.value.values);
 
         return .{ .prepared = prepared, .batch = batch, .graph = graph };

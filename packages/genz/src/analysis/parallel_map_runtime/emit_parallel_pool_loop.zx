@@ -2,6 +2,7 @@ import {
     assignment,
     binary,
     binding,
+    branchIf,
     call,
     continueLoop,
     expressionStatement,
@@ -15,7 +16,6 @@ import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/
 
 import { stmtPos } from "../runtime_ast"
 import { addFn, methodCall } from "../runtime_ast/mut"
-import { branchIf } from "./ast"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
@@ -44,13 +44,6 @@ export default function emitLoop(mut s: State, p: Prepared, pool: Pool): void {
         O.Equal,
         cur,
         seen
-    )
-
-    const active = binary(
-        s.context,
-        O.LessEqual,
-        p.wid_id,
-        pool.active_bg
     )
 
     const task = optionalUnwrap(s.context, pool.cur_fn)
@@ -88,11 +81,8 @@ export default function emitLoop(mut s: State, p: Prepared, pool: Pool): void {
 
     const retry = stmtPos(s)
 
+    expressionStatement(s.context, wait)
     continueLoop(s.context)
-
-    const work = stmtPos(s)
-
-    expressionStatement(s.context, run)
 
     const notify = stmtPos(s)
 
@@ -100,24 +90,17 @@ export default function emitLoop(mut s: State, p: Prepared, pool: Pool): void {
 
     const body = stmtPos(s)
 
-    expressionStatement(s.context, wait)
     binding(s.context, { name: "cur", value: load })
 
     branchIf(
         s.context,
         unchanged,
         retry,
-        1
+        notify - retry
     )
 
     assignment(s.context, seen, cur)
-
-    branchIf(
-        s.context,
-        active,
-        work,
-        1
-    )
+    expressionStatement(s.context, run)
 
     branchIf(
         s.context,

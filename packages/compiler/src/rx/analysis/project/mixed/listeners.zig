@@ -26,6 +26,7 @@ const ListenerInfo = struct {
     bindings: Zx.Imports,
     extra_aliases: []const zx.ir.Export,
     outbound: []const []const u8,
+    parsed: frontend.ExpressionInput.Result,
 };
 
 const CompiledCallee = struct {
@@ -64,15 +65,21 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
     const payload_types = try temp.alloc(?u32, total);
     var pos: usize = 0;
 
+    defer for (infos[0..pos]) |*info| info.parsed.deinit();
+
     for (state.definitions, 0..) |def, def_idx| {
         const owner_row = state.graph.sources.rx_end + def_idx;
 
         for (def.listeners) |*lst| {
             const scanned = scan_rule.executeCanonical(temp, lst.source) catch |err| return Preparation.mapFacadeError(err);
             const target = try resolveTarget(state, temp, def_idx, lst, &scanned);
-            const built = try parseAndBuildListenerAst(state, temp, lst, target.payload_type, &scanned);
+            var built = try parseAndBuildListenerAst(state, temp, lst, target.payload_type, &scanned);
+
+            errdefer built.parsed.deinit();
+
             const bindings = try collectListenerImports(state, cache, sources, temp, def_idx, owner_row, lst, &scanned);
             const outbound = try scanTriggers(temp, lst, &built.program, bindings);
+
             trigger_keys[pos] = target.trigger_key;
             event_names[pos] = target.event_name;
             payload_types[pos] = if (target.payload_type) |pt| @backingInt(pt) else null;
@@ -87,6 +94,7 @@ pub fn ensureCompiled(state: *State, cache: *frontend.project.ParseCache, source
                 .bindings = bindings,
                 .extra_aliases = built.extra_aliases,
                 .outbound = outbound,
+                .parsed = built.parsed,
             };
 
             pos += 1;
@@ -275,6 +283,7 @@ const BuiltAstResult = struct {
     full_source: []const u8,
     program: AstProgram,
     extra_aliases: []const zx.ir.Export,
+    parsed: frontend.ExpressionInput.Result,
 };
 
 fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const AppState.StateListener, payload_type: ?zx.ir.TypeId, scanned: *const scan_rule.ValueOutput) State.Error!BuiltAstResult {
@@ -283,7 +292,7 @@ fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const 
     else
         try frontend.parseExpressionInput(temp, lst.body_source, lst.identity);
 
-    defer parsed.deinit();
+    errdefer parsed.deinit();
 
     if (parsed.diagnostic()) |diag| {
         var adjusted = diag;
@@ -332,6 +341,7 @@ fn parseAndBuildListenerAst(state: *State, temp: std.mem.Allocator, lst: *const 
         .full_source = full_source,
         .program = ast_res.program,
         .extra_aliases = extra_aliases,
+        .parsed = parsed,
     };
 }
 

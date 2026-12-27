@@ -1028,6 +1028,122 @@ test "BT-24: nested and multiple parallelMap in one module emit unique worker na
     try runGeneratedRunner(allocator, verified.source, runner_code);
 }
 
+const counting_runner =
+    \\const std = @import("std");
+    \\const gen = @import("gen.zig");
+    \\
+    \\const CountingAllocator = struct {
+    \\    live_bytes: usize = 0,
+    \\    peak_live_bytes: usize = 0,
+    \\    alloc_count: usize = 0,
+    \\    free_count: usize = 0,
+    \\
+    \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
+    \\        return .{ .ptr = self, .vtable = &.{
+    \\            .alloc = alloc,
+    \\            .resize = std.mem.Allocator.noResize,
+    \\            .remap = std.mem.Allocator.noRemap,
+    \\            .free = free,
+    \\        } };
+    \\    }
+    \\
+    \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        const ptr = std.testing.allocator.rawAlloc(len, alignment, ra) orelse return null;
+    \\
+    \\        self.live_bytes += len;
+    \\        self.peak_live_bytes = @max(self.peak_live_bytes, self.live_bytes);
+    \\        self.alloc_count += 1;
+    \\        return ptr;
+    \\    }
+    \\
+    \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ra: usize) void {
+    \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
+    \\        std.testing.allocator.rawFree(buf, alignment, ra);
+    \\
+    \\        self.live_bytes -= buf.len;
+    \\        self.free_count += 1;
+    \\    }
+    \\};
+    \\
+;
+
+test "DX-69: ParallelPool uses exact bounded per-slot epochs wakeup and runs small and full batches without leaks" {
+    const allocator = std.testing.allocator;
+
+    const verified = try compileVerified(allocator,
+        \\export type Input = { items: u64[] }
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    return in.items.parallelMap((x, i) => x * 3 + i)
+        \\}
+    );
+
+    defer verified.deinit(allocator);
+
+    try std.testing.expect(verified == .source);
+
+    // Arena size checks also use maxInt. Only a broadcast in the pool is forbidden.
+    const code = try allocator.dupeSentinel(u8, verified.source, 0);
+
+    defer allocator.free(code);
+
+    var tree = try std.zig.Ast.parse(allocator, code, .{});
+
+    defer tree.deinit(allocator);
+
+    const pool = for (0..tree.nodes.len) |i| {
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
+        const decl = tree.fullVarDecl(node) orelse continue;
+
+        if (std.mem.eql(u8, tree.tokenSlice(decl.ast.mut_token + 1), "ParallelPool")) {
+            break tree.getNodeSource(node);
+        }
+    } else return error.MissingParallelPool;
+
+    try std.testing.expect(std.mem.indexOf(u8, pool, "epochs: [32]@import(\"std\").atomic.Value(u32)") != null);
+
+    const wake = std.mem.indexOf(u8, pool, "while (wid<=bg)") orelse
+        std.mem.indexOf(u8, pool, "while (wid <= bg)") orelse
+
+        return error.MissingBoundedWakeup;
+
+    try std.testing.expect(std.mem.indexOf(u8, pool[wake..], "epochs[wid]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, pool, "maxInt") == null);
+
+    try runGeneratedRunner(allocator, verified.source, counting_runner ++
+        \\test "alternate partial and full worker sets" {
+        \\    var counting: CountingAllocator = .{};
+        \\    var items: [32]u64 = undefined;
+        \\
+        \\    for (0..16) |round| {
+        \\        for ([_]usize{ 2, 32 }) |len| {
+        \\            for (items[0..len], 0..) |*item, i| item.* = round * 100 + len + i;
+        \\
+        \\            {
+        \\                var arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\                defer arena.deinit();
+        \\
+        \\                const out = try gen.execute(&arena, .{ .items = items[0..len] });
+        \\                try std.testing.expectEqual(len, out.len);
+        \\
+        \\                for (out, 0..) |value, i| {
+        \\                    try std.testing.expectEqual(items[i] * 3 + i, value);
+        \\                }
+        \\            }
+        \\
+        \\            try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\            try std.testing.expectEqual(counting.alloc_count, counting.free_count);
+        \\        }
+        \\    }
+        \\
+        \\    try std.testing.expect(counting.alloc_count > 0);
+        \\}
+    );
+}
+
 test "BT-24: persistent ParallelPool and WorkerSlab under zx.Arena produce exact output with zero leaks across repeated calls" {
     const allocator = std.testing.allocator;
 
@@ -1069,44 +1185,7 @@ test "BT-24: persistent ParallelPool and WorkerSlab under zx.Arena produce exact
     try std.testing.expect(std.mem.indexOf(u8, verified.source, "zx_exec_arena.allocator()") != null);
     try std.testing.expect(std.mem.indexOf(u8, verified.source, "WorkerSlab") != null);
 
-    const runner_code =
-        \\const std = @import("std");
-        \\const gen = @import("gen.zig");
-        \\
-        \\const CountingAllocator = struct {
-        \\    live_bytes: usize = 0,
-        \\    peak_live_bytes: usize = 0,
-        \\    alloc_count: usize = 0,
-        \\    free_count: usize = 0,
-        \\
-        \\    fn allocator(self: *CountingAllocator) std.mem.Allocator {
-        \\        return .{ .ptr = self, .vtable = &.{
-        \\            .alloc = alloc,
-        \\            .resize = std.mem.Allocator.noResize,
-        \\            .remap = std.mem.Allocator.noRemap,
-        \\            .free = free,
-        \\        } };
-        \\    }
-        \\
-        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
-        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
-        \\        const ptr = std.testing.allocator.rawAlloc(len, alignment, ra) orelse return null;
-        \\
-        \\        self.live_bytes += len;
-        \\        self.peak_live_bytes = @max(self.peak_live_bytes, self.live_bytes);
-        \\        self.alloc_count += 1;
-        \\        return ptr;
-        \\    }
-        \\
-        \\    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ra: usize) void {
-        \\        const self: *CountingAllocator = @ptrCast(@alignCast(ctx));
-        \\        std.testing.allocator.rawFree(buf, alignment, ra);
-        \\
-        \\        self.live_bytes -= buf.len;
-        \\        self.free_count += 1;
-        \\    }
-        \\};
-        \\
+    const runner_code = counting_runner ++
         \\test "each execution releases all worker storage" {
         \\    var counting: CountingAllocator = .{};
         \\    var items: [200]u64 = undefined;

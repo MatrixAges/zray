@@ -1,0 +1,53 @@
+import { ExpressionKind as Kind } from "core/expression_table/kinds"
+
+import { irLookup, LookupQuery } from "@/analysis/ir/lookup"
+
+import stable from "../stable_symbol"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { SymbolTables } from "@/analysis/lower_state"
+
+export type Bindings = {
+    expressions: Expressions,
+    control: Control,
+    symbols: SymbolTables
+}
+
+export type Input = [Bindings, u32]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [input, id] = in
+    const { expressions, control, symbols } = input
+
+    return loop({ id, hops: 0, running: true }, {
+        while: s => s.running && s.hops < 8 && expressions.kinds[s.id] == Kind.Reference,
+        next: s => {
+            const symbol = expressions.lhs[s.id]
+
+            if (stable({ symbols, symbol })) {
+                const found = irLookup(
+                    LookupQuery.ScopeBindingRhs({
+                        table: expressions,
+                        control,
+                        sym: symbol,
+                        ref_node: s.id,
+                        cross_iteration: true
+                    })
+                )
+
+                if (!found.ok || found.expr.is_null) {
+                    s.running = false
+                } else {
+                    s.id = found.expr
+                    s.hops += 1
+                }
+            } else {
+                s.running = false
+            }
+        },
+        return: s => s.id
+    })
+}

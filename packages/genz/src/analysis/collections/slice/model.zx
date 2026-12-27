@@ -6,17 +6,18 @@ import type { Output as Emission } from "../model"
 export type Input = {
     source: u32,
     start: u32,
-    end: u32,
+    end?: u32,
     length: u32,
     proven: bool,
     text: bool,
+    safe: { start: bool, end: bool },
     selected: bool,
     layout: u32,
     bases: Bases
 }
 
 export type State = {
-    source: Input,
+    source: Input.Omit("end") & { end: u32 },
     context: Context,
     body: Body,
     fields: Fields,

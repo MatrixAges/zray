@@ -53,19 +53,20 @@ export default function (in: Input): Output {
     }
 
     const targeted = resolveTarget(emit, source, in)
+    const buffered = iteration && !raw
 
     if (source.action == ReadAction.Length) {
         const len = emitLength({
             emit: targeted.emit,
             source: targeted.value,
             type_expr: requireRow(source.result_type),
-            buffered: iteration
+            buffered
         })
 
         return { emit: len.emit, expression: len.value }
     }
 
-    const items = resolveItems(targeted.emit, targeted.value, iteration)
+    const items = resolveItems(targeted.emit, targeted.value, buffered)
 
     return {
         emit: items.emit,
@@ -84,8 +85,8 @@ function resolveTarget(emit: EmitState, source: Prepared, req: Input): TargetedL
     return readList([emit, source.target_type, req.value])
 }
 
-function resolveItems(emit: EmitState, target: u32, iteration: bool): TargetedList {
-    if (iteration) {
+function resolveItems(emit: EmitState, target: u32, buffered: bool): TargetedList {
+    if (buffered) {
         return emitField({ emit, target, name: items_field.bytes })
     }
 

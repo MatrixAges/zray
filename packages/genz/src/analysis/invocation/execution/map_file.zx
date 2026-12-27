@@ -1,0 +1,60 @@
+import { resultOwner } from "@/analysis/allocator"
+import { arena_type_name } from "@/analysis/arena_runtime/const"
+import { io_name } from "@/analysis/functions/signature"
+import { emitOrigin } from "@/analysis/lower_state/emit"
+import runtimeRef from "@/analysis/runtime/ref"
+import { address, call, field, identifier, importPath, initialize } from "@/ast/context"
+
+import { publish } from "../../vector_runtime"
+
+import type { EmitState } from "@/analysis/lower_state/emit"
+import type { TargetInput as Input } from "./model"
+
+export type Output = { emit: EmitState, root: u32 }
+
+export default function (in: Input): Output {
+    const { emit, target, value } = in
+
+    const method = target.map_file == 2 ? "mapFileBytesWith" : "mapFileWith"
+
+    const callee = importPath({
+        state: initialize(emitOrigin(emit)),
+        module: "zxc_standard",
+        path: ["sys", "io", method]
+    })
+
+    const owner = identifier({
+        state: callee.state,
+        name: resultOwner(target.scratch).bytes
+    })
+
+    const io = identifier({ state: owner.state, name: io_name.bytes })
+
+    const arena = runtimeRef({
+        state: io.state,
+        shared_types: target.shared,
+        name: arena_type_name
+    })
+
+    const register = field({
+        state: arena.state,
+        target: arena.id,
+        name: "registerMappedIfArena".bytes
+    })
+
+    const callback = address({ state: register.state, value: register.id })
+
+    const node = call({
+        state: callback.state,
+        callee: callee.id,
+        arguments: [
+            owner.id,
+            io.id,
+            value,
+            callback.id
+        ],
+        fallible: true
+    })
+
+    return publish({ emit, node })
+}

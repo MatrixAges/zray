@@ -47,6 +47,10 @@ pub const sys = struct {
     };
     pub const io = struct {
         pub const readFile = shared.sys.io.readFile;
+        pub const mapFile = shared.sys.io.mapFile;
+        pub const mapFileBytes = shared.sys.io.mapFileBytes;
+        pub const mapFileWith = shared.sys.io.mapFileWith;
+        pub const mapFileBytesWith = shared.sys.io.mapFileBytesWith;
         pub const readFileOptional = shared.sys.io.readFileOptional;
         pub const writeFile = shared.sys.io.writeFile;
         pub const writeFileAtomic = shared.sys.io.writeFileAtomic;

@@ -2,18 +2,13 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { planPath as plan, raw as allowsRaw } from "../../access/projection"
 
+import type { IterationContext, SymbolTables } from "@/analysis/lower_state"
 import type { Projection } from "./model"
 import type { Source as Path } from "./path"
 
-export type MutSymbols = {
-    mut_pointer_symbols: bool[],
-    mut_entry_shadows: u8[][],
-    unpacked_params: u32[],
-    mutated_const_symbols: bool[]
-}
-
 export type Input = {
-    symbols: MutSymbols,
+    symbols: SymbolTables,
+    iterations: IterationContext[],
     projection: Projection,
     operand: u32,
     type_id: u32,
@@ -37,15 +32,21 @@ export default function (in: Input): Output {
         return null
     }
 
-    const path = plan({ ...projection.path, id: operand })
+    const path = plan({
+        ...projection.path,
+        iterations: in.iterations,
+        state_symbols: in.symbols.state_symbols,
+        id: operand
+    })
 
     if (path.anchor.is_null) {
         return null
     }
 
     const anchor = path.anchor
+    const reference = projection.anchors.kinds[anchor] == ExpressionKind.Reference
 
-    if (projection.anchors.kinds[anchor] == ExpressionKind.Reference) {
+    if (reference) {
         const sym = projection.anchors.lhs[anchor]
 
         if (isMutSymbol(in.symbols, sym)) {
@@ -62,7 +63,11 @@ export default function (in: Input): Output {
     }
 }
 
-function isMutSymbol(symbols: MutSymbols, sym: u32): bool {
+function isMutSymbol(symbols: SymbolTables, sym: u32): bool {
+    if (sym < symbols.mutable_symbols.length && symbols.mutable_symbols[sym]) {
+        return true
+    }
+
     if (sym >= symbols.mut_pointer_symbols.length) {
         return false
     }

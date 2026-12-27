@@ -5,7 +5,11 @@ import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        source: in,
+        source: {
+            ...in.omit("end"),
+            end: in.end ?? in.length,
+            safe.end: in.end.is_null || in.safe.end
+        },
         context: initialize(in.bases),
         body: { tags: [], offsets: [] },
         fields: empty({}),

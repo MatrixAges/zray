@@ -42,6 +42,10 @@ export default function (in: Input): Output {
     if (role == Role.bind) {
         const symbol: u64 = edges.index[edge]
 
+        if (placement.txn_sym.is_not_null && symbol == placement.txn_sym) {
+            return Use.Escape
+        }
+
         const local = definitions.kind[symbol] == Definition.Value &&
             definitions.value[symbol] == child &&
             isWithin({

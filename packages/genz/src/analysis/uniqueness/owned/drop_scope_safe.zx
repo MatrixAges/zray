@@ -2,15 +2,15 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { irBranches, BranchQuery } from "@/analysis/ir/lookup"
+
 import isScalarMutProject from "./drop_mut_safe"
 import dropScopeReads from "./drop_scope_reads"
 import { ScopeReadQuery } from "./drop_scope_reads"
-import irBranches from "./ir_branches"
-import { BranchQuery } from "./ir_branches"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
-import type { TreeLinks } from "./ir_index"
+import type { TreeLinks } from "@/analysis/ir/lookup"
 
 export type Input = {
     table: Expressions,

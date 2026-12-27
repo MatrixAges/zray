@@ -3,6 +3,31 @@
 
     <Args in={Call.TargetInput} out={Call.TargetOutput} />
 
+    <If on={$in.target.map_file.is_not_zero}>
+        <Call fn="map_file" in={$in} />
+
+        <Call
+            fn="@/analysis/functions/publish_effects"
+            in={{
+                allocation: $in.target.scratch.is_null,
+                io: $in.target.io,
+                process: $in.target.process
+            }}
+        />
+
+        <Call
+            fn="@/analysis/functions/publish_effects.emitPublish"
+            in={{
+                state: $ctx.map_file.emit,
+                publication: { effects: $ctx.publish_effects }
+            }}
+        />
+
+        <Call fn="@/ast/statements/published" in={[$ctx.map_file.root, 0]} />
+
+        <Return value={{ ...$ctx.published, emit: $ctx.emitPublish.state }} />
+    </If>
+
     <If on={$in.target.unchecked_load16}>
         <Call
             fn="load16"

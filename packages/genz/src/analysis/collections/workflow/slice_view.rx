@@ -28,10 +28,11 @@
         in={{
             source: $in.bound.items,
             start: $in.arguments.first,
-            end: $in.arguments.second,
+            end: $in.bound.arguments.is_single ? null : $in.arguments.second,
             length: $ctx.emit_length.value,
             proven: $in.bound.proven,
             text: $ctx.is_text,
+            safe: { start: $in.bound.safe_start, end: $in.bound.safe_end },
             selected: $in.bound.represented,
             layout: $ctx.row_layout.value,
             bases: $ctx.emitOrigin

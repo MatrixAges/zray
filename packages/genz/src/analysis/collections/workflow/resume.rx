@@ -6,12 +6,20 @@
     <Switch on={$in.work.progress}>
         <Case value={Run.Progress.Arguments}>
             <Call
-                module="arguments"
+                fn="prove_argument"
                 in={{
-                    emit: $in.emit,
                     cursor: $in.work.progress.Arguments,
-                    value: $in.value
+                    value: $in.value,
+                    table: $in.emit.log.state.expressions.table,
+                    names: $in.emit.lower.names,
+                    symbols: $in.emit.lower.symbols,
+                    evidence: $in.evidence
                 }}
+            />
+
+            <Call
+                module="arguments"
+                in={{ emit: $in.emit, cursor: $ctx.prove_argument, value: $in.value }}
             />
 
             <Return value={$ctx.arguments} />

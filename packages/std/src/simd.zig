@@ -1,5 +1,7 @@
 const bound = @import("simd_with_abi.zig").Bind(@import("zxc_abi"));
 pub const Vec = bound.Vec;
+pub const loadU32Le = bound.loadU32Le;
+pub const loadU64Le = bound.loadU64Le;
 pub const loadVec16 = bound.loadVec16;
 pub const loadVec16Padded = bound.loadVec16Padded;
 pub const loadVec32 = bound.loadVec32;
@@ -12,6 +14,7 @@ pub const pairAdd16 = bound.pairAdd16;
 pub const shufflePrev16 = bound.shufflePrev16;
 pub const movemask16 = bound.movemask16;
 pub const boolMask16 = bound.boolMask16;
+pub const boolMask32 = bound.boolMask32;
 pub const boolMaskBulk64 = bound.boolMaskBulk64;
 pub const movemaskBulk64 = bound.movemaskBulk64;
 pub const prefixXor64 = bound.prefixXor64;

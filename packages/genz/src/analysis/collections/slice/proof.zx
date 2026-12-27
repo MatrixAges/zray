@@ -1,0 +1,205 @@
+import { type_id_string, type_id_u64 } from "core/const"
+import {
+    binaryOperator as decodeBinaryOperator,
+    unaryOperator as decodeUnaryOperator
+} from "core/expression_table/decode"
+import {
+    BinaryOperator as Op,
+    ExpressionKind as Kind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import offset from "../../bounds/offset"
+import stable from "../stable_symbol"
+import asciiRead from "./ascii_read"
+import constant from "./constant"
+import guard from "./guard"
+import search from "./search"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { SymbolTables } from "@/analysis/lower_state"
+import type { NativeFunctions } from "../../expressions/evaluate/endianness"
+
+export type Evidence = {
+    expressions: Expressions,
+    control: Control,
+    functions: NativeFunctions,
+    native_names: string[]
+}
+
+export type Input = Evidence & {
+    symbols: SymbolTables,
+    target: u32,
+    slice: u32,
+    index: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const bindings = in.pick("expressions", "control", "symbols")
+    const id = constant([bindings, in.index])
+
+    if (expressions.kinds[id] == Kind.Integer) {
+        return expressions.lhs[id].is_zero && expressions.rhs[id].is_zero
+    }
+
+    if (expressions.kinds[id] == Kind.Length) {
+        return sameTarget(in, expressions.lhs[id])
+    }
+
+    const add = offset({ expressions, id, subtract: false })
+
+    const base = match {
+        add.is_not_null => constant([bindings, add.base]),
+        _ => id
+    }
+
+    const amount: u64 = add.is_null ? 0 : add.amount
+
+    if (expressions.types[in.index] != type_id_u64) {
+        return false
+    }
+
+    const call = match expressions.kinds[base] {
+        Kind.OptionalValue => constant([
+            bindings,
+            expressions.lhs[base]
+        ]),
+        _ => base
+    }
+
+    const kind = expressions.kinds[call]
+    const candidate = kind == Kind.Scope || kind == Kind.Call || kind == Kind.Field
+
+    if (candidate) {
+        const found = search({ ...in.pick("functions", "native_names"), bindings, call })
+
+        if (found.is_not_null) {
+            return amount <= found.width && sameTarget(in, found.source)
+        }
+
+        if (kind != Kind.Field) {
+            return false
+        }
+    }
+
+    if (amount > 1) {
+        return false
+    }
+
+    const context = in.pick("expressions", "control", "slice")
+    const origin = add.is_null ? in.index : add.base
+
+    return in.control.branch_conditions.some(
+        (test, branch) =>
+            provesAscii(in, origin, test) && guard({ ...context, branch })
+    )
+}
+
+function provesAscii(input: Input, base: u32, test: u32): bool {
+    const { expressions } = input
+
+    const stack: u32[] = []
+
+    return loop({ stack, first_test: true, found: false }, {
+        while: s => !s.found && (s.first_test || s.stack.is_not_empty),
+        next: s => {
+            const id = s.first_test ? test : s.stack[s.stack.length - 1]
+
+            if (s.first_test) {
+                s.first_test = false
+            } else {
+                s.stack = s.stack.pop().value
+            }
+
+            if (expressions.kinds[id] == Kind.Binary) {
+                const op = decodeBinaryOperator(expressions.rhs[id])
+                const first: u64 = expressions.lhs[id]
+                const left = expressions.extra[first]
+                const right = expressions.extra[first + 1]
+
+                if (op == Op.LogicalAnd) {
+                    s.stack = s.stack.push(left).value.push(right).value
+                } else {
+                    const read = asciiRead({
+                        expressions,
+                        op,
+                        left,
+                        right
+                    })
+
+                    if (read.is_not_null && sameTarget(input, expressions.lhs[read])) {
+                        s.found = sameValue(input, base, expressions.rhs[read])
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function sameTarget(input: Input, source: u32): bool {
+    const { expressions } = input
+
+    if (expressions.types[source] == type_id_string) {
+        return sameValue(input, input.target, source)
+    }
+
+    const bindings = input.pick("expressions", "control", "symbols")
+    const bytes = constant([bindings, source])
+
+    if (expressions.kinds[bytes] != Kind.Unary) {
+        return false
+    }
+
+    const op = decodeUnaryOperator(expressions.rhs[bytes])
+
+    return op == UnaryOperator.StringBytes &&
+        sameValue(input, input.target, expressions.lhs[bytes])
+}
+
+function sameValue(input: Input, left: u32, right: u32): bool {
+    const { expressions } = input
+
+    if (expressions.types[left] != expressions.types[right]) {
+        return false
+    }
+
+    const bindings = input.pick("expressions", "control", "symbols")
+
+    return loop({ left, right, done: false }, {
+        while: s => !s.done && !sameReference(input, s.left, s.right),
+        next: s => {
+            const a = constant([bindings, s.left])
+            const b = constant([bindings, s.right])
+            const kind = expressions.kinds[a]
+            const field = kind == Kind.Field || kind == Kind.TupleField
+            const same_field = field && kind == expressions.kinds[b] &&
+                expressions.rhs[a] == expressions.rhs[b]
+
+            s.left = same_field ? expressions.lhs[a] : a
+            s.right = same_field ? expressions.lhs[b] : b
+            s.done = !same_field
+        },
+        return: s => sameReference(input, s.left, s.right)
+    })
+}
+
+function sameReference(input: Input, left: u32, right: u32): bool {
+    const { expressions } = input
+
+    const refs = expressions.kinds[left] == Kind.Reference &&
+        expressions.kinds[right] == Kind.Reference
+
+    if (!refs) {
+        return false
+    }
+
+    const symbol = expressions.lhs[left]
+
+    return symbol == expressions.lhs[right] && stable({ symbols: input.symbols, symbol })
+}

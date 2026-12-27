@@ -9,6 +9,7 @@ import {
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { irBranches, BranchQuery, irLookup, LookupQuery } from "@/analysis/ir/lookup"
 import staticList from "@/analysis/static_list/candidate"
 
 import dropLive from "./drop_live"
@@ -17,18 +18,14 @@ import dropOriginHelper from "./drop_origin_helpers"
 import { OriginHelperQuery } from "./drop_origin_helpers"
 import scopeSymHeapSafe from "./drop_scope_safe"
 import stepValueExpr from "./drop_value_expr"
-import irBranches from "./ir_branches"
-import { BranchQuery } from "./ir_branches"
-import irLookup from "./ir_lookup"
-import { LookupQuery } from "./ir_lookup"
 import storageFree from "./storage_free"
 import { StorageQuery } from "./storage_free"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
+import type { TreeLinks } from "@/analysis/ir/lookup"
 import type { IterStep } from "./drop_target"
-import type { TreeLinks } from "./ir_index"
 
 export type Input = {
     table: Expressions,

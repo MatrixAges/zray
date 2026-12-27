@@ -101,6 +101,53 @@ export default function (in: Input): Output {
     })
 })
 
+test('fs maps seeded UTF-8 and preserves invalid bytes only in binary mode', () => {
+    const run = build(
+        'mapped_files',
+        `import fs from "std:fs"
+
+export type Input = void
+
+export type Output = {
+    text: string,
+    same_bytes: bool,
+    raw: bool,
+    rejected: bool
+}
+
+export default function (in: Input): Output {
+    const text = fs.mapFile("seed.txt")
+    const bytes = fs.mapFileBytes("seed.txt")
+    const binary: u8[] = [255, 0, 128]
+
+    fs.writeFile({ path: "raw.bin", data: binary })
+
+    const raw = fs.mapFileBytes("raw.bin")
+
+    const [err, _] = try fs.mapFile("raw.bin")
+
+    return {
+        text,
+        same_bytes: bytes == text.bytes,
+        raw: raw == binary,
+        rejected: err.is_not_null && err.name == "InvalidUtf8"
+    }
+}
+`,
+        `<Module>
+    <Provider capability="fs" with="std:test/fs" />
+
+    <Call fn="std:test/fs.seedText" in={{ path: "seed.txt", content: "café 茶" }} />
+    <Call fn="mapped_files" in={$in} />
+
+    <Return value={$ctx.mapped_files} />
+</Module>
+`
+    )
+
+    assert.deepEqual(run(), { text: 'café 茶', same_bytes: true, raw: true, rejected: true })
+})
+
 for (const capability of ['clock', 'time']) {
     test(`${capability} advances five seconds without waiting`, () => {
         const run = build(

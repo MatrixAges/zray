@@ -2,6 +2,7 @@ import {
     assignment,
     binary,
     binding,
+    branchIf,
     breakLoop,
     builtin,
     call,
@@ -9,6 +10,7 @@ import {
     expressionStatement,
     identifier,
     result,
+    variable,
     whileLoop
 } from "@/ast/emit"
 import {
@@ -17,8 +19,8 @@ import {
 } from "@/printer/model"
 
 import { stmtPos } from "../runtime_ast"
-import { addFn, callId, methodCall, stdPath } from "../runtime_ast/mut"
-import { branchIf, minExpr } from "./ast"
+import { addFn, callId, methodCall } from "../runtime_ast/mut"
+import { minExpr } from "./ast"
 
 import type { State } from "../runtime_ast"
 import type { Prepared } from "./prepare"
@@ -80,7 +82,7 @@ export default function emitDispatch(mut s: State, p: Prepared, pool: Pool): voi
         false
     )
 
-    const total = builtin(s.context, B.IntCast, [pool.bg_count])
+    const total = builtin(s.context, B.IntCast, [bg])
 
     const reset = methodCall(
         s.context,
@@ -103,32 +105,40 @@ export default function emitDispatch(mut s: State, p: Prepared, pool: Pool): voi
         p.one
     )
 
-    const next = identifier(s.context, "next")
-
     const publish = methodCall(
         s.context,
         pool.epoch,
         "store",
-        [next, pool.release]
-    )
-
-    const max_int = stdPath(s.context, ["math", "maxInt"])
-
-    const all = call(
-        s.context,
-        max_int,
-        [pool.word],
-        false
+        [advance, pool.release]
     )
 
     const wake = methodCall(
         s.context,
         pool.io,
         "futexWake",
-        [pool.word, pool.epoch_addr, all]
+        [pool.word, pool.epoch_addr, p.one]
+    )
+
+    const selected = binary(
+        s.context,
+        O.LessEqual,
+        p.wid_id,
+        bg
+    )
+
+    const next_wid = binary(
+        s.context,
+        O.Add,
+        p.wid_id,
+        p.one
     )
 
     const wait = emitWait(s, p, pool)
+    const notify = stmtPos(s)
+
+    expressionStatement(s.context, publish)
+    expressionStatement(s.context, wake)
+    assignment(s.context, p.wid_id, next_wid)
 
     const fallback = stmtPos(s)
 
@@ -157,11 +167,14 @@ export default function emitDispatch(mut s: State, p: Prepared, pool: Pool): voi
 
     assignment(s.context, pool.cur_fn, run)
     assignment(s.context, pool.cur_ctx, p.ctx_id)
-    assignment(s.context, pool.active_bg, bg)
     expressionStatement(s.context, reset)
-    binding(s.context, { name: "next", value: advance })
-    expressionStatement(s.context, publish)
-    expressionStatement(s.context, wake)
+
+    variable(s.context, { name: "wid", type_expr: p.usize_prim, value: p.one })
+
+    whileLoop(
+        s.context,
+        { condition: selected, body_start: notify, body_count: fallback - notify }
+    )
 
     expressionStatement(s.context, caller)
 

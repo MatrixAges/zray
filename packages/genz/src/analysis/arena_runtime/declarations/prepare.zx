@@ -3,6 +3,7 @@ import integers from "std:integer"
 import { stdPath, wrapper } from "@/analysis/runtime_ast/mut"
 import {
     builtin,
+    constSlice,
     fixedArray,
     identifier,
     integer,
@@ -82,6 +83,10 @@ export default function prepare(mut s: RuntimeState): Env {
     const chunk_ptr = pointer(s.context, chunk_id)
     const large_node_id = identifier(s.context, "LargeNode")
     const large_node_ptr = pointer(s.context, large_node_id)
+    const mapped_node_id = identifier(s.context, "MappedNode")
+    const mapped_node_ptr = pointer(s.context, mapped_node_id)
+    const opt_mapped_node_ptr = wrapper(s, ExpressionsKind.OptionalType, mapped_node_ptr)
+    const mapped_bytes = constSlice(s.context, u8_prim)
     const self_id = identifier(s.context, "self")
     const this_type = builtin(s.context, ExpressionsBuiltinName.This, [])
     const this_ptr = pointer(s.context, this_type)
@@ -145,6 +150,9 @@ export default function prepare(mut s: RuntimeState): Env {
             large_node_id,
             large_node_ptr,
             opt_large_node_ptr,
+            mapped_node_id,
+            opt_mapped_node_ptr,
+            mapped_bytes,
             self_id,
             this_type,
             this_ptr,

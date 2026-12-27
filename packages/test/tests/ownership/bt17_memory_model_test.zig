@@ -109,6 +109,12 @@ fn runEmittedModulesTest(
 
     try argv.appendSlice(scratch, &.{ "zig", "test", "--dep", "application", "--dep", "zxc_abi", root_arg, "--dep", "zxc_abi" });
 
+    const uses_standard = for (bundle.native_modules.import_names) |name| {
+        if (std.mem.eql(u8, name, "zxc_standard")) break true;
+    } else false;
+
+    if (uses_standard) try argv.appendSlice(scratch, &.{ "--dep", "zxc_standard" });
+
     for (mod_specs) |spec| {
         if (std.mem.indexOf(u8, bundle.entry.source, spec.stem) != null) {
             try argv.appendSlice(scratch, &.{ "--dep", spec.stem });
@@ -119,6 +125,7 @@ fn runEmittedModulesTest(
 
     for (mod_specs) |spec| {
         try argv.appendSlice(scratch, &.{ "--dep", "zxc_abi" });
+        if (uses_standard) try argv.appendSlice(scratch, &.{ "--dep", "zxc_standard" });
 
         for (mod_specs) |other| {
             if (!std.mem.eql(u8, other.stem, spec.stem) and std.mem.indexOf(u8, spec.source, other.stem) != null) {
@@ -132,6 +139,17 @@ fn runEmittedModulesTest(
     }
 
     try argv.append(scratch, abi_arg);
+
+    if (uses_standard) {
+        try argv.appendSlice(scratch, &.{
+            "--dep", "zxc_abi",
+            "--dep", "sha256_backend",
+            "--dep", "bytes_backend",
+            "-Mzxc_standard=../std/src/root.zig",
+            "-Msha256_backend=../std/src/crypto/sha256.zig",
+            "-Mbytes_backend=../std/src/bytes/fast.zig",
+        });
+    }
 
     const proc = try std.process.run(allocator, std.testing.io, .{
         .argv = argv.items,
@@ -1594,4 +1612,184 @@ test "BT-17: nested zx.Arena unwraps root child and shares large_cache without d
         \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
         \\}
     );
+}
+
+fn checkMappedFiles(source: []const u8, types: []const u8) !void {
+    for ([_][]const u8{ "mapFileWith(", "mapFileBytesWith(" }) |method| {
+        const start = std.mem.indexOf(u8, source, method) orelse return error.MissingMappedFileCall;
+        const call = std.mem.sliceTo(source[start..], ';');
+
+        try std.testing.expect(std.mem.indexOf(u8, call, "&zx_abi.zx.Arena.registerMappedIfArena") != null);
+    }
+
+    const start = std.mem.indexOf(u8, types, "fn clearMapped(") orelse return error.MissingMappedCleanup;
+    const end = std.mem.indexOfPos(u8, types, start + 3, "fn ") orelse types.len;
+
+    try std.testing.expect(std.mem.indexOf(u8, types[start..end], ".munmap(") != null);
+}
+
+test "BT-25: fs.mapFile and fs.mapFileBytes unmap on Arena.deinit and Arena.reset with zero leaks and safe fallbacks" {
+    const source =
+        \\import fs from "std:fs"
+        \\
+        \\export type Input = { path: string, raw: bool }
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.raw) {
+        \\        return fs.mapFileBytes(in.path)
+        \\    }
+        \\
+        \\    return fs.mapFile(in.path).bytes
+        \\}
+    ;
+
+    const runner =
+        \\const std = @import("std");
+        \\const testing = std.testing;
+        \\const gen = @import("app.zig");
+        \\const Arena = @import("zxc_abi").zx.Arena;
+        \\
+    ++ counting_allocator_src ++
+        \\
+        \\test "mapped ranges live until reset or deinit and foreign allocators own their bytes" {
+        \\    var tmp = testing.tmpDir(.{});
+        \\    defer tmp.cleanup();
+        \\
+        \\    const io = testing.io;
+        \\    const text = "plain ASCII text followed by café 茶\n";
+        \\    const binary = "\xff\x00\x80";
+        \\
+        \\    try tmp.dir.writeFile(io, .{ .sub_path = "text", .data = text });
+        \\    try tmp.dir.writeFile(io, .{ .sub_path = "binary", .data = binary });
+        \\    try tmp.dir.writeFile(io, .{ .sub_path = "empty", .data = "" });
+        \\
+        \\    var paths = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer paths.deinit();
+        \\
+        \\    const valid: gen.Input = .{ .path = try tmp.dir.realPathFileAlloc(io, "text", paths.allocator()), .raw = false };
+        \\    const raw: gen.Input = .{ .path = try tmp.dir.realPathFileAlloc(io, "binary", paths.allocator()), .raw = true };
+        \\    const invalid: gen.Input = .{ .path = raw.path, .raw = false };
+        \\    const empty = try tmp.dir.realPathFileAlloc(io, "empty", paths.allocator());
+        \\
+        \\    var counting: CountingAllocator = .{ .child = testing.allocator };
+        \\    {
+        \\        var arena = Arena.init(counting.allocator());
+        \\        defer arena.deinit();
+        \\
+        \\        for (0..5) |round| {
+        \\            if (round != 0) {
+        \\                arena.reset(0);
+        \\                try testing.expect(arena.mapped_head == null);
+        \\            }
+        \\
+        \\            const alloc = arena.allocator();
+        \\            const mapped = try gen.executeIn(alloc, valid, io);
+        \\            const bytes = try gen.executeIn(alloc, raw, io);
+        \\
+        \\            switch (@import("builtin").os.tag) {
+        \\                .linux, .macos => {
+        \\                    const head = arena.mapped_head orelse return error.MissingMapping;
+        \\                    try testing.expect(head.bytes.ptr == bytes.ptr);
+        \\                    const previous = head.next orelse return error.MissingMapping;
+        \\                    try testing.expect(previous.bytes.ptr == mapped.ptr);
+        \\                },
+        \\                else => {},
+        \\            }
+        \\
+        \\            for ([_]bool{ false, true }) |as_bytes| {
+        \\                const result = try gen.executeIn(alloc, .{ .path = empty, .raw = as_bytes }, io);
+        \\                try testing.expectEqual(@as(usize, 0), result.len);
+        \\            }
+        \\
+        \\            try testing.expectError(error.InvalidUtf8, gen.executeIn(alloc, invalid, io));
+        \\            try testing.expectEqualStrings(text, mapped);
+        \\            try testing.expectEqualSlices(u8, binary, bytes);
+        \\        }
+        \\    }
+        \\
+        \\    try testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\    try testing.expectEqual(counting.alloc_count, counting.free_count);
+        \\
+        \\    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        \\    defer arena.deinit();
+        \\
+        \\    try testing.expectError(error.InvalidUtf8, gen.execute(&arena, invalid, io));
+        \\    try testing.expectEqualStrings(text, try gen.execute(&arena, valid, io));
+        \\    try testing.expectEqualSlices(u8, binary, try gen.execute(&arena, raw, io));
+        \\
+        \\    for ([_]gen.Input{ valid, raw }, [_][]const u8{ text, binary }) |input, expected| {
+        \\        const owned = try gen.executeIn(testing.allocator, input, io);
+        \\        defer testing.allocator.free(owned);
+        \\
+        \\        try testing.expectEqualSlices(u8, expected, owned);
+        \\    }
+        \\}
+    ;
+
+    const allocator = std.testing.allocator;
+
+    var analysis = try compiler.project.analyze(allocator, &.{
+        .{ .path = "main.zx", .source = source },
+    }, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    try std.testing.expect(try compiler.validateIr(allocator, analysis.value.ir) == null);
+
+    const bundle = try compiler.zig.emitBundle(allocator, analysis.value.ir);
+
+    defer bundle.deinit(allocator);
+
+    try checkMappedFiles(bundle.source, bundle.types);
+
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const io = std.testing.io;
+
+    try tmp.dir.writeFile(io, .{ .sub_path = "app.zig", .data = bundle.source });
+    try tmp.dir.writeFile(io, .{ .sub_path = "abi.zig", .data = bundle.types });
+    try tmp.dir.writeFile(io, .{ .sub_path = "runner.zig", .data = runner });
+
+    var args = std.heap.ArenaAllocator.init(allocator);
+
+    defer args.deinit();
+
+    const scratch = args.allocator();
+    const path = try tmp.dir.realPathFileAlloc(io, ".", scratch);
+
+    const proc = try std.process.run(allocator, io, .{
+        .argv = &.{
+            "zig", "test",
+            "--dep", "zxc_abi",
+            "--dep", "zxc_standard",
+            try std.fmt.allocPrint(scratch, "-Mroot={s}/runner.zig", .{path}),
+            try std.fmt.allocPrint(scratch, "-Mzxc_abi={s}/abi.zig", .{path}),
+            "--dep", "zxc_abi",
+            "--dep", "sha256_backend",
+            "--dep", "bytes_backend",
+            "-Mzxc_standard=../std/src/root.zig",
+            "-Msha256_backend=../std/src/crypto/sha256.zig",
+            "-Mbytes_backend=../std/src/bytes/fast.zig",
+        },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer allocator.free(proc.stdout);
+    defer allocator.free(proc.stderr);
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("emitted runner failed:\n{s}\n{s}\n", .{ proc.stdout, proc.stderr });
+
+        return error.ChildProcessFailed;
+    }
 }

@@ -47,6 +47,16 @@ export default function chunkInit(mut s: RuntimeState, env: Env): void {
 
     addConst(s, { name: "LargeNode", value: large_struct, exported: false })
 
+    const mapped_struct = structType(
+        s,
+        [
+            { name: "next", value: sym.opt_mapped_node_ptr },
+            { name: "bytes", value: sym.mapped_bytes }
+        ]
+    )
+
+    addConst(s, { name: "MappedNode", value: mapped_struct, exported: false })
+
     const alloc_type = stdPath(s.context, ["mem", "Allocator"])
     const child_id = identifier(s.context, "child")
     const child_vtable = field(s.context, child_id, "vtable")

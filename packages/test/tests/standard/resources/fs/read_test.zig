@@ -103,6 +103,46 @@ test "fs readText rejects malformed UTF8 without replacement characters" {
     }
 }
 
+test "fs mapFile and mapFileBytes preserve UTF8 and embedded NUL" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    const text = "café\x00茶\n";
+
+    try fixture.write("text", text);
+
+    const path = try fixture.path("text");
+    const mapped = try f.fs.mapFile(f.allocator, f.io, path);
+
+    defer f.allocator.free(mapped);
+
+    const bytes = try f.fs.mapFileBytes(f.allocator, f.io, path);
+
+    defer f.allocator.free(bytes);
+
+    try std.testing.expectEqualStrings(text, mapped);
+    try std.testing.expectEqualSlices(u8, text, bytes);
+}
+
+test "fs mapFile rejects malformed UTF8 while mapFileBytes retains raw data" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    const data = "\xff\x00\x80";
+
+    try fixture.write("binary", data);
+
+    const path = try fixture.path("binary");
+    const bytes = try f.fs.mapFileBytes(f.allocator, f.io, path);
+
+    defer f.allocator.free(bytes);
+
+    try std.testing.expectEqualSlices(u8, data, bytes);
+    try std.testing.expectError(error.InvalidUtf8, f.fs.mapFile(f.allocator, f.io, path));
+}
+
 test "fs missing file read errors do not create a file" {
     var fixture = try f.init();
 
@@ -112,6 +152,8 @@ test "fs missing file read errors do not create a file" {
 
     try std.testing.expectError(error.FileNotFound, f.fs.readFile(f.allocator, f.io, .{ .path = path, .max_bytes = 10 }));
     try std.testing.expectError(error.FileNotFound, f.fs.readText(f.allocator, f.io, .{ .path = path, .max_bytes = 10 }));
+    try std.testing.expectError(error.FileNotFound, f.fs.mapFile(f.allocator, f.io, path));
+    try std.testing.expectError(error.FileNotFound, f.fs.mapFileBytes(f.allocator, f.io, path));
     try fixture.expectMissing("missing");
 }
 

@@ -37,6 +37,15 @@ export default function deinit(mut s: RuntimeState, env: Env): void {
     const loop_count = stmtPos(s) - loop_start
     const deinit_start = stmtPos(s)
 
+    const clear_mapped = methodCall(
+        s.context,
+        sym.self_id,
+        "clearMapped",
+        []
+    )
+
+    expressionStatement(s.context, clear_mapped)
+
     binding(
         s.context,
         { name: "header", type_expr: sym.usize_prim, value: e.header_expr }

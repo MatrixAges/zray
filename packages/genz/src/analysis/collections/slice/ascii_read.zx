@@ -1,0 +1,57 @@
+import { type_id_u8 } from "core/const"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import {
+    BinaryOperator as Op,
+    ExpressionKind as Kind,
+    UnaryOperator
+} from "core/expression_table/kinds"
+
+import literal from "../../bounds/literal"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    op: Op,
+    left: u32,
+    right: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const left = unwiden(expressions, in.left)
+    const right = unwiden(expressions, in.right)
+    const reversed = expressions.kinds[right] == Kind.Index
+    const read = reversed ? right : left
+
+    if (expressions.kinds[read] != Kind.Index || expressions.types[read] != type_id_u8) {
+        return null
+    }
+
+    const byte = literal({ expressions, id: reversed ? left : right })
+
+    if (byte.is_null) {
+        return null
+    }
+
+    const ascii = match in.op {
+        Op.Equal => byte <= 127,
+        Op.Less => !reversed && byte <= 128,
+        Op.LessEqual => !reversed && byte <= 127,
+        Op.Greater => reversed && byte <= 128,
+        Op.GreaterEqual => reversed && byte <= 127,
+        _ => false
+    }
+
+    return ascii ? read : null
+}
+
+function unwiden(expressions: Expressions, id: u32): u32 {
+    const widen = expressions.kinds[id] == Kind.Unary &&
+        decodeUnaryOperator(expressions.rhs[id]) == UnaryOperator.Widen
+
+    return widen ? expressions.lhs[id] : id
+}

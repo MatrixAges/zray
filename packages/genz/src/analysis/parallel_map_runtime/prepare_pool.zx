@@ -1,6 +1,20 @@
 import { variable } from "@/ast/declarations/table"
-import { address, call, field, identifier, primitive, text } from "@/ast/emit"
-import { ExpressionsKind as K, ExpressionsPrimitive as P } from "@/printer/model"
+import {
+    address,
+    builtin,
+    call,
+    field,
+    fixedArray,
+    identifier,
+    primitive,
+    subscript,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
 
 import { callId, stdPath, wrapper } from "../runtime_ast/mut"
 
@@ -15,7 +29,6 @@ export type Pool = {
     bg_count: u32,
     epoch: u32,
     pending: u32,
-    active_bg: u32,
     cur_fn: u32,
     cur_ctx: u32,
     acquire: u32,
@@ -86,11 +99,14 @@ export default function preparePool(mut s: State, p: Prepared): Pool {
         p.zero
     )
 
-    const epoch = globalVar(
+    const epoch_array = fixedArray(s.context, p.max_workers_val, atomic_word)
+    const initial_epochs = builtin(s.context, B.Splat, [zero])
+
+    const epochs = globalVar(
         s,
-        "epoch",
-        atomic_word,
-        zero
+        "epochs",
+        epoch_array,
+        initial_epochs
     )
 
     const pending = globalVar(
@@ -98,13 +114,6 @@ export default function preparePool(mut s: State, p: Prepared): Pool {
         "pending",
         atomic_word,
         zero
-    )
-
-    const active_bg = globalVar(
-        s,
-        "active_bg",
-        p.usize_prim,
-        p.zero
     )
 
     const cur_fn = globalVar(
@@ -121,6 +130,7 @@ export default function preparePool(mut s: State, p: Prepared): Pool {
         p.null_val
     )
 
+    const epoch = subscript(s.context, epochs, p.wid_id)
     const epoch_raw = field(s.context, epoch, "raw")
     const pending_raw = field(s.context, pending, "raw")
     const epoch_addr = address(s.context, epoch_raw)
@@ -138,7 +148,6 @@ export default function preparePool(mut s: State, p: Prepared): Pool {
         bg_count,
         epoch,
         pending,
-        active_bg,
         cur_fn,
         cur_ctx,
         acquire,

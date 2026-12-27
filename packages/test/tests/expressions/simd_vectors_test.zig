@@ -186,3 +186,72 @@ test "loads, padded tails, tables, byte permutations, bit masks and checked inde
 
     try testing.expectError(error.IndexOutOfBounds, ops.execute(&arena, input));
 }
+
+test "simd boolMask32 packs all lanes and little-endian loads reject incomplete ranges" {
+    // This target imports only ops_program. Exercise the same SIMD core directly.
+    const runner =
+        \\const std = @import("std");
+        \\const testing = std.testing;
+        \\const simd = @import("simd");
+        \\
+        \\test "boolMask32 maps lane zero to the low bit" {
+        \\    var lanes: [32]bool = @splat(false);
+        \\
+        \\    for (&lanes, 0..) |*lane, i| {
+        \\        lane.* = true;
+        \\        try testing.expectEqual(@as(u32, 1) << @intCast(i), simd.boolMask32(lanes));
+        \\        lane.* = false;
+        \\    }
+        \\
+        \\    for ([_]usize{ 0, 7, 16, 31 }) |i| lanes[i] = true;
+        \\
+        \\    try testing.expectEqual(@as(u32, 0x80010081), simd.boolMask32(lanes));
+        \\}
+        \\
+        \\test "unaligned reads, exact ends, short slices and out-of-range offsets" {
+        \\    const data = [_]u8{ 0, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef };
+        \\
+        \\    try testing.expectEqual(@as(u32, 0x67452301), simd.loadU32Le(&data, 1));
+        \\    try testing.expectEqual(@as(u32, 0xefcdab89), simd.loadU32Le(&data, 5));
+        \\    try testing.expectEqual(@as(u64, 0xefcdab8967452301), simd.loadU64Le(&data, 1));
+        \\
+        \\    try testing.expectEqual(@as(u32, 0), simd.loadU32Le(data[1..4], 0));
+        \\    try testing.expectEqual(@as(u64, 0), simd.loadU64Le(data[1..8], 0));
+        \\    try testing.expectEqual(@as(u32, 0), simd.loadU32Le(&data, 6));
+        \\    try testing.expectEqual(@as(u64, 0), simd.loadU64Le(&data, 2));
+        \\    try testing.expectEqual(@as(u32, 0), simd.loadU32Le(&data, std.math.maxInt(u64)));
+        \\    try testing.expectEqual(@as(u64, 0), simd.loadU64Le(&data, std.math.maxInt(u64)));
+        \\}
+    ;
+
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "runner.zig", .data = runner });
+
+    const path = try tmp.dir.realPathFileAlloc(testing.io, "runner.zig", testing.allocator);
+
+    defer testing.allocator.free(path);
+
+    const root = try std.fmt.allocPrint(testing.allocator, "-Mroot={s}", .{path});
+
+    defer testing.allocator.free(root);
+
+    const builtin = @import("builtin");
+    const backend = if (builtin.cpu.arch == .x86_64 and builtin.zig_backend != .stage2_llvm) "-fno-llvm" else "-fllvm";
+
+    const proc = try std.process.run(testing.allocator, testing.io, .{
+        .argv = &.{ "zig", "test", backend, "--dep", "simd", root, "-Msimd=../std/src/simd_core.zig" },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer testing.allocator.free(proc.stdout);
+    defer testing.allocator.free(proc.stderr);
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("{s}\n{s}\n", .{ proc.stdout, proc.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}

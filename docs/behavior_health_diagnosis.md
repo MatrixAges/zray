@@ -1,20 +1,20 @@
 # 行为健康诊断
 
-- **最新更新时间**：`2026-12-26 17:07`
-- **当前状态**：**健康（无止损项；含 `test` 缓存膨胀清理提醒与 `DX-69` 登记）**（活跃会话 `6c62c18b` 按 `CODEX_DELEGATION=on` / `high` `fast` 推进 `BT-24` 并发池与每线程 `WorkerSlab`，发现 `brc_10m` 跨页释放段错误后未带病提交、已切回 `stage1` 先行验证修复）。
+- **最新更新时间**：`2026-12-26 19:08`
+- **当前状态**：**健康（无止损项；含 `DX-69` 勾选边界提醒与 `DX-70` 登记）**（活跃会话 `6c62c18b` 按 `CODEX_DELEGATION=on` / `high` `fast` 推进 `plan-643` 底层能力，缓存已从 `125G` 降至 `41.3G`，`stage1` 针对性测试已收敛至 `359/360`，仅余 1 条 ASCII 切片边界证明单测在排障）。
 - **目标会话**：`6c62c18b-576d-42b3-a638-561c9ebc0930`（用户手动开启的 `/goal` 会话，严禁开新会话、严禁调 `relay_goal_session.py`；`scripts/smoke_stage1.py` 维持 `12s` 墙钟上限 + RSS 历史曲线防爬坡检查）。
 
-## 1. 本周期核查概况（15:08–17:07）
+## 1. 本周期核查概况（17:07–19:08）
 
-- **进展与性能**：`15:38` 与 `16:17` 完成 2 笔提交（`cbdb0befe`、`0f6abb1bc`，均 `PROD_ZIG: +0 -0`），完成 `Map.withCapacity`、`zx.Arena` 有界大块缓存与嵌套 `Arena` 共享根池，以及 `DX-68(1)` `branchCols` 去重；`zxc-bootstrap` 降至 **`14.10 MiB`**（`-16,416 B`），`smoke_stage1.py` 稳在 **`10.17–10.26s / 253–254 MB`**（低于 `320–335 MB` 基线），**7/7 非 1BRC `MVS-6` 与 `BT-21` 全线过线**（`interner_100k` `0.361ms / 0.85x` Blood、`12.62 MiB / 1.49x` Blood；`forest_lru_64x64` RSS `1.26x`）。`DX-65`/`DX-66`/`DX-67` 均已闭环，`test-fs2b` 正常随核心套件执行；`DX-63`/`DX-68(2)` 保持待用户确认。
-- **并发与卫生**：`run_codex.sh --list-active` 为空，历史 Codex 子代理均已及时回收；零 worktree、零残留 `--serve`（当前 `zig` 子进程属 `plan-642` `stage1` 重建）。**风险点**：总缓存从 `35.5G`（11:05）→ `86.5G`（15:08）→ **`125G`（17:03，2 小时 `+38.5G`）**，其中 `packages/test/.zig-cache` 独占 **`88G`**（`o/` `75G` 共 `5,172` 项、`tmp/` `7.0G`、`z/` `6.3G`），余盘 `550Gi`。
-- **源码深挖（`(g)` 已登记 `DX-69`）**：
-    1. **局部微包装与 `no_start: 0` 样板**：`packages/genz/src/analysis/parallel_map_runtime/ast/branch_if.zx`（18L）新建了局部 `branchIf` 包装，全仓 `packages/genz/src/` 共有 `104` 个文件、`231` 处手写 `no_start: 0, no_count: 0`；宜在 `@/ast/emit/` 统一抽取 `branchIf`。
-    2. **`WorkerSlab` 尾页残留与 `ParallelPool` 多余唤醒**：`emit_run_worker.zx:103-119` 每次 `parallelMap` 在栈上新建 `WorkerSlab`（`65,472 B` 页），同 `Arena` 高频调用会残留未用尾页直到外层复位；`emit_parallel_pool_dispatch.zx:83-129` 每次固定重置 `pending = bg_count` 并唤醒全部后台线程。
-    3. **测试盲区与校验顺序**：`plan-642` 初轮在运行 `brc_10m` 前先跑完 `stage2 -> stage3` + 12 套件，直到 `brc_10m` 才暴露 `> 64 KiB` 跨页释放 `SIGSEGV`；当前已补溢出测试并切回 `stage1` 先行验证。
+- **进展与性能**：`17:28` 提交 `5f26c8ad3`（`PROD_ZIG: +0 -0`，三阶段一致 `14.13 MiB`），`smoke_stage1.py` 稳在 **`10.14–10.22s / 253–255 MB`**（低于 `320–335 MB` 基线），`tasks_par_packed` 反超至 **`0.483ms`（`0.81x` Blood）/ `9.38 MiB`（`0.62x`）**，`tasks_par_nested` 降 **96x** 至 `0.523ms`，`brc_10m` 4 变体全对齐。`plan-643`（`AR-31` 干净隔离，未动基准源码）正按 `stage1` 先验原则推进：`329/333` → **`359/360`**（仅 `zc1_projection_test` `BT-25` ASCII `string.slice` 单测待修）。`DX-63`/`DX-68(2)` 保持待用户确认。
+- **并发与卫生**：`57/57` 子代理已全部回收，`run_codex.sh --list-active` 为空，零 worktree、零残留 `--serve` 或孤儿 `zig`；**上轮 `packages/test/.zig-cache` `88G` 风险已解除**，现 `packages/test/.zig-cache` **`2.7G`**，总缓存 **`41.3G`**，余盘 `633Gi`。
+- **源码深挖（`(g)` 已登记 `DX-70`）**：
+    1. **`collections/slice/proof.zx` 重复 `Scope`/常量扫描**：`proof.zx:140,159-182` 手写全表 `scopeBinding` 与 `constant_symbols.indexOf`，未复用 `DX-64` 统一的 `uniqueness/owned/ir_lookup.zx`（`ScopeBindingRhs`/`FindUniqueConstant`），缺失 `ref_node` 可达性并每跳线性重扫整表；`prove_argument.zx:128` 使用 `names.findIndex` 按名匹配，遮蔽场景宜改用符号 ID 或显式唯一性守卫。
+    2. **`guard.zx` 隐式 `_ =>` 默认分支**：`collections/slice/guard.zx:90-98`（`usesSlice`）以 `_ => control.results[payload]` 兜底，虽当前恰好仅剩 `StatementKind.Result`，仍宜改为显式枚举穷举。
+    3. **`DX-69` 未全覆盖**：`plan-643.md` 计划完成时勾选 `[x] DX-69`，但当前改动仅落地共享 `branchIf`（`231` 处 `no_start: 0` 存量待渐进收敛）与 `ParallelPool` 精确唤醒（`epochs[32]`）；**尚未落地 `WorkerSlab` 尾页复用（`DX-69(2a)`）与 `16 KiB` 双向 `resize`/`remap` + `align > 64` 跨边界单测（`DX-69(3)`）**。
 
-## 2. 后续提醒（不打断当前 `stage1` 构建）
+## 2. 后续提醒（不打断当前排障）
 
-1. **当前验证完成后顺带清理 `packages/test/.zig-cache`**：本轮提交前后清理过期 `packages/test/.zig-cache/{o,tmp}`（现 `88G`，总缓存 `125G`），防止磁盘持续膨胀。
-2. **确认 `WorkerSlab` 跨边界测试矩阵**：补测跨 `16 KiB` 阈值双向 `resize`/`remap` 及 `alignment > 64` 直通路径，并在后续跑 `stage2 -> stage3` 前用 `stage1` 连同 `brc_10m` 复现一并验过。
-3. **后续按 [todos_self_hosted.md](todos_self_hosted.md) `DX-69` 收敛**：删除局部 `branch_if.zx`、在 `@/ast/emit/` 抽共享 `branchIf`，并按需收紧 `WorkerSlab` 尾页复用与 `active_bg` 唤醒；`DX-63`/`DX-68(2)` 继续保持待用户确认状态。
+1. **收口 `plan-643` 时勿提前勾满 `DX-69`**：若本轮不补 `WorkerSlab` 尾页复用与 `16 KiB`/`align > 64` 跨边界单测，请保持 `DX-69` 为 `[ ]`（仅注明已完成子项），待补齐后再勾选；先修通 `zc1_projection_test` 剩余 1 项并过 `stage1` 全套针对性测试，再跑 `stage2 -> stage3`。
+2. **后续按 [todos_self_hosted.md](todos_self_hosted.md) `DX-70` 收敛**：下沉共享 `ir_lookup` 供 `collections/slice/proof.zx` 复用，消除 `guard.zx` `_ =>` 默认分支，并核查 `prove_argument.zx:128` 按名匹配边界。
+3. **继续维持 `DX-63`/`DX-68(2)` 待用户确认状态**；`std:fs` `mapFile` + `encoding.decodeUtf8`（零拷贝校验）与 `Arena.clearMapped` 先于 `scrubInline` 已核实干净无越界。

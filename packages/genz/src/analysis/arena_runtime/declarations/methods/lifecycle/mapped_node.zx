@@ -1,0 +1,187 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import { addFn, methodCall, objectValues, stdPath } from "@/analysis/runtime_ast/mut"
+import {
+    address,
+    assignment,
+    binary,
+    binding,
+    boolean,
+    branch,
+    branchIf,
+    builtin,
+    dereference,
+    discard,
+    expressionStatement,
+    field,
+    identifier,
+    method,
+    result,
+    unary,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Env } from "../../model"
+
+export default function mappedNode(mut s: RuntimeState, env: Env): void {
+    const head = field(s.context, env.symbols.self_id, "mapped_head")
+
+    registerMapped(mut s, env, head)
+    clearMapped(mut s, env, head)
+}
+
+function registerMapped(mut s: RuntimeState, env: Env, head: u32): void {
+    const sym = env.symbols
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+    const owner = identifier(s.context, "owner")
+    const table = field(s.context, owner, "vtable")
+    const vtable = identifier(s.context, "vtable")
+    const reference = address(s.context, vtable)
+
+    const foreign = binary(
+        s.context,
+        O.NotEqual,
+        table,
+        reference
+    )
+
+    const unsupported = unary(s.context, U.Not, env.debug.posix)
+
+    const reject = binary(
+        s.context,
+        O.LogicalOr,
+        unsupported,
+        foreign
+    )
+
+    const ptr = field(s.context, owner, "ptr")
+    const aligned = builtin(s.context, B.AlignCast, [ptr])
+    const arena = builtin(s.context, B.PtrCast, [aligned])
+
+    const create = method(
+        s.context,
+        sym.self_id,
+        ["child", "create"],
+        [sym.mapped_node_id]
+    )
+
+    const node = identifier(s.context, "node")
+    const target = dereference(s.context, node)
+    const bytes = identifier(s.context, "bytes")
+    const init = objectValues(s, { names: ["next", "bytes"], values: [head, bytes] })
+    const yes = boolean(s.context, true)
+    const no = boolean(s.context, false)
+    const err = identifier(s.context, "err")
+    const err_name = builtin(s.context, B.ErrorName, [err])
+
+    const oom = stmtPos(s)
+
+    discard(s.context, err_name)
+
+    const failure = stmtPos(s)
+
+    result(s.context, no)
+
+    const success = stmtPos(s)
+
+    assignment(s.context, target, init)
+    assignment(s.context, head, node)
+    result(s.context, yes)
+
+    const body_start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        reject,
+        failure,
+        1
+    )
+
+    binding(s.context, { name: "self", type_expr: sym.this_ptr, value: arena })
+
+    branch(s.context, {
+        condition: create,
+        capture: "node".bytes,
+        yes_start: success,
+        yes_count: body_start - success,
+        error_capture: "err".bytes,
+        no_start: oom,
+        no_count: success - oom
+    })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "registerMappedIfArena",
+        params: [
+            { name: "owner", value: alloc_type },
+            { name: "bytes", value: sym.mapped_bytes }
+        ],
+        return_type: sym.bool_prim,
+        body_start,
+        body_count,
+        exported: true
+    })
+}
+
+function clearMapped(mut s: RuntimeState, env: Env, head: u32): void {
+    const sym = env.symbols
+    const node = identifier(s.context, "node")
+    const next = field(s.context, node, "next")
+    const bytes = field(s.context, node, "bytes")
+    const aligned = builtin(s.context, B.AlignCast, [bytes])
+    const posix = stdPath(s.context, ["posix"])
+
+    const unmap = methodCall(
+        s.context,
+        posix,
+        "munmap",
+        [aligned]
+    )
+
+    const destroy = method(
+        s.context,
+        sym.self_id,
+        ["child", "destroy"],
+        [node]
+    )
+
+    const loop_start = stmtPos(s)
+
+    assignment(s.context, head, next)
+    expressionStatement(s.context, unmap)
+    expressionStatement(s.context, destroy)
+
+    const loop_count = stmtPos(s) - loop_start
+    const drain = stmtPos(s)
+
+    whileLoop(s.context, {
+        condition: head,
+        capture: "node".bytes,
+        body_start: loop_start,
+        body_count: loop_count
+    })
+
+    const body_start = stmtPos(s)
+
+    branchIf(
+        s.context,
+        env.debug.posix,
+        drain,
+        1
+    )
+
+    addFn(s, {
+        name: "clearMapped",
+        params: [{ name: "self", value: sym.this_ptr }],
+        return_type: sym.void_prim,
+        body_start,
+        body_count: 1,
+        exported: false
+    })
+}

@@ -135,6 +135,15 @@ export default function reset(mut s: RuntimeState, env: Env): void {
     const clear_count = stmtPos(s) - clear_start
     const fn_start = stmtPos(s)
 
+    const clear_mapped = methodCall(
+        s.context,
+        sym.self_id,
+        "clearMapped",
+        []
+    )
+
+    expressionStatement(s.context, clear_mapped)
+
     binding(
         s.context,
         { name: "header", type_expr: sym.usize_prim, value: e.header_expr }

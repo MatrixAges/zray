@@ -166,6 +166,10 @@ pub fn Bind(comptime shared: type, comptime Abi: type) type {
                 const host = shared.sys.io;
                 pub const readFile = host.readFile;
                 pub const readFileBytes = host.readFileBytes;
+                pub const mapFile = host.mapFile;
+                pub const mapFileBytes = host.mapFileBytes;
+                pub const mapFileWith = host.mapFileWith;
+                pub const mapFileBytesWith = host.mapFileBytesWith;
                 pub const readFilePrefix = host.readFilePrefix;
                 pub const readFileOptional = host.readFileOptional;
                 pub const writeFile = host.writeFile;

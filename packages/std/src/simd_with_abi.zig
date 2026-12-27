@@ -4,6 +4,8 @@ pub fn Bind(comptime Abi: type) type {
     return struct {
         const Vec16 = Vec(16, u8);
         pub const Vec = core.Vec;
+        pub const loadU32Le = core.loadU32Le;
+        pub const loadU64Le = core.loadU64Le;
         pub const loadVec16 = core.loadVec16;
         pub const loadVec16Padded = core.loadVec16Padded;
         pub const loadVec32 = core.loadVec32;
@@ -16,6 +18,7 @@ pub fn Bind(comptime Abi: type) type {
         pub const shufflePrev16 = core.shufflePrev16;
         pub const movemask16 = core.movemask16;
         pub const boolMask16 = core.boolMask16;
+        pub const boolMask32 = core.boolMask32;
         pub const boolMaskBulk64 = core.boolMaskBulk64;
         pub const movemaskBulk64 = core.movemaskBulk64;
         pub const prefixXor64 = core.prefixXor64;

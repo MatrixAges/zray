@@ -30,6 +30,18 @@ inline fn load(comptime n: usize, comptime padded: bool, source: []const u8, off
     return bytes;
 }
 
+pub inline fn loadU32Le(source: []const u8, offset: u64) u32 {
+    if (source.len < 4 or offset > source.len - 4) return 0;
+
+    return std.mem.readInt(u32, source[@intCast(offset)..][0..4], .little);
+}
+
+pub inline fn loadU64Le(source: []const u8, offset: u64) u64 {
+    if (source.len < 8 or offset > source.len - 8) return 0;
+
+    return std.mem.readInt(u64, source[@intCast(offset)..][0..8], .little);
+}
+
 pub inline fn loadVec16(source: []const u8, offset: u64) Vec16 {
     return load(16, false, source, offset);
 }
@@ -197,16 +209,24 @@ pub inline fn movemask16(v: Vec16) u16 {
 }
 
 pub inline fn boolMask16(v: Vec(16, bool)) u16 {
+    return boolMask(u16, v);
+}
+
+pub inline fn boolMask32(v: Vec(32, bool)) u32 {
+    return boolMask(u32, v);
+}
+
+inline fn boolMask(comptime T: type, v: Vec(@bitSizeOf(T), bool)) T {
     if (llvm) {
-        const bits: u16 = @bitCast(v);
+        const bits: T = @bitCast(v);
 
         return if (builtin.cpu.arch.endian() == .little) bits else @bitReverse(bits);
     }
 
-    var mask: u16 = 0;
+    var mask: T = 0;
 
-    for (0..16) |k| {
-        if (v[k]) mask |= @as(u16, 1) << @intCast(k);
+    for (0..@bitSizeOf(T)) |k| {
+        if (v[k]) mask |= @as(T, 1) << @intCast(k);
     }
 
     return mask;

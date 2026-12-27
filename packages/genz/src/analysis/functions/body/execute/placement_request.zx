@@ -1,7 +1,12 @@
 import type { Request as Output } from "@/analysis/uniqueness/order"
 import type { Input as Body } from "./model"
 
-export type Input = { source: Body, state_active: bool, abi_state: bool }
+export type Input = {
+    source: Body,
+    txn_sym?: u64,
+    state_active: bool,
+    abi_state: bool
+}
 
 export default function (in: Input): Output {
     const empty_u32: u32[] = []
@@ -13,6 +18,7 @@ export default function (in: Input): Output {
         ...in.source.placement,
         ...in.source.transaction.pick("control", "first", "count"),
         store_count: in.source.store_count,
+        txn_sym: in.txn_sym,
         thread: in.source.thread,
         current_fn: fn_active ? in.source.selected_function : no_fn,
         heap_first: in.state_active ? in.source.placement.heap_first : empty_u32,
