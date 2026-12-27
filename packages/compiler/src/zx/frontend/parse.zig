@@ -204,6 +204,7 @@ pub const NativeTree = struct {
 
         return .{
             .imports = try materialize(context, []const zx.ast.Import, header.imports),
+            .prefixes = try materialize(context, []const zx.ast.Prefix, header.prefixes),
             .declarations = declarations,
             .constants = constants,
             .contracts = contracts,

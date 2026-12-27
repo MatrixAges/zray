@@ -2,7 +2,7 @@ import { Keyword, Kind, Symbol } from "../../lexer"
 import { Phase } from "./model"
 
 import type { Span } from "../../lexer"
-import type { Import, State } from "./model"
+import type { Import, Prefix, State } from "./model"
 
 export type Input = { start: u64 }
 
@@ -10,10 +10,12 @@ export type Output = State
 
 export default function (in: Input): Output {
     const imports: Import[] = []
+    const prefixes: Prefix[] = []
     const names: Span[] = []
 
     return {
         imports,
+        prefixes,
         names,
         sources: [],
         control: {
@@ -39,6 +41,8 @@ export default function (in: Input): Output {
             aliased: false,
             default_binding: false,
             type_only: false,
+            is_prefix: false,
+            prefix_name: { start: 0, end: 0 },
             diagnostic: {
                 code: "",
                 start: 0,

@@ -2,7 +2,15 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
-import { directory_separator, expand, ExpandKind, root_prefix } from "@/zx/modules/path"
+import {
+    directory_separator,
+    expand,
+    ExpandKind,
+    expandLocal,
+    LocalExpandKind,
+    LocalMode,
+    root_prefix
+} from "@/zx/modules/path"
 import { select } from "@/zx/modules/project/target"
 import hasPrefix from "@/zx/modules/project/target/package/prefix"
 
@@ -15,10 +23,30 @@ import lookup from "./lookup"
 import type { Input, Output, Registry } from "./model"
 
 export default function (in: Input): Output {
-    if (in.package_allowed && in.packages.length.is_positive) {
+    const local_prefixes = in.local_prefixes.or_empty
+
+    const local = match {
+        local_prefixes.is_not_empty => expandLocal({
+            mode: LocalMode.Expand,
+            path: in.reference,
+            local_prefixes,
+            pkg_prefixes: in.path_prefixes.or_empty
+        }),
+        _ => ({ kind: LocalExpandKind.Unchanged, path: in.reference })
+    }
+
+    if (local.kind == LocalExpandKind.Invalid) {
+        return { included: true, target: 0, issue: Issue.InvalidPath }
+    }
+
+    const local_expanded = local.kind == LocalExpandKind.Expanded
+    const effective_ref = local_expanded ? local.path : in.reference
+    const package_allowed = in.package_allowed || local_expanded
+
+    if (package_allowed && in.packages.length.is_positive) {
         const found = select({
             specifiers: in.packages,
-            name: in.reference,
+            name: effective_ref,
             check_duplicates: false
         })
 
@@ -27,10 +55,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.package_allowed && in.package_prefixes.length.is_positive) {
+    if (package_allowed && in.package_prefixes.length.is_positive) {
         const matched_prefix = hasPrefix({
             prefixes: in.package_prefixes,
-            name: in.reference
+            name: effective_ref
         })
 
         if (matched_prefix) {
@@ -39,7 +67,7 @@ export default function (in: Input): Output {
     }
 
     const expanded = expand({
-        path: in.reference,
+        path: effective_ref,
         from: in.from.or_empty,
         root: in.alias_root,
         prefixes: in.path_prefixes.or_empty
@@ -57,11 +85,11 @@ export default function (in: Input): Output {
         })
     }
 
-    const ref_bytes = in.reference.bytes
+    const ref_bytes = effective_ref.bytes
 
     if (bytes.startsWithText(ref_bytes, 0, root_prefix)) {
         const tail =
-            encoding.sliceBytes(in.reference, root_prefix.length, ref_bytes.length)
+            encoding.sliceBytes(effective_ref, root_prefix.length, ref_bytes.length)
 
         return resolveRootRelative({
             tail,
@@ -72,7 +100,7 @@ export default function (in: Input): Output {
 
     const resolved = resolve({
         directory: in.directory,
-        reference: in.reference,
+        reference: effective_ref,
         kind: Kind.ModuleReference
     })
 

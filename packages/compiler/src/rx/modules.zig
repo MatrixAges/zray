@@ -131,13 +131,20 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 
 const Decode = struct {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRegisterGraphModules", "rx_register_graph_modules");
+    const LocalPrefix = @import("frontend").project.LocalPrefix;
+
     allocator: std.mem.Allocator,
     schemas: std.mem.Allocator,
     modules: ?[]Module,
     sources: []const Source,
+    local_prefixes: [][]const LocalPrefix = &.{},
     row: usize = 0,
     reporter: ast.Reporter = .{},
     fn run(self: *Decode, backing: std.mem.Allocator) (ast.Error || error{InternalOverflow})!struct { []const usize, []const []const u8 } {
+        self.local_prefixes = try self.schemas.alloc([]const LocalPrefix, self.sources.len);
+
+        @memset(self.local_prefixes, &.{});
+
         const source_paths = zx.memory.borrowTextColumn("path", self.sources);
         const Registry = @import("frontend").project.source_index.Map;
         var buffer: [512]u8 align(@alignOf(u64)) = undefined;
@@ -183,9 +190,61 @@ const Decode = struct {
             try rx_schema.validateTree(self.schemas, self.allocator, source.node, &self.reporter, false, seq == null or seq.?.missing != null);
         }
 
+        const extracted = try extractLocalPrefixes(self.schemas, source.node);
+
+        self.local_prefixes[self.row] = extracted.items;
+
+        if (extracted.items.len != 0) {
+            const project = @import("frontend").project;
+
+            if (try project.findLocalPrefixIssue(self.allocator, extracted.items, source.path_prefixes)) |issue| {
+                return self.reporter.fail(.{
+                    .code = .context,
+                    .location = extracted.locations[issue.bad_index],
+                    .element = "Prefix",
+                    .attribute = "from",
+                    .message = issue.message,
+                });
+            }
+        }
+
         if (self.modules) |items| {
             items[self.row] = .{ .path = path, .data = try flow.Module.decode(self.allocator, source.node, &self.reporter, seq) };
         }
+    }
+    fn extractLocalPrefixes(allocator: std.mem.Allocator, node: ast.Node) std.mem.Allocator.Error!struct { items: []const LocalPrefix, locations: []const ast.Location } {
+        var count: usize = 0;
+
+        for (node.children) |child| {
+            if (std.mem.eql(u8, child.name, "Prefix")) count += 1;
+        }
+
+        if (count == 0) return .{ .items = &.{}, .locations = &.{} };
+
+        const items = try allocator.alloc(LocalPrefix, count);
+        const locations = try allocator.alloc(ast.Location, count);
+        var idx: usize = 0;
+
+        for (node.children) |child| {
+            if (!std.mem.eql(u8, child.name, "Prefix")) continue;
+
+            var name: []const u8 = "";
+            var target: []const u8 = "";
+
+            for (child.attributes) |attr| {
+                if (std.mem.eql(u8, attr.name, "as")) {
+                    name = attr.value;
+                } else if (std.mem.eql(u8, attr.name, "from")) {
+                    target = attr.value;
+                }
+            }
+
+            items[idx] = .{ .name = name, .target = target };
+            locations[idx] = child.location;
+            idx += 1;
+        }
+
+        return .{ .items = items, .locations = locations };
     }
     fn fail(self: *Decode, message: []const u8) ast.Error {
         const node = self.sources[self.row].node;
@@ -252,11 +311,20 @@ const DependencyGraph = struct {
             dst.* = zx.columns.view(PathPrefixSlice, source.path_prefixes);
         }
 
+        const LocalPrefixesField = @FieldType(Input, "local_prefixes");
+        const LocalPrefixSlice = std.meta.Elem(@typeInfo(LocalPrefixesField).optional.child);
+        const local_prefixes = try temporary.alloc(LocalPrefixSlice, sources.len);
+
+        for (decode.local_prefixes, local_prefixes) |items, *dst| {
+            dst.* = zx.columns.view(LocalPrefixSlice, items);
+        }
+
         const sources_val: Input = .{
             .nodes = zx.columns.pointer(@FieldType(Input, "nodes"), &nodes),
             .alias_roots = alias_roots_val,
             .package_prefixes = package_prefixes_val,
             .path_prefixes = path_prefixes,
+            .local_prefixes = local_prefixes,
             .packages = zx.columns.pointer(@FieldType(Input, "packages"), &packages),
             .indices = indices,
             .reference_layout = ref_layout,

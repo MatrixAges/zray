@@ -26,6 +26,19 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.ExpandLocalPrefix}>
+            <If on={$in.expand_local_prefix.is_not_null}>
+                <Call
+                    fn="../../path.expandLocal"
+                    in={$in.expand_local_prefix}
+                />
+
+                <Return
+                    value={{ expand_local_prefix: $ctx.expandLocal }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.ProjectImportDirection}>
             <If on={$in.project_import_direction.is_not_null}>
                 <Call

@@ -57,6 +57,85 @@ export default function (in: Input): Output {
         return { ...state, control.type_only: true, control.index: index }
     }
 
+    if (phase == Phase.PrefixCandidate) {
+        if (word == Keyword.From) {
+            if (state.control.type_only) {
+                return fail({
+                    state,
+                    span: {
+                        start: state.control.opening.start,
+                        end: state.control.opening.end
+                    },
+                    message: "type imports require named bindings"
+                })
+            }
+
+            return {
+                ...state,
+                names: state.names.push(state.control.prefix_name).value,
+                sources: state.sources.push(state.control.prefix_name).value,
+                control.default_binding: true,
+                control.count: 1,
+                control.phase: Phase.Path,
+                control.index: index
+            }
+        }
+
+        if (kind == Kind.Identifier) {
+            if (state.control.type_only) {
+                return fail({
+                    state,
+                    span,
+                    message:
+                        "import type prefix is not allowed; use import prefix <name> from \"<base>\""
+                })
+            }
+
+            return {
+                ...state,
+                control.is_prefix: true,
+                control.prefix_name: span,
+                control.phase: Phase.From,
+                control.index: index
+            }
+        }
+
+        return fail({
+            state,
+            span,
+            message: "expected 'from' or prefix name after 'prefix'"
+        })
+    }
+
+    const exported_prefix = (
+        - phase == Phase.Binding
+        - and state.control.exported
+        - and word == Keyword.Prefix
+    )
+
+    if (exported_prefix) {
+        return fail({
+            state,
+            span,
+            message: "export prefix is not allowed; local prefixes are file-scoped"
+        })
+    }
+
+    const prefix_candidate = (
+        - phase == Phase.Binding
+        - and !state.control.exported
+        - and word == Keyword.Prefix
+    )
+
+    if (prefix_candidate) {
+        return {
+            ...state,
+            control.phase: Phase.PrefixCandidate,
+            control.prefix_name: span,
+            control.index: index
+        }
+    }
+
     const condition_2 = (
         - phase == Phase.Binding
         - and state.control.exported

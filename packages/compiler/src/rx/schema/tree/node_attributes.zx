@@ -30,6 +30,7 @@ export default function (in: Input): Output {
         "Module" => Policy.Module,
         "Call" => Policy.Call,
         "Import" => Policy.Import,
+        "Prefix" => Policy.Prefix,
         "Type" => Policy.Type,
         "Route" => Policy.Route,
         _ => Policy.Common
@@ -87,7 +88,7 @@ export default function (in: Input): Output {
                 state.ref_value = val
             } else if (policy == Policy.Route && key == service_attribute) {
                 state.ref_value = val
-            } else if (policy == Policy.Type) {
+            } else if (policy == Policy.Type || policy == Policy.Prefix) {
                 if (key == from_attribute) {
                     state.ref_value = val
                 } else if (key == alias_attribute) {

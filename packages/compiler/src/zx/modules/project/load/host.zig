@@ -218,6 +218,8 @@ pub const Walk = struct {
 
                     walk.readCursor();
 
+                    try walk.validateLocalPrefixes();
+
                     completed = null;
                     admitted = true;
                 },
@@ -260,6 +262,33 @@ pub const Walk = struct {
         };
 
         self.cursor = .{ .row = frame.index, .base = self.base, .depth = self.project.load_frames.items.len, .count = count, .child = null };
+    }
+    fn validateLocalPrefixes(self: *Walk) zx.Error!void {
+        const count: usize = switch (self.header) {
+            inline else => |header| header.prefixCount(),
+        };
+
+        if (count == 0) return;
+
+        const frame = self.active();
+        const project = self.project;
+        const from = project.units[frame.index].path;
+        const scope = frame.packageScope(project.options.package_scopes, from);
+        const pkg_prefixes = scope.pathPrefixes(project.options.path_prefixes);
+        const scratch = self.paths.allocator();
+        const local_prefixes = try scratch.alloc(owner.LocalPrefix, count);
+        const spans = try scratch.alloc(zx.Span, count);
+
+        for (0..count) |i| {
+            const prefix = switch (self.header) {
+                inline else => |header| header.prefixAt(i),
+            };
+
+            local_prefixes[i] = .{ .name = prefix.name.text, .target = prefix.path };
+            spans[i] = prefix.span;
+        }
+
+        try owner.validateLocalPrefixesWithSpans(project.allocator, local_prefixes, spans, pkg_prefixes, project.reporter, .{ .start = 0, .end = 0 });
     }
     fn finish(self: *Walk) zx.Error!void {
         const project = self.project;

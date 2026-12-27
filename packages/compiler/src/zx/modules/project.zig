@@ -682,12 +682,28 @@ pub fn resolveImport(allocator: std.mem.Allocator, from: []const u8, path: []con
 }
 
 pub const ModuleReference = struct { target: ImportTarget, file: bool };
+pub const LocalPrefix = Target.LocalPrefix;
+pub const LocalPrefixIssue = Target.LocalPrefixIssue;
+pub const findLocalPrefixIssue = Target.findLocalPrefixIssue;
+pub const validateLocalPrefixes = Target.validateLocalPrefixes;
+pub const validateLocalPrefixesWithSpans = Target.validateLocalPrefixesWithSpans;
 
 pub fn resolveModuleReference(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error!ModuleReference {
-    const route = Target.classify(path);
+    return resolveModuleReferenceWithPrefixes(allocator, from, path, options, &.{}, reporter, span);
+}
+
+pub fn resolveModuleReferenceWithPrefixes(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, local_prefixes: []const LocalPrefix, reporter: *zx.Reporter, span: zx.Span) zx.Error!ModuleReference {
+    const effective = if (local_prefixes.len != 0)
+        try Target.expandLocalPrefix(allocator, path, local_prefixes, reporter, span)
+    else
+        path;
+
+    defer if (effective.ptr != path.ptr) allocator.free(effective);
+
+    const route = Target.classify(effective);
 
     return .{
-        .target = try Target.resolve(allocator, from, path, route, options, reporter, span),
+        .target = try Target.resolve(allocator, from, effective, route, options, reporter, span),
         .file = route == .File,
     };
 }

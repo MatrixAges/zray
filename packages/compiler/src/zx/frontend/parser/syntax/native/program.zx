@@ -53,6 +53,8 @@ export type PrivateFunction = {
     c_extern: bool
 }
 
+export type Prefix = { name: Name, path: string, span: Span }
+
 export type Output = Program.Pick(
     "has_store",
     "generator",
@@ -61,6 +63,7 @@ export type Output = Program.Pick(
     "body"
 ) & {
     imports: Import[],
+    prefixes: Prefix[],
     declarations: Declaration[],
     constants: Constant[],
     contracts: Contract[],
@@ -121,6 +124,17 @@ export default function (in: Input): Output {
         source,
         ...program.pick("imports", "import_names", "import_sources")
     })
+
+    const prefixes: Prefix[] = program.prefixes.map(
+        row => ({
+            name: {
+                text: encoding.sliceBytes(source, row.name.start, row.name.end),
+                span: row.name
+            },
+            path: encoding.sliceBytes(source, row.path.start + 1, row.path.end - 1),
+            span: row.span
+        })
+    ).value
 
     const constants: Constant[] = program.constants.map(row => {
         const { name } = row
@@ -188,6 +202,7 @@ export default function (in: Input): Output {
 
     return {
         imports,
+        prefixes,
         declarations,
         constants,
         contracts,

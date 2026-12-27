@@ -1,3 +1,6 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
 import { check as path, Kind } from "../../path_kind"
 import { check as call, Issue as CallIssue } from "../call"
 import identifier from "../identifier"
@@ -9,6 +12,18 @@ export type Output = Issue
 
 export default function (in: Input): Output {
     const reference = in.reference
+
+    if (in.policy == Policy.Prefix) {
+        if (!isPrefixName(in.identifier)) {
+            return Issue.PrefixName
+        }
+
+        if (reference.is_not_null && !isPrefixTarget(reference.bytes, reference)) {
+            return Issue.PrefixTarget
+        }
+
+        return Issue.None
+    }
 
     if (in.policy == Policy.Call) {
         const target = call({
@@ -94,4 +109,55 @@ function isStandardSpecifier(raw: u8[]): bool {
         },
         return: s => s.valid
     })
+}
+
+function isPrefixName(name: string): bool {
+    if (name.is_empty) {
+        return false
+    }
+
+    return loop({ index: 0, valid: true }, {
+        while: s => s.valid && s.index < name.bytes.length,
+        next: s => {
+            const b = name.bytes[s.index]
+
+            s.valid = match b {
+                'a'..'z' => true,
+                'A'..'Z' => true,
+                '0'..'9' => true,
+                '_' => true,
+                '-' => true,
+                _ => false
+            }
+            s.index += 1
+        },
+        return: s => s.valid
+    })
+}
+
+function isPrefixTarget(raw: u8[], text: string): bool {
+    if (raw.is_empty || raw[0] == '/') {
+        return false
+    }
+
+    if (
+        bytes.indexOfScalar(raw, 0, '\\').is_not_null ||
+            bytes.indexOfScalar(raw, 0, 0).is_not_null
+    ) {
+        return false
+    }
+
+    const has_std = strings.startsWith(text, "std:")
+    const has_zig = strings.startsWith(text, "zig:")
+    const has_c = strings.startsWith(text, "c:")
+    const has_lib = strings.startsWith(text, "lib:")
+
+    const has_scheme = (
+        - has_std
+        - or has_zig
+        - or has_c
+        - or has_lib
+    )
+
+    return !has_scheme
 }

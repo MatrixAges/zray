@@ -17,7 +17,7 @@ import type { Constant } from "@/zx/frontend/parser/constants/model"
 import type { Declaration } from "@/zx/frontend/parser/declarations"
 import type { ExprTree } from "@/zx/frontend/parser/expressions/state"
 import type { Contract } from "@/zx/frontend/parser/header/model"
-import type { Import } from "@/zx/frontend/parser/imports"
+import type { Import, Prefix } from "@/zx/frontend/parser/imports"
 import type {
     PrivateFunction,
     PrivateParameter,
@@ -154,6 +154,7 @@ export default function (in: Input): Output {
     const no_u: u64? = null
     const empty_toks: Token[] = []
     const empty_sp: Span[] = []
+    const empty_prefixes: Prefix[] = []
     const empty_consts: Constant[] = []
     const empty_mts: u64?[] = []
     const empty_ctrs: Contract[] = []
@@ -170,6 +171,7 @@ export default function (in: Input): Output {
             tokens: empty_toks,
             comments: empty_sp,
             imports: with_extra_aliases.imports,
+            prefixes: empty_prefixes,
             import_names: with_extra_aliases.names,
             import_sources: with_extra_aliases.sources,
             declarations: decls,

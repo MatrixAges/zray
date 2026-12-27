@@ -58,10 +58,12 @@ pub const Graph = struct {
             run.addFileInput(file.input.path);
 
             const source = file.source orelse try scan.read(b, file.input.absolute, file.input.path);
+
             file.source = source;
+            const local_prefixes = try scan.scanLocalPrefixes(b.allocator, source);
             var scanner = scan.Scanner{ .remaining = source };
 
-            while (scanner.next()) |ref| if (try resolve.find(b.allocator, graph, path, ref)) |key| try queue.put(b.allocator, key, {});
+            while (scanner.next()) |ref| if (try resolve.findWithLocalPrefixes(b.allocator, graph, path, ref, local_prefixes)) |key| try queue.put(b.allocator, key, {});
         }
     }
 };

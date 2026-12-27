@@ -12,6 +12,7 @@ const Inspection = struct {
     function_start: ?u64,
     has_store: ?bool,
     kind: ?u8,
+    prefix_count: ?u64,
     private_function_count: ?u64,
     span: ?zx.Span,
     text: ?[]const u8,
@@ -37,6 +38,7 @@ fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInp
         .function_start = result.function_start,
         .has_store = result.has_store,
         .kind = result.kind,
+        .prefix_count = result.prefix_count,
         .private_function_count = result.private_function_count,
         .span = if (result.span) |span| Header.span(span) else null,
         .text = result.text,
@@ -76,6 +78,20 @@ pub fn HeaderView(comptime Storage: type) type {
         pub fn importSourceAt(self: Self, index: usize, name: usize) zx.ast.Name {
             return self.inspectName(.SourceBinding, index, name).?;
         }
+        pub fn prefixCount(self: Self) usize {
+            return self.storage.prefixes.len;
+        }
+        pub fn prefixAt(self: Self, index: usize) zx.ast.Prefix {
+            const name_res = inspect(self.source, self.storage, .PrefixName, index, 0);
+            const path_res = inspect(self.source, self.storage, .PrefixPath, index, 0);
+
+            return .{
+                .name = .{ .text = name_res.text.?, .span = name_res.span.? },
+                .path = path_res.text.?,
+                .span = path_res.span.?,
+            };
+        }
+
         pub fn functionName(self: Self) ?zx.ast.Name {
             return self.inspectName(.FunctionName, 0, 0);
         }

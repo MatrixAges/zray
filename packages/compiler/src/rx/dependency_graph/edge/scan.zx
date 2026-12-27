@@ -6,7 +6,7 @@ import { next } from "../reference/tree"
 import resolve from "./resolve"
 
 import type { ListColumn, ReadColumn } from "memory"
-import type { PathPrefix } from "@/zx/modules/path"
+import type { LocalPrefix, PathPrefix } from "@/zx/modules/path"
 import type { Rows } from "@/zx/modules/project/target"
 import type { Layout } from "../../syntax/tree/layout"
 import type { Issue } from "../model"
@@ -19,7 +19,8 @@ export type Source = Edge.Pick(
     "alias_root",
     "from",
     "packages",
-    "path_prefixes"
+    "path_prefixes",
+    "local_prefixes"
 ) & { root: u8[], indexed?: Indexed }
 
 export type Sources = {
@@ -27,6 +28,7 @@ export type Sources = {
     alias_roots: Rows,
     package_prefixes: Rows,
     path_prefixes?: PathPrefix[][],
+    local_prefixes?: LocalPrefix[][],
     packages: ListColumn,
     indices: u8[]?[],
     reference_layout: ReferenceLayout,
@@ -106,6 +108,7 @@ export default function (in: Input): Output {
                     packages: source.packages,
                     package_prefixes: in.package_prefixes,
                     path_prefixes: source.path_prefixes,
+                    local_prefixes: source.local_prefixes,
                     registry
                 })
 

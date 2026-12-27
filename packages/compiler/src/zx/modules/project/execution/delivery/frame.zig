@@ -80,6 +80,10 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     const index = project.options.source_index.?;
     var file: Target.FileView(@typeInfo(@FieldType(DeliveryInput, "file")).optional.child) = undefined;
 
+    var effective_path: []const u8 = switch (frame.item) {
+        inline else => |item| item.path,
+    };
+
     if (completed == null) {
         const options = &project.options;
         const from = project.units[frame.active.index].path;
@@ -89,12 +93,42 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         frame.packages = frame.scope.dependencies(options.packages);
         const scoped = frame.scope.nativeInterfaces(options.native_interfaces);
 
+        const prefix_count: usize = switch (walk.header) {
+            inline else => |header| header.prefixCount(),
+        };
+
+        if (prefix_count != 0) {
+            const local_prefixes = try walk.paths.allocator().alloc(Target.LocalPrefix, prefix_count);
+
+            for (0..prefix_count) |i| {
+                const prefix = switch (walk.header) {
+                    inline else => |header| header.prefixAt(i),
+                };
+
+                local_prefixes[i] = .{ .name = prefix.name.text, .target = prefix.path };
+            }
+
+            effective_path = Target.expandLocalPrefix(walk.paths.allocator(), effective_path, local_prefixes, project.reporter, frame.itemSpan()) catch |err| {
+                if (err == error.InvalidSource) {
+                    if (project.reporter.diagnostic) |*diag| {
+                        diag.message = try project.allocator.dupe(u8, diag.message);
+                        diag.message_allocator = null;
+                    }
+                }
+
+                return err;
+            };
+        }
+
         switch (frame.item) {
             inline else => |item| {
-                try checkVisibility(project, frame.active.index, std.mem.startsWith(u8, item.path, "zig:std"), item.span);
-                try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item);
+                var effective_item = item;
+                effective_item.path = effective_path;
 
-                file.bind(.{ .from = from, .path = item.path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .path_prefixes = options.path_prefixes, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
+                try checkVisibility(project, frame.active.index, std.mem.startsWith(u8, effective_path, "zig:std"), item.span);
+                try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, effective_item);
+
+                file.bind(.{ .from = from, .path = effective_path, .root = options.aliasRoot(from, frame.scope.root(options.root_dir)), .table = index, .scope = frame.scope, .path_prefixes = options.path_prefixes, .allow_rx = std.mem.endsWith(u8, from, ".rx"), .check_direction = true });
             },
         }
     }
@@ -107,7 +141,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         exports = zx.memory.borrowReadColumn(?[]const u8, "export_name", frame.externals);
 
         legacy = switch (frame.item) {
-            inline else => |item| .{ .specifiers = route.legacy_rows, .exports = zx.columns.pointer(@FieldType(Legacy, "exports"), @as(*const zx.memory.ReadColumn, &exports)), .specifier = item.path, .local = item.nameAt(0).text },
+            inline else => |item| .{ .specifiers = route.legacy_rows, .exports = zx.columns.pointer(@FieldType(Legacy, "exports"), @as(*const zx.memory.ReadColumn, &exports)), .specifier = effective_path, .local = item.nameAt(0).text },
         };
     }
 

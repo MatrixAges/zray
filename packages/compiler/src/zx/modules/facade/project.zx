@@ -29,6 +29,8 @@ import type {
 } from "../module_record/import_record"
 import type { Probe, Result } from "../parse_cache"
 import type {
+    LocalOutput as ExpandLocalPrefixOutput,
+    LocalRequest as ExpandLocalPrefixInput,
     RequestInput as ModulePathInput,
     RequestOutput as ModulePathOutput
 } from "../path"
@@ -63,6 +65,7 @@ export type CompiledImportFindResult = { value: CompiledImportFindOutput }
 export type Request = {
     specifier?: string,
     module_path?: ModulePathInput,
+    expand_local_prefix?: ExpandLocalPrefixInput,
     project_import_direction?: ProjectImportDirectionInput,
     project_file_resolution?: ProjectFileResolutionInput,
     project_package_admission?: PackageRequest,
@@ -84,6 +87,7 @@ export type Request = {
 export type Response = {
     specifier?: Classification,
     module_path?: ModulePathOutput,
+    expand_local_prefix?: ExpandLocalPrefixOutput,
     project_import_direction?: ProjectImportDirectionResult,
     project_file_resolution?: ProjectFileResolutionOutput,
     project_package_admission?: PackageTarget,

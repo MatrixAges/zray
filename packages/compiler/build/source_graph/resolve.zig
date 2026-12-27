@@ -2,15 +2,46 @@ const std = @import("std");
 const scan = @import("scan.zig");
 
 pub fn find(allocator: std.mem.Allocator, graph: anytype, from: []const u8, ref: scan.Reference) !?[]const u8 {
-    if (try lookup(allocator, graph, from, ref.path, ref.kind)) |path| return path;
+    return findWithLocalPrefixes(allocator, graph, from, ref, &.{});
+}
+
+pub fn findWithLocalPrefixes(allocator: std.mem.Allocator, graph: anytype, from: []const u8, ref: scan.Reference, local_prefixes: []const scan.LocalPrefix) !?[]const u8 {
+    const effective = (try expandLocal(allocator, ref.path, local_prefixes)) orelse ref.path;
+
+    defer if (effective.ptr != ref.path.ptr) allocator.free(effective);
+
+    if (try lookup(allocator, graph, from, effective, ref.kind)) |path| return path;
     if (ref.kind != .call) return null;
 
-    const last = std.fs.path.basenamePosix(ref.path);
+    const last = std.fs.path.basenamePosix(effective);
     const dot = std.mem.findScalarLast(u8, last, '.') orelse return null;
 
     if (dot == 0 or dot + 1 == last.len) return null;
 
-    return lookup(allocator, graph, from, ref.path[0 .. ref.path.len - last.len + dot], .call);
+    return lookup(allocator, graph, from, effective[0 .. effective.len - last.len + dot], .call);
+}
+
+fn expandLocal(allocator: std.mem.Allocator, path: []const u8, local_prefixes: []const scan.LocalPrefix) !?[]const u8 {
+    if (local_prefixes.len == 0 or path.len < 3 or path[0] != '@') return null;
+
+    const slash = std.mem.indexOfScalar(u8, path, '/') orelse return null;
+
+    if (slash < 2 or slash + 1 >= path.len) return null;
+
+    const name = path[1..slash];
+    const tail = path[slash + 1 ..];
+
+    for (local_prefixes) |p| {
+        if (!std.mem.eql(u8, p.name, name)) continue;
+
+        const target = std.mem.trimEnd(u8, p.target, "/");
+
+        if (target.len == 0 or std.mem.eql(u8, target, ".")) return try allocator.dupe(u8, tail);
+
+        return try std.fmt.allocPrint(allocator, "{s}/{s}", .{ target, tail });
+    }
+
+    return null;
 }
 
 fn lookup(allocator: std.mem.Allocator, graph: anytype, from: []const u8, path: []const u8, kind: scan.Kind) !?[]const u8 {

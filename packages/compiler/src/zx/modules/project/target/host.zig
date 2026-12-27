@@ -6,6 +6,8 @@ const source_index = @import("../../source_index.zig");
 const compiled = @import("../../compiled.zig");
 
 pub const PackageMatch = struct { first: ?usize = null, duplicate: bool = false };
+pub const LocalPrefix = struct { name: []const u8, target: []const u8 };
+pub const LocalPrefixIssue = struct { message: []const u8, bad_index: usize };
 pub const Target = union(enum) { source: []const u8, compiled: compiled.Target };
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
 pub const Route = @FieldType(Specifier.Classification, "route");
@@ -232,3 +234,68 @@ pub const Specifier = struct {
         };
     }
 };
+
+pub fn findLocalPrefixIssue(allocator: std.mem.Allocator, local_prefixes: []const LocalPrefix, pkg_prefixes: []const scopes.PathPrefix) std.mem.Allocator.Error!?LocalPrefixIssue {
+    if (local_prefixes.len == 0) return null;
+
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExpandLocalPrefix", "expand_local_prefix");
+    const Input = rule.ValueInput;
+    const LocalPrefixSlice = @FieldType(Input, "local_prefixes");
+    const PkgPrefixSlice = @FieldType(Input, "pkg_prefixes");
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const outcome = rule.executeCanonical(arena.allocator(), .{
+        .mode = .Validate,
+        .path = "",
+        .local_prefixes = zx.columns.view(LocalPrefixSlice, local_prefixes),
+        .pkg_prefixes = zx.columns.view(PkgPrefixSlice, pkg_prefixes),
+    }) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
+
+    if (outcome.kind != .Invalid) return null;
+
+    return .{
+        .message = try allocator.dupe(u8, outcome.issue.?),
+        .bad_index = if (outcome.bad_index) |idx| @intCast(idx) else 0,
+    };
+}
+
+pub fn validateLocalPrefixesWithSpans(allocator: std.mem.Allocator, local_prefixes: []const LocalPrefix, spans: []const zx.Span, pkg_prefixes: []const scopes.PathPrefix, reporter: *zx.Reporter, fallback_span: zx.Span) zx.Error!void {
+    const issue = (try findLocalPrefixIssue(allocator, local_prefixes, pkg_prefixes)) orelse return;
+
+    defer allocator.free(issue.message);
+
+    const span = if (issue.bad_index < spans.len) spans[issue.bad_index] else fallback_span;
+
+    return reporter.failOwned(allocator, .module, span, issue.message);
+}
+
+pub fn validateLocalPrefixes(allocator: std.mem.Allocator, local_prefixes: []const LocalPrefix, pkg_prefixes: []const scopes.PathPrefix, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
+    return validateLocalPrefixesWithSpans(allocator, local_prefixes, &.{}, pkg_prefixes, reporter, span);
+}
+
+pub fn expandLocalPrefix(allocator: std.mem.Allocator, path: []const u8, local_prefixes: []const LocalPrefix, reporter: *zx.Reporter, span: zx.Span) zx.Error![]const u8 {
+    if (local_prefixes.len == 0 or path.len < 3 or path[0] != '@') return path;
+
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExpandLocalPrefix", "expand_local_prefix");
+    const Input = rule.ValueInput;
+    const LocalPrefixSlice = @FieldType(Input, "local_prefixes");
+    const PkgPrefixSlice = @FieldType(Input, "pkg_prefixes");
+    const empty_pkg: []const scopes.PathPrefix = &.{};
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const outcome = rule.executeCanonical(arena.allocator(), .{
+        .mode = .Expand,
+        .path = path,
+        .local_prefixes = zx.columns.view(LocalPrefixSlice, local_prefixes),
+        .pkg_prefixes = zx.columns.view(PkgPrefixSlice, empty_pkg),
+    }) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
+
+    if (outcome.issue) |issue| return reporter.failOwned(allocator, .module, span, issue);
+    if (outcome.kind == .Expanded) return try allocator.dupe(u8, outcome.path);
+
+    return path;
+}

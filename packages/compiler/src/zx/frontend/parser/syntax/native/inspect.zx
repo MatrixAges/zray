@@ -10,7 +10,9 @@ export enum Query {
     Import,
     LocalBinding,
     SourceBinding,
-    FunctionName
+    FunctionName,
+    PrefixName,
+    PrefixPath
 }
 
 export type Input = {
@@ -30,7 +32,8 @@ export type Output = {
     has_store?: bool,
     function_start?: u64,
     body_start?: u64,
-    private_function_count?: u64
+    private_function_count?: u64,
+    prefix_count?: u64
 }
 
 export default function (in: Input): Output {
@@ -56,6 +59,7 @@ export default function (in: Input): Output {
             function_start: program.function_start,
             body_start,
             private_function_count: program.private_functions.length,
+            prefix_count: program.prefixes.length,
             span: local,
             text: barrel_finding
         }
@@ -73,6 +77,24 @@ export default function (in: Input): Output {
                 ImportKind.Function => 1,
                 _ => 2
             },
+            text: encoding.sliceBytes(source, item.path.start + 1, item.path.end - 1)
+        }
+    }
+
+    if (query == Query.PrefixName) {
+        const item = program.prefixes[row]
+
+        return {
+            span: item.name,
+            text: encoding.sliceBytes(source, item.name.start, item.name.end)
+        }
+    }
+
+    if (query == Query.PrefixPath) {
+        const item = program.prefixes[row]
+
+        return {
+            span: item.span,
             text: encoding.sliceBytes(source, item.path.start + 1, item.path.end - 1)
         }
     }

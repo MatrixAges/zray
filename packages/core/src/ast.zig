@@ -107,6 +107,12 @@ pub const Import = struct {
     span: Span,
 };
 
+pub const Prefix = struct {
+    name: Name,
+    path: []const u8,
+    span: Span,
+};
+
 pub const Contract = struct {
     kind: @import("syntax.zig").ContractKind,
     predicate: *const Expression,
@@ -134,6 +140,7 @@ pub const Program = struct {
     declarations: []const Declaration,
     constants: []const Constant = &.{},
     imports: []const Import = &.{},
+    prefixes: []const Prefix = &.{},
     has_store: bool = false,
     generator: bool = false,
     generator_return_type: ?*const Type = null,

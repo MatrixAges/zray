@@ -148,6 +148,28 @@ pub fn build(b: *std.Build) void {
 
     mp1_paths_step.dependOn(&b.addRunArtifact(mp1_paths_test).step);
     test_step.dependOn(mp1_paths_step);
+
+    const mp2_prefixes_step = b.step("test-mp2-prefixes", "Validate MP-2a ZX import prefix and RX <Prefix> local path prefixes");
+
+    const mp2_prefixes_mod = b.createModule(.{
+        .root_source_file = b.path("tests/modules/mp2_local_prefixes_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const mp2_prefixes_test = b.addTest(.{
+        .name = "mp2-prefixes-tests",
+        .root_module = mp2_prefixes_mod,
+    });
+
+    mp2_prefixes_step.dependOn(&b.addRunArtifact(mp2_prefixes_test).step);
+    test_step.dependOn(mp2_prefixes_step);
     test_step.dependOn(@import("build/import_order.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/runtime.zig").add(b, compiler, cli_dependency, target, optimize, suites.runtime));
     test_step.dependOn(@import("build/object_shorthand.zig").add(b, compiler, target, optimize, suites.runtime));

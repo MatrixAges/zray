@@ -3,7 +3,7 @@ import begin from "./begin"
 import fail from "./fail"
 import { ImportKind } from "./model"
 
-import type { Import, State } from "./model"
+import type { Import, Prefix, State } from "./model"
 
 export type Input = State
 
@@ -31,6 +31,21 @@ export default function (in: Input): Output {
             span,
             message: "expected a newline, closing block or end of source"
         })
+    }
+
+    if (in.control.is_prefix) {
+        const prefix_item: Prefix = {
+            name: {
+                start: in.control.prefix_name.start,
+                end: in.control.prefix_name.end
+            },
+            path: { start: in.control.path.start, end: in.control.path.end },
+            span: { start: in.control.opening.start, end: in.control.path.end }
+        }
+
+        const prefixes = in.prefixes.push(prefix_item).value
+
+        return begin({ ...in, prefixes })
     }
 
     const opening = { start: in.control.opening.start, end: in.control.opening.end }

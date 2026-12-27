@@ -240,11 +240,37 @@ fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !ResolvedImport 
         break :blk .{ imported.path, imported.span };
     };
 
+    var local_prefixes: []const compiler.project.LocalPrefix = &.{};
+
+    defer if (local_prefixes.len != 0) self.traversal.allocator.free(local_prefixes);
+
+    if (self.app_state_imports == null) {
+        const prefix_count: usize = switch (self.header.*) {
+            .native => |*result| result.value.parsed.header().prefixCount(),
+            .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().prefixCount() else unreachable,
+        };
+
+        if (prefix_count != 0) {
+            const items = try self.traversal.allocator.alloc(compiler.project.LocalPrefix, prefix_count);
+
+            for (0..prefix_count) |i| {
+                const prefix = switch (self.header.*) {
+                    .native => |*result| result.value.parsed.header().prefixAt(i),
+                    .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().prefixAt(i) else unreachable,
+                };
+
+                items[i] = .{ .name = prefix.name.text, .target = prefix.path };
+            }
+
+            local_prefixes = items;
+        }
+    }
+
     var reporter: zx.Reporter = .{};
 
     defer if (reporter.diagnostic) |d| d.deinit();
 
-    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imp_path, self.project, &reporter, imp_span) catch |err| {
+    const reference = compiler.project.resolveModuleReferenceWithPrefixes(self.traversal.allocator, owner, imp_path, self.project, local_prefixes, &reporter, imp_span) catch |err| {
         if (err == error.OutOfMemory or err == error.InternalOverflow) return err;
 
         return .{ .target = .Deferred, .path = "", .file = false, .compiled = null };

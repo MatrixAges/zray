@@ -2,7 +2,12 @@ import encoding from "std:encoding"
 import strings from "std:string"
 
 import { Target } from "@/rx/dependency_graph/reference/model"
-import { module_extension } from "@/zx/modules/path"
+import {
+    expandLocal,
+    LocalExpandKind,
+    LocalMode,
+    module_extension
+} from "@/zx/modules/path"
 import { Route as ImportRoute } from "@/zx/modules/project/target"
 
 import { invalid_reference, missing_reference, role_call } from "./const"
@@ -41,46 +46,102 @@ export default function (in: Input): Output {
         return send({ kind: DeliveryKind.Diagnostic, site, value: missing_reference })
     }
 
-    const is_std = strings.startsWith(reference, "std:")
+    const local_prefixes = scan.local_prefixes.or_empty
+
+    const local = match {
+        local_prefixes.is_not_empty => expandLocal({
+            mode: LocalMode.Expand,
+            path: reference,
+            local_prefixes,
+            pkg_prefixes: scan.path_prefixes.or_empty
+        }),
+        _ => ({ kind: LocalExpandKind.Unchanged, path: reference })
+    }
+
+    if (local.kind == LocalExpandKind.Invalid) {
+        return send({
+            kind: DeliveryKind.Diagnostic,
+            site,
+            value: local.issue ?? invalid_reference
+        })
+    }
+
+    const local_expanded = local.kind == LocalExpandKind.Expanded
+    const effective_ref = local_expanded ? local.path : reference
+    const is_std = strings.startsWith(effective_ref, "std:")
     const named_call = site.role == role_call && in.target == Target.Function
 
-    const std_member: string? = match {
-        is_std && named_call => member(reference),
+    const call_member: string? = match {
+        named_call => member(effective_ref),
         _ => null
     }
 
-    const std_base = match {
-        std_member.is_not_null =>
-            encoding.sliceBytes(reference, 0, reference.length - std_member.length - 1),
-        _ => reference
+    const base_ref = match {
+        call_member.is_not_null => encoding.sliceBytes(
+            effective_ref,
+            0,
+            effective_ref.length - call_member.length - 1
+        ),
+        _ => effective_ref
     }
 
     if (is_std && scan.discover) {
-        return send({ kind: DeliveryKind.Import, site, value: std_base })
+        return send({ kind: DeliveryKind.Import, site, value: base_ref })
     }
 
-    const route = resolve({
+    const package_allowed = in.package_allowed || is_std || local_expanded
+
+    const direct_route = resolve({
         directory: in.directory,
         root: in.root,
         from: in.owner,
         target: in.target,
-        package_allowed: in.package_allowed || is_std,
+        package_allowed,
         packages: scan.packages,
         package_prefixes: scan.package_prefixes,
         path_prefixes: scan.path_prefixes,
-        reference: is_std ? std_base : reference
+        reference: is_std ? base_ref : effective_ref
     })
+
+    const is_non_std_named = !is_std && named_call
+    const not_package = direct_route.kind != Kind.Package
+
+    const try_base_pkg = (
+        - is_non_std_named
+        - and call_member.is_not_null
+        - and not_package
+    )
+
+    const pkg_candidate = match {
+        try_base_pkg => resolve({
+            directory: in.directory,
+            root: in.root,
+            from: in.owner,
+            target: in.target,
+            package_allowed,
+            packages: scan.packages,
+            package_prefixes: scan.package_prefixes,
+            path_prefixes: scan.path_prefixes,
+            reference: base_ref
+        }),
+        _ => direct_route
+    }
+
+    const base_matched_pkg = try_base_pkg && pkg_candidate.kind == Kind.Package
+    const route = base_matched_pkg ? pkg_candidate : direct_route
 
     switch (route.kind) {
         case Kind.Package:
             const selection = route.pick("first", "duplicate")
-            const target_ref = is_std ? std_base : reference
+            const target_ref = (is_std || base_matched_pkg) ? base_ref : effective_ref
+            const is_named = (is_std || base_matched_pkg) && call_member.is_not_null
 
             if (scan.discover) {
                 return send({
                     kind: DeliveryKind.Import,
                     site,
                     value: target_ref,
+                    named: is_named,
                     selection
                 })
             } else {
@@ -97,7 +158,7 @@ export default function (in: Input): Output {
                     reference: target_ref,
                     site,
                     route: import_route,
-                    named: std_member.is_not_null,
+                    named: is_named,
                     ...selection
                 })
             }
@@ -105,7 +166,7 @@ export default function (in: Input): Output {
             const named = site.role == role_call && in.target == Target.Function
 
             const export_name: string? = match {
-                named => member(reference),
+                named => member(effective_ref),
                 _ => null
             }
 
@@ -126,7 +187,7 @@ export default function (in: Input): Output {
                 return register({
                     registration,
                     site,
-                    path: strings.join("", [reference, module_extension]),
+                    path: strings.join("", [effective_ref, module_extension]),
                     member_width: export_name.is_null ? null : export_name.length
                 })
             }

@@ -1,6 +1,13 @@
 import encoding from "std:encoding"
 
-import { role_dependency, Kind as DeliveryKind } from "../references"
+import { expandLocal, LocalExpandKind, LocalMode } from "@/zx/modules/path"
+
+import {
+    invalid_reference,
+    role_dependency,
+    send,
+    Kind as DeliveryKind
+} from "../references"
 import classifyImport from "./classify"
 
 import type { Imports, Scan, ReferenceDelivery, Site } from "../references"
@@ -13,12 +20,13 @@ export default function (in: Input): Output {
     const { scan, imports } = in
 
     const deliveries: ReferenceDelivery[] = []
+    const local_prefixes = imports.prefixes.or_empty
 
     return loop({ index: 0, done: false, deliveries }, {
         while: state => state.index < imports.rows.length && !state.done,
         next: state => {
             const row = imports.rows[state.index]
-            const reference = encoding.sliceBytes(
+            const raw_ref = encoding.sliceBytes(
                 imports.source,
                 row.path.start + 1,
                 row.path.end - 1
@@ -30,7 +38,29 @@ export default function (in: Input): Output {
                 role: role_dependency
             }
 
-            const delivery = classifyImport({ scan, reference, site })
+            const local = match {
+                local_prefixes.is_not_empty => expandLocal({
+                    mode: LocalMode.Expand,
+                    path: raw_ref,
+                    local_prefixes,
+                    pkg_prefixes: scan.path_prefixes.or_empty
+                }),
+                _ => ({ kind: LocalExpandKind.Unchanged, path: raw_ref })
+            }
+
+            const delivery = match local.kind {
+                LocalExpandKind.Invalid => send({
+                    kind: DeliveryKind.Diagnostic,
+                    site,
+                    value: local.issue ?? invalid_reference
+                }),
+                LocalExpandKind.Expanded => classifyImport({
+                    scan,
+                    reference: local.path,
+                    site
+                }),
+                _ => classifyImport({ scan, reference: raw_ref, site })
+            }
 
             state.deliveries = state.deliveries.push(delivery).value
             state.index += 1

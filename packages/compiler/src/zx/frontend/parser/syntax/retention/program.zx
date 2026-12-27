@@ -50,6 +50,7 @@ export default function (in: Input): Output {
             - add rows([syntax.tokens.length, layout.tokens])
             - add rows([syntax.comments.length, layout.comments])
             - add rows([syntax.imports.length, layout.imports])
+            - add rows([syntax.prefixes.length, layout.prefixes])
             - add rows([syntax.import_names.length, layout.import_names])
             - add rows([syntax.import_sources.length, layout.import_sources])
             - add rows([syntax.declarations.length, layout.declarations])
@@ -97,6 +98,13 @@ export default function (in: Input): Output {
             imports: syntax.imports.map(
                 item => ({
                     ...item,
+                    path: copySpan(item.path),
+                    span: copySpan(item.span)
+                })
+            ).value,
+            prefixes: syntax.prefixes.map(
+                item => ({
+                    name: copySpan(item.name),
                     path: copySpan(item.path),
                     span: copySpan(item.span)
                 })
