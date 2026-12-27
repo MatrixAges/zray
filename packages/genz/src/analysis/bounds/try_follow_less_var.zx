@@ -1,0 +1,80 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import followLessVar from "./follow_less_var"
+import { no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type State = {
+    id: u32,
+    steps: u64,
+    ops: BinaryOperator[],
+    amounts: u64[],
+    base: u64,
+    fact_idx: u32,
+    valid: bool,
+    done: bool,
+    conditional: bool,
+    proj_field?: u32,
+    proj_limit: u64,
+    scope_aliases?: Alias[],
+    used_less_var: bool,
+    less_var_fact: u32
+}
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    local_facts: Fact[],
+    ca: CondAssumptions,
+    depth: u64
+}
+
+export default function tryFollowLessVar(
+    input: Input,
+    mut cur: State,
+    target: { key: PathKey, cur_id: u32 }
+): bool {
+    if (cur.used_less_var || !target.key.valid) {
+        return false
+    }
+
+    const lv = followLessVar({
+        expressions: input.expressions,
+        aliases: input.aliases,
+        facts: input.facts,
+        index: input.index,
+        local_facts: input.local_facts,
+        key: target.key,
+        cur_id: target.cur_id
+    })
+
+    if (lv.is_null) {
+        return false
+    }
+
+    if (lv.len.is_positive && cur.ops.length >= 8) {
+        return false
+    }
+
+    const has_len = lv.len.is_positive
+    const len_amt = lv.len
+    const rhs_expr = lv.rhs_expr
+    const lvf = lv.fact_idx != no_fact ? lv.fact_idx : cur.less_var_fact
+
+    if (has_len) {
+        cur.ops = cur.ops.push(BinaryOperator.Subtract).value
+        cur.amounts = cur.amounts.push(len_amt).value
+    }
+
+    cur.id = rhs_expr
+    cur.used_less_var = true
+    cur.less_var_fact = lvf
+
+    return true
+}

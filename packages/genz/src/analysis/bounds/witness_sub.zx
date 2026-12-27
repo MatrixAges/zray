@@ -12,6 +12,7 @@ import isUnsigned from "./unsigned"
 import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Alias, Fact, PathKey } from "./model"
 import type { Witness } from "./witness_model"
 
@@ -19,7 +20,8 @@ export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
-    witness: Witness
+    witness: Witness,
+    types?: Types
 }
 
 export type Output = bool
@@ -86,7 +88,12 @@ export default function (in: Input): Output {
         })
 
         return checkArrSub(
-            { expressions, aliases, facts },
+            {
+                expressions,
+                aliases,
+                facts,
+                types: in.types
+            },
             arr,
             { b_val: b.value, b_key: b.key, lb },
             witness
@@ -156,7 +163,12 @@ export default function (in: Input): Output {
 }
 
 function checkArrSub(
-    ctx: { expressions: Expressions, aliases: Alias[], facts: Fact[] },
+    ctx: {
+        expressions: Expressions,
+        aliases: Alias[],
+        facts: Fact[],
+        types?: Types
+    },
     arr: PathKey,
     rhs: { b_val: u32, b_key: PathKey, lb: u64? },
     witness: Witness
@@ -170,7 +182,8 @@ function checkArrSub(
     if (rhs.lb.is_not_null) {
         const slen = staticLength({
             expressions,
-            id: expressions.lhs[arr.symbol]
+            id: expressions.lhs[arr.symbol],
+            types: ctx.types
         })
 
         if (witness.fact_a == no_fact) {

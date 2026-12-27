@@ -1,0 +1,54 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import source from "./source"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type CondKey = { key: PathKey, negated: bool }
+
+export type Input = { expressions: Expressions, aliases: Alias[], id: u32 }
+
+export type Output = CondKey?
+
+export default function (in: Input): Output {
+    const { expressions, aliases } = in
+
+    const res = loop({
+        id: in.id,
+        negated: false,
+        steps: 0,
+        done: false
+    }, {
+        while: s => !s.done && s.steps < 8,
+        next: s => {
+            const r = source({ expressions, aliases, id: s.id })
+            const cur = r.value
+
+            const is_not =
+                expressions.kinds[cur] == ExpressionKind.Unary &&
+                decodeUnaryOperator(expressions.rhs[cur]) == UnaryOperator.Not
+
+            if (is_not) {
+                s.id = expressions.lhs[cur]
+                s.negated = !s.negated
+                s.steps += 1
+            } else {
+                s.done = true
+            }
+        }
+    })
+
+    if (!res.done) {
+        return null
+    }
+
+    const final_src = source({ expressions, aliases, id: res.id })
+
+    if (!final_src.key.valid) {
+        return null
+    }
+
+    return { key: final_src.key, negated: res.negated }
+}

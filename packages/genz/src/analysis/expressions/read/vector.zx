@@ -1,5 +1,14 @@
-import { emitOrigin } from "@/analysis/lower_state/emit"
-import { builtin, initialize, integer, subscript } from "@/ast/context"
+import { requireAllocation } from "memory"
+
+import { emitMaterialize, emitOrigin } from "@/analysis/lower_state/emit"
+import { Representation } from "@/ast/builder/types"
+import {
+    builtin,
+    fixedArray,
+    initialize,
+    integer,
+    subscript
+} from "@/ast/context"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
 import { invoke, publish } from "../../vector_runtime"
@@ -27,26 +36,47 @@ export default function (in: Input): Output {
         }
     }
 
-    const state = initialize(emitOrigin(emit))
-
     if (index_target.is_not_null && source.proven) {
+        const elem = emitMaterialize({
+            state: emit,
+            type_id: source.type_id,
+            representation: Representation.Type
+        })
+
+        requireAllocation(elem.valid)
+
+        const lanes = integer({
+            state: initialize(emitOrigin(elem.state)),
+            value: members.type_second[target_type]
+        })
+
+        const array = fixedArray({
+            state: lanes.state,
+            length: lanes.id,
+            element: elem.id
+        })
+
+        const cast = builtin({
+            state: array.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [array.id, index_target]
+        })
+
         const index = builtin({
-            state,
+            state: cast.state,
             name: ExpressionsBuiltinName.IntCast,
             arguments: [value]
         })
 
         const published = publish({
-            emit,
-            node: subscript({
-                state: index.state,
-                target: index_target,
-                index: index.id
-            })
+            emit: elem.state,
+            node: subscript({ state: index.state, target: cast.id, index: index.id })
         })
 
         return { emit: published.emit, expression: published.root }
     }
+
+    const state = initialize(emitOrigin(emit))
 
     if (index_target.is_not_null) {
         const published = publish({

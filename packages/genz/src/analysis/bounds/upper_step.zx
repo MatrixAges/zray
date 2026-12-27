@@ -6,16 +6,23 @@ import {
 } from "core/expression_table/kinds"
 
 import binaryBound from "./binary_bound"
-import factUpper from "./fact_upper"
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
 import literal from "./literal"
+import lookupFactUpper from "./lookup_fact_upper"
 import source from "./source"
+import tryFollowLessVar from "./try_follow_less_var"
 import isUnsigned from "./unsigned"
 import unsignedLimits from "./unsigned_limits"
+import stepProjected from "./upper_step_projected"
 import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
 import type { FactIndex } from "./fact_index"
-import type { Alias, Fact, PathKey } from "./model"
+import type { Alias, Fact } from "./model"
+import type { Input as StepCtx, State } from "./try_follow_less_var"
 
 export type Input = {
     expressions: Expressions,
@@ -23,7 +30,10 @@ export type Input = {
     facts: Fact[],
     index?: FactIndex,
     local_facts: Fact[],
+    ca: CondAssumptions,
     root: u32,
+    proj_field?: u32,
+    proj_limit: u64,
     depth: u64
 }
 
@@ -36,16 +46,17 @@ export type Output = {
     fact_idx: u32,
     valid: bool,
     done: bool,
-    conditional: bool
+    conditional: bool,
+    proj_field?: u32,
+    proj_limit: u64
 }
 
 export default function (in: Input): Output {
-    const { expressions, aliases } = in
-
     const empty_ops: BinaryOperator[] = []
     const empty_amounts: u64[] = []
+    const no_aliases: Alias[]? = null
 
-    return loop({
+    const res = loop({
         id: in.root,
         steps: 0,
         ops: empty_ops,
@@ -54,114 +65,244 @@ export default function (in: Input): Output {
         fact_idx: no_fact,
         valid: false,
         conditional: false,
-        done: false
+        done: false,
+        proj_field: in.proj_field,
+        proj_limit: in.proj_limit,
+        scope_aliases: no_aliases,
+        used_less_var: false,
+        less_var_fact: no_fact
     }, {
         while: s => !s.done && s.steps < 24,
         next: s => {
             s.steps += 1
 
-            const resolved = source({ expressions, aliases, id: s.id })
-            const id = resolved.value
-            const type_id = expressions.types[id]
+            const cur_aliases = s.scope_aliases ?? in.aliases
 
-            if (!isUnsigned(type_id)) {
-                s.done = true
-                s.valid = false
-            } else if (expressions.kinds[id] == ExpressionKind.Integer) {
-                const value = literal({ expressions, id })
+            const step_ctx: StepCtx = {
+                expressions: in.expressions,
+                aliases: cur_aliases,
+                facts: in.facts,
+                index: in.index,
+                local_facts: in.local_facts,
+                ca: in.ca,
+                depth: in.depth
+            }
 
-                s.done = true
-                s.valid = value.is_not_null
-                s.base = value.or_zero
-                s.fact_idx = no_fact
+            if (s.proj_field.is_not_null) {
+                stepProjected(step_ctx, mut s)
             } else {
-                const type_max = unsignedLimits(type_id).maximum
-                const known = lookupFactUpper(in, resolved.key)
-                const use_known = known.is_not_null && known.bound < type_max
-                const maximum: u64 = use_known ? known.bound : type_max
-                const max_fact: u32 = use_known ? known.fact_idx : no_fact
-
-                if (expressions.kinds[id] == ExpressionKind.Unary) {
-                    const uop = decodeUnaryOperator(expressions.rhs[id])
-                    const operand = expressions.lhs[id]
-                    const operand_type = expressions.types[operand]
-
-                    if (uop == UnaryOperator.Widen) {
-                        if (isUnsigned(operand_type)) {
-                            s.id = operand
-                        } else {
-                            s.done = true
-                            s.valid = false
-                        }
-                    } else {
-                        const bit_count =
-                            uop == UnaryOperator.IntClz ||
-                            uop == UnaryOperator.IntCtz ||
-                            uop == UnaryOperator.IntPopCount
-
-                        s.done = true
-                        s.valid = true
-
-                        if (bit_count && isUnsigned(operand_type)) {
-                            const width = unsignedLimits(operand_type).width
-
-                            s.base = width <= maximum ? width : maximum
-                            s.fact_idx = width <= maximum ? no_fact : max_fact
-                        } else {
-                            s.base = maximum
-                            s.fact_idx = max_fact
-                        }
-                    }
-                } else if (expressions.kinds[id] == ExpressionKind.Conditional) {
-                    s.id = id
-                    s.conditional = in.depth < 4
-                    s.base = maximum
-                    s.fact_idx = max_fact
-                    s.done = true
-                    s.valid = true
-                } else if (expressions.kinds[id] != ExpressionKind.Binary) {
-                    s.done = true
-                    s.valid = true
-                    s.base = maximum
-                    s.fact_idx = max_fact
-                } else {
-                    const result = binaryBound({
-                        expressions,
-                        aliases,
-                        id,
-                        maximum,
-                        stop: known.is_not_null
-                    })
-
-                    const step = result.step
-
-                    if (step.is_not_null) {
-                        s.ops = s.ops.push(step.op).value
-                        s.amounts = s.amounts.push(step.amt).value
-                        s.id = step.id
-                    } else {
-                        s.done = true
-                        s.valid = true
-                        s.base = result.base
-                        s.fact_idx = result.base < maximum ? no_fact : max_fact
-                    }
-                }
+                stepScalar(step_ctx, mut s)
             }
         }
     })
+
+    return res.omit("scope_aliases", "used_less_var", "less_var_fact")
 }
 
-function lookupFactUpper(input: Input, key: PathKey): { bound: u64, fact_idx: u32 }? {
-    const outer = factUpper({ facts: input.facts, index: input.index, key })
-    const local = factUpper({ facts: input.local_facts, key })
+function stepScalar(ctx: StepCtx, mut cur: State): void {
+    const { expressions } = ctx
 
-    if (local.is_null) {
-        return outer
+    const resolved = source({ expressions, aliases: ctx.aliases, id: cur.id })
+    const id = resolved.value
+    const type_id = expressions.types[id]
+
+    if (!isUnsigned(type_id)) {
+        cur.done = true
+        cur.valid = false
+
+        return
     }
 
-    if (outer.is_null || local.bound <= outer.bound) {
-        return { bound: local.bound, fact_idx: no_fact }
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Integer) {
+        const value = literal({ expressions, id })
+
+        cur.done = true
+        cur.valid = value.is_not_null
+        cur.base = value.or_zero
+        cur.fact_idx = cur.less_var_fact
+
+        return
     }
 
-    return outer
+    const type_max = unsignedLimits(type_id).maximum
+
+    const known = lookupFactUpper({
+        facts: ctx.facts,
+        index: ctx.index,
+        local_facts: ctx.local_facts,
+        key: resolved.key
+    })
+
+    const use_known = known.is_not_null && known.bound < type_max
+    const maximum: u64 = use_known ? known.bound : type_max
+    const max_fact: u32 = use_known ? known.fact_idx : no_fact
+
+    if (kind == ExpressionKind.Unary) {
+        stepUnary(expressions, mut cur, { id, maximum, max_fact })
+
+        return
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const ck = condKey({
+            expressions,
+            aliases: ctx.aliases,
+            id: expressions.rhs[id]
+        })
+
+        const matched = match {
+            ck.is_not_null => condAssume({
+                ca: ctx.ca,
+                action: CondAction.Match(ck.key)
+            }).matched,
+            _ => null
+        }
+
+        if (ck.is_not_null && matched.is_not_null) {
+            const first: u64 = expressions.lhs[id]
+            const take_yes = matched != ck.negated
+
+            cur.id = expressions.extra[first + (take_yes ? 0 : 1)]
+
+            return
+        }
+
+        const fidx = cur.less_var_fact != no_fact ? cur.less_var_fact : max_fact
+
+        cur.id = id
+        cur.conditional = ctx.depth < 4
+        cur.base = maximum
+        cur.fact_idx = fidx
+        cur.done = true
+        cur.valid = true
+
+        return
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const base = source({
+            expressions,
+            aliases: ctx.aliases,
+            id: expressions.lhs[id]
+        })
+
+        const bk = expressions.kinds[base.value]
+        const proj_ok = bk == ExpressionKind.Conditional || bk == ExpressionKind.Scope
+        const can_proj = proj_ok && (known.is_null || ctx.ca.len.is_positive)
+
+        if (can_proj) {
+            cur.id = base.value
+            cur.proj_field = expressions.rhs[id]
+            cur.proj_limit = maximum
+
+            return
+        }
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const result = binaryBound({
+            expressions,
+            aliases: ctx.aliases,
+            id,
+            maximum,
+            stop: known.is_not_null || cur.ops.length >= 8
+        })
+
+        if (result.step.is_not_null) {
+            const step_op = result.step.op
+            const step_amt = result.step.amt
+            const step_id = result.step.id
+
+            cur.ops = cur.ops.push(step_op).value
+            cur.amounts = cur.amounts.push(step_amt).value
+            cur.id = step_id
+
+            return
+        }
+
+        if (known.is_null || ctx.ca.len.is_positive) {
+            if (tryFollowLessVar(ctx, mut cur, { key: resolved.key, cur_id: id })) {
+                return
+            }
+        }
+
+        const fidx = match {
+            cur.less_var_fact != no_fact => cur.less_var_fact,
+            result.base < maximum => no_fact,
+            _ => max_fact
+        }
+
+        cur.done = true
+        cur.valid = true
+        cur.base = result.base
+        cur.fact_idx = fidx
+
+        return
+    }
+
+    if (known.is_null || ctx.ca.len.is_positive) {
+        if (tryFollowLessVar(ctx, mut cur, { key: resolved.key, cur_id: id })) {
+            return
+        }
+    }
+
+    const fidx = cur.less_var_fact != no_fact ? cur.less_var_fact : max_fact
+
+    cur.done = true
+    cur.valid = true
+    cur.base = maximum
+    cur.fact_idx = fidx
+}
+
+function stepUnary(
+    expressions: Expressions,
+    mut cur: State,
+    info: { id: u32, maximum: u64, max_fact: u32 }
+): void {
+    const uop = decodeUnaryOperator(expressions.rhs[info.id])
+    const operand = expressions.lhs[info.id]
+    const operand_type = expressions.types[operand]
+
+    if (uop == UnaryOperator.Widen) {
+        if (isUnsigned(operand_type)) {
+            cur.id = operand
+        } else {
+            cur.done = true
+            cur.valid = false
+        }
+
+        return
+    }
+
+    const bit_count =
+        uop == UnaryOperator.IntClz ||
+        uop == UnaryOperator.IntCtz ||
+        uop == UnaryOperator.IntPopCount
+
+    if (bit_count && isUnsigned(operand_type)) {
+        const width = unsignedLimits(operand_type).width
+        const base = width <= info.maximum ? width : info.maximum
+
+        const fidx = match {
+            cur.less_var_fact != no_fact => cur.less_var_fact,
+            width <= info.maximum => no_fact,
+            _ => info.max_fact
+        }
+
+        cur.done = true
+        cur.valid = true
+        cur.base = base
+        cur.fact_idx = fidx
+
+        return
+    }
+
+    const fidx = cur.less_var_fact != no_fact ? cur.less_var_fact : info.max_fact
+
+    cur.done = true
+    cur.valid = true
+    cur.base = info.maximum
+    cur.fact_idx = fidx
 }

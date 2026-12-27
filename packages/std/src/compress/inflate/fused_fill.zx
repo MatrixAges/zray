@@ -23,8 +23,8 @@ export default function fillFused(in: Input): Output {
         next: s => {
             const bits = lens[s.i]
 
-            if (bits.is_positive) {
-                s.bins[bits & 15] += 1
+            if (bits.is_positive && bits <= 15) {
+                s.bins[bits] += 1
             }
 
             s.i += 1
@@ -35,9 +35,9 @@ export default function fillFused(in: Input): Output {
     const codes = loop({ bits: 1, code: 0, bins: counts }, {
         while: s => s.bits <= width,
         next: s => {
-            const count = s.bins[s.bits & 15]
+            const count = s.bins[s.bits]
 
-            s.bins[s.bits & 15] = s.code
+            s.bins[s.bits] = s.code
             s.code = (s.code + count) << 1
             s.bits += 1
         },
@@ -55,17 +55,17 @@ export default function fillFused(in: Input): Output {
             const bits: u64 = lens[s.sym]
 
             if (bits.is_positive && bits <= width) {
-                const code = s.codes[bits & 15]
+                const code = s.codes[bits]
                 const rev = code.bit_reverse >> ((64 - bits) & 63)
                 const stride: u64 = 1 << (bits & 63)
                 const entry = symbolStep(s.sym, bits, back)
 
-                s.codes[bits & 15] += 1
+                s.codes[bits] += 1
 
                 const filled = loop({ i: rev, totals: s.totals, steps: s.steps }, {
                     while: f => f.i < size,
                     next: f => {
-                        const slot = back ? 4096 + (f.i & 1023) : f.i & 4095
+                        const slot = back ? 4096 + f.i : f.i
 
                         f.totals[slot] = entry.total
                         f.steps[slot] = entry.step

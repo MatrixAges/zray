@@ -13,6 +13,7 @@ import source from "./source"
 import staticLength from "./static_length"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
 
@@ -21,7 +22,8 @@ export type Input = {
     id: u64,
     aliases: Alias[],
     facts: Fact[],
-    index?: FactIndex
+    index?: FactIndex,
+    types?: Types
 }
 
 export type Output = { aliases: Alias[], new_facts: Fact[] }
@@ -58,7 +60,11 @@ export default function (in: Input): Output {
             const field = tuple ? integers.narrow(s.pos) : expressions.extra[row + 1]
             const value = expressions.extra[tuple ? row : row + 1 + count]
             const origin = source({ expressions, aliases, id: value })
-            const length = staticLength({ expressions, id: origin.value })
+            const length = staticLength({
+                expressions,
+                id: origin.value,
+                types: in.types
+            })
             const okind = expressions.kinds[origin.value]
             const aggregate =
                 okind == ExpressionKind.Tuple || okind == ExpressionKind.Object
@@ -129,7 +135,8 @@ export default function (in: Input): Output {
                                 facts,
                                 index: in.index,
                                 expr_id: value,
-                                target_key: param_key
+                                target_key: param_key,
+                                types: in.types
                             })
                         ).value
                         .concat(
@@ -139,7 +146,8 @@ export default function (in: Input): Output {
                                 facts,
                                 index: in.index,
                                 expr_id: value,
-                                target_key: cond_key
+                                target_key: cond_key,
+                                types: in.types
                             })
                         ).value
                 }

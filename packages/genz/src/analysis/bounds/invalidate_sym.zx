@@ -1,0 +1,43 @@
+import { max_u32 } from "core/const"
+
+import { FactKind } from "./model"
+
+import type { Alias, Fact } from "./model"
+
+export type Input = { facts: Fact[], aliases: Alias[], symbol: u64 }
+
+export type Output = { facts: Fact[], aliases: Alias[] }
+
+export default function (in: Input): Output {
+    const sym = in.symbol
+
+    const facts = loop({ facts: in.facts, k: 0 }, {
+        while: a => a.k < a.facts.length,
+        next: a => {
+            const fact = a.facts[a.k]
+            const idx = fact.idx.valid && fact.idx.symbol == sym
+            const arr = fact.arr.valid && fact.arr.symbol == sym
+
+            if (idx || arr) {
+                a.facts[a.k] = { ...fact, kind: FactKind.Invalidated }
+            }
+
+            a.k += 1
+        },
+        return: a => a.facts
+    })
+
+    const aliases = loop({ aliases: in.aliases, j: 0 }, {
+        while: a => a.j < a.aliases.length,
+        next: a => {
+            if (a.aliases[a.j].symbol == sym) {
+                a.aliases[a.j] = { symbol: max_u32, value: 0, field: null }
+            }
+
+            a.j += 1
+        },
+        return: a => a.aliases
+    })
+
+    return { facts, aliases }
+}

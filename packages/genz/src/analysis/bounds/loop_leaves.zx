@@ -6,6 +6,12 @@ import source from "./source"
 import type { Expressions } from "core/expression_table/model"
 import type { Alias } from "./model"
 
+export type Leaf = { id: u32, aliases: Alias[] }
+
+export type StackEntry = { id: u32, alias_len: u64 }
+
+export type SeenNode = { id: u32, extra: Alias[] }
+
 export type Input = {
     expressions: Expressions,
     aliases: Alias[],
@@ -13,16 +19,18 @@ export type Input = {
     param: u32
 }
 
-export type Output = { valid: bool, leaves: u32[], aliases: Alias[] }
+export type Output = { valid: bool, leaves: Leaf[] }
 
 export default function (in: Input): Output {
     const { expressions, body, param } = in
 
-    const leaves: u32[] = []
-    const seen: u32[] = []
+    const base_len = in.aliases.length
+    const leaves: Leaf[] = []
+    const seen: SeenNode[] = []
+    const start: StackEntry = { id: body, alias_len: base_len }
 
     return loop({
-        stack: [body],
+        stack: [start],
         leaves,
         seen,
         aliases: copy(in.aliases),
@@ -31,19 +39,35 @@ export default function (in: Input): Output {
     }, {
         while: s => s.valid && s.stack.is_not_empty,
         next: s => {
-            if (s.steps >= 512) {
+            if (s.steps >= 1024) {
                 s.valid = false
             } else {
                 const cur = s.stack[s.stack.length - 1]
 
                 s.stack = s.stack.pop().value
+                s.aliases = loop({ list: s.aliases }, {
+                    while: a => a.list.length > cur.alias_len,
+                    next: a => {
+                        a.list = a.list.pop().value
+                    },
+                    return: a => a.list
+                })
                 s.steps += 1
 
-                const resolved = source({ expressions, aliases: s.aliases, id: cur })
+                const resolved = source({ expressions, aliases: s.aliases, id: cur.id })
                 const id = resolved.value
 
-                if (!s.seen.some(v => v == id)) {
-                    s.seen = s.seen.push(id).value
+                if (!alreadySeen(
+                    s.seen,
+                    id,
+                    s.aliases,
+                    base_len
+                )) {
+                    s.seen = s.seen.push({
+                        id,
+                        extra: copySuffix(s.aliases, base_len)
+                    }).value
+
                     const kind = expressions.kinds[id]
                     const first: u64 = expressions.lhs[id]
                     const count: u64 = expressions.rhs[id]
@@ -73,25 +97,79 @@ export default function (in: Input): Output {
                             },
                             return: a => a.list
                         })
-                        s.stack = s.stack.push(expressions.extra[first]).value
+                        s.stack = s.stack.push({
+                            id: expressions.extra[first],
+                            alias_len: s.aliases.length
+                        }).value
                     } else if (kind == ExpressionKind.Conditional) {
                         s.stack = s.stack
-                            .push(expressions.extra[first]).value
-                            .push(expressions.extra[first + 1]).value
+                            .push({
+                                id: expressions.extra[first + 1],
+                                alias_len: cur.alias_len
+                            }).value
+                            .push({
+                                id: expressions.extra[first],
+                                alias_len: cur.alias_len
+                            }).value
                     } else if (
                         kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
                     ) {
-                        s.leaves = s.leaves.push(id).value
-                        s.valid = s.leaves.length <= 16
+                        s.leaves = s.leaves.push({ id, aliases: copy(s.aliases) }).value
+                        s.valid = s.leaves.length <= 32
                     } else if (is_param_ref) {
-                        s.leaves = s.leaves.push(id).value
-                        s.valid = s.leaves.length <= 16
+                        s.leaves = s.leaves.push({ id, aliases: copy(s.aliases) }).value
+                        s.valid = s.leaves.length <= 32
                     } else {
                         s.valid = false
                     }
                 }
             }
         },
-        return: s => ({ valid: s.valid, leaves: s.leaves, aliases: s.aliases })
+        return: s => ({ valid: s.valid, leaves: s.leaves })
     })
+}
+
+function copySuffix(aliases: Alias[], base_len: u64): Alias[] {
+    if (aliases.length <= base_len) {
+        return []
+    }
+
+    const out: Alias[] = Array.withCapacity(aliases.length - base_len)
+
+    return loop({ out, pos: base_len }, {
+        while: s => s.pos < aliases.length,
+        next: s => {
+            s.out = s.out.appendAssumeCapacity(aliases[s.pos])
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function alreadySeen(
+    seen: SeenNode[],
+    id: u32,
+    aliases: Alias[],
+    base_len: u64
+): bool {
+    const extra_len = aliases.length > base_len ? aliases.length - base_len : 0
+
+    return seen.some(
+        node =>
+            node.id == id &&
+            node.extra.length == extra_len &&
+            loop({ i: 0, same: true }, {
+                while: s => s.same && s.i < extra_len,
+                next: s => {
+                    const a = node.extra[s.i]
+                    const b = aliases[base_len + s.i]
+
+                    s.same = a.symbol == b.symbol &&
+                        a.value == b.value &&
+                        a.field == b.field
+                    s.i += 1
+                },
+                return: s => s.same
+            })
+    )
 }

@@ -1,0 +1,219 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import member from "./member"
+import source from "./source"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Leaf } from "./loop_leaves"
+import type { Alias } from "./model"
+
+export type FieldUpdate = { expr: u32, aliases: Alias[] }
+
+export type UpdateStep = { id: u32, alias_len: u64, proj_field?: u32 }
+
+export type Input = {
+    expressions: Expressions,
+    param: u32,
+    field: u32,
+    leaves: Leaf[]
+}
+
+export type Output = { valid: bool, updates: FieldUpdate[] }
+
+export default function (in: Input): Output {
+    const empty: FieldUpdate[] = []
+
+    return loop({ pos: 0, valid: true, updates: empty }, {
+        while: s => s.valid && s.pos < in.leaves.length,
+        next: s => {
+            const leaf = in.leaves[s.pos]
+            const k = in.expressions.kinds[leaf.id]
+
+            if (k != ExpressionKind.Object && k != ExpressionKind.Tuple) {
+                s.pos += 1
+            } else {
+                const m = member({
+                    expressions: in.expressions,
+                    id: leaf.id,
+                    field: in.field
+                })
+
+                if (m.is_null) {
+                    s.valid = false
+                } else {
+                    const branch = collectLeafUpdates(in, leaf, m)
+
+                    s.updates = s.updates.concat(branch.updates).value
+                    s.valid = branch.valid && s.updates.length <= 32
+                    s.pos += 1
+                }
+            }
+        },
+        return: s => ({ valid: s.valid, updates: s.updates })
+    })
+}
+
+function collectLeafUpdates(req: Input, leaf: Leaf, root: u32): Output {
+    const { expressions, param, field } = req
+
+    const empty_updates: FieldUpdate[] = []
+    const no_proj: u32? = null
+
+    const start: UpdateStep = {
+        id: root,
+        alias_len: leaf.aliases.length,
+        proj_field: no_proj
+    }
+
+    return loop({
+        stack: [start],
+        aliases: copy(leaf.aliases),
+        updates: empty_updates,
+        steps: 0,
+        valid: true
+    }, {
+        while: s => s.valid && s.stack.is_not_empty,
+        next: s => {
+            if (s.steps >= 256) {
+                s.valid = false
+            } else {
+                const step = s.stack[s.stack.length - 1]
+
+                s.stack = s.stack.pop().value
+                s.aliases = loop({ list: s.aliases }, {
+                    while: a => a.list.length > step.alias_len,
+                    next: a => {
+                        a.list = a.list.pop().value
+                    },
+                    return: a => a.list
+                })
+                s.steps += 1
+
+                const r = source({ expressions, aliases: s.aliases, id: step.id })
+                const id = r.value
+                const ek = expressions.kinds[id]
+                const first: u64 = expressions.lhs[id]
+                const count: u64 = expressions.rhs[id]
+
+                if (ek == ExpressionKind.Scope) {
+                    s.aliases = loop({ list: s.aliases, i: 0 }, {
+                        while: a => a.i < count,
+                        next: a => {
+                            const sym =
+                                decodeOptional(expressions.extra[first + 1 + a.i])
+
+                            if (sym.is_not_null) {
+                                const val_slot = first + 1 + count + a.i
+
+                                a.list = a.list.push({
+                                    symbol: sym,
+                                    value: expressions.extra[val_slot]
+                                }).value
+                            }
+
+                            a.i += 1
+                        },
+                        return: a => a.list
+                    })
+                    s.stack = s.stack.push({
+                        id: expressions.extra[first],
+                        alias_len: s.aliases.length,
+                        proj_field: step.proj_field
+                    }).value
+                } else if (ek == ExpressionKind.Conditional) {
+                    s.stack = s.stack
+                        .push({
+                            id: expressions.extra[first + 1],
+                            alias_len: step.alias_len,
+                            proj_field: step.proj_field
+                        }).value
+                        .push({
+                            id: expressions.extra[first],
+                            alias_len: step.alias_len,
+                            proj_field: step.proj_field
+                        }).value
+                } else if (step.proj_field.is_not_null) {
+                    if (ek == ExpressionKind.Object || ek == ExpressionKind.Tuple) {
+                        const sel = member({ expressions, id, field: step.proj_field })
+
+                        if (sel.is_null) {
+                            s.valid = false
+                        } else {
+                            s.stack = s.stack.push({
+                                id: sel,
+                                alias_len: step.alias_len,
+                                proj_field: no_proj
+                            }).value
+                        }
+                    } else {
+                        const unchanged = (
+                            - r.key.valid
+                            - and r.key.symbol == param
+                            - and r.key.field_depth.is_zero
+                            - and step.proj_field == field
+                        )
+
+                        if (!unchanged) {
+                            s.valid = false
+                        }
+                    }
+                } else if (
+                    ek == ExpressionKind.Field || ek == ExpressionKind.TupleField
+                ) {
+                    const base = source({
+                        expressions,
+                        aliases: s.aliases,
+                        id: expressions.lhs[id]
+                    })
+                    const bk = expressions.kinds[base.value]
+
+                    const proj_base = match bk {
+                        ExpressionKind.Scope => true,
+                        ExpressionKind.Conditional => true,
+                        ExpressionKind.Object => true,
+                        ExpressionKind.Tuple => true,
+                        _ => false
+                    }
+
+                    const unchanged = (
+                        - r.key.valid
+                        - and r.key.symbol == param
+                        - and r.key.field_depth == 1
+                        - and r.key.field0 == field
+                    )
+
+                    if (proj_base) {
+                        s.stack = s.stack.push({
+                            id: base.value,
+                            alias_len: step.alias_len,
+                            proj_field: expressions.rhs[id]
+                        }).value
+                    } else if (!unchanged) {
+                        s.updates = s.updates.push({
+                            expr: step.id,
+                            aliases: copy(s.aliases)
+                        }).value
+                        s.valid = s.updates.length <= 32
+                    }
+                } else {
+                    const unchanged = (
+                        - r.key.valid
+                        - and r.key.symbol == param
+                        - and r.key.field_depth == 1
+                        - and r.key.field0 == field
+                    )
+
+                    if (!unchanged) {
+                        s.updates = s.updates.push({
+                            expr: step.id,
+                            aliases: copy(s.aliases)
+                        }).value
+                        s.valid = s.updates.length <= 32
+                    }
+                }
+            }
+        },
+        return: s => ({ valid: s.valid, updates: s.updates })
+    })
+}

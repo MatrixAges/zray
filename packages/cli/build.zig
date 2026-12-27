@@ -32,7 +32,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{
             .{ .name = "cli_source", .module = cli_source },
             .{ .name = "rx", .module = compiler.module("rx") },
@@ -141,7 +141,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("build/std_bundle/main.zig"),
         .target = if (target.query.isNative()) target else b.graph.host,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = if (host_compiler) |hc| hc.module("compiler") else module }},
     }) });
 
@@ -176,7 +176,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/runtime/generate_external.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = module }},
     }) });
 
@@ -210,7 +210,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/runtime/generate_store.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .safe) true else null,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = module }},
     }) });
 

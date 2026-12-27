@@ -10,6 +10,7 @@ import source from "./source"
 
 import type { Expressions } from "core/expression_table/model"
 import type { FactIndex } from "./fact_index"
+import type { FieldUpdate } from "./loop_scalar_updates"
 import type { Alias, Fact, PathKey } from "./model"
 
 export type Input = {
@@ -20,9 +21,8 @@ export type Input = {
     param: u32,
     body: u32,
     field: u32,
-    body_aliases: Alias[],
     init_val: u32,
-    updates: u32[]
+    updates: FieldUpdate[]
 }
 
 export type Output = PathKey?
@@ -53,14 +53,12 @@ export default function (in: Input): Output {
     const ok = loop({ pos: 0, valid: true }, {
         while: s => s.valid && s.pos < in.updates.length,
         next: s => {
+            const u = in.updates[s.pos]
+
             s.valid = isMonotoneSub(
                 in.expressions,
-                in.body_aliases,
-                {
-                    id: in.updates[s.pos],
-                    param: in.param,
-                    field: in.field
-                }
+                u.aliases,
+                { id: u.expr, param: in.param, field: in.field }
             )
             s.pos += 1
         },

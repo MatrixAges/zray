@@ -5,12 +5,14 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import { kind_fixed_array } from "core/type_table/const"
 
 import literal from "./literal"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 
-export type Input = { expressions: Expressions, id: u64 }
+export type Input = { expressions: Expressions, id: u64, types?: Types }
 
 export type Output = u64?
 
@@ -53,6 +55,17 @@ export default function (in: Input): Output {
             expressions,
             id: expressions.extra[lhs]
         })
+    }
+
+    if (in.types.is_not_null && id < expressions.types.length) {
+        const types = in.types
+        const tid: u64 = expressions.types[id]
+
+        if (tid < types.kinds.length && types.kinds[tid] == kind_fixed_array) {
+            const len: u64 = types.second[tid]
+
+            return len
+        }
     }
 
     return null

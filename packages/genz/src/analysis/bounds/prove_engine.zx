@@ -1,12 +1,12 @@
-import { max_u32 } from "core/const"
 import terminates from "core/control_table/terminates"
 import child from "core/error_effects/expression/child"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import factIndex from "./fact_index"
 import { IndexAction } from "./fact_index"
+import invalidateSym from "./invalidate_sym"
 import isBoundsAccess from "./is_bounds_access"
-import { FactKind, FrameKind } from "./model"
+import { FrameKind } from "./model"
 import mutationTarget from "./mutation_target"
 import proveAccess from "./prove_access"
 import proveFacts from "./prove_facts"
@@ -21,6 +21,7 @@ import { ProveMode } from "./witness_model"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/function_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Alias, Frame } from "./model"
 import type { Witness } from "./witness_model"
 
@@ -34,7 +35,8 @@ export type Input = {
     function_index?: u32,
     internal_functions?: bool[],
     mode?: ProveMode,
-    witnesses?: Witness[]
+    witnesses?: Witness[],
+    types?: Types
 }
 
 export type Output = { proven: bool[], witnesses: Witness[] }
@@ -116,7 +118,8 @@ export default function (in: Input): Output {
             b: first + count
         }],
         delta,
-        delta_pos: 0
+        delta_pos: 0,
+        mutation_epoch: 0
     }, {
         while: s => s.delta_pos < s.delta.length || s.frames.is_not_empty,
         next: s => {
@@ -187,7 +190,8 @@ export default function (in: Input): Output {
                             check_mode,
                             supplied,
                             lookup: w_index,
-                            expr_id: top.a
+                            expr_id: top.a,
+                            types: in.types
                         })
 
                         if (res.proven) {
@@ -220,13 +224,21 @@ export default function (in: Input): Output {
                     }
 
                     if (ex.is_index) {
-                        s.frames = s.frames.push({ ...zero, a: ex.first }).value
-                        s.frames = s.frames.push({ ...zero, a: ex.second }).value
+                        s.frames = s.frames
+                            .push({
+                                ...zero,
+                                kind: FrameKind.RecordAccessFact,
+                                a: top.a,
+                                c: s.mutation_epoch
+                            }).value
+                            .push({ ...zero, a: ex.first }).value
+                            .push({ ...zero, a: ex.second }).value
                     } else if (ex.special) {
                         const branched = stepExpr({
                             expressions,
                             fact_len: s.facts.length,
                             alias_len: s.aliases.length,
+                            mutation_epoch: s.mutation_epoch,
                             id: top.a
                         })
 
@@ -257,39 +269,15 @@ export default function (in: Input): Output {
                         s.frames = s.frames.push({ ...zero, a: cid }).value
                     }
                 } else if (top.kind == FrameKind.InvalidateSym) {
-                    const sym = top.a
-
-                    s.facts = loop({ facts: s.facts, k: 0 }, {
-                        while: a => a.k < a.facts.length,
-                        next: a => {
-                            const fact = a.facts[a.k]
-                            const idx = fact.idx.valid && fact.idx.symbol == sym
-                            const arr = fact.arr.valid && fact.arr.symbol == sym
-
-                            if (idx || arr) {
-                                a.facts[a.k] = { ...fact, kind: FactKind.Invalidated }
-                            }
-
-                            a.k += 1
-                        },
-                        return: a => a.facts
+                    const inv = invalidateSym({
+                        facts: s.facts,
+                        aliases: s.aliases,
+                        symbol: top.a
                     })
 
-                    s.aliases = loop({ aliases: s.aliases, j: 0 }, {
-                        while: a => a.j < a.aliases.length,
-                        next: a => {
-                            if (a.aliases[a.j].symbol == sym) {
-                                a.aliases[a.j] = {
-                                    symbol: max_u32,
-                                    value: 0,
-                                    field: null
-                                }
-                            }
-
-                            a.j += 1
-                        },
-                        return: a => a.aliases
-                    })
+                    s.facts = inv.facts
+                    s.aliases = inv.aliases
+                    s.mutation_epoch += 1
                 } else if (top.kind == FrameKind.RestoreCheckpoint) {
                     if (s.facts.length > top.a) {
                         const restored = factIndex({
@@ -318,7 +306,9 @@ export default function (in: Input): Output {
                         aliases: s.aliases,
                         facts: s.facts,
                         index: s.fact_index,
-                        frame: top
+                        frame: top,
+                        types: in.types,
+                        mutation_epoch: s.mutation_epoch
                     })
 
                     s.aliases = updated.aliases

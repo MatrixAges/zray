@@ -6,6 +6,7 @@ import {
 } from "core/expression_table/kinds"
 
 import { FrameKind } from "./model"
+import stepExprBranch from "./step_expr_branch"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Frame } from "./model"
@@ -14,6 +15,7 @@ export type Input = {
     expressions: Expressions,
     fact_len: u64,
     alias_len: u64,
+    mutation_epoch: u64,
     id: u64
 }
 
@@ -96,8 +98,8 @@ export default function (in: Input): Output {
         if (postcondition) {
             return [
                 checkpoint,
-                body_frame,
                 cond_frame,
+                body_frame,
                 captures,
                 init_frame
             ]
@@ -142,13 +144,66 @@ export default function (in: Input): Output {
         ]
     }
 
+    if (kind == ExpressionKind.ListUpdate) {
+        const first: u64 = expressions.lhs[id]
+        const target = expressions.rhs[id]
+        const index = expressions.extra[first]
+        const value = expressions.extra[first + 1]
+
+        return [
+            { ...zero, a: value },
+            {
+                ...zero,
+                kind: FrameKind.RecordAccessFact,
+                a: id,
+                c: in.mutation_epoch
+            },
+            { ...zero, a: index },
+            { ...zero, a: target }
+        ]
+    }
+
+    const branched = stepExprBranch({
+        expressions,
+        id,
+        zero,
+        checkpoint
+    })
+
+    if (branched.is_not_null) {
+        return branched
+    }
+
+    if (kind == ExpressionKind.Transform) {
+        const first: u64 = expressions.lhs[id]
+        const src = expressions.extra[first + 1]
+        const arg1 = expressions.extra[first + 2]
+        const arg2 = decodeOptional(expressions.extra[first + 3])
+
+        if (arg2.is_not_null) {
+            return [
+                checkpoint,
+                { ...zero, a: arg2 },
+                checkpoint,
+                { ...zero, a: arg1 },
+                { ...zero, a: src }
+            ]
+        }
+
+        return [checkpoint, { ...zero, a: arg1 }, { ...zero, a: src }]
+    }
+
     if (kind == ExpressionKind.Binary) {
         const op = decodeBinaryOperator(expressions.rhs[id])
+        const first: u64 = expressions.lhs[id]
+        const lhs = expressions.extra[first]
+        const rhs = expressions.extra[first + 1]
+
+        if (op == BinaryOperator.Coalesce) {
+            return [checkpoint, { ...zero, a: rhs }, { ...zero, a: lhs }]
+        }
 
         if (op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr) {
-            const first: u64 = expressions.lhs[id]
-            const lhs = expressions.extra[first]
-            const rhs = expressions.extra[first + 1]
             const neg: u64 = op == BinaryOperator.LogicalOr ? 1 : 0
 
             return [

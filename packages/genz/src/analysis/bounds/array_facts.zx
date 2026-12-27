@@ -17,6 +17,7 @@ import staticLength from "./static_length"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
 
@@ -26,7 +27,8 @@ export type Input = {
     facts: Fact[],
     index?: FactIndex,
     expr_id: u32,
-    target_key: PathKey
+    target_key: PathKey,
+    types?: Types
 }
 
 export type Output = Fact[]
@@ -36,7 +38,7 @@ export default function (in: Input): Output {
 
     const empty: Fact[] = []
     const origin = resolveArrayOrigin({ expressions, aliases, start: in.expr_id })
-    const slen = staticLength({ expressions, id: origin.value })
+    const slen = staticLength({ expressions, id: origin.value, types: in.types })
 
     const with_static = match {
         slen.is_not_null => empty.push({
@@ -153,7 +155,7 @@ export default function (in: Input): Output {
             start: expressions.rhs[origin.value]
         })
 
-        const tlen = staticLength({ expressions, id: tgt.value })
+        const tlen = staticLength({ expressions, id: tgt.value, types: in.types })
 
         const base = match {
             tlen.is_not_null && slen.is_null => with_static.push({

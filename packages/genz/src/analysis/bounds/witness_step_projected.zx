@@ -1,0 +1,234 @@
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
+import followLessVar from "./follow_less_var"
+import member from "./member"
+import source from "./source"
+import unwrapScopes from "./unwrap_scopes"
+import directFactUpper from "./witness_direct_upper"
+
+import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Overrides } from "./witness_cond"
+import type { OpChain } from "./witness_ops"
+
+export type State = {
+    id: u32,
+    steps: u64,
+    ops: OpChain,
+    base: u64,
+    valid: bool,
+    conditional: bool,
+    done: bool,
+    proj_field?: u32,
+    proj_limit: u64,
+    aliases: Alias[],
+    used_less_var: bool
+}
+
+export type Input = {
+    expressions: Expressions,
+    facts: Fact[],
+    fact_c: u32,
+    ov: Overrides,
+    ca: CondAssumptions,
+    can_branch: bool,
+    state: State
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { expressions, state } = in
+
+    const fld = state.proj_field
+
+    if (fld.is_null) {
+        return { ...state, done: true, valid: false }
+    }
+
+    const unwrapped = match expressions.kinds[state.id] {
+        ExpressionKind.Scope => unwrapScopes({
+            expressions,
+            aliases: state.aliases,
+            start: state.id
+        }),
+        _ => { id: state.id, aliases: state.aliases }
+    }
+
+    const resolved = source({ expressions, aliases: unwrapped.aliases, id: unwrapped.id })
+    const id = resolved.value
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const selected = member({ expressions, id, field: fld })
+
+        if (selected.is_null) {
+            return {
+                ...state,
+                aliases: unwrapped.aliases,
+                done: true,
+                valid: false
+            }
+        }
+
+        const none: u32? = null
+
+        return {
+            ...state,
+            aliases: unwrapped.aliases,
+            id: selected,
+            proj_field: none
+        }
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const ck = condKey({
+            expressions,
+            aliases: unwrapped.aliases,
+            id: expressions.rhs[id]
+        })
+
+        const matched = match {
+            ck.is_not_null => condAssume({
+                ca: in.ca,
+                action: CondAction.Match(ck.key)
+            }).matched,
+            _ => null
+        }
+
+        if (ck.is_not_null && matched.is_not_null) {
+            const first: u64 = expressions.lhs[id]
+            const take_yes = matched != ck.negated
+
+            return {
+                ...state,
+                aliases: unwrapped.aliases,
+                id: expressions.extra[first + (take_yes ? 0 : 1)]
+            }
+        }
+
+        return {
+            ...state,
+            aliases: unwrapped.aliases,
+            id,
+            conditional: in.can_branch,
+            base: state.proj_limit,
+            done: true,
+            valid: true
+        }
+    }
+
+    const none: u32? = null
+
+    if (resolved.key.valid && resolved.key.field_depth < 2) {
+        const proj_key = projectKey(resolved.key, fld)
+
+        const known = directFactUpper({
+            facts: in.facts,
+            fact_c: in.fact_c,
+            ov: in.ov,
+            key: proj_key
+        })
+
+        const kv = known.or_zero
+        const maximum = known.is_not_null && kv < state.proj_limit ? kv : state.proj_limit
+
+        if (known.is_null || in.ca.len.is_positive) {
+            const next = tryFollowLessVar(
+                in,
+                { ...state, aliases: unwrapped.aliases, proj_field: none },
+                { key: proj_key, cur_id: id }
+            )
+
+            if (next.is_not_null) {
+                return next
+            }
+        }
+
+        return {
+            ...state,
+            aliases: unwrapped.aliases,
+            proj_field: none,
+            done: true,
+            valid: true,
+            base: maximum
+        }
+    }
+
+    return {
+        ...state,
+        aliases: unwrapped.aliases,
+        done: true,
+        valid: true,
+        base: state.proj_limit
+    }
+}
+
+function tryFollowLessVar(
+    input: Input,
+    cur: State,
+    target: { key: PathKey, cur_id: u32 }
+): State? {
+    if (cur.used_less_var || !target.key.valid) {
+        return null
+    }
+
+    const lv = followLessVar({
+        expressions: input.expressions,
+        aliases: cur.aliases,
+        facts: input.facts,
+        fact_c: input.fact_c,
+        key: target.key,
+        cur_id: target.cur_id
+    })
+
+    if (lv.is_null) {
+        return null
+    }
+
+    if (lv.len.is_positive && cur.ops.len >= cur.ops.items.length) {
+        return null
+    }
+
+    const ops = match {
+        lv.len.is_positive => pushOp(cur.ops, BinaryOperator.Subtract, lv.len),
+        _ => cur.ops
+    }
+
+    return {
+        ...cur,
+        ops,
+        id: lv.rhs_expr,
+        used_less_var: true
+    }
+}
+
+function pushOp(chain: OpChain, op: BinaryOperator, amt: u64): OpChain {
+    const res = loop({ chain, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            s.chain.items[s.chain.len] = { op, amt }
+            s.chain.len += 1
+            s.done = true
+        }
+    })
+
+    return res.chain
+}
+
+function projectKey(base: PathKey, fld: u32): PathKey {
+    if (base.field_depth.is_zero) {
+        return {
+            ...base,
+            field_depth: 1,
+            field0: fld,
+            field1: 0
+        }
+    }
+
+    return { ...base, field_depth: 2, field1: fld }
+}

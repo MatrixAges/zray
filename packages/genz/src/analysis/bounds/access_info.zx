@@ -9,9 +9,15 @@ import staticLength from "./static_length"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Alias, PathKey } from "./model"
 
-export type Input = { expressions: Expressions, aliases: Alias[], id: u64 }
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    id: u64,
+    types?: Types
+}
 
 export type Output = {
     valid: bool,
@@ -128,7 +134,7 @@ export default function (in: Input): Output {
     }
 
     const target = source({ expressions, aliases, id: target_id })
-    const static_len = staticLength({ expressions, id: target.value })
+    const static_len = staticLength({ expressions, id: target.value, types: in.types })
     const target_key = target.key
 
     if (!target_key.valid && static_len.is_null) {

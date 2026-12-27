@@ -613,3 +613,358 @@ test "bounds elimination: wrapping slice sums reduce full vectors and preserve t
         return error.ChildProcessFailed;
     }
 }
+
+fn countOccurrences(haystack: []const u8, needle: []const u8) usize {
+    var count: usize = 0;
+    var pos: usize = 0;
+
+    while (std.mem.indexOfPos(u8, haystack, pos, needle)) |idx| {
+        count += 1;
+        pos = idx + needle.len;
+    }
+
+    return count;
+}
+
+test "bounds elimination: FixedArray static length strips IndexOutOfBounds under bounded index (DX-78)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = { lens: u8[], back: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const width: u64 = in.back ? 10 : 12
+        \\    const bins: FixedArray<u64, 16> = FixedArray.filled(0)
+        \\
+        \\    const counts = loop({ bins, i: 0 }, {
+        \\        while: s => s.i < in.lens.length,
+        \\        next: s => {
+        \\            const bits: u64 = in.lens[s.i]
+        \\
+        \\            if (bits.is_positive && bits <= 15) {
+        \\                s.bins[bits] += 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.bins
+        \\    })
+        \\
+        \\    const done = loop({ bits: 1, code: 0, bins: counts }, {
+        \\        while: s => s.bits <= width,
+        \\        next: s => {
+        \\            const count = s.bins[s.bits]
+        \\
+        \\            s.bins[s.bits] = s.code
+        \\            s.code = helperStep(s.code, count)
+        \\            s.bits += 1
+        \\        },
+        \\        return: s => s.bins
+        \\    })
+        \\
+        \\    return done[width]
+        \\}
+        \\
+        \\function helperStep(code: u64, count: u64): u64 {
+        \\    return (code + count) << 1
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}
+
+test "bounds elimination: element-only loop with if/else and nested loop preserves NonEmpty min length (DX-78)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = { freqs: u64[], seqs: u64[], flag: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.freqs.length < 286) {
+        \\        return 0
+        \\    }
+        \\
+        \\    const init_freqs = copy(in.freqs)
+        \\
+        \\    const zeroed = loop({ idx: 0, arr: init_freqs }, {
+        \\        while: s => s.idx < 286,
+        \\        next: s => {
+        \\            s.arr[s.idx] = 0
+        \\            s.idx += 1
+        \\        },
+        \\        return: s => s.arr
+        \\    })
+        \\
+        \\    const counted = loop({ i: 0, freqs: zeroed }, {
+        \\        while: s => s.i < in.seqs.length,
+        \\        next: s => {
+        \\            const seq = in.seqs[s.i]
+        \\
+        \\            if (seq < 256) {
+        \\                s.freqs[seq & 255] += 1
+        \\            } else {
+        \\                const raw_slot = seq & 31
+        \\                const slot = raw_slot < 29 ? raw_slot : 28
+        \\
+        \\                s.freqs[257 + slot] += 1
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.freqs
+        \\    })
+        \\
+        \\    const updated = loop({ k: 0, arr: counted }, {
+        \\        while: s => s.k < 4,
+        \\        next: s => {
+        \\            if (in.flag) {
+        \\                const filled = loop({ i: 0, arr: s.arr }, {
+        \\                    while: f => f.i < 256,
+        \\                    next: f => {
+        \\                        f.arr[f.i] = f.arr[f.i] + 1
+        \\                        f.i += 1
+        \\                    }
+        \\                })
+        \\
+        \\                s.arr = filled.arr
+        \\            } else {
+        \\                s.arr[285] = 1
+        \\            }
+        \\
+        \\            s.k += 1
+        \\        },
+        \\        return: s => s.arr
+        \\    })
+        \\
+        \\    return updated[0] + updated[285]
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}
+
+test "bounds elimination: same-index dynamic RMW reuses prior bounds check (DX-78)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = { arr: u32[], indices: u64[] }
+        \\
+        \\export type Output = u32[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const arr = copy(in.arr)
+        \\
+        \\    return loop({ k: 0, arr }, {
+        \\        while: s => s.k < in.indices.length,
+        \\        next: s => {
+        \\            const i = in.indices[s.k]
+        \\
+        \\            s.arr[i] += 1
+        \\            s.k += 1
+        \\        },
+        \\        return: s => s.arr
+        \\    })
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expectEqual(@as(usize, 1), countOccurrences(code, "return error.IndexOutOfBounds"));
+    try std.testing.expectEqual(@as(usize, 1), countOccurrences(code, "errReturn(error.IndexOutOfBounds)"));
+}
+
+test "bounds elimination: coupled boolean condition proves combined branch upper bound (DX-78)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = {
+        \\    totals: u64[],
+        \\    back: bool,
+        \\    start: u64,
+        \\    stride: u64
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.totals.length < 5120) {
+        \\        return 0
+        \\    }
+        \\
+        \\    const size: u64 = in.back ? 1024 : 4096
+        \\    const totals = copy(in.totals)
+        \\
+        \\    const out = loop({ i: in.start, totals }, {
+        \\        while: f => f.i < size,
+        \\        next: f => {
+        \\            const slot = in.back ? 4096 + f.i : f.i
+        \\
+        \\            f.totals[slot] = 1
+        \\            f.i += in.stride
+        \\        },
+        \\        return: f => f.totals
+        \\    })
+        \\
+        \\    return out[0]
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}
+
+test "bounds elimination: multi-branch loop state bitmask invariant proves Field(Conditional) reads (DX-78)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = {
+        \\    totals: u64[],
+        \\    steps: u64[],
+        \\    init: u64,
+        \\    next_bits: u64,
+        \\    w2: u64,
+        \\    limit: u64,
+        \\    refill: bool
+        \\}
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.totals.length < 5120 || in.steps.length < 5120) {
+        \\        return 0
+        \\    }
+        \\
+        \\    const i1 = in.init & 4095
+        \\    const t1 = in.totals[i1]
+        \\
+        \\    return loop({
+        \\        i1,
+        \\        t1,
+        \\        steps_left: in.limit,
+        \\        acc: 0,
+        \\        stop: false
+        \\    }, {
+        \\        while: f => !f.stop && f.steps_left.is_positive,
+        \\        next: f => {
+        \\            if (in.refill) {
+        \\                f.i1 = in.next_bits & 4095
+        \\                f.t1 = in.totals[f.i1]
+        \\            }
+        \\
+        \\            const total = f.t1
+        \\            const step = in.steps[f.i1]
+        \\
+        \\            f.acc += total + step
+        \\            f.steps_left -= 1
+        \\
+        \\            if (total < 128) {
+        \\                const w2 = in.w2 >> (total & 63)
+        \\                const i2 = w2 & 4095
+        \\                const t2 = in.totals[i2]
+        \\
+        \\                f.i1 = i2
+        \\                f.t1 = t2
+        \\
+        \\                if (t2 < 128) {
+        \\                    const w3 = w2 >> (t2 & 63)
+        \\
+        \\                    f.i1 = w3 & 4095
+        \\                    f.t1 = in.totals[f.i1]
+        \\                }
+        \\            } else if (total == 255) {
+        \\                f.stop = true
+        \\            } else {
+        \\                const next_bits = in.w2 >> 8
+        \\
+        \\                f.i1 = next_bits & 4095
+        \\                f.t1 = in.totals[f.i1]
+        \\            }
+        \\        },
+        \\        return: f => f.acc
+        \\    })
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}
+
+fn runGeneratedTest(allocator: std.mem.Allocator, code: []const u8, runner_source: []const u8) !void {
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "gen.zig", .data = code });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = runner_source });
+
+    const path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(path);
+
+    const result = try std.process.run(allocator, std.testing.io, .{
+        .cwd = .{ .path = path },
+        .argv = &.{ "zig", "test", "runner.zig" },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    defer allocator.free(result.stdout);
+    defer allocator.free(result.stderr);
+
+    if (result.term != .exited or result.term.exited != 0) {
+        std.debug.print("generated bounds elimination test failed:\n{s}\n{s}\n", .{ result.stdout, result.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+test "bounds elimination: repeated runtime Vec indexing reuses single zx.vec.get bounds check" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = { seed: u8, i: u64 }
+        \\
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    const v: Vec<u8, 16> = Vec.splat(in.seed)
+        \\    const a = v[in.i]
+        \\    const b = v[in.i]
+        \\
+        \\    return a +% b
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "@as([16]u8,") != null);
+    try std.testing.expectEqual(@as(usize, 1), countOccurrences(code, "zx.vec.get("));
+    try runGeneratedTest(allocator, code,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "repeated runtime vec indexing succeeds in bounds and throws on OOB" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\
+        \\    try std.testing.expectEqual(@as(u8, 20), try gen.executeIn(alloc, .{
+        \\        .seed = 10,
+        \\        .i = 5,
+        \\    }));
+        \\    try std.testing.expectError(error.IndexOutOfBounds, gen.executeIn(alloc, .{
+        \\        .seed = 10,
+        \\        .i = 16,
+        \\    }));
+        \\}
+    );
+}

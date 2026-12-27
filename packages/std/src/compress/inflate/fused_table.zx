@@ -45,7 +45,7 @@ export default function buildFusedTable(in: Input): Output {
     return loop({ end: 4096, totals: main.totals, steps: main.steps }, {
         while: s => s.end.is_positive,
         next: s => {
-            const i = (s.end - 1) & 4095
+            const i = s.end - 1
             const total: u64 = s.totals[i]
             const step = s.steps[i]
 

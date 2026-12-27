@@ -1,12 +1,17 @@
 import { max_u64 } from "core/const"
 import { BinaryOperator } from "core/expression_table/kinds"
 
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
 import minimumOperands from "./minimum_operands"
 import addCondOverrides from "./witness_cond"
 import replayChain from "./witness_ops"
 import witnessStep from "./witness_step"
 
 import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
+import type { CondKey } from "./cond_key"
 import type { Alias, Fact, PathKey } from "./model"
 import type { Overrides, OvSlot } from "./witness_cond"
 import type { OpChain, OpSlot } from "./witness_ops"
@@ -26,8 +31,12 @@ export type BranchSlot = {
     max_base: u64,
     minimum: bool,
     cond: u32,
+    cond_key?: CondKey,
     no: u32,
     saved_ov: Overrides,
+    saved_ca: CondAssumptions,
+    proj_field?: u32,
+    proj_limit: u64,
     visited: bool,
     yes_bound: u64
 }
@@ -46,18 +55,25 @@ export default function (in: Input): Output {
     const empty_ov_slot: OvSlot = { key: empty_key, bound: 0 }
     const overrides: FixedArray<OvSlot, 4> = FixedArray.filled(empty_ov_slot)
     const empty_ov: Overrides = { len: 0, items: overrides }
+    const empty_ca = condAssume({ action: CondAction.Empty }).ca
 
     const empty_op: OpSlot = { op: BinaryOperator.Add, amt: 0 }
     const operations: FixedArray<OpSlot, 8> = FixedArray.filled(empty_op)
     const empty_ops: OpChain = { len: 0, items: operations }
+    const no_proj: u32? = null
+    const no_ck: CondKey? = null
 
     const empty_branch: BranchSlot = {
         ops: empty_ops,
         max_base: 0,
         minimum: false,
         cond: 0,
+        cond_key: no_ck,
         no: 0,
         saved_ov: empty_ov,
+        saved_ca: empty_ca,
+        proj_field: no_proj,
+        proj_limit: max_u64,
         visited: false,
         yes_bound: max_u64
     }
@@ -70,6 +86,9 @@ export default function (in: Input): Output {
         root: in.root,
         stack,
         ov: empty_ov,
+        ca: empty_ca,
+        proj_field: no_proj,
+        proj_limit: max_u64,
         bound: unknown,
         returning: false
     }, {
@@ -79,7 +98,10 @@ export default function (in: Input): Output {
                 const walk = witnessStep({
                     ...in,
                     ov: s.ov,
+                    ca: s.ca,
                     root: s.root,
+                    proj_field: s.proj_field,
+                    proj_limit: s.proj_limit,
                     can_branch: s.stack.len < s.stack.items.length,
                     empty_ops
                 })
@@ -87,17 +109,27 @@ export default function (in: Input): Output {
                 if (walk.conditional) {
                     const first: u64 = in.expressions.lhs[walk.id]
                     const cond = in.expressions.rhs[walk.id]
+                    const ck = condKey({
+                        expressions: in.expressions,
+                        aliases: in.aliases,
+                        id: cond
+                    })
+
                     const slot: BranchSlot = {
                         ops: walk.ops,
                         max_base: walk.base,
-                        minimum: minimumOperands({
+                        minimum: walk.proj_field.is_null && minimumOperands({
                             expressions: in.expressions,
                             aliases: in.aliases,
                             id: walk.id
                         }).is_not_null,
                         cond,
+                        cond_key: ck,
                         no: in.expressions.extra[first + 1],
                         saved_ov: s.ov,
+                        saved_ca: s.ca,
+                        proj_field: walk.proj_field,
+                        proj_limit: walk.proj_limit,
                         visited: false,
                         yes_bound: max_u64
                     }
@@ -112,6 +144,19 @@ export default function (in: Input): Output {
                         cond_id: cond,
                         negated: false
                     })
+
+                    if (ck.is_not_null) {
+                        s.ca = condAssume({
+                            ca: s.ca,
+                            action: CondAction.Push({
+                                key: ck.key,
+                                truth: !ck.negated
+                            })
+                        }).ca
+                    }
+
+                    s.proj_field = walk.proj_field
+                    s.proj_limit = walk.proj_limit
                     s.root = in.expressions.extra[first]
                 } else {
                     s.bound = replayChain({
@@ -127,6 +172,7 @@ export default function (in: Input): Output {
                 const bound: u64 = s.bound.is_not_null ? s.bound : max_u64
 
                 s.ov = branch.saved_ov
+                s.ca = branch.saved_ca
 
                 if (!branch.visited) {
                     s.ov = addCondOverrides({
@@ -136,6 +182,21 @@ export default function (in: Input): Output {
                         cond_id: branch.cond,
                         negated: true
                     })
+
+                    if (branch.cond_key.is_not_null) {
+                        const ck = branch.cond_key
+
+                        s.ca = condAssume({
+                            ca: branch.saved_ca,
+                            action: CondAction.Push({
+                                key: ck.key,
+                                truth: ck.negated
+                            })
+                        }).ca
+                    }
+
+                    s.proj_field = branch.proj_field
+                    s.proj_limit = branch.proj_limit
                     s.root = branch.no
                     s.stack.items[pos] = { ...branch, visited: true, yes_bound: bound }
                     s.returning = false

@@ -1,0 +1,149 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Frame } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u64,
+    zero: Frame,
+    checkpoint: Frame
+}
+
+export type Output = Frame[]?
+
+export default function (in: Input): Output {
+    const kind = in.expressions.kinds[in.id]
+
+    if (kind == ExpressionKind.Object) {
+        return stepObject(in.expressions, in.id, in.zero)
+    }
+
+    if (kind == ExpressionKind.Match) {
+        return stepMatch(in)
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        return stepUnionMatch(in)
+    }
+
+    return null
+}
+
+function stepObject(expressions: Expressions, id: u64, zero: Frame): Frame[] {
+    const first: u64 = expressions.lhs[id]
+    const count: u64 = expressions.rhs[id]
+    const eval_count: u64 = expressions.extra[first]
+    const empty_ids: u32[] = []
+
+    const unique_evals = loop({ pos: 0, unique: empty_ids }, {
+        while: s => s.pos < eval_count,
+        next: s => {
+            const cid = expressions.extra[first + 1 + 2 * count + s.pos]
+
+            if (!s.unique.includes(cid)) {
+                s.unique = s.unique.push(cid).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.unique
+    })
+
+    const unique_all = loop({ pos: 0, unique: unique_evals }, {
+        while: s => s.pos < count,
+        next: s => {
+            const cid = expressions.extra[first + 1 + count + s.pos]
+
+            if (!s.unique.includes(cid)) {
+                s.unique = s.unique.push(cid).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.unique
+    })
+
+    const empty_frames: Frame[] = []
+
+    return loop({ pos: unique_all.length, frames: empty_frames }, {
+        while: s => s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            s.frames = s.frames.push({
+                ...zero,
+                a: unique_all[s.pos]
+            }).value
+        },
+        return: s => s.frames
+    })
+}
+
+function stepMatch(ctx: Input): Frame[] {
+    const { expressions, id, zero, checkpoint } = ctx
+
+    const first: u64 = expressions.lhs[id]
+    const count: u64 = expressions.rhs[id]
+    const subject = decodeOptional(expressions.extra[first])
+    const fallback = expressions.extra[first + 1]
+
+    const built = loop({ pos: count, frames: [checkpoint, { ...zero, a: fallback }] }, {
+        while: s => s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const arm = first + 2 + s.pos
+
+            s.frames = s.frames
+                .push(checkpoint).value
+                .push({
+                    ...zero,
+                    a: expressions.extra[arm + count]
+                }).value
+                .push({
+                    ...zero,
+                    a: expressions.extra[arm]
+                }).value
+        },
+        return: s => s.frames
+    })
+
+    if (subject.is_not_null) {
+        return built.push({ ...zero, a: subject }).value
+    }
+
+    return built
+}
+
+function stepUnionMatch(ctx: Input): Frame[] {
+    const { expressions, id, zero, checkpoint } = ctx
+
+    const first: u64 = expressions.lhs[id]
+    const count: u64 = expressions.rhs[id]
+    const subject = expressions.extra[first]
+    const fallback = decodeOptional(expressions.extra[first + 1])
+
+    return loop({ pos: count, frames: unionFallback(fallback, zero, checkpoint) }, {
+        while: s => s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const arm = first + 1 + 2 * count + 1 + s.pos
+
+            s.frames = s.frames
+                .push(checkpoint).value
+                .push({
+                    ...zero,
+                    a: expressions.extra[arm]
+                }).value
+        },
+        return: s => s.frames.push({ ...zero, a: subject }).value
+    })
+}
+
+function unionFallback(fallback: u32?, zero: Frame, checkpoint: Frame): Frame[] {
+    if (fallback.is_not_null) {
+        return [checkpoint, { ...zero, a: fallback }]
+    }
+
+    return []
+}

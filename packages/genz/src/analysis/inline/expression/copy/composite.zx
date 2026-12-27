@@ -7,6 +7,7 @@ import mutRef from "core/expression_table/append/mut_ref"
 import mutWrite from "core/expression_table/append/mut_write"
 import parallel from "core/expression_table/append/parallel"
 import index from "core/expression_table/append/subscript"
+import systemOp from "core/expression_table/append/system_op"
 import task from "core/expression_table/append/task"
 import transform from "core/expression_table/append/transform"
 import unary from "core/expression_table/append/unary"
@@ -14,6 +15,7 @@ import update from "core/expression_table/append/update"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeOptional from "core/expression_table/decode/optional"
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -151,6 +153,13 @@ export default function (in: Input): Output {
             metadata: in.metadata,
             target: mapped[0],
             value: mapped[1]
+        }),
+        ExpressionKind.SystemOp => systemOp({
+            table: in.table,
+            metadata: in.metadata,
+            kind: decodeSystemOpKind(source.extra[first]),
+            flags: source.extra[first + 1],
+            arguments: mapped
         }),
         _ => copyObject({
             table: in.table,

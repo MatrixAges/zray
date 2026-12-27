@@ -16,6 +16,7 @@ import upperBound from "./upper_bound"
 import { WitnessKind, no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Output as Access } from "./access_info"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
@@ -26,7 +27,8 @@ export type Input = {
     aliases: Alias[],
     facts: Fact[],
     index?: FactIndex,
-    id: u64
+    id: u64,
+    types?: Types
 }
 
 export type Output = Witness?
@@ -34,7 +36,12 @@ export type Output = Witness?
 export default function (in: Input): Output {
     const { expressions, aliases, facts, index, id } = in
 
-    const access = accessInfo({ expressions, aliases, id })
+    const access = accessInfo({
+        expressions,
+        aliases,
+        id,
+        types: in.types
+    })
 
     if (!access.valid) {
         return null

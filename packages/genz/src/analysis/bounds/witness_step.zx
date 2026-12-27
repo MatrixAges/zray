@@ -1,22 +1,28 @@
 import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
+    BinaryOperator,
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
 
 import binaryBound from "./binary_bound"
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
+import followLessVar from "./follow_less_var"
 import literal from "./literal"
-import { FactKind } from "./model"
-import sameKey from "./same_key"
 import source from "./source"
 import isUnsigned from "./unsigned"
 import unsignedLimits from "./unsigned_limits"
-import { no_fact } from "./witness_model"
+import directFactUpper from "./witness_direct_upper"
+import stepProjected from "./witness_step_projected"
 
 import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
 import type { Alias, Fact, PathKey } from "./model"
 import type { Overrides } from "./witness_cond"
 import type { OpChain } from "./witness_ops"
+import type { State } from "./witness_step_projected"
 
 export type Input = {
     expressions: Expressions,
@@ -24,7 +30,10 @@ export type Input = {
     facts: Fact[],
     fact_c: u32,
     ov: Overrides,
+    ca: CondAssumptions,
     root: u32,
+    proj_field?: u32,
+    proj_limit: u64,
     can_branch: bool,
     empty_ops: OpChain
 }
@@ -36,87 +45,249 @@ export type Output = {
     base: u64,
     valid: bool,
     conditional: bool,
-    done: bool
+    done: bool,
+    proj_field?: u32,
+    proj_limit: u64
 }
 
 export default function (in: Input): Output {
-    const { expressions, aliases } = in
-
-    return loop({
+    const res = loop({
         id: in.root,
+        aliases: in.aliases,
         steps: 0,
         ops: in.empty_ops,
         base: 0,
         valid: false,
         conditional: false,
-        done: false
+        done: false,
+        proj_field: in.proj_field,
+        proj_limit: in.proj_limit,
+        used_less_var: false
     }, {
         while: s => !s.done && s.steps < 24,
         next: s => {
             s.steps += 1
-            const resolved = source({ expressions, aliases, id: s.id })
-            const id = resolved.value
-            const type_id = expressions.types[id]
 
-            if (!isUnsigned(type_id)) {
-                s.done = true
-                s.valid = false
-            } else if (expressions.kinds[id] == ExpressionKind.Integer) {
-                const value = literal({ expressions, id })
-
-                s.done = true
-                s.valid = value.is_not_null
-                s.base = value.or_zero
+            if (s.proj_field.is_not_null) {
+                s = stepProjected({
+                    expressions: in.expressions,
+                    facts: in.facts,
+                    fact_c: in.fact_c,
+                    ov: in.ov,
+                    ca: in.ca,
+                    can_branch: in.can_branch,
+                    state: s
+                })
             } else {
-                const type_max = unsignedLimits(type_id).maximum
-                const known = directFactUpper(in, resolved.key)
-                const kv = known.or_zero
-                const maximum = known.is_not_null && kv < type_max ? kv : type_max
-                const kind = expressions.kinds[id]
-
-                if (kind == ExpressionKind.Unary) {
-                    s = stepUnary(expressions, s, { id, maximum })
-                } else if (kind == ExpressionKind.Conditional) {
-                    s.id = id
-                    s.conditional = in.can_branch
-                    s.base = maximum
-                    s.done = true
-                    s.valid = true
-                } else if (kind != ExpressionKind.Binary) {
-                    s.done = true
-                    s.valid = true
-                    s.base = maximum
-                } else {
-                    const result = binaryBound({
-                        expressions,
-                        aliases,
-                        id,
-                        maximum,
-                        stop: known.is_not_null || s.ops.len >= s.ops.items.length
-                    })
-
-                    const step = result.step
-
-                    if (step.is_not_null) {
-                        s.ops.items[s.ops.len] = { op: step.op, amt: step.amt }
-                        s.ops.len += 1
-                        s.id = step.id
-                    } else {
-                        s.done = true
-                        s.valid = true
-                        s.base = result.base
-                    }
-                }
+                s = stepScalar(in, s)
             }
         }
     })
+
+    return res.omit("aliases", "used_less_var")
+}
+
+function stepScalar(input: Input, cur: State): State {
+    const { expressions } = input
+
+    const resolved = source({ expressions, aliases: cur.aliases, id: cur.id })
+    const id = resolved.value
+    const type_id = expressions.types[id]
+
+    if (!isUnsigned(type_id)) {
+        return { ...cur, done: true, valid: false }
+    }
+
+    const kind = expressions.kinds[id]
+
+    if (kind == ExpressionKind.Integer) {
+        const value = literal({ expressions, id })
+
+        return {
+            ...cur,
+            done: true,
+            valid: value.is_not_null,
+            base: value.or_zero
+        }
+    }
+
+    const type_max = unsignedLimits(type_id).maximum
+
+    const known = directFactUpper({
+        facts: input.facts,
+        fact_c: input.fact_c,
+        ov: input.ov,
+        key: resolved.key
+    })
+
+    const kv = known.or_zero
+    const maximum = known.is_not_null && kv < type_max ? kv : type_max
+
+    if (kind == ExpressionKind.Unary) {
+        return stepUnary(expressions, cur, { id, maximum })
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const ck = condKey({
+            expressions,
+            aliases: cur.aliases,
+            id: expressions.rhs[id]
+        })
+
+        const matched = match {
+            ck.is_not_null => condAssume({
+                ca: input.ca,
+                action: CondAction.Match(ck.key)
+            }).matched,
+            _ => null
+        }
+
+        if (ck.is_not_null && matched.is_not_null) {
+            const first: u64 = expressions.lhs[id]
+            const take_yes = matched != ck.negated
+
+            return {
+                ...cur,
+                id: expressions.extra[first + (take_yes ? 0 : 1)]
+            }
+        }
+
+        return {
+            ...cur,
+            id,
+            conditional: input.can_branch,
+            base: maximum,
+            done: true,
+            valid: true
+        }
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const base = source({
+            expressions,
+            aliases: cur.aliases,
+            id: expressions.lhs[id]
+        })
+
+        const bk = expressions.kinds[base.value]
+        const proj_ok = bk == ExpressionKind.Conditional || bk == ExpressionKind.Scope
+        const can_proj = proj_ok && (known.is_null || input.ca.len.is_positive)
+
+        if (can_proj) {
+            return {
+                ...cur,
+                id: base.value,
+                proj_field: expressions.rhs[id],
+                proj_limit: maximum
+            }
+        }
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const result = binaryBound({
+            expressions,
+            aliases: cur.aliases,
+            id,
+            maximum,
+            stop: known.is_not_null || cur.ops.len >= cur.ops.items.length
+        })
+
+        if (result.step.is_not_null) {
+            const step = result.step
+            const next_ops = pushOp(cur.ops, step.op, step.amt)
+
+            return { ...cur, ops: next_ops, id: step.id }
+        }
+
+        if (known.is_null || input.ca.len.is_positive) {
+            const next = tryFollowLessVar(input, cur, { key: resolved.key, cur_id: id })
+
+            if (next.is_not_null) {
+                return next
+            }
+        }
+
+        return {
+            ...cur,
+            done: true,
+            valid: true,
+            base: result.base
+        }
+    }
+
+    if (known.is_null || input.ca.len.is_positive) {
+        const next = tryFollowLessVar(input, cur, { key: resolved.key, cur_id: id })
+
+        if (next.is_not_null) {
+            return next
+        }
+    }
+
+    return {
+        ...cur,
+        done: true,
+        valid: true,
+        base: maximum
+    }
+}
+
+function tryFollowLessVar(
+    input: Input,
+    cur: State,
+    target: { key: PathKey, cur_id: u32 }
+): State? {
+    if (cur.used_less_var || !target.key.valid) {
+        return null
+    }
+
+    const lv = followLessVar({
+        expressions: input.expressions,
+        aliases: cur.aliases,
+        facts: input.facts,
+        fact_c: input.fact_c,
+        key: target.key,
+        cur_id: target.cur_id
+    })
+
+    if (lv.is_null) {
+        return null
+    }
+
+    if (lv.len.is_positive && cur.ops.len >= cur.ops.items.length) {
+        return null
+    }
+
+    const ops = match {
+        lv.len.is_positive => pushOp(cur.ops, BinaryOperator.Subtract, lv.len),
+        _ => cur.ops
+    }
+
+    return {
+        ...cur,
+        ops,
+        id: lv.rhs_expr,
+        used_less_var: true
+    }
+}
+
+function pushOp(chain: OpChain, op: BinaryOperator, amt: u64): OpChain {
+    const res = loop({ chain, done: false }, {
+        while: s => !s.done,
+        next: s => {
+            s.chain.items[s.chain.len] = { op, amt }
+            s.chain.len += 1
+            s.done = true
+        }
+    })
+
+    return res.chain
 }
 
 function stepUnary(
     expressions: Expressions,
-    cur: Output,
+    cur: State,
     info: { id: u32, maximum: u64 }
-): Output {
+): State {
     const uop = decodeUnaryOperator(expressions.rhs[info.id])
     const operand = expressions.lhs[info.id]
     const op_type = expressions.types[operand]
@@ -151,47 +322,4 @@ function stepUnary(
         valid: true,
         base: info.maximum
     }
-}
-
-function directFactUpper(input: Input, key: PathKey): u64? {
-    if (!key.valid) {
-        return null
-    }
-
-    const from_fact = checkDirectFact(input, key)
-    const ov = input.ov
-
-    const none: u64? = null
-
-    return loop({ pos: 0, found: from_fact.is_not_null, bound: from_fact.or_zero }, {
-        while: s => s.pos < ov.len,
-        next: s => {
-            const slot = ov.items[s.pos]
-
-            if (sameKey({ a: slot.key, b: key })) {
-                if (!s.found || slot.bound < s.bound) {
-                    s.found = true
-                    s.bound = slot.bound
-                }
-            }
-
-            s.pos += 1
-        },
-        return: s => s.found ? s.bound : none
-    })
-}
-
-function checkDirectFact(input: Input, key: PathKey): u64? {
-    if (input.fact_c == no_fact || input.fact_c >= input.facts.length) {
-        return null
-    }
-
-    const fact = input.facts[input.fact_c]
-
-    const matches =
-        fact.kind == FactKind.LessConst &&
-        fact.len.is_positive &&
-        sameKey({ a: fact.idx, b: key })
-
-    return matches ? fact.len - 1 : null
 }

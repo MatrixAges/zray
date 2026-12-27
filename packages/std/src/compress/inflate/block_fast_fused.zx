@@ -52,11 +52,11 @@ export default function inflateBlockFastFused(in: Input): Output {
 
             if (prev_count < 12) {
                 f.i1 = word & 4095
-                f.t1 = totals[f.i1 & 4095]
+                f.t1 = totals[f.i1]
             }
 
             const total = f.t1
-            const step = steps[f.i1 & 4095]
+            const step = steps[f.i1]
 
             if (total < 128) {
                 const w2 = word >> (total & 63)
@@ -71,11 +71,12 @@ export default function inflateBlockFastFused(in: Input): Output {
 
                 if (t2 < 128) {
                     const w3 = w2 >> (t2 & 63)
+                    const i3 = w3 & 4095
 
                     f.bitbuf = w3
                     f.bitsleft -= t2
-                    f.i1 = w3 & 4095
-                    f.t1 = totals[w3 & 4095]
+                    f.i1 = i3
+                    f.t1 = totals[i3]
                     f.out = appendShort(f.out, steps[i2])
                 }
             } else if (total == fused_eob) {
@@ -97,11 +98,12 @@ export default function inflateBlockFastFused(in: Input): Output {
                     const len = unpackStep(word, step)
                     const dist = unpackStep(dw, steps[bi])
                     const next = dw >> (back & 63)
+                    const i_next = next & 4095
 
                     f.bitbuf = next
                     f.bitsleft = f.bitsleft - used - back
-                    f.i1 = next & 4095
-                    f.t1 = totals[next & 4095]
+                    f.i1 = i_next
+                    f.t1 = totals[i_next]
                     f.out = appendMatch(f.out, dist, len)
                 }
             }

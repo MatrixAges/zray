@@ -45,4 +45,4 @@
 - [x] Monolithic ReleaseSmall 3-stage `w652-stage1..3` (`stage2 == stage3`)
 - [x] Rebuild `./zig-out/bin/zxc` with `$S3` & run full serial verification matrix (`packages/{compiler,pkgs,cli}` + all 13 `packages/test` steps)
 - [x] 3x idle `smoke_stage1.py`, `audit_wave.py --wave-gate --check-serve --unreferenced-bin "$S3"`, `check_repo_rules.py`, `test_repo_rules.py` (run audits BEFORE cache pruning!), pin `w652-stage3`, update docs, commit (`feat(...)`) & push
-- [ ] Post-push isolated idle benchmarks (`utf8_validate_16mb,hex_decode,str_to_u64,blake3_16mb,sha256_16mb,f64_parse_and_fmt,hex_encode` + `BT-25`)
+- [x] Post-push isolated idle benchmarks (`utf8_validate_16mb,hex_decode,str_to_u64,blake3_16mb,sha256_16mb,f64_parse_and_fmt,hex_encode` + `BT-25` — verified `sha256_16mb` `4.573 vs 4.563 ms = 1.00x`, `blake3_16mb` `4.248 vs 4.180 ms = 1.02x` on `d7efa6752`)

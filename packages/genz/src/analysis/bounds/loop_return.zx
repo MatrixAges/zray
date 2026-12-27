@@ -13,6 +13,7 @@ import isUnsigned from "./unsigned"
 import unwrapScopes from "./unwrap_scopes"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
 
@@ -23,7 +24,8 @@ export type Input = {
     aliases: Alias[],
     facts: Fact[],
     index?: FactIndex,
-    field?: u32
+    field?: u32,
+    types?: Types
 }
 
 export type Output = Fact[]
@@ -32,7 +34,8 @@ export type Context = Input.Pick(
     "expressions",
     "aliases",
     "facts",
-    "index"
+    "index",
+    "types"
 )
 
 export default function (in: Input): Output {
@@ -48,7 +51,8 @@ export default function (in: Input): Output {
         expressions,
         aliases: unwrapped.aliases,
         facts: in.facts,
-        index: in.index
+        index: in.index,
+        types: in.types
     }
 
     const sym_key: PathKey = {
@@ -145,7 +149,8 @@ function fromProjectedValue(ctx: Context, val_id: u32, target_key: PathKey): Fac
         ...ctx,
         aliases: u.aliases,
         expr_id: id,
-        target_key
+        target_key,
+        types: ctx.types
     })
 }
 
@@ -254,7 +259,6 @@ function emitForField(
             param,
             body,
             field: iter.field,
-            body_aliases: collected.aliases,
             leaves: collected.leaves,
             init_val
         })
@@ -281,5 +285,10 @@ function emitForField(
         return with_ub
     }
 
-    return arrayFacts({ ...ctx, expr_id: init_val, target_key })
+    return arrayFacts({
+        ...ctx,
+        expr_id: init_val,
+        target_key,
+        types: ctx.types
+    })
 }

@@ -13,6 +13,7 @@ import checkSliceOrder from "./witness_slice"
 import verifySub from "./witness_sub"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Output as Access } from "./access_info"
 import type { Alias, Fact, PathKey } from "./model"
 import type { Witness } from "./witness_model"
@@ -21,7 +22,8 @@ export type Input = {
     expressions: Expressions,
     aliases: Alias[],
     facts: Fact[],
-    witness: Witness
+    witness: Witness,
+    types?: Types
 }
 
 export type Output = bool
@@ -42,7 +44,12 @@ export default function (in: Input): Output {
         return verifySub(in)
     }
 
-    const access = accessInfo({ expressions, aliases, id: witness.expr_id })
+    const access = accessInfo({
+        expressions,
+        aliases,
+        id: witness.expr_id,
+        types: in.types
+    })
 
     if (!access.valid) {
         return false

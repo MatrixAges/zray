@@ -8,9 +8,11 @@ import { IndexAction } from "./fact_index"
 import loopFieldBound from "./loop_field_bound"
 import { FrameKind } from "./model"
 import pushFacts from "./push_facts"
+import recordAccessFact from "./record_access_fact"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, Frame } from "./model"
 
@@ -20,7 +22,9 @@ export type Input = {
     aliases: Alias[],
     facts: Fact[],
     index: FactIndex,
-    frame: Frame
+    frame: Frame,
+    types?: Types,
+    mutation_epoch: u64
 }
 
 export type Output = { aliases: Alias[], facts: Fact[], index: FactIndex }
@@ -35,8 +39,25 @@ export default function (in: Input): Output {
         index
     }
 
+    if (frame.kind == FrameKind.RecordAccessFact) {
+        if (frame.c != in.mutation_epoch) {
+            return { aliases, facts, index }
+        }
+
+        const recorded = recordAccessFact({
+            expressions,
+            aliases,
+            id: frame.a,
+            types: in.types
+        })
+
+        const pushed = factIndex({ facts, index, action: IndexAction.Push(recorded) })
+
+        return { ...pushed, aliases }
+    }
+
     if (frame.kind == FrameKind.Captures) {
-        const captured = captures({ ...ctx, id: frame.a })
+        const captured = captures({ ...ctx, id: frame.a, types: in.types })
 
         const seeded = factIndex({
             facts,
@@ -68,7 +89,8 @@ export default function (in: Input): Output {
             ...ctx,
             aliases: updated,
             symbol: binding.symbol,
-            value: binding.value
+            value: binding.value,
+            types: in.types
         })
 
         const pushed = factIndex({ facts, index, action: IndexAction.Push(extra) })
@@ -77,7 +99,12 @@ export default function (in: Input): Output {
     }
 
     const extra: Fact[] = match frame.kind {
-        FrameKind.Destructure => destructureFacts({ ...ctx, control, payload: frame.a }),
+        FrameKind.Destructure => destructureFacts({
+            ...ctx,
+            control,
+            payload: frame.a,
+            types: in.types
+        }),
         FrameKind.AddCondFacts => pushFacts({ ...ctx, frame }),
         _ => []
     }

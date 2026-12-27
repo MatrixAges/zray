@@ -1,10 +1,10 @@
-import child from "core/error_effects/expression/child"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import preservesField from "./invariant_preserves"
 import member from "./member"
-import mutationTarget from "./mutation_target"
 import source from "./source"
+import unwrapScopes from "./unwrap_scopes"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Alias } from "./model"
@@ -19,20 +19,58 @@ export type Input = {
 
 export type Output = bool
 
-export type Pending = { id: u32, projected: bool }
+export type IterWork = { body: u32, param: u32, field: u32 }
 
-export default function (in: Input): Output {
-    const { expressions, body, param, field, length_only } = in
+export type IterCandidate = { init_val: u32, param: u32, body: u32 }
 
-    const seen: u64[] = []
+export type Pending = { id: u32, projected: bool, target_field: u32 }
+
+export type SeenStep = { id: u32, projected: bool, target_field: u32 }
+
+export default function checkInvariant(in: Input): Output {
+    const first_work: IterWork = { body: in.body, param: in.param, field: in.field }
+
+    return loop({ queue: [first_work], pos: 0, valid: true }, {
+        while: w => w.valid && w.pos < w.queue.length,
+        next: w => {
+            const cur = w.queue[w.pos]
+            const allow_nested = in.length_only && w.queue.length < 4
+            const res = checkSingleIter(in.expressions, {
+                work: cur,
+                length_only: in.length_only,
+                allow_nested,
+                budget: 4 - w.queue.length
+            })
+
+            w.valid = res.valid
+            w.queue = w.queue.concat(res.spawned).value
+            w.pos += 1
+        },
+        return: w => w.valid
+    })
+}
+
+function checkSingleIter(
+    expressions: Expressions,
+    req: {
+        work: IterWork,
+        length_only: bool,
+        allow_nested: bool,
+        budget: u64
+    }
+): { valid: bool, spawned: IterWork[] } {
+    const { body, param, field } = req.work
+
+    const seen: SeenStep[] = []
     const aliases: Alias[] = []
-
-    const initial: Pending = { id: body, projected: false }
+    const spawned: IterWork[] = []
+    const initial: Pending = { id: body, projected: false, target_field: field }
 
     return loop({
         stack: [initial],
         aliases,
         seen,
+        spawned,
         steps: 0,
         valid: true
     }, {
@@ -40,37 +78,56 @@ export default function (in: Input): Output {
         next: s => {
             const step = s.stack[s.stack.length - 1]
             const resolved = source({ expressions, aliases: s.aliases, id: step.id })
-
             const id = resolved.value
-            const key_id: u64 = id
-            const visit_key: u64 = key_id * 2 + (step.projected ? 1 : 0)
 
             s.stack = s.stack.pop().value
 
-            if (!s.seen.some(v => v == visit_key)) {
+            const visited = s.seen.some(
+                v =>
+                    v.id == id &&
+                    v.projected == step.projected &&
+                    v.target_field == step.target_field
+            )
+
+            if (!visited) {
                 if (s.steps >= 512) {
                     s.valid = false
                 } else {
-                    s.seen = s.seen.push(visit_key).value
+                    s.seen = s.seen.push({
+                        id,
+                        projected: step.projected,
+                        target_field: step.target_field
+                    }).value
                     s.steps += 1
 
                     const kind = expressions.kinds[id]
                     const first: u64 = expressions.lhs[id]
-                    const count: u64 = expressions.rhs[id]
 
                     const aggregate = kind == ExpressionKind.Object ||
                         kind == ExpressionKind.Tuple
                     const update =
-                        step.projected && length_only && kind == ExpressionKind.ListUpdate
+                        step.projected && req.length_only &&
+                        kind == ExpressionKind.ListUpdate
+                    const proj_cand =
+                        step.projected &&
+                        (
+                            kind == ExpressionKind.Field ||
+                                kind == ExpressionKind.TupleField
+                        )
+
+                    const compound_base = match proj_cand {
+                        true => isCompoundBase(expressions, s.aliases, id),
+                        _ => false
+                    }
 
                     if (kind == ExpressionKind.Scope) {
+                        const count: u64 = expressions.rhs[id]
+
                         s.aliases = loop({ list: s.aliases, i: 0 }, {
                             while: a => a.i < count,
                             next: a => {
                                 const sym =
-                                    decodeOptional(
-                                        expressions.extra[first + 1 + a.i]
-                                    )
+                                    decodeOptional(expressions.extra[first + 1 + a.i])
 
                                 if (sym.is_not_null) {
                                     const value_index = first + 1 + count + a.i
@@ -99,12 +156,17 @@ export default function (in: Input): Output {
                             id: expressions.extra[first + 1]
                         }).value
                     } else if (!step.projected && aggregate) {
-                        const selected = member({ expressions, id, field })
+                        const selected = member({
+                            expressions,
+                            id,
+                            field: step.target_field
+                        })
 
                         if (selected.is_not_null) {
                             s.stack = s.stack.push({
                                 id: selected,
-                                projected: true
+                                projected: true,
+                                target_field: step.target_field
                             }).value
                         } else {
                             s.valid = false
@@ -114,76 +176,156 @@ export default function (in: Input): Output {
                             ...step,
                             id: expressions.rhs[id]
                         }).value
+                    } else if (compound_base) {
+                        const base = source({
+                            expressions,
+                            aliases: s.aliases,
+                            id: expressions.lhs[id]
+                        })
+                        const fld = expressions.rhs[id]
+                        const bk = expressions.kinds[base.value]
+
+                        const struct_base =
+                            bk == ExpressionKind.Conditional ||
+                            bk == ExpressionKind.Object ||
+                            bk == ExpressionKind.Tuple
+
+                        const iter_id: u32? = match bk {
+                            ExpressionKind.Iteration => base.value,
+                            ExpressionKind.Scope => scopeIterationId(
+                                expressions,
+                                s.aliases,
+                                base.value
+                            ),
+                            _ => null
+                        }
+
+                        if (iter_id.is_not_null) {
+                            const iter_aliases = match bk {
+                                ExpressionKind.Scope => unwrapScopes({
+                                    expressions,
+                                    aliases: s.aliases,
+                                    start: base.value
+                                }).aliases,
+                                _ => s.aliases
+                            }
+
+                            const can_spawn =
+                                req.allow_nested && s.spawned.length < req.budget
+
+                            const cand: IterCandidate? = match can_spawn {
+                                true => innerIterCandidate(
+                                    expressions,
+                                    iter_aliases,
+                                    iter_id,
+                                    fld
+                                ),
+                                _ => null
+                            }
+
+                            if (cand.is_not_null) {
+                                s.aliases = iter_aliases
+                                s.spawned = s.spawned.push({
+                                    body: cand.body,
+                                    param: cand.param,
+                                    field: fld
+                                }).value
+                                s.stack = s.stack.push({
+                                    id: cand.init_val,
+                                    projected: true,
+                                    target_field: step.target_field
+                                }).value
+                            } else {
+                                s.valid = false
+                            }
+                        } else if (struct_base || bk == ExpressionKind.Scope) {
+                            s.stack = s.stack.push({
+                                id: base.value,
+                                projected: false,
+                                target_field: fld
+                            }).value
+                        } else {
+                            s.valid = false
+                        }
                     } else {
                         const key = resolved.key
                         const same = key.valid && key.symbol == param
 
                         s.valid = same && match {
-                            step.projected => key.field_depth == 1 && key.field0 == field,
-                            _ => key.field_depth.is_zero
+                            step.projected =>
+                                key.field_depth == 1 && key.field0 == field,
+                            _ =>
+                                key.field_depth.is_zero && step.target_field == field
                         }
                     }
                 }
             }
         },
-        return: s => s.valid && preservesField(in)
+        return: s => ({
+            valid: s.valid && preservesField({
+                expressions,
+                body,
+                param,
+                field
+            }),
+            spawned: s.spawned
+        })
     })
 }
 
-function preservesField(input: Input): bool {
-    const { expressions, body, param, field } = input
+function isCompoundBase(expressions: Expressions, aliases: Alias[], field_id: u32): bool {
+    const base = source({
+        expressions,
+        aliases,
+        id: expressions.lhs[field_id]
+    })
 
-    const kinds = expressions.kinds
+    return match expressions.kinds[base.value] {
+        ExpressionKind.Conditional => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Iteration => true,
+        ExpressionKind.Scope => true,
+        _ => false
+    }
+}
 
-    if (
-        !kinds.includes(ExpressionKind.MutWrite) &&
-            !kinds.includes(ExpressionKind.MutRef)
-    ) {
-        return true
+function scopeIterationId(expressions: Expressions, aliases: Alias[], start: u32): u32? {
+    const u = unwrapScopes({ expressions, aliases, start })
+
+    return expressions.kinds[u.id] == ExpressionKind.Iteration ? u.id : null
+}
+
+function innerIterCandidate(
+    expressions: Expressions,
+    aliases: Alias[],
+    iter_id: u32,
+    fld: u32
+): IterCandidate? {
+    const start: u64 = expressions.lhs[iter_id]
+
+    const initial = source({
+        expressions,
+        aliases,
+        id: expressions.extra[start]
+    })
+
+    const init_id = initial.value
+    const k = expressions.kinds[init_id]
+
+    if (k != ExpressionKind.Object && k != ExpressionKind.Tuple) {
+        return null
     }
 
-    const seen: bool[] = Array.filled(kinds.length, false)
+    const init_val = member({ expressions, id: init_id, field: fld })
 
-    return loop({ stack: [body], seen, valid: true }, {
-        while: s => s.valid && s.stack.is_not_empty,
-        next: s => {
-            const id = s.stack[s.stack.length - 1]
+    if (init_val.is_null) {
+        return null
+    }
 
-            s.stack = s.stack.pop().value
-
-            if (!s.seen[id]) {
-                s.seen[id] = true
-                const kind = kinds[id]
-
-                if (kind == ExpressionKind.MutWrite || kind == ExpressionKind.MutRef) {
-                    const target = mutationTarget({
-                        expressions,
-                        id: expressions.lhs[id]
-                    })
-
-                    if (target.is_not_null && target.symbol == param) {
-                        s.valid = target.field.is_not_null && target.field != field
-                    }
-                }
-
-                if (s.valid) {
-                    s.stack = loop({ stack: s.stack, i: 0, done: false }, {
-                        while: a => !a.done,
-                        next: a => {
-                            const next = child({ table: expressions, id, index: a.i })
-
-                            if (next.is_not_null) {
-                                a.stack = a.stack.push(next).value
-                                a.i += 1
-                            } else {
-                                a.done = true
-                            }
-                        },
-                        return: a => a.stack
-                    })
-                }
-            }
-        },
-        return: s => s.valid
-    })
+    return {
+        init_val,
+        param: expressions.extra[start + 2],
+        body: expressions.extra[start + 5]
+    }
 }

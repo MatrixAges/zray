@@ -14,6 +14,7 @@ import unwrapScopes from "./unwrap_scopes"
 import upperBound from "./upper_bound"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
 
@@ -23,7 +24,8 @@ export type Input = {
     facts: Fact[],
     index?: FactIndex,
     symbol: u32,
-    value: u32
+    value: u32,
+    types?: Types
 }
 
 export type Output = Fact[]
@@ -90,7 +92,8 @@ export default function (in: Input): Output {
             facts,
             index: in.index,
             expr_id: val,
-            target_key: sym_key
+            target_key: sym_key,
+            types: in.types
         })
     }
 
@@ -110,7 +113,8 @@ export default function (in: Input): Output {
             expressions,
             aliases,
             facts,
-            index: in.index
+            index: in.index,
+            types: in.types
         })
 
         if (lr.is_not_empty) {
@@ -124,7 +128,8 @@ export default function (in: Input): Output {
         facts,
         index: in.index,
         expr_id: val,
-        target_key: sym_key
+        target_key: sym_key,
+        types: in.types
     })
 
     return direct.is_not_empty ? direct : empty

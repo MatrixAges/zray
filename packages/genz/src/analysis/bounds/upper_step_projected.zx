@@ -1,0 +1,157 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
+import lookupFactUpper from "./lookup_fact_upper"
+import member from "./member"
+import source from "./source"
+import tryFollowLessVar from "./try_follow_less_var"
+import unwrapScopes from "./unwrap_scopes"
+import { no_fact } from "./witness_model"
+
+import type { PathKey } from "./model"
+import type { Input, State } from "./try_follow_less_var"
+
+export default function stepProjected(ctx: Input, mut state: State): void {
+    const { expressions } = ctx
+
+    const fld = state.proj_field
+
+    if (fld.is_null) {
+        state.done = true
+        state.valid = false
+
+        return
+    }
+
+    const unwrapped = match expressions.kinds[state.id] {
+        ExpressionKind.Scope => unwrapScopes({
+            expressions,
+            aliases: ctx.aliases,
+            start: state.id
+        }),
+        _ => { id: state.id, aliases: ctx.aliases }
+    }
+
+    const aliases_changed = expressions.kinds[state.id] == ExpressionKind.Scope
+    const cur_aliases = aliases_changed ? unwrapped.aliases : ctx.aliases
+    const resolved = source({ expressions, aliases: cur_aliases, id: unwrapped.id })
+    const id = resolved.value
+    const kind = expressions.kinds[id]
+
+    if (aliases_changed) {
+        state.scope_aliases = unwrapped.aliases
+    }
+
+    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+        const selected = member({ expressions, id, field: fld })
+
+        if (selected.is_null) {
+            state.done = true
+            state.valid = false
+
+            return
+        }
+
+        const none: u32? = null
+
+        state.id = selected
+        state.proj_field = none
+
+        return
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const ck = condKey({
+            expressions,
+            aliases: cur_aliases,
+            id: expressions.rhs[id]
+        })
+
+        const matched = match {
+            ck.is_not_null => condAssume({
+                ca: ctx.ca,
+                action: CondAction.Match(ck.key)
+            }).matched,
+            _ => null
+        }
+
+        if (ck.is_not_null && matched.is_not_null) {
+            const first: u64 = expressions.lhs[id]
+            const take_yes = matched != ck.negated
+
+            state.id = expressions.extra[first + (take_yes ? 0 : 1)]
+
+            return
+        }
+
+        state.id = id
+        state.conditional = ctx.depth < 4
+        state.base = state.proj_limit
+        state.fact_idx = state.less_var_fact
+        state.done = true
+        state.valid = true
+
+        return
+    }
+
+    const none: u32? = null
+
+    if (resolved.key.valid && resolved.key.field_depth < 2) {
+        const proj_key = projectKey(resolved.key, fld)
+
+        const known = lookupFactUpper({
+            facts: ctx.facts,
+            index: ctx.index,
+            local_facts: ctx.local_facts,
+            key: proj_key
+        })
+
+        const use_known = known.is_not_null && known.bound < state.proj_limit
+        const maximum = use_known ? known.bound : state.proj_limit
+        const max_fact = use_known ? known.fact_idx : no_fact
+
+        if (known.is_null || ctx.ca.len.is_positive) {
+            if (
+                tryFollowLessVar(
+                    { ...ctx, aliases: cur_aliases },
+                    mut state,
+                    { key: proj_key, cur_id: id }
+                )
+            ) {
+                state.proj_field = none
+
+                return
+            }
+        }
+
+        const fidx = state.less_var_fact != no_fact ? state.less_var_fact : max_fact
+
+        state.proj_field = none
+        state.done = true
+        state.valid = true
+        state.base = maximum
+        state.fact_idx = fidx
+
+        return
+    }
+
+    state.done = true
+    state.valid = true
+    state.base = state.proj_limit
+    state.fact_idx = state.less_var_fact
+}
+
+function projectKey(base: PathKey, fld: u32): PathKey {
+    if (base.field_depth.is_zero) {
+        return {
+            ...base,
+            field_depth: 1,
+            field0: fld,
+            field1: 0
+        }
+    }
+
+    return { ...base, field_depth: 2, field1: fld }
+}

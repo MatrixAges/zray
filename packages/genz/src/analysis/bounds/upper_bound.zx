@@ -1,5 +1,8 @@
 import { max_u64 } from "core/const"
 
+import condAssume from "./cond_assume"
+import { CondAction } from "./cond_assume"
+import condKey from "./cond_key"
 import extract from "./extract"
 import minimumOperands from "./minimum_operands"
 import replayBound from "./replay_bound"
@@ -7,6 +10,8 @@ import upperStep from "./upper_step"
 import { no_fact } from "./witness_model"
 
 import type { Expressions } from "core/expression_table/model"
+import type { CondAssumptions } from "./cond_assume"
+import type { CondKey } from "./cond_key"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact } from "./model"
 import type { Output as Walk } from "./upper_step"
@@ -25,8 +30,10 @@ export type Branch = {
     parent: Walk,
     minimum: bool,
     cond: u32,
+    cond_key?: CondKey,
     no: u32,
     saved_len: u64,
+    saved_ca: CondAssumptions,
     visited: bool,
     yes_bound: u64,
     yes_fact: u32
@@ -36,11 +43,16 @@ export default function (in: Input): Output {
     const stack: Branch[] = []
     const local_facts: Fact[] = []
     const unknown: u64? = null
+    const empty_ca = condAssume({ action: CondAction.Empty }).ca
+    const no_proj: u32? = null
 
     return loop({
         root: in.root,
         stack,
         local_facts,
+        ca: empty_ca,
+        proj_field: no_proj,
+        proj_limit: max_u64,
         bound: unknown,
         fact_idx: no_fact,
         returning: false
@@ -54,7 +66,10 @@ export default function (in: Input): Output {
                     facts: in.facts,
                     index: in.index,
                     local_facts: s.local_facts,
+                    ca: s.ca,
                     root: s.root,
+                    proj_field: s.proj_field,
+                    proj_limit: s.proj_limit,
                     depth: s.stack.length
                 })
 
@@ -62,6 +77,12 @@ export default function (in: Input): Output {
                     const first: u64 = in.expressions.lhs[parent.id]
                     const cond = in.expressions.rhs[parent.id]
                     const saved_len = s.local_facts.length
+                    const saved_ca = s.ca
+                    const ck = condKey({
+                        expressions: in.expressions,
+                        aliases: in.aliases,
+                        id: cond
+                    })
 
                     const yes_facts = extract({
                         expressions: in.expressions,
@@ -76,21 +97,35 @@ export default function (in: Input): Output {
                         s.local_facts = s.local_facts.concat(yes_facts).value
                     }
 
+                    if (ck.is_not_null) {
+                        s.ca = condAssume({
+                            ca: saved_ca,
+                            action: CondAction.Push({
+                                key: ck.key,
+                                truth: !ck.negated
+                            })
+                        }).ca
+                    }
+
                     s.stack = s.stack.push({
                         parent,
-                        minimum: minimumOperands({
+                        minimum: parent.proj_field.is_null && minimumOperands({
                             expressions: in.expressions,
                             aliases: in.aliases,
                             id: parent.id
                         }).is_not_null,
                         cond,
+                        cond_key: ck,
                         no: in.expressions.extra[first + 1],
                         saved_len,
+                        saved_ca,
                         visited: false,
                         yes_bound: max_u64,
                         yes_fact: no_fact
                     }).value
 
+                    s.proj_field = parent.proj_field
+                    s.proj_limit = parent.proj_limit
                     s.root = in.expressions.extra[first]
                 } else {
                     s.bound = replayBound({
@@ -109,6 +144,7 @@ export default function (in: Input): Output {
 
                 s.stack = s.stack.pop().value
                 s.local_facts = popLocalFacts(s.local_facts, branch.saved_len)
+                s.ca = branch.saved_ca
 
                 if (!branch.visited) {
                     const no_facts = extract({
@@ -124,6 +160,18 @@ export default function (in: Input): Output {
                         s.local_facts = s.local_facts.concat(no_facts).value
                     }
 
+                    if (branch.cond_key.is_not_null) {
+                        const ck = branch.cond_key
+
+                        s.ca = condAssume({
+                            ca: branch.saved_ca,
+                            action: CondAction.Push({
+                                key: ck.key,
+                                truth: ck.negated
+                            })
+                        }).ca
+                    }
+
                     s.stack = s.stack.push({
                         ...branch,
                         visited: true,
@@ -131,6 +179,8 @@ export default function (in: Input): Output {
                         yes_fact: cur_fact
                     }).value
 
+                    s.proj_field = branch.parent.proj_field
+                    s.proj_limit = branch.parent.proj_limit
                     s.root = branch.no
                     s.returning = false
                 } else {
@@ -138,6 +188,8 @@ export default function (in: Input): Output {
                     const take_yes = branch.minimum ? yes < bound : yes > bound
                     const chosen = take_yes ? yes : bound
                     const chosen_fact = take_yes ? branch.yes_fact : cur_fact
+                    const other_fact = take_yes ? cur_fact : branch.yes_fact
+                    const arm_fact = chosen_fact != no_fact ? chosen_fact : other_fact
                     const maximum = branch.parent.base
                     const use_chosen = chosen <= maximum
 
@@ -147,7 +199,13 @@ export default function (in: Input): Output {
                         base: use_chosen ? chosen : maximum,
                         valid: branch.parent.valid
                     })
-                    s.fact_idx = use_chosen ? chosen_fact : branch.parent.fact_idx
+
+                    const resolved_fact = match {
+                        arm_fact != no_fact => arm_fact,
+                        _ => branch.parent.fact_idx
+                    }
+
+                    s.fact_idx = use_chosen ? resolved_fact : branch.parent.fact_idx
                 }
             }
         },

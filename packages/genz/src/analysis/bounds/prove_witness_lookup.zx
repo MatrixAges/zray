@@ -3,6 +3,7 @@ import integers from "std:integer"
 import verifyOne from "./witness"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Alias, Fact } from "./model"
 import type { Witness } from "./witness_model"
 
@@ -14,7 +15,8 @@ export type Input = {
     facts: Fact[],
     witnesses: Witness[],
     lookup: WitnessLookup,
-    expr_id: u64
+    expr_id: u64,
+    types?: Types
 }
 
 export type Output = bool
@@ -37,7 +39,8 @@ export default function (in: Input): Output {
                 expressions: in.expressions,
                 aliases: in.aliases,
                 facts: in.facts,
-                witness: in.witnesses[pos]
+                witness: in.witnesses[pos],
+                types: in.types
             })
         },
         return: s => s.ok
