@@ -162,12 +162,24 @@
     />
 
     <Call
+        fn="prune_state_elements"
+        in={{
+            types: $in.program.types,
+            boxed: $ctx.frozen,
+            unboxed: $ctx.unboxed,
+            borrowed: $ctx.plan,
+            element_storage: $ctx.origin_storage,
+            state_elements: $ctx.element_storage.state_elements
+        }}
+    />
+
+    <Call
         fn="keys"
         in={{
             types: $in.program.types,
             boxed: $ctx.frozen,
             element_storage: $ctx.origin_storage,
-            state_elements: $ctx.element_storage.state_elements,
+            state_elements: $ctx.prune_state_elements,
             borrowed: $ctx.plan,
             unboxed: $ctx.unboxed
         }}

@@ -7,6 +7,7 @@ import row from "core/type_table/row"
 import { vectorArithmetic } from "@/zx/ir/canonical/expressions/rules"
 
 import finish from "./binary_finish"
+import shiftBounds from "./shift_bounds"
 import vectorType from "./vector_type"
 
 import type { BinaryOperator } from "core/expression_table/kinds"
@@ -56,7 +57,11 @@ export default function (in: Input): Output {
     const message = match {
         in.shift && (!integer || !valid_amount) =>
             "vector shift requires integer lanes and an unsigned scalar or matching unsigned lanes",
-        in.shift => "",
+        in.shift => shiftBounds({
+            expressions: in.state.local.expressions,
+            node: in.right,
+            left_type: element
+        }),
         left != right => "vector operands must have the same type",
         in.equality => "",
         vectorArithmetic({operator: in.operator, element}) => "",

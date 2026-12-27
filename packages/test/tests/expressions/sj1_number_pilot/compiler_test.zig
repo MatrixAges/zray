@@ -53,6 +53,41 @@ test "integer operands, unsigned shifts and unsigned reversal are enforced" {
     }
 }
 
+test "constant shift diagnostics include the amount and operand width" {
+    try reject("const x: u32 = 1 << 36\n\n    return x", "shift amount 36 is out of range for 32-bit integer");
+    try reject("return 1 << 64", "shift amount 64 is out of range for 64-bit integer");
+    try reject("return in >> u64.max", "shift amount 18446744073709551615 is out of range for 64-bit integer");
+
+    const vector = "const v: Vec<u32, 4> = Vec.splat(1)\n\n    return (v << ";
+    const reason = "shift amount 32 is out of range for 32-bit integer";
+
+    try reject(vector ++ "32).reduce_add", reason);
+    try reject(vector ++ "[0, 1, 32, 3]).reduce_add", reason);
+}
+
+test "wide literal and runtime shifts compile" {
+    const source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const shift = in
+        \\    const high: u64 = 1 << 63
+        \\    const middle: u64 = 1 << 36
+        \\
+        \\    return high | middle | (in << shift)
+        \\}
+        \\
+    ;
+
+    const result = try compiler.compile(testing.allocator, source, "shifts.zx");
+
+    defer result.deinit(testing.allocator);
+
+    try testing.expect(result == .source);
+}
+
 test "formatting preserves operator tokens and nested closing angles" {
     const allocator = testing.allocator;
     const fixture = @embedFile("sj1_ops.zx");

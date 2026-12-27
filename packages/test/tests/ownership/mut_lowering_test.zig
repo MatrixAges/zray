@@ -1315,3 +1315,145 @@ test "DX-66: public port u8[][] indexed via mut copy preserves ABI and does not 
 
     try expectRun(tmp.dir, "{\"grid\":[[10,20],[30]],\"slot\":5,\"extra\":99}", error.IndexOutOfBounds, null);
 }
+
+fn checkWorkerTableViews(bundle: *const Bundle) !void {
+    const allocator = testing.allocator;
+    const source = try allocator.dupeSentinel(u8, bundle.entry.source, 0);
+
+    defer allocator.free(source);
+
+    var tree = try std.zig.Ast.parse(allocator, source, .{});
+
+    defer tree.deinit(allocator);
+
+    try testing.expectEqual(@as(usize, 0), tree.errors.len);
+
+    var saw_worker = false;
+    var saw_merge = false;
+    var saw_view = false;
+
+    // The private builder allocates the slots once. Neither boundary should rebuild them.
+    for (0..tree.nodes.len) |i| {
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
+        const function = tree.nodeTag(node) == .fn_decl;
+
+        if (!function and tree.fullWhile(node) == null) continue;
+
+        const body = tree.getNodeSource(node);
+
+        if (function) {
+            if (!contains(body, "fn __zx_pm_work_")) continue;
+
+            saw_worker = true;
+        } else {
+            if (!contains(body, ".slots")) continue;
+
+            saw_merge = true;
+        }
+
+        try testing.expect(!contains(body, ".alloc("));
+        try testing.expect(!contains(body, ".dupe("));
+        try testing.expect(!contains(body, "|element_"));
+
+        saw_view = saw_view or contains(body, ".view(") or contains(body, ".fromSlice(");
+    }
+
+    try testing.expect(saw_worker);
+    try testing.expect(saw_merge);
+    try testing.expect(saw_view);
+}
+
+test "indexed POD slots cross parallelMap and merge without per-element conversions" {
+    var tmp = try compileSingle(
+        \\export type Entry = { w0: u64, min: i32, max: i32, sum: i64, count: u64 }
+        \\export type Table = { slots: Entry[], names: u8[], used: u32[] }
+        \\export type Input = { chunks: i64[][] }
+        \\export type Output = { sum: i64, count: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const tables = in.chunks.parallelMap((chunk, i) => summarize(chunk, i.trunc_u32))
+        \\    const zero: i64 = 0
+        \\
+        \\    return loop({ i: 0, sum: zero, count: 0 }, {
+        \\        while: s => s.i < tables.length,
+        \\        next: s => {
+        \\            const wt = tables[s.i]
+        \\            const slot = wt.slots[wt.used[0]]
+        \\
+        \\            s.sum += slot.sum
+        \\            s.count += slot.count
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.pick("sum", "count")
+        \\    })
+        \\}
+        \\
+        \\function summarize(chunk: i64[], index: u32): Table {
+        \\    const idx: u32 = index % 2
+        \\    const empty: Entry = { w0: 0, min: 0, max: 0, sum: 0, count: 0 }
+        \\    const wt: Table = { slots: Array.filled(2, empty), names: "ab", used: [idx] }
+        \\
+        \\    return loop({ i: 0, wt }, {
+        \\        while: s => s.i < chunk.length,
+        \\        next: s => {
+        \\            mut slot = s.wt.slots[idx]
+        \\
+        \\            slot.sum += chunk[s.i]
+        \\            slot.count += 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.wt
+        \\    })
+        \\}
+    , checkWorkerTableViews);
+
+    defer tmp.cleanup();
+
+    const Result = struct { sum: i64, count: u64 };
+
+    try expectRun(tmp.dir, "{\"chunks\":[[7,-2],[11],[],[-5,3,4]]}", Result{
+        .sum = 18,
+        .count = 6,
+    }, null);
+}
+
+test "indexed mut preserves nested list storage and unboxed scalar fields" {
+    var tmp = try compileSingle(
+        \\export type Bucket = { items: u64[], count: u64 }
+        \\export type Inner = { x: u64 }
+        \\export type Outer = { inner: Inner, y: u64 }
+        \\export type Input = { idx: u64, value: u64 }
+        \\export type Output = { items: u64[], count: u64, x: u64, y: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buckets: Bucket[] = [{ items: [1], count: 1 }, { items: [2, 3], count: 2 }]
+        \\    const rows: Outer[] = [{ inner: { x: 4 }, y: 5 }, { inner: { x: 6 }, y: 7 }]
+        \\
+        \\    mut bucket = buckets[in.idx]
+        \\    bucket.items = bucket.items.push(in.value).value
+        \\    bucket.count += 1
+        \\
+        \\    mut row = rows[in.idx]
+        \\    row.inner.x += in.value
+        \\    row.y += 1
+        \\
+        \\    return {
+        \\        items: buckets[in.idx].items,
+        \\        count: buckets[in.idx].count,
+        \\        x: rows[in.idx].inner.x,
+        \\        y: rows[in.idx].y
+        \\    }
+        \\}
+    , null);
+
+    defer tmp.cleanup();
+
+    const Result = struct { items: []const u64, count: u64, x: u64, y: u64 };
+
+    try expectRun(tmp.dir, "{\"idx\":1,\"value\":10}", Result{
+        .items = &.{ 2, 3, 10 },
+        .count = 3,
+        .x = 16,
+        .y = 8,
+    }, null);
+}

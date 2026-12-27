@@ -21,6 +21,7 @@ import mismatchDetail from "../mismatch_detail"
 import finishBinary from "./binary_finish"
 import classify from "./classify"
 import comparable from "./comparable"
+import shiftBounds from "./shift_bounds"
 import vectorBinary from "./vector_binary"
 
 import type { Span } from "@/zx/frontend/lexer"
@@ -68,14 +69,23 @@ export default function (in: Input): Output {
         const integer = left_type >= scalar_u8 && left_type <= scalar_i64
         const unsigned = right_type >= scalar_u8 && right_type <= scalar_u64
 
-        if (!integer || !unsigned) {
+        const message = match {
+            !integer || !unsigned =>
+                "shift requires an integer left operand and unsigned integer shift amount",
+            _ => shiftBounds({
+                expressions: in.state.local.expressions,
+                node: in.right,
+                left_type
+            })
+        }
+
+        if (message.is_not_empty) {
             return {
                 state: {
                     ...in.state,
                     diagnostic: {
                         code: "type_mismatch",
-                        message:
-                            "shift requires an integer left operand and unsigned integer shift amount",
+                        message,
                         start: in.span.start,
                         end: in.span.end
                     }
