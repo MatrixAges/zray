@@ -2,31 +2,46 @@ Use this page as a compact syntax and behavior reference. Start with [write logi
 
 ### File contract
 
-| File kind  | Contents                                                           |
-| ---------- | ------------------------------------------------------------------ |
-| Executable | Imports, exported types/enums, then one anonymous default function |
-| Type-only  | One or more exported types/enums, no executable default function   |
+| File kind  | Contents                                                                      |
+| ---------- | ----------------------------------------------------------------------------- |
+| Executable | Imports, exported types/enums (optional `Context`), then one default function |
+| Type-only  | One or more exported types/enums, no executable default function              |
 
-The executable entry uses `Input`, `Output`, and the parameter name `in`. Imported executable functions accept one input value. Function imports use `camelCase`; local values use `snake_case`; types use `PascalCase`.
+The executable entry uses `Input`, `Output`, and the parameter name `in`. A default executable function may also declare `export type Context = { ... }` and accept a second read-only object parameter (`ctx: Context` or destructured `{ name }: Context`). `Context` must resolve to an object type, cannot use `mut`, is disallowed on `Seq` / `Cursor` generators and `export extern "c"` functions, and is supplied only through RX `<Provider ... args={{ ... }}>` rather than a direct `<Call>`. Imported executable functions accept one input value. Function imports use `camelCase`; local values use `snake_case`; types use `PascalCase`.
 
 ZX uses no semicolons: an explicit `;` in code is a syntax error. Separate statements with a line break; a closing `}` can end the final statement of a block. Separate object type fields with commas or line breaks. Semicolons inside strings and comments remain ordinary content.
 
+### Provider context parameter
+
+```zx
+export type Input = string
+
+export type Context = { prefix: string }
+
+export type Output = string
+
+export default function (in: Input, { prefix }: Context): Output {
+    return `[${prefix}] ${in}`
+}
+```
+
 ### Values and expressions
 
-| Construct  | Supported shape                                                                    |
-| ---------- | ---------------------------------------------------------------------------------- |
-| Scalar     | `void`, `boolean` / `bool`, `number` / `f64`, integer widths, `f32`, `string`      |
-| Optional   | `name?: T` fields, standalone `T?`, `null`, `??`                                   |
-| Collection | `T[]` / `Array<T>`, tuple `[T, U]`                                                 |
-| Structured | Named types, objects, enums                                                        |
-| Branch     | `if`, early `return`, conditional expression                                       |
-| Binding    | `const`, tuple destructuring, `_` discard                                          |
-| Mutable    | `mut name = place`, `mut bucket = m.get(k) ?? init`, `mut param: T`, `step(mut x)` |
-| Boolean    | Short-circuit `&&` and `\|\|`                                                      |
-| String     | Byte equality; template interpolation of supported scalar values                   |
-| Copy       | `copy(value)`                                                                      |
-| Transform  | Lexically captured expression callbacks with value, index, and source array        |
-| Iteration  | `loop(initial, { while, next })` or `loop(initial, { while, do })`                 |
+| Construct  | Supported shape                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Scalar     | `void`, `boolean` / `bool`, `number` / `f64`, integer widths, `f32`, `string`                                                            |
+| Optional   | `name?: T` fields, standalone `T?`, `null`, `??`                                                                                         |
+| Collection | `T[]` / `Array<T>`, tuple `[T, U]`                                                                                                       |
+| Structured | Named types, objects, enums                                                                                                              |
+| Context    | `export type Context = { ... }`, `(in: Input, ctx: Context)` / `({ name }: Context)` (read-only object from `<Provider args={{ ... }}>`) |
+| Branch     | `if`, early `return`, conditional expression                                                                                             |
+| Binding    | `const`, tuple destructuring, `_` discard                                                                                                |
+| Mutable    | `mut name = place`, `mut bucket = m.get(k) ?? init`, `mut param: T`, `step(mut x)`                                                       |
+| Boolean    | Short-circuit `&&` and `\|\|`                                                                                                            |
+| String     | Byte equality; template interpolation of supported scalar values                                                                         |
+| Copy       | `copy(value)`                                                                                                                            |
+| Transform  | Lexically captured expression callbacks with value, index, and source array                                                              |
+| Iteration  | `loop(initial, { while, next })` or `loop(initial, { while, do })`                                                                       |
 
 General `for` and `while` statements are unsupported. The `while` rule inside `loop` is supported; see [collections and ownership](/docs/collections-and-ownership).
 

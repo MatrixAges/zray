@@ -26,4 +26,43 @@
 
 状態を必要としない計算には、型付きの入出力を優先します。必要なスナップショットを純粋な ZX 関数へ渡し、その結果はホストのコミット方針に従って適用します。直接の能力アクセスが必要な箇所にだけ Store アクセスを導入してください。
 
+### Provider によるスコープ付きラッピング層
+
+RX のオーケストレーションでは、コンテナ形式の `<Provider ...> ... </Provider>` で囲んだステップにスコープ付きの束縛を適用し、`</Provider>` を抜けると外側の束縛を自動的に復元します。後方互換のため自己終了の `<Provider ... />` も引き続き利用でき、宣言位置から外囲ブロックの終わりまで有効になります。
+
+- **能力全体と単一メソッドの上書き**：`capability="cap"` は能力全体を置き換え、呼び出されるすべてのメソッドを `with` モジュール側で実装する必要があります。`capability="cap.method"` は単一メソッドのみを一致する ZX 関数（または同名のエクスポートを持つモジュール）で上書きし、他のメソッドは外側の層へ委譲します。
+- **統一された `with` の重ね掛けと打ち切り**：内側の `<Provider>` は外側の設定を上書きします。`with` 実装内で同じ能力を呼び出した場合は外側の層へ繋がり、オニオン状の重ね掛けになります（サブモジュールを跨いでも同様です）。`with` 実装が同じ能力を呼ばない場合は外側の層を打ち切って置き換えます。
+- **`args` による読み取り専用 `Context` 注入**：`<Provider capability="..." with="..." args={{ ... }}>` は静的定数や動的な `$in` / `$ctx` / `$state` 式を受け取り、置き換え先 ZX 関数の第 2 引数である読み取り専用オブジェクト `(in: Input, ctx: Context)` または `(in: Input, { name }: Context)` に注入します。元の `Input` シグネチャは変わりません。
+- **`</Provider>` を跨ぐ透過的な `$ctx.*` データフロー**：`<Provider>` は独立した変数スコープを作らないため、ブロック内で生成された `$ctx.<step>` の結果は `</Provider>` の後でもそのまま参照できます。
+
+```zx
+import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(`[${name}] ${in}`)
+}
+```
+
+```rx
+<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+        <Provider capability="logger.error" with="./tag_error" args={{ name: "db" }}>
+            <Call fn="./log_connected" in={$in} />
+        </Provider>
+
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+
+    <Call fn="./log_connected" in={$in} />
+</Module>
+```
+
 構造上の用語は [Gateway と Store の宣言](/docs/gateway-and-store)、実装の境界は[対応範囲](/docs/capabilities)を参照してください。

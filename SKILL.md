@@ -74,8 +74,9 @@ zray 把程序围绕同一业务模块和公开接口清晰划分为两层（绝
         - **Group 2（包内命名锚点）**：`@/` → `@<prefix>/` → `^<dir>/`
         - **Group 3（局部相对路径）**：`..N/`（按层数 `N` 降序再按子路径字典序）→ `../../` → `../` → `./`
     3. **Group 4 — 类型导入**（`import type { ... } from "..."`，内部子顺序与值导入 Group 1–3 一致；用于纯类型与能力类型，或仅作类型标注、完全不当值使用的枚举/标签联合，严禁将 `import type` 引入的枚举/标签联合当值使用）
-    4. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、`export type Output = ...`）
-    5. `export default function (in: Input): Output { ... }`（或具名导出函数）
+    4. 导出常量/类型/枚举（`export const`、`export enum`、`export type Input = ...`、可选 `export type Context = { ... }`、`export type Output = ...`）
+    5. `export default function (in: Input): Output { ... }`（或具名导出函数；若导出 `Context`，可写为 `(in: Input, ctx: Context): Output` 或解构 `(in: Input, { name }: Context): Output`）
+        - **可选第二只读对象参数 `Context`**：`Context` 必须为对象（Struct）类型（非对象报错），第二参数为只读绑定（禁用 `mut`），生成器函数（`Seq` / `Cursor`）与 `export extern "c"` 函数禁用第二参数；`Context` 仅能由 RX `<Provider capability="..." with="..." args={{ ... }}>` 注入，禁止在普通 RX `<Call>` 中直接调用带 `Context` 参数的模块
     6. 文件内私有纯函数（**必须写在 `export default function` 之后**）
 - **硬性长度与注释约束**：
     - 普通 `.zx` 建议 ≤180 行，180–360 行为复杂状态机/算法缓冲区间，`zxc lint` 硬上限 **360 行**（超限时按职责拆到同名子目录，禁止删空行压行或造纯转发壳）。
@@ -561,11 +562,60 @@ export default function (in: Input): Output {
 | `<Task name="..." out?={...}>`                                               | 为一组步骤命名。顺序 Task 写 `out={...}`（花括号表达式，禁字符串路径）聚合结果到 `$ctx.task.<name>`，**与同一 Task 内 `<Return>` 互斥**；无 `out` 时作局部分组，其 `<Return>` 结束外层模块/分支；**禁止 Task 直接嵌套 Task**                                                                                                                                                                                       |
 | `<Parallel>`                                                                 | 并发执行彼此独立的 `<Task>` 或 `<Call>`；直属 `<Task>` 用 `<Return>` 产出 `$ctx.task.<name>`；按编译期 State effect 行自动放行只读与不相交 slice 写并拦截冲突写                                                                                                                                                                                                                                                    |
 | `<State from as />`                                                          | 声明模块可访问的 `*.state.zx` 能力边界；RX 表达式经 `$state.<alias>` 只读访问不可变视图                                                                                                                                                                                                                                                                                                                            |
-| `<Provider>`                                                                 | 在子树内静态单态化替换 State 根或能力模块实现                                                                                                                                                                                                                                                                                                                                                                      |
+| `<Provider>`                                                                 | 支持容器包裹 `<Provider ...> ... </Provider>`（出块自动恢复外层，`$ctx.*` 跨块透明）及向后兼容的自闭合 `<Provider ... />`；按子树静态单态化替换 State 根（`state={...}`）、上下文（`context="..." value={...}`）或能力实现（`capability="cap"` / `capability="cap.method"`、`with="..."`、可选 `args={{ ... }}`）                                                                                                  |
 | `<Dispatch action="alias.reducer" payload?={...} />`                         | 向已声明的 State 分发 reducer 动作更新共享状态                                                                                                                                                                                                                                                                                                                                                                     |
 | `<Transaction> ... </Transaction>`                                           | 将内部多项 State 更新作为原子提交/回滚执行                                                                                                                                                                                                                                                                                                                                                                         |
 | `<Emit ... />`                                                               | 发出业务事件触发监听器 DAG 调度                                                                                                                                                                                                                                                                                                                                                                                    |
 | `<Import ... />`                                                             | 声明可选模块组合依赖（直接 `<Call>` 无需重复写；无别名、不触发执行）                                                                                                                                                                                                                                                                                                                                               |
+
+#### 容器式 `<Provider>`、洋葱包装与 `Context` 注入
+
+- **容器作用域与向后兼容**：`<Provider context="..." value={...}>`、`<Provider state={...}>` 与 `<Provider capability="..." with="..." args={...}>` 均支持容器包裹 `<Provider ...> ... </Provider>`；支持任意层嵌套，离开 `</Provider>` 立即自动恢复外层绑定，块内产出的 `$ctx.*` 对块外完全透明（同时保留无子节点自闭合 `<Provider ... />` 对当前外围块剩余步骤生效的兼容语义）。
+- **`capability="cap"` vs `capability="cap.method"`**：写 `capability="logger"` 时替换整组能力（可达调用图中任何被调用方法缺失仍报错，守护测试沙箱）；写 `capability="logger.error"` 时仅单方法直绑 `error`，`with` 可指向默认导出单函数的 `.zx` 或含同名导出的模块，同能力其余方法（如 `info`/`warn`）自动透传外层。
+- **统一 `with` 洋葱叠加与截断语义**：被包裹节点永远命中最近内层 `<Provider>`；若内层 `with` 实现内部**调用**了同能力，因实现本身处于外层 `<Provider>` 作用域中，编译期自动串接外层形成洋葱叠加；若内层实现**未调用**同能力（如静默替身或 `std:test/log`），则直接覆盖截断外层。子 `.rx` 模块内若仍保留对原能力的调用，父模块外层 `<Provider>` 同样在跨模块封口边界上继续叠加。
+- **`args={{ ... }}` 与 `useEffect` / `TestTier`**：`args={{ ... }}` 仅允许与 `capability` + `with` 搭配；纯常量/字面量 `args` 在克隆期直接内联为结构化常量 IR（零额外参数），含 `$in`/`$ctx`/`$state` 的动态 `args` 通过只读证据槽沿纯 ZX 辅助函数链自动冒泡；`useEffect` 继承所在 `<Call>` 的词法 `<Provider>` 栈（独立 `*.listener.zx` 仅受入口根部 `<Provider>` 约束）。`TestTier` 缓存键中的 `ProviderBinding` 摘要按作用域层级保序生成，并计入目标方法（含 `.method`）与 `args` 表达式。
+
+`tag_error.zx`（`in: Input` 保持原签名，`Context` 接收只读注入对象）：
+
+```zx
+import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(`[${name}] ${in}`)
+}
+```
+
+`sandbox_wrap.rx`（外层 `std:test/log` 截断真实输出，内层洋葱叠加 `[api] [db]` 并自动恢复）：
+
+```rx
+<Module>
+    <Type from="std:test/log" as="TestLog" />
+
+    <Args in={void} out={TestLog.LogEntry[]} />
+
+    <Provider capability="logger" with="std:test/log">
+        <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+            <Provider capability="logger.error" with="./tag_error" args={{ name: "db" }}>
+                <Call fn="./log_connected" in={$in} />
+            </Provider>
+
+            <Call fn="./log_connected" in={$in} />
+        </Provider>
+
+        <Call fn="./log_connected" in={$in} />
+
+        <Call fn="std:test/log.entries" />
+    </Provider>
+
+    <Return value={$ctx.entries} />
+</Module>
+```
 
 #### 完整 RX 编排与 Gateway 示例
 

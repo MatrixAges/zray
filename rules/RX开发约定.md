@@ -155,25 +155,25 @@ RX 模块中的具体计算使用 `Call.fn`（与 `Call.module`、`Module.fn`、
 
 ### 组合与控制流程
 
-| 标签                  | 用途                                       |
-| --------------------- | ------------------------------------------ |
-| Module                | 一个普通 RX 文件的业务流程                 |
-| Prefix                | 在模块顶部声明局部路径前缀（`as`、`from`） |
-| Type                  | 引入带明确命名空间的 ZX 公开类型           |
-| Args                  | 声明模块输入输出类型                       |
-| Call                  | 调用 RX 模块或 ZX 函数                     |
-| Task                  | 为一组相关步骤命名                         |
-| Parallel              | 组合可并行的 Task 或 Call                  |
-| If、Else              | 按布尔条件选择分支                         |
-| Switch、Case、Default | 按值匹配多个分支                           |
-| Return                | 返回流程结果                               |
-| Emit                  | 发出业务事件                               |
-| Import                | 声明可选的模块组合依赖                     |
-| Loop                  | 跨编排边界重复执行单个 Call                |
-| State                 | 声明模块可访问的共享状态边界               |
-| Provider              | 在子树内静态替换状态或能力实现             |
-| Dispatch              | 向 State 分发动作更新共享状态              |
-| Transaction           | 将多项 State 更新作为原子提交              |
+| 标签                  | 用途                                                                        |
+| --------------------- | --------------------------------------------------------------------------- |
+| Module                | 一个普通 RX 文件的业务流程                                                  |
+| Prefix                | 在模块顶部声明局部路径前缀（`as`、`from`）                                  |
+| Type                  | 引入带明确命名空间的 ZX 公开类型                                            |
+| Args                  | 声明模块输入输出类型                                                        |
+| Call                  | 调用 RX 模块或 ZX 函数                                                      |
+| Task                  | 为一组相关步骤命名                                                          |
+| Parallel              | 组合可并行的 Task 或 Call                                                   |
+| If、Else              | 按布尔条件选择分支                                                          |
+| Switch、Case、Default | 按值匹配多个分支                                                            |
+| Return                | 返回流程结果                                                                |
+| Emit                  | 发出业务事件                                                                |
+| Import                | 声明可选的模块组合依赖                                                      |
+| Loop                  | 跨编排边界重复执行单个 Call                                                 |
+| State                 | 声明模块可访问的共享状态边界                                                |
+| Provider              | 容器包裹或自闭合替换 State、Context 或能力实现（含 `cap.method` 与 `args`） |
+| Dispatch              | 向 State 分发动作更新共享状态                                               |
+| Transaction           | 将多项 State 更新作为原子提交                                               |
 
 旧 `<Store>` 标签已移除，统一改用 `*.state.zx` 与 `<State from="..." as="..." />`。
 
@@ -237,6 +237,69 @@ RX 的 `value` 出现嵌套三元时，使用 `If` 或 `Switch` 标签组织分�
 - 持续状态写在 `*.state.zx`：通过 `createState` 声明类型与 `initialState`（可按职责导出默认或具名 slice，并配套 `createSelector`/`createAction`/`createListener`），由业务 `<Module>` 经 `<State from="..." as="..." />` 声明可读能力边界，并在 ZX 中通过 `useState` / `setState` / `useSelector` / `useDispatch` 访问，或通过 `$state.<alias>` 在 RX 表达式中读取不可变视图。
 
 `Gateway` 和 `State` 的 `name` 表达接口或状态的业务名称，不是普通模块的身份。`<State>` 的 `as` 仅用于模块内状态命名空间与 `<Provider state={...}>` 根覆盖。不要用接口文件编排普通业务流程，也不要用全局 `State` 代替所有业务输入输出。
+
+#### 容器式 `<Provider>`、洋葱包装与 `Context` 注入
+
+- **容器作用域与自动恢复**：`<Provider context="..." value={...}>`、`<Provider state={...}>` 与 `<Provider capability="..." with="..." args={...}>` 均支持容器包裹形态 `<Provider ...> ... </Provider>`，支持任意层嵌套，离开 `</Provider>` 立即自动恢复外层绑定，块内 `$ctx.*` 绑定对块外完全透明（同时保留无子节点自闭合 `<Provider ... />` 对当前外围块剩余步骤生效的兼容语义）。
+- **`capability="cap.method"` 单方法直绑**：写 `capability="cap"` 时替换整组能力（可达调用图中被调用的任何方法缺失仍报错，守护测试沙箱）；写 `capability="cap.method"` 时仅绑定单个方法，`with` 可指向默认导出单函数的 `.zx` 或导出同名成员的模块，其余方法自动透传外层。
+- **统一 `with` 洋葱叠加与截断覆盖**：被包裹步骤永远命中最近内层 `<Provider>`；若内层 `with` 实现内部**调用**了同能力，因实现本身处在外层 `<Provider>` 作用域中，编译期自动串接外层形成洋葱叠加；若内层实现**未调用**同能力（如静默实现或 `std:test/log`），外层不可达即自然截断覆盖。跨 `.rx` 子模块边界同样遵守封口语义：只要子模块包装体保留对原能力的调用，父模块外层 `<Provider>` 即可继续叠加。
+- **`args={{ ... }}` 与 ZX `Context` 注入**：`args` 仅允许搭配 `capability` + `with` 使用；静态常量 `args` 直接在克隆期常量内联进结构化 IR（零额外参数），含 `$in`/`$ctx`/`$state` 的动态 `args` 走只读证据槽沿纯 ZX 辅助函数链自动冒泡；接收方在 `.zx` 中导出对象类型 `export type Context = { ... }` 并在默认函数第二参数写只读 `(in: Input, ctx: Context): Output` 或 `(in: Input, { ... }: Context): Output`（不可加 `mut`，禁用于 `Seq`/`Cursor`/`export extern "c"` 及普通 `<Call>`）。处理函数体内的 `useEffect` 自动继承所在 `<Call>` 的词法 `<Provider>` 栈。
+
+`tag_error.zx`（包装实现，只读第二参数 `Context` 接收每层参数）：
+
+```zx
+import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(`[${name}] ${in}`)
+}
+```
+
+`log_event.zx`（业务函数，签名保持不变）：
+
+```zx
+import log from "std:log"
+
+export type Input = string
+
+export type Output = void
+
+export default function (in: Input): Output {
+    log.error(in)
+}
+```
+
+`wrap_dynamic.rx`（`std:test/log` 截断真实输出，内层用动态 `$in.tenant` 包装并在出块后自动恢复）：
+
+```rx
+<Module>
+    <Type from="std:test/log" as="TestLog" />
+
+    <Args in={{ tenant: string, message: string }} out={TestLog.LogEntry[]} />
+
+    <Provider capability="logger" with="std:test/log">
+        <Provider
+            capability="logger.error"
+            with="./tag_error"
+            args={{ name: $in.tenant }}
+        >
+            <Call fn="./log_event" in={$in.message} />
+        </Provider>
+
+        <Call fn="./log_event" in={$in.message} />
+
+        <Call fn="std:test/log.entries" />
+    </Provider>
+
+    <Return value={$ctx.entries} />
+</Module>
+```
 
 ### 驱动 ZX 导出的双向游标
 

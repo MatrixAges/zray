@@ -491,20 +491,24 @@ export default function (in: Input): Output {
 - 自定义 hook 一律**内联或单态化**，零调用开销；它的 effect 行会并入调用方。
 - 不设源码级 `uses { ... }` 语法（`.zx` 主函数、私有函数与 `.d.zx` 均不手写 `uses`）；effect 行完全由编译器自动推导并写入签名表、语义缓存与分离编译库的 `.zxcir` 元数据。
 
-### 7.6 上下文与能力注入
+### 7.6 上下文与能力注入（含 `PW-1..3` 容器包装层与 `Context` 参数注入）
 
 ```xml
 <Module>
     <Provider context="pricing.rules" value={$in.rules} />
 
-    <Provider capability="clock" with="test/fixed_clock" />
-
-    <Call module="checkout" in={$in} />
+    <Provider capability="logger" with="std:test/log">
+        <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+            <Provider capability="logger.error" with="./tag_error" args={{ name: "db" }}>
+                <Call module="checkout" in={$in} />
+            </Provider>
+        </Provider>
+    </Provider>
 </Module>
 ```
 
-- `useContext(rules)` 读取最近一层 `<Provider>` 注入的值，避免层层传参（prop drilling）。
-- `capability` 注入在编译期按**编译器推导的 effect 行**静态单态化替换子树内的直接调用与跨模块传递调用（不克隆纯兄弟节点），用于测试、确定性故障注入和多平台适配，运行时零成本；后续亦可在 RX `<Module>` / 包边界结合推导的 effect 行做最小权限白名单校验。
+- **`useContext(rules)` 与第二只读参数 `Context` 并存**：跨层级共享配置继续可用 `useContext(rules)` 读取最近一层 `<Provider context="..." value={...}>`；面向能力包装模块实例参数，`.zx` 默认导出函数可声明对象类型 `export type Context = { ... }` 并在第二只读参数接收 `(in: Input, ctx: Context): Output` / `(in: Input, { ... }: Context): Output`（禁止 `mut`、生成器与 `export extern "c"`，且禁止被普通 `<Call>` 直接调用），由 `<Provider capability="..." with="..." args={{ ... }}>` 在编译期常量内联或动态只读槽位冒泡注入，绝不污染第一业务参数 `in: Input`（旧 `{ $store }` 已彻底移除）。
+- **容器式 `<Provider>...</Provider>` 与洋葱叠加（`PW-1..3` 已落地）**：`context`/`state`/`capability` 三种形态的 `<Provider>` 均支持包裹式容器（离开 `</Provider>` 自动恢复外层绑定，`$ctx.*` 跨块透明；保留无子节点自闭合 `<Provider ... />` 兼容）。`capability="cap.method"` 支持单方法直绑（未覆盖方法自动透传外层），`capability="cap"` 保持整组能力替换与缺失方法报错保护。统一 `with` 语义下，内层实现调用同能力时自动在编译期词法前缀环境单态化串接外层（洋葱叠加，跨 `.rx` 子模块同样生效），未调用同能力则直接覆盖截断；`useEffect` 自动继承所在 `<Call>` 的词法 `<Provider>` 栈，`TestTier` 摘要按层级保序并纳入 `.method` 与 `args`。
 
 ---
 
@@ -873,6 +877,7 @@ export default createListener({
 5. **导入方式（2026-12-13 同步修订）**：所有 hooks、State API 与效应模块操作均通过 `import … from` 显式导入（State/生命周期/`useRef`/`useContext` 来自 `std:state`，请求上下文 hooks 与无状态能力操作来自各自 std 模块），不做内置全局名，避免需要记忆大量内置名（§7.0）。
 6. **位置局部状态的身份**：按 RX `<Call>` 位置 + hook 序号，等价于 React 的组件实例。
 7. **排期**：登记进 [todos_self_hosted.md](todos_self_hosted.md)，接在已登记的语言能力方案之后，由 `/goal` 主控按 §15 执行。
+8. **容器式 `<Provider>`、洋葱包装与第二只读参数 `Context`（`PW-1..3` 已落地）**：在保留 `useContext` 与自闭合 `<Provider ... />` 兼容的前提下，`<Provider>` 升级为可嵌套恢复的容器标签（`$ctx.*` 跨块透明），支持 `capability="cap.method"` 单方法直绑、统一 `with` 洋葱叠加与截断覆盖，以及通过 `<Provider ... args={{ ... }}>` 向 ZX 默认函数第二只读对象参数 `(in: Input, ctx: Context)` / `(in: Input, { ... }: Context)` 零成本静态/动态注入（`PW-3` 已晋升新 `stage0`）。
 
 ---
 

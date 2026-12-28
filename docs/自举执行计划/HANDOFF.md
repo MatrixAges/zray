@@ -7,14 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-668.md](waves/wave-668.md)：完成 `[x] PW-3`（干净缓存单分区 `ReleaseSmall` 三阶段自编译 `stage1==stage2==stage3` 逐字节不动点 `14.49 MiB` / `15,196,560 B`，3x `smoke_stage1 10.58–10.91s / 256MB`，`zxc_fast 31,272,432 B`、`packages/{compiler,pkgs,cli}` 与 9 项核心 `packages/test` 套件全绿，正式晋升 `w668-stage3` 为新 `stage0`）。
+- [wave-669.md](waves/wave-669.md)：完成 `[x] PW-4`（同步 `SKILL.md`、`rules/`、`docs/` 与官网 `en/zh/ja/ko` 四语种文档，补全 `doc_examples_drift_test.ts` 正反例编译器校验 `4/4 PASS` / `checked=94`，正式收口 `PW-1..4`）。
 
 ## Next Queue
 
-1. **紧邻待办规划（`plan-669`：`[ ] PW-4`）**：
-    - 全仓规范、技能与官网四语种文档同步及 `doc_examples_drift_test.ts` 防漂移闭环（更新根目录 `SKILL.md`、`rules/{代码规范,RX开发约定}.md`、`docs/{zx_design_doc,rx_design_doc,zx_state_hooks_plan,blood_as_teacher}.md` 与 `packages/website/content/docs/{en,zh,ja,ko}/`；前置 `[x] PW-3`）。
-2. **巡检专项（`[ ] DX-85`，`PW-4` 后优先推进）**：
+1. **紧邻巡检专项规划（`plan-670`：`[ ] DX-85`）**：
     - 把 `cap_rewrite.zig` `+500L` 手写 Zig 逻辑迁回纯 RX/ZX，统一 `core/{expression_table,control_table,store_table/const.zx}` 单一事实源，并按编译档位分组 `scripts/smoke_stage1.py` 历史 RSS 对比曲线。
-3. **后续基准与自举队列**：
+2. **后续基准与自举队列**：
     - 收口 `[ ] BT-12` 余项与 `[ ] BT-22`、`[ ] DX-84` 余项，随后 `BT-13..20`/`BT-25..29`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
-4. **`DX-63` / `DX-68(2)`** 保持待用户确认。
+3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

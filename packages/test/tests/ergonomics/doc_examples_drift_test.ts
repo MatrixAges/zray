@@ -722,3 +722,506 @@ export default function (mut in: Input): Output {
         rmSync(temp_root, { recursive: true, force: true })
     }
 })
+
+test('container Provider wrapping layers and ZX Context examples validate against zxc', () => {
+    assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
+    assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
+
+    const temp_root = mkdtempSync(join(tmpdir(), 'zxc-provider-wrapping-'))
+    try {
+        writeFileSync(
+            join(temp_root, 'pkg.yaml'),
+            `name: "provider_wrapping_demo"
+version: "0.1.0"
+private: true
+entry: "main.rx"
+`,
+            'utf8'
+        )
+
+        const positive_files: Array<{ rel_path: string; kind: BlockKind; source: string }> = [
+            {
+                rel_path: 'log_connected.zx',
+                kind: 'zx',
+                source: `import log from "std:log"
+
+export type Input = void
+
+export type Output = void
+
+export default function (in: Input): Output {
+    log.error("connected")
+}
+`
+            },
+            {
+                rel_path: 'log_event.zx',
+                kind: 'zx',
+                source: `import log from "std:log"
+
+export type Input = string
+
+export type Output = void
+
+export default function (in: Input): Output {
+    log.error(in)
+}
+`
+            },
+            {
+                rel_path: 'tag_error.zx',
+                kind: 'zx',
+                source: `import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(\`[\${name}] \${in}\`)
+}
+`
+            },
+            {
+                rel_path: 'nested_tag.zx',
+                kind: 'zx',
+                source: `import log from "std:log"
+
+export type Input = string
+
+export type Context = { outer: string, meta: { inner: string } }
+
+export type Output = void
+
+export default function (in: Input, { outer, meta: { inner } }: Context): Output {
+    log.error(\`[\${outer}/\${inner}] \${in}\`)
+}
+`
+            },
+            {
+                rel_path: 'silent_error.zx',
+                kind: 'zx',
+                source: `export type Input = string
+
+export type Output = void
+
+export default function (in: Input): Output {
+}
+`
+            },
+            {
+                rel_path: 'offset_clock.zx',
+                kind: 'zx',
+                source: `import clock from "std:time"
+
+export type Input = void
+
+export type Context = { offset_ns: u64 }
+
+export type Output = u64
+
+export default function (in: Input, { offset_ns }: Context): Output {
+    return clock.monotonicNs() + offset_ns
+}
+`
+            },
+            {
+                rel_path: 'main.rx',
+                kind: 'rx',
+                source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+        <Provider capability="logger.error" with="./tag_error" args={{ name: "db" }}>
+            <Call fn="./log_connected" in={$in} />
+        </Provider>
+
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+
+    <Call fn="./log_connected" in={$in} />
+</Module>
+`
+            },
+            {
+                rel_path: 'override_demo.rx',
+                kind: 'rx',
+                source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+        <Call fn="./log_connected" in={$in} />
+
+        <Provider capability="logger.error" with="./silent_error">
+            <Call fn="./log_connected" in={$in} />
+        </Provider>
+
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+            },
+            {
+                rel_path: 'sandbox_wrap.rx',
+                kind: 'rx',
+                source: `<Module>
+    <Type from="std:test/log" as="TestLog" />
+
+    <Args
+        in={{ tenant: string, region: string, message: string }}
+        out={TestLog.LogEntry[]}
+    />
+
+    <Provider capability="logger" with="std:test/log">
+        <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+            <Provider
+                capability="logger.error"
+                with="./nested_tag"
+                args={{ outer: $in.tenant, meta: { inner: $in.region } }}
+            >
+                <Call fn="./log_event" in={$in.message} />
+            </Provider>
+        </Provider>
+
+        <Call fn="./log_event" in="done" />
+
+        <Call fn="std:test/log.entries" />
+    </Provider>
+
+    <Return value={$ctx.entries} />
+</Module>
+`
+            },
+            {
+                rel_path: 'self_closing.rx',
+                kind: 'rx',
+                source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error" args={{ name: "compat" }} />
+
+    <Call fn="./log_connected" in={$in} />
+</Module>
+`
+            }
+        ]
+
+        for (const item of positive_files) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+        }
+
+        const pkg_lint = runZxc(['lint', '--no-comments', 'pkg.yaml'], temp_root)
+        assert.equal(pkg_lint.ok, true, `pkg.yaml lint failed:\n${pkg_lint.output}`)
+
+        for (const item of positive_files) {
+            const fmt = runZxc(['format', '--check', item.rel_path], temp_root)
+            assert.equal(fmt.ok, true, `format --check failed for ${item.rel_path}:\n${fmt.output}`)
+
+            const check_args =
+                item.kind === 'rx' ? ['check', item.rel_path, '--project', 'pkg.yaml'] : ['check', item.rel_path]
+            const chk = runZxc(check_args, temp_root)
+            assert.equal(chk.ok, true, `check failed for ${item.rel_path}:\n${chk.output}`)
+
+            const lnt = runZxc(['lint', '--no-comments', item.rel_path], temp_root)
+            assert.equal(lnt.ok, true, `lint failed for ${item.rel_path}:\n${lnt.output}`)
+        }
+
+        const negative_cases: Array<{
+            name: string
+            files: Array<{ rel_path: string; source: string }>
+            entry: string
+            expected: Array<string>
+        }> = [
+            {
+                name: 'non-object Context',
+                files: [
+                    {
+                        rel_path: 'neg_non_object_ctx.zx',
+                        source: `export type Input = string
+
+export type Context = string
+
+export type Output = void
+
+export default function (in: Input, ctx: Context): Output {
+}
+`
+                    },
+                    {
+                        rel_path: 'neg_non_object_ctx.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./neg_non_object_ctx" args={{ name: "api" }}>
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_non_object_ctx.rx',
+                expected: ['Context must be an object type']
+            },
+            {
+                name: 'mut on Context parameter',
+                files: [
+                    {
+                        rel_path: 'neg_mut_ctx.zx',
+                        source: `export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, mut ctx: Context): Output {
+}
+`
+                    },
+                    {
+                        rel_path: 'neg_mut_ctx.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./neg_mut_ctx" args={{ name: "api" }}>
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_mut_ctx.rx',
+                expected: ['Context parameter is read-only']
+            },
+            {
+                name: 'Seq generator with Context',
+                files: [
+                    {
+                        rel_path: 'neg_seq_ctx.zx',
+                        source: `export type Input = u64
+
+export type Context = { name: string }
+
+export type Output = Seq<u64>
+
+export default function (in: Input, ctx: Context): Output {
+    yield in
+}
+`
+                    },
+                    {
+                        rel_path: 'neg_seq_ctx.rx',
+                        source: `<Module>
+    <Args in={u64} out={Seq<u64>} />
+
+    <Call fn="./neg_seq_ctx" in={$in} />
+
+    <Return value={$ctx.neg_seq_ctx} />
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_seq_ctx.rx',
+                expected: ['cannot declare a Context parameter']
+            },
+            {
+                name: 'Cursor generator with Context',
+                files: [
+                    {
+                        rel_path: 'neg_cursor_ctx.zx',
+                        source: `export type Input = u64
+
+export type Context = { name: string }
+
+export type Output = Cursor<u64>
+
+export default function (in: Input, ctx: Context): Output {
+    yield in
+}
+`
+                    },
+                    {
+                        rel_path: 'neg_cursor_ctx.rx',
+                        source: `<Module>
+    <Args in={u64} out={Cursor<u64>} />
+
+    <Call fn="./neg_cursor_ctx" in={$in} />
+
+    <Return value={$ctx.neg_cursor_ctx} />
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_cursor_ctx.rx',
+                expected: ['Cursor functions cannot declare a Context parameter']
+            },
+            {
+                name: 'mixing args with context/value',
+                files: [
+                    {
+                        rel_path: 'neg_mix_context_args.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider context="theme" value={1} args={{ name: "api" }}>
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_mix_context_args.rx',
+                expected: ["Provider 'args' can only be used with capability and with attributes"]
+            },
+            {
+                name: 'mixing args with state',
+                files: [
+                    {
+                        rel_path: 'neg_mix_state_args.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider state="counter" args={{ name: "api" }}>
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_mix_state_args.rx',
+                expected: ["Provider 'args' can only be used with capability and with attributes"]
+            },
+            {
+                name: 'missing args when target declares Context',
+                files: [
+                    {
+                        rel_path: 'neg_missing_args.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error">
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_missing_args.rx',
+                expected: ["requires 'args' matching Context"]
+            },
+            {
+                name: 'extra args when target does not declare Context',
+                files: [
+                    {
+                        rel_path: 'neg_extra_args.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./silent_error" args={{ name: "api" }}>
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_extra_args.rx',
+                expected: ['does not declare a Context parameter']
+            },
+            {
+                name: 'type mismatch in args',
+                files: [
+                    {
+                        rel_path: 'neg_args_type_mismatch.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error" args={{ name: 42 }}>
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_args_type_mismatch.rx',
+                expected: ['type_mismatch:']
+            },
+            {
+                name: 'unknown method in capability',
+                files: [
+                    {
+                        rel_path: 'neg_unknown_method.rx',
+                        source: `<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.nonexistent" with="./silent_error">
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_unknown_method.rx',
+                expected: ["unknown method 'nonexistent' for capability 'logger'"]
+            },
+            {
+                name: 'direct RX Call to Context-bearing zx function',
+                files: [
+                    {
+                        rel_path: 'neg_direct_call_ctx.rx',
+                        source: `<Module>
+    <Args in={string} out={void} />
+
+    <Call fn="./tag_error" in={$in} />
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_direct_call_ctx.rx',
+                expected: ['requires Context injected by <Provider', 'cannot be called directly']
+            },
+            {
+                name: 'legacy $store second parameter syntax rejected',
+                files: [
+                    {
+                        rel_path: 'neg_legacy_store.zx',
+                        source: `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input, { $store }): Output {
+    return in
+}
+`
+                    },
+                    {
+                        rel_path: 'neg_legacy_store.rx',
+                        source: `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="./neg_legacy_store" in={$in} />
+
+    <Return value={$ctx.neg_legacy_store} />
+</Module>
+`
+                    }
+                ],
+                entry: 'neg_legacy_store.rx',
+                expected: ['syntax:']
+            }
+        ]
+
+        for (const item of negative_cases) {
+            for (const file of item.files) {
+                writeFileSync(join(temp_root, file.rel_path), file.source, 'utf8')
+            }
+            const res = runZxc(['check', item.entry, '--project', 'pkg.yaml'], temp_root)
+            assert.equal(res.ok, false, `expected check failure for ${item.name}`)
+            for (const token of item.expected) {
+                assert.ok(res.output.includes(token), `expected "${token}" for ${item.name}, got:\n${res.output}`)
+            }
+        }
+    } finally {
+        rmSync(temp_root, { recursive: true, force: true })
+    }
+})

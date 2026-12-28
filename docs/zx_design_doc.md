@@ -17,7 +17,7 @@ Call Input → computation (with inferred State/hooks/effect rows) → Output
 核心约束：
 
 1. 一个可执行 `.zx` 文件只有一个公开默认导出函数；
-2. 函数只有一个业务输入值（`in: Input`）和一个输出值（`Output`）；不再通过第二参数注入 Store 句柄；
+2. 函数业务输入为 `in: Input`、输出为 `Output`，可选声明 `export type Context = { ... }` 作为第二只读对象参数（由 RX `<Provider args={{ ... }}>` 注入）；不再通过第二参数注入 Store 句柄（旧 `{ $store }` 已移除）；
 3. 局部变量只能使用 `const`；
 4. 函数不保存任何私有或隐式的跨调用状态；
 5. 函数结束后，局部变量和调用帧全部销毁；
@@ -96,9 +96,10 @@ function computeRate(is_vip: bool): u64 {
 - 单个值优先直接使用标量、字符串、枚举、可选值或只读列表；需要组合多个字段时再使用对象；
 - `Input` 还可以包含由 Call `in` 精确传入的内置 Runtime capability；`Output` 可以是 `void` 或内置 effect 类型；
 - 默认导出通常匿名。普通函数可写成 `export default function name(in: Input): Output`，在函数体内用该名称自递归，不增加具名导出；
-- 参数名固定为 `in`；
-- 可执行文件默认函数签名统一固定为 `(in: Input): Output`；
-- 共享 State 通过 `import { useState, useSelector, useDispatch } from "std:state"` 访问，旧式 `{ store }` / `{ $store }` 第二参数与 `$name` 句柄注入已移除；
+- 第一参数名固定为 `in`；
+- 可执行文件默认函数签名为 `(in: Input): Output`；若需要从 RX `<Provider capability="..." with="..." args={{ ... }}>` 接收只读层上下文，可导出对象类型 `export type Context = { ... }`，并使用第二只读参数 `(in: Input, ctx: Context): Output` 或解构 `(in: Input, { name }: Context): Output`；
+- `Context` 必须是对象（Struct）类型，第二参数禁止加 `mut`，生成器函数（`Seq` / `Cursor`）与 `export extern "c"` 函数禁止声明第二参数；带有 `Context` 参数的模块禁止被普通 RX `<Call fn="..." />` 直接调用；
+- 共享 State 通过 `import { useState, useSelector, useDispatch } from "std:state"` 访问，旧式 `{ store }` / `{ $store }` 第二参数与 `$name` 句柄注入已彻底移除；
 - 文件内可选声明位于 `export default function` 之后的文件内私有纯函数 `function name(a: T1, ...): R { ... }`（0–5 个显式标注类型的具名位置参数，≥6 参数收束为单对象参数；禁止 `export`、`async`、泛型、`requires`/`ensures` 契约、`$store` 参数、直接/间接递归与调用默认导出函数；必须被调用，私有调用图无环；超过 6 个触发非致命 lint 提示）；除此之外不再允许其他顶层或嵌套函数（受限集合 lambda 除外）；
 - 不允许具名函数导出（`export extern "c"` C-ABI 导出除外）；
 - 不允许在 `.rx` 中内联 `.zx` 代码。
@@ -138,7 +139,21 @@ export default function (in: Input): Output {
 - `useState(slice)` / `useSelector(selector)` 读取当前事务或当前 epoch 的无锁快照；不深拷贝未改动列表和字符串；
 - `setState` / `useDispatch` 在当前事务或顶层 Call 成功后原子提交到新 epoch，失败自动丢弃；
 - hook 仅允许在顶层顺序调用（禁止条件/循环内条件式调用 `use*`），且状态句柄或 `setState`/`dispatch` 不可作为一等值逃逸；
-- 无状态环境能力（如 `std:fs` / `std:time` / `std:http` / `std:log`）通过 `export declare capability` Effect Module 直调（如 `import fs from "std:fs"`），并支持 RX `<Provider capability=... with=...>` 静态替换；生命周期与请求上下文分别由 `useEffect`/`useEmit` 与 `useRequest`/`useSignal`/`useDeadline` 承担。
+- 无状态环境能力（如 `std:fs` / `std:time` / `std:http` / `std:log`）通过 `export declare capability` Effect Module 直调（如 `import fs from "std:fs"`），并支持 RX `<Provider capability=... with=... args={...}>` 静态替换与叠加包装；包装模块可通过 `export type Context = { ... }` 与第二只读参数 `(in: Input, ctx: Context)` / `(in: Input, { ... }: Context)` 接收注入参数（旧 `{ $store }` 第二参数已彻底移除），生命周期与请求上下文分别由 `useEffect`/`useEmit` 与 `useRequest`/`useSignal`/`useDeadline` 承担。
+
+```zx
+import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(`[${name}] ${in}`)
+}
+```
 
 ### 3.3 纯类型文件
 
@@ -948,7 +963,7 @@ Runtime 负责：
 
 1. 文件角色只能是可执行文件、纯类型/导出文件或 `*.state.zx` / `*.listener.zx`；
 2. 可执行文件导出 `Input`、`Output` 与默认函数；若定义了文件内私有纯函数，须位于默认导出之后、声明 0–5 个具名位置参数、呈无环 DAG 且均被默认导出可达调用；
-3. 默认函数统一使用 `(in: Input): Output`（不支持旧 `{ $store }` 参数）；
+3. 默认函数签名使用 `(in: Input): Output`，或可选第二只读对象参数 `(in: Input, ctx: Context): Output` / `(in: Input, { ... }: Context): Output`（须导出对象类型 `Context`，禁止 `mut`、生成器与 `extern "c"`，仅由 `<Provider args>` 注入，不支持旧 `{ $store }` 参数）；
 4. `Input` 和 `Output` 都是受支持的有效类型，不要求对象结构；
 5. 所有非 `void` 路径都返回与 `Output` 匹配的值；
 6. 只出现允许的类型、语句、表达式和操作符；
@@ -972,15 +987,17 @@ Runtime 负责：
 下面是面向实现的简化语法轮廓，不替代正式 parser grammar：
 
 ```text
-ExecutableFile := Import* ExportConstDecl* TypeDecl* InputDecl OutputDecl DefaultFunction PrivateFn*
+ExecutableFile := Import* ExportConstDecl* TypeDecl* InputDecl ContextDecl? OutputDecl DefaultFunction PrivateFn*
 TypeOnlyFile   := ImportType* ExportConstDecl* ExportedType+
 ConstOnlyFile  := ExportConstDecl+
 
 ExportConstDecl:= "export const" Identifier (":" Type)? "=" ConstExpr
 InputDecl      := "export type Input =" Type
+ContextDecl    := "export type Context =" ObjectType
 OutputDecl     := "export type Output =" Type
 DefaultFunction:= "export default function" Identifier? FunctionParams ":" ("Output" | GeneratorType) Block
 FunctionParams := "(in: Input)"
+                | "(in: Input," (Identifier | ObjectPattern) ": Context)"
 
 Type           := Scalar
                 | "string"

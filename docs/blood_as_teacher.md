@@ -29,16 +29,16 @@ flowchart TD
 
 任何从 Blood 借鉴的特性，必须同时通过以下 8 条铁律的审查：
 
-| 编号   | zray 核心原则                         | 硬边界（不得触犯）                                                                                                                                                                        |
-| ------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **P1** | **RX / ZX / PX 三支柱与单向无环 DAG** | 编排归 `.rx`、原子计算归 `.zx`、形式化规格/契约归无侵入 `.px`；ZX 严禁引 RX，模块图严格无环。                                                                                             |
-| **P2** | **无指针与最小显式可变边界**          | 用户层严禁 `*`/`&`/`move`/`view T` 与 `'a` 生命周期；仅在 `MVS-0..7` 采纳无指针 `mut` 值语义（`mut name: Type`、Scale A 转发与局部槽位投影），其余借用与快照（`copy(x)`）交给编译器推导。 |
-| **P3** | **Zero Runtime 与静态链接**           | 编译产物只静态链接普通 Zig 与显式原生模块；严禁嵌入语言专用运行库、GC、解释器或运行时动态闭包对象。                                                                                       |
-| **P4** | **Zero Copy 与第一性原理编译器优化**  | 复合值默认借用/共享，独占时原地更新（`reserveExclusive` / `callThread`）；严禁为绕开编译器缺陷把业务代码写歪。                                                                            |
-| **P5** | **结构化 IR 全链路禁模板**            | Zig 代码生成与编译器前中端严禁字符串拼接、源码模板或 `RawCode`，必须通过结构化 AST / `zx.ir` + 统一 `printer` 输出。                                                                      |
-| **P6** | **最小稳定语言面（`M4-轻`）**         | 暂不做全套用户泛型 `<T>`、Trait 系统与通用 `comptime`/宏反射；静态多态优先泛化既有 `<Provider>` 调用图单态化引擎。                                                                        |
-| **P7** | **显式能力边界、平台无关与零越界**    | 环境能力走 Effect Module 直调 + 全自动推断 effect 行 + `<State>`/`<Provider>`；标准库严格平台无关；禁止面向用户导出 `mutable_opaque`/原子原语/裸内存写。                                  |
-| **P8** | **工具链单一事实源与 AI 友好规范**    | 全部语法/格式化/Lint/未引用检查仅在 `zxc` 本体实现；源码禁注释、90 列排版、6 条 Barrel 规范、`snake_case` 内建属性。                                                                      |
+| 编号   | zray 核心原则                         | 硬边界（不得触犯）                                                                                                                                                                                                                                    |
+| ------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **P1** | **RX / ZX / PX 三支柱与单向无环 DAG** | 编排归 `.rx`、原子计算归 `.zx`、形式化规格/契约归无侵入 `.px`；ZX 严禁引 RX，模块图严格无环。                                                                                                                                                         |
+| **P2** | **无指针与最小显式可变边界**          | 用户层严禁 `*`/`&`/`move`/`view T` 与 `'a` 生命周期；仅在 `MVS-0..7` 采纳无指针 `mut` 值语义（`mut name: Type`、Scale A 转发与局部槽位投影），其余借用与快照（`copy(x)`）交给编译器推导。                                                             |
+| **P3** | **Zero Runtime 与静态链接**           | 编译产物只静态链接普通 Zig 与显式原生模块；严禁嵌入语言专用运行库、GC、解释器或运行时动态闭包对象。                                                                                                                                                   |
+| **P4** | **Zero Copy 与第一性原理编译器优化**  | 复合值默认借用/共享，独占时原地更新（`reserveExclusive` / `callThread`）；严禁为绕开编译器缺陷把业务代码写歪。                                                                                                                                        |
+| **P5** | **结构化 IR 全链路禁模板**            | Zig 代码生成与编译器前中端严禁字符串拼接、源码模板或 `RawCode`，必须通过结构化 AST / `zx.ir` + 统一 `printer` 输出。                                                                                                                                  |
+| **P6** | **最小稳定语言面（`M4-轻`）**         | 暂不做全套用户泛型 `<T>`、Trait 系统与通用 `comptime`/宏反射；静态多态与能力组合泛化既有 `<Provider>` 调用图单态化引擎（已落地容器式 `<Provider>...</Provider>`、`capability="cap.method"` 洋葱包装层与 `args={{ ... }}` + ZX 只读 `Context` 注入）。 |
+| **P7** | **显式能力边界、平台无关与零越界**    | 环境能力走 Effect Module 直调 + 全自动推断 effect 行 + `<State>`/`<Provider>`；标准库严格平台无关；禁止面向用户导出 `mutable_opaque`/原子原语/裸内存写。                                                                                              |
+| **P8** | **工具链单一事实源与 AI 友好规范**    | 全部语法/格式化/Lint/未引用检查仅在 `zxc` 本体实现；源码禁注释、90 列排版、6 条 Barrel 规范、`snake_case` 内建属性。                                                                                                                                  |
 
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
 
 | 编号            | Blood 原型                                                                                                                | 必须剥离的外壳（违背何原则）                                                                                                                                           | 在 zray 中的变形吸收落点                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **`BT-6`**      | 确定性单线程调度/文件系统仿真层（`Tasks.Deterministic` + `MemFs`）                                                        | 禁止引入 `provide { ... } { ... }` 语句块、函数签名 `needs` 与用户可见 `Task` 调度器（违 `P1`/`P6`/`P7`）。                                                            | **直接对接 RX `<Provider>` 静态单态化**：保持 `std:fs`/`std:time`/`std:http`/`std:random`/`std:log` 能力声明不变，提供官方 `std:test/*` 内存替身模块，测试 `.rx` 用 `<Provider capability="fs" with="std:test/fs">` 静态替换，业务 `.zx` 零改动。                                                                                                                                                                                                      |
+| **`BT-6`**      | 确定性单线程调度/文件系统仿真层（`Tasks.Deterministic` + `MemFs`）                                                        | 禁止引入 `provide { ... } { ... }` 语句块、函数签名 `needs` 与用户可见 `Task` 调度器（违 `P1`/`P6`/`P7`）。                                                            | **直接对接 RX `<Provider>` 静态单态化（已落地 Wrapping Layers `PW-1..3`）**：保持 `std:fs`/`std:time`/`std:http`/`std:random`/`std:log` 能力声明不变，提供官方 `std:test/*` 内存替身模块，测试 `.rx` 用容器或自闭合 `<Provider capability="fs" with="std:test/fs">`、`capability="cap.method"` 单方法直绑、统一 `with` 洋葱叠加/截断与 `args={{ ... }}` + ZX 只读 `Context` 注入，业务 `.zx` 零改动。                                                  |
 | **`BT-8`**      | `IoKind` 错误细分、`OsPath` 原始字节路径、`SecureMap`（vs `Wyhash`/`Map`）                                                | 禁止把 `std.os.target() is .Linux` 等平台判断暴露给应用代码（违 `P7` 平台无关红线）。                                                                                  | **注入现有 `std:sys/*`、`std:fs`、`std:path`、`std:cli` 与网关底座**：统一平台无关 `IoKind` 语义错误（替代粗粒度异常）、补全 `std:fs` 原始字节路径接口；保留内建 `Map`/`Set` 无种子确定性 `Wyhash`（`packages/genz/src/analysis/map_runtime/declarations/hash/key.zx`），新增 `std:secure_map`（SipHash-1-3 + 随机密钥）供公网不可信输入使用。                                                                                                         |
 | **`BT-10`**     | 字段级读写摘要（规则 5）与分支释放借用（Polonius）                                                                        | 禁止引入调用点 `mut`/`move`、表面 `view T` 与 `from { ... }`（违 `P2`）。                                                                                              | **全数沉入 `genz` 内部分析**：延续 `ZC-1..4`，在 `uniqueness/function/summary/`、`state/borrowing/` 与 `loop_copy/` 引入字段位图读写摘要与早退分支借用释放，不改一行用户语法即可继续削减残余 `copy(...)`。                                                                                                                                                                                                                                             |
 | **`BT-11`**     | 内容寻址 `store_v2`、双层缓存与预编译 `std-store` + 双后端差分（`DIFF=1`）                                                | 禁止取消文件路径身份改为无路径数据库托管源码（违 `P1` 与 `The Zero Way`）。                                                                                            | **吸收双层指纹分离与预编译包产物**：保留磁盘 `.zx`/`.rx` 文件路径，将 `semantic_cache/` 与 `backends/zig/fingerprint/` 拆为 `interface_digest` + `body_digest` 双层摘要；发布随 `zxc` 打包的预编译只读 `std.zxcir`；并在 `CB-3` 落地 `ZXC_BACKEND_DIFF=1` 快慢双后端自动对拍。                                                                                                                                                                         |
@@ -180,10 +180,10 @@ grants:
 #### `BT-6`：官方确定性内存测试替身套件 `std:test/*`（配合 `<Provider>`）
 
 - **目标文件**：`packages/std/modules.json`、新建 `packages/std/src/test_doubles/`（对外模块：`std:test/fs`、`std:test/clock`、`std:test/random`、`std:test/http`、`std:test/log`）、衔接 `packages/compiler/src/rx/analysis/context/{validate_cap_provider,plan_cap_clones}.zx`。
-- **实现方案**：
+- **实现方案（含 `PW-1..3` 已落地的 Wrapping Layers 对接）**：
     - 每个测试替身均为纯 ZX + `*.state.zx`（无任何 Zig `std.Io`/系统调用）：`std:test/fs` 用内存 `Map<string, u8[]>` 模拟文件读写、目录列举与 `stat`；`std:test/clock` 维护可控单调纳秒时钟；`std:test/random` 基于 `Xoshiro256++` 可固定种子；`std:test/http` 支持注册纯 ZX 路由回调实现零套接字回环请求。
-    - 在测试 `.rx` 中通过 `<Provider capability="fs" with="std:test/fs">` 静态单态化替换，业务 `.zx` 完全不改源码、也不引入 `needs`。
-    - 同步推进 `M4-轻` 中放宽 `validate_cap_provider.zx` 能力替身白名单的相关接线。
+    - 在测试 `.rx` 中通过容器式 `<Provider capability="fs" with="std:test/fs"> ... </Provider>`（或自闭合兼容写法）静态单态化替换，业务 `.zx` 完全不改源码、也不引入 `needs`。
+    - 已进一步落地 Blood Wrapping Layers 的核心组合能力：支持 `capability="cap.method"` 单方法直绑、内层 `with` 调用同能力自动洋葱叠加外层 / 未调用则截断覆盖（含跨 `.rx` 子模块封口）、`args={{ ... }}` 绑定至 ZX 默认函数第二只读对象参数 `(in: Input, ctx: Context)` / `(in: Input, { ... }: Context)`，以及 `useEffect` 词法 `<Provider>` 栈继承。
 
 #### `BT-7`：纯 ZX `Tape` 属性测试、SIMD 标量参考差分对拍与有限状态机模型检测
 
@@ -205,7 +205,7 @@ grants:
 
 - **目标文件**：`packages/compiler/src/rx/analysis/context/`（计算测试入口静态纯度分级）、`packages/cli/src/cli/compilation/cache/`、`packages/test/`。
 - **缓存键与分级规则**：
-    - 严格遵守 `The Zero Way` “缓存命中必须由完整依赖与配置身份证明”：`cache_key = hash(compiler_digest, target_triple, opt_mode, transitive_ir_digest, provider_bindings_digest)`。
+    - 严格遵守 `The Zero Way` “缓存命中必须由完整依赖与配置身份证明”：`cache_key = hash(compiler_digest, target_triple, opt_mode, transitive_ir_digest, provider_bindings_digest)`；其中 `provider_bindings_digest` 按 `<Provider>` 嵌套层级严格保序生成，并对目标方法（含 `cap.method`）及 `args={{ ... }}` 表达式敏感，避免洋葱包装层顺序或参数变化误命中旧缓存。
     - **自动分级**：
         - `Pure`：effect 行为空、无 `<State>`、未引 `std:os` → 跨平台/跨机缓存，源码未变直接跳过；
         - `TargetPure`：仅多读取了只读 `std:os` → 按 `(target_triple)` 分桶缓存；

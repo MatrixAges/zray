@@ -26,4 +26,43 @@
 
 상태가 필요 없는 계산에는 타입이 있는 입력과 출력을 우선하세요. 필요한 스냅샷을 순수 ZX 함수에 전달한 뒤, 호스트가 커밋 정책에 따라 결과를 적용하게 하세요. 직접 기능 접근이 필요한 곳에만 Store 접근을 도입하세요.
 
+### Provider를 통한 범위 지정 래핑 계층
+
+RX 오케스트레이션에서 컨테이너 형태의 `<Provider ...> ... </Provider>`는 감싼 단계에 범위를 한정해 바인딩을 적용하며, `</Provider>`를 벗어나면 바깥 바인딩을 자동으로 복원합니다. 하위 호환성을 위해 자기 닫힘 `<Provider ... />`도 계속 지원되며, 선언 지점부터 둘러싼 블록의 끝까지 적용됩니다.
+
+- **전체 기능 교체 대 단일 메서드 재정의**: `capability="cap"`은 기능 전체를 교체하며, 호출되는 모든 메서드를 `with` 모듈이 구현해야 합니다. `capability="cap.method"`는 일치하는 ZX 함수(또는 해당 메서드를 내보내는 모듈)로 메서드 하나만 재정의하고 나머지 메서드는 바깥 계층으로 위임합니다.
+- **일관된 `with` 중첩과 차단 의미론**: 안쪽 `<Provider>`는 항상 바깥 계층을 덮어씁니다. `with` 구현이 같은 기능을 다시 호출하면 바깥 계층으로 연결되어 양파 껍질처럼 중첩됩니다(하위 모듈 경계에서도 동일). `with` 구현이 해당 기능을 호출하지 않으면 바깥 계층을 차단하고 완전히 대체합니다.
+- **`args`와 읽기 전용 `Context` 주입**: `<Provider capability="..." with="..." args={{ ... }}>`는 정적 상수나 동적 `$in`, `$ctx`, `$state` 표현식을 받아 대체 ZX 함수의 두 번째 읽기 전용 객체 매개변수 `(in: Input, ctx: Context)` 또는 `(in: Input, { name }: Context)`로 전달하며, 기존 `Input` 시그니처는 그대로 유지됩니다.
+- **`</Provider>` 경계를 넘는 투명한 `$ctx.*` 데이터 흐름**: `<Provider>`는 별도의 변수 스코프를 만들지 않으므로, 블록 내부에서 생성된 `$ctx.<step>` 결과는 `</Provider>` 이후에도 그대로 참조할 수 있습니다.
+
+```zx
+import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(`[${name}] ${in}`)
+}
+```
+
+```rx
+<Module>
+    <Args in={void} out={void} />
+
+    <Provider capability="logger.error" with="./tag_error" args={{ name: "api" }}>
+        <Provider capability="logger.error" with="./tag_error" args={{ name: "db" }}>
+            <Call fn="./log_connected" in={$in} />
+        </Provider>
+
+        <Call fn="./log_connected" in={$in} />
+    </Provider>
+
+    <Call fn="./log_connected" in={$in} />
+</Module>
+```
+
 구조 어휘는 [Gateway와 Store 선언](/docs/gateway-and-store), 구현 한계는 [기능](/docs/capabilities)을 읽으세요.
