@@ -544,3 +544,181 @@ export default function (in: Input): Output {
         rmSync(tempRoot, { recursive: true, force: true })
     }
 })
+
+test('mutable value semantics (mut) documentation examples validate against zxc', () => {
+    assert.ok(zxcBin, 'usage: doc_examples_drift_test.ts <zxcBin> [repoRoot]')
+    assert.ok(existsSync(zxcBin), `zxc binary not found: ${zxcBin}`)
+
+    const temp_root = mkdtempSync(join(tmpdir(), 'zxc-mut-examples-'))
+    try {
+        const valid_zx = `export type Input = { keys: u64[], delta: u64 }
+
+export type Output = { first: u64, bucket_len: u64 }
+
+export default function (in: Input): Output {
+    const xs: u64[] = [10, 20]
+
+    mut view = xs
+
+    view[0] = 7
+
+    bumpHead(mut xs, in.delta)
+
+    const m: Map<u64, u64[]> = Map.empty()
+
+    const updated = loop({ i: 0, m }, {
+        while: s => s.i < in.keys.length,
+        next: s => {
+            const k = in.keys[s.i]
+
+            mut bucket = s.m.get(k) ?? []
+
+            bucket = bucket.push(s.i).value
+            s.i += 1
+        },
+        return: s => s.m
+    })
+
+    const first_bucket = updated.get(in.delta).or_empty
+
+    return {
+        first: xs[0],
+        bucket_len: first_bucket.length
+    }
+}
+
+function bumpHead(mut items: u64[], delta: u64): void {
+    items[0] += delta
+
+    bumpTail(items, delta)
+}
+
+function bumpTail(mut items: u64[], delta: u64): void {
+    items[items.length - 1] += delta
+}
+`
+        writeFileSync(join(temp_root, 'valid_mut.zx'), valid_zx, 'utf8')
+
+        const fmt = runZxc(['format', '--check', 'valid_mut.zx'], temp_root)
+        assert.equal(fmt.ok, true, `format --check failed:\n${fmt.output}`)
+
+        const chk = runZxc(['check', 'valid_mut.zx'], temp_root)
+        assert.equal(chk.ok, true, `check failed:\n${chk.output}`)
+
+        const lnt = runZxc(['lint', '--no-comments', 'valid_mut.zx'], temp_root)
+        assert.equal(lnt.ok, true, `lint failed:\n${lnt.output}`)
+
+        const zx_negative_cases: Array<{ rel_path: string; source: string; expected: Array<string> }> = [
+            {
+                rel_path: 'neg_e1.zx',
+                source: `export type Input = u64[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    bump(mut in)
+
+    return in[0]
+}
+
+function bump(mut xs: u64[]): void {
+    xs[0] += 1
+}
+`,
+                expected: ['cannot pass read-only input', "'mut'"]
+            },
+            {
+                rel_path: 'neg_e2.zx',
+                source: `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const xs: u64[] = [in, 2]
+
+    bump(xs)
+
+    return xs[0]
+}
+
+function bump(mut xs: u64[]): void {
+    xs[0] += 1
+}
+`,
+                expected: ["declared 'mut'", "explicit 'mut'"]
+            },
+            {
+                rel_path: 'neg_e3.zx',
+                source: `export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const xs: u64[] = [in, 2]
+
+    return step(mut xs, xs.length)
+}
+
+function step(mut xs: u64[], len: u64): u64 {
+    xs[0] += len
+
+    return xs[0]
+}
+`,
+                expected: ['overlapping access', '8:17']
+            }
+        ]
+
+        for (const item of zx_negative_cases) {
+            writeFileSync(join(temp_root, item.rel_path), item.source, 'utf8')
+            const res = runZxc(['check', item.rel_path], temp_root)
+            assert.equal(res.ok, false, `expected check failure for ${item.rel_path}`)
+            for (const token of item.expected) {
+                assert.ok(res.output.includes(token), `expected "${token}" for ${item.rel_path}, got:\n${res.output}`)
+            }
+        }
+
+        const rx_dir = join(temp_root, 'rx_e5')
+        mkdirSync(rx_dir, { recursive: true })
+        writeFileSync(
+            join(rx_dir, 'pkg.yaml'),
+            `name: "mut_e5_demo"
+version: "0.1.0"
+private: true
+entry: "neg_e5.rx"
+`,
+            'utf8'
+        )
+        writeFileSync(
+            join(rx_dir, 'helper.zx'),
+            `export type Input = u64[]
+
+export type Output = void
+
+export default function (mut in: Input): Output {
+    in[0] += 1
+}
+`,
+            'utf8'
+        )
+        writeFileSync(
+            join(rx_dir, 'neg_e5.rx'),
+            `<Module>
+    <Args in={u64[]} out={void} />
+
+    <Call fn="./helper" in={$in} />
+</Module>
+`,
+            'utf8'
+        )
+
+        const e5_res = runZxc(['check', 'neg_e5.rx', '--project', 'pkg.yaml'], rx_dir)
+        assert.equal(e5_res.ok, false, 'expected check failure for E5 RX mut helper call')
+        assert.ok(
+            e5_res.output.includes("with 'mut' parameters"),
+            `expected E5 diagnostic for neg_e5.rx, got:\n${e5_res.output}`
+        )
+    } finally {
+        rmSync(temp_root, { recursive: true, force: true })
+    }
+})

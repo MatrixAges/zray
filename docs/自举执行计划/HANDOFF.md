@@ -7,12 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-661.md](waves/wave-661.md)：完成 `[x] MP-6`（同步 `SKILL.md`、`rules/{代码规范,RX开发约定}.md`、`docs/{zx,rx}_design_doc.md` 及官网四语种文档 `{en,zh,ja,ko}/{paths,cli,reference,troubleshooting}.md` 的 `~scope/pkg` 与 4 种模块路径语法，`MP-1..6` 全线收官；`doc_examples_drift_test.ts` 2/2 通过、`test-doc-examples` 全绿）。
+- [wave-662.md](waves/wave-662.md)：收口 `[x] MVS-6`（实测 `nested_map_vec_mut` `0.40x`、`alloc_churn_mixed` `0.76x`、`map_insert_u64` `0.79x`、`str_push` `1.00x`、`forest_lru_64x64` `0.67x`、`interner_100k` `0.81x`、`map_count_words` `0.96x`、`brc_10m` `1t 1.04x / par 0.81x`）与 `[x] MVS-7`（抽共享 SIMD `@frontend/line_map` barrel 替代 `e3.zx`/`metadata.zx` 重复行号计算，落地 `copy-map-get-then-set` 与 `prefer-mut-struct-roundtrip` 规则及 39/39 单测，同步全仓与官网四语种所有权文档及 `doc_examples_drift_test.ts` 3/3；`w662-stage1` `14.29 MiB`，3x 冒烟 `10.15–10.16s / 254MB`），`MVS-0..7` 全线收官。
 
 ## Next Queue
 
-1. **`mut` 无指针可变值语义基准与自举主线（紧邻下一波）**：
-    - `MVS-6`（以自然 `mut` 写法验收 `nested_map_vec_mut`/`alloc_churn_mixed`/`map_insert_u64`/`str_push`/`forest_lru_64x64`/`interner_100k`/1BRC 等全部基准耗时 `<= 1.06x` Blood、峰值 RSS `<= 1.50x` Blood，并将 `genz` `AstState` 迁为 `mut ctx: AstState` 组合子）→ `MVS-7`。
-2. **后续基准与自举队列**：
-    - `BT-12..20`、`BT-22`/`BT-25`、`BT-26..29`、`TK-2..4`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+1. **紧邻待办规划与基准主线（`plan-663`）**：
+    - 梳理 `TK-2..4` 已被 `MVS` / `AR-22` / `AR-32` 收敛的收口状态，随后推进 `BT-12`（纯 ZX 零 SMT 确定性边界证明核）及剩余 `BT-13..20`/`BT-22`/`BT-25..29`。
+2. **自举与后置架构队列**：
+    - `SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

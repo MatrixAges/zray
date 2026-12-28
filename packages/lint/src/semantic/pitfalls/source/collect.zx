@@ -1,7 +1,9 @@
 import { StatementKind } from "@/syntax/model"
 
 import assertlessTest from "./assertless_test"
+import copyMapGetThenSet from "./copy_map_get_then_set"
 import loopSteps from "./loop_steps"
+import preferMutStructRoundtrip from "./prefer_mut_struct_roundtrip"
 import redundantCheckBeforeMatch from "./redundant_check_before_match"
 import silentTryDiscard from "./silent_try_discard"
 import swappableStrParams from "./swappable_str_params"
@@ -25,10 +27,13 @@ export default function (in: Input): Output {
     const tests = assertlessTest({ source, header, path })
     const loops = loopSteps(ctx)
     const hashes = uncheckedHashMul(ctx)
+    const map_copies = copyMapGetThenSet(ctx)
+    const roundtrips = preferMutStructRoundtrip(ctx)
     const blocks = checkBlocks(ctx)
     const first = params.concat(tests).value.concat(loops).value
+    const second = first.concat(hashes).value.concat(map_copies).value
 
-    return first.concat(hashes).value.concat(blocks).value
+    return second.concat(roundtrips).value.concat(blocks).value
 }
 
 function checkBlocks(ctx: Context): Output {

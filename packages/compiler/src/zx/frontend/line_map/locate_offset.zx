@@ -1,0 +1,32 @@
+import type { LinePosition } from "./model"
+
+export type Input = { lines: u64[], offset: u64 }
+
+export type Output = LinePosition
+
+export default function (in: Input): Output {
+    const { lines, offset } = in
+
+    if (lines.is_empty) {
+        return { offset, line: 1, column: offset + 1 }
+    }
+
+    const index = loop({ first: 0, end: lines.length }, {
+        while: cur => cur.first + 1 < cur.end,
+        next: cur => {
+            const mid = cur.first + (cur.end - cur.first) / 2
+
+            if (lines[mid] <= offset) {
+                cur.first = mid
+            } else {
+                cur.end = mid
+            }
+        },
+        return: cur => cur.first
+    })
+
+    const line_start = lines[index]
+    const column = offset >= line_start ? offset - line_start + 1 : 1
+
+    return { offset, line: index + 1, column }
+}

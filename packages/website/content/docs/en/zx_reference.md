@@ -13,19 +13,20 @@ ZX uses no semicolons: an explicit `;` in code is a syntax error. Separate state
 
 ### Values and expressions
 
-| Construct  | Supported shape                                                               |
-| ---------- | ----------------------------------------------------------------------------- |
-| Scalar     | `void`, `boolean` / `bool`, `number` / `f64`, integer widths, `f32`, `string` |
-| Optional   | `name?: T` fields, standalone `T?`, `null`, `??`                              |
-| Collection | `T[]` / `Array<T>`, tuple `[T, U]`                                            |
-| Structured | Named types, objects, enums                                                   |
-| Branch     | `if`, early `return`, conditional expression                                  |
-| Binding    | `const`, tuple destructuring, `_` discard                                     |
-| Boolean    | Short-circuit `&&` and `\|\|`                                                 |
-| String     | Byte equality; template interpolation of supported scalar values              |
-| Copy       | `clone(value)`                                                                |
-| Transform  | Lexically captured expression callbacks with value, index, and source array   |
-| Iteration  | `loop(initial, { while, next })` or `loop(initial, { while, do })`            |
+| Construct  | Supported shape                                                                    |
+| ---------- | ---------------------------------------------------------------------------------- |
+| Scalar     | `void`, `boolean` / `bool`, `number` / `f64`, integer widths, `f32`, `string`      |
+| Optional   | `name?: T` fields, standalone `T?`, `null`, `??`                                   |
+| Collection | `T[]` / `Array<T>`, tuple `[T, U]`                                                 |
+| Structured | Named types, objects, enums                                                        |
+| Branch     | `if`, early `return`, conditional expression                                       |
+| Binding    | `const`, tuple destructuring, `_` discard                                          |
+| Mutable    | `mut name = place`, `mut bucket = m.get(k) ?? init`, `mut param: T`, `step(mut x)` |
+| Boolean    | Short-circuit `&&` and `\|\|`                                                      |
+| String     | Byte equality; template interpolation of supported scalar values                   |
+| Copy       | `copy(value)`                                                                      |
+| Transform  | Lexically captured expression callbacks with value, index, and source array        |
+| Iteration  | `loop(initial, { while, next })` or `loop(initial, { while, do })`                 |
 
 General `for` and `while` statements are unsupported. The `while` rule inside `loop` is supported; see [collections and ownership](/docs/collections-and-ownership).
 
@@ -37,7 +38,7 @@ Do not write `let`, `var`, `throw`, general closures, or user-defined generics. 
 
 ### Capabilities
 
-`zig:` and `lib:` imports require explicit external registration by the host compiler integration. They are not arbitrary module downloads or automatic access to native functions from the CLI. Store operations likewise depend on a compilation and execution context supplied by the host.
+`zig:` and `lib:` imports require explicit external registration by the host compiler integration. They are not arbitrary module downloads or automatic access to native functions from the CLI. State operations likewise depend on a compilation and execution context supplied by the host.
 
 ### Runtime semantics
 
@@ -49,16 +50,16 @@ Read [types and values](/docs/types-and-values), [collections and ownership](/do
 
 The match expression has two forms: `match { ... }` selects a result using complete boolean conditions; `match value { ... }` selects by a target value. The expression after `=>` is the result, and `_` is the default branch.
 
-```typescript
+```zx
 const shipping = match {
-  discounted >= in.free_shipping_minimum => 0,
-  _ => in.shipping_fee
+    discounted >= in.free_shipping_minimum => 0,
+    _ => in.shipping_fee
 }
 
 const label = match status {
-  "paid" => "ready",
-  "pending" => "waiting",
-  _ => "blocked"
+    "paid" => "ready",
+    "pending" => "waiting",
+    _ => "blocked"
 }
 ```
 

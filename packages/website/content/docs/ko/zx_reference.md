@@ -13,19 +13,20 @@ ZX는 세미콜론을 사용하지 않습니다. 코드에 명시적인 `;`를 �
 
 ### 값과 표현식
 
-| 구문        | 지원 형태                                                                       |
-| ----------- | ------------------------------------------------------------------------------- |
-| 스칼라      | `void`, `boolean` / `bool`, `number` / `f64`, 정수 너비, `f32`, `f64`, `string` |
-| 선택적 값   | `name?: T` 필드, 독립 타입 `T?`, `null`, `??`                                   |
-| 컬렉션      | `T[]` / `Array<T>`, 튜플 `[T, U]`                                               |
-| 구조화된 값 | 이름 있는 타입, 객체, 열거형                                                    |
-| 분기        | `if`, 조기 `return`, 조건 표현식                                                |
-| 바인딩      | `const`, 튜플 구조 분해, `_`로 버리기                                           |
-| 불리언      | 단락 평가하는 `&&`와 `\|\|`                                                     |
-| 문자열      | 바이트 동등성, 지원 스칼라 값의 템플릿 보간                                     |
-| 복사        | `clone(value)`                                                                  |
-| 변환        | 외부 값을 캡처하지 않는 `map`, `filter`, `reduce` 표현식 콜백                   |
-| 조건 반복   | `loop(initial, { while, next })` 또는 `loop(initial, { while, do })`            |
+| 구문        | 지원 형태                                                                          |
+| ----------- | ---------------------------------------------------------------------------------- |
+| 스칼라      | `void`, `boolean` / `bool`, `number` / `f64`, 정수 너비, `f32`, `f64`, `string`    |
+| 선택적 값   | `name?: T` 필드, 독립 타입 `T?`, `null`, `??`                                      |
+| 컬렉션      | `T[]` / `Array<T>`, 튜플 `[T, U]`                                                  |
+| 구조화된 값 | 이름 있는 타입, 객체, 열거형                                                       |
+| 분기        | `if`, 조기 `return`, 조건 표현식                                                   |
+| 바인딩      | `const`, 튜플 구조 분해, `_`로 버리기                                              |
+| 가변 바인딩 | `mut name = place`, `mut bucket = m.get(k) ?? init`, `mut param: T`, `step(mut x)` |
+| 불리언      | 단락 평가하는 `&&`와 `\|\|`                                                        |
+| 문자열      | 바이트 동등성, 지원 스칼라 값의 템플릿 보간                                        |
+| 복사        | `copy(value)`                                                                      |
+| 변환        | 외부 값을 캡처하지 않는 `map`, `filter`, `reduce` 표현식 콜백                      |
+| 조건 반복   | `loop(initial, { while, next })` 또는 `loop(initial, { while, do })`               |
 
 일반 `for`, `while` 문은 지원하지 않습니다. `loop` 안의 `while` 규칙은 지원합니다. [컬렉션과 소유권](/docs/collections-and-ownership)을 참조하세요.
 
@@ -37,7 +38,7 @@ ZX는 세미콜론을 사용하지 않습니다. 코드에 명시적인 `;`를 �
 
 ### 기능
 
-`zig:`와 `lib:` 가져오기는 호스트의 컴파일러 통합에서 명시적으로 외부 등록해야 합니다. 임의의 모듈 다운로드나 CLI를 통한 네이티브 함수 자동 접근이 아닙니다. Store 연산도 호스트가 제공하는 컴파일 및 실행 문맥에 의존합니다.
+`zig:`와 `lib:` 가져오기는 호스트의 컴파일러 통합에서 명시적으로 외부 등록해야 합니다. 임의의 모듈 다운로드나 CLI를 통한 네이티브 함수 자동 접근이 아닙니다. State 연산도 호스트가 제공하는 컴파일 및 실행 문맥에 의존합니다.
 
 ### 런타임 의미
 
@@ -49,16 +50,16 @@ ZX는 세미콜론을 사용하지 않습니다. 코드에 명시적인 `;`를 �
 
 match 표현식에는 두 형태가 있습니다. `match { ... }`는 완전한 불리언 조건으로 결과를 선택하고 `match value { ... }`는 대상 값으로 선택합니다. `=>` 오른쪽은 결과이며 `_`는 기본 분기입니다.
 
-```typescript
+```zx
 const shipping = match {
-  discounted >= in.free_shipping_minimum => 0,
-  _ => in.shipping_fee
+    discounted >= in.free_shipping_minimum => 0,
+    _ => in.shipping_fee
 }
 
 const label = match status {
-  "paid" => "ready",
-  "pending" => "waiting",
-  _ => "blocked"
+    "paid" => "ready",
+    "pending" => "waiting",
+    _ => "blocked"
 }
 ```
 

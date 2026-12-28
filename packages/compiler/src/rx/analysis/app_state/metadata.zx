@@ -1,13 +1,12 @@
-import bytes from "std:bytes"
-import simd from "std:simd"
-import { ascii_line_feed, ascii_open_brace } from "core/ascii/const"
+import { ascii_open_brace } from "core/ascii/const"
+
+import { lineStarts, locateOffset } from "@frontend/line_map"
 
 import skipWhitespace from "../expression/fast_path/skip_ws"
 
 import type { Span } from "@frontend/lexer"
 import type {
     Fragment,
-    Location,
     Metadata,
     PreparedRoot,
     PreparedSlice,
@@ -48,7 +47,7 @@ export default function (in: Input): Output {
             body,
             adapter_op: sel.adapter_op,
             adapter: sel.adapter,
-            location: position(lines, sel.span.start)
+            location: locateOffset({ lines, offset: sel.span.start })
         }
     }).value
 
@@ -67,7 +66,7 @@ export default function (in: Input): Output {
         return {
             ...ctx.omit("span", "default_span"),
             default_body,
-            location: position(lines, ctx.span.start)
+            location: locateOffset({ lines, offset: ctx.span.start })
         }
     }).value
 
@@ -75,14 +74,14 @@ export default function (in: Input): Output {
         const slice_refs = root.slice_refs.map(
             entry => ({
                 ...entry.omit("span"),
-                location: position(lines, entry.span.start)
+                location: locateOffset({ lines, offset: entry.span.start })
             })
         ).value
 
         return {
             ...root.omit("span", "slice_refs"),
             slice_refs,
-            location: position(lines, root.span.start)
+            location: locateOffset({ lines, offset: root.span.start })
         }
     }).value
 
@@ -96,7 +95,7 @@ export default function (in: Input): Output {
         return {
             ...item.omit("span", "init_body_span"),
             init_body_source,
-            location: position(lines, item.span.start)
+            location: locateOffset({ lines, offset: item.span.start })
         }
     }).value
 
@@ -107,7 +106,7 @@ export default function (in: Input): Output {
         actions: resolved.actions.map(
             action => ({
                 ...action.omit("span"),
-                location: position(lines, action.span.start)
+                location: locateOffset({ lines, offset: action.span.start })
             })
         ).value,
         contexts,
@@ -117,7 +116,7 @@ export default function (in: Input): Output {
             ...item.omit("span", "body_span"),
             body_source: source.slice(item.body_span.start, item.body_span.end),
             body_start: item.body_span.start,
-            location: position(lines, item.span.start)
+            location: locateOffset({ lines, offset: item.span.start })
         })).value
     }
 }
@@ -141,7 +140,7 @@ function planSlice(data: Input, lines: u64[], item: PreparedSlice): SlicePlan {
         is_block: false,
         draft_state: false,
         expected: item.state_type,
-        object_location: position(lines, item.initial_span.start)
+        object_location: locateOffset({ lines, offset: item.initial_span.start })
     }
 
     const first = item.first_reducer
@@ -169,7 +168,7 @@ function planSlice(data: Input, lines: u64[], item: PreparedSlice): SlicePlan {
             body,
             adapter_op: row.adapter_op,
             adapter: row.adapter,
-            location: position(lines, row.span.start)
+            location: locateOffset({ lines, offset: row.span.start })
         }
     }).value
 
@@ -188,101 +187,4 @@ function startsWithBrace(source: u8[]): bool {
     const index = skipWhitespace({ src: source, start: 0 })
 
     return index < source.length && source[index] == ascii_open_brace
-}
-
-function lineStarts(source: u8[]): u64[] {
-    const total = bytes.count(source, ascii_line_feed) + 1
-    const buffer: u64[] = Array.withCapacity(total)
-    const starts = buffer.appendAssumeCapacity(0)
-    const nl: Vec<u8, 16> = Vec.splat(ascii_line_feed)
-
-    const bulk = loop({ pos: 0, starts }, {
-        while: cur => source.length - cur.pos >= 64,
-        next: cur => {
-            const a = simd.loadVec16(source, cur.pos)
-            const b = simd.loadVec16(source, cur.pos + 16)
-            const c = simd.loadVec16(source, cur.pos + 32)
-            const d = simd.loadVec16(source, cur.pos + 48)
-            const mask = simd.boolMaskBulk64(
-                a.eq(nl),
-                b.eq(nl),
-                c.eq(nl),
-                d.eq(nl)
-            )
-
-            if (mask.is_not_zero) {
-                cur.starts = loop({ starts: cur.starts, bits: mask }, {
-                    while: w => w.bits.is_not_zero,
-                    next: w => {
-                        const bit: u64 = w.bits.trailing_zeros
-
-                        w.starts = w.starts.appendAssumeCapacity(cur.pos + bit + 1)
-                        w.bits = w.bits & (w.bits - 1)
-                    },
-                    return: w => w.starts
-                })
-            }
-
-            cur.pos += 64
-        },
-        return: cur => cur
-    })
-
-    const tail = loop(bulk, {
-        while: cur => source.length - cur.pos >= 16,
-        next: cur => {
-            const v = simd.loadVec16(source, cur.pos)
-            const mask: u64 = simd.boolMask16(v.eq(nl))
-
-            if (mask.is_not_zero) {
-                cur.starts = loop({ starts: cur.starts, bits: mask }, {
-                    while: w => w.bits.is_not_zero,
-                    next: w => {
-                        const bit: u64 = w.bits.trailing_zeros
-
-                        w.starts = w.starts.appendAssumeCapacity(cur.pos + bit + 1)
-                        w.bits = w.bits & (w.bits - 1)
-                    },
-                    return: w => w.starts
-                })
-            }
-
-            cur.pos += 16
-        },
-        return: cur => cur
-    })
-
-    return loop(tail, {
-        while: cur => cur.pos < source.length,
-        next: cur => {
-            if (source[cur.pos] == ascii_line_feed) {
-                cur.starts = cur.starts.appendAssumeCapacity(cur.pos + 1)
-            }
-
-            cur.pos += 1
-        },
-        return: cur => cur.starts
-    })
-}
-
-function position(lines: u64[], offset: u64): Location {
-    const index = loop({ first: 0, end: lines.length }, {
-        while: cur => cur.first + 1 < cur.end,
-        next: cur => {
-            const mid = cur.first + (cur.end - cur.first) / 2
-
-            if (lines[mid] <= offset) {
-                cur.first = mid
-            } else {
-                cur.end = mid
-            }
-        },
-        return: cur => cur.first
-    })
-
-    return {
-        offset,
-        line: index + 1,
-        column: offset - lines[index] + 1
-    }
 }

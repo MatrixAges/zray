@@ -422,3 +422,183 @@ pitfall('unchecked-hash-mul', {
     },
     'ordinary multiplication': { warns: false, source: scalar('return in * 100001') }
 })
+
+pitfall('copy-map-get-then-set', {
+    'copies loop map entry then sets same key': {
+        warns: true,
+        source: `export type Input = u64[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const init: Map<u64, u64[]> = Map.empty()
+
+    return loop({ i: 0, m: init }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const k = in[s.i]
+            const bucket = copy(s.m.get(k).or_empty)
+            const next_bucket = bucket.push(s.i).value
+
+            s.m = s.m.set(k, next_bucket).value
+            s.i += 1
+        },
+        return: s => s.m.length
+    })
+}
+`
+    },
+    'copies raw map lookup variable then sets same key': {
+        warns: true,
+        source: `export type Input = u64[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const init: Map<u64, u64[]> = Map.empty()
+
+    return loop({ i: 0, m: init }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const k = in[s.i]
+            const raw = s.m.get(k)
+            const bucket = copy(raw.or_empty)
+            const next_bucket = bucket.push(s.i).value
+
+            s.m = s.m.set(k, next_bucket).value
+            s.i += 1
+        },
+        return: s => s.m.length
+    })
+}
+`
+    },
+    'read-only copy without set': {
+        warns: false,
+        source: `export type Input = { m: Map<u64, u64[]>, k: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const bucket = copy(in.m.get(in.k).or_empty)
+
+    return bucket.length
+}
+`
+    },
+    'sets a different key': {
+        warns: false,
+        source: `export type Input = { a: u64, b: u64 }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const init: Map<u64, u64[]> = Map.empty()
+
+    return loop({ i: 0, m: init }, {
+        while: s => s.i < 2,
+        next: s => {
+            const bucket = copy(s.m.get(in.a).or_empty)
+
+            s.m = s.m.set(in.b, bucket).value
+            s.i += 1
+        },
+        return: s => s.m.length
+    })
+}
+`
+    },
+    'uses mut bucket projection': {
+        warns: false,
+        source: `export type Input = u64[]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const init: Map<u64, u64[]> = Map.empty()
+
+    return loop({ i: 0, m: init }, {
+        while: s => s.i < in.length,
+        next: s => {
+            const k = in[s.i]
+
+            mut bucket = s.m.get(k) ?? []
+            bucket = bucket.push(s.i).value
+            s.i += 1
+        },
+        return: s => s.m.length
+    })
+}
+`
+    }
+})
+
+pitfall('prefer-mut-struct-roundtrip', {
+    'round-trips helper return back into input state': {
+        warns: true,
+        source: `export type Stats = { count: u64 }
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, stats: { count: 0 } }, {
+        while: s => s.i < in,
+        next: s => {
+            s.stats = bumpCount(s.stats, 1)
+            s.i += 1
+        },
+        return: s => s.stats.count
+    })
+}
+
+function bumpCount(st: Stats, delta: u64): Stats {
+    return { ...st, count: st.count + delta }
+}
+`
+    },
+    'one-shot pure transform without reassignment': {
+        warns: false,
+        source: `export type Stats = { count: u64 }
+
+export type Input = { stats: Stats }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const derived = bumpCount(in.stats, 1)
+
+    return derived.count
+}
+
+function bumpCount(st: Stats, delta: u64): Stats {
+    return { ...st, count: st.count + delta }
+}
+`
+    },
+    'helper already uses mut parameter': {
+        warns: false,
+        source: `export type Stats = { count: u64 }
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({ i: 0, stats: { count: 0 } }, {
+        while: s => s.i < in,
+        next: s => {
+            bumpCount(mut s.stats, 1)
+            s.i += 1
+        },
+        return: s => s.stats.count
+    })
+}
+
+function bumpCount(mut st: Stats, delta: u64): void {
+    st.count += delta
+}
+`
+    }
+})

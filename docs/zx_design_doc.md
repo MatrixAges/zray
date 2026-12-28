@@ -296,6 +296,51 @@ const [next_items, _] = items.push(3)
 
 只读提取字段时直接借用对应存储，不复制整个对象。独占对象的静态字段可分别转移，消费 `pair.left` 后仍可使用独立的 `pair.right`，但不能再次消费 `left` 或使用完整的旧 `pair`。借用对象的字段仍是借用。若某条继续执行的分支消费了值，汇合后不能再用旧绑定。
 
+### 4.5.1 可变值语义 `mut` 与单一所有者 24B 布局
+
+为了在不引入裸指针与 `'a` 生命周期注解的前提下消除高频热路径拷贝与冗余返回重构，ZX 提供受控的无指针可变值语义（Mutable Value Semantics）：
+
+1. **`mut` 函数参数与 Scale A 调用点转发**：私有与导出纯 ZX 函数（非生成器、非 `State` 块、非 `extern "c"`）可声明 `mut name: Type` 参数（含 `mut` 参数的函数总参数上限为 31）。外层调用点必须在对应实参前显式写 `mut`（如 `bumpHead(mut xs, delta)`）；在 `mut` 函数或 `mut` 投影内部向下层继续转发该参数/投影时，允许按 Scale A 规则省略调用点 `mut`（如 `bumpTail(items, delta)`）。
+2. **局部 `mut` 槽位投影与单次探测 Map 更新**：通过 `mut xs = buf`、`mut node = s.nodes[i]` 或 `mut bucket = s.m.get(k) ?? []` 为独占位置建立局部可变投影，可直接执行 `=`、`+=`/`-=` 等复合赋值及 `[i]` 下标写入。其中 `mut bucket = s.m.get(k) ?? init` 在代码生成层降级为 SwissTable 单次哈希探测与原地槽位更新，避免 `copy(m.get(k))` + `m.set(k, ...)` 二次探测与整桶克隆。
+3. **单一所有者 24B 容器布局与确定性释放**：动态容器（`T[]` 等）采用统一的单一所有者 24 字节 `{ ptr, len, cap }` 布局，离域或覆写时由编译器自动发射确定性 `zx.drop` 回收存储；`copy(x)` 仅在确实需要保留旧值快照供后续读取时克制使用，严禁为绕开可变更新而编写单轮假 `loop`。
+4. **排他性与零逃逸边界（`E1..E5`）**：
+    - `E1`：只读根（`in`、`useState` 快照、`export const`、`walk` `frame` 与 `loop` 捕获的只读外层绑定）禁止作为 `mut` 传入、投影或写入；
+    - `E2`：外层调用 `mut` 参数必须写 `mut`（仅 `mut` 函数/投影内部转发可省略），非 `mut` 参数禁止多写 `mut`；
+    - `E3`：同一调用或活性区间内禁止重叠读取或双重 `mut` 借用（如 `step(mut xs, xs.length)`、`swap(mut a[i], mut a[j])`），编译器报告冲突位置 `line:col`；
+    - `E4`：零逃逸——`mut` 绑定/投影不可经 `return` 返回，不可跨闭包（`.map`/`.parallelMap`、`async Task`）或生成器 `yield` 捕获，且不引入裸指针与 `'a` 生命周期；
+    - `E5`：RX 编排边界（`<Call>`/`<Module>`/`<Loop>`）严禁调用含 `mut` 参数的 ZX 函数，RX 模块边界保持纯值进出。
+
+```zx
+export type Input = { base: u64, delta: u64 }
+
+export type Output = { sum: u64, tail: u64 }
+
+export default function (in: Input): Output {
+    const xs: u64[] = [in.base, in.base + 1]
+
+    mut view = xs
+
+    view[0] = in.base + in.delta
+
+    bumpHead(mut xs, in.delta)
+
+    return {
+        sum: xs[0] + xs[1],
+        tail: xs[1]
+    }
+}
+
+function bumpHead(mut items: u64[], delta: u64): void {
+    items[0] += delta
+
+    bumpTail(items, delta)
+}
+
+function bumpTail(mut items: u64[], delta: u64): void {
+    items[items.length - 1] += delta
+}
+```
+
 ### 4.6 内置 effect 类型
 
 本节与第 11 节为保留设计。用户已明确当前不实现数据库能力；Db、DbEffect、数据库调用及 Runtime 不计入本次实现范围，使用时应明确诊断为尚未开放。

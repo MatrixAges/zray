@@ -720,6 +720,7 @@ export type * from "./types"
 - 2 元组 `[0]`/`[1]` → 改 `.value`/`.part`；3–6 元组 `[0]`..`[5]` → 改 `.first`..`.sixth`/`.last`。
 - `flag == true` / `flag != false` / `flag ? true : false` → 直接用 `flag` 或 `!flag`。
 - 7 条 `warning[generator]`：`prefer-generator-single-pass`、`prefer-generator-producer`、`prefer-yield-spread`、`generator-unnecessary-collect`、`generator-trivial-passthrough`、`prefer-cursor-step`、`prefer-cursor-machine`。
+- 2 条 `mut` 避坑 `warning[pitfall]`（`zxc lint` 源码提示）：`copy-map-get-then-set`（用 `mut bucket = m.get(k) ?? init` 替代 `copy(m.get(k))` + `m.set`）、`prefer-mut-struct-roundtrip`（用局部 `mut` 投影或 `mut` 辅助函数替代返回重构并覆盖同变量的整结构回传，或单轮假 `loop`）。
 
 ---
 

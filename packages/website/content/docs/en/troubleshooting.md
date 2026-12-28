@@ -32,7 +32,9 @@ Check the file exists, the import omits the `.zx` extension, and type imports po
 
 ### A list cannot be used again
 
-Find the first operation that consumed the binding. Continue with that operation's returned list, or clone before the point where two independent owners are needed. Renaming a consumed value does not restore its ownership.
+Find the first operation that consumed the binding. Continue with that operation's returned list, or copy it with `copy(x)` before the point where two independent owners are needed. Renaming a consumed value does not restore its ownership.
+
+For multi-step in-place updates on an owned container or fixed array without allocating copies, use a local `mut` projection (`mut xs = buf`, `mut bucket = m.get(k) ?? []`) or a helper with a `mut` parameter (`step(mut items)`). If the compiler reports an overlapping `mut` borrow, bind read-only subexpressions first (`const n = xs.length` before `step(mut xs, n)` instead of `step(mut xs, xs.length)`), avoid passing two `mut` borrows from the same root or overlapping indices, and do not read the parent container while a `mut` projection on it is still live.
 
 ### Formatting fails
 
