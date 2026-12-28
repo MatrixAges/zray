@@ -1,94 +1,51 @@
-import { fused_eob } from "./const"
-import fillFused from "./fused_fill"
-import unpackStep from "./unpack_step"
+import fillBackTable from "./fused_back"
+import fillMainTable from "./fused_fill"
 
-import type { FusedTables } from "./model"
+import type { Code, LitState, ShortDist } from "./model"
 
-export type Input = FusedTables & { litlen_lens: u8[], dist_lens: u8[] }
+export type Input = {
+    main_bits: u64,
+    back_bits: u64,
+    lit_code: Code,
+    dist_code: Code,
+    totals: u8[],
+    steps: u64[],
+    sd: ShortDist,
+    lit: LitState
+}
 
-export type Output = FusedTables
+export type Output = {
+    totals: u8[],
+    steps: u64[],
+    sd: ShortDist,
+    lit: LitState
+}
 
 export default function buildFusedTable(in: Input): Output {
-    const tag: u8 = 128
-    const zero: u64 = 0
+    const msz: u64 = 1 << (in.main_bits & 15)
 
-    const totals: u8[] = match {
-        in.totals.is_empty => Array.filled(5120, tag),
-        _ => loop({ i: 0, totals: in.totals }, {
-            while: s => s.i < s.totals.length,
-            next: s => {
-                s.totals[s.i] = tag
-                s.i += 1
-            },
-            return: s => s.totals
-        })
-    }
-
-    const steps: u64[] = match {
-        in.steps.is_empty => Array.filled(5120, zero),
-        _ => in.steps
-    }
-
-    const back = fillFused({
-        lens: in.dist_lens,
-        back: true,
-        totals,
-        steps
+    const main = fillMainTable({
+        lit_code: in.lit_code,
+        dist_code: in.dist_code,
+        main_bits: in.main_bits,
+        totals: in.totals,
+        steps: in.steps,
+        sd: in.sd,
+        lit: in.lit
     })
 
-    const main = fillFused({ ...back, lens: in.litlen_lens, back: false })
-
-    if (main.totals.length < 5120 || main.steps.length < 5120) {
-        throw error.InvalidCode
-    }
-
-    return loop({ end: 4096, totals: main.totals, steps: main.steps }, {
-        while: s => s.end.is_positive,
-        next: s => {
-            const i = s.end - 1
-            const total: u64 = s.totals[i]
-            const step = s.steps[i]
-
-            s.end = i
-
-            if (total != 128 && total != fused_eob) {
-                const prefix = total < 128 ? total : 0
-                const next = (i >> (prefix & 63)) & 4095
-                const second: u64 = s.totals[next]
-                const combined = prefix + second
-                const suffix = s.steps[next]
-
-                if (combined <= 12) {
-                    const pair = (step & 255) | ((suffix & 255) << 8)
-                    const two: u64 = 2
-
-                    s.totals[i] = combined.trunc_u8
-                    s.steps[i] = pair | (two << 40)
-                } else if (second > 128 && combined < 140) {
-                    const used = combined - 128
-                    const dw = i >> (used & 63)
-                    const bi = 4096 + (dw & 1023)
-                    const bits = used + s.totals[bi]
-
-                    if (bits <= 12) {
-                        const run = unpackStep(next, suffix)
-                        const dist = unpackStep(dw, s.steps[bi])
-
-                        const wide = dist >= 32 || dist >= 16 && run <= 16
-                        const fits = run <= 32 && dist >= run
-
-                        if (fits && wide) {
-                            const lit = prefix.is_zero ? 0 : step & 255
-                            const count: u64 = prefix.is_positive.to_u64
-                            const short = lit | (dist << 16) | (count << 40)
-
-                            s.totals[i] = bits.trunc_u8
-                            s.steps[i] = short | (run << 48)
-                        }
-                    }
-                }
-            }
-        },
-        return: s => ({ totals: s.totals, steps: s.steps })
+    const back = fillBackTable({
+        dist_code: in.dist_code,
+        msz,
+        back_bits: in.back_bits,
+        totals: main.totals,
+        steps: main.steps
     })
+
+    return {
+        totals: back.totals,
+        steps: back.steps,
+        sd: main.sd,
+        lit: main.lit
+    }
 }

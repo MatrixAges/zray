@@ -1,0 +1,350 @@
+import simd from "std:simd"
+
+import { max_match_len, window_size } from "../const"
+import { flushToByte } from "./bitwriter"
+import {
+    block_flush_bytes,
+    hash_long_mult,
+    seq_buf_cap,
+    seq_flush_thresh
+} from "./const"
+import emitBlock from "./emit_block"
+import initScratch from "./init_scratch"
+import { matchLength } from "./match"
+
+import type { BitWriter, MatchResult } from "./model"
+
+export type Input = { bw: BitWriter, src: u8[] }
+
+export type Output = BitWriter
+
+export default function compressTwoTableWide(in: Input): Output {
+    const src = in.src
+    const n = src.length
+    const slab: u32[] = Array.filled(65536, 0)
+    const seqs: u32[] = Array.withCapacity(seq_buf_cap)
+    const short_key = hash_long_mult << 32
+    const long_key = hash_long_mult
+
+    if (slab.length < 65536) {
+        return flushToByte(in.bw)
+    }
+
+    const bw = loop({
+        bw: in.bw,
+        slab,
+        seqs,
+        scratch: initScratch({}),
+        block_start: 0,
+        pos: 0
+    }, {
+        while: s => s.pos < n,
+        next: s => {
+            const at = s.pos
+
+            if (at + 4 <= n) {
+                const full = at + 8 <= n
+                const word: u64 = match {
+                    full => simd.loadU64Le(src, at),
+                    _ => simd.loadU32Le(src, at)
+                }
+
+                const word32 = word.trunc_u32
+                const hl = word *% long_key
+                const bl = 32768 + (((hl >> 51) & 8191) << 2)
+                const nl = ((hl >> 16) +% at).trunc_u32
+                const l0 = s.slab[bl & 65535]
+                const l1 = s.slab[(bl + 1) & 65535]
+                const l2 = s.slab[(bl + 2) & 65535]
+                const l3 = s.slab[(bl + 3) & 65535]
+
+                if (full) {
+                    s.slab[bl & 65535] = nl +% 1
+                    s.slab[(bl + 1) & 65535] = l0
+                    s.slab[(bl + 2) & 65535] = l1
+                    s.slab[(bl + 3) & 65535] = l2
+                }
+
+                const w0 = l0.is_not_zero && (nl -% l0) < window_size
+                const w1 = l1.is_not_zero && (nl -% l1) < window_size
+                const w2 = l2.is_not_zero && (nl -% l2) < window_size
+                const w3 = l3.is_not_zero && (nl -% l3) < window_size
+                const any_l01 = w0 || w1
+                const any_l = any_l01 || w2 || w3
+
+                const long_hit: MatchResult = match {
+                    full && any_l => probeLong4(src, {
+                        c0: l0,
+                        c1: l1,
+                        c2: l2,
+                        c3: l3,
+                        min_len: 0
+                    }, { at, hash_val: nl, word32 }),
+                    _ => { len: 0, dist: 0 }
+                }
+
+                const hs = word *% short_key
+                const bs = ((hs >> 50) & 16383) << 1
+                const ns = ((hs >> 16) +% at).trunc_u32
+                const s0 = s.slab[bs & 65535]
+                const s1 = s.slab[(bs + 1) & 65535]
+
+                s.slab[bs & 65535] = ns +% 1
+                s.slab[(bs + 1) & 65535] = s0
+
+                const hs0 = s0.is_not_zero && (ns -% s0) < window_size
+                const hs1 = s1.is_not_zero && (ns -% s1) < window_size
+                const any_s = hs0 || hs1
+
+                const short_hit: MatchResult = match {
+                    long_hit.len < 16 && any_s => probeShort2(
+                        src,
+                        { c0: s0, c1: s1, min_len: long_hit.len },
+                        { at, hash_val: ns, word32 }
+                    ),
+                    _ => { len: 0, dist: 0 }
+                }
+
+                const best = short_hit.len > long_hit.len ? short_hit : long_hit
+
+                if (best.len >= 4) {
+                    const lazy = best.len < 32 && at + 9 <= n
+                    const more: MatchResult = match {
+                        lazy => lookAhead(src, s.slab, { at: at + 1, min_len: best.len }),
+                        _ => { len: 0, dist: 0 }
+                    }
+
+                    const skip = more.len > best.len
+                    const start = at + skip.to_u64
+                    const run = skip ? more.len : best.len
+                    const dist = skip ? more.dist : best.dist
+                    const end = start + run
+                    const packed = run.trunc_u32 | (dist.trunc_u32 << 16)
+
+                    if (skip) {
+                        s.seqs = s.seqs.appendAssumeCapacity(word.trunc_u8)
+                    }
+
+                    s.seqs = s.seqs.appendAssumeCapacity(packed)
+                    s.pos = end
+
+                    const stop = run <= 32 ? end : start + 4
+
+                    s.slab = loop({ i: at + 1, slab: s.slab }, {
+                        while: m => m.i < stop && m.i + 8 <= n,
+                        next: m => {
+                            const w = simd.loadU64Le(src, m.i)
+                            const a = w *% short_key
+                            const bh = w *% long_key
+                            const va = ((a >> 16) +% m.i).trunc_u32
+                            const vb = ((bh >> 16) +% m.i).trunc_u32
+                            const sb = ((a >> 50) & 16383) << 1
+                            const lb = 32768 + (((bh >> 51) & 8191) << 2)
+                            const prev_s0 = m.slab[sb & 65535]
+
+                            m.slab[sb & 65535] = va +% 1
+                            m.slab[(sb + 1) & 65535] = prev_s0
+
+                            const prev_l0 = m.slab[lb & 65535]
+                            const prev_l1 = m.slab[(lb + 1) & 65535]
+                            const prev_l2 = m.slab[(lb + 2) & 65535]
+
+                            m.slab[lb & 65535] = vb +% 1
+                            m.slab[(lb + 1) & 65535] = prev_l0
+                            m.slab[(lb + 2) & 65535] = prev_l1
+                            m.slab[(lb + 3) & 65535] = prev_l2
+                            m.i += 1
+                        },
+                        return: m => m.slab
+                    })
+                }
+            }
+
+            if (s.pos == at) {
+                const lit: u32 = src[at]
+
+                s.seqs = s.seqs.appendAssumeCapacity(lit)
+                s.pos += 1
+            }
+
+            const final = s.pos == n
+            const flush = s.pos - s.block_start >= block_flush_bytes || final
+
+            if (flush || s.seqs.length >= seq_flush_thresh) {
+                const emitted = emitBlock({
+                    bw: s.bw,
+                    scratch: s.scratch,
+                    block_slice: src.slice(s.block_start, s.pos),
+                    seqs: s.seqs,
+                    is_final: final
+                })
+
+                s.bw = emitted.bw
+                s.scratch = emitted.scratch
+                s.seqs = s.seqs.assumeCapacitySlice(0)
+                s.block_start = s.pos
+            }
+        },
+        return: s => s.bw
+    })
+
+    return flushToByte(bw)
+}
+
+function lookAhead(src: u8[], slab: u32[], info: { at: u64, min_len: u64 }): MatchResult {
+    const at = info.at
+
+    if (slab.length < 65536 || at + 8 > src.length) {
+        return { len: 0, dist: 0 }
+    }
+
+    const word = simd.loadU64Le(src, at)
+    const word32 = word.trunc_u32
+    const hl = word *% hash_long_mult
+    const bl = 32768 + (((hl >> 51) & 8191) << 2)
+    const nl = ((hl >> 16) +% at).trunc_u32
+    const l0 = slab[bl & 65535]
+    const l1 = slab[(bl + 1) & 65535]
+    const l2 = slab[(bl + 2) & 65535]
+    const l3 = slab[(bl + 3) & 65535]
+    const w0 = l0.is_not_zero && (nl -% l0) < window_size
+    const w1 = l1.is_not_zero && (nl -% l1) < window_size
+    const w2 = l2.is_not_zero && (nl -% l2) < window_size
+    const w3 = l3.is_not_zero && (nl -% l3) < window_size
+    const any_l01 = w0 || w1
+    const any_l = any_l01 || w2 || w3
+
+    const long_hit: MatchResult = match {
+        any_l => probeLong4(src, {
+            c0: l0,
+            c1: l1,
+            c2: l2,
+            c3: l3,
+            min_len: info.min_len
+        }, { at, hash_val: nl, word32 }),
+        _ => { len: 0, dist: 0 }
+    }
+
+    const cur_len = long_hit.dist.is_not_zero ? long_hit.len : info.min_len
+
+    if (cur_len >= 12) {
+        return long_hit
+    }
+
+    const hs = word *% (hash_long_mult << 32)
+    const bs = ((hs >> 50) & 16383) << 1
+    const ns = ((hs >> 16) +% at).trunc_u32
+    const s0 = slab[bs & 65535]
+    const s0_ok = s0.is_not_zero && (ns -% s0) < window_size
+
+    const short_hit: MatchResult = match {
+        s0_ok => probeSlot(
+            src,
+            { len: cur_len, dist: 0 },
+            { cand: s0, cap: 512, ctx: { at, hash_val: ns, word32 } }
+        ),
+        _ => { len: 0, dist: 0 }
+    }
+
+    return short_hit.dist.is_not_zero ? short_hit : long_hit
+}
+
+function probeLong4(
+    src: u8[],
+    cands: {
+        c0: u32,
+        c1: u32,
+        c2: u32,
+        c3: u32,
+        min_len: u64
+    },
+    ctx: { at: u64, hash_val: u32, word32: u32 }
+): MatchResult {
+    const b0: MatchResult = { len: cands.min_len, dist: 0 }
+    const b1 = probeSlot(src, b0, { cand: cands.c0, cap: 512, ctx })
+    const b2 = probeSlot(src, b1, { cand: cands.c1, cap: 64, ctx })
+    const b3 = probeSlot(src, b2, { cand: cands.c2, cap: 32, ctx })
+    const b4 = probeSlot(src, b3, { cand: cands.c3, cap: 32, ctx })
+
+    return { len: b4.dist.is_not_zero ? b4.len : 0, dist: b4.dist }
+}
+
+function probeShort2(
+    src: u8[],
+    cands: { c0: u32, c1: u32, min_len: u64 },
+    ctx: { at: u64, hash_val: u32, word32: u32 }
+): MatchResult {
+    const b0: MatchResult = { len: cands.min_len, dist: 0 }
+    const b1 = probeSlot(src, b0, { cand: cands.c0, cap: 512, ctx })
+    const b2 = probeSlot(src, b1, { cand: cands.c1, cap: 64, ctx })
+
+    return { len: b2.dist.is_not_zero ? b2.len : 0, dist: b2.dist }
+}
+
+function probeSlot(
+    src: u8[],
+    cur: MatchResult,
+    step: {
+        cand: u32,
+        cap: u64,
+        ctx: { at: u64, hash_val: u32, word32: u32 }
+    }
+): MatchResult {
+    if (step.cand.is_zero || cur.len >= step.cap) {
+        return cur
+    }
+
+    const ctx = step.ctx
+    const n = src.length
+    const back: u64 = ctx.hash_val -% step.cand
+    const cand_ok = back < window_size && back < ctx.at
+
+    if (!cand_ok || ctx.at + 4 > n) {
+        return cur
+    }
+
+    const from = ctx.at - back - 1
+
+    const tail_ok = cur.len.is_zero ||
+        (ctx.at + cur.len < n && src[from + cur.len] == src[ctx.at + cur.len])
+
+    if (!tail_ok || simd.loadU32Le(src, from) != ctx.word32) {
+        return cur
+    }
+
+    const cand_len = extend(src, ctx.at, from)
+
+    if (cand_len > cur.len) {
+        return { len: cand_len, dist: back + 1 }
+    }
+
+    return cur
+}
+
+function extend(src: u8[], at: u64, from: u64): u64 {
+    const avail = src.length - at
+    const limit = avail < max_match_len ? avail : max_match_len
+
+    const lanes = loop({ len: 0, done: false }, {
+        while: s => !s.done && s.len + 32 <= limit,
+        next: s => {
+            const a = simd.loadVec32(src, at + s.len)
+            const b = simd.loadVec32(src, from + s.len)
+            const mask = simd.boolMask32(a.ne(b))
+
+            s.len += mask.trailing_zeros
+            s.done = mask.is_not_zero
+        }
+    })
+
+    if (lanes.done || lanes.len == limit) {
+        return lanes.len
+    }
+
+    return lanes.len + matchLength({
+        src,
+        a: at + lanes.len,
+        b: from + lanes.len,
+        max_len: limit - lanes.len
+    })
+}

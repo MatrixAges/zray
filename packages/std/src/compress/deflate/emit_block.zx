@@ -8,8 +8,7 @@ import {
     len_to_slot,
     precode_order
 } from "../tables.const"
-import { emitStoredBlock, putBits } from "./bitwriter"
-import { max_u64 } from "./const"
+import { emitStoredChunks, putBits } from "./bitwriter"
 import emitSequences from "./emit_sequences"
 import { buildHuffmanCode, rleEncodeCodeLens } from "./huffman"
 import { static_dist_cw, static_litlen_cw } from "./static_tables.const"
@@ -99,18 +98,15 @@ export default function emitBlock(in: Input): Output {
 
     const bc64: u64 = in.bw.bitcount
     const pad_bits = (8 - ((bc64 + 3) & 7)) & 7
-
-    const stored_bits = match {
-        in.block_slice.length <= 65535 =>
-            3 + pad_bits + 32 + in.block_slice.length * 8,
-        _ => max_u64
-    }
+    const block_len = in.block_slice.length
+    const chunks = block_len.is_zero ? 1 : (block_len - 1) / 65535 + 1
+    const stored_bits = 3 + pad_bits + 32 + (chunks - 1) * 40 + block_len * 8
 
     const final_bit: u64 = in.is_final ? 1 : 0
 
     if (in.block_slice.length < 16) {
         const next_bw = match {
-            stored_bits <= static_bits => emitStoredBlock({
+            stored_bits <= static_bits => emitStoredChunks({
                 bw: in.bw,
                 data: in.block_slice,
                 is_final: in.is_final
@@ -252,7 +248,7 @@ export default function emitBlock(in: Input): Output {
 
     if (stored_bits <= static_bits && stored_bits <= dynamic_bits) {
         return {
-            bw: emitStoredBlock({
+            bw: emitStoredChunks({
                 bw: in.bw,
                 data: in.block_slice,
                 is_final: in.is_final

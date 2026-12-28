@@ -3,9 +3,9 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import heapSource from "../collections/update/heap_source"
 import { objectMember } from "../uniqueness/function/levels"
 import { Definition } from "../uniqueness/order"
+import leafList from "./leaf_list"
 import locateSlot from "./locate_slot"
 import buildSlotCounts from "./slot_count"
 import fastHeapExpr from "./slot_fast"
@@ -278,23 +278,13 @@ export default function (in: Input): Output {
                             isListType(in.types, table.types[row])
 
                         if (is_leaf_list) {
-                            const source = heapSource([
-                                table.pick(
-                                    "kinds",
-                                    "types",
-                                    "lhs",
-                                    "rhs",
-                                    "extra"
-                                ),
-                                id
-                            ])
-                            const previous = source.previous
+                            const leaf = leafList({ types: in.types, table, id })
 
-                            if (previous.is_not_null) {
-                                s.pending = pushPath(s.pending, previous, slot)
+                            if (leaf.previous.is_not_null) {
+                                s.pending = pushPath(s.pending, leaf.previous, slot)
                             } else {
-                                s.valid = source.allocated
-                                s.allocated = s.allocated || source.allocated
+                                s.valid = leaf.valid
+                                s.allocated = s.allocated || leaf.allocated
                             }
                         } else {
                             s.valid = false

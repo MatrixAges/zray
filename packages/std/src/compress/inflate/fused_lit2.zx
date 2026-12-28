@@ -1,0 +1,161 @@
+import { step_away } from "./const"
+
+import type { FusedTables, LitState } from "./model"
+
+export type Input = {
+    len: u64,
+    tmask: u64,
+    lit: LitState,
+    totals: u8[],
+    steps: u64[]
+}
+
+export type Output = { lit: LitState, totals: u8[], steps: u64[] }
+
+export default function placeLit2(in: Input): Output {
+    const { len, tmask, lit, totals, steps } = in
+
+    if (lit.sl_first.length < 16) {
+        return { lit, totals, steps }
+    }
+
+    if (tmask >= totals.length || tmask >= steps.length) {
+        return { lit, totals, steps }
+    }
+
+    if (lit.sl_rev.length < 256 || lit.sl_b.length < 256) {
+        return { lit, totals, steps }
+    }
+
+    const hi_w = len - lit.min_lit
+    const tv = len.trunc_u8
+    const two: u64 = 2
+    const tail = (step_away << 16) | (63 << 32) | (two << 40)
+
+    return loop({
+        w1: lit.min_lit,
+        lit,
+        totals,
+        steps
+    }, {
+        while: f => f.w1 <= hi_w,
+        next: f => {
+            const w2 = len - f.w1
+            const a0: u64 = f.lit.sl_first[f.w1 & 15]
+            const a1: u64 = f.lit.sl_first[(f.w1 + 1) & 15]
+            const b0: u64 = f.lit.sl_first[w2 & 15]
+            const b1: u64 = f.lit.sl_first[(w2 + 1) & 15]
+            const sh = f.w1 & 15
+
+            const res = placeLit2Pair({
+                a0,
+                a1,
+                b0,
+                b1,
+                sh,
+                tv,
+                tail,
+                tmask,
+                lit: f.lit,
+                totals: f.totals,
+                steps: f.steps
+            })
+
+            f.lit = res.lit
+            f.totals = res.totals
+            f.steps = res.steps
+            f.w1 += 1
+        },
+        return: f => ({ lit: f.lit, totals: f.totals, steps: f.steps })
+    })
+}
+
+function placeLit2Pair(req: {
+    a0: u64,
+    a1: u64,
+    b0: u64,
+    b1: u64,
+    sh: u64,
+    tv: u8,
+    tail: u64,
+    tmask: u64,
+    lit: LitState,
+    totals: u8[],
+    steps: u64[]
+}): { lit: LitState, totals: u8[], steps: u64[] } {
+    const { a0, a1, b0, b1, sh, tv, tail, tmask, lit, totals, steps } = req
+
+    if (b1 > lit.sl_rev.length || b1 > lit.sl_b.length) {
+        return { lit, totals, steps }
+    }
+
+    return loop({
+        j: b0,
+        lit,
+        totals,
+        steps
+    }, {
+        while: g => g.j < b1,
+        next: g => {
+            const rev2: u64 = g.lit.sl_rev[g.j]
+            const b2: u64 = g.lit.sl_b[g.j]
+            const r2 = rev2 << sh
+            const c2 = b2 << 8
+
+            const res = placeLit2Row({
+                a0,
+                a1,
+                r2,
+                c2,
+                tv,
+                tail,
+                tmask,
+                lit: g.lit,
+                totals: g.totals,
+                steps: g.steps
+            })
+
+            g.lit = res.lit
+            g.totals = res.totals
+            g.steps = res.steps
+            g.j += 1
+        },
+        return: g => ({ lit: g.lit, totals: g.totals, steps: g.steps })
+    })
+}
+
+function placeLit2Row(req: {
+    a0: u64,
+    a1: u64,
+    r2: u64,
+    c2: u64,
+    tv: u8,
+    tail: u64,
+    tmask: u64,
+    lit: LitState,
+    totals: u8[],
+    steps: u64[]
+}): { lit: LitState, totals: u8[], steps: u64[] } {
+    const { a0, a1, r2, c2, tv, tail, tmask, lit, totals, steps } = req
+
+    if (a1 > lit.sl_rev.length || a1 > lit.sl_b.length) {
+        return { lit, totals, steps }
+    }
+
+    if (tmask >= totals.length || tmask >= steps.length) {
+        return { lit, totals, steps }
+    }
+
+    return loop({ i: a0, totals, steps }, {
+        while: h => h.i < a1,
+        next: h => {
+            const at = (r2 | lit.sl_rev[h.i]) & tmask
+            const pair = lit.sl_b[h.i] | c2
+
+            h.totals[at] = tv
+            h.steps[at] = pair | tail
+            h.i += 1
+        },
+        return: h => ({ lit, totals: h.totals, steps: h.steps })
+    })
+}

@@ -12,6 +12,7 @@ import recordAccessFact from "./record_access_fact"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
 import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, Frame } from "./model"
@@ -23,6 +24,7 @@ export type Input = {
     facts: Fact[],
     index: FactIndex,
     frame: Frame,
+    functions?: Functions,
     types?: Types,
     mutation_epoch: u64
 }
@@ -90,6 +92,7 @@ export default function (in: Input): Output {
             aliases: updated,
             symbol: binding.symbol,
             value: binding.value,
+            functions: in.functions,
             types: in.types
         })
 

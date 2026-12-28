@@ -7,6 +7,7 @@ import {
 } from "core/expression_table/kinds"
 
 import resolveArrayOrigin from "./array_origin"
+import entryMeasure from "./entry_measure"
 import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
@@ -17,6 +18,7 @@ import staticLength from "./static_length"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
 import type { Table as Types } from "core/type_table/model"
 import type { FactIndex } from "./fact_index"
 import type { Alias, Fact, PathKey } from "./model"
@@ -28,6 +30,7 @@ export type Input = {
     index?: FactIndex,
     expr_id: u32,
     target_key: PathKey,
+    functions?: Functions,
     types?: Types
 }
 
@@ -37,6 +40,7 @@ export default function (in: Input): Output {
     const { expressions, aliases, facts, target_key } = in
 
     const empty: Fact[] = []
+    const no_key = noKey()
     const origin = resolveArrayOrigin({ expressions, aliases, start: in.expr_id })
     const slen = staticLength({ expressions, id: origin.value, types: in.types })
 
@@ -44,13 +48,7 @@ export default function (in: Input): Output {
         slen.is_not_null => empty.push({
             kind: FactKind.StaticLength,
             idx: target_key,
-            rhs: {
-                valid: false,
-                symbol: 0,
-                field_depth: 0,
-                field0: 0,
-                field1: 0
-            },
+            rhs: no_key,
             arr: target_key,
             len: slen
         }).value,
@@ -72,13 +70,7 @@ export default function (in: Input): Output {
             return with_static.push({
                 kind: FactKind.StaticLength,
                 idx: target_key,
-                rhs: {
-                    valid: false,
-                    symbol: 0,
-                    field_depth: 0,
-                    field0: 0,
-                    field1: 0
-                },
+                rhs: no_key,
                 arr: target_key,
                 len: clit
             }).value
@@ -95,13 +87,7 @@ export default function (in: Input): Output {
                 return with_static.push({
                     kind: FactKind.SameLength,
                     idx: arr,
-                    rhs: {
-                        valid: false,
-                        symbol: 0,
-                        field_depth: 0,
-                        field0: 0,
-                        field1: 0
-                    },
+                    rhs: no_key,
                     arr: target_key,
                     len: 0
                 }).value
@@ -112,13 +98,7 @@ export default function (in: Input): Output {
             const with_len = with_static.push({
                 kind: FactKind.LengthEqVar,
                 idx: cnt.key,
-                rhs: {
-                    valid: false,
-                    symbol: 0,
-                    field_depth: 0,
-                    field0: 0,
-                    field1: 0
-                },
+                rhs: no_key,
                 arr: target_key,
                 len: 0
             }).value
@@ -135,13 +115,7 @@ export default function (in: Input): Output {
                 return with_len.push({
                     kind: FactKind.NonEmpty,
                     idx: target_key,
-                    rhs: {
-                        valid: false,
-                        symbol: 0,
-                        field_depth: 0,
-                        field0: 0,
-                        field1: 0
-                    },
+                    rhs: no_key,
                     arr: target_key,
                     len: 1
                 }).value
@@ -175,13 +149,7 @@ export default function (in: Input): Output {
                     return with_static.push({
                         kind: FactKind.StaticLength,
                         idx: target_key,
-                        rhs: {
-                            valid: false,
-                            symbol: 0,
-                            field_depth: 0,
-                            field0: 0,
-                            field1: 0
-                        },
+                        rhs: no_key,
                         arr: target_key,
                         len: end_lit - start_lit
                     }).value
@@ -203,13 +171,7 @@ export default function (in: Input): Output {
             tlen.is_not_null && slen.is_null => with_static.push({
                 kind: FactKind.StaticLength,
                 idx: target_key,
-                rhs: {
-                    valid: false,
-                    symbol: 0,
-                    field_depth: 0,
-                    field0: 0,
-                    field1: 0
-                },
+                rhs: no_key,
                 arr: target_key,
                 len: tlen
             }).value,
@@ -225,6 +187,29 @@ export default function (in: Input): Output {
             { facts, index: in.index, origin_key: tgt.key },
             target_key
         )
+    }
+
+    const fns = in.functions
+
+    if (k == ExpressionKind.Call && slen.is_null) {
+        if (fns.is_not_null) {
+            const measured = entryMeasure({
+                functions: fns,
+                exprs: expressions,
+                aliases,
+                arg: origin.value
+            })
+
+            if (measured.whole.is_positive) {
+                return with_static.push({
+                    kind: FactKind.NonEmpty,
+                    idx: target_key,
+                    rhs: no_key,
+                    arr: target_key,
+                    len: measured.whole
+                }).value
+            }
+        }
     }
 
     if (origin.key.valid) {
@@ -246,13 +231,7 @@ function copyOriginFacts(
     const seeded = out.push({
         kind: FactKind.SameLength,
         idx: ctx.origin_key,
-        rhs: {
-            valid: false,
-            symbol: 0,
-            field_depth: 0,
-            field0: 0,
-            field1: 0
-        },
+        rhs: noKey(),
         arr: target_key,
         len: 0
     }).value
@@ -349,4 +328,14 @@ function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fa
     }
 
     return null
+}
+
+function noKey(): PathKey {
+    return {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
 }

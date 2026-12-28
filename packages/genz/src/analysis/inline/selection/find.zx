@@ -73,7 +73,12 @@ export default function (in: Input): Output {
                             table.kinds.length <= 256
 
                         if (in_loop) {
-                            const update = callee_cost <= single_use_inline_budget &&
+                            const budget = match {
+                                in.call_counts[callee] == 1 => loop_inline_budget,
+                                _ => single_use_inline_budget
+                            }
+
+                            const update = callee_cost <= budget &&
                                 updatesContainer({
                                     types,
                                     functions: in.functions,

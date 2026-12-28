@@ -5,8 +5,13 @@ import {
     ExpressionKind,
     UnaryOperator
 } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import staticCandidate from "../static_list/candidate"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Program } from "../model"
 
 export type Input = { program: Program }
@@ -30,7 +35,10 @@ export default function (in: Input): Output {
             const inner = loop({ flags: us.flags, any_alloc: us.any_alloc, i: 0 }, {
                 while: s => s.i < exprs.kinds.length,
                 next: s => {
-                    if (isAllocExpr(exprs, s.i) && s.i < exprs.types.length) {
+                    if (
+                        s.i < exprs.types.length &&
+                            isAllocExpr(program.types, exprs, s.i)
+                    ) {
                         const tid: u64 = exprs.types[s.i]
 
                         if (tid < s.flags.length) {
@@ -66,7 +74,7 @@ export default function (in: Input): Output {
     return flags
 }
 
-function isAllocExpr(exprs: Expressions, idx: u64): bool {
+function isAllocExpr(types: Table, exprs: Expressions, idx: u64): bool {
     const k = exprs.kinds[idx]
 
     if (k == ExpressionKind.Unary) {
@@ -75,6 +83,35 @@ function isAllocExpr(exprs: Expressions, idx: u64): bool {
 
     if (k == ExpressionKind.Binary) {
         return decodeBinaryOperator(exprs.rhs[idx]) == BinaryOperator.ArrayFilled
+    }
+
+    if (idx >= exprs.types.length) {
+        return false
+    }
+
+    const tid: u64 = exprs.types[idx]
+
+    if (tid >= types.kinds.length || kind(types.kinds[tid]) != Kind.List) {
+        return false
+    }
+
+    if (k == ExpressionKind.ListUpdate) {
+        return true
+    }
+
+    if (k == ExpressionKind.List) {
+        const count: u64 = exprs.rhs[idx]
+
+        return count.is_positive && !staticCandidate({
+            types,
+            kinds: exprs.kinds,
+            lhs: exprs.lhs,
+            rhs: exprs.rhs,
+            type_id: exprs.types[idx],
+            items: exprs.extra,
+            first_item: exprs.lhs[idx],
+            item_count: count
+        })
     }
 
     return false

@@ -1,0 +1,197 @@
+import type { Code } from "./model"
+
+export type Input = {
+    lens: u8[],
+    start: u64,
+    count: u64,
+    root_bits: u64,
+    is_dist: bool,
+    code: Code,
+    counts: u32[],
+    offsets: u32[]
+}
+
+export type Output = { code: Code, counts: u32[], offsets: u32[] }
+
+export default function buildCode(in: Input): Output {
+    const { lens, start, count, root_bits, is_dist, code, counts, offsets } = in
+
+    if (start + count > lens.length) {
+        throw error.InvalidCode
+    }
+
+    if (counts.length < 16 || offsets.length < 16) {
+        throw error.InvalidCode
+    }
+
+    if (code.used.length < 16 || code.first.length < 17) {
+        throw error.InvalidCode
+    }
+
+    if (count > code.sorted.length || count > code.words.length) {
+        throw error.InvalidCode
+    }
+
+    if (!is_dist) {
+        if (count <= 256 || lens[start + 256].is_zero) {
+            throw error.MissingEndOfBlockCode
+        }
+    }
+
+    const clean_counts = loop({ i: 0, counts }, {
+        while: s => s.i < 16,
+        next: s => {
+            s.counts[s.i] = 0
+            s.i += 1
+        },
+        return: s => s.counts
+    })
+
+    const counted = loop({ i: 0, max_len: 0, counts: clean_counts }, {
+        while: s => s.i < count,
+        next: s => {
+            const w: u64 = lens[start + s.i]
+
+            if (w > 15) {
+                throw error.InvalidDynamicBlockHeader
+            }
+
+            if (w.is_not_zero) {
+                s.counts[w & 15] += 1
+
+                if (w > s.max_len) {
+                    s.max_len = w
+                }
+            }
+
+            s.i += 1
+        }
+    })
+
+    if (counted.max_len.is_zero) {
+        if (!is_dist) {
+            throw error.IncompleteHuffmanTree
+        }
+
+        const zero_used = loop({ i: 0, used: code.used }, {
+            while: s => s.i < 16,
+            next: s => {
+                s.used[s.i] = 0
+                s.i += 1
+            },
+            return: s => s.used
+        })
+
+        return {
+            code: { ...code, used: zero_used, max_len: 0 },
+            counts: counted.counts,
+            offsets
+        }
+    }
+
+    const kraft = loop({
+        len: 0,
+        acc_used: 0,
+        acc_sym: 0,
+        used: code.used,
+        first: code.first,
+        offsets
+    }, {
+        while: s => s.len < 16,
+        next: s => {
+            if (s.len.is_zero) {
+                s.used[0] = 0
+                s.first[0] = 0
+                s.first[1] = 0
+                s.offsets[0] = 0
+            } else {
+                const c = counted.counts[s.len]
+                const shift = (15 - s.len) & 31
+                const next_used = s.acc_used + (c << shift)
+
+                if (next_used > 32768) {
+                    throw error.OversubscribedHuffmanTree
+                }
+
+                s.used[s.len] = next_used.trunc_u32
+                s.offsets[s.len] = s.acc_sym.trunc_u32
+                s.acc_used = next_used
+                s.acc_sym += c
+                s.first[s.len + 1] = s.acc_sym.trunc_u16
+            }
+
+            s.len += 1
+        }
+    })
+
+    const lone = kraft.acc_used == 16384 && counted.counts[1] == 1
+
+    if (kraft.acc_used != 32768 && !lone) {
+        throw error.IncompleteHuffmanTree
+    }
+
+    const sorted_res = loop({ sym: 0, offsets: kraft.offsets, sorted: code.sorted }, {
+        while: s => s.sym < count,
+        next: s => {
+            const w: u64 = lens[start + s.sym] & 15
+
+            if (w.is_not_zero) {
+                const idx: u64 = s.offsets[w]
+
+                if (idx >= s.sorted.length) {
+                    throw error.InvalidCode
+                }
+
+                s.sorted[idx] = s.sym.trunc_u16
+                s.offsets[w] = (idx + 1).trunc_u32
+            }
+
+            s.sym += 1
+        }
+    })
+
+    const ml_cap = counted.max_len < root_bits ? counted.max_len : root_bits
+
+    const words = loop({ len: 1, words: code.words }, {
+        while: s => s.len <= ml_cap,
+        next: s => {
+            const lo: u64 = kraft.first[s.len]
+            const hi: u64 = kraft.first[s.len + 1]
+
+            if (hi > s.words.length) {
+                throw error.InvalidCode
+            }
+
+            if (lo < hi) {
+                const shift = (15 - s.len) & 31
+                const rev_shift = (32 - s.len) & 31
+                const init_fwd = kraft.used[s.len - 1] >> shift
+
+                s.words = loop({ k: lo, fwd: init_fwd, words: s.words }, {
+                    while: w => w.k < hi,
+                    next: w => {
+                        w.words[w.k] = (w.fwd.bit_reverse >> rev_shift).trunc_u16
+                        w.fwd += 1
+                        w.k += 1
+                    },
+                    return: w => w.words
+                })
+            }
+
+            s.len += 1
+        },
+        return: s => s.words
+    })
+
+    return {
+        code: {
+            used: kraft.used,
+            first: kraft.first,
+            sorted: sorted_res.sorted,
+            words,
+            max_len: counted.max_len.trunc_u8
+        },
+        counts: counted.counts,
+        offsets: sorted_res.offsets
+    }
+}

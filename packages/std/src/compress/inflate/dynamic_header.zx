@@ -1,37 +1,40 @@
-import { num_dist_syms, num_litlen_syms, num_precode_syms } from "../const"
-import { precode_order } from "../tables.const"
+import simd from "std:simd"
+
+import { num_dist_syms, num_litlen_syms } from "../const"
 import refillSlow from "./bitreader"
-import {
-    huffdec_exceptional,
-    precode_root_mask
-} from "./const"
-import buildHuffmanTable from "./huffman"
-import { TreeKind } from "./model"
+import buildPrecodeTable from "./dynamic_precode"
 
 export type Input = {
     src: u8[],
     in_pos: u64,
     bitbuf: u64,
     bitsleft: u64,
-    precode_table: u32[],
-    litlen_table: u32[],
-    dist_table: u32[]
+    lens: u8[],
+    pre_lens: u8[],
+    cl_counts: u32[],
+    cl_next: u32[],
+    cl_tbl: u16[]
 }
 
 export type Output = {
-    litlen_lens: u8[],
-    dist_lens: u8[],
+    hlit: u64,
+    total: u64,
     in_pos: u64,
     bitbuf: u64,
     bitsleft: u64,
-    precode_table: u32[],
-    litlen_table: u32[],
-    dist_table: u32[]
+    lens: u8[],
+    pre_lens: u8[],
+    cl_counts: u32[],
+    cl_next: u32[],
+    cl_tbl: u16[]
 }
 
 export default function decodeDynamicHeader(in: Input): Output {
     const src = in.src
-    const zero8: u8 = 0
+
+    if (in.lens.length < 320) {
+        throw error.InvalidDynamicBlockHeader
+    }
 
     const br0 = refillSlow({
         src,
@@ -52,177 +55,223 @@ export default function decodeDynamicHeader(in: Input): Output {
         throw error.InvalidDynamicBlockHeader
     }
 
-    const pre_res = loop({
-        idx: 0,
+    const total = num_litlen + num_dist
+
+    if (total > 320) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    const precode = buildPrecodeTable({
+        src,
         in_pos: br0.in_pos,
         bitbuf: br0.bitbuf >> 14,
         bitsleft: br0.bitsleft - 14,
-        precode_lens: Array.filled(num_precode_syms, zero8)
-    }, {
-        while: s => s.idx < num_precode,
-        next: s => {
-            const br = refillSlow({
-                src,
-                in_pos: s.in_pos,
-                bitbuf: s.bitbuf,
-                bitsleft: s.bitsleft
-            })
-
-            s.in_pos = br.in_pos
-            s.bitbuf = br.bitbuf
-            s.bitsleft = br.bitsleft
-
-            if (s.bitsleft < 3) {
-                throw error.TruncatedInput
-            }
-
-            const sym_idx = precode_order[s.idx]
-
-            s.precode_lens[sym_idx] = (s.bitbuf & 7).try_u8.or_zero
-            s.bitbuf = s.bitbuf >> 3
-            s.bitsleft -= 3
-            s.idx += 1
-        }
+        num_precode,
+        pre_lens: in.pre_lens,
+        cl_counts: in.cl_counts,
+        cl_next: in.cl_next,
+        cl_tbl: in.cl_tbl
     })
 
-    const precode_table = buildHuffmanTable({
-        kind: TreeKind.Precode,
-        lens: pre_res.precode_lens,
-        table: in.precode_table
-    })
+    const cl_tbl = precode.cl_tbl
+    const cl_mask = precode.cl_mask
 
-    const total_syms = num_litlen + num_dist
-
-    const rle = loop({
-        i: 0,
-        in_pos: pre_res.in_pos,
-        bitbuf: pre_res.bitbuf,
-        bitsleft: pre_res.bitsleft,
-        lens: Array.filled(total_syms, zero8)
+    const fast = loop({
+        n: 0,
+        last: 0,
+        in_pos: precode.in_pos,
+        bitbuf: precode.bitbuf,
+        bitsleft: precode.bitsleft,
+        lens: in.lens
     }, {
-        while: s => s.i < total_syms,
+        while: s => s.n < total && s.in_pos + 8 <= src.length,
         next: s => {
-            const br = refillSlow({
-                src,
-                in_pos: s.in_pos,
-                bitbuf: s.bitbuf,
-                bitsleft: s.bitsleft
-            })
+            if (s.bitsleft < 35) {
+                const word = simd.loadU64Le(src, s.in_pos)
 
-            s.in_pos = br.in_pos
-            s.bitbuf = br.bitbuf
-            s.bitsleft = br.bitsleft
-
-            if (s.bitsleft.is_zero) {
-                throw error.TruncatedInput
+                s.bitbuf = s.bitbuf | (word << (s.bitsleft & 63))
+                s.in_pos += (63 - s.bitsleft) >> 3
+                s.bitsleft = s.bitsleft | 56
             }
 
-            const entry = precode_table[s.bitbuf & precode_root_mask]
-            const clen: u64 = entry & 63
+            const entry: u64 = cl_tbl[s.bitbuf & cl_mask]
+            const tb = entry & 15
+            const sym = entry >> 10
 
-            if (s.bitsleft < clen) {
-                throw error.TruncatedInput
-            }
+            if (sym <= 15) {
+                s.bitbuf = s.bitbuf >> (tb & 63)
+                s.bitsleft -= tb
+                s.lens[s.n] = sym.trunc_u8
+                s.last = sym
+                s.n += 1
 
-            if ((entry & huffdec_exceptional).is_not_zero) {
-                throw error.InvalidCode
-            }
+                if (s.n < total) {
+                    const e2: u64 = cl_tbl[s.bitbuf & cl_mask]
+                    const sym2 = e2 >> 10
 
-            s.bitbuf = s.bitbuf >> (clen & 63)
-            s.bitsleft -= clen
+                    if (sym2 <= 15) {
+                        const tb2 = e2 & 15
 
-            const sym = (entry >> 8) & 255
-
-            if (sym < 16) {
-                s.lens[s.i] = sym.try_u8.or_zero
-                s.i += 1
-            } else if (sym == 16) {
-                if (s.i.is_zero) {
-                    throw error.InvalidDynamicBlockHeader
+                        s.bitbuf = s.bitbuf >> (tb2 & 63)
+                        s.bitsleft -= tb2
+                        s.lens[s.n] = sym2.trunc_u8
+                        s.last = sym2
+                        s.n += 1
+                    }
                 }
-
-                if (s.bitsleft < 2) {
-                    throw error.TruncatedInput
-                }
-
-                const rep = (s.bitbuf & 3) + 3
-
-                s.bitbuf = s.bitbuf >> 2
-                s.bitsleft -= 2
-
-                if (s.i + rep > total_syms) {
-                    throw error.InvalidDynamicBlockHeader
-                }
-
-                const prev_val = s.lens[s.i - 1]
-                const end = s.i + rep
-
-                s.lens = loop({ k: s.i, lens: s.lens }, {
-                    while: f => f.k < end,
-                    next: f => {
-                        f.lens[f.k] = prev_val
-                        f.k += 1
-                    },
-                    return: f => f.lens
-                })
-                s.i = end
-            } else if (sym == 17) {
-                if (s.bitsleft < 3) {
-                    throw error.TruncatedInput
-                }
-
-                const rep = (s.bitbuf & 7) + 3
-
-                s.bitbuf = s.bitbuf >> 3
-                s.bitsleft -= 3
-
-                if (s.i + rep > total_syms) {
-                    throw error.InvalidDynamicBlockHeader
-                }
-
-                s.i += rep
             } else {
-                if (s.bitsleft < 7) {
-                    throw error.TruncatedInput
-                }
+                const rep_res = applyRepeat({
+                    entry,
+                    bitbuf: s.bitbuf,
+                    bitsleft: s.bitsleft,
+                    n: s.n,
+                    total,
+                    last: s.last,
+                    lens: s.lens
+                })
 
-                const rep = (s.bitbuf & 127) + 11
-
-                s.bitbuf = s.bitbuf >> 7
-                s.bitsleft -= 7
-
-                if (s.i + rep > total_syms) {
-                    throw error.InvalidDynamicBlockHeader
-                }
-
-                s.i += rep
+                s.bitbuf = rep_res.bitbuf
+                s.bitsleft = rep_res.bitsleft
+                s.n = rep_res.n
+                s.last = rep_res.last
+                s.lens = rep_res.lens
             }
         }
     })
 
-    const litlen_lens = rle.lens.slice(0, num_litlen)
-    const dist_lens = rle.lens.slice(num_litlen, total_syms)
+    const done = loop({
+        n: fast.n,
+        last: fast.last,
+        in_pos: fast.in_pos,
+        bitbuf: fast.bitbuf,
+        bitsleft: fast.bitsleft,
+        lens: fast.lens
+    }, {
+        while: s => s.n < total,
+        next: s => {
+            if (s.bitsleft < 14) {
+                const br = refillSlow({
+                    src,
+                    in_pos: s.in_pos,
+                    bitbuf: s.bitbuf,
+                    bitsleft: s.bitsleft
+                })
 
-    const litlen_table = buildHuffmanTable({
-        kind: TreeKind.Litlen,
-        lens: litlen_lens,
-        table: in.litlen_table
+                s.in_pos = br.in_pos
+                s.bitbuf = br.bitbuf
+                s.bitsleft = br.bitsleft
+            }
+
+            const entry: u64 = cl_tbl[s.bitbuf & cl_mask]
+            const tb = entry & 15
+
+            if (tb > s.bitsleft) {
+                throw error.TruncatedInput
+            }
+
+            const sym = entry >> 10
+
+            if (sym <= 15) {
+                s.bitbuf = s.bitbuf >> (tb & 63)
+                s.bitsleft -= tb
+                s.lens[s.n] = sym.trunc_u8
+                s.last = sym
+                s.n += 1
+            } else {
+                const rep_res = applyRepeat({
+                    entry,
+                    bitbuf: s.bitbuf,
+                    bitsleft: s.bitsleft,
+                    n: s.n,
+                    total,
+                    last: s.last,
+                    lens: s.lens
+                })
+
+                s.bitbuf = rep_res.bitbuf
+                s.bitsleft = rep_res.bitsleft
+                s.n = rep_res.n
+                s.last = rep_res.last
+                s.lens = rep_res.lens
+            }
+        }
     })
 
-    const dist_table = buildHuffmanTable({
-        kind: TreeKind.Dist,
-        lens: dist_lens,
-        table: in.dist_table
+    if (done.lens[256].is_zero) {
+        throw error.MissingEndOfBlockCode
+    }
+
+    return {
+        hlit: num_litlen,
+        total,
+        in_pos: done.in_pos,
+        bitbuf: done.bitbuf,
+        bitsleft: done.bitsleft,
+        lens: done.lens,
+        pre_lens: precode.pre_lens,
+        cl_counts: precode.cl_counts,
+        cl_next: precode.cl_next,
+        cl_tbl
+    }
+}
+
+function applyRepeat(req: {
+    entry: u64,
+    bitbuf: u64,
+    bitsleft: u64,
+    n: u64,
+    total: u64,
+    last: u64,
+    lens: u8[]
+}): {
+    bitbuf: u64,
+    bitsleft: u64,
+    n: u64,
+    last: u64,
+    lens: u8[]
+} {
+    const { entry, total } = req
+
+    const tb = entry & 15
+    const sym = entry >> 10
+    const cw = (entry >> 4) & 7
+    const ex = (entry >> 7) & 7
+    const base: u64 = sym == 18 ? 11 : 3
+    const mask = (1 << (ex & 7)) - 1
+    const rep = base + ((req.bitbuf >> (cw & 63)) & mask)
+    const next_bitbuf = req.bitbuf >> (tb & 63)
+    const next_bitsleft = req.bitsleft - tb
+
+    if (rep > total - req.n) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    if (sym == 16 && req.n.is_zero) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    const fill: u8 = sym == 16 ? req.last.trunc_u8 : 0
+    const next_last: u64 = sym == 16 ? req.last : 0
+    const end = req.n + rep
+
+    if (end > req.lens.length) {
+        throw error.InvalidDynamicBlockHeader
+    }
+
+    const next_lens = loop({ k: req.n, lens: req.lens }, {
+        while: f => f.k < end,
+        next: f => {
+            f.lens[f.k] = fill
+            f.k += 1
+        },
+        return: f => f.lens
     })
 
     return {
-        in_pos: rle.in_pos,
-        bitbuf: rle.bitbuf,
-        bitsleft: rle.bitsleft,
-        precode_table,
-        litlen_lens,
-        dist_lens,
-        litlen_table,
-        dist_table
+        bitbuf: next_bitbuf,
+        bitsleft: next_bitsleft,
+        n: end,
+        last: next_last,
+        lens: next_lens
     }
 }

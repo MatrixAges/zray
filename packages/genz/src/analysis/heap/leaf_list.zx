@@ -1,0 +1,52 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import heapSource from "../collections/update/heap_source"
+import staticList from "../static_list/candidate"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+
+export type Input = { types: Table, table: Expressions, id: u32 }
+
+export type Output = { valid: bool, allocated: bool, previous?: u32 }
+
+export default function (in: Input): Output {
+    const { types, table, id } = in
+
+    const row: u64 = id
+    const no_prev: u32? = null
+
+    if (table.kinds[row] == ExpressionKind.List) {
+        const count: u64 = table.rhs[row]
+
+        const heap = count.is_not_zero && !staticList({
+            types,
+            kinds: table.kinds,
+            lhs: table.lhs,
+            rhs: table.rhs,
+            type_id: table.types[row],
+            items: table.extra,
+            first_item: table.lhs[row],
+            item_count: count
+        })
+
+        return { valid: heap, allocated: heap, previous: no_prev }
+    }
+
+    const source = heapSource([
+        table.pick(
+            "kinds",
+            "types",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        id
+    ])
+
+    return {
+        valid: source.allocated,
+        allocated: source.allocated,
+        previous: source.previous
+    }
+}

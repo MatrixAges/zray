@@ -48,8 +48,17 @@ export default function (in: Input): Output {
     const wide = input_kind == Kind.Object &&
         in.types.second[input] >= minimum_record_fields
 
-    const input_leaf = leafType({ types: in.types, type_id: in.input_type })
-    const output_leaf = leafType({ types: in.types, type_id: in.output_type })
+    const input_leaf = leafType({
+        types: in.types,
+        type_id: in.input_type,
+        allow_list: true
+    })
+
+    const output_leaf = leafType({
+        types: in.types,
+        type_id: in.output_type,
+        allow_list: true
+    })
 
     if (!aggregate) {
         if (!input_leaf.supported) {
@@ -146,8 +155,15 @@ export default function (in: Input): Output {
         return false
     }
 
-    const small = in.expressions.kinds.length <= maximum_leaf_expressions
-    const size_allowed = aggregate || scan.has_vector || small
+    const has_list = input_leaf.list || output_leaf.list
+
+    const small = in.expressions.kinds.length <= (
+        has_list ? maximum_scalar_expressions : maximum_leaf_expressions
+    )
+
+    const vector_allowed = scan.has_vector && !has_list
+
+    const size_allowed = aggregate || vector_allowed || small
 
     return size_allowed && body({
         expressions: in.expressions,

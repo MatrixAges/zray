@@ -1,0 +1,56 @@
+import simd from "std:simd"
+
+import copyMatch from "./match_copy"
+
+export type Input = { out: u8[], dist: u64, len: u64 }
+
+export type Output = u8[]
+
+export default function appendMatchFast(in: Input): Output {
+    const { out, dist, len } = in
+
+    const target = out.length + len
+
+    if (dist >= 32) {
+        return loop({ out }, {
+            while: m => m.out.length < target,
+            next: m => {
+                const pos = m.out.length - dist
+                const a = simd.loadVec32(m.out, pos)
+                const half = m.out.appendSliceAssumeCapacity(a)
+                const b = simd.loadVec32(half, pos + 32)
+
+                m.out = half.appendSliceAssumeCapacity(b)
+            },
+            return: m => m.out.assumeCapacitySlice(target)
+        })
+    }
+
+    if (dist == 1) {
+        const fill: Vec<u8, 32> = Vec.splat(out[out.length - 1])
+
+        return loop({ out }, {
+            while: m => m.out.length < target,
+            next: m => {
+                const half = m.out.appendSliceAssumeCapacity(fill)
+
+                m.out = half.appendSliceAssumeCapacity(fill)
+            },
+            return: m => m.out.assumeCapacitySlice(target)
+        })
+    }
+
+    if (dist >= 16) {
+        return loop({ out }, {
+            while: m => m.out.length < target,
+            next: m => {
+                const lane = simd.loadVec16(m.out, m.out.length - dist)
+
+                m.out = m.out.appendSliceAssumeCapacity(lane)
+            },
+            return: m => m.out.assumeCapacitySlice(target)
+        })
+    }
+
+    return copyMatch({ out, dist, len })
+}

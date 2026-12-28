@@ -1032,3 +1032,99 @@ test "bounds soundness: coalesce short-circuit does not prove post-coalesce inde
         \\}
     );
 }
+
+test "bounds soundness: aliased non-static list literal preserves original element across mutating loop helper" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Item = { x: u64, y: u64 }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: Item[] = [{ x: in, y: 2 }, { x: in + 1, y: 3 }]
+        \\    const b = bump(a)
+        \\
+        \\    return a[0].x * 100 + b[0].x
+        \\}
+        \\
+        \\function bump(items: Item[]): Item[] {
+        \\    return loop({ i: 0, xs: items }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            s.xs[0].x += 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.xs
+        \\    })
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try runGeneratedTest(allocator, code,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "aliased non-static list literal keeps original element uncorrupted" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 710), try gen.executeIn(alloc, 7));
+        \\    try std.testing.expectEqual(@as(u64, 1215), try gen.executeIn(alloc, 12));
+        \\}
+    );
+}
+
+test "bounds soundness: scalar entry reading helper-returned non-static list after loop preserves original list" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Item = { x: u64, y: u64 }
+        \\
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a = makeItems(in)
+        \\
+        \\    const b = loop({ i: 0, xs: copy(a) }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            s.xs[0].x += 1
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.xs
+        \\    })
+        \\
+        \\    return a[0].x * 100 + b[0].x
+        \\}
+        \\
+        \\function makeItems(seed: u64): Item[] {
+        \\    return [{ x: seed, y: 2 }, { x: seed + 1, y: 3 }]
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try runGeneratedTest(allocator, code,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "helper-returned non-static list still read after loop is not mutated" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const alloc = arena.allocator();
+        \\
+        \\    try std.testing.expectEqual(@as(u64, 710), try gen.executeIn(alloc, 7));
+        \\    try std.testing.expectEqual(@as(u64, 1215), try gen.executeIn(alloc, 12));
+        \\}
+    );
+}

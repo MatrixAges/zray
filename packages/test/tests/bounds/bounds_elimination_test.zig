@@ -1181,3 +1181,317 @@ test "bounds elimination: decreasing s.end loop invariant with scaled c0 and s.a
 
     try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
 }
+
+test "bounds elimination: entry_measure steps through ListUpdate into sequential double-update helper on 5-element list" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Body = { x: f64, y: f64, vx: f64, vy: f64, mass: f64 }
+        \\
+        \\export type Input = f64
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const b0 = initBodies(in)
+        \\
+        \\    const stepped = loop({ step: 0, b: b0 }, {
+        \\        while: s => s.step < 3,
+        \\        next: s => {
+        \\            s.b = advanceBodies(s.b, 0.01)
+        \\            s.step += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    return stepped[0].x + stepped[4].y
+        \\}
+        \\
+        \\function initBodies(seed: f64): Body[] {
+        \\    const raw: Body[] = [
+        \\        { x: seed, y: 0.0, vx: 0.0, vy: 0.0, mass: 1.0 },
+        \\        { x: 1.0, y: 0.0, vx: 0.0, vy: 0.1, mass: 0.5 },
+        \\        { x: 2.0, y: 0.0, vx: 0.0, vy: 0.2, mass: 0.25 },
+        \\        { x: 3.0, y: 0.0, vx: 0.0, vy: 0.3, mass: 0.125 },
+        \\        { x: 4.0, y: 0.0, vx: 0.0, vy: 0.4, mass: 0.0625 }
+        \\    ]
+        \\
+        \\    return raw.with(0, { ...raw[0], vx: raw[0].vx - raw[1].vx })
+        \\}
+        \\
+        \\function advanceBodies(b_in: Body[], dt: f64): Body[] {
+        \\    const after_vel = loop({ i: 0, j: 1, b: b_in }, {
+        \\        while: s => s.i < 5,
+        \\        next: s => {
+        \\            if (s.j < 5) {
+        \\                const dx = s.b[s.i].x - s.b[s.j].x
+        \\                const dy = s.b[s.i].y - s.b[s.j].y
+        \\                const mag = (dx * dx + dy * dy + 1.0) * dt
+        \\
+        \\                s.b[s.i].vx -= dx * s.b[s.j].mass * mag
+        \\                s.b[s.i].vy -= dy * s.b[s.j].mass * mag
+        \\                s.b[s.j].vx += dx * s.b[s.i].mass * mag
+        \\                s.b[s.j].vy += dy * s.b[s.i].mass * mag
+        \\                s.j += 1
+        \\            } else {
+        \\                s.i += 1
+        \\                s.j = s.i + 1
+        \\            }
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    return loop({ k: 0, b: after_vel }, {
+        \\        while: s => s.k < 5,
+        \\        next: s => {
+        \\            s.b[s.k].x += dt * s.b[s.k].vx
+        \\            s.b[s.k].y += dt * s.b[s.k].vy
+        \\            s.k += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "error.IndexOutOfBounds") == null);
+}
+
+test "bounds elimination: pure non-allocating u8[] leaf helper emits inline fn" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = { cap: u64, steps: u64[] }
+        \\
+        \\export type Output = u8[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: u8[] = Array.withCapacity(in.cap)
+        \\
+        \\    return loop({ i: 0, out: init }, {
+        \\        while: s => s.i < in.steps.length,
+        \\        next: s => {
+        \\            const step = in.steps[s.i]
+        \\
+        \\            if ((step & 1).is_zero) {
+        \\                s.out = appendShort(s.out, step)
+        \\            } else {
+        \\                s.out = appendShort(s.out, step >> 1)
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\}
+        \\
+        \\function appendShort(out: u8[], step: u64): u8[] {
+        \\    const count = (step >> 40) & 255
+        \\    const run = (step >> 48) & 255
+        \\    const prefix = count.is_positive ? out.appendAssumeCapacity(step.trunc_u8) : out
+        \\
+        \\    if (count == 2) {
+        \\        return prefix.appendAssumeCapacity((step >> 8).trunc_u8)
+        \\    }
+        \\
+        \\    if (run.is_zero) {
+        \\        return prefix
+        \\    }
+        \\
+        \\    const pos = prefix.length
+        \\    const dist = (step >> 16) & 65535
+        \\
+        \\    if (dist > pos || dist.is_zero) {
+        \\        return prefix
+        \\    }
+        \\
+        \\    const b0 = prefix[pos - dist]
+        \\    const step1 = prefix.appendAssumeCapacity(b0)
+        \\    const b1 = step1[(pos + 1) - dist]
+        \\    const step2 = step1.appendAssumeCapacity(b1)
+        \\    const b2 = step2[(pos + 2) - dist]
+        \\    const full = step2.appendAssumeCapacity(b2)
+        \\    const take = run < 3 ? run : 3
+        \\
+        \\    return full.assumeCapacitySlice(pos + take)
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "inline fn ") != null);
+}
+
+test "bounds elimination: single-use in-loop updatesContainer helper with non-static list literal emits zero zx.duplicate in loop" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Point = { x: f64, y: f64 }
+        \\
+        \\export type Input = { a: f64, b: f64 }
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init: Point[] = [
+        \\        { x: in.a, y: 1.0 },
+        \\        { x: in.b, y: 2.0 },
+        \\        { x: in.a + in.b, y: 3.0 }
+        \\    ]
+        \\
+        \\    const done = loop({ step: 0, pts: init }, {
+        \\        while: s => s.step < 4,
+        \\        next: s => {
+        \\            s.pts = stepPoints(s.pts, 0.25)
+        \\            s.step += 1
+        \\        },
+        \\        return: s => s.pts
+        \\    })
+        \\
+        \\    return done[0].x + done[2].x
+        \\}
+        \\
+        \\function stepPoints(pts_in: Point[], dt: f64): Point[] {
+        \\    return loop({ i: 0, pts: pts_in }, {
+        \\        while: s => s.i < 3,
+        \\        next: s => {
+        \\            s.pts[s.i].x += dt * s.pts[s.i].y
+        \\            s.pts[s.i].y += dt * 0.5
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.pts
+        \\    })
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    var tree = try std.zig.Ast.parse(allocator, code, .{ .mode = .zig });
+
+    defer tree.deinit(allocator);
+
+    var found_loop = false;
+
+    for (0..tree.nodes.len) |i| {
+        const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
+
+        if (tree.fullWhile(node) == null) continue;
+
+        found_loop = true;
+
+        try std.testing.expect(std.mem.indexOf(u8, tree.getNodeSource(node), "zx.duplicate") == null);
+    }
+
+    try std.testing.expect(found_loop);
+}
+
+test "bounds elimination: nbody scalar entry calling helper for 5-element struct list read before nested update loops emits zero IndexOutOfBounds and zero duplicate or cap checks in executeIn" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Body = { x: f64, y: f64, vx: f64, vy: f64, mass: f64 }
+        \\
+        \\export type Input = f64
+        \\
+        \\export type Output = f64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const b0 = initBodies(in)
+        \\    const e0 = energy(b0)
+        \\
+        \\    const stepped = loop({ step: 0, b: b0 }, {
+        \\        while: s => s.step < 3,
+        \\        next: s => {
+        \\            const after_vel = loop({ i: 0, j: 1, b: s.b }, {
+        \\                while: p => p.i < 5,
+        \\                next: p => {
+        \\                    if (p.j < 5) {
+        \\                        const dx = p.b[p.i].x - p.b[p.j].x
+        \\                        const dy = p.b[p.i].y - p.b[p.j].y
+        \\                        const mag = (dx * dx + dy * dy + 1.0) * 0.01
+        \\
+        \\                        p.b[p.i].vx -= dx * p.b[p.j].mass * mag
+        \\                        p.b[p.i].vy -= dy * p.b[p.j].mass * mag
+        \\                        p.b[p.j].vx += dx * p.b[p.i].mass * mag
+        \\                        p.b[p.j].vy += dy * p.b[p.i].mass * mag
+        \\                        p.j += 1
+        \\                    } else {
+        \\                        p.i += 1
+        \\                        p.j = p.i + 1
+        \\                    }
+        \\                },
+        \\                return: p => p.b
+        \\            })
+        \\
+        \\            s.b = loop({ k: 0, b: after_vel }, {
+        \\                while: q => q.k < 5,
+        \\                next: q => {
+        \\                    q.b[q.k].x += 0.01 * q.b[q.k].vx
+        \\                    q.b[q.k].y += 0.01 * q.b[q.k].vy
+        \\                    q.k += 1
+        \\                },
+        \\                return: q => q.b
+        \\            })
+        \\            s.step += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    return e0 + energy(stepped)
+        \\}
+        \\
+        \\function initBodies(seed: f64): Body[] {
+        \\    const raw: Body[] = [
+        \\        { x: seed, y: 0.0, vx: 0.0, vy: 0.0, mass: 1.0 },
+        \\        { x: 1.0, y: 0.0, vx: 0.0, vy: 0.1, mass: 0.5 },
+        \\        { x: 2.0, y: 0.0, vx: 0.0, vy: 0.2, mass: 0.25 },
+        \\        { x: 3.0, y: 0.0, vx: 0.0, vy: 0.3, mass: 0.125 },
+        \\        { x: 4.0, y: 0.0, vx: 0.0, vy: 0.4, mass: 0.0625 }
+        \\    ]
+        \\
+        \\    return raw.with(0, { ...raw[0], vx: raw[0].vx - raw[1].vx })
+        \\}
+        \\
+        \\function energy(b: Body[]): f64 {
+        \\    return loop({ i: 0, acc: 0.0 }, {
+        \\        while: s => s.i < 5,
+        \\        next: s => {
+        \\            s.acc += b[s.i].x + b[s.i].vx
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+
+    var tree = try std.zig.Ast.parse(allocator, code, .{ .mode = .zig });
+
+    defer tree.deinit(allocator);
+
+    const exec_src = for (tree.rootDecls()) |decl| {
+        if (tree.nodeTag(decl) != .fn_decl) continue;
+
+        var buffer: [1]std.zig.Ast.Node.Index = undefined;
+        const proto = tree.fullFnProto(&buffer, decl).?;
+
+        if (proto.name_token) |name| {
+            if (std.mem.eql(u8, tree.tokenSlice(name), "executeIn")) {
+                break tree.getNodeSource(decl);
+            }
+        }
+    } else return error.MissingExecuteIn;
+
+    try std.testing.expect(std.mem.indexOf(u8, exec_src, "zx.duplicate") == null);
+    try std.testing.expect(std.mem.indexOf(u8, exec_src, ".cap != 0") == null);
+}
