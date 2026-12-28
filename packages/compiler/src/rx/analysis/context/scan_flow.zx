@@ -19,6 +19,7 @@ export type Input = {
     selection_case_counts: u32[],
     case_bodies: Unit[],
     call_providers: string[],
+    call_provider_scopes: u8[],
     call_req_starts: u32[],
     call_req_counts: u32[],
     call_req_ids: u32[],
@@ -48,12 +49,14 @@ export default function (in: Input): Output {
         saved_provided: 0
     }]
 
+    const empty_saves: u64[] = []
     const empty_provided: string[] = []
     const empty_unsat: u32[] = []
     const empty_unsat_ids: string[] = []
 
     const init_state: ScanState = {
         frames: init_frames,
+        scope_saves: empty_saves,
         provided: empty_provided,
         unsatisfied: empty_unsat,
         unsatisfied_ids: empty_unsat_ids,
@@ -144,7 +147,49 @@ function stepItem(src: Input, st: ScanState, target: StepTarget): ScanState {
 }
 
 function stepCall(src: Input, st: ScanState, item: u32): ScanState {
+    const scope = src.call_provider_scopes[item]
+
+    if (scope == 2) {
+        const [rest_saves, saved] = st.scope_saves.pop()
+
+        return {
+            frames: st.frames,
+            scope_saves: rest_saves,
+            provided: truncateProvided(st.provided, saved.or_zero),
+            unsatisfied: st.unsatisfied,
+            unsatisfied_ids: st.unsatisfied_ids,
+            first_call_idx: st.first_call_idx,
+            has_context_or_provider: true
+        }
+    }
+
     const prov = src.call_providers[item]
+
+    if (scope == 1) {
+        const next_saves = st.scope_saves.push(st.provided.length).value
+
+        if (!prov.is_empty) {
+            return {
+                frames: st.frames,
+                scope_saves: next_saves,
+                provided: st.provided.push(prov).value,
+                unsatisfied: st.unsatisfied,
+                unsatisfied_ids: st.unsatisfied_ids,
+                first_call_idx: st.first_call_idx,
+                has_context_or_provider: true
+            }
+        }
+
+        return {
+            frames: st.frames,
+            scope_saves: next_saves,
+            provided: st.provided,
+            unsatisfied: st.unsatisfied,
+            unsatisfied_ids: st.unsatisfied_ids,
+            first_call_idx: st.first_call_idx,
+            has_context_or_provider: true
+        }
+    }
 
     if (!prov.is_empty) {
         return {

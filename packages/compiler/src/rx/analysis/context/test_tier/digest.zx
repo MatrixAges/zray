@@ -87,17 +87,15 @@ function hashProviders(bindings: ProviderBinding[]): string {
         next: st => {
             const b = bindings[st.pos]
 
-            st.list = st.list.push(`${b.capability}=${b.provider}`).value
+            st.list = st.list.push(`${b.scope_depth}:${b.capability}=${b.provider}`).value
             st.pos += 1
         },
         return: st => st.list
     })
 
-    const sorted = entries.sort().value
-
     const data = encodeChunks([
-        Chunk.Raw("bt9-providers-v1\0".bytes),
-        Chunk.Strings(sorted)
+        Chunk.Raw("bt9-providers-v2\0".bytes),
+        Chunk.Strings(entries)
     ])
 
     return encoding.decodeUtf8(crypto.blake3FinalHex(crypto.blake3Init(data)))

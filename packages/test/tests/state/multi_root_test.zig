@@ -907,3 +907,239 @@ test "Disjoint-root Parallel branches (Call, Task, Dispatch) pass while conflict
         ".store.rx has been removed",
     );
 }
+
+fn compileStateAndValidateMulti(
+    allocator: std.mem.Allocator,
+    entry: []const u8,
+    rx_specs: []const ModuleSpec,
+    sources: []const ProjectSource,
+) !compiler.zig.ModuleBundle {
+    var parsed_list = try allocator.alloc(rx.XmlResult, rx_specs.len);
+    var parsed_len: usize = 0;
+
+    defer {
+        for (parsed_list[0..parsed_len]) |*p| p.deinit();
+
+        allocator.free(parsed_list);
+    }
+
+    var mods = try allocator.alloc(rx.ModuleSource, rx_specs.len);
+
+    defer allocator.free(mods);
+
+    for (rx_specs, 0..) |spec, i| {
+        parsed_list[i] = try rx.parseXml(allocator, spec.text);
+        parsed_len = i + 1;
+
+        try std.testing.expect(parsed_list[i].value == .node);
+
+        mods[i] = .{ .path = spec.path, .node = parsed_list[i].value.node };
+    }
+
+    var result = try rx_analysis.project.infer(allocator, .{
+        .entry = entry,
+        .modules = mods,
+        .sources = sources,
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) {
+        std.debug.print(
+            "unexpected multi-root state diagnostic ({s} at {s}:{d}:{d}): {s}\n",
+            .{
+                result.value.diagnostic.code,
+                result.value.diagnostic.path,
+                result.value.diagnostic.location.line,
+                result.value.diagnostic.location.column,
+                result.value.diagnostic.message,
+            },
+        );
+    }
+
+    try std.testing.expect(result.value == .contract);
+
+    const contract = result.value.contract;
+
+    if (try compiler.validateIr(allocator, contract.program)) |issue| {
+        std.debug.print("validateIr failure ({s}): {s}\n", .{ @tagName(issue.code), issue.message });
+
+        return error.InvalidIr;
+    }
+
+    var analyzed = compiler.AnalysisResult{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .value = .{ .ir = contract.program },
+        .nominal_types = contract.nominal_types,
+    };
+
+    defer analyzed.deinit();
+
+    var bundle = try compiler.zig.emitModules(allocator, &analyzed);
+
+    errdefer bundle.deinit();
+
+    const initializers = try rx_analysis.store.collectInitializers(analyzed.arena.allocator(), contract.store_definitions, &contract.program, &.{});
+
+    try compiler.zig.store_initializers.append(&bundle, .{ .analysis = &analyzed, .borrowed_initializers = initializers });
+    try compiler.zig.state.append(&bundle, .{ .analysis = &analyzed });
+
+    return bundle;
+}
+
+fn runStateRunner(
+    allocator: std.mem.Allocator,
+    bundle: *const compiler.zig.ModuleBundle,
+    harness_src: []const u8,
+) !void {
+    var tmp = std.testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "application.zig", .data = bundle.entry.source });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "types.zig", .data = bundle.types });
+
+    for (bundle.modules) |mod| {
+        const fname = try std.fmt.allocPrint(allocator, "{s}.zig", .{mod.name});
+
+        defer allocator.free(fname);
+
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = fname, .data = mod.source });
+    }
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "runner.zig", .data = harness_src });
+
+    var argv: std.ArrayList([]const u8) = .empty;
+
+    defer argv.deinit(allocator);
+
+    try argv.appendSlice(allocator, &.{ "zig", "test", "-OReleaseSmall", "--dep", "application", "--dep", "zxc_state", "--dep", "zxc_abi", "-Mroot=runner.zig" });
+
+    var mod_args: std.ArrayList([]const u8) = .empty;
+
+    defer {
+        for (mod_args.items) |s| allocator.free(s);
+
+        mod_args.deinit(allocator);
+    }
+
+    for (bundle.modules) |mod| {
+        try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+        for (mod.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+        const m_arg = try std.fmt.allocPrint(allocator, "-M{s}={s}.zig", .{ mod.name, mod.name });
+
+        try mod_args.append(allocator, m_arg);
+        try argv.append(allocator, m_arg);
+    }
+
+    try argv.appendSlice(allocator, &.{ "--dep", "zxc_abi" });
+    for (bundle.entry.imports) |imp| try argv.appendSlice(allocator, &.{ "--dep", imp });
+
+    try argv.appendSlice(allocator, &.{ "-Mapplication=application.zig", "-Mzxc_abi=types.zig" });
+
+    const tmp_path = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
+
+    defer allocator.free(tmp_path);
+
+    const run = try std.process.run(allocator, std.testing.io, .{
+        .argv = argv.items,
+        .cwd = .{ .path = tmp_path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(90), .clock = .awake } },
+    });
+
+    defer {
+        allocator.free(run.stdout);
+        allocator.free(run.stderr);
+    }
+
+    if (run.term != .exited or run.term.exited != 0) {
+        std.debug.print("multi_root state runner failed:\n{s}\n{s}\n", .{ run.stdout, run.stderr });
+
+        return error.ChildProcessFailed;
+    }
+}
+
+test "PW-1 container Provider state routes inner calls to root_b, restores root_a on exit, and preserves $ctx transparency" {
+    const allocator = std.testing.allocator;
+
+    const roots_zx =
+        \\import { configureState } from "std:state"
+        \\
+        \\import { counter } from "./counter.state"
+        \\
+        \\export const root_a = configureState({ slices: [counter] })
+        \\export const root_b = configureState({ slices: [counter] })
+        \\
+    ;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={void} out={{ inner_b: u64, outer_a: u64 }} />
+        \\    <State from="counter" as="counter" />
+        \\    <State from="roots" as="roots" />
+        \\    <Provider state={roots.root_a}>
+        \\        <Provider state={roots.root_b}>
+        \\            <Call fn="inc_counter_b" in={5} />
+        \\        </Provider>
+        \\        <Call fn="inc_counter" in={2} />
+        \\    </Provider>
+        \\    <Return value={{ inner_b: $ctx.inc_counter_b, outer_a: $ctx.inc_counter }} />
+        \\</Module>
+    ;
+
+    const sources = &[_]ProjectSource{
+        .{ .path = "counter.state.zx", .source = counter_state_zx },
+        .{ .path = "roots.state.zx", .source = roots_zx },
+        .{ .path = "inc_counter.zx", .source = inc_counter_zx },
+        .{ .path = "inc_counter_b.zx", .source = inc_counter_zx },
+    };
+
+    const report = try compileAndValidateMulti(
+        allocator,
+        "main.rx",
+        &.{.{ .path = "main.rx", .text = main_rx }},
+        sources,
+    );
+
+    defer report.deinit(allocator);
+
+    try std.testing.expect(report.count("inc_counter.zx::__root_") >= 1);
+    try std.testing.expect(report.count("inc_counter_b.zx::__root_") >= 1);
+
+    var bundle = try compileStateAndValidateMulti(
+        allocator,
+        "main.rx",
+        &.{.{ .path = "main.rx", .text = main_rx }},
+        sources,
+    );
+
+    defer bundle.deinit();
+
+    try runStateRunner(allocator, &bundle,
+        \\const std = @import("std");
+        \\const State = @import("zxc_state");
+        \\
+        \\test "nested container Provider state isolates root_b and restores root_a" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    var state = State{ .arena = &arena };
+        \\    defer state.deinit();
+        \\    try state.initialize();
+        \\    {
+        \\        var req = state.request();
+        \\        defer req.deinit();
+        \\        const r1 = try req.execute({});
+        \\        try std.testing.expectEqual(@as(u64, 15), r1.inner_b);
+        \\        try std.testing.expectEqual(@as(u64, 12), r1.outer_a);
+        \\    }
+        \\    {
+        \\        var req = state.request();
+        \\        defer req.deinit();
+        \\        const r2 = try req.execute({});
+        \\        try std.testing.expectEqual(@as(u64, 20), r2.inner_b);
+        \\        try std.testing.expectEqual(@as(u64, 14), r2.outer_a);
+        \\    }
+        \\}
+    );
+}

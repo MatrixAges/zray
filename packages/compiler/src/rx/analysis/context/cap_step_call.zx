@@ -1,9 +1,14 @@
+import integers from "std:integer"
+
 import planCapClones from "./plan_cap_clones"
 import validateCapProvider from "./validate_cap_provider"
 
 import type {
+    ActiveProvider,
     CapProviderDecl,
     CapScanState,
+    CloneSpec,
+    FnRemap,
     Input as PlanInput
 } from "./cap_rewrite_model"
 
@@ -14,6 +19,29 @@ export type Output = CapScanState
 export default function (in: Input): Output {
     const { src, st, item } = in
 
+    const item_idx: u64 = item
+    const scope = src.call_provider_scopes[item_idx]
+
+    if (scope == 2) {
+        const [rest_saves, saved] = st.scope_saves.pop()
+
+        return {
+            ok: st.ok,
+            error_call_idx: st.error_call_idx,
+            error_code: st.error_code,
+            error_message: st.error_message,
+            frames: st.frames,
+            active: truncateProviders(st.active, saved.or_zero),
+            scope_saves: rest_saves,
+            clones: st.clones,
+            rewrites: st.rewrites,
+            binding_events: st.binding_events,
+            memo_fn: st.memo_fn,
+            memo_sig: st.memo_sig,
+            memo_res: st.memo_res
+        }
+    }
+
     const decl = findDecl(src.provider_decls, item)
 
     if (decl.is_not_null) {
@@ -21,6 +49,8 @@ export default function (in: Input): Output {
             decl,
             known_capabilities: src.known_capabilities,
             extra_known_capabilities: src.extra_known_capabilities,
+            known_capability_methods: src.known_capability_methods,
+            extra_known_capability_methods: src.extra_known_capability_methods,
             fn_inputs: src.fn_inputs,
             fn_outputs: src.fn_outputs,
             fn_files: src.fn_files,
@@ -40,16 +70,66 @@ export default function (in: Input): Output {
             }
         }
 
+        const depth = integers.narrow(st.scope_saves.length)
+
+        const layer = specializeLayer({
+            src,
+            active: st.active,
+            pairs: res.pairs,
+            clones: st.clones,
+            memo_fn: st.memo_fn,
+            memo_sig: st.memo_sig,
+            memo_res: st.memo_res
+        })
+
+        const next_saves = match {
+            scope == 1 => st.scope_saves.push(st.active.length).value,
+            _ => st.scope_saves
+        }
+
+        const next_events = st.binding_events.push({
+            call_idx: item,
+            capability: decl.capability,
+            scope_depth: depth
+        }).value
+
         return {
-            ...st,
+            ok: st.ok,
+            error_call_idx: st.error_call_idx,
+            error_code: st.error_code,
+            error_message: st.error_message,
+            frames: st.frames,
             active: st.active.push({
                 capability_norm: res.capability_norm,
-                pairs: res.pairs
-            }).value
+                pairs: layer.pairs
+            }).value,
+            scope_saves: next_saves,
+            clones: layer.clones,
+            rewrites: st.rewrites,
+            binding_events: next_events,
+            memo_fn: layer.memo_fn,
+            memo_sig: layer.memo_sig,
+            memo_res: layer.memo_res
         }
     }
 
-    const item_idx: u64 = item
+    if (scope == 1) {
+        return {
+            ok: st.ok,
+            error_call_idx: st.error_call_idx,
+            error_code: st.error_code,
+            error_message: st.error_message,
+            frames: st.frames,
+            active: st.active,
+            scope_saves: st.scope_saves.push(st.active.length).value,
+            clones: st.clones,
+            rewrites: st.rewrites,
+            binding_events: st.binding_events,
+            memo_fn: st.memo_fn,
+            memo_sig: st.memo_sig,
+            memo_res: st.memo_res
+        }
+    }
 
     if (!src.call_rewritable[item_idx] || st.active.is_empty) {
         return st
@@ -89,6 +169,81 @@ export default function (in: Input): Output {
     }
 }
 
+function specializeLayer(args: {
+    src: PlanInput,
+    active: ActiveProvider[],
+    pairs: FnRemap[],
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+}): {
+    pairs: FnRemap[],
+    clones: CloneSpec[],
+    memo_fn: u32[],
+    memo_sig: string[],
+    memo_res: u32[]
+} {
+    const { src, active, pairs } = args
+
+    if (active.is_empty || pairs.is_empty) {
+        return {
+            pairs,
+            clones: args.clones,
+            memo_fn: args.memo_fn,
+            memo_sig: args.memo_sig,
+            memo_res: args.memo_res
+        }
+    }
+
+    const empty_pairs: FnRemap[] = []
+
+    return loop({
+        pos: 0,
+        out_pairs: empty_pairs,
+        clones: args.clones,
+        memo_fn: args.memo_fn,
+        memo_sig: args.memo_sig,
+        memo_res: args.memo_res
+    }, {
+        while: c => c.pos < pairs.length,
+        next: c => {
+            const p = pairs[c.pos]
+
+            const planned = planCapClones({
+                callee_fn_id: p.new_fn_id,
+                active,
+                base_fn_count: src.fn_externals.length,
+                fn_externals: src.fn_externals,
+                fn_callee_starts: src.fn_callee_starts,
+                fn_callee_counts: src.fn_callee_counts,
+                fn_callee_ids: src.fn_callee_ids,
+                clones: c.clones,
+                memo_fn: c.memo_fn,
+                memo_sig: c.memo_sig,
+                memo_res: c.memo_res
+            })
+
+            c.out_pairs = c.out_pairs.push({
+                old_fn_id: p.old_fn_id,
+                new_fn_id: planned.resolved_fn_id
+            }).value
+            c.clones = planned.clones
+            c.memo_fn = planned.memo_fn
+            c.memo_sig = planned.memo_sig
+            c.memo_res = planned.memo_res
+            c.pos += 1
+        },
+        return: c => ({
+            pairs: c.out_pairs,
+            clones: c.clones,
+            memo_fn: c.memo_fn,
+            memo_sig: c.memo_sig,
+            memo_res: c.memo_res
+        })
+    })
+}
+
 function findDecl(decls: CapProviderDecl[], call_idx: u32): CapProviderDecl? {
     const none_decl: CapProviderDecl? = null
 
@@ -102,5 +257,15 @@ function findDecl(decls: CapProviderDecl[], call_idx: u32): CapProviderDecl? {
             c.pos += 1
         },
         return: c => c.found
+    })
+}
+
+function truncateProviders(items: ActiveProvider[], target_len: u64): ActiveProvider[] {
+    return loop({ arr: items }, {
+        while: c => c.arr.length > target_len,
+        next: c => {
+            c.arr = c.arr.pop().value
+        },
+        return: c => c.arr
     })
 }

@@ -8,6 +8,7 @@ import widenCapCaptures from "./widen_cap_captures"
 
 import type {
     ActiveProvider,
+    BindingEvent,
     CapClone,
     CallRewrite,
     CapFrame,
@@ -33,8 +34,10 @@ export default function (in: Input): Output {
     }]
 
     const empty_active: ActiveProvider[] = []
+    const empty_saves: u64[] = []
     const empty_clones: CloneSpec[] = []
     const empty_rewrites: CallRewrite[] = []
+    const empty_events: BindingEvent[] = []
     const empty_u: u32[] = []
     const empty_s: string[] = []
 
@@ -45,8 +48,10 @@ export default function (in: Input): Output {
         error_message: "",
         frames: init_frames,
         active: empty_active,
+        scope_saves: empty_saves,
         clones: empty_clones,
         rewrites: empty_rewrites,
+        binding_events: empty_events,
         memo_fn: empty_u,
         memo_sig: empty_s,
         memo_res: empty_u
@@ -96,7 +101,8 @@ export default function (in: Input): Output {
         error_message: scan.error_message,
         clones,
         added_types: emptyTypes({}),
-        rewrites: scan.rewrites
+        rewrites: scan.rewrites,
+        binding_events: scan.binding_events
     }
 
     if (scan.ok && clones.is_not_empty) {

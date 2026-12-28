@@ -10,6 +10,12 @@ import type {
     Slice
 } from "./model"
 
+export enum ProviderScope {
+    None,
+    Enter,
+    Exit
+}
+
 export enum SyntheticKind {
     Dispatch,
     Emit,
@@ -41,6 +47,8 @@ export type OpenedSynthetic = {
     value?: OpenedAttr,
     value_is_string: bool,
     value_text: string,
+    scope?: OpenedAttr,
+    scope_value?: string,
     context?: OpenedAttr,
     context_value?: string,
     capability?: OpenedAttr,
@@ -98,6 +106,7 @@ export type PrepareOutcome = {
     reducer_slice?: u64,
     reducer_idx?: u64,
     emit_event?: string,
+    provider_scope: ProviderScope,
     provider_context?: string,
     provider_type?: u32,
     provider_capability?: string,

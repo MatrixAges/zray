@@ -24,6 +24,7 @@ export default function (in: Input): Output {
         error_message,
         frames,
         active,
+        scope_saves,
         clones,
         rewrites,
         getter_rewrites,
@@ -41,6 +42,31 @@ export default function (in: Input): Output {
             error_message,
             frames,
             active,
+            scope_saves,
+            clones,
+            rewrites,
+            getter_rewrites,
+            needed_inits,
+            memo_fn,
+            memo_sig,
+            memo_res
+        }
+    }
+
+    const item_idx: u64 = item
+    const scope = src.call_provider_scopes[item_idx]
+
+    if (scope == 2) {
+        const [rest_saves, saved] = scope_saves.pop()
+
+        return {
+            ok,
+            error_call_idx,
+            error_code,
+            error_message,
+            frames,
+            active: truncateRoots(active, saved.or_zero),
+            scope_saves: rest_saves,
             clones,
             rewrites,
             getter_rewrites,
@@ -53,14 +79,36 @@ export default function (in: Input): Output {
 
     const decl = findDecl(src.provider_decls, item)
 
-    if (decl.is_not_null) {
+    if (scope == 1) {
+        const next_saves = scope_saves.push(active.length).value
+
+        if (decl.is_not_null) {
+            return {
+                ok,
+                error_call_idx,
+                error_code,
+                error_message,
+                frames,
+                active: active.push(decl.root_identity).value,
+                scope_saves: next_saves,
+                clones,
+                rewrites,
+                getter_rewrites,
+                needed_inits,
+                memo_fn,
+                memo_sig,
+                memo_res
+            }
+        }
+
         return {
             ok,
             error_call_idx,
             error_code,
             error_message,
             frames,
-            active: active.push(decl.root_identity).value,
+            active,
+            scope_saves: next_saves,
             clones,
             rewrites,
             getter_rewrites,
@@ -71,7 +119,24 @@ export default function (in: Input): Output {
         }
     }
 
-    const item_idx: u64 = item
+    if (decl.is_not_null) {
+        return {
+            ok,
+            error_call_idx,
+            error_code,
+            error_message,
+            frames,
+            active: active.push(decl.root_identity).value,
+            scope_saves,
+            clones,
+            rewrites,
+            getter_rewrites,
+            needed_inits,
+            memo_fn,
+            memo_sig,
+            memo_res
+        }
+    }
 
     if (src.call_provider_flags[item_idx]) {
         return {
@@ -81,6 +146,7 @@ export default function (in: Input): Output {
             error_message,
             frames,
             active,
+            scope_saves,
             clones,
             rewrites,
             getter_rewrites,
@@ -122,6 +188,7 @@ export default function (in: Input): Output {
             error_message: planned.error_message,
             frames,
             active,
+            scope_saves,
             clones: planned.clones,
             rewrites,
             getter_rewrites,
@@ -147,6 +214,7 @@ export default function (in: Input): Output {
         error_message,
         frames,
         active,
+        scope_saves,
         clones: planned.clones,
         rewrites: next_rewrites,
         getter_rewrites,
@@ -220,5 +288,15 @@ function findDecl(decls: RootProviderDecl[], call_idx: u32): RootProviderDecl? {
             c.pos += 1
         },
         return: c => c.found
+    })
+}
+
+function truncateRoots(items: string[], target_len: u64): string[] {
+    return loop({ arr: items }, {
+        while: c => c.arr.length > target_len,
+        next: c => {
+            c.arr = c.arr.pop().value
+        },
+        return: c => c.arr
     })
 }

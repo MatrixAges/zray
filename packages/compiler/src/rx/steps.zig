@@ -109,7 +109,7 @@ pub const flow = struct {
         capability: ?[]const u8 = null,
         with: ?[]const u8 = null,
         state: ?[]const u8 = null,
-    }, schema.empty);
+    }, schema.list(child(.Body), .{}));
 
     pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
     pub const Parallel = schema.element("Parallel", struct {}, children(.Parallel));

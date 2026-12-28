@@ -308,31 +308,44 @@ pub const Preparation = struct {
 
         return .{ .tasks = tasks, .groups = groups, .sel_starts = sel_starts, .sel_counts = sel_counts, .cases = cases.items };
     }
-    pub fn buildCapDecls(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Member: type) std.mem.Allocator.Error!struct { rewritable: []bool, decls: []Decl } {
+    pub fn buildCapDecls(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Member: type) std.mem.Allocator.Error!struct { rewritable: []bool, scopes: []u8, decls: []Decl } {
         const rewritable = try a.alloc(bool, module.calls.len);
+        const scopes = try a.alloc(u8, module.calls.len);
         var decls: std.ArrayList(Decl) = .empty;
 
         for (0..module.calls.len) |c| {
             const disp = module.calls.items(.dispatch)[c];
 
             rewritable[c] = disp == null and module.calls.items(.setter)[c] == null;
+            scopes[c] = if (disp) |d| @intFromEnum(d.provider_scope) else 0;
 
             if (disp) |d| if (d.provider_capability) |cap| {
-                const ms = state.finished.get(d.provider_with_source.?).?.members;
+                const with_src = d.provider_with_source.?;
+                const surface = state.finished.get(with_src).?;
+                const ms = surface.members;
                 const out_m = try a.alloc(Member, ms.len);
 
                 for (ms, out_m) |m, *dst| dst.* = .{ .name = m.name, .fn_id = if (m.id) |fid| @backingInt(fid) else null, .input_type = if (m.input_type) |t| @backingInt(t) else 0, .output_type = if (m.output_type) |t| @backingInt(t) else 0 };
-                try decls.append(a, .{ .call_idx = @intCast(c), .capability = cap, .members = out_m });
+
+                const default_member: ?Member = if (state.finished.function(with_src)) |fid| .{
+                    .name = "default",
+                    .fn_id = @backingInt(fid),
+                    .input_type = @backingInt(surface.input_type),
+                    .output_type = @backingInt(surface.output_type),
+                } else null;
+
+                try decls.append(a, .{ .call_idx = @intCast(c), .capability = cap, .members = out_m, .default_member = default_member });
             };
         }
 
-        return .{ .rewritable = rewritable, .decls = decls.items };
+        return .{ .rewritable = rewritable, .scopes = scopes, .decls = decls.items };
     }
-    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source, cache: ?*frontend.project.ParseCache) rx.HostError!struct { caps: []const []const u8, native_sources: []const []const u8, conflict: ?[]const u8 } {
+    pub fn collectKnownCapabilities(state: *const State, a: std.mem.Allocator, sources: []const frontend.project.Source, cache: ?*frontend.project.ParseCache) rx.HostError!struct { caps: []const []const u8, methods: []const []const u8, native_sources: []const []const u8, conflict: ?[]const u8 } {
         var native_sources: std.ArrayList([]const u8) = .empty;
         var registry: CapabilityRegistry = .{};
 
         defer registry.seen.deinit(a);
+        defer registry.seen_methods.deinit(a);
         defer registry.buffer.deinit(a);
 
         for (0..state.finished.present.len) |i| {
@@ -355,7 +368,12 @@ pub const Preparation = struct {
 
             if (std.mem.startsWith(u8, exp, capability_method_prefix)) {
                 if (std.mem.indexOfPos(u8, exp, capability_method_prefix.len, "__")) |sep| {
-                    if (sep > capability_method_prefix.len) try registry.addUniqueCap(a, .tag, exp[capability_method_prefix.len..sep]);
+                    if (sep > capability_method_prefix.len) {
+                        const cap = exp[capability_method_prefix.len..sep];
+
+                        try registry.addUniqueCap(a, .tag, cap);
+                        if (sep + 2 < exp.len) try registry.addMethod(a, cap, exp[sep + 2 ..]);
+                    }
                 }
             }
         }
@@ -365,7 +383,19 @@ pub const Preparation = struct {
                 const start = pos + capability_tag_prefix.len;
 
                 if (std.mem.indexOfPos(u8, file, start, "__")) |sep| {
-                    if (sep > start) try registry.addUniqueCap(a, .tag, file[start..sep]);
+                    if (sep > start) {
+                        const cap = file[start..sep];
+
+                        try registry.addUniqueCap(a, .tag, cap);
+
+                        const method_start = sep + 2;
+
+                        if (method_start < file.len) {
+                            const end = std.mem.indexOfAnyPos(u8, file, method_start, "@#:") orelse file.len;
+
+                            if (end > method_start) try registry.addMethod(a, cap, file[method_start..end]);
+                        }
+                    }
                 }
             }
         }
@@ -378,7 +408,7 @@ pub const Preparation = struct {
             if (std.mem.endsWith(u8, src.path, ".d.zx")) {
                 if (std.mem.indexOf(u8, src.source, "capability") != null) try native_sources.append(a, src.source);
             } else if (std.mem.endsWith(u8, src.path, ".zx") and (std.mem.indexOf(u8, src.source, "export capability") != null or std.mem.indexOf(u8, src.source, "declare capability") != null)) {
-                if (idx < state.finished.present.len and state.finished.present[idx]) continue;
+                const already_finished = idx < state.finished.present.len and state.finished.present[idx];
 
                 const parsed_ptr: ?*const frontend.ModuleResult = if (cache) |parse_cache|
                     try parse_cache.getModule(src.source, if (idx < state.graph.modules.len) state.graph.modules.items(.path)[idx] else src.path)
@@ -393,16 +423,24 @@ pub const Preparation = struct {
                 const parsed = parsed_ptr orelse &owned_parsed.?;
 
                 if (parsed.diagnostic() == null) {
-                    for (parsed.programOutput().declarations) |decl| {
+                    const prog = parsed.programOutput();
+
+                    for (prog.declarations) |decl| {
                         if (decl.capability) {
-                            try registry.addUniqueCap(a, .declaration, src.source[decl.name.start..decl.name.end]);
+                            const cap_name = src.source[decl.name.start..decl.name.end];
+
+                            if (!already_finished) try registry.addUniqueCap(a, .declaration, cap_name);
+
+                            for (prog.members[decl.first .. decl.first + decl.count]) |m_span| {
+                                try registry.addMethod(a, cap_name, src.source[m_span.start..m_span.end]);
+                            }
                         }
                     }
                 }
             }
         }
 
-        return .{ .caps = registry.caps.items, .native_sources = native_sources.items, .conflict = registry.conflict };
+        return .{ .caps = registry.caps.items, .methods = registry.methods.items, .native_sources = native_sources.items, .conflict = registry.conflict };
     }
     pub fn collectCallEdges(state: *const State, a: std.mem.Allocator) std.mem.Allocator.Error!struct { starts: []u32, counts: []u32, ids: []u32 } {
         const fn_count = state.functions.count();
@@ -438,14 +476,15 @@ pub const Preparation = struct {
 
         return .{ .starts = starts, .counts = counts, .paths = paths.items, .handles = handles.items };
     }
-    pub fn packRootInputs(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Prov: type) std.mem.Allocator.Error!struct { flags: []bool, g_starts: []u32, g_counts: []u32, g_paths: [][]const u8, provs: []Prov, roots: []Decl } {
-        const flags, const gs_start, const gs_count = .{ try a.alloc(bool, module.calls.len), try a.alloc(u32, module.calls.len), try a.alloc(u32, module.calls.len) };
+    pub fn packRootInputs(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Prov: type) std.mem.Allocator.Error!struct { flags: []bool, scopes: []u8, g_starts: []u32, g_counts: []u32, g_paths: [][]const u8, provs: []Prov, roots: []Decl } {
+        const flags, const scopes, const gs_start, const gs_count = .{ try a.alloc(bool, module.calls.len), try a.alloc(u8, module.calls.len), try a.alloc(u32, module.calls.len), try a.alloc(u32, module.calls.len) };
         var paths: std.ArrayList([]const u8), var provs: std.ArrayList(Prov), var roots: std.ArrayList(Decl) = .{ .empty, .empty, .empty };
 
         for (0..module.calls.len) |c| {
             const disp = module.calls.items(.dispatch)[c];
 
-            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null) else false;
+            flags[c] = if (disp) |d| (d.provider_context != null or d.provider_capability != null or d.provider_state_root != null or d.provider_scope != .none) else false;
+            scopes[c] = if (disp) |d| @intFromEnum(d.provider_scope) else 0;
 
             if (disp) |d| if (d.provider_state_root) |rid| try provs.append(a, .{ .call_idx = @intCast(c), .root_identity = rid });
 
@@ -458,19 +497,20 @@ pub const Preparation = struct {
 
         for (state.definitions) |d| for (d.roots) |rt| try roots.append(a, .{ .identity = rt.identity, .slice_identities = rt.slice_identities });
 
-        return .{ .flags = flags, .g_starts = gs_start, .g_counts = gs_count, .g_paths = paths.items, .provs = provs.items, .roots = roots.items };
+        return .{ .flags = flags, .scopes = scopes, .g_starts = gs_start, .g_counts = gs_count, .g_paths = paths.items, .provs = provs.items, .roots = roots.items };
     }
     fn prepareFlow(self: *const Preparation, index: usize, allocator: std.mem.Allocator, is_ahead: bool) State.Error!Compilation.Options {
         const source = self.state.graph.sources.at(index).rx;
         const module = self.derived.loaded.modules[source];
         const ids = try Callees.load(self.state, allocator, self.cache, self.sources, module);
         const resolved = self.derived.resolved.at(source);
-        var any_ctx_provider, var any_cap_provider, var any_state_provider = .{ false, false, false };
+        var any_ctx_provider, var any_cap_provider, var any_state_provider, var any_scope_provider = .{ false, false, false, false };
 
         for (module.calls.items(.dispatch)) |disp_opt| if (disp_opt) |disp| {
             if (disp.provider_context != null) any_ctx_provider = true;
             if (disp.provider_capability != null) any_cap_provider = true;
             if (disp.provider_state_root != null) any_state_provider = true;
+            if (disp.provider_scope != .none) any_scope_provider = true;
         };
 
         const any_defined_root = for (self.state.definitions) |d| {
@@ -484,15 +524,15 @@ pub const Preparation = struct {
         const is_root = (index == self.state.graph.entry) or is_export_root;
         const any_root_rewrite = any_state_provider or any_defined_root;
 
-        if (is_ahead and (any_cap_provider or any_root_rewrite)) {
+        if (is_ahead and (any_cap_provider or any_root_rewrite or any_scope_provider)) {
             return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, true);
         }
 
         if (!is_ahead and any_cap_provider) try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, self.sources, self.cache);
         if (!is_ahead and any_root_rewrite) try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
 
-        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider) {
-            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider or any_root_rewrite);
+        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider and !any_scope_provider) {
+            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider or any_root_rewrite or any_scope_provider);
         }
 
         var wrapped_input = resolved.input_type;
@@ -506,6 +546,7 @@ pub const Preparation = struct {
         const a = scan_arena.allocator();
         const call_count = module.calls.len;
         const call_providers = try a.alloc([]const u8, call_count);
+        const call_provider_scopes = try a.alloc(u8, call_count);
         const call_req_starts, const call_req_counts = .{ try a.alloc(u32, call_count), try a.alloc(u32, call_count) };
         var call_req_ids: std.ArrayList(u32) = .empty;
         var req_pool: std.ArrayList(State.ContextReq) = .empty;
@@ -517,10 +558,11 @@ pub const Preparation = struct {
             const disp_opt = module.calls.items(.dispatch)[c];
 
             call_providers[c] = if (disp_opt) |d| (d.provider_context orelse "") else "";
+            call_provider_scopes[c] = if (disp_opt) |d| @intFromEnum(d.provider_scope) else 0;
             call_req_starts[c] = @intCast(call_req_ids.items.len);
             call_req_counts[c] = 0;
 
-            if (call_providers[c].len == 0) if (self.state.fn_contexts.get(@backingInt(ids[c]))) |ctxs| {
+            if (call_providers[c].len == 0 and call_provider_scopes[c] == 0) if (self.state.fn_contexts.get(@backingInt(ids[c]))) |ctxs| {
                 call_req_counts[c] = @intCast(ctxs.len);
 
                 for (ctxs) |req| {
@@ -546,6 +588,7 @@ pub const Preparation = struct {
             .selection_case_counts = views.sel_counts,
             .case_bodies = views.cases,
             .call_providers = call_providers,
+            .call_provider_scopes = call_provider_scopes,
             .call_req_starts = call_req_starts,
             .call_req_counts = call_req_counts,
             .call_req_ids = call_req_ids.items,
@@ -553,7 +596,7 @@ pub const Preparation = struct {
             .is_root = is_root,
             .orig_input_type = @backingInt(resolved.input_type),
             .orig_input_void = orig_void,
-            .any_cap_or_root_rewrite = any_cap_provider or any_root_rewrite,
+            .any_cap_or_root_rewrite = any_cap_provider or any_root_rewrite or any_scope_provider,
             .req_has_default = req_has_default.items,
             .req_value_types = req_value_types.items,
         }) catch |err| return mapFacadeError(@as(anyerror, err));
@@ -853,8 +896,19 @@ fn isCapabilityType(types: anytype, id: zx.ir.TypeId) bool {
 const CapabilityRegistry = struct {
     caps: std.ArrayList([]const u8) = .empty,
     seen: std.StringHashMapUnmanaged([]const u8) = .empty,
+    methods: std.ArrayList([]const u8) = .empty,
+    seen_methods: std.StringHashMapUnmanaged(void) = .empty,
     buffer: std.ArrayList(u8) = .empty,
     conflict: ?[]const u8 = null,
+    fn addMethod(self: *CapabilityRegistry, a: std.mem.Allocator, cap_name: []const u8, method_name: []const u8) std.mem.Allocator.Error!void {
+        if (cap_name.len == 0 or method_name.len == 0) return;
+
+        const key = try self.canonicalName(a, cap_name);
+        const full = try std.fmt.allocPrint(a, "{s}.{s}", .{ key, method_name });
+        const entry = try self.seen_methods.getOrPut(a, full);
+
+        if (!entry.found_existing) try self.methods.append(a, full);
+    }
     fn addUniqueCap(self: *CapabilityRegistry, a: std.mem.Allocator, origin: enum { declaration, tag }, name: []const u8) std.mem.Allocator.Error!void {
         if (name.len == 0 or self.conflict != null) return;
 

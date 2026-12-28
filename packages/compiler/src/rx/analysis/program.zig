@@ -28,7 +28,7 @@ pub const Flow = struct {
     const FlowRows = @This();
     pub const Kind = enum { Call, Parallel, Return, Task, Selection };
     pub const Publish = enum { None, Evaluate, Constant };
-    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
+    pub const Step = struct { kind: Kind, output: Publish = .None, first: u32 = 0, count: u32 = 0, exhaustive: bool = false, skipped: bool = false, value: ?*const ir.Program = null, name: ?[]const u8 = null };
     pub const Case = struct { body: u32, value: ?*const ir.Program };
     pub const Call = struct { getters: u32, publishes: bool };
     const Unit = struct { first: u32, count: u32, block: bool };
@@ -42,6 +42,15 @@ pub const Flow = struct {
 
         try self.steps.resize(allocator, std.math.add(u32, first, count) catch return error.OutOfMemory);
 
+        @memset(self.steps.items(.kind)[first..], .Call);
+        @memset(self.steps.items(.output)[first..], .None);
+        @memset(self.steps.items(.first)[first..], 0);
+        @memset(self.steps.items(.count)[first..], 0);
+        @memset(self.steps.items(.exhaustive)[first..], false);
+        @memset(self.steps.items(.skipped)[first..], true);
+        @memset(self.steps.items(.value)[first..], null);
+        @memset(self.steps.items(.name)[first..], null);
+
         return first;
     }
     pub fn reserveCases(self: *FlowRows, allocator: std.mem.Allocator, count: u32) std.mem.Allocator.Error!u32 {
@@ -53,10 +62,25 @@ pub const Flow = struct {
     }
     /// Child units are published before their enclosing unit so layout can read their summaries in one pass.
     pub fn unit(self: *FlowRows, allocator: std.mem.Allocator, first: u32, count: u32, block: bool) std.mem.Allocator.Error!u32 {
+        var write_idx: u32 = first;
+        const skipped = self.steps.items(.skipped);
+        const end = first + count;
+
+        for (first..end) |read_idx| {
+            if (!skipped[read_idx]) {
+                if (write_idx != read_idx) {
+                    self.steps.set(write_idx, self.steps.get(read_idx));
+                }
+
+                write_idx += 1;
+            }
+        }
+
+        const final_count = write_idx - first;
         const id = try index(self.units.len);
 
         if (id == std.math.maxInt(u32)) return error.OutOfMemory;
-        try self.units.append(allocator, .{ .first = first, .count = count, .block = block });
+        try self.units.append(allocator, .{ .first = first, .count = final_count, .block = block });
 
         return id;
     }

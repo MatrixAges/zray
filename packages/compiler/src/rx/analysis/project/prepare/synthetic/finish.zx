@@ -1,4 +1,4 @@
-import { SyntheticKind } from "./prepare_model"
+import { ProviderScope, SyntheticKind } from "./prepare_model"
 
 import type {
     FinishInput,
@@ -18,6 +18,12 @@ export default function (in: Input): Output {
 
     const empty_u8: u8[] = []
 
+    const provider_scope = match opened.scope_value.or_empty {
+        "enter" => ProviderScope.Enter,
+        "exit" => ProviderScope.Exit,
+        _ => ProviderScope.None
+    }
+
     if (plan.issue.is_not_null) {
         const issue = plan.issue
 
@@ -32,7 +38,8 @@ export default function (in: Input): Output {
             in_type: void_id,
             out_type: void_id,
             slice_identity: "",
-            slice_type: void_id
+            slice_type: void_id,
+            provider_scope: ProviderScope.None
         }
     }
 
@@ -105,7 +112,8 @@ export default function (in: Input): Output {
             reducer_idx: match {
                 target.is_not_null => target.reducer,
                 _ => null
-            }
+            },
+            provider_scope: ProviderScope.None
         }
     }
 
@@ -146,7 +154,21 @@ export default function (in: Input): Output {
             emit_event: match {
                 ev.is_not_null => ev.value,
                 _ => null
-            }
+            },
+            provider_scope: ProviderScope.None
+        }
+    }
+
+    if (plan.scope_exit.or_false) {
+        return {
+            fn_name: `__provider_exit_${call_index}`,
+            name_loc: opened.node_loc,
+            in_type: void_id,
+            out_type: void_id,
+            slice_identity: "",
+            slice_type: void_id,
+            provider_scope: ProviderScope.Exit,
+            provider_type: void_id
         }
     }
 
@@ -184,6 +206,7 @@ export default function (in: Input): Output {
             },
             slice_identity: "",
             slice_type: void_id,
+            provider_scope,
             provider_context: plan.context,
             provider_type: plan.payload
         }
@@ -206,6 +229,7 @@ export default function (in: Input): Output {
         out_type: void_id,
         slice_identity: "",
         slice_type: void_id,
+        provider_scope,
         provider_capability: match {
             cap.is_not_null => cap.value,
             _ => null

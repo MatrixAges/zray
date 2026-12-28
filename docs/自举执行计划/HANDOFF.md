@@ -7,13 +7,12 @@
 
 ## Latest Completed Wave
 
-- [wave-665.md](waves/wave-665.md)：完成 `[x] DX-83`（`seed.tar.gz` 回退告警、`generate_parser`/`resident/service` 阶段错误上下文、`build.zig` `conformance` `stage0` 透传）与 `DX-84` 首阶段及跨清单缓存键修复；单分区 `w665-stage2 == w665-stage3`（`14.41 MiB`，3x 冒烟 `10.24–10.30s / 254–255MB`，同口径 `w663` 为 `14.29 MiB / 254.3MB`），`ReleaseFast ./zig-out/bin/zxc`（`31.16 MB`）与全量 16 项测试通过。
+- [wave-666.md](waves/wave-666.md)：完成 `[x] PW-1`（容器式 `<Provider>...</Provider>` 嵌套作用域与出块恢复、`capability="cap.method"` 单方法直绑、分层洋葱叠加与截断覆盖单态化、容器排版测试与 `TestTier` `bt9-providers-v2` 保序深度摘要）；`test-state 132/132`、`packages/{compiler,cli}=PASS`、`smoke_stage1 7.43s/259MB`、`AUDIT=PASS`。
 
 ## Next Queue
 
-1. **紧邻待办规划（`plan-666`）**：
-    - 收口 `BT-12` 余项（`nbody`、`analysis/entry/`）与 `[ ] BT-22`（纯叶子自动内联 + 循环不变 SIMD LUT 提升，打通 `utf8_validate_16mb` / `hex_decode` / `compress_gzip` 解码）。
-    - 视收益推进 `[ ] DX-84` 余项（`ast_slices.zx` 语义直传、`bounds/` 深度收敛与 `bounds_seed.zx` `FactKind` 编码化简）及 `[ ] PW-1..4`。
+1. **紧邻待办规划（`plan-667`：`[ ] PW-2`）**：
+    - ZX 默认函数第二只读对象参数 `(in: Input, ctx: Context)`、清理废弃 `{ $store }` 死分支、`<Provider args={{ ... }}>` 编译期常量内联与动态只读槽冒泡、90 列格式化与运行单测（前置 `[x] PW-1`，完成后再依次推进 `PW-3` 三阶段 `stage0` 晋升与 `PW-4` 文档同步）。
 2. **后续基准与自举队列**：
-    - 剩余 `BT-13..20`/`BT-25..29`，随后 `SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+    - 收口 `[ ] BT-12` 余项与 `[ ] BT-22`、`[ ] DX-84` 余项，随后 `BT-13..20`/`BT-25..29`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

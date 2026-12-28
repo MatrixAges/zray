@@ -947,3 +947,129 @@ test "Negative diagnostics: createContext syntax, capability in Context, Hooks r
         null,
     );
 }
+
+test "PW-1 container Provider context supports nested overrides, self-closing inner pop, $ctx transparency, and Return inside Provider" {
+    const allocator = std.testing.allocator;
+
+    const make_reader = struct {
+        fn code() []const u8 {
+            return
+                \\import { useContext } from "std:state"
+                \\
+                \\import theme from "./theme.state"
+                \\
+                \\export type Input = u64
+                \\
+                \\export type Output = u64
+                \\
+                \\export default function (in: Input): Output {
+                \\    const t = useContext(theme)
+                \\
+                \\    return in + t.length
+                \\}
+                \\
+            ;
+        }
+    }.code;
+
+    const main_rx =
+        \\<Module>
+        \\    <Args in={u64} out={{ inner: u64, self_closed: u64, restored: u64, default_after: u64 }} />
+        \\    <If on={$in > 100}>
+        \\        <Provider context="theme" value="early-return-theme">
+        \\            <Call fn="read_early" in={$in} />
+        \\            <Return value={{ inner: $ctx.read_early, self_closed: 0, restored: 0, default_after: 0 }} />
+        \\        </Provider>
+        \\    </If>
+        \\    <Provider context="theme" value="outer-ctx">
+        \\        <Provider context="theme" value="inner-ctx-val">
+        \\            <Call fn="read_inner" in={$in} />
+        \\        </Provider>
+        \\        <Provider context="theme" value="leaf-shadowed-ctx" />
+        \\        <Call fn="read_self_closed" in={$in} />
+        \\        <Call fn="read_restored" in={$in} />
+        \\    </Provider>
+        \\    <Call fn="read_default" in={$in} />
+        \\    <Return value={{
+        \\        inner: $ctx.read_inner,
+        \\        self_closed: $ctx.read_self_closed,
+        \\        restored: $ctx.read_restored,
+        \\        default_after: $ctx.read_default
+        \\    }} />
+        \\</Module>
+    ;
+
+    const sources = &[_]ProjectSource{
+        .{ .path = "theme.state.zx", .source = theme_state_zx },
+        .{ .path = "read_early.zx", .source = make_reader() },
+        .{ .path = "read_inner.zx", .source = make_reader() },
+        .{ .path = "read_self_closed.zx", .source = make_reader() },
+        .{ .path = "read_restored.zx", .source = make_reader() },
+        .{ .path = "read_default.zx", .source = make_reader() },
+    };
+
+    const bundle = try compileAndValidate(
+        allocator,
+        main_rx,
+        sources,
+        &.{ "read_early.zx", "read_inner.zx", "read_self_closed.zx", "read_restored.zx", "read_default.zx" },
+    );
+
+    defer bundle.deinit(allocator);
+
+    try runGeneratedRunner(bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "container Provider context nesting, self-closing pop, $ctx transparency, and early Return" {
+        \\    // "inner-ctx-val".len == 13, "leaf-shadowed-ctx".len == 17, "light".len == 5
+        \\    const out = try gen.executeIn(std.testing.failing_allocator, 10);
+        \\    try std.testing.expectEqual(@as(u64, 23), out.inner);
+        \\    try std.testing.expectEqual(@as(u64, 27), out.self_closed);
+        \\    try std.testing.expectEqual(@as(u64, 27), out.restored);
+        \\    try std.testing.expectEqual(@as(u64, 15), out.default_after);
+        \\
+        \\    // "early-return-theme".len == 18; in == 101 -> 119
+        \\    const early = try gen.executeIn(std.testing.failing_allocator, 101);
+        \\    try std.testing.expectEqual(@as(u64, 119), early.inner);
+        \\}
+    );
+
+    // Also verify inner self-closing Provider inside outer container Provider is popped when outer </Provider> exits
+    const pop_rx =
+        \\<Module>
+        \\    <Args in={u64} out={{ inside_self: u64, outside_default: u64 }} />
+        \\    <Provider context="theme" value="outer-ctx">
+        \\        <Provider context="theme" value="inner-self-closing" />
+        \\        <Call fn="read_inner" in={$in} />
+        \\    </Provider>
+        \\    <Call fn="read_default" in={$in} />
+        \\    <Return value={{ inside_self: $ctx.read_inner, outside_default: $ctx.read_default }} />
+        \\</Module>
+    ;
+
+    const pop_bundle = try compileAndValidate(
+        allocator,
+        pop_rx,
+        &.{
+            .{ .path = "theme.state.zx", .source = theme_state_zx },
+            .{ .path = "read_inner.zx", .source = make_reader() },
+            .{ .path = "read_default.zx", .source = make_reader() },
+        },
+        &.{ "read_inner.zx", "read_default.zx" },
+    );
+
+    defer pop_bundle.deinit(allocator);
+
+    try runGeneratedRunner(pop_bundle,
+        \\const std = @import("std");
+        \\const gen = @import("gen");
+        \\
+        \\test "inner self-closing Provider is popped on outer container exit" {
+        \\    // "inner-self-closing".len == 18, default "light".len == 5
+        \\    const out = try gen.executeIn(std.testing.failing_allocator, 1);
+        \\    try std.testing.expectEqual(@as(u64, 19), out.inside_self);
+        \\    try std.testing.expectEqual(@as(u64, 6), out.outside_default);
+        \\}
+    );
+}

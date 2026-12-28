@@ -7,13 +7,11 @@ export type Input = ActiveProvider[]
 export type Output = { old_ids: u32[], new_ids: u32[], sig: string }
 
 export default function (in: Input): Output {
-    const empty_caps: string[] = []
     const empty_u: u32[] = []
     const empty_sig: string[] = []
 
     const collected = loop({
         rem: in.length,
-        seen_caps: empty_caps,
         old_ids: empty_u,
         new_ids: empty_u,
         sig_parts: empty_sig
@@ -21,18 +19,11 @@ export default function (in: Input): Output {
         while: c => c.rem.is_positive,
         next: c => {
             const entry = in[c.rem - 1]
-            const already = c.seen_caps.some(k => k == entry.capability_norm)
+            const added = appendProviderPairs(entry.pairs, c.old_ids, c.new_ids)
 
-            if (!already) {
-                c.seen_caps = c.seen_caps.push(entry.capability_norm).value
-
-                const added = appendProviderPairs(entry.pairs, c.old_ids, c.new_ids)
-
-                c.old_ids = added.old_ids
-                c.new_ids = added.new_ids
-                c.sig_parts = added.sig_parts.concat(c.sig_parts).value
-            }
-
+            c.old_ids = added.old_ids
+            c.new_ids = added.new_ids
+            c.sig_parts = added.sig_parts.concat(c.sig_parts).value
             c.rem -= 1
         }
     })
@@ -61,9 +52,12 @@ function appendProviderPairs(
         next: c => {
             const p = pairs[c.pos]
 
-            c.old_ids = c.old_ids.push(p.old_fn_id).value
-            c.new_ids = c.new_ids.push(p.new_fn_id).value
-            c.sig_parts = c.sig_parts.push(`${p.old_fn_id}=${p.new_fn_id}`).value
+            if (!c.old_ids.includes(p.old_fn_id)) {
+                c.old_ids = c.old_ids.push(p.old_fn_id).value
+                c.new_ids = c.new_ids.push(p.new_fn_id).value
+                c.sig_parts = c.sig_parts.push(`${p.old_fn_id}=${p.new_fn_id}`).value
+            }
+
             c.pos += 1
         },
         return: c => ({

@@ -14,12 +14,14 @@ const CalleeInput = zx.facade.Operation(@import("generated_execution_rx_facade")
 const CalleeTargets = zx.facade.DerefOne(@FieldType(CalleeInput, "calls"));
 pub const CalleeKind = std.meta.Elem(@FieldType(CalleeTargets, "kinds"));
 pub const TxOp = enum { none, begin, commit };
+pub const ProviderScope = enum(u8) { none, enter, exit };
 
 pub const DispatchTarget = struct {
     reducer: ?*const @import("../app_state.zig").SliceReducer = null,
     slice_identity: []const u8 = "",
     slice_type: zx.ir.TypeId = @fromBackingInt(@intCast(0)),
     tx_op: TxOp = .none,
+    provider_scope: ProviderScope = .none,
     provider_context: ?[]const u8 = null,
     provider_type: ?zx.ir.TypeId = null,
     provider_capability: ?[]const u8 = null,
@@ -568,7 +570,7 @@ const InvocationPreparation = struct {
             if (prev.call) |row| {
                 const prior = loader.calls.get(row);
 
-                if (prior.dispatch == null or (prior.dispatch.?.provider_context == null and prior.dispatch.?.provider_capability == null and prior.dispatch.?.provider_state_root == null and prior.dispatch.?.emit_event == null)) {
+                if (prior.dispatch == null or (prior.dispatch.?.provider_scope == .none and prior.dispatch.?.provider_context == null and prior.dispatch.?.provider_capability == null and prior.dispatch.?.provider_state_root == null and prior.dispatch.?.emit_event == null)) {
                     prev_attr = std.mem.asBytes(prior.name_source);
                     prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
                 }
@@ -595,6 +597,17 @@ const InvocationPreparation = struct {
 
             if (op.kind == .Original) {
                 dst.* = .{ .name = src.name, .location = src.location, .attributes = src.attributes, .children = nodes[@intCast(op.child_start)..][0..@intCast(op.child_count)], .text = src.text };
+            } else if (op.kind == .ProviderEnter) {
+                const attrs = try a.alloc(rx.ast.Attribute, src.attributes.len + 1);
+
+                @memcpy(attrs[0..src.attributes.len], src.attributes);
+
+                attrs[src.attributes.len] = .{ .name = "__scope", .value = "enter", .kind = .string, .location = src.location, .value_location = src.location };
+                dst.* = .{ .name = "Provider", .location = src.location, .attributes = attrs };
+            } else if (op.kind == .ProviderExit) {
+                const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__scope", .value = "exit", .kind = .string, .location = src.location, .value_location = src.location }});
+
+                dst.* = .{ .name = "Provider", .location = src.location, .attributes = attrs };
             } else {
                 const tag = if (op.kind == .TxBegin) "begin" else "commit";
                 const attrs = try a.dupe(rx.ast.Attribute, &.{.{ .name = "__tx", .value = tag, .kind = .string, .location = src.location, .value_location = src.location }});
@@ -664,24 +677,29 @@ const InvocationPreparation = struct {
         };
 
         if (is_provider) {
-            edges = try scratch.alloc(Edge, if (rx.findAttribute(raw_node, "with") != null) loader.references.edges.len else 0);
+            const scope_attr = rx.findAttribute(raw_node, "__scope");
+            const is_exit_scope = if (scope_attr) |sa| std.mem.eql(u8, sa.value, "exit") else false;
 
-            for (edges, 0..) |*row, i| {
-                const e = loader.references.edges[i];
+            if (!is_exit_scope) {
+                edges = try scratch.alloc(Edge, if (rx.findAttribute(raw_node, "with") != null) loader.references.edges.len else 0);
 
-                row.* = .{ .dependency = e.reference == .dependency, .offset = e.location.offset, .source = if (e.target == .source) e.target.source else null };
-            }
+                for (edges, 0..) |*row, i| {
+                    const e = loader.references.edges[i];
 
-            defs = try scratch.alloc(Def, loader.definitions.len);
+                    row.* = .{ .dependency = e.reference == .dependency, .offset = e.location.offset, .source = if (e.target == .source) e.target.source else null };
+                }
 
-            const has_ctx = rx.findAttribute(raw_node, "context") != null;
-            const has_state = rx.findAttribute(raw_node, "state") != null;
+                defs = try scratch.alloc(Def, loader.definitions.len);
 
-            for (loader.definitions, defs, 0..) |def, *row, i| {
-                row.* = .{ .name = def.name, .source_path = def.source_path, .contexts = def.contexts.len, .slices = def.slices.len, .roots = def.roots.len, .refs = def.refs.len };
+                const has_ctx = rx.findAttribute(raw_node, "context") != null;
+                const has_state = rx.findAttribute(raw_node, "state") != null;
 
-                if (has_ctx) for (def.contexts) |it| try contexts.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default, .value_type = @backingInt(it.value_type) });
-                if (has_state) for (def.roots) |it| try roots.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default });
+                for (loader.definitions, defs, 0..) |def, *row, i| {
+                    row.* = .{ .name = def.name, .source_path = def.source_path, .contexts = def.contexts.len, .slices = def.slices.len, .roots = def.roots.len, .refs = def.refs.len };
+
+                    if (has_ctx) for (def.contexts) |it| try contexts.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default, .value_type = @backingInt(it.value_type) });
+                    if (has_state) for (def.roots) |it| try roots.append(scratch, .{ .def_idx = i, .identity = it.identity, .export_name = it.export_name, .is_default = it.is_default });
+                }
             }
         }
 
@@ -753,6 +771,7 @@ const InvocationPreparation = struct {
                 .slice_identity = slice_identity,
                 .slice_type = @fromBackingInt(out.slice_type),
                 .tx_op = if (out.tx_begin) |b| (if (b) .begin else .commit) else .none,
+                .provider_scope = @enumFromInt(@intFromEnum(out.provider_scope)),
                 .emit_event = if (out.emit_event) |ev| try loader.allocator.dupe(u8, ev) else null,
                 .provider_context = if (out.provider_context) |c| try loader.allocator.dupe(u8, c) else null,
                 .provider_type = if (out.provider_type) |pt| @fromBackingInt(pt) else null,

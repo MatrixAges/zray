@@ -26,6 +26,7 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
         .case_bodies = views.cases,
         .call_fn_ids = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(ids)),
         .call_provider_flags = pk.flags,
+        .call_provider_scopes = pk.scopes,
         .call_getter_starts = pk.g_starts,
         .call_getter_counts = pk.g_counts,
         .call_getter_paths = pk.g_paths,

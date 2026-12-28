@@ -7,7 +7,9 @@ import type { Layout } from "@rx_syntax/tree/layout"
 export enum TxNodeKind {
     Original,
     TxBegin,
-    TxCommit
+    TxCommit,
+    ProviderEnter,
+    ProviderExit
 }
 
 export type TxNode = {
@@ -24,7 +26,7 @@ export type Output = { rewritten: bool, nodes: TxNode[] }
 export type QueueItem = { kind: TxNodeKind, raw_node: u8[] }
 
 export type FlattenFrame = {
-    emit_commit: bool,
+    close_kind?: TxNodeKind,
     raw_node: u8[],
     children: u8[],
     offset: u64
@@ -33,7 +35,7 @@ export type FlattenFrame = {
 export default function (in: Input): Output {
     const empty_nodes: TxNode[] = []
 
-    if (!hasTransaction(in.root, in.layout)) {
+    if (!hasRewriteScope(in.root, in.layout)) {
         return { rewritten: false, nodes: empty_nodes }
     }
 
@@ -71,7 +73,7 @@ export default function (in: Input): Output {
     return { rewritten: true, nodes: built }
 }
 
-function hasTransaction(root: u8[], layout: Layout): bool {
+function hasRewriteScope(root: u8[], layout: Layout): bool {
     const width = layout.node_width
     const init_scan: u8[][] = [root]
 
@@ -94,7 +96,11 @@ function hasTransaction(root: u8[], layout: Layout): bool {
                     width
                 })
 
-                s.scan = pushChildNodes(children, width, s.scan)
+                if (name == "Provider" && children.is_not_empty) {
+                    s.found = true
+                } else {
+                    s.scan = pushChildNodes(children, width, s.scan)
+                }
             }
 
             s.cursor += 1
@@ -121,7 +127,7 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
     const root_children = rowList({ row: parent, offset: layout.node_children, width })
 
     const init_stack: FlattenFrame[] = [{
-        emit_commit: false,
+        close_kind: null,
         raw_node: parent,
         children: root_children,
         offset: 0
@@ -133,10 +139,10 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
             const top_idx = s.stack.length - 1
             const top = s.stack[top_idx]
 
-            if (top.emit_commit) {
+            if (top.close_kind.is_not_null) {
                 s.stack = s.stack.pop().value
                 s.queue = s.queue.push({
-                    kind: TxNodeKind.TxCommit,
+                    kind: top.close_kind,
                     raw_node: top.raw_node
                 }).value
             } else if (top.offset >= top.children.length) {
@@ -157,13 +163,13 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
                         raw_node: child
                     }).value
                     s.stack = s.stack.push({
-                        emit_commit: true,
+                        close_kind: TxNodeKind.TxCommit,
                         raw_node: child,
                         children: empty_u8,
                         offset: 0
                     }).value
                     s.stack = s.stack.push({
-                        emit_commit: false,
+                        close_kind: null,
                         raw_node: child,
                         children: rowList({
                             row: child,
@@ -172,6 +178,36 @@ function flattenChildren(layout: Layout, parent: u8[], queue: QueueItem[]): Queu
                         }),
                         offset: 0
                     }).value
+                } else if (cname == "Provider") {
+                    const p_children = rowList({
+                        row: child,
+                        offset: layout.node_children,
+                        width
+                    })
+
+                    if (p_children.is_not_empty) {
+                        s.queue = s.queue.push({
+                            kind: TxNodeKind.ProviderEnter,
+                            raw_node: child
+                        }).value
+                        s.stack = s.stack.push({
+                            close_kind: TxNodeKind.ProviderExit,
+                            raw_node: child,
+                            children: empty_u8,
+                            offset: 0
+                        }).value
+                        s.stack = s.stack.push({
+                            close_kind: null,
+                            raw_node: child,
+                            children: p_children,
+                            offset: 0
+                        }).value
+                    } else {
+                        s.queue = s.queue.push({
+                            kind: TxNodeKind.Original,
+                            raw_node: child
+                        }).value
+                    }
                 } else {
                     s.queue = s.queue.push({
                         kind: TxNodeKind.Original,

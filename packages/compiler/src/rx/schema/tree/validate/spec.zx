@@ -68,13 +68,21 @@ export default function (in: Input): Output {
         "Emit" => leaf(["event", "value"], [0, 1], false),
         "Call" => leaf(["fn", "module", "in"], [], false),
         "Dispatch" => leaf(["action", "payload"], [0], false),
-        "Provider" => leaf([
-            "context",
-            "value",
-            "capability",
-            "with",
-            "state"
-        ], [], false),
+        "Provider" => {
+            fields: [
+                "context",
+                "value",
+                "capability",
+                "with",
+                "state"
+            ],
+            required: [],
+            min_children: 0,
+            max_children: max_u64,
+            scope: ChildScope.Body,
+            check_attributes: false,
+            gateway_attrs: false
+        },
         "Task" => container(["name", "out"], [0], ChildScope.Task),
         "Parallel" => container([], [], ChildScope.Parallel),
         "Transaction" => container([], [], ChildScope.Transaction),

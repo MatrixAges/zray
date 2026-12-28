@@ -220,6 +220,7 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
                     .count = 0,
                     .exhaustive = false,
                     .output = .None,
+                    .skipped = false,
                 });
             }
 

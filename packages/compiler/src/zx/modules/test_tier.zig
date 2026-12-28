@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TestTier", "test_tier");
 
-pub const ProviderBinding = struct { capability: []const u8, provider: []const u8 };
+pub const ProviderBinding = struct { capability: []const u8, provider: []const u8, scope_depth: u32 = 0 };
 pub const Tier = enum { Pure, TargetPure, Sandboxed, HostEffectful, Uncacheable };
 pub const Report = struct { tier: Tier, cacheable: bool, transitive_ir_digest: []const u8, provider_bindings_digest: []const u8, capabilities: []const []const u8, has_os: bool, has_state: bool, has_ffi: bool };
 
@@ -15,7 +15,7 @@ pub fn classify(allocator: std.mem.Allocator, backing: std.mem.Allocator, functi
     const temp = scratch.allocator();
     const bindings = try temp.alloc(std.meta.Elem(@FieldType(Rule.ValueInput, "provider_bindings")), provider_bindings.len);
 
-    for (bindings, provider_bindings) |*dst, b| dst.* = .{ .capability = b.capability, .provider = b.provider };
+    for (bindings, provider_bindings) |*dst, b| dst.* = .{ .capability = b.capability, .provider = b.provider, .scope_depth = b.scope_depth };
 
     const Functions = @FieldType(Rule.ValueInput, "functions");
     var bound: Functions = undefined;

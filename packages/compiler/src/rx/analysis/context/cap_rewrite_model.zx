@@ -16,8 +16,11 @@ export type ProviderMember = {
 export type CapProviderDecl = {
     call_idx: u32,
     capability: string,
-    members: ProviderMember[]
+    members: ProviderMember[],
+    default_member?: ProviderMember
 }
+
+export type BindingEvent = { call_idx: u32, capability: string, scope_depth: u32 }
 
 export type FnRemap = { old_fn_id: u32, new_fn_id: u32 }
 
@@ -41,8 +44,10 @@ export type CapScanState = {
     error_message: string,
     frames: CapFrame[],
     active: ActiveProvider[],
+    scope_saves: u64[],
     clones: CloneSpec[],
     rewrites: CallRewrite[],
+    binding_events: BindingEvent[],
     memo_fn: u32[],
     memo_sig: string[],
     memo_res: u32[]
@@ -67,9 +72,12 @@ export type Input = {
     case_bodies: Unit[],
     call_fn_ids: u32[],
     call_rewritable: bool[],
+    call_provider_scopes: u8[],
     provider_decls: CapProviderDecl[],
     known_capabilities: string[],
     extra_known_capabilities?: string[],
+    known_capability_methods: string[],
+    extra_known_capability_methods?: string[],
     native_cap_sources: u8[][],
     types: TypeTable,
     functions: FunctionTable,
@@ -86,7 +94,12 @@ export type Input = {
     fn_callee_ids: u32[]
 }
 
-export type NativeScanState = { pos: u64, sources: u8[][], caps: string[] }
+export type NativeScanState = {
+    pos: u64,
+    sources: u8[][],
+    caps: string[],
+    methods: string[]
+}
 
 export type CapClone = {
     orig_fn_id: u32,
@@ -106,5 +119,6 @@ export type Output = {
     error_message: string,
     added_types: TypeTable,
     clones: CapClone[],
-    rewrites: CallRewrite[]
+    rewrites: CallRewrite[],
+    binding_events: BindingEvent[]
 }

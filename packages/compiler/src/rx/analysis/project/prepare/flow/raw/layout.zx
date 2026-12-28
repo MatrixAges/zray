@@ -1,14 +1,17 @@
 import integers from "std:integer"
+import columns from "memory/columns"
 
 import {
     bodyEvent,
     check_task_event,
     declaration,
     project,
+    scope_exit,
     unit,
     zeros
 } from "@/rx/dependency_graph/flow"
 import { Tag } from "@/rx/schema/execution"
+import { attributeRow } from "@/rx/schema/tree"
 
 import capacityAfter from "./capacity"
 import role from "./role"
@@ -98,7 +101,15 @@ export default function (in: Input): Output {
                     facts: state.facts
                 })
 
-                const marks = integers.andBits(projected.flags, declaration)
+                const node_flags =
+                    providerFlags({
+                        layout,
+                        node,
+                        tag,
+                        flags: projected.flags
+                    })
+
+                const marks = integers.andBits(node_flags, declaration)
 
                 if (parent == 1 && marks.is_zero) {
                     state.module_steps += 1
@@ -118,7 +129,7 @@ export default function (in: Input): Output {
                     step_rows: state.step_rows,
                     slot,
                     start: state.capacity.steps,
-                    flags: projected.flags,
+                    flags: node_flags,
                     task_output: has_output
                 })
 
@@ -174,4 +185,29 @@ export default function (in: Input): Output {
     })
 
     return { ...planned, nodes }
+}
+
+function providerFlags(req: {
+    layout: Layout,
+    node: u8[],
+    tag: Tag,
+    flags: u32
+}): u32 {
+    if (req.tag != Tag.Provider) {
+        return req.flags
+    }
+
+    const row = attributeRow({ layout: req.layout, node: req.node, key: "__scope" })
+
+    if (row.is_null) {
+        return req.flags
+    }
+
+    const val = columns.readBorrowedRowText(
+        row,
+        req.layout.attribute_value,
+        false
+    ).or_empty
+
+    return val == "exit" ? req.flags + scope_exit : req.flags
 }

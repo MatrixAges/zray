@@ -509,12 +509,27 @@ const TraversalRuntime = struct {
         state.shrink(0, commit.bindings);
 
         state.target.work.next_binding = @intCast(commit.next.?);
+
+        if (!commit.parallel) {
+            if (state.target.work.inputs.calls.items(.dispatch)[commit.item]) |disp| {
+                if (disp.provider_scope == .exit) {
+                    state.target.work.popContextScope();
+
+                    return null;
+                }
+            }
+        }
+
         const res = state.target.work.selectedResult(commit.row, commit.visible);
         const call_id = try state.call.publish(state.target.work, state.target.outputs(&state.target.work.bindings, commit.parallel), res);
 
         if (!commit.parallel) {
             if (state.target.work.inputs.calls.items(.dispatch)[commit.item]) |disp| {
                 if (disp.tx_op == .begin) state.target.work.tx_depth += 1 else if (disp.tx_op == .commit) state.target.work.tx_depth -|= 1;
+
+                if (disp.provider_scope == .enter) {
+                    try state.target.work.pushContextScope();
+                }
 
                 if (disp.provider_context) |ctx_id| {
                     if (res.name) |bname| {
@@ -544,6 +559,7 @@ const TraversalRuntime = struct {
             .first = write.first,
             .count = write.count,
             .exhaustive = write.exhaustive,
+            .skipped = false,
             .name = if (task) |value| value.name() else null,
             .value = switch (kind) {
                 .Return => state.return_value,

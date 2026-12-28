@@ -130,6 +130,25 @@ const cases: Array<Case> = [
         name: 'folded ..3/ and ..4/ Prefix and Call paths are idempotent',
         file: 'fold_deep_paths_idempotent.rx',
         source: '<Module>\n    <Prefix as="p" from="..4/base" />\n\n    <Args in={u64} out={u64} />\n\n    <Call fn="..3/helper" in={$in} />\n\n    <Return value={$ctx.helper} />\n</Module>\n'
+    },
+    {
+        name: 'nested container Provider indentation separates self-closing Provider and compacts child calls',
+        file: 'provider_container.rx',
+        source: '<Module>\n <Provider capability="fs" with="std:test/fs" />\n <Provider capability="logger" with="std:test/log">\n  <Provider capability="logger.error" with="wrap_api">\n   <Call fn="a" />\n\n\n   <Call fn="b" />\n  </Provider>\n  <Call fn="c" />\n </Provider>\n</Module>\n',
+        expected:
+            '<Module>\n    <Provider capability="fs" with="std:test/fs" />\n\n    <Provider capability="logger" with="std:test/log">\n        <Provider capability="logger.error" with="wrap_api">\n            <Call fn="a" />\n            <Call fn="b" />\n        </Provider>\n\n        <Call fn="c" />\n    </Provider>\n</Module>\n'
+    },
+    {
+        name: 'multiline container Provider attributes indent closing angle bracket and body',
+        file: 'provider_multiline.rx',
+        source: '<Module>\n <Provider\n  capability="logger"\n  with="std:test/log">\n  <Call fn="a" />\n </Provider>\n</Module>\n',
+        expected:
+            '<Module>\n    <Provider\n        capability="logger"\n        with="std:test/log"\n    >\n        <Call fn="a" />\n    </Provider>\n</Module>\n'
+    },
+    {
+        name: 'formatted multiline and nested container Providers are idempotent',
+        file: 'provider_multiline_idempotent.rx',
+        source: '<Module>\n    <Provider capability="fs" with="std:test/fs" />\n\n    <Provider\n        capability="logger"\n        with="std:test/log"\n    >\n        <Provider capability="logger.error" with="wrap_api">\n            <Call fn="a" />\n            <Call fn="b" />\n        </Provider>\n\n        <Call fn="c" />\n    </Provider>\n</Module>\n'
     }
 ]
 

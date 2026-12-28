@@ -47,9 +47,12 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
         .case_bodies = views.cases,
         .call_fn_ids = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(ids)),
         .call_rewritable = cap_in.rewritable,
+        .call_provider_scopes = cap_in.scopes,
         .provider_decls = cap_in.decls,
         .known_capabilities = known.caps,
         .extra_known_capabilities = null,
+        .known_capability_methods = known.methods,
+        .extra_known_capability_methods = null,
         .native_cap_sources = known.native_sources,
         .types = zx.ir.TypeTable.borrow(@FieldType(rule.ValueInput, "types"), state.types.items.view()),
         .functions = funcs,
@@ -108,12 +111,13 @@ pub fn apply(state: *State, allocator: std.mem.Allocator, module: Prepare.Module
 
     for (res.rewrites) |rw| ids[rw.call_idx] = @fromBackingInt(rw.new_fn_id);
 
-    for (cap_in.decls) |decl| {
-        const src = module.calls.items(.dispatch)[decl.call_idx].?.provider_with_source.?;
+    for (res.binding_events) |ev| {
+        const src = module.calls.items(.dispatch)[ev.call_idx].?.provider_with_source.?;
 
         try state.provider_bindings.append(alloc, .{
-            .capability = try alloc.dupe(u8, decl.capability),
+            .capability = try alloc.dupe(u8, ev.capability),
             .provider = try alloc.dupe(u8, state.graph.modules.items(.path)[src]),
+            .scope_depth = ev.scope_depth,
         });
     }
 }

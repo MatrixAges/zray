@@ -5,6 +5,10 @@ export type Input = Provider
 export type Output = Plan?
 
 export default function (in: Input): Output {
+    if (in.scope.or_empty == "exit") {
+        return { scope_exit: true }
+    }
+
     const context = in.context.is_not_null || in.has_value
     const capability = in.capability.is_not_null || in.with_offset.is_not_null
 

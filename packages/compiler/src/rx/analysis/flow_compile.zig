@@ -42,6 +42,7 @@ tx_depth: u32 = 0,
 context_identities: std.ArrayList([]const u8) = .empty,
 context_names: std.ArrayList([]const u8) = .empty,
 context_depths: std.ArrayList(u64) = .empty,
+context_scope_saves: std.ArrayList(usize) = .empty,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
     return Prepared.lower(self, sequence);
@@ -297,6 +298,19 @@ pub fn pushContext(self: *Self, identity: []const u8, name: []const u8, binding_
     try self.context_identities.append(self.binding_allocator, identity);
     try self.context_names.append(self.binding_allocator, name);
     try self.context_depths.append(self.binding_allocator, binding_depth);
+}
+
+pub fn pushContextScope(self: *Self) std.mem.Allocator.Error!void {
+    try self.context_scope_saves.append(self.binding_allocator, self.context_identities.items.len);
+}
+
+pub fn popContextScope(self: *Self) void {
+    const saved = self.context_scope_saves.pop() orelse return;
+    const keep_len = @min(saved, self.context_identities.items.len);
+
+    self.context_identities.items.len = keep_len;
+    self.context_names.items.len = keep_len;
+    self.context_depths.items.len = keep_len;
 }
 
 pub fn shrinkContextScope(self: *Self, binding_len: usize) void {
