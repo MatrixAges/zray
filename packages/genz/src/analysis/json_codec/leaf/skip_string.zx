@@ -152,39 +152,18 @@ export default function (mut s: State, syms: Symbols): void {
         }
     )
 
-    const body_start = stmtPos(s)
-
-    bindConst(s, {
-        name: "j_from",
-        value: binary(
-            s.context,
-            O.Add,
-            start_id,
-            syms.one
-        )
-    })
+    const slow_body_start = stmtPos(s)
 
     bindVar(
         s,
         {
             name: "j_p",
             type_expr: syms.usize_prim,
-            value: callId(s, "scanStringFast", [syms.bytes_id, from_id])
+            value: identifier(s.context, "j_start_p".bytes)
         }
     )
 
     ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
-
-    ifStmt(s, {
-        condition: binary(
-            s.context,
-            O.Equal,
-            p_byte,
-            intLit(s, 34)
-        ),
-        yes_start: fast_hit_start,
-        yes_count: 1
-    })
 
     ifStmt(s, {
         condition: binary(
@@ -213,6 +192,57 @@ export default function (mut s: State, syms: Symbols): void {
     ifStmt(s, { condition: na_id, yes_start: na_chk_start, yes_count: 1 })
     returnExpr(s, p1)
 
+    const slow_body_count = stmtPos(s) - slow_body_start
+
+    addFn(s, {
+        name: "skipStringSlow",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_from", value: syms.usize_prim },
+            { name: "j_start_p", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, syms.usize_prim),
+        body_start: slow_body_start,
+        body_count: slow_body_count,
+        inlined: false,
+        exported: false
+    })
+
+    const body_start = stmtPos(s)
+
+    bindConst(s, {
+        name: "j_from",
+        value: binary(
+            s.context,
+            O.Add,
+            start_id,
+            syms.one
+        )
+    })
+
+    bindConst(
+        s,
+        { name: "j_p", value: callId(s, "scanStringFast", [syms.bytes_id, from_id]) }
+    )
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.LogicalAnd,
+            p_lt_len,
+            binary(
+                s.context,
+                O.Equal,
+                p_byte,
+                intLit(s, 34)
+            )
+        ),
+        yes_start: fast_hit_start,
+        yes_count: 1
+    })
+
+    returnExpr(s, callId(s, "skipStringSlow", [syms.bytes_id, from_id, p_id]))
+
     const body_count = stmtPos(s) - body_start
 
     addFn(s, {
@@ -224,7 +254,7 @@ export default function (mut s: State, syms: Symbols): void {
         return_type: decodeErrUnion(s, syms.usize_prim),
         body_start,
         body_count,
-        inlined: false,
+        inlined: true,
         exported: true
     })
 }

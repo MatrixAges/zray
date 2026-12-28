@@ -150,6 +150,14 @@ export default function (in: Input): Output {
             match decodeCollectionKind(
                 table.extra[table.lhs[row]]
             ) {
+                CollectionKind.MapGet => table.extra[lhs + 1] != child,
+                CollectionKind.MapHas => table.extra[lhs + 1] != child,
+                CollectionKind.SetHas => table.extra[lhs + 1] != child,
+                _ => false
+            } => Use.Read,
+            match decodeCollectionKind(
+                table.extra[table.lhs[row]]
+            ) {
                 CollectionKind.Push => true,
                 CollectionKind.AssumeCapacitySlice => true,
                 CollectionKind.AppendSliceAssumeCapacity => true,

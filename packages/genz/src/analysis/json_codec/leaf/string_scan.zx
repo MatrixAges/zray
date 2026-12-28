@@ -22,11 +22,13 @@ import {
     breakStmt,
     callId,
     continueStmt,
+    enumLit,
     ifStmt,
     intLit,
     readIntLe,
     returnExpr,
     stmtPos,
+    vectorType,
     whileStmt
 } from "../ast"
 
@@ -63,28 +65,31 @@ export default function (mut s: State, syms: Symbols): void {
         { target: tail16, start: syms.zero, end: syms.sixteen }
     )
 
-    const m_q = bitCastAs(s, syms.u16_prim, binary(
+    const u1_prim = builtin(s.context, B.Int, [enumLit(s, "unsigned"), intLit(s, 1)])
+    const vec16_u1 = vectorType(s, 16, u1_prim)
+
+    const m_q = bitCastAs(s, vec16_u1, binary(
         s.context,
         O.Equal,
         v_id,
         syms.vec_quote
     ))
 
-    const m_b = bitCastAs(s, syms.u16_prim, binary(
+    const m_b = bitCastAs(s, vec16_u1, binary(
         s.context,
         O.Equal,
         v_id,
         syms.vec_bs
     ))
 
-    const m_c = bitCastAs(s, syms.u16_prim, binary(
+    const m_c = bitCastAs(s, vec16_u1, binary(
         s.context,
         O.LessEqual,
         bitCastAs(s, syms.vec16_i8, v_id),
         syms.vec_ctrl_i8
     ))
 
-    const m_all = binary(
+    const m_all = bitCastAs(s, syms.u16_prim, binary(
         s.context,
         O.BitOr,
         binary(
@@ -94,7 +99,7 @@ export default function (mut s: State, syms: Symbols): void {
             m_b
         ),
         m_c
-    )
+    ))
 
     const ctz_m_usize = asType(s, syms.usize_prim, builtin(s.context, B.Ctz, [m_id]))
     const simd_no_hit_start = stmtPos(s)
@@ -257,6 +262,11 @@ export default function (mut s: State, syms: Symbols): void {
     const body_start = stmtPos(s)
 
     bindVar(s, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
+
+    ifStmt(
+        s,
+        { condition: swar_cond, yes_start: swar_body_start, yes_count: swar_body_count }
+    )
 
     whileStmt(
         s,

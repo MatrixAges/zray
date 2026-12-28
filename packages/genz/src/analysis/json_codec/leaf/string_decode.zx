@@ -243,15 +243,9 @@ export default function emitStringDecode(mut s: State, syms: Symbols): void {
         ])
     )
 
-    const body_start = stmtPos(s)
+    const slow_body_start = stmtPos(s)
 
-    bindConst(s, { name: "j_p", value: ws_call })
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
-    ifStmt(s, { condition: not_q, yes_start: type_err_start, yes_count: 1 })
-    bindConst(s, { name: "j_from", value: p_plus_1 })
-    bindConst(s, { name: "j_stop", value: fast_call })
     ifStmt(s, { condition: stop_ge_len, yes_start: eof_start, yes_count: 1 })
-    ifStmt(s, { condition: is_q, yes_start: fast_hit_start, yes_count: fast_hit_count })
     ifStmt(s, { condition: is_ctrl, yes_start: inv_start, yes_count: 1 })
     bindVar(s, { name: "j_esc", type_expr: syms.usize_prim, value: stop_id })
 
@@ -275,6 +269,59 @@ export default function emitStringDecode(mut s: State, syms: Symbols): void {
 
     returnExpr(s, dec_call)
 
+    const slow_body_count = stmtPos(s) - slow_body_start
+
+    addFn(s, {
+        name: "readStringSlow",
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_from", value: syms.usize_prim },
+            { name: "j_stop", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, syms.u8_const_slice),
+        body_start: slow_body_start,
+        body_count: slow_body_count,
+        inlined: false,
+        exported: false
+    })
+
+    const body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_p", value: ws_call })
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s, { condition: not_q, yes_start: type_err_start, yes_count: 1 })
+    bindConst(s, { name: "j_from", value: p_plus_1 })
+    bindConst(s, { name: "j_stop", value: fast_call })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.LogicalAnd,
+            binary(
+                s.context,
+                O.Less,
+                stop_id,
+                bytes_len
+            ),
+            is_q
+        ),
+        yes_start: fast_hit_start,
+        yes_count: fast_hit_count
+    })
+
+    returnExpr(
+        s,
+        callId(s, "readStringSlow", [
+            syms.alloc_id,
+            syms.bytes_id,
+            syms.at_id,
+            from_id,
+            stop_id
+        ])
+    )
+
     const body_count = stmtPos(s) - body_start
 
     addFn(s, {
@@ -287,7 +334,7 @@ export default function emitStringDecode(mut s: State, syms: Symbols): void {
         return_type: decodeErrUnion(s, syms.u8_const_slice),
         body_start,
         body_count,
-        inlined: false,
+        inlined: true,
         exported: true
     })
 }

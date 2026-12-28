@@ -104,6 +104,12 @@ export default function (in: Input): Output {
         return runEvents(evs, empty)
     }
 
+    if (in.op == "events_decode_only") {
+        const evs: Event[] = json.decode(in.text)
+
+        return runEventsDecodeOnly(evs, empty)
+    }
+
     if (in.op == "events_pretty4") {
         const evs: Event[] = json.decode(in.text)
 
@@ -283,6 +289,28 @@ function runEvents(evs: Event[], empty: Output): Output {
         first_type: first.type,
         first_created_at: first.created_at
     }
+}
+
+function runEventsDecodeOnly(evs: Event[], empty: Output): Output {
+    const first = evs.first
+    const last = evs.last
+
+    if (first.is_not_null && last.is_not_null) {
+        return {
+            ...empty,
+            count: evs.length,
+            first_id: first.id,
+            first_type: first.type,
+            first_created_at: first.created_at,
+            note_val: last.id,
+            pair_str: last.type,
+            status_name: last.created_at,
+            flag: first.public,
+            has_note: last.public
+        }
+    }
+
+    return empty
 }
 
 function runNested(v: Nested, empty: Output): Output {

@@ -365,3 +365,148 @@ test "all decode error categories map cleanly" {
 
     try expectError(error.InvalidUnicodeEscape, execute(&arena, "events", "[{\"id\":\"\\uZZZZ\",\"type\":\"t\",\"public\":true,\"created_at\":\"c\"}]", 0));
 }
+
+fn buildNestedNodeJson(allocator: std.mem.Allocator, wrappers: usize) !std.ArrayList(u8) {
+    var buf: std.ArrayList(u8) = .empty;
+
+    errdefer buf.deinit(allocator);
+
+    var i: usize = 0;
+
+    while (i < wrappers) : (i += 1) {
+        try buf.appendSlice(allocator, "{\"val\":1,\"children\":[");
+    }
+
+    try buf.appendSlice(allocator, "{\"val\":0,\"children\":[]}");
+
+    i = 0;
+
+    while (i < wrappers) : (i += 1) {
+        try buf.appendSlice(allocator, "]}");
+    }
+
+    return buf;
+}
+
+test "GH Archive 64-event batch decode is zero-copy across >23B strings and large unknown payloads" {
+    var input_buf: std.ArrayList(u8) = .empty;
+
+    defer input_buf.deinit(std.testing.allocator);
+
+    try input_buf.append(std.testing.allocator, '[');
+
+    var i: usize = 0;
+
+    while (i < 64) : (i += 1) {
+        if (i > 0) try input_buf.append(std.testing.allocator, ',');
+
+        const is_public = (i % 2 == 0);
+
+        const entry = try std.fmt.allocPrint(
+            std.testing.allocator,
+            "{{\"created_at\":\"2026-12-28T22:18:{d:0>2}.123456Z\",\"actor\":{{\"id\":{d},\"login\":\"gh_archive_bot_user_long_login_name\",\"display_login\":\"gh_archive_bot_user\",\"gravatar_id\":\"\",\"url\":\"https://api.github.com/users/gh_archive_bot_user\",\"avatar_url\":\"https://avatars.githubusercontent.com/u/{d}?\"}},\"id\":\"10000000-0000-4000-8000-0000000000{d:0>2}\",\"repo\":{{\"id\":{d},\"name\":\"matrixages/zray_compiler_repository_name\",\"url\":\"https://api.github.com/repos/matrixages/zray_compiler_repository_name\"}},\"public\":{s},\"type\":\"PullRequestReviewCommentEvent\",\"payload\":{{\"action\":\"created\",\"comment\":{{\"id\":{d},\"body\":\"Large nested unknown payload body exceeding 23 bytes for skipValueAt verification\",\"user\":{{\"id\":{d},\"type\":\"User\",\"site_admin\":false}},\"reactions\":{{\"total_count\":3,\"+1\":2,\"heart\":1}}}},\"pull_request\":{{\"number\":{d},\"labels\":[{{\"name\":\"json\"}},{{\"name\":\"zero-copy\"}}],\"commits\":5}}}}}}",
+            .{ i % 60, 1000 + i, 1000 + i, i, 2000 + i, if (is_public) "true" else "false", 9000 + i, 1000 + i, 40 + i },
+        );
+
+        defer std.testing.allocator.free(entry);
+
+        try input_buf.appendSlice(std.testing.allocator, entry);
+    }
+
+    try input_buf.append(std.testing.allocator, ']');
+
+    var counting: allocation_testing.CountingAllocator = .{ .child = std.testing.allocator };
+    var arena = std.heap.ArenaAllocator.init(counting.allocator());
+
+    defer arena.deinit();
+
+    const out = try execute(&arena, "events_decode_only", input_buf.items, 0);
+
+    try expect(out.count == 64);
+    try expect(counting.alloc_count <= 10);
+    try expect(out.flag);
+    try expect(!out.has_note);
+    try expectEqualStrings("10000000-0000-4000-8000-000000000000", out.first_id);
+    try expectEqualStrings("PullRequestReviewCommentEvent", out.first_type);
+    try expectEqualStrings("2026-12-28T22:18:00.123456Z", out.first_created_at);
+    try expectEqualStrings("10000000-0000-4000-8000-000000000063", out.note_val);
+    try expectEqualStrings("PullRequestReviewCommentEvent", out.pair_str);
+    try expectEqualStrings("2026-12-28T22:18:03.123456Z", out.status_name);
+    try expect(inSlice(input_buf.items, out.first_id));
+    try expect(inSlice(input_buf.items, out.first_type));
+    try expect(inSlice(input_buf.items, out.first_created_at));
+    try expect(inSlice(input_buf.items, out.note_val));
+    try expect(inSlice(input_buf.items, out.pair_str));
+    try expect(inSlice(input_buf.items, out.status_name));
+}
+
+test "exact MAX_DEPTH 128 boundary succeeds at 128 containers and rejects 129" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    var node_128 = try buildNestedNodeJson(std.testing.allocator, 63);
+
+    defer node_128.deinit(std.testing.allocator);
+
+    const ok_128 = try execute(&arena, "node", node_128.items, 0);
+
+    try expect(ok_128.depth_val == 1 and ok_128.count == 1 and ok_128.compact.len > 0);
+
+    var node_129 = try buildNestedNodeJson(std.testing.allocator, 64);
+
+    defer node_129.deinit(std.testing.allocator);
+
+    try expectError(error.DepthLimitExceeded, execute(&arena, "node", node_129.items, 0));
+}
+
+test "Layer-1 to Layer-2 handoff catches duplicate fields, escaped keys, and missing required fields" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    try expectError(
+        error.DuplicateField,
+        execute(&arena, "events_decode_only", "[{\"created_at\":\"2026-12-28T00:00:00Z\",\"extra\":1,\"created_at\":\"2026-12-28T00:00:01Z\",\"id\":\"a\",\"public\":true,\"type\":\"Push\"}]", 0),
+    );
+
+    try expectError(
+        error.DuplicateField,
+        execute(&arena, "events_decode_only", "[{\"created_at\":\"2026-12-28T00:00:00Z\",\"id\":\"a\",\"extra\":1,\"id\":\"b\",\"public\":true,\"type\":\"Push\"}]", 0),
+    );
+
+    try expectError(
+        error.DuplicateField,
+        execute(&arena, "events_decode_only", "[{\"id\":\"a\",\"extra\":1,\"id\":\"b\",\"created_at\":\"2026-12-28T00:00:00Z\",\"public\":true,\"type\":\"Push\"}]", 0),
+    );
+
+    const esc_ok = try execute(
+        &arena,
+        "events_decode_only",
+        "[{\"created_at\":\"2026-12-28T00:00:00Z_over23b\",\"\\u0069\\u0064\":\"escaped_key_long_id_over_23_bytes\",\"public\":true,\"type\":\"PushEventKindOver23BytesValue\"}]",
+        0,
+    );
+
+    try expect(esc_ok.count == 1 and esc_ok.flag);
+    try expectEqualStrings("escaped_key_long_id_over_23_bytes", esc_ok.first_id);
+
+    try expectError(
+        error.DuplicateField,
+        execute(&arena, "events_decode_only", "[{\"created_at\":\"t1\",\"id\":\"a\",\"\\u0069\\u0064\":\"b\",\"public\":true,\"type\":\"Push\"}]", 0),
+    );
+
+    try expectError(
+        error.DuplicateField,
+        execute(&arena, "events_decode_only", "[{\"created_at\":\"t1\",\"\\u0069\\u0064\":\"a\",\"id\":\"b\",\"public\":true,\"type\":\"Push\"}]", 0),
+    );
+
+    try expectError(
+        error.MissingField,
+        execute(&arena, "events_decode_only", "[{\"created_at\":\"t1\",\"id\":\"a\",\"public\":true}]", 0),
+    );
+
+    try expectError(
+        error.MissingField,
+        execute(&arena, "events_decode_only", "[{\"created_at\":\"t1\",\"extra\":1,\"\\u0069\\u0064\":\"a\",\"public\":true}]", 0),
+    );
+}

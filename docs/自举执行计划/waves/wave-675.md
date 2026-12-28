@@ -1,0 +1,9 @@
+# Wave 675 — `genz` JSON 扫描内联优化与 `Map`/`Set` 只读查表栈缓冲定位 + `JU-3` 对抗单测
+
+- **结论**：完成 `JU-3` 第一阶段三阶段 `ReleaseSmall` 不动点晋升（`w675-stage3`）及面向 `Map.get`/`Map.has`/`Set.has` 只读键放行 `[128]u8` 栈缓冲、SWAR 优先 8B 短串扫描、单条 `vec16_u1` NEON movemask 与内联 `skipStringAt`/`readStringZeroCopy` 快路径优化，补齐 64 事件零拷贝/`128` 深度/层级交接与高换代 `<State>` 抗压测试（严格按 `AR-31` 将编译器优化与 `skills/blood-as-teacher/` 基准分提交）。
+- **Metrics**：`w675-stage2==w675-stage3=15,968,128 B (15.23 MiB, -Doptimize=ReleaseSmall -Dgenerated-partitions=0, SHA-256 64403816adf661917b1dc092d11c3107db2747ebae4a521f9c0d4de5caddd4f1)` | `smoke_stage1(3x, ReleaseSmall)=10.88s/265MB, 10.88s/261MB, 10.91s/262MB (ast_check=PASS, STAGE1_SMOKE=PASS)` | `packages/test(ZXC_RT_SCRUB=1 ZXC_RT_GUARD=1, -Dzxc): test-ju2=9/9 PASS, test-standard-json=PASS, test-ownership-contracts=PASS` | `packages/compiler: zig build test=PASS` | `skills/blood-as-teacher/ untouched (AR-31)`
+- **核心改动**：
+    - `packages/genz/src/analysis/uniqueness/order/placement_observes.zx`：在 `ExpressionKind.ListOperation` 中将 `MapGet`/`MapHas`/`SetHas` 非接收器只读键参数判为 `Use.Read`（而非 `Use.Escape`），解除 `[128]u8` 模板栈缓冲误阻断（实证 `ju3_non_escaping_lookup` 零堆分配执行且不逃逸）。
+    - `packages/genz/src/analysis/json_codec/leaf/{string_scan,skip_string,string_decode}.zx`：`scanStringFast` 改以单次 `@Vector(16, u1)` 合成 `u16` movemask 并在主 NEON 循环前先行 8B SWAR `stringHits8` 命中绝大多数短键/短串；将 `skipStringAt` 与 `readStringZeroCopy` 拆为内联无转义 ASCII 快路径与非内联冷路径（`skipStringSlow`/`readStringSlow`）。
+    - `packages/test/tests/{standard/json/{typed_pilot_test.zig,fixtures/typed_pilot.zx},collections/ju2_template_umbra_test.zig}`：新增 64 条 GH Archive `Event[]` `>23B` 零拷贝及嵌套未知跳过零字符串分配校验、精确 `128/129` 深度边界、Layer-1→Layer-2 重复键/缺键校验，以及 `<=128B` 查表零分配、逃逸防悬垂、`UmbraStr` `0..32B`/4B 前缀碰撞和 6,000 次 `<State>` 纪元高压测试。
+- **Diff 摘要**：生产 Zig `0` 新增，编译器与测试按 `AR-31` 独立落库全绿，`skills/blood-as-teacher/` 基准复测与 `[x] JU-3`/`[x] BT-14` 收口归入下一提交。
