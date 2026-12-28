@@ -1,6 +1,8 @@
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import invariantPreserves from "./invariant_preserves"
+import loopLeaves from "./loop_leaves"
 import member from "./member"
 import source from "./source"
 
@@ -10,39 +12,75 @@ import type { Alias } from "./model"
 
 export type FieldUpdate = { expr: u32, aliases: Alias[] }
 
-export type UpdateStep = { id: u32, alias_len: u64, proj_field?: u32 }
-
-export type Input = {
+export type CollectInput = {
     expressions: Expressions,
     param: u32,
     field: u32,
     leaves: Leaf[]
 }
 
-export type Output = { valid: bool, updates: FieldUpdate[] }
+export enum UpdateAction {
+    Collect(CollectInput),
+    IterField({
+        exprs: Expressions,
+        aliases: Alias[],
+        iter_id: u32,
+        fld: u32,
+        init_id: u32
+    })
+}
+
+export type UpdateStep = { id: u32, alias_len: u64, proj_field?: u32 }
+
+export type Input = UpdateAction
+
+export type Output = {
+    valid: bool,
+    init_val: u32,
+    param: u32,
+    updates: FieldUpdate[]
+}
 
 export default function (in: Input): Output {
+    return match in {
+        UpdateAction.Collect(req) => collectAll(req),
+        UpdateAction.IterField(req) => collectIterFieldUpdates(req)
+    }
+}
+
+function collectAll(req: CollectInput): Output {
+    const res = collectUpdates(req)
+
+    return {
+        valid: res.valid,
+        init_val: 0,
+        param: req.param,
+        updates: res.updates
+    }
+}
+
+function collectUpdates(req: CollectInput): { valid: bool, updates: FieldUpdate[] } {
     const empty: FieldUpdate[] = []
 
     return loop({ pos: 0, valid: true, updates: empty }, {
-        while: s => s.valid && s.pos < in.leaves.length,
+        while: s => s.valid && s.pos < req.leaves.length,
         next: s => {
-            const leaf = in.leaves[s.pos]
-            const k = in.expressions.kinds[leaf.id]
+            const leaf = req.leaves[s.pos]
+            const k = req.expressions.kinds[leaf.id]
 
             if (k != ExpressionKind.Object && k != ExpressionKind.Tuple) {
                 s.pos += 1
             } else {
                 const m = member({
-                    expressions: in.expressions,
+                    expressions: req.expressions,
                     id: leaf.id,
-                    field: in.field
+                    field: req.field
                 })
 
                 if (m.is_null) {
                     s.valid = false
                 } else {
-                    const branch = collectLeafUpdates(in, leaf, m)
+                    const branch = collectLeafUpdates(req, leaf, m)
 
                     s.updates = s.updates.concat(branch.updates).value
                     s.valid = branch.valid && s.updates.length <= 32
@@ -54,7 +92,84 @@ export default function (in: Input): Output {
     })
 }
 
-function collectLeafUpdates(req: Input, leaf: Leaf, root: u32): Output {
+function collectIterFieldUpdates(req: {
+    exprs: Expressions,
+    aliases: Alias[],
+    iter_id: u32,
+    fld: u32,
+    init_id: u32
+}): Output {
+    const { exprs, aliases, iter_id, fld, init_id } = req
+
+    const empty: FieldUpdate[] = []
+
+    const fail: Output = {
+        valid: false,
+        init_val: 0,
+        param: 0,
+        updates: empty
+    }
+
+    const init_k = exprs.kinds[init_id]
+
+    if (init_k != ExpressionKind.Object && init_k != ExpressionKind.Tuple) {
+        return fail
+    }
+
+    const init_val = member({ expressions: exprs, id: init_id, field: fld })
+
+    if (init_val.is_null) {
+        return fail
+    }
+
+    const start: u64 = exprs.lhs[iter_id]
+    const param = exprs.extra[start + 2]
+    const body = exprs.extra[start + 5]
+
+    if (!invariantPreserves({
+        expressions: exprs,
+        body,
+        param,
+        field: fld
+    })) {
+        return fail
+    }
+
+    const leaves = loopLeaves({
+        expressions: exprs,
+        aliases,
+        body,
+        param
+    })
+
+    if (!leaves.valid) {
+        return fail
+    }
+
+    const collected = collectUpdates({
+        expressions: exprs,
+        param,
+        field: fld,
+        leaves: leaves.leaves
+    })
+
+    if (!collected.valid) {
+        return fail
+    }
+
+    return {
+        valid: true,
+        init_val,
+        param,
+        updates: collected.updates
+    }
+}
+
+function collectLeafUpdates(
+    req: CollectInput,
+    leaf: Leaf,
+    root: u32
+): { valid: bool, updates: FieldUpdate[] } {
     const { expressions, param, field } = req
 
     const empty_updates: FieldUpdate[] = []

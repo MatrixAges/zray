@@ -2,65 +2,37 @@ import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
-import resolveKey from "./key"
+import cmpEmit from "./cmp_emit"
+import { CmpEmitAction } from "./cmp_emit"
 import literal from "./literal"
-import minimum from "./minimum"
-import { FactKind} from "./model"
-import offset from "./offset"
 import source from "./source"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
-import type { FactIndex } from "./fact_index"
-import type { Input as Minimum } from "./minimum"
+import type { CmpInput } from "./cmp_emit"
 import type { Alias, Fact, PathKey } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    aliases: Alias[],
-    outer: Fact[],
-    outer_index?: FactIndex,
-    local: Fact[],
-    lhs: u32,
-    rhs: u32,
-    op: BinaryOperator,
-    negated: bool
-}
+export type Input = CmpInput
 
 export type Output = Fact?
 
 export default function (in: Input): Output {
-    const { expressions, aliases, lhs, rhs, op, negated } = in
+    const prep = cmpEmit(CmpEmitAction.Prepare(in)).prep
 
-    const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
-    const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
-
-    if (!direct && !reverse) {
+    if (prep.is_null) {
         return null
     }
 
-    const swap = reverse != negated
-    const left = swap ? rhs : lhs
-    const right = swap ? lhs : rhs
-    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
-    const strict = open != negated
-
-    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
-        return null
-    }
-
-    const lower = source({ expressions, aliases, id: left })
-    const upper = source({ expressions, aliases, id: right })
-    const add = offset({ subtract: false, expressions, id: lower.value })
+    const { expressions, aliases } = in
 
     const scaled_id = match {
-        add.is_not_null => source({ expressions, aliases, id: add.base }).value,
-        _ => lower.value
+        prep.add.is_not_null => source({ expressions, aliases, id: prep.add.base }).value,
+        _ => prep.lower.value
     }
 
-    const amount: u64 = add.is_not_null ? add.amount : 0
+    const amount: u64 = prep.add.is_not_null ? prep.add.amount : 0
 
-    if (strict && amount == max_u64) {
+    if (prep.strict && amount == max_u64) {
         return null
     }
 
@@ -70,114 +42,38 @@ export default function (in: Input): Output {
         return null
     }
 
-    const gap: u64 = strict ? amount + 1 : amount
-    const end = upper.value
-    const limit = literal({ expressions, id: end })
+    const gap: u64 = prep.strict ? amount + 1 : amount
+    const no_rhs: PathKey? = null
 
-    if (limit.is_not_null) {
-        const overflow = !strict && limit == max_u64
-
-        if (overflow || amount > limit) {
-            return null
-        }
-
-        const bound: u64 = strict ? limit : limit + 1
-
-        return {
-            kind: FactKind.LessConst,
-            idx,
-            rhs: {
-                valid: false,
-                symbol: 0,
-                field_depth: 0,
-                field0: 0,
-                field1: 0
-            },
-            arr: idx,
-            len: bound - amount
-        }
-    }
-
-    const sub = offset({ subtract: true, expressions, id: end })
-
-    const bound = match {
-        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
-        _ => upper
-    }
-
-    const margin: u64 = sub.is_not_null ? sub.amount : 0
-
-    if (margin > max_u64 - gap) {
-        return null
-    }
-
-    if (expressions.kinds[bound.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
-            expressions,
-            aliases,
-            id: expressions.lhs[bound.value]
+    return cmpEmit(
+        CmpEmitAction.Emit({
+            input: in,
+            bound: {
+                idx,
+                rhs: no_rhs,
+                amount,
+                gap,
+                upper: prep.upper,
+                sum_bound: false
+            }
         })
-
-        if (!arr.valid || !hasMinimum(
-            in,
-            arr,
-            true,
-            margin
-        )) {
-            return null
-        }
-
-        return {
-            kind: (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
-            idx,
-            rhs: {
-                valid: false,
-                symbol: 0,
-                field_depth: 0,
-                field0: 0,
-                field1: 0
-            },
-            arr,
-            len: gap + margin
-        }
-    }
-
-    if (!bound.key.valid || !hasMinimum(
-        in,
-        bound.key,
-        false,
-        margin
-    )) {
-        return null
-    }
-
-    return {
-        kind: FactKind.LessVar,
-        idx,
-        rhs: {
-            valid: false,
-            symbol: 0,
-            field_depth: 0,
-            field0: 0,
-            field1: 0
-        },
-        arr: bound.key,
-        len: gap + margin
-    }
+    ).fact
 }
 
 function extractScaledVar(expressions: Expressions, aliases: Alias[], id: u32): PathKey {
+    const empty: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
     if (
         expressions.kinds[id] != ExpressionKind.Binary ||
             decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Multiply
     ) {
-        return {
-            valid: false,
-            symbol: 0,
-            field_depth: 0,
-            field0: 0,
-            field1: 0
-        }
+        return empty
     }
 
     const first: u64 = expressions.lhs[id]
@@ -185,13 +81,7 @@ function extractScaledVar(expressions: Expressions, aliases: Alias[], id: u32): 
     const mr = expressions.extra[first + 1]
 
     if (!isUnsigned(expressions.types[ml]) || !isUnsigned(expressions.types[mr])) {
-        return {
-            valid: false,
-            symbol: 0,
-            field_depth: 0,
-            field0: 0,
-            field1: 0
-        }
+        return empty
     }
 
     const lsrc = source({ expressions, aliases, id: ml })
@@ -207,41 +97,5 @@ function extractScaledVar(expressions: Expressions, aliases: Alias[], id: u32): 
         return lsrc.key
     }
 
-    return {
-        valid: false,
-        symbol: 0,
-        field_depth: 0,
-        field0: 0,
-        field1: 0
-    }
-}
-
-function hasMinimum(
-    condition: Input,
-    key: PathKey,
-    length: bool,
-    margin: u64
-): bool {
-    if (margin.is_zero) {
-        return true
-    }
-
-    const request: Minimum = {
-        facts: condition.outer,
-        index: condition.outer_index,
-        key,
-        length,
-        amount: margin
-    }
-
-    if (minimum(request)) {
-        return true
-    }
-
-    return minimum({
-        facts: condition.local,
-        key,
-        length,
-        amount: margin
-    })
+    return empty
 }

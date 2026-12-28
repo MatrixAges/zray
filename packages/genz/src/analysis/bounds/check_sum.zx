@@ -1,6 +1,6 @@
 import integers from "std:integer"
-import { max_u64 } from "core/const"
 
+import checkMin from "./check_min"
 import checkSame from "./check_same"
 import factScan from "./fact_scan"
 import { FactKind } from "./model"
@@ -159,51 +159,29 @@ function matchSumFact(
 ): Witness? {
     const { fact, pos, same_pos, needed, sum_sub } = cand
 
-    if (sum_sub.is_not_null) {
-        const direct_match =
-            sameKey({ a: sum_sub.a, b: fact.idx }) &&
-            sameKey({ a: sum_sub.b, b: fact.rhs })
+    if (
+        sum_sub.is_not_null &&
+            witnessSum(SumAction.MatchesSub({ sub: sum_sub, fact, needed })).verified
+    ) {
+        const fb = match {
+            sum_sub.sub_amt.is_zero => no_fact,
+            _ => findMinEither({
+                facts: ctx.facts,
+                index: ctx.index,
+                a: fact.idx,
+                b: fact.rhs,
+                amount: sum_sub.sub_amt
+            })
+        }
 
-        const swap_match =
-            sameKey({ a: sum_sub.a, b: fact.rhs }) &&
-            sameKey({ a: sum_sub.b, b: fact.idx })
-
-        if (direct_match || swap_match) {
-            const avail: u64 = match {
-                fact.len <= max_u64 - sum_sub.sub_amt => fact.len + sum_sub.sub_amt,
-                _ => max_u64
-            }
-
-            if (avail >= needed) {
-                if (sum_sub.sub_amt.is_zero) {
-                    return {
-                        kind: WitnessKind.SumBound,
-                        expr_id: ctx.expr_id,
-                        fact_a: pos,
-                        fact_b: no_fact,
-                        fact_c: same_pos,
-                        direct: false
-                    }
-                }
-
-                const fb = findMinEither({
-                    facts: ctx.facts,
-                    index: ctx.index,
-                    a: fact.idx,
-                    b: fact.rhs,
-                    amount: sum_sub.sub_amt
-                })
-
-                if (fb != no_fact) {
-                    return {
-                        kind: WitnessKind.SumBound,
-                        expr_id: ctx.expr_id,
-                        fact_a: pos,
-                        fact_b: fb,
-                        fact_c: same_pos,
-                        direct: false
-                    }
-                }
+        if (sum_sub.sub_amt.is_zero || fb != no_fact) {
+            return {
+                kind: WitnessKind.SumBound,
+                expr_id: ctx.expr_id,
+                fact_a: pos,
+                fact_b: fb,
+                fact_c: same_pos,
+                direct: false
             }
         }
     }
@@ -213,28 +191,19 @@ function matchSumFact(
         const match_rhs = sameKey({ a: ctx.access.idx_key, b: fact.rhs })
 
         if (match_idx || match_rhs) {
-            if (needed <= fact.len) {
-                return {
-                    kind: WitnessKind.SumBound,
-                    expr_id: ctx.expr_id,
-                    fact_a: pos,
-                    fact_b: no_fact,
-                    fact_c: same_pos,
-                    direct: false
-                }
+            const other = match_idx ? fact.rhs : fact.idx
+
+            const fb = match {
+                needed <= fact.len => no_fact,
+                _ => checkMin({
+                    facts: ctx.facts,
+                    index: ctx.index,
+                    key: other,
+                    amount: needed - fact.len
+                })
             }
 
-            const other = match_idx ? fact.rhs : fact.idx
-            const req = needed - fact.len
-
-            const fb = findMinKey({
-                facts: ctx.facts,
-                index: ctx.index,
-                key: other,
-                amount: req
-            })
-
-            if (fb != no_fact) {
+            if (needed <= fact.len || fb != no_fact) {
                 return {
                     kind: WitnessKind.SumBound,
                     expr_id: ctx.expr_id,
@@ -257,7 +226,7 @@ function findMinEither(req: {
     b: PathKey,
     amount: u64
 }): u32 {
-    const first = findMinKey({
+    const first = checkMin({
         facts: req.facts,
         index: req.index,
         key: req.a,
@@ -268,51 +237,10 @@ function findMinEither(req: {
         return first
     }
 
-    return findMinKey({
+    return checkMin({
         facts: req.facts,
         index: req.index,
         key: req.b,
         amount: req.amount
-    })
-}
-
-function findMinKey(req: {
-    facts: Fact[],
-    index?: FactIndex,
-    key: PathKey,
-    amount: u64
-}): u32 {
-    if (!req.key.valid) {
-        return no_fact
-    }
-
-    const scan = factScan({
-        index: req.index,
-        count: req.facts.length,
-        symbol: req.key.symbol,
-        by_array: true
-    })
-
-    return loop({ slot: scan.start, found: no_fact }, {
-        while: s => s.found == no_fact && s.slot.is_positive,
-        next: s => {
-            const pos: u64 = s.slot - 1
-            const fact = req.facts[pos]
-
-            s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
-
-            const min_kind =
-                fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
-
-            const ok =
-                min_kind &&
-                fact.len >= req.amount &&
-                sameKey({ a: fact.arr, b: req.key })
-
-            if (ok) {
-                s.found = integers.narrow(pos)
-            }
-        },
-        return: s => s.found
     })
 }

@@ -5,10 +5,16 @@ import { emptyFlags, initLowerState } from "@/analysis/lower_state"
 import { emptyLog } from "@/ast/log"
 import { initTypeCache } from "@ast/builder/types"
 
+import type { CallerIndex } from "@/analysis/bounds/caller_index"
 import type { ProgramContext } from "@/analysis/lower_state"
 import type { EmitState } from "@lower_state/emit"
 
-export type Input = { program: ProgramContext, function_count: u64 }
+export type Input = {
+    program: ProgramContext,
+    function_count: u64,
+    build_caller_index: bool,
+    caller_target?: u32
+}
 
 export type Output = EmitState
 
@@ -30,12 +36,17 @@ export default function (in: Input): Output {
     })
 
     const base_flags = emptyFlags({})
+    const no_caller_index: CallerIndex? = null
 
-    const caller_index = buildCallerIndex({
-        functions: program.functions,
-        entry_expressions: program.entry_expressions,
-        internal_functions: program.internal_functions
-    })
+    const caller_index = match {
+        in.build_caller_index => buildCallerIndex({
+            functions: program.functions,
+            entry_expressions: program.entry_expressions,
+            internal_functions: program.internal_functions,
+            target: in.caller_target
+        }),
+        _ => no_caller_index
+    }
 
     const lower = initLowerState({
         function_count: in.function_count,

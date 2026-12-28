@@ -1,6 +1,7 @@
 import type { Rows } from "core/constant/rows"
 import type { Contracts } from "core/contract_table/model"
 import type { StoreMode } from "core/function_table/complete"
+import type { Errors } from "core/signature_table/model"
 import type { Stores } from "core/store_table/model"
 import type { Ownership } from "core/symbol_table/model"
 import type { NamedRows } from "memory"
@@ -20,7 +21,11 @@ export type Constants = { prefix: TypePrefix, constants: Rows, parts: u8[][] }
 
 export type State = { prefix: TypePrefix, stores: Stores, mode: StoreMode }
 
-export type FunctionState = State & { ownership: Ownership, mut_mask: u32 }
+export type FunctionState = State & {
+    ownership: Ownership,
+    mut_mask: u32,
+    errors: Errors
+}
 
 export type DualDigest = { digest: u8[], interface_digest: u8[], body_digest: u8[] }
 

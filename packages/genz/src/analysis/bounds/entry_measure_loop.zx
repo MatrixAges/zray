@@ -1,12 +1,8 @@
-import { ExpressionKind } from "core/expression_table/kinds"
-
-import unwrapExpr from "./entry_unwrap"
-import invariantPreserves from "./invariant_preserves"
-import loopLeaves from "./loop_leaves"
 import collectUpdates from "./loop_scalar_updates"
-import member from "./member"
+import { UpdateAction } from "./loop_scalar_updates"
 import preservesKey from "./preserves_arg_len"
 import { PreserveTarget } from "./preserves_arg_len"
+import unwrapScopes from "./unwrap_scopes"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
@@ -27,53 +23,22 @@ export default function (in: Input): Output {
 
     const start: u64 = exprs.lhs[iter_id]
 
-    const init_u = unwrapExpr({
-        exprs,
-        aliases,
-        start: exprs.extra[start]
-    })
-
-    const init_k = exprs.kinds[init_u.id]
-
-    if (init_k != ExpressionKind.Object && init_k != ExpressionKind.Tuple) {
-        return null
-    }
-
-    const init_val = member({ expressions: exprs, id: init_u.id, field: fld })
-
-    if (init_val.is_null) {
-        return null
-    }
-
-    const param = exprs.extra[start + 2]
-    const body = exprs.extra[start + 5]
-
-    if (!invariantPreserves({
-        expressions: exprs,
-        body,
-        param,
-        field: fld
-    })) {
-        return null
-    }
-
-    const leaves = loopLeaves({
+    const init_u = unwrapScopes({
         expressions: exprs,
         aliases,
-        body,
-        param
+        start: exprs.extra[start],
+        extended: true
     })
 
-    if (!leaves.valid) {
-        return null
-    }
-
-    const collected = collectUpdates({
-        expressions: exprs,
-        param,
-        field: fld,
-        leaves: leaves.leaves
-    })
+    const collected = collectUpdates(
+        UpdateAction.IterField({
+            exprs,
+            aliases,
+            iter_id,
+            fld,
+            init_id: init_u.id
+        })
+    )
 
     if (!collected.valid) {
         return null
@@ -81,7 +46,7 @@ export default function (in: Input): Output {
 
     const param_key: PathKey = {
         valid: true,
-        symbol: param,
+        symbol: collected.param,
         field_depth: 1,
         field0: fld,
         field1: 0
@@ -107,5 +72,5 @@ export default function (in: Input): Output {
         return: a => a.valid
     })
 
-    return ok ? init_val : null
+    return ok ? collected.init_val : null
 }

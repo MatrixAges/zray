@@ -16,7 +16,7 @@ test "only called helper gets an independent file and entry dependency" {
     try std.testing.expectEqual(@as(usize, 1), bundle.entry.imports.len);
     try std.testing.expectEqualStrings(bundle.modules[0].name, bundle.entry.imports[0]);
     try std.testing.expectEqual(@as(usize, 0), bundle.modules[0].imports.len);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.modules[0].source, "pub fn call") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.modules[0].source, "pub inline fn call") != null);
 }
 
 test "repeat generation reuses all three units and equals uncached output" {
@@ -346,5 +346,87 @@ test "DX-59: .types cache regenerates when mem copy_fixed requirement transition
     try std.testing.expect(std.mem.indexOf(u8, first.types, "copyBytesFixed") == null);
     try std.testing.expect(std.mem.indexOf(u8, second.types, "copyBytesFixed") != null);
     try std.testing.expect(!std.mem.eql(u8, first.types, second.types));
+    try f.same(second, uncached);
+}
+
+test "DX-84: cross-program GenerationCache invalidates helper when interprocedural bounds facts eliminate IndexOutOfBounds" {
+    const helper =
+        \\export type Input = u8[]
+        \\export type Output = u8
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.length > 1024) {
+        \\        throw error.Overflow
+        \\    }
+        \\
+        \\    return in[0]
+        \\}
+    ;
+
+    var sources_a = [_]f.compiler.project.Source{
+        .{
+            .path = "main.zx",
+            .source =
+                \\import helper from "./helper"
+                \\
+                \\export type Input = u8[]
+                \\export type Output = u8
+                \\
+                \\export default function (in: Input): Output {
+                \\    return helper(in)
+                \\}
+            ,
+        },
+        .{ .path = "helper.zx", .source = helper },
+    };
+
+    var sources_b = [_]f.compiler.project.Source{
+        .{
+            .path = "main.zx",
+            .source =
+                \\import helper from "./helper"
+                \\
+                \\export type Input = void
+                \\export type Output = u8
+                \\
+                \\export default function (in: Input): Output {
+                \\    return helper("abcd".bytes)
+                \\}
+            ,
+        },
+        .{ .path = "helper.zx", .source = helper },
+    };
+
+    var prog_a = try f.compiler.project.analyze(std.testing.allocator, &sources_a, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer prog_a.deinit();
+
+    var prog_b = try f.compiler.project.analyze(std.testing.allocator, &sources_b, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer prog_b.deinit();
+
+    try std.testing.expect(prog_a.value == .ir);
+    try std.testing.expect(prog_b.value == .ir);
+
+    var cache = f.compiler.zig.GenerationCache.init(std.testing.allocator);
+
+    defer cache.deinit();
+
+    var first = try f.compiler.zig.emitModulesCached(std.testing.allocator, &prog_a, &cache);
+
+    defer first.deinit();
+
+    var second = try f.compiler.zig.emitModulesCached(std.testing.allocator, &prog_b, &cache);
+
+    defer second.deinit();
+
+    var uncached = try f.compiler.zig.emitModules(std.testing.allocator, &prog_b);
+
+    defer uncached.deinit();
+
+    try std.testing.expectEqual(@as(usize, 1), first.modules.len);
+    try std.testing.expectEqual(@as(usize, 1), second.modules.len);
+    try std.testing.expect(std.mem.indexOf(u8, first.modules[0].source, "IndexOutOfBounds") != null);
+    try std.testing.expect(std.mem.indexOf(u8, second.modules[0].source, "IndexOutOfBounds") == null);
     try f.same(second, uncached);
 }

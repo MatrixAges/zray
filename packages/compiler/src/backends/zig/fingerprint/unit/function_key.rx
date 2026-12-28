@@ -1,9 +1,9 @@
 <Module>
-    <Type from="request/model" as="Request" />
+    <Type from="request" as="Request" />
 
     <Args in={Request.Input} out={Request.Identity} />
 
-    <Call fn="request/context" in={$in} />
+    <Call fn="request.context" in={$in} />
 
     <Task name="iface_header" out={$ctx.header}>
         <Call
@@ -41,7 +41,19 @@
             stores: $in.functions.stores[$in.index],
             mode: $in.functions.store_modes[$in.index],
             ownership: $in.functions.ownership[$in.index],
-            mut_mask: $in.functions.mut_masks[$in.index]
+            mut_mask: $in.functions.mut_masks[$in.index],
+            errors: $in.effects.errors[$in.index]
+        }}
+    />
+
+    <Call
+        fn="bounds_seed"
+        in={{
+            functions: $in.functions,
+            entry_expressions: $in.entry_expressions,
+            entry_control: $in.entry_control,
+            internal_functions: $in.effects.internal_functions,
+            index: $in.index
         }}
     />
 
@@ -107,13 +119,14 @@
                 $ctx.plan,
                 $ctx.contracts,
                 $ctx.build,
-                $ctx.heap_flags
+                $ctx.heap_flags,
+                $ctx.bounds_seed
             ]
         }}
     />
 
     <Call
-        fn="request/identity"
+        fn="request.identity"
         in={{
             ...$in.pick(
                 "file",

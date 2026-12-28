@@ -36,7 +36,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&compiler_dependency.builder.top_level_steps.get("test").?.step);
     test_step.dependOn(&cli_dependency.builder.top_level_steps.get("test").?.step);
 
-    const conformance = if (zig_archive) |path| b.dependency("conformance", .{ .target = target, .optimize = optimize, .@"zig-archive" = path }) else b.dependency("conformance", .{ .target = target, .optimize = optimize });
+    const conformance = if (zig_archive) |path| b.dependency("conformance", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions, .@"zig-archive" = path }) else b.dependency("conformance", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
 
     b.step("check-catalogs", "Check generated conformance catalogs").dependOn(&conformance.builder.top_level_steps.get("check-catalogs").?.step);
     test_step.dependOn(&conformance.builder.top_level_steps.get("test").?.step);

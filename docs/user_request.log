@@ -359,3 +359,4 @@ zray 编译目标就是 Zig，不设“操作系统内核、硬件驱动、底�
 将无指针底层系统与内核级能力方案（线性字节域 Region、layout(packed/extern) 精确位级布局、sys:mmio/sys:dma/sys:arch 受控硬件能力、extern 导入/中断入口与 Id<Tag>.bits 内核令牌、Provider allocator 编译期静态注入/target_providers/--freestanding 裸机链路及终局清零剩余手写 Zig 底座）整理成带完整执行细节的独立规划文档 docs/zx_low_level_system_and_kernel_plan.md 并后置排期（SYS-0..8）；在所有介绍相关用法的文档处（而非合法底层代码调用处刷编译警告）必须写清严格警告：属于 Low-Level API，不适用于一般业务场景也不应用于普通业务，仅限直接对接底层时谨慎使用，且需要编写较多 Low-Level 代码时必须拆出独立子包与非 Low-Level 常规业务代码物理隔离
 关闭 Codex 执行者模式（CODEX_DELEGATION=off），恢复内置子代理并发编排
 如果某项优化任务已经尝试很久且没有明显提升空间，可以直接标记任务完成并推进下一项，不再继续原地打转
+定案可嵌套容器式 <Provider>...</Provider> 能力叠加包装与上下文注入机制（支持多层嵌套包裹调用、内层覆盖外层、出 </Provider> 自动恢复并兼容顶层自闭合，with 实现内调用同能力自动串接外层形成洋葱组合、不调用则直接覆盖截断，支持 capability="cap.method" 单方法直绑，支持 <Provider ... args={{ ... }}> 向 ZX 默认导出函数第二个只读对象参数 (in: Input, ctx: Context) 或对象解构注入静态/动态参数而不占用第一参数 in: Input），写成独立执行方案 docs/zx_provider_wrapping_layers_plan.md 并按阶段（PW-1..4）安排进待办事项清单

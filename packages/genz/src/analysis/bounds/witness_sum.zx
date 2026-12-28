@@ -27,7 +27,8 @@ export type VerifyInput = {
 
 export enum SumAction {
     Verify(VerifyInput),
-    ExtractSub({ expressions: Expressions, aliases: Alias[], id: u32 })
+    ExtractSub({ expressions: Expressions, aliases: Alias[], id: u32 }),
+    MatchesSub({ sub: SumSub, fact: Fact, needed: u64 })
 }
 
 export type Input = SumAction
@@ -49,8 +50,31 @@ export default function (in: Input): Output {
         SumAction.ExtractSub(req) => {
             verified: false,
             sum_sub: extractSumSub(req.expressions, req.aliases, req.id)
+        },
+        SumAction.MatchesSub(req) => {
+            verified: matchesSumSub(req.sub, req.fact, req.needed),
+            sum_sub: none
         }
     }
+}
+
+function matchesSumSub(sub: SumSub, fact: Fact, needed: u64): bool {
+    const direct_match =
+        sameKey({ a: sub.a, b: fact.idx }) && sameKey({ a: sub.b, b: fact.rhs })
+
+    const swap_match =
+        sameKey({ a: sub.a, b: fact.rhs }) && sameKey({ a: sub.b, b: fact.idx })
+
+    if (!direct_match && !swap_match) {
+        return false
+    }
+
+    const avail: u64 = match {
+        fact.len <= max_u64 - sub.sub_amt => fact.len + sub.sub_amt,
+        _ => max_u64
+    }
+
+    return avail >= needed
 }
 
 function extractSumSub(expressions: Expressions, aliases: Alias[], id: u32): SumSub? {
@@ -136,43 +160,23 @@ function verifySum(input: VerifyInput): bool {
     const needed = access.amount + access.width
     const sum_sub = extractSumSub(expressions, aliases, access.index_val)
 
-    if (sum_sub.is_not_null) {
-        const direct_match =
-            sameKey({ a: sum_sub.a, b: fa.idx }) &&
-            sameKey({ a: sum_sub.b, b: fa.rhs })
+    if (sum_sub.is_not_null && matchesSumSub(sum_sub, fa, needed)) {
+        if (sum_sub.sub_amt.is_zero) {
+            return true
+        }
 
-        const swap_match =
-            sameKey({ a: sum_sub.a, b: fa.rhs }) &&
-            sameKey({ a: sum_sub.b, b: fa.idx })
+        if (witness.fact_b != no_fact) {
+            const fb = facts[witness.fact_b]
+            const is_min = fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
 
-        if (direct_match || swap_match) {
-            const avail: u64 = match {
-                fa.len <= max_u64 - sum_sub.sub_amt => fa.len + sum_sub.sub_amt,
-                _ => max_u64
-            }
+            const matches_either =
+                sameKey({ a: fb.arr, b: fa.idx }) ||
+                sameKey({ a: fb.arr, b: fa.rhs })
 
-            if (avail >= needed) {
-                if (sum_sub.sub_amt.is_zero) {
-                    return true
-                }
+            const ok_min = is_min && matches_either && fb.len >= sum_sub.sub_amt
 
-                if (witness.fact_b != no_fact) {
-                    const fb = facts[witness.fact_b]
-
-                    const is_min =
-                        fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
-
-                    const matches_either =
-                        sameKey({ a: fb.arr, b: fa.idx }) ||
-                        sameKey({ a: fb.arr, b: fa.rhs })
-
-                    const ok_min =
-                        is_min && matches_either && fb.len >= sum_sub.sub_amt
-
-                    if (ok_min) {
-                        return true
-                    }
-                }
+            if (ok_min) {
+                return true
             }
         }
     }

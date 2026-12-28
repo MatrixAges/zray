@@ -2,9 +2,9 @@ import { StatementKind } from "core/control_table/model"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import collectConstAliases from "./const_aliases"
-import unwrapExpr from "./entry_unwrap"
 import preservesKey from "./preserves_arg_len"
 import { PreserveTarget } from "./preserves_arg_len"
+import unwrapScopes from "./unwrap_scopes"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
@@ -45,10 +45,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const arg_u = unwrapExpr({
-        exprs,
+    const arg_u = unwrapScopes({
+        expressions: exprs,
         aliases,
-        start: exprs.extra[lhs + 1]
+        start: exprs.extra[lhs + 1],
+        extended: true
     })
 
     const ak = exprs.kinds[arg_u.id]

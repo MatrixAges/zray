@@ -4,12 +4,18 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 
-export type CallerIndex = { entry_calls: bool[], offsets: u32[], callers: u32[] }
+export type CallerIndex = {
+    single_target?: u32,
+    entry_calls: bool[],
+    offsets: u32[],
+    callers: u32[]
+}
 
 export type Input = {
     functions: Functions,
     entry_expressions?: Expressions,
-    internal_functions?: bool[]
+    internal_functions?: bool[],
+    target?: u32
 }
 
 export type Output = CallerIndex?
@@ -19,13 +25,36 @@ export default function (in: Input): Output {
 
     const fn_count = functions.expressions.length
 
-    const skip = fn_count.is_zero || internal_functions.is_null
-
-    if (skip || totalExpressions(functions, entry_expressions) > 16384) {
+    if (fn_count.is_zero || internal_functions.is_null) {
         return null
     }
 
     const internal = internal_functions
+
+    if (in.target.is_not_null) {
+        return buildSingleTarget({
+            functions,
+            entry_expressions,
+            internal,
+            target: in.target
+        })
+    }
+
+    const no_target: u32? = null
+
+    if (!internal.some(f => f)) {
+        return {
+            single_target: no_target,
+            entry_calls: [],
+            offsets: [],
+            callers: []
+        }
+    }
+
+    if (totalExpressions(functions, entry_expressions) > 65536) {
+        return null
+    }
+
     const externals_len = functions.externals.length
     const entry_calls_init: bool[] = Array.filled(fn_count, false)
 
@@ -157,14 +186,97 @@ export default function (in: Input): Output {
         return: s => s.out
     })
 
-    return { entry_calls, offsets, callers }
+    return {
+        single_target: no_target,
+        entry_calls,
+        offsets,
+        callers
+    }
+}
+
+function buildSingleTarget(req: {
+    functions: Functions,
+    entry_expressions?: Expressions,
+    internal: bool[],
+    target: u32
+}): CallerIndex? {
+    const { functions, entry_expressions, internal, target } = req
+
+    const fn_count = functions.expressions.length
+    const externals_len = functions.externals.length
+    const target_u64: u64 = target
+
+    const in_bounds = target_u64 < fn_count && target_u64 < internal.length
+    const is_internal = in_bounds && internal[target_u64]
+
+    const has_body =
+        target_u64 < externals_len && functions.externals[target_u64].is_null
+
+    if (!is_internal || !has_body) {
+        return null
+    }
+
+    if (totalExpressions(functions, entry_expressions) > 65536) {
+        return null
+    }
+
+    const entry_hit =
+        entry_expressions.is_not_null && hasCallTo(entry_expressions, target)
+
+    const entry_calls: bool[] = match {
+        entry_hit => [true],
+        _ => []
+    }
+
+    const empty_callers: u32[] = []
+
+    const callers = loop({ fn_pos: 0, out: empty_callers }, {
+        while: s => s.fn_pos < fn_count,
+        next: s => {
+            const is_other = s.fn_pos != target_u64 && s.fn_pos < externals_len
+
+            if (is_other && functions.externals[s.fn_pos].is_null) {
+                if (hasCallTo(functions.expressions[s.fn_pos], target)) {
+                    s.out = s.out.push(integers.narrow(s.fn_pos)).value
+                }
+            }
+
+            s.fn_pos += 1
+        },
+        return: s => s.out
+    })
+
+    return {
+        single_target: target,
+        entry_calls,
+        offsets: [],
+        callers
+    }
+}
+
+function hasCallTo(exprs: Expressions, target: u32): bool {
+    return loop({ row: 0, found: false }, {
+        while: s => !s.found && s.row < exprs.kinds.length,
+        next: s => {
+            if (exprs.kinds[s.row] == ExpressionKind.Call) {
+                const lhs: u64 = exprs.lhs[s.row]
+
+                if (exprs.extra[lhs] == target) {
+                    s.found = true
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.found
+    })
 }
 
 function totalExpressions(functions: Functions, entry: Expressions?): u64 {
     const base = entry.is_not_null ? entry.kinds.length : 0
 
     return loop({ pos: 0, total: base }, {
-        while: s => s.pos < functions.expressions.length && s.total <= 16384,
+        while: s => s.pos < functions.expressions.length && s.total <= 65536,
         next: s => {
             s.total += functions.expressions[s.pos].kinds.length
             s.pos += 1

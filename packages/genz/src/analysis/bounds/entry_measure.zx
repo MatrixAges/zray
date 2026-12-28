@@ -3,9 +3,9 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import stepLoopField from "./entry_measure_loop"
 import stepCallNode from "./entry_measure_step"
-import unwrapExpr from "./entry_unwrap"
 import member from "./member"
 import staticLength from "./static_length"
+import unwrapScopes from "./unwrap_scopes"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
@@ -32,7 +32,14 @@ export type Output = { whole: u64, fields: FieldSlot[] }
 
 export default function (in: Input): Output {
     const iters = in.iters.or_empty
-    const resolved = unwrapExpr({ exprs: in.exprs, aliases: in.aliases, start: in.arg })
+
+    const resolved = unwrapScopes({
+        expressions: in.exprs,
+        aliases: in.aliases,
+        start: in.arg,
+        extended: true
+    })
+
     const empty: FieldSlot[] = []
     const id = resolved.id
     const kind = in.exprs.kinds[id]
@@ -94,7 +101,12 @@ function minExprLen(
         while: s => !s.done && s.steps < 16,
         next: s => {
             s.steps += 1
-            const u = unwrapExpr({ exprs: s.exprs, aliases: s.aliases, start: s.id })
+            const u = unwrapScopes({
+                expressions: s.exprs,
+                aliases: s.aliases,
+                start: s.id,
+                extended: true
+            })
             const slen = staticLength({ expressions: s.exprs, id: u.id })
 
             if (slen.is_not_null) {
@@ -129,10 +141,11 @@ function minExprLen(
                 ) {
                     const fld = s.exprs.rhs[u.id]
 
-                    const base_u = unwrapExpr({
-                        exprs: s.exprs,
+                    const base_u = unwrapScopes({
+                        expressions: s.exprs,
                         aliases: u.aliases,
-                        start: s.exprs.lhs[u.id]
+                        start: s.exprs.lhs[u.id],
+                        extended: true
                     })
 
                     const bk = s.exprs.kinds[base_u.id]

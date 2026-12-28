@@ -2,31 +2,20 @@ import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
+import cmpEmit from "./cmp_emit"
+import { CmpEmitAction } from "./cmp_emit"
 import resolveKey from "./key"
 import literal from "./literal"
-import minimum from "./minimum"
-import { FactKind} from "./model"
-import offset from "./offset"
+import { FactKind } from "./model"
 import source from "./source"
 import subtractionBound from "./subtraction_bound"
 import isUnsigned from "./unsigned"
 
 import type { Expressions } from "core/expression_table/model"
-import type { FactIndex } from "./fact_index"
-import type { Input as Minimum } from "./minimum"
+import type { CmpInput } from "./cmp_emit"
 import type { Alias, Fact, PathKey } from "./model"
 
-export type Input = {
-    expressions: Expressions,
-    aliases: Alias[],
-    outer: Fact[],
-    outer_index?: FactIndex,
-    local: Fact[],
-    lhs: u32,
-    rhs: u32,
-    op: BinaryOperator,
-    negated: bool
-}
+export type Input = CmpInput
 
 export type Output = Fact?
 
@@ -42,7 +31,11 @@ export default function (in: Input): Output {
 
     const direct = op == BinaryOperator.Less || op == BinaryOperator.LessEqual
     const reverse = op == BinaryOperator.Greater || op == BinaryOperator.GreaterEqual
-    const unequal = negated ? op == BinaryOperator.Equal : op == BinaryOperator.NotEqual
+
+    const unequal = match negated {
+        true => op == BinaryOperator.Equal,
+        _ => op == BinaryOperator.NotEqual
+    }
 
     if (!direct && !reverse) {
         if (!unequal) {
@@ -59,47 +52,37 @@ export default function (in: Input): Output {
         })
     }
 
-    const swap = reverse != negated
-    const left = swap ? rhs : lhs
-    const right = swap ? lhs : rhs
-    const open = op == BinaryOperator.Less || op == BinaryOperator.Greater
-    const strict = open != negated
+    const prep = cmpEmit(CmpEmitAction.Prepare(in)).prep
 
-    if (!isUnsigned(expressions.types[left]) || !isUnsigned(expressions.types[right])) {
+    if (prep.is_null) {
         return null
     }
-
-    const lower = source({ expressions, aliases, id: left })
-    const upper = source({ expressions, aliases, id: right })
-
-    const add = offset({ subtract: false, expressions, id: lower.value })
 
     const base_key = match {
-        add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
-        _ => lower.key
+        prep.add.is_not_null => resolveKey({ expressions, aliases, id: prep.add.base }),
+        _ => prep.lower.key
     }
 
-    const use_base = add.is_not_null && base_key.valid
-    const idx = use_base ? base_key : lower.key
-    const amount: u64 = use_base ? add.amount : 0
+    const use_base = prep.add.is_not_null && base_key.valid
+    const idx = use_base ? base_key : prep.lower.key
+    const amount: u64 = use_base ? prep.add.amount : 0
 
-    if (strict && amount == max_u64) {
+    if (prep.strict && amount == max_u64) {
         return null
     }
 
-    const gap: u64 = strict ? amount + 1 : amount
-    const end = upper.value
+    const gap: u64 = prep.strict ? amount + 1 : amount
 
-    if (expressions.kinds[lower.value] == ExpressionKind.Integer) {
+    if (expressions.kinds[prep.lower.value] == ExpressionKind.Integer) {
         const subtracted = subtractionBound({
             expressions,
             aliases,
             outer: in.outer,
             outer_index: in.outer_index,
             local: in.local,
-            value: lower.value,
-            diff: end,
-            strict
+            value: prep.lower.value,
+            diff: prep.upper.value,
+            strict: prep.strict
         })
 
         if (subtracted.is_not_null) {
@@ -107,96 +90,43 @@ export default function (in: Input): Output {
         }
 
         return lowerBound(expressions, aliases, {
-            value: lower.value,
-            length: right,
-            strict,
+            value: prep.lower.value,
+            length: prep.right,
+            strict: prep.strict,
             unequal: false
         })
     }
 
     if (!idx.valid) {
-        if (add.is_null) {
-            return extractSumBound(in, { sum_id: lower.value, upper, strict })
+        if (prep.add.is_null) {
+            return extractSumBound(
+                in,
+                { sum_id: prep.lower.value, upper: prep.upper, strict: prep.strict }
+            )
         }
 
         return null
     }
 
-    const limit = literal({ expressions, id: end })
+    const no_rhs: PathKey? = null
 
-    if (limit.is_not_null) {
-        const overflow = !strict && limit == max_u64
-
-        if (overflow || amount > limit) {
-            return null
-        }
-
-        const bound: u64 = strict ? limit : limit + 1
-
-        return plainFact(
-            FactKind.LessConst,
-            idx,
-            idx,
-            bound - amount
-        )
-    }
-
-    const sub = offset({ subtract: true, expressions, id: end })
-
-    const bound = match {
-        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
-        _ => upper
-    }
-
-    const margin: u64 = sub.is_not_null ? sub.amount : 0
-
-    if (margin > max_u64 - gap) {
-        return null
-    }
-
-    if (expressions.kinds[bound.value] == ExpressionKind.Length) {
-        const arr = resolveKey({
-            expressions,
-            aliases,
-            id: expressions.lhs[bound.value]
+    return cmpEmit(
+        CmpEmitAction.Emit({
+            input: in,
+            bound: {
+                idx,
+                rhs: no_rhs,
+                amount,
+                gap,
+                upper: prep.upper,
+                sum_bound: false
+            }
         })
-
-        if (!arr.valid || !hasMinimum(
-            in,
-            arr,
-            true,
-            margin
-        )) {
-            return null
-        }
-
-        return plainFact(
-            (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
-            idx,
-            arr,
-            gap + margin
-        )
-    }
-
-    if (!bound.key.valid || !hasMinimum(
-        in,
-        bound.key,
-        false,
-        margin
-    )) {
-        return null
-    }
-
-    return plainFact(
-        FactKind.LessVar,
-        idx,
-        bound.key,
-        gap + margin
-    )
+    ).fact
 }
 
 function extractSumBound(
-    condition: Input,
+    condition: CmpInput,
     ctx: { sum_id: u32, upper: { key: PathKey, value: u32 }, strict: bool }
 ): Fact? {
     const { expressions, aliases } = condition
@@ -224,73 +154,21 @@ function extractSumBound(
         return null
     }
 
-    const sub = offset({ subtract: true, expressions, id: upper.value })
+    const rhs_opt: PathKey? = s2.key
 
-    const bound = match {
-        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
-        _ => upper
-    }
-
-    const margin: u64 = sub.is_not_null ? sub.amount : 0
-    const gap: u64 = strict ? 1 : 0
-
-    if (margin > max_u64 - gap ||
-        expressions.kinds[bound.value] != ExpressionKind.Length) {
-            return null
-        }
-
-    const arr = resolveKey({
-        expressions,
-        aliases,
-        id: expressions.lhs[bound.value]
-    })
-
-    if (!arr.valid || !hasMinimum(
-        condition,
-        arr,
-        true,
-        margin
-    )) {
-        return null
-    }
-
-    return {
-        kind: FactKind.SumBound,
-        idx: s1.key,
-        rhs: s2.key,
-        arr,
-        len: gap + margin
-    }
-}
-
-function hasMinimum(
-    condition: Input,
-    key: PathKey,
-    length: bool,
-    margin: u64
-): bool {
-    if (margin.is_zero) {
-        return true
-    }
-
-    const request: Minimum = {
-        facts: condition.outer,
-        index: condition.outer_index,
-        key,
-        length,
-        amount: margin
-    }
-
-    if (minimum(request)) {
-        return true
-    }
-
-    return minimum({
-        facts: condition.local,
-        key,
-        length,
-        amount: margin
-    })
+    return cmpEmit(
+        CmpEmitAction.Emit({
+            input: condition,
+            bound: {
+                idx: s1.key,
+                rhs: rhs_opt,
+                amount: 0,
+                gap: strict ? 1 : 0,
+                upper,
+                sum_bound: true
+            }
+        })
+    ).fact
 }
 
 function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): Fact? {
@@ -327,23 +205,9 @@ function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound
         return null
     }
 
-    return plainFact(
-        length ? FactKind.NonEmpty : FactKind.Positive,
-        key,
-        key,
-        amount
-    )
-}
-
-function plainFact(
-    kind: FactKind,
-    idx: PathKey,
-    arr: PathKey,
-    len: u64
-): Fact {
     return {
-        kind,
-        idx,
+        kind: length ? FactKind.NonEmpty : FactKind.Positive,
+        idx: key,
         rhs: {
             valid: false,
             symbol: 0,
@@ -351,7 +215,7 @@ function plainFact(
             field0: 0,
             field1: 0
         },
-        arr,
-        len
+        arr: key,
+        len: amount
     }
 }

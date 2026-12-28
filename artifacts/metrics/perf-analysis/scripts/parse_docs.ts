@@ -262,12 +262,14 @@ function parseSmokeMetrics(clean: string): { wall: string | null; rss: string | 
 
     if (wall_eq && rss_eq) return { wall: wall_eq, rss: rss_eq }
 
-    const pair = /smoke_stage1\.py:[^\n]*?([0-9.]+s)\s*\/\s*([0-9.]+\s*M[i]?B)/i.exec(clean)
+    const pair = /\bsmoke_stage1(?:\.py)?(?:\([^)\n]*\))?\s*[:=][^\n]*?([0-9.]+s)\s*\/\s*([0-9.]+\s*M[i]?B)/i.exec(
+        clean
+    )
     const wall_fallback =
         wall_eq ??
         (pair ? pair[1].trim() : null) ??
         (() => {
-            const m = /smoke_stage1\.py:[^\n]*?\bwall\s+([0-9.]+)(?:s\b|\/)/i.exec(clean)
+            const m = /\bsmoke_stage1(?:\.py)?(?:\([^)\n]*\))?\s*[:=][^\n]*?\bwall\s+([0-9.]+)(?:s\b|\/)/i.exec(clean)
 
             return m ? `${m[1]}s` : null
         })()
@@ -275,7 +277,10 @@ function parseSmokeMetrics(clean: string): { wall: string | null; rss: string | 
         rss_eq ??
         (pair ? pair[2].trim() : null) ??
         (() => {
-            const m = /smoke_stage1\.py:[^\n]*?\bmax_rss\s+([0-9.]+)(?:\s*\/\s*[0-9.]+)*\s*(M[i]?B)/i.exec(clean)
+            const m =
+                /\bsmoke_stage1(?:\.py)?(?:\([^)\n]*\))?\s*[:=][^\n]*?\bmax_rss\s+([0-9.]+)(?:\s*\/\s*[0-9.]+)*\s*(M[i]?B)/i.exec(
+                    clean
+                )
 
             return m ? `${m[1]} ${m[2]}` : null
         })()
@@ -295,7 +300,7 @@ function parseWaveMarkdown(id: number, content: string): WaveRecord | null {
     const notes = parts_summary.slice(1, 3)
 
     const bootstrap_bin =
-        matchFirst(clean, /\bbin=([0-9.]+\s*M[i]?B)/i) ??
+        matchFirst(clean, /\b(?:stage1_)?bin=([0-9.]+\s*M[i]?B)/i) ??
         matchFirst(
             clean,
             /(?:Bootstrap:|(?:w\d+-)?stage[12]\s*==\s*(?:w\d+-)?stage[23])[^\n]*?\/\s*([0-9.]+\s*M[i]?B)/i

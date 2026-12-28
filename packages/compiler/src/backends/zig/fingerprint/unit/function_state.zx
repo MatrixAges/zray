@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import { Ownership } from "core/symbol_table/model"
 
 import { ownership_copy, ownership_borrowed, ownership_owned } from "../body/const"
+import optionalStrings from "../optional_strings"
 import state from "./state"
 
 import type { FunctionState as Input } from "./model"
@@ -20,7 +21,8 @@ export default function (in: Input): Output {
         [
             state({ prefix: in.prefix, stores: in.stores, mode: in.mode }),
             bytes.encodeU64Le(ownership),
-            bytes.encodeU32Le(in.mut_mask)
+            bytes.encodeU32Le(in.mut_mask),
+            optionalStrings(in.errors)
         ]
     )
 }

@@ -1,5 +1,4 @@
 import { StatementKind } from "core/control_table/model"
-import { ExpressionKind } from "core/expression_table/kinds"
 
 import scanBody from "./entry_scan"
 import { FactKind } from "./model"
@@ -47,11 +46,17 @@ export default function (in: Input): Output {
 
     const c_idx = in.caller_index
 
-    if (c_idx.is_null && totalExpressions(functions, in.entry_expressions) > 16384) {
+    if (c_idx.is_null) {
         return empty
     }
 
-    if (c_idx.is_not_null) {
+    const single = c_idx.single_target.is_not_null
+
+    if (single) {
+        if (c_idx.single_target != target) {
+            return empty
+        }
+    } else {
         const out_of_range =
             target_idx >= c_idx.entry_calls.length ||
             target_idx + 1 >= c_idx.offsets.length
@@ -74,9 +79,8 @@ export default function (in: Input): Output {
     const entry_ctrl = in.entry_control
 
     const scan_entry = match {
-        c_idx.is_not_null => c_idx.entry_calls[target_idx],
-        entry_exprs.is_not_null => hasCallToTarget(entry_exprs, target),
-        _ => false
+        single => c_idx.entry_calls.first.or_false,
+        _ => c_idx.entry_calls[target_idx]
     }
 
     const initial_summary = match {
@@ -90,54 +94,26 @@ export default function (in: Input): Output {
         _ => empty_summary
     }
 
-    const scanned = match {
-        c_idx.is_not_null => loop({
-            edge_pos: c_idx.offsets[target_idx],
-            end_edge: c_idx.offsets[target_idx + 1],
-            acc: initial_summary
-        }, {
-            while: s => s.edge_pos < s.end_edge,
-            next: s => {
-                const fn_pos: u64 = c_idx.callers[s.edge_pos]
-                const ctrl = functions.control[fn_pos]
+    const start_edge: u64 = single ? 0 : c_idx.offsets[target_idx]
+    const end_edge: u64 = single ? c_idx.callers.length : c_idx.offsets[target_idx + 1]
 
-                s.acc = scanBody({
-                    functions,
-                    exprs: functions.expressions[fn_pos],
-                    ctrl,
-                    root: resolveRoot(ctrl, functions.roots[fn_pos]),
-                    acc: { ...s.acc, target }
-                })
-                s.edge_pos += 1
-            },
-            return: s => s.acc
-        }),
-        _ => loop({ fn_pos: 0, acc: initial_summary }, {
-            while: s => s.fn_pos < functions.expressions.length,
-            next: s => {
-                const fn_pos = s.fn_pos
+    const scanned = loop({ edge_pos: start_edge, end_edge, acc: initial_summary }, {
+        while: s => s.edge_pos < s.end_edge,
+        next: s => {
+            const fn_pos: u64 = c_idx.callers[s.edge_pos]
+            const ctrl = functions.control[fn_pos]
 
-                if (fn_pos != target_idx && functions.externals[fn_pos].is_null) {
-                    const exprs = functions.expressions[fn_pos]
-
-                    if (hasCallToTarget(exprs, target)) {
-                        const ctrl = functions.control[fn_pos]
-
-                        s.acc = scanBody({
-                            functions,
-                            exprs,
-                            ctrl,
-                            root: resolveRoot(ctrl, functions.roots[fn_pos]),
-                            acc: { ...s.acc, target }
-                        })
-                    }
-                }
-
-                s.fn_pos += 1
-            },
-            return: s => s.acc
-        })
-    }
+            s.acc = scanBody({
+                functions,
+                exprs: functions.expressions[fn_pos],
+                ctrl,
+                root: resolveRoot(ctrl, functions.roots[fn_pos]),
+                acc: { ...s.acc, target }
+            })
+            s.edge_pos += 1
+        },
+        return: s => s.acc
+    })
 
     if (!scanned.has_calls) {
         return empty
@@ -187,37 +163,6 @@ function nonEmptyFact(field0: u32, has_field: bool, len: u64): Fact {
         arr: key,
         len
     }
-}
-
-function totalExpressions(functions: Functions, entry: Expressions?): u64 {
-    const base = entry.is_not_null ? entry.kinds.length : 0
-
-    return loop({ pos: 0, total: base }, {
-        while: s => s.pos < functions.expressions.length && s.total <= 16384,
-        next: s => {
-            s.total += functions.expressions[s.pos].kinds.length
-            s.pos += 1
-        },
-        return: s => s.total
-    })
-}
-
-function hasCallToTarget(exprs: Expressions, target: u32): bool {
-    return loop({ row: 0, found: false }, {
-        while: s => !s.found && s.row < exprs.kinds.length,
-        next: s => {
-            if (exprs.kinds[s.row] == ExpressionKind.Call) {
-                const lhs: u64 = exprs.lhs[s.row]
-
-                if (exprs.extra[lhs] == target) {
-                    s.found = true
-                }
-            }
-
-            s.row += 1
-        },
-        return: s => s.found
-    })
 }
 
 function findRoot(ctrl: Control): u64? {

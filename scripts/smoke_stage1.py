@@ -20,7 +20,7 @@ DEFAULT_WAVES_DIR = ROOT / "docs" / "自举执行计划" / "waves"
 _WAVE_FILE_RE = re.compile(r"^wave-(\d+)\.md$")
 _RSS_MB = r"([0-9]+(?:\.[0-9]+)?(?:\s*/\s*[0-9]+(?:\.[0-9]+)?)*)\s*(?:MB|MiB)\b"
 _MAX_RSS_RE = re.compile(r"\bmax_rss(?:\s*[=:]\s*|\s+)" + _RSS_MB)
-_SMOKE_CLAUSE_RE = re.compile(r"\bsmoke_stage1(?:\.py)?\b[^;；(（\n|]*")
+_SMOKE_CLAUSE_RE = re.compile(r"\bsmoke_stage1(?:\.py)?\b(?:\([^)\n]*\))?[^;；(（\n|]*")
 _SMOKE_RSS_FALLBACK_RE = re.compile(r"(?<![+\-\d.])" + _RSS_MB)
 _RSS_COMPARISON_RE = re.compile(r"\d(?:\s*Mi?B)?\s*(?:->|–)\s*[\d.]+\s*Mi?B\b")
 _SMOKE_WITH_BIN_RE = re.compile(r"(\d+s\s*/\s*[\d.]+\s*Mi?B)\s*/\s*[\d.]+\s*Mi?B\b")

@@ -1,9 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import invariantPreserves from "./invariant_preserves"
-import loopLeaves from "./loop_leaves"
 import collectUpdates from "./loop_scalar_updates"
-import member from "./member"
+import { UpdateAction } from "./loop_scalar_updates"
 import stepExpr from "./preserves_step"
 
 import type { Expressions } from "core/expression_table/model"
@@ -69,48 +67,15 @@ function expandIteration(exprs: Expressions, goal: Goal, step: StepCur): Output 
         }
     })
 
-    const init_id = init_step.id
-    const init_k = exprs.kinds[init_id]
-
-    if (init_k != ExpressionKind.Object && init_k != ExpressionKind.Tuple) {
-        return fail
-    }
-
-    const init_val = member({ expressions: exprs, id: init_id, field: fld })
-
-    if (init_val.is_null) {
-        return fail
-    }
-
-    const param = exprs.extra[start + 2]
-    const body = exprs.extra[start + 5]
-
-    if (!invariantPreserves({
-        expressions: exprs,
-        body,
-        param,
-        field: fld
-    })) {
-        return fail
-    }
-
-    const leaves = loopLeaves({
-        expressions: exprs,
-        aliases: step.aliases,
-        body,
-        param
-    })
-
-    if (!leaves.valid) {
-        return fail
-    }
-
-    const collected = collectUpdates({
-        expressions: exprs,
-        param,
-        field: fld,
-        leaves: leaves.leaves
-    })
+    const collected = collectUpdates(
+        UpdateAction.IterField({
+            exprs,
+            aliases: step.aliases,
+            iter_id,
+            fld,
+            init_id: init_step.id
+        })
+    )
 
     if (!collected.valid) {
         return fail
@@ -119,7 +84,7 @@ function expandIteration(exprs: Expressions, goal: Goal, step: StepCur): Output 
     const next_depth = goal.loop_depth - 1
 
     const seeded: Goal[] = [{
-        expr_id: init_val,
+        expr_id: collected.init_val,
         target_key: goal.target_key,
         aliases: init_step.aliases,
         loop_depth: next_depth
@@ -127,7 +92,7 @@ function expandIteration(exprs: Expressions, goal: Goal, step: StepCur): Output 
 
     const param_key: PathKey = {
         valid: true,
-        symbol: param,
+        symbol: collected.param,
         field_depth: 1,
         field0: fld,
         field1: 0

@@ -44,8 +44,9 @@ class SmokeRssTests(unittest.TestCase):
             "**`10.09s / 253MB`** (direct vs `w645-stage3` `10.23–10.32s / 253–255MB`: `-2MB` RSS);",
             "`smoke_stage1`: `10.05s / 254.5MB`",
             "smoke_stage1.py: `251 / 252 MiB`, `255MB`",
+            "`smoke_stage1(3x)=10.39s/277MB, 10.35s/277MB, 10.35s/268MB` (`11804 modules`)",
         )
-        self.assertEqual(history, [(1, 252.0), (2, 254.5), (3, 758 / 3)])
+        self.assertEqual(history, [(1, 252.0), (2, 254.5), (3, 758 / 3), (4, 274.0)])
 
     def test_only_primary_smoke_measurements_count(self):
         history = self.history(
@@ -527,6 +528,55 @@ class AuditTests(unittest.TestCase):
         host.write_text("// host\n" * 215)
         self.assertIn("AUDIT=PASS", self.audit("--wave-gate", "--cap", "50"))
         self.assertIn("AUDIT=PASS", self.audit("--diagnosis-gate", "--allow-retire-only", "--cap", "50"))
+
+
+class BootstrapDiagnosticsTests(unittest.TestCase):
+    def test_bootstrap_tool_warns_on_seed_fallback(self):
+        source = (REPO_ROOT / "packages/compiler/build/bootstrap_tool.zig").read_text(encoding="utf-8")
+        self.assertIn("if (stage0.len != 0) return null;", source)
+        self.assertIn('std.debug.print("warning:', source)
+        self.assertIn("bootstrap/seed.tar.gz", source)
+        self.assertIn("-Dstage0=", source)
+        self.assertIn(">&2;", source)
+
+    def test_generate_parser_wraps_main_and_generate_stages(self):
+        source = (REPO_ROOT / "packages/compiler/build/generate_parser.zig").read_text(encoding="utf-8")
+        self.assertIn("fn failMain(", source)
+        self.assertIn("fn failStage(", source)
+        self.assertIn('generate-parser: stage={s} target={s} err={s}\\n', source)
+        for stage in ("args", "report_unreferenced", "command", "standard_abi", "parse_partitions"):
+            self.assertIn(f'failMain("{stage}"', source)
+        for stage in (
+            "manifest_entries",
+            "prepare_request",
+            "alloc_batches",
+            "alloc_roots",
+            "clone_finalize",
+            "prepare_digests",
+            "materialize_interfaces",
+            "copy_summary",
+        ):
+            self.assertIn(f'failStage("{stage}"', source)
+
+    def test_resident_service_wraps_run_and_serve_stages(self):
+        source = (REPO_ROOT / "packages/compiler/build/resident/service.zig").read_text(encoding="utf-8")
+        self.assertIn("fn failService(", source)
+        self.assertIn('generate-parser: stage={s} target={s} err={s}\\n', source)
+        self.assertIn("try generator.generate(", source)
+        for stage in (
+            "resident_forward",
+            "resident_init",
+            "write_summary",
+            "serve_socket_path",
+            "serve_lock_create",
+            "serve_lock",
+            "serve_unlink_socket",
+            "serve_wake_pipe",
+            "serve_init",
+            "serve_identity",
+            "serve_watch",
+        ):
+            self.assertIn(f'failService("{stage}"', source)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ import { max_u64 } from "core/const"
 
 import loopDecreasing from "./loop_decreasing"
 import collectUpdates from "./loop_scalar_updates"
+import { UpdateAction } from "./loop_scalar_updates"
 import upperBound from "./upper_bound"
 
 import type { Expressions } from "core/expression_table/model"
@@ -31,12 +32,14 @@ export default function (in: Input): Output {
     const none_u64: u64? = null
     const none_key: PathKey? = null
 
-    const collected = collectUpdates({
-        expressions: in.expressions,
-        param: in.param,
-        field: in.field,
-        leaves: in.leaves
-    })
+    const collected = collectUpdates(
+        UpdateAction.Collect({
+            expressions: in.expressions,
+            param: in.param,
+            field: in.field,
+            leaves: in.leaves
+        })
+    )
 
     if (!collected.valid || collected.updates.is_empty) {
         return { ub: none_u64, dec_arr: none_key }

@@ -15,19 +15,29 @@ const Request = generator.Request;
 const Identity = protocol.Identity;
 const Status = protocol.Status;
 
+fn failService(stage: []const u8, target: []const u8, err: anyerror) anyerror {
+    if (err != error.InvalidParserSource and err != error.InvalidParserModule) {
+        std.debug.print("generate-parser: stage={s} target={s} err={s}\n", .{ stage, target, @errorName(err) });
+    }
+
+    return err;
+}
+
 /// Runs `request`, through the resident generator when one serves this executable.
 pub fn run(init: std.process.Init, request: Request) !void {
     const allocator = init.arena.allocator();
     const enabled = !disabled(init.environ_map);
 
-    if (enabled) if (try forward(init.io, allocator, request)) |summary| return print(init.io, summary);
+    if (enabled) if (forward(init.io, allocator, request) catch |err| return failService("resident_forward", request.manifest, err)) |summary| {
+        return print(init.io, summary) catch |err| failService("write_summary", request.manifest, err);
+    };
 
     const prof = @import("compiler").profile;
 
     prof.mark("00_start");
 
     const one_shot_gpa = if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
-    var resident = try Resident.initOneShot(init.io, one_shot_gpa);
+    var resident = Resident.initOneShot(init.io, one_shot_gpa) catch |err| return failService("resident_init", request.manifest, err);
     const summary = try generator.generate(init.io, allocator, &resident, request);
 
     prof.mark("08_after_generate");
@@ -37,8 +47,8 @@ pub fn run(init: std.process.Init, request: Request) !void {
 
     resident.persist();
     prof.mark("09_after_persist");
+    print(init.io, summary) catch |err| return failService("write_summary", request.manifest, err);
 
-    try print(init.io, summary);
     if (enabled) start(init, allocator, request) catch {};
 }
 
@@ -47,24 +57,24 @@ pub fn run(init: std.process.Init, request: Request) !void {
 pub fn serve(init: std.process.Init, cache: []const u8, warm: ?Request) !void {
     const io = init.io;
     const allocator = init.arena.allocator();
-    const path = try socketPath(allocator, cache);
+    const path = socketPath(allocator, cache) catch |err| return failService("serve_socket_path", cache, err);
     const address = std.Io.net.UnixAddress.init(path) catch return;
     const dir = std.Io.Dir.cwd();
-    const lock_path = try std.mem.concat(allocator, u8, &.{ path, ".lock" });
-    const lock_file = try dir.createFile(io, lock_path, .{ .truncate = false });
+    const lock_path = std.mem.concat(allocator, u8, &.{ path, ".lock" }) catch |err| return failService("serve_socket_path", cache, err);
+    const lock_file = dir.createFile(io, lock_path, .{ .truncate = false }) catch |err| return failService("serve_lock_create", cache, err);
 
     // Keep the lock inode in place so competing opens always lock the same file.
     defer lock_file.close(io);
 
-    if (!try lock_file.tryLock(io, .exclusive)) return;
+    if (!(lock_file.tryLock(io, .exclusive) catch |err| return failService("serve_lock", cache, err))) return;
 
     if (dir.statFile(io, path, .{ .follow_symlinks = false })) |stat| {
-        if (stat.kind != .unix_domain_socket) return error.PathAlreadyExists;
+        if (stat.kind != .unix_domain_socket) return failService("serve_unlink_socket", cache, error.PathAlreadyExists);
 
-        try dir.deleteFile(io, path);
-    } else |err| if (err != error.FileNotFound) return err;
+        dir.deleteFile(io, path) catch |err| return failService("serve_unlink_socket", cache, err);
+    } else |err| if (err != error.FileNotFound) return failService("serve_unlink_socket", cache, err);
 
-    const wake = try std.Io.Threaded.pipe2(.{ .CLOEXEC = true });
+    const wake = std.Io.Threaded.pipe2(.{ .CLOEXEC = true }) catch |err| return failService("serve_wake_pipe", cache, err);
     const wake_read: std.Io.File = .{ .handle = wake[0], .flags = .{ .nonblocking = false } };
     const wake_write: std.Io.File = .{ .handle = wake[1], .flags = .{ .nonblocking = false } };
 
@@ -75,23 +85,22 @@ pub fn serve(init: std.process.Init, cache: []const u8, warm: ?Request) !void {
 
     defer server.deinit(io);
 
-    const socket_inode = (try dir.statFile(io, path, .{ .follow_symlinks = false })).inode;
+    const socket_inode = (dir.statFile(io, path, .{ .follow_symlinks = false }) catch |err| return failService("serve_socket_path", cache, err)).inode;
     var watch: Watch = .{ .io = io, .path = path, .socket_inode = socket_inode, .wake = wake_write };
 
     defer if (watch.ownsSocket()) dir.deleteFile(io, path) catch {};
 
-    var resident = try Resident.init(io, init.gpa);
+    var resident = Resident.init(io, init.gpa) catch |err| return failService("serve_init", cache, err);
 
     defer resident.deinit();
     defer resident.persist();
 
     resident.profile_memory = if (init.environ_map.get(settings.memory_name)) |value| std.mem.eql(u8, value, settings.memory_value) else false;
-    const identity = try ownIdentity(io, allocator);
+    const identity = ownIdentity(io, allocator) catch |err| return failService("serve_identity", cache, err);
     var watchers: std.Io.Group = .init;
 
     defer watchers.cancel(io);
-
-    try watch.start(&watchers);
+    watch.start(&watchers) catch |err| return failService("serve_watch", cache, err);
 
     if (warm) |request| {
         _ = generator.generate(io, resident.requestAllocator(), &resident, request) catch {};
@@ -101,7 +110,7 @@ pub fn serve(init: std.process.Init, cache: []const u8, warm: ?Request) !void {
 
     watch.finish();
 
-    while (try watch.accept(&server, wake_read.handle)) |stream| {
+    while (watch.accept(&server, wake_read.handle) catch |err| return failService("serve_watch", cache, err)) |stream| {
         defer stream.close(io);
 
         if (!watch.begin(stream)) break;

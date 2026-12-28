@@ -99,12 +99,12 @@ export default function vector(
 
     const total = primitive(ctx, scalar(spec.accumulator))
 
-    const pop_kind = spec.kind == Kind.PopCount
-
-    const wide = match {
-        pop_kind => popWidenType(ctx, { lanes, len, total }),
-        _ => widenType(ctx, { lanes, len, total })
-    }
+    const wide = widenType(ctx, {
+        lanes,
+        len,
+        total,
+        allow_two_lanes: spec.kind == Kind.PopCount
+    })
 
     const load: Load = {
         kind: spec.kind,
@@ -234,24 +234,19 @@ function advance(mut ctx: Context, offset: u32, delta: u64): u32 {
     )
 }
 
-function widenType(mut ctx: Context, spec: { lanes: u64, len: u32, total: u32 }): u32? {
-    if (spec.lanes == 2) {
+function widenType(
+    mut ctx: Context,
+    spec: {
+        lanes: u64,
+        len: u32,
+        total: u32,
+        allow_two_lanes: bool
+    }
+): u32? {
+    if (!spec.allow_two_lanes && spec.lanes == 2) {
         return null
     }
 
-    const child = match spec.lanes {
-        16 => primitive(ctx, P.U16),
-        8 => primitive(ctx, P.U32),
-        _ => spec.total
-    }
-
-    return builtin(ctx, Fn.Vector, [spec.len, child])
-}
-
-function popWidenType(
-    mut ctx: Context,
-    spec: { lanes: u64, len: u32, total: u32 }
-): u32? {
     const child = match spec.lanes {
         16 => primitive(ctx, P.U16),
         8 => primitive(ctx, P.U32),

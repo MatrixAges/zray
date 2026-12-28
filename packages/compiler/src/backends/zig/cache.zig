@@ -871,6 +871,8 @@ pub const Fingerprint = struct {
                 .value = value_val,
                 .plan = selected_plan,
                 .entry = if (unit == .entry) entry_val else null,
+                .entry_expressions = if (unit == .function or unit == .regular) zx.columns.pointer(@typeInfo(@FieldType(Input, "entry_expressions")).optional.child, &program.expressions) else null,
+                .entry_control = if (unit == .function or unit == .regular) zx.columns.pointer(@typeInfo(@FieldType(Input, "entry_control")).optional.child, program.body.control) else null,
                 .types_state = if (unit == .types) types_state_val else null,
                 .thread_needed = thread_needed,
             };
