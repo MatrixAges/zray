@@ -1,12 +1,23 @@
-import type { Control } from "core/control_table/model"
-import type { ExpressionKind } from "core/expression_table/kinds"
-import type { Expressions } from "core/expression_table/model"
+import type { Control } from "core/control_table"
+import type { ExpressionKind, Expressions } from "core/expression_table"
 import type { Table as FunctionTable } from "core/function_table/model"
 import type { Stores } from "core/store_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Kind } from "^analysis/project/flow/traversal"
 import type { Unit } from "./scan_flow_model"
+
+export type RawArgProgram = {
+    root?: u32,
+    control: Control.Pick(
+        "block_first",
+        "block_count",
+        "statement_kinds",
+        "statement_payloads",
+        "results"
+    ),
+    expressions: Expressions
+}
 
 export type ProviderMember = {
     name: string,
@@ -34,6 +45,7 @@ export type CapProviderDecl = {
     default_member?: ProviderMember,
     has_args: bool,
     args_text: string,
+    raw_arg?: RawArgProgram,
     const_arg?: PctxConstArg,
     pctx_path?: string
 }
@@ -91,6 +103,7 @@ export type PushCapCasesArgs = {
 }
 
 export type Input = {
+    owner: u32,
     root: Unit,
     kinds: Kind[],
     items: u32[],
@@ -151,13 +164,48 @@ export type CapClone = {
     inlined?: InlinedClone
 }
 
-export type Output = {
+export type PctxContextMeta = {
+    paths: string[],
+    types: u32[],
+    orig_input_type: u32,
+    direct_wrap: bool
+}
+
+export type CapSynthFn = {
+    new_fn_id: u32,
+    file_name: string,
+    input_type: u32,
+    output_type: u32,
+    orchestration: bool,
+    stores: Stores,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32,
+    context_meta?: PctxContextMeta
+}
+
+export type CapEmitEntry = { clone?: CapClone, synth?: CapSynthFn }
+
+export type PlanStageOutput = {
     ok: bool,
     error_call_idx: u32,
     error_code: string,
     error_message: string,
     added_types: TypeTable,
     clones: CapClone[],
+    rewrites: CallRewrite[],
+    binding_events: BindingEvent[],
+    pctx_providers: PctxProvider[]
+}
+
+export type Output = {
+    ok: bool,
+    error_call_idx: u32,
+    error_code: string,
+    error_message: string,
+    added_types: TypeTable,
+    entries: CapEmitEntry[],
     rewrites: CallRewrite[],
     binding_events: BindingEvent[],
     pctx_providers: PctxProvider[]

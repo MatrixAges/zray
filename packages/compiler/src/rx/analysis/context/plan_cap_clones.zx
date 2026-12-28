@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_self_path } from "core/store_table/const"
 
 import effectivePairs from "./cap_effective_pairs"
 import postOrder from "./cap_post_order"
@@ -204,7 +205,7 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
     })
 
     const has_pctx =
-        args.has_pctx_tag && args.fn_stores[fn_idx].paths.includes("$pctx.self")
+        args.has_pctx_tag && args.fn_stores[fn_idx].paths.includes(pctx_self_path)
 
     if (remaps.remap_old.is_empty && !has_pctx) {
         return st

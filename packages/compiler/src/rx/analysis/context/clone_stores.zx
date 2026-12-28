@@ -1,6 +1,11 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import { ExpressionKind } from "core/expression_table"
+import {
+    cap_handle_prefix,
+    pctx_handle_prefix,
+    pctx_local_slot_mask
+} from "core/store_table/const"
 
-import type { Expressions } from "core/expression_table/model"
+import type { Expressions } from "core/expression_table"
 import type { Stores } from "core/store_table/model"
 import type { CapClone, CloneSpec } from "./cap_rewrite_model"
 
@@ -51,7 +56,7 @@ function prepareInitialStores(orig: Stores, spec: CloneSpec, pctx_slot: u64?): S
 
     if (spec.pctx_rename.is_not_null) {
         const next_paths = copy(orig.paths).with(pctx_slot, spec.pctx_rename)
-        const handle = `$__zx_pctx_${spec.pctx_call_idx.or_zero}`
+        const handle = `${pctx_handle_prefix}${spec.pctx_call_idx.or_zero}`
 
         return {
             ...orig,
@@ -140,7 +145,7 @@ function appendCallBoundPairs(req: {
         next: c => {
             const s = req.extra[req.slot_start + c.k]
 
-            if ((s & 2147483648).is_not_zero && c.k < req.callee_paths.length) {
+            if ((s & pctx_local_slot_mask).is_not_zero && c.k < req.callee_paths.length) {
                 const path = req.callee_paths[c.k]
 
                 if (!c.out.some(item => item.path == path)) {
@@ -190,7 +195,7 @@ function mergeSlots(base: Stores, incoming: Stores, bound_pairs: BoundPair[]): S
 
             if (!is_bound) {
                 if (slot.is_null) {
-                    const handle = `$__zx_cap_${st.paths.length}`
+                    const handle = `${cap_handle_prefix}${st.paths.length}`
 
                     st.paths = st.paths.push(path).value
                     st.handles = st.handles.push(handle).value

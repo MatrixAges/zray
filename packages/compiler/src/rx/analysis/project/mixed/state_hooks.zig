@@ -322,7 +322,7 @@ pub fn patchApplyHandlesPub(temp: std.mem.Allocator, ir_prog: *zx.ir.Program, us
     var slot: usize = 0;
 
     for (used_slices, 0..) |u, i| if (u.has_read or u.has_write) {
-        while (slot < ir_prog.stores.paths.len and std.mem.startsWith(u8, ir_prog.stores.paths[slot], "$pctx.")) slot += 1;
+        while (slot < ir_prog.stores.paths.len and std.mem.startsWith(u8, ir_prog.stores.paths[slot], zx.ir.StoreTable.pctx_prefix)) slot += 1;
 
         handles[slot] = try std.fmt.allocPrint(temp, "__zx_apply:{d}{d}", .{ @intFromBool(u.has_write), @intFromBool(apply_conflicts[i]) });
         slot += 1;

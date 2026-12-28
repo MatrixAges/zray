@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
     boolean,
@@ -57,7 +58,7 @@ export default function (in: Input): Output {
         while: current => current.index < state.source.mapping.length,
         next: current => {
             const raw = state.source.mapping[current.index]
-            const is_loc = (raw & 2147483648).is_not_zero
+            const is_loc = (raw & pctx_local_slot_mask).is_not_zero
             const flag_node = boolean({ state: current.context, value: is_loc })
 
             current.local_flags = current.local_flags.push(flag_node.id).value
@@ -128,7 +129,7 @@ export default function (in: Input): Output {
     })
 
     const safe_mapping = state.source.mapping.map(
-        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
     ).value
 
     const mapping = slots({ state: return_type.state, slots: safe_mapping })

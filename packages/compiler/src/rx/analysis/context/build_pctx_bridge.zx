@@ -5,6 +5,7 @@ import integers from "std:integer"
 import { type_id_void } from "core/const"
 import emptyControl from "core/control_table/empty"
 import emptyExpressions from "core/expression_table/empty"
+import { pctx_local_slot_mask } from "core/store_table/const"
 import symbolAppend from "core/symbol_table/append"
 import { Ownership } from "core/symbol_table/model"
 
@@ -19,8 +20,8 @@ import projection from "@expr_append/projection"
 import sequence from "@expr_append/sequence"
 import valueExpr from "@expr_append/value"
 
-import type { Control } from "core/control_table/model"
-import type { Expressions } from "core/expression_table/model"
+import type { Control } from "core/control_table"
+import type { Expressions } from "core/expression_table"
 import type { Symbols } from "core/symbol_table/model"
 
 export type Input = {
@@ -186,7 +187,7 @@ function buildCallStores(
                 c.pi < pctx_slot_indices.length && pctx_slot_indices[c.pi] == c.slot
 
             if (is_pctx) {
-                const sentinel: u32 = 2147483648 + pctx_syms[c.pi]
+                const sentinel: u32 = pctx_local_slot_mask + pctx_syms[c.pi]
 
                 c.out = c.out.push(sentinel).value
                 c.pi += 1

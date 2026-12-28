@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
+import { effect_defer_handle_prefix } from "core/store_table/const"
 
 import { atomicMask, effectiveMode } from "^functions/body"
 import { Variant, name as fnName } from "^functions/requests"
@@ -190,7 +191,7 @@ function classifyTxOp(src: TransactionSource): u8 {
     }
 
     if (src.raw_mode == StoreMode.orchestration && src.handles.is_not_empty) {
-        if (bytes.startsWithText(src.handles[0], 0, "__zx_eff_defer")) {
+        if (bytes.startsWithText(src.handles[0], 0, effect_defer_handle_prefix)) {
             return 5
         }
     }

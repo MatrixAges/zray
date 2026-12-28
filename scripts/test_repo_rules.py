@@ -79,6 +79,118 @@ class SmokeRssTests(unittest.TestCase):
         self.assertIn("rss_curve_monotonic_climb", breach)
         self.assertIsNone(smoke_stage1.evaluate_rss_curve(258.9, history)[1])
 
+    def test_classify_wave_profile_variants_and_pitfalls(self):
+        w665_style = (
+            "- **Metrics**: `stage2==stage3=14.41 MiB (15,114,448 B, -Dgenerated-partitions=0 "
+            "single-partition, stage0=w659-stage3)` | `zxc_fast=31,157,360 B` | "
+            "`smoke_stage1(3x, single-partition)=10.29s/255MB, 10.24s/254MB, 10.30s/255MB`"
+        )
+        w668_style = (
+            "- **Conclusion**: 单分区 `ReleaseSmall` 三阶段自编译 `w668-stage1`，并通过新版 `ReleaseFast` 主程序重编\n"
+            "- **Metrics**: `stage1==stage2==stage3=14.49 MiB (15,196,560 B, -Doptimize=ReleaseSmall "
+            "-Dgenerated-partitions=0)` | `zxc_fast=31,272,432 B` | "
+            "`smoke_stage1(3x, ReleaseSmall)=10.91s/256MB, 10.58s/256MB, 10.69s/256MB`"
+        )
+        w654_style = (
+            "- **Metrics**: Monolithic ReleaseSmall `w654-stage2 == w654-stage3` bit-exact **`14,950,224 B`** "
+            "(`14.26 MiB`); default root `./zig-out/bin/zxc` (`ReleaseFast`, default 4 partitions) **`30,807,968 B`**; "
+            "3x idle `smoke_stage1.py`: **`10.00s / 252MB`**"
+        )
+        w666_style = (
+            "- **Metrics**: `stage1_wall=7.43s` | `max_rss=259MB` | "
+            "`stage1_bin=22,502,160 B (21.46 MiB)` | `zxc_fast=31,174,080 B`"
+        )
+        w667_explicit = (
+            "- **Metrics**: `stage1` `-Doptimize=ReleaseFast -Dgenerated-partitions=0`: "
+            "`max_rss=261MB` | `stage1_bin=21.57 MiB`"
+        )
+        part_small = (
+            "- **Metrics**: `stage1_bin=15.91 MiB (16,686,144 B, default 4 partitions, stage0=w659-stage3)` | "
+            "`smoke_stage1(3x)=10.39s/277MB`"
+        )
+        part_fast = (
+            "- **Metrics**: `stage1` `-Doptimize=ReleaseFast -Dgenerated-partitions=4` (`4分区`): `max_rss=284MB`"
+        )
+        untagged = "max_rss=271 MB"
+
+        self.assertEqual(smoke_stage1.classify_wave_profile(w665_style), "release-small-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w668_style), "release-small-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w654_style), "release-small-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w666_style), "release-fast-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(w667_explicit), "release-fast-mono")
+        self.assertEqual(smoke_stage1.classify_wave_profile(part_small), "release-small-part")
+        self.assertEqual(smoke_stage1.classify_wave_profile(part_fast), "release-fast-part")
+        self.assertEqual(smoke_stage1.classify_wave_profile(untagged), "default")
+
+    def test_load_rss_history_separates_profiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            waves = Path(tmp)
+            (waves / "wave-663.md").write_text(
+                "Monolithic ReleaseSmall `w663-stage1` `14.29 MiB`; root `./zig-out/bin/zxc` (`ReleaseFast`); "
+                "`smoke_stage1`: `10.10s / 252MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-664.md").write_text(
+                "`stage1_bin=15.91 MiB (16,686,144 B, default 4 partitions)` | `smoke_stage1`: `10.39s/274MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-665.md").write_text(
+                "`stage2==stage3=14.41 MiB (-Dgenerated-partitions=0)` | `zxc_fast=31,157,360 B` | "
+                "`smoke_stage1(3x, single-partition)=10.29s/254MB`",
+                encoding="utf-8",
+            )
+            (waves / "wave-666.md").write_text(
+                "`max_rss=259MB` | `stage1_bin=22,502,160 B (21.46 MiB)`",
+                encoding="utf-8",
+            )
+            (waves / "wave-667.md").write_text(
+                "`max_rss=261MB` | `stage1_bin=22,617,072 B (21.57 MiB)`",
+                encoding="utf-8",
+            )
+
+            small_hist = smoke_stage1.load_rss_history(waves, profile="release-small-mono")
+            fast_hist = smoke_stage1.load_rss_history(waves, profile="release-fast-mono")
+            part_hist = smoke_stage1.load_rss_history(waves, profile="release-small-part")
+            all_hist = smoke_stage1.load_rss_history(waves)
+
+            self.assertEqual(small_hist, [(663, 252.0), (665, 254.0)])
+            self.assertEqual(fast_hist, [(666, 259.0), (667, 261.0)])
+            self.assertEqual(part_hist, [(664, 274.0)])
+            self.assertEqual(len(all_hist), 5)
+
+            # Comparing a 256MB ReleaseSmall run against release-small-mono does not see 259/261MB or 274MB.
+            summary, breach = smoke_stage1.evaluate_rss_curve(256.0, small_hist, profile="release-small-mono")
+            self.assertIsNone(breach)
+            self.assertIn("[smoke_stage1] rss_curve[release-small-mono]: ", summary)
+            self.assertIn("vs w665: +2MB/+0.8%", summary)
+
+    def test_detect_binary_profile_and_cli_args(self):
+        self.assertEqual(smoke_stage1.detect_binary_profile(14.49), "release-small-mono")
+        self.assertEqual(smoke_stage1.detect_binary_profile(18.49), "release-small-mono")
+        self.assertEqual(smoke_stage1.detect_binary_profile(18.50), "release-fast-mono")
+        self.assertEqual(smoke_stage1.detect_binary_profile(21.57), "release-fast-mono")
+        self.assertEqual(
+            smoke_stage1.detect_binary_profile(14.49, explicit_profile="release-small-part"),
+            "release-small-part",
+        )
+        self.assertEqual(
+            smoke_stage1.detect_binary_profile(21.57, explicit_profile="release-fast-part"),
+            "release-fast-part",
+        )
+        self.assertEqual(smoke_stage1.parse_args([]).profile, "auto")
+        self.assertEqual(smoke_stage1.parse_args(["--profile", "release-fast-part"]).profile, "release-fast-part")
+
+    def test_evaluate_rss_curve_profile_label(self):
+        summary_prof, breach_prof = smoke_stage1.evaluate_rss_curve(
+            256.0, [(665, 255.0)], profile="release-small-mono"
+        )
+        self.assertIsNone(breach_prof)
+        self.assertTrue(summary_prof.startswith("[smoke_stage1] rss_curve[release-small-mono]: "))
+
+        summary_plain, breach_plain = smoke_stage1.evaluate_rss_curve(256.0, [(665, 255.0)])
+        self.assertIsNone(breach_plain)
+        self.assertTrue(summary_plain.startswith("[smoke_stage1] rss_curve: "))
+
 
 class CommitMessageRuleTests(unittest.TestCase):
     def test_valid_conventional_commit(self) -> None:

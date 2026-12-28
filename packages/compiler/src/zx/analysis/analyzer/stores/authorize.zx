@@ -1,3 +1,5 @@
+import { pctx_self_path } from "core/store_table/const"
+
 import type { Stores } from "core/store_table/model"
 import type { Span } from "@frontend/lexer"
 import type { Diagnostic } from "../../semantic/resolving"
@@ -11,16 +13,16 @@ export default function (in: Input): Output {
     const ctx_type = in.context_type
 
     const stores: Stores = match {
-        ctx_type.is_null || in.stores.paths.includes("$pctx.self") => in.stores,
+        ctx_type.is_null || in.stores.paths.includes(pctx_self_path) => in.stores,
         in.stores.paths.is_empty => {
-            paths: ["$pctx.self"],
+            paths: [pctx_self_path],
             types: [ctx_type],
             handles: ["$__zx_pctx"],
             readable: [true],
             writable: [false]
         },
         _ => {
-            paths: copy(in.stores.paths).push("$pctx.self").value,
+            paths: copy(in.stores.paths).push(pctx_self_path).value,
             types: copy(in.stores.types).push(ctx_type).value,
             handles: copy(in.stores.handles).push("$__zx_pctx").value,
             readable: copy(in.stores.readable).push(true).value,

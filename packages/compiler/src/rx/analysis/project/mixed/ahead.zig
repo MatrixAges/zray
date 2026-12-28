@@ -312,7 +312,7 @@ pub const Preparation = struct {
         const stores = state.functions.stores.items[fn_id];
 
         for (stores.paths, stores.types) |path, tid| {
-            if (std.mem.eql(u8, path, "$pctx.self")) return tid;
+            if (std.mem.eql(u8, path, zx.ir.StoreTable.pctx_self_path)) return tid;
         }
 
         return null;
@@ -357,6 +357,7 @@ pub const Preparation = struct {
                     .default_member = default_member,
                     .has_args = d.provider_args != null,
                     .args_text = if (d.provider_args) |pa| pa.value else "",
+                    .raw_arg = null,
                     .const_arg = null,
                     .pctx_path = null,
                 });

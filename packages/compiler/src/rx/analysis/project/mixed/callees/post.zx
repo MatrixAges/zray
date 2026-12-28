@@ -1,4 +1,5 @@
 import strings from "std:string"
+import { pctx_prefix } from "core/store_table/const"
 import memory from "memory"
 
 import { checkCalleeStores } from "^analysis/state_hooks/listener_plan"
@@ -112,7 +113,7 @@ function hasPctxSlot(req: Input, row: u64): bool {
     const fn_id = req.bound_ids[row]
     const paths = req.functions.stores[fn_id].paths
 
-    return paths.some(p => strings.startsWith(p, "$pctx."))
+    return paths.some(p => strings.startsWith(p, pctx_prefix))
 }
 
 function checkRow(req: Input, row: u64): bool {

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
     builtin,
@@ -34,7 +35,7 @@ export default function (in: Input): Output {
     const word = primitive({ state: slot.state, value: ExpressionsPrimitive.Usize })
 
     const safe_mapping = state.source.mapping.map(
-        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
     ).value
 
     const mapping = slots({ state: word.state, slots: safe_mapping })

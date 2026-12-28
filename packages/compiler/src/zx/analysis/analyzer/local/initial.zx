@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import control from "core/control_table/empty"
 import expressions from "core/expression_table/empty"
+import { pctx_self_path } from "core/store_table/const"
 
 import type { Stores } from "core/store_table/model"
 import type { Local } from "../local"
@@ -15,7 +16,7 @@ export default function (in: Input): Output {
     const ctx_type = in.signature.context_type
 
     const ctx_slot_idx: u64? = match {
-        ctx_type.is_not_null => in.stores.paths.indexOf("$pctx.self"),
+        ctx_type.is_not_null => in.stores.paths.indexOf(pctx_self_path),
         _ => null
     }
 

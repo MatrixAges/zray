@@ -1,14 +1,13 @@
 import integers from "std:integer"
+import { ExpressionKind, segmentWidth } from "core/expression_table"
 import { none_id } from "core/expression_table/const"
-import { ExpressionKind } from "core/expression_table/kinds"
-
-import { segmentWidth } from "@zx_ir/canonical/expressions/validation"
+import { pctx_local_slot_mask, pctx_self_path } from "core/store_table/const"
 
 import cloneStores from "./clone_stores"
 import inlineConstPctx from "./inline_const_pctx"
 
-import type { Control } from "core/control_table/model"
-import type { Expressions } from "core/expression_table/model"
+import type { Control } from "core/control_table"
+import type { Expressions } from "core/expression_table"
 import type { Stores } from "core/store_table/model"
 import type { CapClone, CloneSpec, InlinedClone } from "./cap_rewrite_model"
 import type { BoundPair, Tables } from "./clone_stores"
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
                 spec.pctx_const.is_not_null || spec.pctx_rename.is_not_null
 
             const pctx_slot: u64? = match {
-                need_pctx => orig_stores.paths.indexOf("$pctx.self"),
+                need_pctx => orig_stores.paths.indexOf(pctx_self_path),
                 _ => null
             }
 
@@ -207,7 +206,7 @@ function shiftUnremappedCallSlots(payload: u32[], removed_slot: u64): u32[] {
             if (c.pos >= 2) {
                 const s = c.out[c.pos]
 
-                if ((s & 2147483648).is_zero && s > removed_slot) {
+                if ((s & pctx_local_slot_mask).is_zero && s > removed_slot) {
                     c.out[c.pos] = s - 1
                 }
             }

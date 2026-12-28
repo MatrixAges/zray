@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import {
     address,
@@ -26,7 +27,7 @@ export default function (in: Input): Output {
     const iterable = address({ state: slots.state, value: selected.id })
 
     const safe_mapping = in.mapping.map(
-        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
     ).value
 
     const mapping = mappingArray({ state: iterable.state, slots: safe_mapping })

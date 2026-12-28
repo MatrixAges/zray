@@ -1,0 +1,70 @@
+import type { Control } from "./model"
+
+export type Input = {
+    control: Control,
+    replace_mask: bool[],
+    offset: u32,
+    replace_expr: u32,
+    removed_store_slot?: u64
+}
+
+export type Output = Control
+
+export default function (in: Input): Output {
+    const ctx = {
+        replace_mask: in.replace_mask,
+        offset: in.offset,
+        replace_expr: in.replace_expr
+    }
+
+    return {
+        ...in.control,
+        branch_conditions: in.control.branch_conditions.map(
+            id => remapExpr(id, ctx)
+        ).value,
+        case_values: in.control.case_values.map(id => remapNullableExpr(id, ctx)).value,
+        constant_values: in.control.constant_values.map(id => remapExpr(id, ctx)).value,
+        destructure_values: in.control.destructure_values.map(
+            id => remapExpr(id, ctx)
+        ).value,
+        evaluations: in.control.evaluations.map(id => remapExpr(id, ctx)).value,
+        mut_bind_values: in.control.mut_bind_values.map(id => remapExpr(id, ctx)).value,
+        parallel_values: in.control.parallel_values.map(id => remapExpr(id, ctx)).value,
+        results: in.control.results.map(id => remapNullableExpr(id, ctx)).value,
+        selection_subjects: in.control.selection_subjects.map(
+            id => remapExpr(id, ctx)
+        ).value,
+        setter_values: in.control.setter_values.map(id => remapExpr(id, ctx)).value,
+        setter_slots: shiftSetterSlots(in.control.setter_slots, in.removed_store_slot)
+    }
+}
+
+function remapExpr(
+    id: u32,
+    ctx: { replace_mask: bool[], offset: u32, replace_expr: u32 }
+): u32 {
+    if (id < ctx.replace_mask.length && ctx.replace_mask[id]) {
+        return ctx.replace_expr
+    }
+
+    return id + ctx.offset
+}
+
+function remapNullableExpr(
+    id: u32?,
+    ctx: { replace_mask: bool[], offset: u32, replace_expr: u32 }
+): u32? {
+    if (id.is_null) {
+        return null
+    }
+
+    return remapExpr(id, ctx)
+}
+
+function shiftSetterSlots(slots: u32[], removed: u64?): u32[] {
+    if (removed.is_null) {
+        return copy(slots)
+    }
+
+    return slots.map(slot => slot > removed ? slot - 1 : slot).value
+}

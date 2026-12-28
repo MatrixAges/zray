@@ -695,7 +695,7 @@ fn finalizeGroup(state: *State, temp: std.mem.Allocator, grp: *const DispatchGro
             combined_stores,
             first_store_path,
             first_store_type,
-            "__zx_eff_defer_lst",
+            zx.ir.StoreTable.effect_defer_listener_handle,
         );
 
         defer_fn_id = wrapper.fn_id;

@@ -1,0 +1,273 @@
+import integers from "std:integer"
+
+import { type_id_void } from "../const"
+import { none_id } from "./const"
+import { ExpressionKind } from "./kinds"
+import segmentWidth from "./segment_width"
+
+export type RemapBody = {
+    kinds: ExpressionKind[],
+    types: u32[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    spans: u64[],
+    strings: string[]
+}
+
+export type Input = {
+    prefix: RemapBody,
+    body: RemapBody,
+    replace_mask: bool[],
+    replace_expr: u32,
+    removed_store_slot?: u64
+}
+
+export type Output = RemapBody
+
+export default function (in: Input): Output {
+    const prefix_len: u32 = integers.narrow(in.prefix.kinds.length)
+    const s_off: u32 = integers.narrow(in.prefix.strings.length)
+
+    const ctx = {
+        replace_mask: in.replace_mask,
+        prefix_len,
+        replace_expr: in.replace_expr
+    }
+
+    const built = loop({
+        row: 0,
+        kinds: copy(in.prefix.kinds),
+        types: copy(in.prefix.types),
+        lhs: copy(in.prefix.lhs),
+        rhs: copy(in.prefix.rhs),
+        extra: copy(in.prefix.extra)
+    }, {
+        while: st => st.row < in.body.kinds.length,
+        next: st => {
+            const r = st.row
+            const replace = r < in.replace_mask.length && in.replace_mask[r]
+
+            if (replace) {
+                st.kinds = st.kinds.push(ExpressionKind.Unit).value
+                st.types = st.types.push(type_id_void).value
+                st.lhs = st.lhs.push(0).value
+                st.rhs = st.rhs.push(0).value
+            } else {
+                const kind = in.body.kinds[r]
+                const count: u64 = in.body.rhs[r]
+                const first: u64 = in.body.lhs[r]
+
+                const eval_n: u64 = match kind {
+                    ExpressionKind.Object => in.body.extra[first],
+                    _ => 0
+                }
+
+                const width = segmentWidth({ kind, count, evaluation: eval_n })
+
+                st.kinds = st.kinds.push(kind).value
+                st.types = st.types.push(in.body.types[r]).value
+
+                if (width.is_not_null) {
+                    st.lhs = st.lhs.push(integers.narrow(st.extra.length)).value
+                    st.rhs = st.rhs.push(rhsWithSegment(kind, in.body.rhs[r], ctx)).value
+
+                    st.extra = loop({ pos: 0, out: st.extra }, {
+                        while: c => c.pos < width,
+                        next: c => {
+                            const mapped = mapSegmentWord(kind, c.pos, {
+                                count,
+                                val: in.body.extra[first + c.pos],
+                                ctx
+                            })
+
+                            c.out = c.out.push(mapped).value
+                            c.pos += 1
+                        },
+                        return: c => c.out
+                    })
+                } else {
+                    const pair = remapPair({
+                        kind,
+                        lhs: in.body.lhs[r],
+                        rhs: in.body.rhs[r],
+                        removed_store_slot: in.removed_store_slot,
+                        s_off,
+                        ctx
+                    })
+
+                    st.lhs = st.lhs.push(pair.lhs).value
+                    st.rhs = st.rhs.push(pair.rhs).value
+                }
+            }
+
+            st.row += 1
+        }
+    })
+
+    return {
+        kinds: built.kinds,
+        types: built.types,
+        lhs: built.lhs,
+        rhs: built.rhs,
+        extra: built.extra,
+        spans: copy(in.prefix.spans).concat(in.body.spans).value,
+        strings: copy(in.prefix.strings).concat(in.body.strings).value
+    }
+}
+
+function remapExpr(
+    id: u32,
+    ctx: { replace_mask: bool[], prefix_len: u32, replace_expr: u32 }
+): u32 {
+    if (id < ctx.replace_mask.length && ctx.replace_mask[id]) {
+        return ctx.replace_expr
+    }
+
+    return id + ctx.prefix_len
+}
+
+function remapOptExpr(
+    id: u32,
+    ctx: { replace_mask: bool[], prefix_len: u32, replace_expr: u32 }
+): u32 {
+    if (id == none_id) {
+        return none_id
+    }
+
+    return remapExpr(id, ctx)
+}
+
+function rhsWithSegment(
+    kind: ExpressionKind,
+    rhs: u32,
+    ctx: { replace_mask: bool[], prefix_len: u32, replace_expr: u32 }
+): u32 {
+    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.ListUpdate) {
+        return remapExpr(rhs, ctx)
+    }
+
+    return rhs
+}
+
+function remapPair(req: {
+    kind: ExpressionKind,
+    lhs: u32,
+    rhs: u32,
+    removed_store_slot?: u64,
+    s_off: u32,
+    ctx: {
+        replace_mask: bool[],
+        prefix_len: u32,
+        replace_expr: u32
+    }
+}): { lhs: u32, rhs: u32 } {
+    const { kind, lhs, rhs, ctx } = req
+
+    if (kind == ExpressionKind.String) {
+        return { lhs: lhs + req.s_off, rhs }
+    }
+
+    if (kind == ExpressionKind.StoreGet) {
+        const removed = req.removed_store_slot
+
+        if (removed.is_not_null && lhs > removed) {
+            return { lhs: lhs - 1, rhs }
+        }
+
+        return { lhs, rhs }
+    }
+
+    if (kind == ExpressionKind.Index || kind == ExpressionKind.MutWrite) {
+        return { lhs: remapExpr(lhs, ctx), rhs: remapExpr(rhs, ctx) }
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        return { lhs, rhs: remapOptExpr(rhs, ctx) }
+    }
+
+    const lhs_is_expr = match kind {
+        ExpressionKind.Some => true,
+        ExpressionKind.Capture => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Length => true,
+        ExpressionKind.MutRef => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Unary => true,
+        _ => false
+    }
+
+    if (lhs_is_expr) {
+        return { lhs: remapExpr(lhs, ctx), rhs }
+    }
+
+    return { lhs, rhs }
+}
+
+function mapSegmentWord(
+    kind: ExpressionKind,
+    pos: u64,
+    spec: {
+        count: u64,
+        val: u32,
+        ctx: { replace_mask: bool[], prefix_len: u32, replace_expr: u32 }
+    }
+): u32 {
+    const { val, ctx } = spec
+
+    const all_exprs = match kind {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Map => true,
+        ExpressionKind.Binary => true,
+        ExpressionKind.Conditional => true,
+        ExpressionKind.ListUpdate => true,
+        _ => false
+    }
+
+    if (all_exprs) {
+        return remapExpr(val, ctx)
+    }
+
+    return match kind {
+        ExpressionKind.Task => pos.is_zero ? remapExpr(val, ctx) : val,
+        ExpressionKind.Parallel => pos < spec.count ? remapExpr(val, ctx) : val,
+        ExpressionKind.ListOperation => pos >= 1 ? remapExpr(val, ctx) : val,
+        ExpressionKind.SystemOp => pos >= 2 ? remapExpr(val, ctx) : val,
+        ExpressionKind.Transform => match {
+            pos == 1 || pos == 2 => remapExpr(val, ctx),
+            pos == 3 => remapOptExpr(val, ctx),
+            _ => val
+        },
+        ExpressionKind.Scope => match {
+            pos.is_zero || (pos >= 1 + spec.count && pos < 1 + spec.count * 2) =>
+                remapExpr(val, ctx),
+            _ => val
+        },
+        ExpressionKind.Iteration => match {
+            pos.is_zero || pos == 4 || pos == 5 => remapExpr(val, ctx),
+            _ => val
+        },
+        ExpressionKind.Call => pos == 1 ? remapExpr(val, ctx) : val,
+        ExpressionKind.Match => match {
+            pos.is_zero => remapOptExpr(val, ctx),
+            _ => remapExpr(val, ctx)
+        },
+        ExpressionKind.Object => pos >= 1 + spec.count ? remapExpr(val, ctx) : val,
+        ExpressionKind.UnionMatch => match {
+            pos.is_zero || pos >= 2 + spec.count * 2 => remapExpr(val, ctx),
+            pos == 1 => remapOptExpr(val, ctx),
+            _ => val
+        },
+        ExpressionKind.MutProject => match {
+            pos.is_zero || pos == 1 => remapExpr(val, ctx),
+            pos == 2 => remapOptExpr(val, ctx),
+            _ => val
+        },
+        _ => val
+    }
+}

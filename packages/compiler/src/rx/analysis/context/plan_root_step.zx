@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import strings from "std:string"
+import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
 
 import addNeededInit from "./add_needed_init"
 import resolveSlicePath from "./resolve_slice_path"
@@ -71,7 +72,7 @@ export default function (in: Input): Output {
             const is_tx_h =
                 handle == "__zx_tx_begin" || handle == "__zx_tx_commit"
 
-            const is_defer_h = strings.startsWith(handle, "__zx_eff_defer")
+            const is_defer_h = isEffectDeferHandle(handle)
             const is_lst_h = strings.startsWith(handle, "__zx_listener_") ||
                 strings.startsWith(handle, "$__zx_listener_")
             const is_tx = is_tx_h || is_defer_h || is_lst_h

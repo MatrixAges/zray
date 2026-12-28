@@ -106,8 +106,8 @@ pub fn compileWithEffects(
             }
         }
 
-        const fn_name = try std.fmt.allocPrint(state.allocator, "{s}::__zx_eff_defer", .{path});
-        const wrapper = try buildDeferWrapperPub(temp, temp, state, fn_name, eff_loaded.surface.input_type, !res.effects_has_env, eff_fn_id, eff_stores, fallback_path, fallback_type, "__zx_eff_defer");
+        const fn_name = try std.fmt.allocPrint(state.allocator, "{s}::{s}", .{ path, zx.ir.StoreTable.effect_defer_handle_prefix });
+        const wrapper = try buildDeferWrapperPub(temp, temp, state, fn_name, eff_loaded.surface.input_type, !res.effects_has_env, eff_fn_id, eff_stores, fallback_path, fallback_type, zx.ir.StoreTable.effect_defer_handle_prefix);
         defer_fn_id, defer_stores = .{ wrapper.fn_id, wrapper.stores };
     }
 
@@ -310,7 +310,7 @@ pub fn buildDeferWrapperPub(temp: std.mem.Allocator, store_alloc: std.mem.Alloca
 
 fn firstNonPctxStore(stores: zx.ir.StoreTable) ?struct { path: []const u8, type_id: zx.ir.TypeId } {
     for (stores.paths, stores.types) |p, t| {
-        if (!std.mem.startsWith(u8, p, "$pctx.")) {
+        if (!std.mem.startsWith(u8, p, zx.ir.StoreTable.pctx_prefix)) {
             return .{ .path = p, .type_id = @fromBackingInt(t) };
         }
     }

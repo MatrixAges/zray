@@ -2,6 +2,17 @@ const std = @import("std");
 const ir = @import("../ir.zig");
 const Self = @This();
 const column_storage = @import("../columns.zig").storage;
+pub const pctx_prefix = "$pctx.";
+pub const pctx_self_path = "$pctx.self";
+pub const cap_handle_prefix = "$__zx_cap_";
+pub const pctx_handle_prefix = "$__zx_pctx_";
+pub const pctx_defer_handle = "$__zx_pctx_defer";
+pub const effect_defer_handle_prefix = "__zx_eff_defer";
+pub const effect_defer_listener_handle = "__zx_eff_defer_lst";
+
+pub fn isEffectDeferHandle(handle: []const u8) bool {
+    return std.mem.startsWith(u8, handle, effect_defer_handle_prefix);
+}
 
 handles: []const []const u8 = &.{},
 paths: []const []const u8 = &.{},

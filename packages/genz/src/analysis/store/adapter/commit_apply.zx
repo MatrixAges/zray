@@ -1,3 +1,5 @@
+import { pctx_local_slot_mask } from "core/store_table/const"
+
 import { comptime as comptimeValue, field, identifier, primitive } from "@/ast/context"
 import { ExpressionsPrimitive as P } from "@/printer/model"
 
@@ -23,7 +25,7 @@ export default function (in: Input): Output {
     }
 
     const safe_mapping = in.state.source.mapping.map(
-        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+        raw => (raw & pctx_local_slot_mask).is_not_zero ? 0 : raw
     ).value
 
     const mapped = mappingArray({ state: in.state.context, slots: safe_mapping })

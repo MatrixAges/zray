@@ -25,6 +25,60 @@ _SMOKE_RSS_FALLBACK_RE = re.compile(r"(?<![+\-\d.])" + _RSS_MB)
 _RSS_COMPARISON_RE = re.compile(r"\d(?:\s*Mi?B)?\s*(?:->|–)\s*[\d.]+\s*Mi?B\b")
 _SMOKE_WITH_BIN_RE = re.compile(r"(\d+s\s*/\s*[\d.]+\s*Mi?B)\s*/\s*[\d.]+\s*Mi?B\b")
 
+PROFILE_CHOICES = (
+    "auto",
+    "release-small-mono",
+    "release-fast-mono",
+    "release-small-part",
+    "release-fast-part",
+    "default",
+)
+_FAST_BINARY_MIN_MB = 18.5
+_SMALL_BINARY_MIN_MB = 10.0
+_MAX_PLAUSIBLE_BIN_MB = 80.0
+_BOOTSTRAP_SUBJECT_RE = re.compile(
+    r"\b(?:w\d+-)?(?:stage[123]|stage1_bin|zxc-bootstrap|smoke_stage1(?:\.py)?)\b|三阶段|Bootstrap",
+    re.IGNORECASE,
+)
+_NON_BOOTSTRAP_NOISE_PATTERNS = (
+    re.compile(r"\b(?:default\s+)?root\s+\S*zxc(?!-bootstrap)\b[^;\n|]*", re.IGNORECASE),
+    re.compile(r"\bzxc_fast\s*=[^;\n|]*", re.IGNORECASE),
+    re.compile(r"\bzig\s+build\s+test[^\n;|]*", re.IGNORECASE),
+    re.compile(r"\bcrypto_blake3_core\b[^;\n|]*", re.IGNORECASE),
+    re.compile(r"\btests/Release(?:Fast|Small)\b", re.IGNORECASE),
+    re.compile(r"Release(?:Fast|Small)\s*主程序"),
+    re.compile(r"\bStage0\s+Used:[^;\n]*?(?=->|\n|$)", re.IGNORECASE),
+    re.compile(r"\bstage0\s*=\s*\S+", re.IGNORECASE),
+)
+_OPT_FAST_RE = re.compile(r"-Doptimize\s*=\s*ReleaseFast\b|\bReleaseFast\b")
+_OPT_SMALL_RE = re.compile(r"-Doptimize\s*=\s*ReleaseSmall\b|\bReleaseSmall\b")
+_PART_RE = re.compile(
+    r"-Dgenerated-partitions\s*=\s*[1-9]\d*\b|\b4-partition\b|\bdefault\s+4\s+partitions\b|[4四]分区"
+)
+_MONO_RE = re.compile(
+    r"-Dgenerated-partitions\s*=\s*0\b|\bmonolithic\b|\bsingle-partition\b|单分区",
+    re.IGNORECASE,
+)
+_STAGE_BIN_PATTERNS = (
+    re.compile(
+        r"\bstage1_bin\s*=\s*(?:[\d,]+\s*B\s*[(\（]\s*(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B|(?P<mib2>[0-9]+(?:\.[0-9]+)?)\s*Mi?B|(?P<bytes>[\d,]+)\s*B\b)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:w\d+-)?(?:stage1|stage2|stage3)\b(?:\s*==\s*(?:w\d+-)?stage[123])*"
+        r"\s*(?:[=:]\s*)?(?:bit-exact\s*|逐字节一致\s*)?(?:[(\（]\s*)?"
+        r"(?:[\d,]+\s*B\s*(?:/|[(\（])\s*(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B"
+        r"|(?P<mib2>[0-9]+(?:\.[0-9]+)?)\s*Mi?B"
+        r"|(?P<bytes>[\d,]+)\s*B\b)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bbin\s*=\s*(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B\b", re.IGNORECASE),
+    re.compile(
+        r"(?P<mib>[0-9]+(?:\.[0-9]+)?)\s*Mi?B\s+(?:\d+x\s+(?:idle\s+)?)?smoke_stage1\b",
+        re.IGNORECASE,
+    ),
+)
+
 
 def find_latest_main_manifest(cache_o_dir: Path) -> Path | None:
     """Return the newest depth-1 */manifests/main.pkg.yaml inside cache_o_dir without recursive walking."""
@@ -110,6 +164,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Skip signature import and Zig syntax checks after generation.",
     )
+    parser.add_argument(
+        "--profile",
+        choices=PROFILE_CHOICES,
+        default="auto",
+        help="Build profile bucket for same-tier historical RSS curve comparison (default: auto).",
+    )
     return parser.parse_args(argv)
 
 
@@ -148,7 +208,99 @@ def _rss_samples(text: str) -> list[float]:
     return samples
 
 
-def load_rss_history(waves_dir: Path) -> list[tuple[int, float]]:
+def detect_binary_profile(bin_mb: float, explicit_profile: str = "auto") -> str:
+    """Resolve the active build profile bucket from explicit flag or binary size."""
+    if explicit_profile != "auto":
+        return explicit_profile
+    return "release-fast-mono" if bin_mb >= _FAST_BINARY_MIN_MB else "release-small-mono"
+
+
+def _extract_stage_bin_mb(text: str) -> float | None:
+    for pat in _STAGE_BIN_PATTERNS:
+        for match in pat.finditer(text):
+            gd = match.groupdict()
+            mb: float | None = None
+            if gd.get("mib"):
+                mb = float(gd["mib"])
+            elif gd.get("mib2"):
+                mb = float(gd["mib2"])
+            elif gd.get("bytes"):
+                mb = int(gd["bytes"].replace(",", "")) / (1024.0 * 1024.0)
+            if mb is not None and mb < _MAX_PLAUSIBLE_BIN_MB:
+                return mb
+    return None
+
+
+def classify_wave_profile(text: str) -> str:
+    """Classify the stage1/stage3/smoke_stage1 build profile tested in a wave record."""
+    clean = re.sub(r"[`*]", "", text)
+    for pat in _NON_BOOTSTRAP_NOISE_PATTERNS:
+        clean = pat.sub(" ", clean)
+
+    clauses = [c.strip() for c in re.split(r"[;\n|·；]+", clean) if c.strip()]
+    boot_clauses = [c for c in clauses if _BOOTSTRAP_SUBJECT_RE.search(c)]
+    boot_text = "\n".join(boot_clauses)
+
+    opt: str | None = None
+    if boot_text:
+        has_fast = bool(_OPT_FAST_RE.search(boot_text))
+        has_small = bool(_OPT_SMALL_RE.search(boot_text))
+        if has_fast and not has_small:
+            opt = "release-fast"
+        elif has_small and not has_fast:
+            opt = "release-small"
+        elif has_fast and has_small:
+            for clause in boot_clauses:
+                if "smoke_stage1" in clause or "stage1" in clause or "-Doptimize=" in clause:
+                    c_fast = bool(_OPT_FAST_RE.search(clause))
+                    c_small = bool(_OPT_SMALL_RE.search(clause))
+                    if c_fast and not c_small:
+                        opt = "release-fast"
+                        break
+                    if c_small and not c_fast:
+                        opt = "release-small"
+                        break
+
+    if opt is None and boot_text:
+        mb = _extract_stage_bin_mb(boot_text)
+        if mb is not None:
+            if mb >= _FAST_BINARY_MIN_MB:
+                opt = "release-fast"
+            elif mb >= _SMALL_BINARY_MIN_MB:
+                opt = "release-small"
+
+    if opt is None:
+        has_fast = bool(_OPT_FAST_RE.search(clean))
+        has_small = bool(_OPT_SMALL_RE.search(clean))
+        if has_fast and not has_small:
+            opt = "release-fast"
+        elif has_small and not has_fast:
+            opt = "release-small"
+
+    if opt is None:
+        mb = _extract_stage_bin_mb(clean)
+        if mb is not None:
+            if mb >= _FAST_BINARY_MIN_MB:
+                opt = "release-fast"
+            elif mb >= _SMALL_BINARY_MIN_MB:
+                opt = "release-small"
+
+    if opt is None:
+        return "default"
+
+    if boot_text and _PART_RE.search(boot_text):
+        part = "part"
+    elif boot_text and _MONO_RE.search(boot_text):
+        part = "mono"
+    elif _PART_RE.search(clean):
+        part = "part"
+    else:
+        part = "mono"
+
+    return f"{opt}-{part}"
+
+
+def load_rss_history(waves_dir: Path, profile: str | None = None) -> list[tuple[int, float]]:
     """Extract historical smoke_stage1 peak RSS (MB) series from wave-*.md records."""
     if not waves_dir.is_dir():
         return []
@@ -165,6 +317,8 @@ def load_rss_history(waves_dir: Path) -> list[tuple[int, float]]:
     points: list[tuple[int, float]] = []
     for wid, path in matched_files:
         text = path.read_text(encoding="utf-8", errors="ignore")
+        if profile and classify_wave_profile(text) != profile:
+            continue
         nums = _rss_samples(text)
         if nums:
             points.append((wid, sum(nums) / len(nums)))
@@ -174,6 +328,7 @@ def load_rss_history(waves_dir: Path) -> list[tuple[int, float]]:
 def evaluate_rss_curve(
     max_rss_mb: float,
     history: list[tuple[int, float]],
+    profile: str | None = None,
 ) -> tuple[str | None, str | None]:
     """Summarize RSS trajectory against historical curve and detect spikes or sustained climbs."""
     if not history:
@@ -186,8 +341,9 @@ def evaluate_rss_curve(
     sorted_all = sorted(rss_vals)
     hist_p25 = sorted_all[len(sorted_all) // 4]
     trail = "->".join(f"{val:.0f}" for val in [*rss_vals[-5:], max_rss_mb])
+    prefix = f"[smoke_stage1] rss_curve[{profile}]: " if profile else "[smoke_stage1] rss_curve: "
     summary = (
-        f"[smoke_stage1] rss_curve: {trail}MB "
+        f"{prefix}{trail}MB "
         f"(vs w{prev_wid}: {delta_mb:+.0f}MB/{delta_pct:+.1f}%, "
         f"15w_low={win15_low:.0f}MB, hist_p25={hist_p25:.0f}MB)"
     )
@@ -322,6 +478,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     bin_mb = bin_path.stat().st_size / (1024.0 * 1024.0)
+    active_profile = detect_binary_profile(bin_mb, args.profile)
     print(f"[smoke_stage1] bin={bin_path} ({bin_mb:.2f}MB)")
     print(f"[smoke_stage1] manifest={manifest_path}")
     start = time.monotonic()
@@ -371,10 +528,16 @@ def main(argv: list[str] | None = None) -> int:
 
     rss_curve_breach: str | None = None
     if max_rss_mb is not None and not args.skip_rss_curve and args.rss_waves_dir:
-        history = load_rss_history(Path(args.rss_waves_dir))
-        curve_summary, rss_curve_breach = evaluate_rss_curve(max_rss_mb, history)
+        history = load_rss_history(Path(args.rss_waves_dir), profile=active_profile)
+        curve_summary, rss_curve_breach = evaluate_rss_curve(
+            max_rss_mb,
+            history,
+            profile=active_profile,
+        )
         if curve_summary:
             print(curve_summary)
+        else:
+            print(f"[smoke_stage1] rss_curve[{active_profile}]: no matching historical waves")
 
     breaches: list[str] = []
     if rss_curve_breach is not None:

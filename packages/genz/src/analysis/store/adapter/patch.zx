@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import { field, identifier, nullValue, object } from "@/ast/context"
 import { append } from "@/ast/fields"
@@ -44,7 +45,7 @@ export default function (in: Input): Output {
         next: current => {
             const raw = in.state.source.mapping[current.index]
 
-            if ((raw & 2147483648).is_zero) {
+            if ((raw & pctx_local_slot_mask).is_zero) {
                 const value = field({
                     state: current.context,
                     target: pending.id,

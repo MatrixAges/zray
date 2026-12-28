@@ -1,0 +1,9 @@
+# Wave 670 — `[x] DX-85`：`cap_rewrite.zig` 迁回纯 RX/ZX、`core` 单一事实源收敛与 `smoke_stage1.py` 口径分组
+
+- **结论**：完成 `[x] DX-85`：将 `cap_rewrite.zig`（`615L -> 268L`）中的预期 `Context` 推导、常量判定、内联克隆、桥接生成与 defer 降级全部迁回纯 RX/ZX，统一 `core/{store_table,expression_table,control_table}` 哨兵常量与 IR 重映射唯一事实源，修复 `scripts/smoke_stage1.py` 按构建档位分组比对历史 RSS 曲线，并完成单分区 `ReleaseSmall` 三阶段逐字节不动点与新 `stage0`（`w670-stage3`）晋升。
+- **Metrics**：`stage1==stage2==stage3=14.51 MiB (15,212,960 B, -Doptimize=ReleaseSmall -Dgenerated-partitions=0, SHA-256 50a49bc19dba453afdba67fa6811ebde693668696fbd7a1aa031ca9ed25b084f)` | `zxc_fast=31,305,504 B` | `smoke_stage1(3x, ReleaseSmall)=10.41s/255MB, 10.63s/256MB, 10.66s/256MB (vs same-tier w668-stage3 10.58-10.91s/256MB/14.49 MiB: -0.17~-0.25s, -0~1MB, +16KB, 11829 modules, 6615 fn, ast_check=PASS, STAGE1_SMOKE=PASS)` | `packages/{compiler,pkgs,cli}=PASS` | `test-{state,standard-bt9-test-tier(4/4),module-generation,rx-formatting(74/74),zx-import-order,bounds-proof,ownership-contracts,bt17,mut}=PASS` | `doc_examples_drift_test=4/4 PASS` | `test_repo_rules=36/36 OK`
+- **核心改动**：
+    - `packages/core/src/{store_table/{const.zx,is_effect_defer_handle.zx,root.zig},expression_table/{segment_width,constant_result,remap}.zx,control_table/{remap_expressions.zx,model.zig}}` 收口 `pctx_local_slot_mask`/`$pctx.*`/`__zx_eff_defer*` 与权威 IR 映射，清除 `compiler`/`genz` 26 处散落字面量。
+    - `packages/compiler/src/rx/analysis/context/{expected_context_types,prepare_cap_decls,lower_cap_bridges,emit_pctx_bridge}.zx` 与 `inline_const_pctx.zx`（`331L -> 69L`）替代 `cap_rewrite.zig` 桥接与 `dead_handles`/`__pctx_eff` 补丁，实现零死函数与零 `__pctx_eff` 克隆的拓扑发射。
+    - `scripts/smoke_stage1.py` 新增 `classify_wave_profile`/`detect_binary_profile` 按档位隔离历史 RSS 曲线，并在 `scripts/test_repo_rules.py` 增补 4 项回归单测。
+- **Diff 摘要**：生产 Zig 大幅净删，全量测试、三阶段不动点与同口径冒烟全绿，晋升 `w670-stage3` 为新 `stage0`。

@@ -1,5 +1,6 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
+import { pctx_local_slot_mask } from "core/store_table/const"
 
 import selectSlot from "./select_slot"
 import value from "./value"
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
                                 const index = first + selected.index
                                 const raw = in.values.extra[index]
 
-                                if ((raw & 2147483648).is_zero) {
+                                if ((raw & pctx_local_slot_mask).is_zero) {
                                     selected.slots = selectSlot({
                                         slots: selected.slots,
                                         slot: raw

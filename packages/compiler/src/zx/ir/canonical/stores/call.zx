@@ -1,4 +1,6 @@
 import strings from "std:string"
+import { cap_handle_prefix, pctx_local_slot_mask } from "core/store_table/const"
+import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
 import { SlotKind } from "core/store_table/model"
 import slotKind from "core/store_table/slot_kind"
 
@@ -18,12 +20,11 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const pctx_local_mask: u32 = 2147483648
     const not_length = in.count != in.required.paths.length
 
     const allow_internal =
         in.required.handles.is_not_empty && (
-            strings.startsWith(in.required.handles[0], "__zx_eff_defer") ||
+            isEffectDeferHandle(in.required.handles[0]) ||
                 strings.startsWith(in.required.handles[0], "__zx_listener_")
         )
 
@@ -77,7 +78,7 @@ export default function (in: Input): Output {
             const required = current.required
             const slot = current.index
 
-            if ((id & pctx_local_mask).is_not_zero) {
+            if ((id & pctx_local_slot_mask).is_not_zero) {
                 current.valid =
                     !duplicate.found &&
                     slotKind(required.paths[slot]) == SlotKind.ProviderContext &&
@@ -95,7 +96,7 @@ export default function (in: Input): Output {
                     const handle = available.handles[index]
 
                     const forwarded =
-                        strings.startsWith(handle, "$__zx_cap_") ||
+                        strings.startsWith(handle, cap_handle_prefix) ||
                         strings.startsWith(handle, "$__zx_pctx")
 
                     current.valid = match {

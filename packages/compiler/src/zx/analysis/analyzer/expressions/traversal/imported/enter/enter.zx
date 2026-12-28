@@ -1,4 +1,6 @@
 import strings from "std:string"
+import { pctx_self_path } from "core/store_table/const"
+import isEffectDeferHandle from "core/store_table/is_effect_defer_handle"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
@@ -56,7 +58,7 @@ export default function (in: Input): Output {
         _ => work.functions.stores[fn_row]
     }
 
-    if (stores.paths.includes("$pctx.self")) {
+    if (stores.paths.includes(pctx_self_path)) {
         return fail(work, {
             code: "contract",
             message:
@@ -69,7 +71,7 @@ export default function (in: Input): Output {
     if (stores.types.is_not_empty) {
         const allow_internal =
             stores.handles.is_not_empty && (
-                strings.startsWith(stores.handles[0], "__zx_eff_defer") ||
+                isEffectDeferHandle(stores.handles[0]) ||
                     strings.startsWith(stores.handles[0], "__zx_listener_")
             )
 

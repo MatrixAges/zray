@@ -1,3 +1,5 @@
+import { pctx_local_slot_mask } from "core/store_table/const"
+
 import { address, builtin, identifier } from "@/ast/context"
 import { ExpressionsBuiltinName } from "@/printer/model"
 
@@ -40,7 +42,7 @@ export default function (in: Input): Output {
             if (in.source.readable[index]) {
                 const raw = in.source.mapping[index]
 
-                if ((raw & 2147483648).is_not_zero) {
+                if ((raw & pctx_local_slot_mask).is_not_zero) {
                     const sym = raw & 2147483647
                     const sym_id = identifier({
                         state: current.state.context,

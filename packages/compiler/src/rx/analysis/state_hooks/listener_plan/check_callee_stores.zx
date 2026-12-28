@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 import strings from "std:string"
+import { effect_defer_listener_handle } from "core/store_table/const"
 
 import type {
     CheckCalleeStoresInput as Input,
@@ -28,7 +29,7 @@ function authorized(path: string, handle: string, allowed: string[]): bool {
 
     const listener = strings.startsWith(handle, "$__zx_listener_") ||
         strings.startsWith(handle, "__zx_listener_") ||
-        handle == "__zx_eff_defer_lst"
+        handle == effect_defer_listener_handle
 
     if (listener) {
         return true

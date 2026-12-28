@@ -1,8 +1,45 @@
+const std = @import("std");
 const Layouts = @import("../ir.zig").Layouts;
 pub const Kind = if (Layouts != void) Layouts.StatementKind else enum { Evaluate, Constant, Parallel, Destructure, Branch, Switch, StoreSet, Result, MutBind };
 
 pub const Table = struct {
     pub const validStructure = Validation.structure;
+
+    pub fn dupe(src: anytype, allocator: std.mem.Allocator) std.mem.Allocator.Error!Table {
+        const fields = @typeInfo(Table).@"struct".field_names;
+        var result: Table = .{};
+        var completed: usize = 0;
+
+        errdefer inline for (0..fields.len) |offset| {
+            const index = fields.len - 1 - offset;
+            const name = fields[index];
+
+            if (index < completed) allocator.free(@field(result, name));
+        };
+
+        inline for (fields, 0..) |name, index| {
+            const Field = @FieldType(Table, name);
+            const Elem = std.meta.Elem(Field);
+            const source = @field(src, name);
+            const SrcElem = std.meta.Elem(@TypeOf(source));
+
+            if (comptime std.mem.eql(u8, name, "statement_kinds") and SrcElem != Kind) {
+                const kinds = try allocator.alloc(Kind, source.len);
+
+                for (source, kinds) |item, *dst| {
+                    dst.* = @fromBackingInt(if (@typeInfo(SrcElem) == .@"enum") @backingInt(item) else item);
+                }
+
+                @field(result, name) = kinds;
+            } else {
+                @field(result, name) = try allocator.dupe(Elem, source);
+            }
+
+            completed = index + 1;
+        }
+
+        return result;
+    }
 
     block_count: []const u32 = &.{},
     block_first: []const u32 = &.{},
@@ -40,7 +77,6 @@ comptime {
 }
 
 const Validation = struct {
-    const std = @import("std");
     const ControlTable = @import("model.zig").Table;
 
     pub fn structure(table: ControlTable) bool {

@@ -16,13 +16,27 @@
     </Loop>
 
     <Call
+        fn="prepare_cap_decls"
+        in={{ owner: $in.owner, decls: $in.provider_decls }}
+    />
+
+    <Call
         fn="plan_cap_rewrite"
         in={{
             ...$in,
+            provider_decls: $ctx.prepare_cap_decls,
             extra_known_capabilities: $ctx.scan_native_step.caps,
             extra_known_capability_methods: $ctx.scan_native_step.methods
         }}
     />
 
-    <Return value={$ctx.plan_cap_rewrite} />
+    <Call
+        fn="lower_cap_bridges"
+        in={{
+            src: { ...$in, provider_decls: $ctx.prepare_cap_decls },
+            planned: $ctx.plan_cap_rewrite
+        }}
+    />
+
+    <Return value={$ctx.lower_cap_bridges} />
 </Module>

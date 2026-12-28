@@ -1,3 +1,5 @@
+import { pctx_local_slot_mask } from "core/store_table/const"
+
 import { boolean, field } from "@/ast/context"
 
 import slotName from "../slot_name"
@@ -51,7 +53,7 @@ function collectSlotPair(req: {
     index: u64,
     mapped_index: u32
 }): { context: Context, self_id: u32, parent_id: u32 } {
-    if (!req.readable || (req.mapped_index & 2147483648).is_not_zero) {
+    if (!req.readable || (req.mapped_index & pctx_local_slot_mask).is_not_zero) {
         const placeholder = boolean({ state: req.context, value: false })
 
         return {
