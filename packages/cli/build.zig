@@ -18,6 +18,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
+    const prebuilt_zxc = b.option([]const u8, "zxc", "Reuse an existing prebuilt zxc executable instead of compiling zxc") orelse "";
     const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small/Fast, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = partitions });
@@ -122,7 +123,17 @@ pub fn build(b: *std.Build) void {
     host.addImport("toolchain_cache", toolchain);
     cli_source.addImport("toolchain_host", toolchain);
 
-    const binary = @import("build/binary.zig").create(b, target, optimize, .{
+    const binary: @import("build/binary.zig").Binary = if (prebuilt_zxc.len != 0) blk: {
+        const resolved_zxc = if (std.fs.path.isAbsolute(prebuilt_zxc))
+            prebuilt_zxc
+        else cwd_blk: {
+            const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("unable to read the working directory");
+
+            break :cwd_blk std.fs.path.resolve(b.allocator, &.{ cwd, prebuilt_zxc }) catch @panic("OOM");
+        };
+
+        break :blk .{ .file = .{ .cwd_relative = resolved_zxc } };
+    } else @import("build/binary.zig").create(b, target, optimize, .{
         .host = host,
         .yaml = yaml,
         .cache_identity = cache_identity,
@@ -133,7 +144,8 @@ pub fn build(b: *std.Build) void {
 
     b.addNamedLazyPath("pkgs_index", pkgs_index);
     b.addNamedLazyPath("zxc", binary.path());
-    binary.install(b);
+
+    if (prebuilt_zxc.len == 0) binary.install(b);
 
     const host_compiler = if (target.query.isNative()) null else b.dependency("compiler", .{ .target = b.graph.host, .optimize = optimize, .stage0 = stage0 });
 

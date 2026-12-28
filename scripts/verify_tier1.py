@@ -169,6 +169,7 @@ def build_steps(
     *,
     partitions: int = 4,
     zig_archive: Path | None = None,
+    zxc: Path | str = "",
     safe_compiler_test: bool = False,
     skip_core: bool = False,
     skip_tests: bool = False,
@@ -250,6 +251,16 @@ def build_steps(
 
     if not skip_tests:
         t_s0 = rel_stage0(stage0, test_dir)
+        if zxc:
+            zxc_candidate = Path(zxc)
+            if not zxc_candidate.is_absolute():
+                zxc_candidate = root / zxc_candidate
+            test_zxc = str(zxc_candidate.resolve())
+        elif not skip_core:
+            test_zxc = str(cli_dir / "zig-out" / "bin" / "zxc")
+        else:
+            test_zxc = ""
+        zxc_flags = [f"-Dzxc={test_zxc}"] if test_zxc else []
         steps.extend(
             [
                 Step(
@@ -264,6 +275,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
                 Step(
@@ -278,6 +290,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
                 Step(
@@ -299,6 +312,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
                 Step(
@@ -315,6 +329,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
                 Step(
@@ -329,6 +344,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
                 Step(
@@ -345,6 +361,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
                 Step(
@@ -360,6 +377,7 @@ def build_steps(
                         part_flag,
                         f"-Dstage0={t_s0}",
                         *archive_flags,
+                        *zxc_flags,
                     ],
                 ),
             ]
@@ -419,6 +437,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Path to official Zig archive for the zxc host (default: cached under .zig-cache/verification-tmp).",
     )
     parser.add_argument(
+        "--zxc",
+        default="",
+        help="Path to prebuilt zxc executable to forward via -Dzxc= to packages/test steps.",
+    )
+    parser.add_argument(
         "--partitions",
         type=int,
         default=4,
@@ -466,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
         stage0,
         partitions=args.partitions,
         zig_archive=zig_archive,
+        zxc=args.zxc,
         safe_compiler_test=args.safe_compiler_test,
         skip_core=args.skip_core,
         skip_tests=args.skip_tests,

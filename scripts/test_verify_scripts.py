@@ -295,6 +295,56 @@ class VerifyTier1Tests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 verify_tier1.resolve_zig_archive(root, "missing.tar.xz", download=False)
 
+    def test_zxc_forwarding_to_packages_test_steps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage0 = root / "zxc-bootstrap"
+            expected_default_zxc = str(root / "packages" / "cli" / "zig-out" / "bin" / "zxc")
+
+            steps_default = verify_tier1.build_steps(root, stage0)
+            test_steps_default = [s for s in steps_default if s.cwd == root / "packages" / "test"]
+            self.assertEqual(len(test_steps_default), 7)
+            for step in test_steps_default:
+                self.assertIn(f"-Dzxc={expected_default_zxc}", step.cmd)
+
+            explicit_zxc = root / "prebuilt" / "zxc"
+            steps_explicit = verify_tier1.build_steps(
+                root, stage0, zxc="prebuilt/zxc", skip_core=True
+            )
+            test_steps_explicit = [s for s in steps_explicit if s.cwd == root / "packages" / "test"]
+            self.assertEqual(len(test_steps_explicit), 7)
+            for step in test_steps_explicit:
+                self.assertIn(f"-Dzxc={explicit_zxc.resolve()}", step.cmd)
+
+            steps_skip_core = verify_tier1.build_steps(root, stage0, skip_core=True)
+            test_steps_skip_core = [s for s in steps_skip_core if s.cwd == root / "packages" / "test"]
+            self.assertEqual(len(test_steps_skip_core), 7)
+            for step in test_steps_skip_core:
+                self.assertFalse(any(arg.startswith("-Dzxc=") for arg in step.cmd))
+
+            fake_stage0 = root / "stage0"
+            fake_stage0.write_text("bin", encoding="utf-8")
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "verify_tier1.py"),
+                    "--stage0",
+                    str(fake_stage0),
+                    "--zxc",
+                    str(explicit_zxc),
+                    "--skip-core",
+                    "--skip-cli",
+                    "--dry-run",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(f"-Dzxc={explicit_zxc.resolve()}", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

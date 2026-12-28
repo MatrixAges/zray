@@ -7,10 +7,10 @@
 
 ## Latest Completed Wave
 
-- [wave-671.md](waves/wave-671.md)：合入 `plan-671` Milestone 1（`genz` 叶子 `u8[]` 内联/堆溯源/过程间边界消除 `nbody 0.93x`、`utf8_valid.zx 0.70x`、`std:compress/inflate` `gzip_dec_bin 0.73x`、`std:compress/deflate` `gzip_enc_text 0.66x` & `gzip_enc_bin 0.98x`；`BT-22` BVR `3/3`、`BT-12` BVR `9/9`；单分区 `ReleaseSmall` 三阶段不动点 `14.52 MiB` / `15,229,376 B`，3x `smoke_stage1 10.44–10.55s / 255–256MB`，`zxc_fast 31,337,472 B`，晋升 `w671-stage3` 为新 `stage0`）。
+- [wave-672.md](waves/wave-672.md)：完成 `[x] DX-88`（`-Dzxc` 预编工具复用 + `packages/test` 默认 `.safe`，5 套测试连续 `< 4 GiB` RSS 且缓存 `47 GB -> 1.9 GB`）与 `[x] BT-22` / `[x] BT-12`（`level_two_table_wide.zx` `268L` 31 位带标签 1 路短+长链式匹配：`BT-22` BVR `3/3`、`BT-12` BVR `9/9` 与 `compress_gzip` `4/4` 全面过线——`utf8_validate_16mb 0.65x`、`nbody 0.92x`、`gzip_enc_text 0.77x`、`gzip_dec_text 0.92x`、`gzip_enc_bin 0.79x`、`gzip_dec_bin 0.71x`；维持 `w671-stage3` 不变）。
 
 ## Next Queue
 
-1. **`plan-672`**：解决 `[ ] DX-88`（`packages/test` Debug 缓存暴涨/复用预编 `zxc`）并调整 `level_two_table_wide.zx` 惰性匹配阈值压降 `gzip_dec_text` 孤立字面量，关闭 `[ ] BT-22` 与 `[ ] BT-12`。
-2. **后续队列**：`[ ] DX-86` 第一步、`[ ] DX-87`、`[ ] DX-84` 余项、`BT-13..20`/`BT-25..29`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+1. **`plan-673`**：推进 `[ ] DX-86` 第一步（同步非逃逸 `loop` 内允许对已声明 `mut` 形参/独占局部原地读写与透传，清除 `fused_fill.zx`/`fused_back.zx` 样板并用 `mut` 消除 `build_code.zx`/`emit_block.zx` 运行时 `cap!=0` 分叉）+ `[ ] DX-87`（清理 `rx/analysis/context/` 18 处 `copy(...).push(...)`）。
+2. **后续队列**：`[ ] DX-84` 余项、`BT-13..20`/`BT-25..29`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

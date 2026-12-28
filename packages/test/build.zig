@@ -17,12 +17,29 @@ fn defaultGeneratedPartitions(target: std.Build.ResolvedTarget, optimize: std.bu
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+
+    const optimize = b.option(
+        std.builtin.OptimizeMode,
+        "optimize",
+        "Prioritize performance, safety, or binary size",
+    ) orelse .safe;
+
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
+    const zxc = b.option([]const u8, "zxc", "Reuse an existing prebuilt zxc executable instead of compiling zxc") orelse "";
+
+    const resolved_zxc = if (zxc.len == 0 or std.fs.path.isAbsolute(zxc))
+        zxc
+
+    else blk: {
+        const cwd = std.process.currentPathAlloc(b.graph.io, b.allocator) catch @panic("unable to read the working directory");
+
+        break :blk std.fs.path.resolve(b.allocator, &.{ cwd, zxc }) catch @panic("OOM");
+    };
+
     const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (default 64 in Debug, min(max(cpus, 4), 4) in native Safe/Small/Fast, otherwise 0 = one unit)") orelse defaultGeneratedPartitions(target, optimize);
     const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
-    const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
+    const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0, .zxc = resolved_zxc, .@"generated-partitions" = partitions }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0, .zxc = resolved_zxc, .@"generated-partitions" = partitions });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = partitions });
     const test_step = b.step("test", "Run ZX conformance tests");
     const suites = @import("build/catalog.zig").load(b);
