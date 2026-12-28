@@ -1,0 +1,111 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_i32,
+    scalar_i64,
+    scalar_string,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { AnalyzeInput, Normalized, Piece } from "./model"
+
+export type Input = { source: AnalyzeInput, values?: u32[] }
+
+export type Output = Normalized
+
+export default function (in: Input): Output {
+    const { source, values } = in
+
+    const empty_pieces: Piece[] = []
+    const zero: u64 = 0
+
+    return loop({
+        pos: zero,
+        pieces: empty_pieces,
+        static_max: zero,
+        bounded: true,
+        has_float: false
+    }, {
+        while: s => s.pos < source.item_count,
+        next: s => {
+            const item: u64 = source.items[source.first_item + s.pos]
+
+            if (source.expression_kinds[item] == ExpressionKind.String) {
+                const str_idx: u64 = source.expression_lhs[item]
+                const lit = source.expression_strings[str_idx].bytes
+
+                if (lit.is_not_empty) {
+                    const last = s.pieces.last
+
+                    if (last.is_not_null && last.is_literal) {
+                        const merged = copy(last.bytes).concat(lit).value
+
+                        s.pieces[s.pieces.length - 1] = { ...last, bytes: merged }
+                    } else {
+                        s.pieces = s.pieces.push({
+                            is_literal: true,
+                            bytes: lit,
+                            expr_id: 0,
+                            scalar: scalar_string
+                        }).value
+                    }
+
+                    if (s.bounded) {
+                        s.static_max += lit.length
+                    }
+                }
+            } else {
+                const ty: u64 = source.expression_types[item]
+                const is_scalar = kind(source.types.kinds[ty]) == Kind.Scalar
+                const scalar = is_scalar ? source.types.first[ty] : scalar_string
+                const expr_id: u32 = values.is_not_null ? values[s.pos] : 0
+
+                s.pieces = s.pieces.push({
+                    is_literal: false,
+                    bytes: [],
+                    expr_id,
+                    scalar
+                }).value
+
+                const bound = scalarUpperBound(scalar)
+
+                if (bound.is_not_null && s.bounded) {
+                    s.static_max += bound
+                } else {
+                    s.bounded = false
+                }
+
+                if (scalar == scalar_f32 || scalar == scalar_f64) {
+                    s.has_float = true
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            pieces: s.pieces,
+            static_max: s.bounded ? s.static_max : null,
+            has_float: s.has_float
+        })
+    })
+}
+
+function scalarUpperBound(scalar: u32): u64? {
+    return match scalar {
+        scalar_bool => 5,
+        scalar_u8 => 3,
+        scalar_u16 => 5,
+        scalar_u32 => 10,
+        scalar_i32 => 11,
+        scalar_u64 => 20,
+        scalar_i64 => 20,
+        _ => null
+    }
+}

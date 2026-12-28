@@ -1,20 +1,30 @@
-import {
-    AstPayloadOwnership
-} from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { recordTplBuf } from "@/analysis/lower_state"
 import { effects } from "@/ast/rows"
 import { emitPublish } from "@lower_state/emit"
 
 import type { Output as Template } from "@/analysis/templates"
 import type { EmitState } from "@lower_state/emit"
+import type { TemplateContext } from "./sequence_run_model"
 
-export type Input = [EmitState, Template]
+export type Input = [
+    EmitState,
+    Template,
+    TemplateContext?,
+    bool?
+]
 
-export type Output = { emit: EmitState, value: u32 }
+export type Output = { emit: EmitState, value: u32, uses_scratch?: bool }
 
 export default function (in: Input): Output {
-    const [emit, output] = in
+    const [
+        emit,
+        output,
+        template_ctx,
+        scratch
+    ] = in
 
     requireAllocation(output.valid)
 
@@ -41,5 +51,37 @@ export default function (in: Input): Output {
         }
     })
 
-    return { emit: published_statements.state, value: output.root }
+    const next_emit = match {
+        output.used_stack_buf && template_ctx.is_not_null =>
+            recordUsedBuf(published_statements.state, template_ctx.id),
+        _ => published_statements.state
+    }
+
+    const uses_scratch: bool? = match {
+        output.uses_scratch => scratch,
+        _ => null
+    }
+
+    return { emit: next_emit, value: output.root, uses_scratch }
+}
+
+function recordUsedBuf(emit: EmitState, row: u32): EmitState {
+    const idx: u64 = row
+    const stack_templates = emit.lower.placement.stack_templates
+
+    if (idx >= stack_templates.length) {
+        return emit
+    }
+
+    const cap = stack_templates[idx]
+
+    if (cap.is_zero) {
+        return emit
+    }
+
+    return {
+        log: emit.log,
+        cache: emit.cache,
+        lower: recordTplBuf({ state: emit.lower, buf: { row, cap } })
+    }
 }

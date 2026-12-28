@@ -1,0 +1,290 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    address,
+    binary,
+    binding,
+    branch,
+    builtin,
+    field,
+    identifier,
+    integer,
+    result,
+    slice,
+    subscript,
+    tryValue,
+    tuple
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import {
+    addFn,
+    asType,
+    errorUnion,
+    methodCall,
+    objectValues,
+    stdPath
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export type Input = {
+    str_ptr_id: u32,
+    str_slice_ty: u32,
+    self_cptr: u32,
+    bytes16_ptr_ty: u32
+}
+
+export default function buildUmbraMethods(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: Input
+): void {
+    buildLen(s, symbols)
+    buildWithPtr(s, symbols, spec.str_ptr_id)
+    buildAsSlice(s, symbols, spec)
+    buildCopyKey(s, symbols, spec.str_ptr_id)
+}
+
+function buildLen(mut s: RuntimeState, symbols: Symbols): void {
+    const words = field(s.context, symbols.self_id, "words")
+    const w0 = subscript(s.context, words, symbols.zero)
+
+    const trunc = asType(
+        s.context,
+        symbols.u32_prim,
+        builtin(s.context, B.Truncate, [w0])
+    )
+
+    const len_usize = asType(s.context, symbols.usize_prim, trunc)
+
+    const body_start = stmtPos(s)
+
+    result(s.context, len_usize)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "len",
+        params: [{ name: "self", value: symbols.this_type }],
+        return_type: symbols.usize_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function buildWithPtr(mut s: RuntimeState, symbols: Symbols, str_ptr_id: u32): void {
+    const p_id = identifier(s.context, "p")
+    const words = field(s.context, symbols.self_id, "words")
+    const w0 = subscript(s.context, words, symbols.zero)
+
+    const p_int = asType(
+        s.context,
+        symbols.u64_prim,
+        builtin(s.context, B.IntFromPtr, [p_id])
+    )
+
+    const arr = tuple(s.context, [w0, p_int])
+    const obj = objectValues(s, { names: ["words"], values: [arr] })
+
+    const body_start = stmtPos(s)
+
+    result(s.context, obj)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "withPtr",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "p", value: str_ptr_id }
+        ],
+        return_type: symbols.this_type,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function buildAsSlice(mut s: RuntimeState, symbols: Symbols, spec: Input): void {
+    const n_id = identifier(s.context, "n")
+    const bytes_id = identifier(s.context, "bytes")
+    const p_id = identifier(s.context, "p")
+    const words = field(s.context, symbols.self_id, "words")
+    const w0 = subscript(s.context, words, symbols.zero)
+    const w1 = subscript(s.context, words, symbols.one)
+
+    const four = integer(s.context, 4)
+    const twelve = integer(s.context, 12)
+
+    const n_val = asType(
+        s.context,
+        symbols.u32_prim,
+        builtin(s.context, B.Truncate, [w0])
+    )
+
+    const n_le12 = binary(
+        s.context,
+        O.LessEqual,
+        n_id,
+        twelve
+    )
+
+    const end_idx = binary(
+        s.context,
+        O.Add,
+        four,
+        n_id
+    )
+
+    const words_addr = address(s.context, words)
+    const bytes_cast = builtin(s.context, B.PtrCast, [words_addr])
+    const inline_slc = slice(s.context, { target: bytes_id, start: four, end: end_idx })
+
+    const p_usize = asType(
+        s.context,
+        symbols.usize_prim,
+        builtin(s.context, B.Truncate, [w1])
+    )
+
+    const p_expr = builtin(s.context, B.PtrFromInt, [p_usize])
+    const heap_slc = slice(s.context, { target: p_id, start: symbols.zero, end: n_id })
+
+    const inl_start = stmtPos(s)
+
+    binding(
+        s.context,
+        { name: "bytes", type_expr: spec.bytes16_ptr_ty, value: bytes_cast }
+    )
+
+    result(s.context, inline_slc)
+
+    const inl_count = stmtPos(s) - inl_start
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "n", type_expr: symbols.usize_prim, value: n_val })
+
+    branch(s.context, {
+        condition: n_le12,
+        yes_start: inl_start,
+        yes_count: inl_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "p", type_expr: spec.str_ptr_id, value: p_expr })
+    result(s.context, heap_slc)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "asSlice",
+        params: [{ name: "self", value: spec.self_cptr }],
+        return_type: spec.str_slice_ty,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function buildCopyKey(mut s: RuntimeState, symbols: Symbols, str_ptr_id: u32): void {
+    const alloc_type = stdPath(s.context, ["mem", "Allocator"])
+
+    const ret_ty = errorUnion(
+        s,
+        { payload: symbols.this_type, errors: ["OutOfMemory"], inferred: false }
+    )
+
+    const n_id = identifier(s.context, "n")
+    const p_id = identifier(s.context, "p")
+    const dup_id = identifier(s.context, "dup")
+    const words = field(s.context, symbols.self_id, "words")
+    const w0 = subscript(s.context, words, symbols.zero)
+    const w1 = subscript(s.context, words, symbols.one)
+
+    const twelve = integer(s.context, 12)
+
+    const n_val = asType(
+        s.context,
+        symbols.u32_prim,
+        builtin(s.context, B.Truncate, [w0])
+    )
+
+    const n_le12 = binary(
+        s.context,
+        O.LessEqual,
+        n_id,
+        twelve
+    )
+
+    const p_usize = asType(
+        s.context,
+        symbols.usize_prim,
+        builtin(s.context, B.Truncate, [w1])
+    )
+
+    const p_expr = builtin(s.context, B.PtrFromInt, [p_usize])
+    const src_slc = slice(s.context, { target: p_id, start: symbols.zero, end: n_id })
+
+    const dupe_call = methodCall(
+        s.context,
+        symbols.allocator,
+        "dupe",
+        [symbols.u8_prim, src_slc]
+    )
+
+    const try_dupe = tryValue(s.context, dupe_call)
+    const dup_ptr = field(s.context, dup_id, "ptr")
+
+    const dup_int = asType(
+        s.context,
+        symbols.u64_prim,
+        builtin(s.context, B.IntFromPtr, [dup_ptr])
+    )
+
+    const arr = tuple(s.context, [w0, dup_int])
+    const ret_obj = objectValues(s, { names: ["words"], values: [arr] })
+
+    const ret_self_start = stmtPos(s)
+
+    result(s.context, symbols.self_id)
+
+    const ret_self_count = stmtPos(s) - ret_self_start
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "n", type_expr: symbols.usize_prim, value: n_val })
+
+    branch(s.context, {
+        condition: n_le12,
+        yes_start: ret_self_start,
+        yes_count: ret_self_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "p", type_expr: str_ptr_id, value: p_expr })
+    binding(s.context, { name: "dup", value: try_dupe })
+    result(s.context, ret_obj)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "copyKey",
+        params: [
+            { name: "self", value: symbols.this_type },
+            { name: "allocator", value: alloc_type }
+        ],
+        return_type: ret_ty,
+        body_start,
+        body_count,
+        exported: true
+    })
+}

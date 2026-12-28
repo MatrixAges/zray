@@ -1,17 +1,75 @@
 import integers from "std:integer"
 
-import { binary, builtin, conditional, field, identifier, text } from "@/ast/emit"
+import {
+    binary,
+    builtin,
+    conditional,
+    constSlice,
+    field,
+    identifier,
+    text
+} from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F,
     ExpressionsKind as K
 } from "@/printer/model"
-import { addConst, structType } from "@runtime_ast/mut"
+import { addConst, methodCall, structType } from "@runtime_ast/mut"
+
+import storedKeyHelpers from "./stored_key"
+import umbraStr from "./umbra_str"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
 
 export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
+    const umbra_struct = umbraStr(mut s, symbols)
+
+    const str_ty = constSlice(s.context, symbols.u8_prim)
+
+    const is_str_ty = binary(
+        s.context,
+        B.Equal,
+        symbols.k,
+        str_ty
+    )
+
+    const builtin_str = text(s.context, K.String, "builtin")
+    const builtin_mod = builtin(s.context, F.Import, [builtin_str])
+    const cpu_fld = field(s.context, builtin_mod, "cpu")
+    const arch_fld = field(s.context, cpu_fld, "arch")
+
+    const endian_call = methodCall(
+        s.context,
+        arch_fld,
+        "endian",
+        []
+    )
+
+    const little_tag = text(s.context, K.EnumLiteral, "little")
+
+    const is_little = binary(
+        s.context,
+        B.Equal,
+        endian_call,
+        little_tag
+    )
+
+    const is_str_key_val = binary(
+        s.context,
+        B.LogicalAnd,
+        is_str_ty,
+        is_little
+    )
+
+    const is_str_key_id = identifier(s.context, "is_str_key")
+    const umbra_id = identifier(s.context, "UmbraStr")
+
+    const stored_key_val = conditional(
+        s.context,
+        { condition: is_str_key_id, yes: umbra_id, no: symbols.k }
+    )
+
     const ti_v = builtin(s.context, F.TypeInfo, [symbols.v])
     const ptr_lit = text(s.context, K.EnumLiteral, "pointer")
 
@@ -55,6 +113,24 @@ export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
     const decls_start =
         s.source.declaration_base + integers.narrow(s.declarations.tags.length)
 
+    addConst(s, { name: "UmbraStr", value: umbra_struct, exported: false })
+
+    addConst(s, {
+        name: "is_str_key",
+        type_expr: symbols.bool_prim,
+        value: is_str_key_val,
+        exported: false
+    })
+
+    addConst(s, {
+        name: "StoredKey",
+        type_expr: symbols.type_prim,
+        value: stored_key_val,
+        exported: false
+    })
+
+    storedKeyHelpers(mut s, symbols, is_str_key_id)
+
     addConst(s, {
         name: "has_slice_val",
         type_expr: symbols.bool_prim,
@@ -65,7 +141,7 @@ export default function mapEntry(mut s: RuntimeState, symbols: Symbols): u32 {
     const entry_struct = structType(
         s,
         [
-            { name: "key", value: symbols.k },
+            { name: "key", value: symbols.stored_key },
             { name: "val", value: symbols.v },
             { name: "val_cap", value: val_cap_ty, default_value: val_cap_def }
         ]

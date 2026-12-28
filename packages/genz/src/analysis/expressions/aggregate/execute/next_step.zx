@@ -1,0 +1,45 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import nextChild from "./next_child"
+
+import type { Cursor } from "./sequence_run_model"
+
+export type Input = Cursor
+
+export type Output = { cursor: Cursor, child?: u32 }
+
+export default function (in: Input): Output {
+    if (in.index >= in.source.item_count) {
+        return { cursor: in, child: null }
+    }
+
+    if (in.source.kind != ExpressionKind.Template) {
+        return { cursor: in, child: nextChild(in) }
+    }
+
+    const head = in.source.items[in.source.first_item + in.index]
+
+    if (in.source.expression_kinds[head] != ExpressionKind.String) {
+        return { cursor: in, child: nextChild(in) }
+    }
+
+    const res = loop({ idx: in.index, values: copy(in.values) }, {
+        while: s =>
+            s.idx < in.source.item_count &&
+            in.source.expression_kinds[
+                in.source.items[in.source.first_item + s.idx]
+            ] == ExpressionKind.String,
+        next: s => {
+            s.values = s.values.push(0).value
+            s.idx += 1
+        }
+    })
+
+    const next_cursor: Cursor = { ...in, index: res.idx, values: res.values }
+
+    if (res.idx >= in.source.item_count) {
+        return { cursor: next_cursor, child: null }
+    }
+
+    return { cursor: next_cursor, child: nextChild(next_cursor) }
+}

@@ -1,35 +1,41 @@
-import { decimal_radix } from "core/const"
-
 import { fresh } from "../../ast"
 import {
     address,
-    emptyObject as options,
     fixedArray,
     identifier,
     integer,
     primitive,
-    slice,
-    standard,
-    text,
     undefined as undefinedValue,
     variable
 } from "../../ast/context"
-import { variable_aux, ExpressionsKind, ExpressionsPrimitive } from "../../printer/model"
-import {
-    digits_prefix,
-    decimal_buffer_length,
-    lower_case,
-    format_name,
-    print_int_name
-} from "./const"
+import { variable_aux, ExpressionsPrimitive } from "../../printer/model"
+import { invoke as memInvoke } from "../mem_runtime"
+import { decimal_buffer_length, digits_prefix, format_int_method } from "./const"
 
-import type { State, Node } from "../../ast/context"
+import type { Node, State } from "../../ast/context"
 
-export type Input = { state: State, value: u32 }
+export type Input = {
+    state: State,
+    value: u32,
+    shared_types: bool,
+    stack_buf?: u8[]
+}
 
 export type Output = Node
 
 export default function (in: Input): Output {
+    if (in.stack_buf.is_not_null) {
+        const buffer = identifier({ state: in.state, name: in.stack_buf })
+        const target = address({ state: buffer.state, value: buffer.id })
+
+        return memInvoke({
+            state: target.state,
+            shared: in.shared_types,
+            method: format_int_method,
+            args: [target.id, in.value]
+        })
+    }
+
     const name = fresh({ serial: in.state.serial, prefix: digits_prefix })
 
     const buffer = identifier({
@@ -39,39 +45,14 @@ export default function (in: Input): Output {
 
     const target = address({ state: buffer.state, value: buffer.id })
 
-    const radix = integer({ state: target.state, value: decimal_radix })
-
-    const lower = text({
-        state: radix.state,
-        kind: ExpressionsKind.EnumLiteral,
-        value: lower_case.bytes
+    const formatted = memInvoke({
+        state: target.state,
+        shared: in.shared_types,
+        method: format_int_method,
+        args: [target.id, in.value]
     })
 
-    const format_options = options(lower.state)
-
-    const length = standard({
-        state: format_options.state,
-        path: [format_name, print_int_name],
-        arguments: [
-            target.id,
-            in.value,
-            radix.id,
-            lower.id,
-            format_options.id
-        ],
-        fallible: false
-    })
-
-    const start = integer({ state: length.state, value: 0 })
-
-    const digits = slice({
-        state: start.state,
-        target: buffer.id,
-        start: start.id,
-        end: length.id
-    })
-
-    const capacity = integer({ state: digits.state, value: decimal_buffer_length })
+    const capacity = integer({ state: formatted.state, value: decimal_buffer_length })
 
     const element = primitive({ state: capacity.state, value: ExpressionsPrimitive.U8 })
 
@@ -91,5 +72,5 @@ export default function (in: Input): Output {
         value: initial.id
     })
 
-    return { state, id: digits.id }
+    return { state, id: formatted.id }
 }

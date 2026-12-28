@@ -77,9 +77,12 @@ export default function setSlow(mut s: RuntimeState, symbols: Symbols, env: Env)
         [symbols.self_id, symbols.allocator, env.excl_id]
     )
 
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+
     const body_start = stmtPos(s)
 
     coldHint(s.context)
+    binding(s.context, { name: "sk", value: to_sk })
 
     branch(s.context, {
         condition: prep.mask_zero,

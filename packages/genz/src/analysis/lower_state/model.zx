@@ -48,12 +48,16 @@ export type LowerFlags = {
     loop_state_in_place: bool
 }
 
+export type TplStackBuf = { row: u32, cap: u32 }
+
 export type PlacementState = {
     scratch_sites: bool?[],
     scratch_loops: u32[],
     store_backed: bool[],
     ephemeral_getters: bool[],
     proven_bounds: bool[],
+    stack_templates: u32[],
+    used_tpl_bufs: TplStackBuf[],
     used: u32
 }
 

@@ -1,0 +1,105 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "../ir/children"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    scope_expr: u32,
+    scope_first: u64,
+    binding_count: u64,
+    val_expr: u32,
+    count_refs: bool
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const val_idx: u64 = in.val_expr
+
+    if (in.expressions.kinds[val_idx] == ExpressionKind.Template) {
+        return in.val_expr
+    }
+
+    if (in.expressions.kinds[val_idx] != ExpressionKind.Reference) {
+        return null
+    }
+
+    const sym = in.expressions.lhs[val_idx]
+    const no_expr: u32 = 0
+
+    const found = loop({ b: 0, rhs: no_expr, matched: false }, {
+        while: s => !s.matched && s.b < in.binding_count,
+        next: s => {
+            const b_sym = decodeOptional(in.expressions.extra[in.scope_first + 1 + s.b])
+
+            if (b_sym.is_not_null && b_sym == sym) {
+                const candidate =
+                    in.expressions.extra[in.scope_first + 1 + in.binding_count + s.b]
+                const c_idx: u64 = candidate
+
+                if (in.expressions.kinds[c_idx] == ExpressionKind.Template) {
+                    s.rhs = candidate
+                    s.matched = true
+                }
+            }
+
+            s.b += 1
+        }
+    })
+
+    if (!found.matched) {
+        return null
+    }
+
+    if (in.count_refs && countSymbolRefs(in.expressions, in.scope_expr, sym) != 1) {
+        return null
+    }
+
+    return found.rhs
+}
+
+function countSymbolRefs(expressions: Expressions, root: u32, sym: u32): u64 {
+    const count = expressions.kinds.length
+    const visited = Array.filled(count, false)
+    const stack: u32[] = [root]
+
+    return loop({ visited, stack, refs: 0 }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const popped = s.stack.pop()
+            const item = popped[1]
+
+            s.stack = popped[0]
+
+            if (item.is_not_null) {
+                const idx: u64 = item
+
+                if (!s.visited[idx]) {
+                    s.visited[idx] = true
+
+                    if (
+                        expressions.kinds[idx] == ExpressionKind.Reference &&
+                            expressions.lhs[idx] == sym
+                    ) {
+                        s.refs += 1
+                    }
+
+                    const kids = children({ table: expressions, id: idx })
+
+                    s.stack = loop({ pos: 0, items: s.stack }, {
+                        while: k => k.pos < kids.length,
+                        next: k => {
+                            k.items = k.items.push(kids[k.pos]).value
+                            k.pos += 1
+                        },
+                        return: k => k.items
+                    })
+                }
+            }
+        },
+        return: s => s.refs
+    })
+}

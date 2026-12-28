@@ -1,0 +1,162 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    branch,
+    builtin,
+    call,
+    field,
+    identifier,
+    integer,
+    path,
+    result,
+    slice,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+import { addFn, asType } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function buildUmbraEql(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    str_ptr_id: u32
+): void {
+    const a_id = identifier(s.context, "a")
+    const b_id = identifier(s.context, "b")
+    const n_id = identifier(s.context, "n")
+    const ap_id = identifier(s.context, "ap")
+    const bp_id = identifier(s.context, "bp")
+
+    const a_words = field(s.context, a_id, "words")
+    const b_words = field(s.context, b_id, "words")
+    const a_w0 = subscript(s.context, a_words, symbols.zero)
+    const b_w0 = subscript(s.context, b_words, symbols.zero)
+    const a_w1 = subscript(s.context, a_words, symbols.one)
+    const b_w1 = subscript(s.context, b_words, symbols.one)
+
+    const four = integer(s.context, 4)
+    const twelve = integer(s.context, 12)
+
+    const w0_ne = binary(
+        s.context,
+        O.NotEqual,
+        a_w0,
+        b_w0
+    )
+
+    const w1_eq = binary(
+        s.context,
+        O.Equal,
+        a_w1,
+        b_w1
+    )
+
+    const n_val = asType(
+        s.context,
+        symbols.u32_prim,
+        builtin(s.context, B.Truncate, [a_w0])
+    )
+
+    const n_le12 = binary(
+        s.context,
+        O.LessEqual,
+        n_id,
+        twelve
+    )
+
+    const a_usize = asType(
+        s.context,
+        symbols.usize_prim,
+        builtin(s.context, B.Truncate, [a_w1])
+    )
+
+    const b_usize = asType(
+        s.context,
+        symbols.usize_prim,
+        builtin(s.context, B.Truncate, [b_w1])
+    )
+
+    const ap_expr = builtin(s.context, B.PtrFromInt, [a_usize])
+    const bp_expr = builtin(s.context, B.PtrFromInt, [b_usize])
+    const ap_tail = slice(s.context, { target: ap_id, start: four, end: n_id })
+    const bp_tail = slice(s.context, { target: bp_id, start: four, end: n_id })
+    const mem_eql = path(s.context, ["mem", "eqlBytes"])
+
+    const call_eql = call(
+        s.context,
+        mem_eql,
+        [ap_tail, bp_tail],
+        false
+    )
+
+    const ret_no_start = stmtPos(s)
+
+    result(s.context, symbols.no)
+
+    const ret_no_count = stmtPos(s) - ret_no_start
+
+    const ret_w1_start = stmtPos(s)
+
+    result(s.context, w1_eq)
+
+    const ret_w1_count = stmtPos(s) - ret_w1_start
+
+    const ret_yes_start = stmtPos(s)
+
+    result(s.context, symbols.yes)
+
+    const ret_yes_count = stmtPos(s) - ret_yes_start
+
+    const body_start = stmtPos(s)
+
+    branch(s.context, {
+        condition: w0_ne,
+        yes_start: ret_no_start,
+        yes_count: ret_no_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "n", type_expr: symbols.usize_prim, value: n_val })
+
+    branch(s.context, {
+        condition: n_le12,
+        yes_start: ret_w1_start,
+        yes_count: ret_w1_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    branch(s.context, {
+        condition: w1_eq,
+        yes_start: ret_yes_start,
+        yes_count: ret_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    binding(s.context, { name: "ap", type_expr: str_ptr_id, value: ap_expr })
+    binding(s.context, { name: "bp", type_expr: str_ptr_id, value: bp_expr })
+    result(s.context, call_eql)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "eql",
+        params: [
+            { name: "a", value: symbols.this_type },
+            { name: "b", value: symbols.this_type }
+        ],
+        return_type: symbols.bool_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

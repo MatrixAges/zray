@@ -1,0 +1,149 @@
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import { kind_scalar, scalar_string } from "core/type_table/const"
+
+import storageFree from "../placement_storage_free"
+
+import type { Source } from "../placement_model"
+
+export type Input = { source: Source, row: u64 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { source, row } = in
+
+    const ret: u64 = source.expressions.types[row]
+
+    if (
+        source.types.kinds[ret] != kind_scalar ||
+            source.types.first[ret] != scalar_string
+    ) {
+        return false
+    }
+
+    const callee: u64 = source.expressions.extra[source.expressions.lhs[row]]
+
+    if (!isCleanCallee(source, callee)) {
+        return false
+    }
+
+    return inputFreeSafe(source, callee)
+}
+
+function isCleanCallee(source: Source, callee: u64): bool {
+    const not_ext = callee < source.externals.length && source.externals[callee].is_null
+
+    const in_fn_bounds =
+        callee < source.pure.length && callee < source.local.length
+
+    const pure_or_local =
+        in_fn_bounds && (source.pure[callee] || source.local[callee])
+
+    const no_mut =
+        callee >= source.functions.mut_masks.length ||
+        source.functions.mut_masks[callee].is_zero
+
+    const has_body = callee < source.functions.expressions.length
+
+    return (
+        - not_ext
+        - and pure_or_local
+        - and no_mut
+        - and has_body
+    )
+}
+
+function inputFreeSafe(source: Source, start_fn: u64): bool {
+    const queue_init: { fn_id: u64, depth: u8 }[] = [{ fn_id: start_fn, depth: 0 }]
+    const visited_init: u64[] = [start_fn]
+
+    return loop({
+        queue: queue_init,
+        visited: visited_init,
+        cursor: 0,
+        safe: true
+    }, {
+        while: s => s.safe && s.cursor < s.queue.length,
+        next: s => {
+            const entry = s.queue[s.cursor]
+
+            s.cursor += 1
+
+            const exprs = source.functions.expressions[entry.fn_id]
+
+            const scan = loop({
+                row: 0,
+                safe: true,
+                queue: s.queue,
+                visited: s.visited
+            }, {
+                while: sc => sc.safe && sc.row < exprs.kinds.length,
+                next: sc => {
+                    const kind = exprs.kinds[sc.row]
+
+                    const blocked_kind = match kind {
+                        ExpressionKind.ListUpdate => true,
+                        ExpressionKind.MutProject => true,
+                        ExpressionKind.Transform => true,
+                        _ => false
+                    }
+
+                    if (blocked_kind) {
+                        sc.safe = false
+                    } else if (kind == ExpressionKind.ListOperation) {
+                        const op = decodeCollectionKind(exprs.extra[exprs.lhs[sc.row]])
+
+                        if (!isInputFreeListOp(op)) {
+                            sc.safe = false
+                        }
+                    } else if (kind == ExpressionKind.Call) {
+                        const sub: u64 = exprs.extra[exprs.lhs[sc.row]]
+                        const sub_free = storageFree([
+                            source.types,
+                            exprs.types[sc.row]
+                        ])
+
+                        const known_non_alloc =
+                            sub < source.callee_allocates.length &&
+                            !source.callee_allocates[sub]
+
+                        if (!isCleanCallee(source, sub)) {
+                            sc.safe = false
+                        } else if (!sub_free && !known_non_alloc) {
+                            if (entry.depth >= 2) {
+                                sc.safe = false
+                            } else if (!sc.visited.includes(sub)) {
+                                sc.visited = sc.visited.push(sub).value
+                                sc.queue = sc.queue.push({
+                                    fn_id: sub,
+                                    depth: entry.depth + 1
+                                }).value
+                            }
+                        }
+                    }
+
+                    sc.row += 1
+                }
+            })
+
+            s.safe = scan.safe
+            s.queue = scan.queue
+            s.visited = scan.visited
+        },
+        return: s => s.safe
+    })
+}
+
+function isInputFreeListOp(op: CollectionKind): bool {
+    return match op {
+        CollectionKind.Slice => true,
+        CollectionKind.MapGet => true,
+        CollectionKind.MapHas => true,
+        CollectionKind.SetHas => true,
+        CollectionKind.AssumeCapacitySlice => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        _ => false
+    }
+}

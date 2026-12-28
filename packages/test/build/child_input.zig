@@ -2,6 +2,7 @@ const std = @import("std");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-child-input", "Validate concurrent child process stdin and cleanup");
+    const generated_objects = compiler.builder.modules.get("generated_objects");
 
     const child = b.addExecutable(.{ .name = "child-input-fixture", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/standard/resources/child_input/child.zig"),
@@ -36,8 +37,11 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path("tests/standard/resources/child_input/compile.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
+
+    if (generated_objects) |objects| tool.root_module.addImport("zxc_generated_objects", objects);
 
     const compile = b.addRunArtifact(tool);
 

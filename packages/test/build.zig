@@ -928,7 +928,29 @@ pub fn build(b: *std.Build) void {
     });
 
     bt16_step.dependOn(&b.addRunArtifact(bt16_test).step);
+
+    const ju2_step = b.step("test-ju2", "Validate JU-2 SWAR formatInt, template stack-buffer normalization, and 16B UmbraStr Map/Set/State keys");
+
+    const ju2_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/ju2_template_umbra_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const ju2_test = b.addTest(.{
+        .name = "ju2-tests",
+        .root_module = ju2_mod,
+    });
+
+    ju2_step.dependOn(&b.addRunArtifact(ju2_test).step);
     test_step.dependOn(bt16_step);
+    test_step.dependOn(ju2_step);
     test_step.dependOn(cz1_step);
     test_step.dependOn(midend_opt_step);
     test_step.dependOn(@import("build/genz_mem_lowering.zig").add(b, compiler, target, optimize));

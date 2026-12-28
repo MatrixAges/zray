@@ -1,5 +1,6 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import { assignment, binding, branch, result, variable } from "@/ast/emit"
+import { callId } from "@runtime_ast/mut"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
@@ -34,6 +35,8 @@ export default function deleteBody(
     const { ids, exprs, erase } = spec
     const { env } = ids
 
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+
     const body_start = stmtPos(s)
 
     branch(s.context, {
@@ -44,6 +47,7 @@ export default function deleteBody(
         no_count: 0
     })
 
+    binding(s.context, { name: "sk", value: to_sk })
     binding(s.context, { name: "found_bucket", value: exprs.found_cond })
     binding(s.context, { name: "del_slot", value: exprs.del_slot_expr })
     binding(s.context, { name: "prev", type_expr: env.opt_v, value: exprs.prev_expr })

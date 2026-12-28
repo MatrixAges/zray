@@ -88,7 +88,7 @@ export default function getSlow(mut s: RuntimeState, symbols: Symbols): void {
         symbols.zero
     )
 
-    const eql_call = callId(s.context, "eqlKey", [entry_key, key_id])
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, key_id])
 
     const next_probe = probeNext(s, { step: step_id, g: g_id, gmask: gmask_id })
 
@@ -176,7 +176,7 @@ export default function getSlow(mut s: RuntimeState, symbols: Symbols): void {
         name: "getSlow",
         params: [
             { name: "self", value: symbols.this_type },
-            { name: "key", value: symbols.k },
+            { name: "key", value: symbols.stored_key },
             { name: "h", value: symbols.u64_prim },
             { name: "tag", value: symbols.u8_prim }
         ],

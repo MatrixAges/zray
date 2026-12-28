@@ -1,0 +1,60 @@
+import {
+    assignment,
+    binary,
+    binding,
+    builtin,
+    identifier,
+    integer
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function formatU64Ctz(
+    mut s: RuntimeState,
+    syms: Symbols,
+    word_id: u32,
+    base_val: u64
+): void {
+    const start_id = identifier(s.context, "start".bytes)
+    const off_id = identifier(s.context, "off".bytes)
+    const zeros_lit = base_val == 4 ? 0x3030_3030 : 0x3030_3030_3030_3030
+    const sentinel_lit = base_val == 4 ? 0x0100_0000 : 0x0100_0000_0000_0000
+
+    const mask_expr = binary(
+        s.context,
+        Op.BitOr,
+        binary(
+            s.context,
+            Op.BitXor,
+            word_id,
+            integer(s.context, zeros_lit)
+        ),
+        integer(s.context, sentinel_lit)
+    )
+
+    const off_expr = binary(
+        s.context,
+        Op.ShiftRight,
+        builtin(
+            s.context,
+            Fn.As,
+            [syms.usize_prim, builtin(s.context, Fn.Ctz, [mask_expr])]
+        ),
+        syms.three
+    )
+
+    const start_expr = binary(
+        s.context,
+        Op.Add,
+        integer(s.context, base_val),
+        off_id
+    )
+
+    binding(s.context, { name: "off", type_expr: syms.usize_prim, value: off_expr })
+    assignment(s.context, start_id, start_expr)
+}

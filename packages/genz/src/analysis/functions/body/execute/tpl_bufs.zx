@@ -1,0 +1,93 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import {
+    fixedArray,
+    initialize,
+    integer,
+    primitive,
+    undefined as undefinedValue,
+    variable
+} from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { ExpressionsPrimitive, variable_aux } from "@/printer/model"
+import { integer as formatInteger } from "@/printer/text"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = EmitState
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const bufs = in.lower.placement.used_tpl_bufs
+
+    if (bufs.is_empty) {
+        return { emit: in, span: 0 }
+    }
+
+    const built = loop({ state: initialize(emitOrigin(in)), pos: 0 }, {
+        while: s => s.pos < bufs.length && s.state.valid,
+        next: s => {
+            const item = bufs[s.pos]
+            const row_u64: u64 = item.row
+            const cap_u64: u64 = item.cap
+
+            const name = formatInteger({
+                output: copy("zx_tpl_buf_".bytes),
+                value: row_u64
+            })
+
+            const cap_expr = integer({ state: s.state, value: cap_u64 })
+
+            const u8_prim = primitive({
+                state: cap_expr.state,
+                value: ExpressionsPrimitive.U8
+            })
+
+            const arr_ty = fixedArray({
+                state: u8_prim.state,
+                length: cap_expr.id,
+                element: u8_prim.id
+            })
+
+            const undef = undefinedValue(arr_ty.state)
+
+            s.state = variable({
+                synthetic: variable_aux,
+                state: undef.state,
+                name,
+                type_expr: arr_ty.id,
+                value: undef.id
+            })
+
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+
+    requireAllocation(built.valid)
+
+    const start = in.log.stmt_count
+    const count: u32 = integers.narrow(built.statements.tags.length)
+
+    const published = emitPublish({
+        state: in,
+        publication: {
+            expression: {
+                source: built.expressions,
+                forms: built.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: built.statements,
+                variables: built.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published.state, span: packSpan({ start, len: count }) }
+}

@@ -4,11 +4,11 @@
 
     <Args in={Template.Input} out={Published.Output} />
 
-    <Call fn="@/analysis/lower_state/emit/origin" in={$in[2]} />
+    <Call fn="@/analysis/lower_state/emit.emitOrigin" in={$in[2]} />
 
     <Call
         fn="sequence_template_input"
-        in={[$in, $ctx.origin]}
+        in={[$in, $ctx.emitOrigin]}
     />
 
     <Call module="@/analysis/templates/build" />
@@ -17,7 +17,9 @@
         fn="publish_sequence_template"
         in={[
             $in[2],
-            $ctx.build
+            $ctx.build,
+            $in[3],
+            $in[0].scratch
         ]}
     />
 

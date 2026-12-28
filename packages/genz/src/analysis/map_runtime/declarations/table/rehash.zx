@@ -1,5 +1,6 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
+    address,
     assignment,
     binary,
     binding,
@@ -88,7 +89,8 @@ export default function rehash(mut s: RuntimeState, symbols: Symbols): void {
         symbols.one
     )
 
-    const hash_call = callId(s.context, "hashKey", [entry_key])
+    const entry_key_addr = address(s.context, entry_key)
+    const hash_call = callId(s.context, "hashStoredKey", [entry_key_addr])
     const h2_call = callId(s.context, "h2", [h_id])
     const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
     const match_em = callId(s.context, "matchByte", [ctrl_id, g_id, n128])

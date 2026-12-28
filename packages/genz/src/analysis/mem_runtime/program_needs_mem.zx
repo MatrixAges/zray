@@ -5,7 +5,14 @@ import {
     CollectionKind,
     ExpressionKind
 } from "core/expression_table/kinds"
-import { scalar_string, scalar_u8 } from "core/type_table/const"
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_string,
+    scalar_u8,
+    scalar_void
+} from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -28,7 +35,8 @@ export type MemNeeds = {
     copy_fixed: bool,
     eql: bool,
     order: bool,
-    sort: bool
+    sort: bool,
+    format_int: bool
 }
 
 export type Input = {
@@ -93,7 +101,8 @@ export default function (in: Input): Output {
             copy_fixed: needed,
             eql: needed,
             order: needed,
-            sort: needed
+            sort: needed,
+            format_int: has_string
         }
     }
 
@@ -113,7 +122,8 @@ export default function (in: Input): Output {
         copy_fixed: false,
         eql: in.has_maps || entry_cases,
         order: false,
-        sort: false
+        sort: false,
+        format_int: false
     })
 
     const functions = scan.functions
@@ -168,7 +178,7 @@ function complete(needs: MemNeeds): bool {
     const copies = needs.copy && needs.copy_bytes && needs.copy_fixed
     const comparisons = needs.eql && needs.order && needs.sort
 
-    return copies && comparisons
+    return copies && comparisons && needs.format_int
 }
 
 function scanExpressions(
@@ -235,6 +245,13 @@ function scanExpressions(
                 if (subject.is_not_null) {
                     s.needs.eql = needsEquality(types, exprs.types[subject])
                 }
+            } else if (tag == ExpressionKind.Template && !s.needs.format_int) {
+                s.needs.format_int = templateNeedsFormatInt(
+                    types,
+                    exprs,
+                    base,
+                    exprs.rhs[s.pos]
+                )
             }
 
             s.pos += 1
@@ -250,4 +267,38 @@ function needsEquality(types: ScanTypes, id: u32): bool {
         Kind.List => isByteType(types.kinds, types.first, types.first[id]),
         _ => false
     }
+}
+
+function templateNeedsFormatInt(
+    types: ScanTypes,
+    exprs: Expressions,
+    first: u64,
+    count: u64
+): bool {
+    return loop({ idx: 0, found: false }, {
+        while: s => !s.found && s.idx < count,
+        next: s => {
+            const item: u64 = exprs.extra[first + s.idx]
+            const ty: u64 = exprs.types[item]
+
+            if (kind(types.kinds[ty]) == Kind.Scalar) {
+                const scalar = types.first[ty]
+
+                const non_int = (
+                    - scalar == scalar_string
+                    - or scalar == scalar_bool
+                    - or scalar == scalar_f32
+                    - or scalar == scalar_f64
+                    - or scalar == scalar_void
+                )
+
+                if (!non_int) {
+                    s.found = true
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
 }

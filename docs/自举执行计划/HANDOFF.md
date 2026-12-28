@@ -7,10 +7,10 @@
 
 ## Latest Completed Wave
 
-- [wave-672.md](waves/wave-672.md)：完成 `[x] DX-88`（`-Dzxc` 预编工具复用 + `packages/test` 默认 `.safe`，5 套测试连续 `< 4 GiB` RSS 且缓存 `47 GB -> 1.9 GB`）与 `[x] BT-22` / `[x] BT-12`（`level_two_table_wide.zx` `268L` 31 位带标签 1 路短+长链式匹配：`BT-22` BVR `3/3`、`BT-12` BVR `9/9` 与 `compress_gzip` `4/4` 全面过线——`utf8_validate_16mb 0.65x`、`nbody 0.92x`、`gzip_enc_text 0.77x`、`gzip_dec_text 0.92x`、`gzip_enc_bin 0.79x`、`gzip_dec_bin 0.71x`；维持 `w671-stage3` 不变）。
+- [wave-673.md](waves/wave-673.md)：完成 `[x] JU-2`（通用模板裁剪、128 位 SWAR `formatInt`/`formatU64`、不外逃 `[<=128]u8` 序言栈缓冲、`str_join` 迭代 scratch 与 `Map`/`Set` 16B `UmbraStr` 键槽位 + `<State>` `<= 12B` 零拷贝晋升：`BT-14` `7/7` 全过，`u64_to_str 0.64x`、`str_push 1.00x`、`str_join 0.96x`、`map_str_insert 0.56x / 0.47x RSS`；`test-ju2`、`test-loop-string-copy`、`test-ownership-contracts`、`test-standard-resources` 与 `STAGE1_SMOKE=PASS` 全过）。
 
 ## Next Queue
 
-1. **`plan-673`**：推进 `[ ] DX-86` 第一步（同步非逃逸 `loop` 内允许对已声明 `mut` 形参/独占局部原地读写与透传，清除 `fused_fill.zx`/`fused_back.zx` 样板并用 `mut` 消除 `build_code.zx`/`emit_block.zx` 运行时 `cap!=0` 分叉）+ `[ ] DX-87`（清理 `rx/analysis/context/` 18 处 `copy(...).push(...)`）。
-2. **后续队列**：`[ ] DX-84` 余项、`BT-13..20`/`BT-25..29`、`SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+1. **`plan-674`**：实施 `[ ] JU-1`（`std:json` 编译期单遍零拷贝强类型 `decode`/`tryDecode`/`encode`/`encodePretty`，3 轨严格互斥并发：A 类型推导、B `std:json` SWAR 原语、C `genz` `json_codec` AST 生成）。
+2. **后续队列**：`[ ] JU-3`（3-stage `stage0` 晋升 + `BT-14` 收口）→ `[ ] JU-4` → `[ ] DX-86` / `[ ] DX-87` / `[ ] DX-84` 余项 / `BT-13..20` / `BT-25..29` / `SH-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

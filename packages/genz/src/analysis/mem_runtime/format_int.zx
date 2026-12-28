@@ -1,0 +1,137 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    binary,
+    binding,
+    builtin,
+    comptime,
+    conditional,
+    field,
+    fixedArray,
+    identifier,
+    integer,
+    pointer,
+    result,
+    text,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind,
+    ExpressionsUnaryOperator as UnaryOp
+} from "@/printer/model"
+import { addFn, callId } from "@runtime_ast/mut"
+
+import formatIntHelpers from "./format_int_helpers"
+import formatU64 from "./format_u64"
+import formatU64Scalar from "./format_u64_scalar"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function formatInt(mut s: RuntimeState, syms: Symbols): void {
+    formatIntHelpers(s, syms)
+    formatU64Scalar(s, syms)
+    formatU64(s, syms)
+
+    const twenty_four = integer(s.context, 24)
+    const buf_arr_ty = fixedArray(s.context, twenty_four, syms.u8_prim)
+    const buf_ptr_ty = pointer(s.context, buf_arr_ty)
+
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const t_id = identifier(s.context, "T".bytes)
+    const info_id = identifier(s.context, "info".bytes)
+    const neg_id = identifier(s.context, "neg".bytes)
+    const v_id = identifier(s.context, "v".bytes)
+
+    const typeof_val = builtin(s.context, Fn.TypeOf, [val_id])
+    const typeinfo_t = builtin(s.context, Fn.TypeInfo, [t_id])
+
+    const ct_tag = text(s.context, ExpressionsKind.EnumLiteral, "comptime_int".bytes)
+
+    const is_ct = comptime(
+        s.context,
+        binary(
+            s.context,
+            Op.Equal,
+            info_id,
+            ct_tag
+        )
+    )
+
+    const info_int = field(s.context, info_id, "int".bytes)
+    const signedness = field(s.context, info_int, "signedness".bytes)
+    const signed_tag = text(s.context, ExpressionsKind.EnumLiteral, "signed".bytes)
+
+    const is_signed = comptime(
+        s.context,
+        binary(
+            s.context,
+            Op.Equal,
+            signedness,
+            signed_tag
+        )
+    )
+
+    const val_lt_0 = binary(
+        s.context,
+        Op.Less,
+        val_id,
+        syms.zero
+    )
+
+    const signed_neg = conditional(
+        s.context,
+        { condition: is_signed, yes: val_lt_0, no: syms.no }
+    )
+
+    const neg_expr = conditional(
+        s.context,
+        { condition: is_ct, yes: val_lt_0, no: signed_neg }
+    )
+
+    const neg_val = unary(s.context, UnaryOp.Negate, val_id)
+
+    const ct_abs = conditional(
+        s.context,
+        { condition: val_lt_0, yes: neg_val, no: val_id }
+    )
+
+    const v_ct = builtin(s.context, Fn.IntCast, [ct_abs])
+    const abs_rt = builtin(s.context, Fn.Abs, [val_id])
+    const v_signed = builtin(s.context, Fn.IntCast, [abs_rt])
+    const v_unsigned = builtin(s.context, Fn.IntCast, [val_id])
+
+    const v_rt = conditional(
+        s.context,
+        { condition: is_signed, yes: v_signed, no: v_unsigned }
+    )
+
+    const v_expr = conditional(s.context, { condition: is_ct, yes: v_ct, no: v_rt })
+    const format_call = callId(s.context, "formatU64", [buf_id, v_id, neg_id])
+
+    const body_start = stmtPos(s)
+
+    binding(s.context, { name: "T", value: typeof_val })
+    binding(s.context, { name: "info", value: typeinfo_t })
+    binding(s.context, { name: "neg", type_expr: syms.bool_prim, value: neg_expr })
+    binding(s.context, { name: "v", type_expr: syms.u64_prim, value: v_expr })
+    result(s.context, format_call)
+
+    const body_count = stmtPos(s) - body_start
+    const exported = s.source.exported
+
+    addFn(s, {
+        name: "formatInt",
+        params: [
+            { name: "buf", value: buf_ptr_ty },
+            { name: "value", value: syms.anytype_prim }
+        ],
+        return_type: syms.u8_const_slice,
+        body_start,
+        body_count,
+        inlined: true,
+        exported
+    })
+}

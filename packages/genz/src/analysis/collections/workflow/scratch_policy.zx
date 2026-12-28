@@ -1,0 +1,46 @@
+import { CollectionKind } from "./model"
+import { Progress } from "./run_model"
+
+import type { Input as Prepared } from "./model"
+
+export type Input = Progress
+
+export type Output = bool?
+
+export default function (in: Input): Output {
+    return match in {
+        Progress.Target(op) => targetUsesScratch(op),
+        _ => null
+    }
+}
+
+function targetUsesScratch(op: Prepared): bool? {
+    if (op.scratch.is_null || op.removed_only) {
+        return null
+    }
+
+    if (isNonAllocatingKind(op.kind) || isInPlacePlainReorder(op)) {
+        return null
+    }
+
+    return op.scratch
+}
+
+function isNonAllocatingKind(kind: CollectionKind): bool {
+    return match kind {
+        CollectionKind.AssumeCapacitySlice => true,
+        CollectionKind.AppendSliceAssumeCapacity => true,
+        CollectionKind.AppendAssumeCapacity => true,
+        CollectionKind.Slice => true,
+        CollectionKind.Pop => true,
+        _ => false
+    }
+}
+
+function isInPlacePlainReorder(op: Prepared): bool {
+    if (op.represented || !op.in_place) {
+        return false
+    }
+
+    return op.kind == CollectionKind.Sort || op.kind == CollectionKind.Reverse
+}

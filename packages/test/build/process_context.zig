@@ -2,6 +2,7 @@ const std = @import("std");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-process-context", "Validate process context APIs and independent IO capability forwarding");
+    const generated_objects = compiler.builder.modules.get("generated_objects");
 
     for ([_][]const u8{ "argv", "environment", "cwd" }) |name| {
         const tests = b.addTest(.{ .root_module = b.createModule(.{
@@ -19,8 +20,11 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path("tests/standard/resources/process/compile.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
+
+    if (generated_objects) |objects| tool.root_module.addImport("zxc_generated_objects", objects);
 
     for ([_][]const u8{ "none", "io", "process", "both" }) |mode| {
         const compile = b.addRunArtifact(tool);

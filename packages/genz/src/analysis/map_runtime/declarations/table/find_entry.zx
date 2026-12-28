@@ -13,6 +13,7 @@ export default function findEntry(mut s: RuntimeState, symbols: Symbols): void {
 
     const ids = idents(s.context, [
         "key",
+        "sk",
         "h",
         "tag",
         "gmask",
@@ -23,13 +24,14 @@ export default function findEntry(mut s: RuntimeState, symbols: Symbols): void {
     ])
 
     const key_id = ids[0]
-    const h_id = ids[1]
-    const tag_id = ids[2]
-    const gmask_id = ids[3]
-    const g_id = ids[4]
-    const ms_id = ids[5]
-    const b_id = ids[6]
-    const slot_id = ids[7]
+    const sk_id = ids[1]
+    const h_id = ids[2]
+    const tag_id = ids[3]
+    const gmask_id = ids[4]
+    const g_id = ids[5]
+    const ms_id = ids[6]
+    const b_id = ids[7]
+    const slot_id = ids[8]
 
     const n15 = integer(s.context, 15)
     const n128 = integer(s.context, 128)
@@ -67,6 +69,7 @@ export default function findEntry(mut s: RuntimeState, symbols: Symbols): void {
         n15
     )
 
+    const to_sk = callId(s.context, "toStoredKey", [key_id])
     const hash_call = callId(s.context, "hashKey", [key_id])
     const h2_call = callId(s.context, "h2", [h_id])
     const init_g = probeInit(s.context, symbols, { h: h_id, mask: gmask_id })
@@ -99,13 +102,13 @@ export default function findEntry(mut s: RuntimeState, symbols: Symbols): void {
         symbols.zero
     )
 
-    const eql_call = callId(s.context, "eqlKey", [entry_key, key_id])
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, sk_id])
 
     const slow_call = methodCall(
         s.context,
         symbols.self_id,
         "getSlow",
-        [key_id, h_id, tag_id]
+        [sk_id, h_id, tag_id]
     )
 
     const ret_null_start = stmtPos(s)
@@ -157,6 +160,7 @@ export default function findEntry(mut s: RuntimeState, symbols: Symbols): void {
         no_count: 0
     })
 
+    binding(s.context, { name: "sk", value: to_sk })
     binding(s.context, { name: "h", value: hash_call })
     binding(s.context, { name: "tag", value: h2_call })
     binding(s.context, { name: "gmask", type_expr: symbols.u32_prim, value: gmask_expr })

@@ -531,11 +531,15 @@ test "RX Loop callThread recycles scratch arena in O(1) across 1000 iterations w
 fn checkReadOnlyExternalUsesIterationScratch(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- read-only external entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
+    const uses_iter = std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_arena") != null and
+        std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") != null and
+        std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null;
+
+    const uses_stack = std.mem.indexOf(u8, bundle.entry.source, "formatInt(") != null;
+
+    try std.testing.expect(uses_iter or uses_stack);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocator.alloc(u8,") == null);
 }
 
 test "ZX loop read-only external call without opaque handle uses zx_iteration_allocator in O(1) memory" {
@@ -629,8 +633,12 @@ test "ZX loop read-only external call without opaque handle uses zx_iteration_al
 fn checkOpaqueExternalRemainsDurable(bundle: *const compiler.zig.ModuleBundle) !void {
     errdefer std.debug.print("--- opaque external entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") == null);
+    const uses_durable_alloc =
+        std.mem.indexOf(u8, bundle.entry.source, "allocator.alloc(u8,") != null or
+        std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") != null;
+
+    try std.testing.expect(uses_durable_alloc);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator") == null);
 }
 
 test "ZX loop external call with opaque ref handle conservatively escapes temporary slices to durable allocator" {

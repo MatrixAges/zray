@@ -12,6 +12,7 @@ import { func_escape, func_local } from "../placement_const"
 import classify from "../placement_observes"
 import { Use } from "../placement_observes"
 import storageFree from "../placement_storage_free"
+import isScalarStringSafeCall from "./scalar_call_safe"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Input as Placement } from "../placement_model"
@@ -141,9 +142,17 @@ export default function (in: Input): Output {
 
                             if (cur.owned[c] && has_storage[c]) {
                                 const pkind = expressions.kinds[p]
-                                const call_blocks =
-                                    pkind == ExpressionKind.Call &&
-                                    (has_storage[p] || use != Use.Read)
+                                const is_call = pkind == ExpressionKind.Call
+                                const call_needs_block = has_storage[p] || use != Use.Read
+
+                                const safe_str_call =
+                                    is_call && isScalarStringSafeCall({ source, row: p })
+
+                                const call_blocks = (
+                                    - is_call
+                                    - and call_needs_block
+                                    - and !safe_str_call
+                                )
                                 const list_blocks =
                                     pkind == ExpressionKind.ListOperation &&
                                     use == Use.Borrow

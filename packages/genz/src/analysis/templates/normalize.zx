@@ -1,0 +1,23 @@
+import analyze from "./analyze"
+
+import type { Input as Source, Normalized } from "./model"
+
+export type Input = Source
+
+export type Output = Normalized
+
+export default function (in: Input): Output {
+    return analyze({
+        source: in.pick(
+            "types",
+            "expression_types",
+            "expression_kinds",
+            "expression_lhs",
+            "expression_strings",
+            "items",
+            "first_item",
+            "item_count"
+        ),
+        values: in.values
+    })
+}

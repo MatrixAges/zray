@@ -1,4 +1,4 @@
-import type { PlacementState as Output } from "./model"
+import type { PlacementState as Output, TplStackBuf } from "./model"
 
 export type Input = {}
 
@@ -6,6 +6,7 @@ export default function (in: Input): Output {
     const empty_bools: bool[] = []
     const empty_opt_bools: bool?[] = []
     const empty_ids: u32[] = []
+    const empty_bufs: TplStackBuf[] = []
 
     return {
         scratch_sites: empty_opt_bools,
@@ -13,6 +14,8 @@ export default function (in: Input): Output {
         store_backed: empty_bools,
         ephemeral_getters: empty_bools,
         proven_bounds: empty_bools,
+        stack_templates: empty_ids,
+        used_tpl_bufs: empty_bufs,
         used: 0
     }
 }

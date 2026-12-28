@@ -1,7 +1,7 @@
 import { stmtPos } from "@/analysis/runtime_ast"
-import { assignment, binary, object, subscript } from "@/ast/emit"
+import { assignment, binary, field, object, subscript, tryValue } from "@/ast/emit"
 import { ExpressionsBinaryOperator } from "@/printer/model"
-import { appendFields } from "@runtime_ast/mut"
+import { appendFields, callId } from "@runtime_ast/mut"
 
 import promoteEntryField from "./promote_entry_field"
 import promoteEpochGuards from "./promote_epoch_guards"
@@ -54,19 +54,21 @@ export default function promoteEpochLoop(
         ac_fn: spec.ac_fn
     })
 
-    const prom_key = promoteEntryField(s.context, {
-        type_id: symbols.k,
-        dst: spec.dst,
-        src_arena: spec.src_arena,
-        map: spec.map,
-        map_alloc: spec.map_alloc,
-        self_entries: spec.self_entries,
-        i: spec.i,
-        field_name: "key",
-        stats: spec.stats,
-        claim: spec.claim,
-        promote_fn: spec.promote_fn
-    })
+    const entry_at = subscript(s.context, spec.self_entries, spec.i)
+    const raw_key = field(s.context, entry_at, "key")
+
+    const prom_key_call = callId(s.context, "promoteStoredKey", [
+        spec.dst,
+        spec.src_arena,
+        spec.map,
+        spec.map_alloc,
+        raw_key,
+        spec.stats,
+        spec.claim,
+        spec.promote_fn
+    ])
+
+    const prom_key = tryValue(s.context, prom_key_call)
 
     const prom_val = promoteEntryField(s.context, {
         type_id: symbols.v,

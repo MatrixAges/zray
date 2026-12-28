@@ -38,19 +38,24 @@
                 unboxed: $in.projection.unboxed,
                 element_storage: $in.projection.element_storage,
                 state_elements: $in.projection.state_elements,
-                scratch: $in.scratch
+                scratch: $in.scratch,
+                template_ctx: {
+                    id: $in.id,
+                    shared_types: $in.update.shared,
+                    expression_strings: $in.expressions.strings
+                }
             }}
         />
 
-        <Call fn="@/analysis/expressions/aggregate/execute/sequence_dispatch" />
+        <Call fn="dispatch_sequence" />
 
-        <If on={$ctx.header.kind != Parallel.ExpressionKind.Tuple}>
+        <If on={$ctx.header.kind == Parallel.ExpressionKind.List}>
             <Call
                 fn="with_scratch"
                 in={[
                     {
-                        ...$ctx.sequence_dispatch.dispatch,
-                        emit: $ctx.sequence_dispatch.emit
+                        ...$ctx.dispatch_sequence.dispatch,
+                        emit: $ctx.dispatch_sequence.emit
                     },
                     $in.scratch
                 ]}
@@ -61,15 +66,15 @@
 
         <Return
             value={{
-                ...$ctx.sequence_dispatch.dispatch,
-                emit: $ctx.sequence_dispatch.emit
+                ...$ctx.dispatch_sequence.dispatch,
+                emit: $ctx.dispatch_sequence.emit
             }}
         />
     </If>
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Index}>
         <Call
-            fn="@/analysis/expressions/evaluate/read_request"
+            fn="@/analysis/expressions/evaluate.readRequest"
             in={{
                 shared: $in.update.shared,
                 emit: $ctx.type_expression.state,
@@ -98,14 +103,14 @@
         />
 
         <Call
-            fn="@/analysis/expressions/read/prepare"
-            in={{ ...$ctx.read_request, action: Parallel.ReadAction.Index }}
+            fn="@/analysis/expressions/read.prepare"
+            in={{ ...$ctx.readRequest, action: Parallel.ReadAction.Index }}
         />
 
-        <Call fn="@/analysis/expressions/read/dispatch" />
+        <Call fn="dispatch_read" />
 
         <Return
-            value={{ ...$ctx.dispatch.dispatch, emit: $ctx.dispatch.emit }}
+            value={{ ...$ctx.dispatch_read.dispatch, emit: $ctx.dispatch_read.emit }}
         />
     </If>
 
@@ -211,11 +216,11 @@
         />
 
         <Call
-            fn="@/analysis/collections/workflow/dispatch"
+            fn="dispatch_workflow"
             in={{ outcome: $ctx.lower, comparisons: $in.comparisons }}
         />
 
-        <Return value={$ctx.dispatch} />
+        <Return value={$ctx.dispatch_workflow} />
     </If>
 
     <Return

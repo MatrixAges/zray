@@ -1,0 +1,233 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    binding,
+    branch,
+    branchIf,
+    builtin,
+    fixedArray,
+    identifier,
+    integer,
+    pointer,
+    result,
+    slice,
+    subscript,
+    variable,
+    whileLoop
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn
+} from "@/printer/model"
+import { addFn } from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "./model"
+
+export default function formatU64Scalar(mut s: RuntimeState, syms: Symbols): void {
+    const digits2_id = identifier(s.context, "digits2".bytes)
+    const buf_id = identifier(s.context, "buf".bytes)
+    const val_id = identifier(s.context, "value".bytes)
+    const neg_id = identifier(s.context, "neg".bytes)
+    const v_id = identifier(s.context, "v".bytes)
+    const pos_id = identifier(s.context, "pos".bytes)
+    const q_id = identifier(s.context, "q".bytes)
+    const r_id = identifier(s.context, "r".bytes)
+
+    const ten = integer(s.context, 10)
+    const twenty_four = integer(s.context, 24)
+    const forty_five = integer(s.context, 45)
+    const forty_eight = integer(s.context, 48)
+    const hundred = integer(s.context, 100)
+    const buf_arr_ty = fixedArray(s.context, twenty_four, syms.u8_prim)
+    const buf_ptr_ty = pointer(s.context, buf_arr_ty)
+
+    const while_cond = binary(
+        s.context,
+        Op.GreaterEqual,
+        v_id,
+        hundred
+    )
+
+    const q_expr = binary(
+        s.context,
+        Op.Divide,
+        v_id,
+        hundred
+    )
+
+    const r_expr = binary(
+        s.context,
+        Op.Subtract,
+        v_id,
+        binary(
+            s.context,
+            Op.Multiply,
+            q_id,
+            hundred
+        )
+    )
+
+    const r_usize = builtin(
+        s.context,
+        Fn.As,
+        [syms.usize_prim, builtin(s.context, Fn.IntCast, [r_id])]
+    )
+
+    const r_idx0 = binary(
+        s.context,
+        Op.Multiply,
+        r_usize,
+        syms.two
+    )
+
+    const r_idx1 = binary(
+        s.context,
+        Op.Add,
+        r_idx0,
+        syms.one
+    )
+
+    const pos_m2 = binary(
+        s.context,
+        Op.Subtract,
+        pos_id,
+        syms.two
+    )
+
+    const pos_m1 = binary(
+        s.context,
+        Op.Subtract,
+        pos_id,
+        syms.one
+    )
+
+    const pos_p1 = binary(
+        s.context,
+        Op.Add,
+        pos_id,
+        syms.one
+    )
+
+    const buf_pos = subscript(s.context, buf_id, pos_id)
+    const buf_pos_p1 = subscript(s.context, buf_id, pos_p1)
+    const while_start = stmtPos(s)
+
+    binding(s.context, { name: "q", value: q_expr })
+    binding(s.context, { name: "r", value: r_expr })
+    assignment(s.context, v_id, q_id)
+    assignment(s.context, pos_id, pos_m2)
+    assignment(s.context, buf_pos, subscript(s.context, digits2_id, r_idx0))
+    assignment(s.context, buf_pos_p1, subscript(s.context, digits2_id, r_idx1))
+
+    const while_count = stmtPos(s) - while_start
+
+    const ge_10 = binary(
+        s.context,
+        Op.GreaterEqual,
+        v_id,
+        ten
+    )
+
+    const v_usize = builtin(
+        s.context,
+        Fn.As,
+        [syms.usize_prim, builtin(s.context, Fn.IntCast, [v_id])]
+    )
+
+    const v_idx0 = binary(
+        s.context,
+        Op.Multiply,
+        v_usize,
+        syms.two
+    )
+
+    const v_idx1 = binary(
+        s.context,
+        Op.Add,
+        v_idx0,
+        syms.one
+    )
+
+    const two_start = stmtPos(s)
+
+    assignment(s.context, pos_id, pos_m2)
+    assignment(s.context, buf_pos, subscript(s.context, digits2_id, v_idx0))
+    assignment(s.context, buf_pos_p1, subscript(s.context, digits2_id, v_idx1))
+
+    const two_count = stmtPos(s) - two_start
+
+    const v_u8 = builtin(
+        s.context,
+        Fn.As,
+        [syms.u8_prim, builtin(s.context, Fn.Truncate, [v_id])]
+    )
+
+    const ascii_digit = binary(
+        s.context,
+        Op.Add,
+        forty_eight,
+        v_u8
+    )
+
+    const one_start = stmtPos(s)
+
+    assignment(s.context, pos_id, pos_m1)
+    assignment(s.context, buf_pos, ascii_digit)
+
+    const one_count = stmtPos(s) - one_start
+    const neg_start = stmtPos(s)
+
+    assignment(s.context, pos_id, pos_m1)
+    assignment(s.context, buf_pos, forty_five)
+
+    const neg_count = stmtPos(s) - neg_start
+
+    const ret_slice = slice(
+        s.context,
+        { target: buf_id, start: pos_id, end: twenty_four }
+    )
+
+    const body_start = stmtPos(s)
+
+    variable(s.context, { name: "v", type_expr: syms.u64_prim, value: val_id })
+    variable(s.context, { name: "pos", type_expr: syms.usize_prim, value: twenty_four })
+
+    whileLoop(
+        s.context,
+        { condition: while_cond, body_start: while_start, body_count: while_count }
+    )
+
+    branch(s.context, {
+        condition: ge_10,
+        yes_start: two_start,
+        yes_count: two_count,
+        no_start: one_start,
+        no_count: one_count
+    })
+
+    branchIf(
+        s.context,
+        neg_id,
+        neg_start,
+        neg_count
+    )
+
+    result(s.context, ret_slice)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "formatU64Scalar",
+        params: [
+            { name: "buf", value: buf_ptr_ty },
+            { name: "value", value: syms.u64_prim },
+            { name: "neg", value: syms.bool_prim }
+        ],
+        return_type: syms.u8_const_slice,
+        body_start,
+        body_count,
+        exported: false
+    })
+}

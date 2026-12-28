@@ -1,0 +1,34 @@
+import { PendingState } from "./model"
+
+import type { SequenceDispatch as Input } from "@expr_analysis/aggregate/execute"
+import type { EmitState } from "@lower_state/emit"
+import type { Dispatch } from "./model"
+
+export type Output = { emit: EmitState, dispatch: Dispatch.Omit("emit") }
+
+export default function (in: Input): Output {
+    const child = in.child
+    const progress = in.progress
+
+    if (child.is_not_null && progress.is_not_null) {
+        return {
+            emit: in.emit,
+            dispatch: {
+                pending: PendingState.Sequence(progress),
+                work: { expression: { id: child, layout: false } },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+    }
+
+    return {
+        emit: in.emit,
+        dispatch: {
+            expression: in.expression,
+            used_scratch: in.used_scratch,
+            uses_context: false,
+            uses_io: false
+        }
+    }
+}

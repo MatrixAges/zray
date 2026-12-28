@@ -9,7 +9,7 @@ import {
     whileLoop
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-import { idents } from "@runtime_ast/mut"
+import { callId, idents } from "@runtime_ast/mut"
 
 import getOrPutCow from "./get_or_put_cow"
 import grow from "./get_or_put_grow"
@@ -89,7 +89,11 @@ export default function getOrPutSlow(
 
     insert(s.context, { exprs: e, bucket, growth })
 
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+
     const start = stmtPos(s)
+
+    binding(s.context, { name: "sk", value: to_sk })
 
     branch(s.context, {
         condition: cow.condition,

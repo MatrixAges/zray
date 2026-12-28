@@ -157,11 +157,14 @@ export default function prepare(mut s: RuntimeState, needs: MemNeeds): Symbols {
     const t_slice = wrapper(s, ExpressionsKind.MutableSlice, t)
 
     const byte_copy = needs.copy_bytes || needs.copy_fixed
-    const emit_simd = byte_copy || needs.eql || needs.order
+    const emit_vec16 = byte_copy || needs.eql || needs.order
+    const emit_simd = emit_vec16 || needs.format_int
 
     if (emit_simd) {
         addConst(s, { name: "use_simd", value: use_simd_val, exported: false })
+    }
 
+    if (emit_vec16) {
         addConst(s, { name: "Vec16", value: vec16_val, exported: false })
     }
 

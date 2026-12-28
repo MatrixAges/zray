@@ -2154,7 +2154,7 @@ fn checkNonStoreTemplateScratch(bundle: *const compiler.zig.ModuleBundle) !void 
 
     errdefer std.debug.print("--- missing template iteration scratch in entry ---\n{s}\n", .{bundle.entry.source});
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.alloc(u8,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocPrint(zx_iteration_allocator,") != null);
 }
 
@@ -2174,8 +2174,8 @@ fn checkEscapingTemplateAndListSplit(bundle: *const compiler.zig.ModuleBundle) !
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".Arena.init(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".rewindRetainingCapacity()") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, ".reset(.retain_capacity)") == null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(zx_iteration_allocator,") != null);
-    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "concat(allocator,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.alloc(u8,") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "allocator.alloc(u8,") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zx_iteration_allocator.dupe(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, " allocator.dupe(") != null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "zxc_context") == null);

@@ -9,6 +9,7 @@ import {
     variable,
     whileLoop
 } from "@/ast/emit"
+import { callId } from "@runtime_ast/mut"
 
 import { probeNext } from "../ast"
 import setFastExprs from "./set_fast_exprs"
@@ -137,8 +138,11 @@ export default function setFast(
         { step: spec.step_id, g: spec.g_id, gmask: spec.gmask_id }
     )
 
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
+
     const start = next_probe.start + next_probe.count
 
+    binding(s.context, { name: "sk", value: to_sk })
     binding(s.context, { name: "h", value: spec.hash_call })
     binding(s.context, { name: "tag", value: spec.h2_call })
 

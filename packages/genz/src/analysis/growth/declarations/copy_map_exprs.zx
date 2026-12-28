@@ -2,8 +2,11 @@ import {
     binary,
     builtin,
     call,
+    comptime as comptimeExpr,
+    conditional,
     field,
     identifier,
+    method,
     subscript,
     text,
     tryValue
@@ -67,7 +70,38 @@ export default function copyMapExprs(mut s: GrowthState, syms: Symbols): Output 
     const key_ty = builtin(s.context, F.FieldType, [parts.dst_entry, key_str])
     const val_ty = builtin(s.context, F.FieldType, [parts.dst_entry, val_str])
 
+    const key_ti = builtin(s.context, F.TypeInfo, [key_ty])
+    const struct_lit = text(s.context, K.EnumLiteral, "struct")
+
+    const key_is_struct = binary(
+        s.context,
+        B.Equal,
+        key_ti,
+        struct_lit
+    )
+
+    const umbra_txt = text(s.context, K.String, "is_umbra_str")
+    const has_umbra = builtin(s.context, F.HasDecl, [key_ty, umbra_txt])
+
+    const key_is_umbra = binary(
+        s.context,
+        B.LogicalAnd,
+        key_is_struct,
+        has_umbra
+    )
+
+    const ct_key_is_umbra = comptimeExpr(s.context, key_is_umbra)
+
     const copy_fn = identifier(s.context, copy_name.bytes)
+
+    const call_umbra = method(
+        s.context,
+        src_key,
+        ["copyKey"],
+        [alloc_id]
+    )
+
+    const try_umbra = tryValue(s.context, call_umbra)
 
     const call_key = call(
         s.context,
@@ -81,7 +115,12 @@ export default function copyMapExprs(mut s: GrowthState, syms: Symbols): Output 
         false
     )
 
-    const try_key = tryValue(s.context, call_key)
+    const try_key_std = tryValue(s.context, call_key)
+
+    const try_key = conditional(
+        s.context,
+        { condition: ct_key_is_umbra, yes: try_umbra, no: try_key_std }
+    )
 
     const call_val = call(
         s.context,

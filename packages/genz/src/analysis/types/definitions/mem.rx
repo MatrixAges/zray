@@ -21,9 +21,9 @@
     </Task>
 
     <If on={$in.layout.growth_scan.is_not_null}>
-        <Task name="need" out={$ctx.program_needs_mem}>
+        <Task name="need" out={$ctx.programNeedsMem}>
             <Call
-                fn="../../mem_runtime/program_needs_mem"
+                fn="../../mem_runtime.programNeedsMem"
                 in={{
                     ...$ctx.task.source.flags,
                     growth_scan: $in.layout.growth_scan.pick(
@@ -43,22 +43,23 @@
                 - and !$ctx.task.need.eql
                 - and !$ctx.task.need.order
                 - and !$ctx.task.need.sort
+                - and !$ctx.task.need.format_int
             )}
         >
             <Return value={null} />
         </If>
 
         <Call
-            fn="../../mem_runtime/build"
+            fn="../../mem_runtime.build"
             in={{ ...$ctx.task.source.origin, needs: $ctx.task.need }}
         />
 
         <Return value={$ctx.build} />
     </If>
 
-    <Task name="need" out={$ctx.program_needs_mem}>
+    <Task name="need" out={$ctx.programNeedsMem}>
         <Call
-            fn="../../mem_runtime/program_needs_mem"
+            fn="../../mem_runtime.programNeedsMem"
             in={{ ...$ctx.task.source.flags, growth_scan: null }}
         />
     </Task>
@@ -68,13 +69,14 @@
             - !$ctx.task.need.copy
             - and !$ctx.task.need.copy_bytes
             - and !$ctx.task.need.copy_fixed
+            - and !$ctx.task.need.format_int
         )}
     >
         <Return value={null} />
     </If>
 
     <Call
-        fn="../../mem_runtime/build"
+        fn="../../mem_runtime.build"
         in={{ ...$ctx.task.source.origin, needs: $ctx.task.need }}
     />
 

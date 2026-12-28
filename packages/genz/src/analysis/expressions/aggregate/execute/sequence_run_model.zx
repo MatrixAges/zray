@@ -7,11 +7,18 @@ export { ExpressionKind } from "core/expression_table/kinds"
 
 export { Result } from "@/analysis/aggregate/sequence"
 
+export type TemplateContext = {
+    id: u32,
+    shared_types: bool,
+    expression_strings: string[]
+}
+
 export type Input = Sequence & {
     emit: EmitState,
     conversion: Conversion,
     element_storage: bool[],
-    state_elements: bool[]
+    state_elements: bool[],
+    template_ctx?: TemplateContext
 }
 
 export type Evaluation = {
@@ -23,7 +30,10 @@ export type Evaluation = {
     spans: StatementSpan[]
 }
 
-export type Cursor = Evaluation & { conversion: Conversion }
+export type Cursor = Evaluation & {
+    conversion: Conversion,
+    template_ctx?: TemplateContext
+}
 
 export type NextInput = { emit: EmitState, cursor: Cursor }
 
@@ -37,5 +47,6 @@ export type Dispatch = {
     emit: EmitState,
     progress?: Cursor,
     expression?: u32,
-    child?: u32
+    child?: u32,
+    used_scratch?: bool
 }

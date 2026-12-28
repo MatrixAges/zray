@@ -92,7 +92,7 @@ export default function setFastExprs(
     const entry_at = subscript(s.context, env.self_entries, spec.slot_id)
     const entry_key = field(s.context, entry_at, "key")
     const entry_val = field(s.context, entry_at, "val")
-    const eql_call = callId(s.context, "eqlKey", [entry_key, env.key_id])
+    const eql_call = callId(s.context, "eqlStoredKey", [entry_key, env.sk_id])
     const res_entries = field(s.context, env.res_id, "entries")
     const res_entry = subscript(s.context, res_entries, spec.slot_id)
     const res_entry_addr = address(s.context, res_entry)
@@ -150,7 +150,7 @@ export default function setFastExprs(
     const entry_fields = appendFields(
         s,
         [
-            { name: "key", value: env.key_id },
+            { name: "key", value: env.sk_id },
             { name: "val", value: spec.val_id },
             { name: "val_cap", value: env.entry_val_cap }
         ]

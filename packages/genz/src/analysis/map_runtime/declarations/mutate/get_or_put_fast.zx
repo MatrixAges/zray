@@ -143,9 +143,11 @@ export default function getOrPutFast(
         no_count: 0
     })
 
+    const to_sk = callId(s.context, "toStoredKey", [env.key_id])
     const next_probe = probeNext(s, { step, g: e.g, gmask: e.gmask })
     const fast_start = next_probe.start + next_probe.count
 
+    binding(s.context, { name: "sk", value: to_sk })
     binding(s.context, { name: "h", value: e.hash_call })
     binding(s.context, { name: "tag", value: e.tag_call })
     binding(s.context, { name: "gmask", value: e.group_mask })

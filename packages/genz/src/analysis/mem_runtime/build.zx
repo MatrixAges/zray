@@ -13,6 +13,7 @@ import eqlBytesLarge from "./eql_bytes_large"
 import finish from "./finish"
 import finishWindow from "./finish_window"
 import fixedLen from "./fixed_len"
+import formatInt from "./format_int"
 import insertionSort from "./insertion_sort"
 import ips64Step from "./ips64_step"
 import isRadixInt from "./is_radix_int"
@@ -79,6 +80,10 @@ export default function build(in: Input): Output {
         radixSortMsdInplace(mut s, syms)
         radixSortInt(mut s, syms)
         sortSlice(mut s, syms)
+    }
+
+    if (in.needs.format_int) {
+        formatInt(mut s, syms)
     }
 
     return finish(mut s)

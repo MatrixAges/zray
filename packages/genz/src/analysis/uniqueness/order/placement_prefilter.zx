@@ -17,6 +17,7 @@ import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import callEligible from "./placement_call"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Request } from "./placement_model"
 
 export type Input = Request
@@ -92,11 +93,10 @@ export default function (in: Input): Output {
         expressions,
         has_scope: false,
         has_candidate: false,
+        has_template: false,
         row: 0
     }, {
-        while: state =>
-            !(state.has_scope && state.has_candidate) &&
-            state.row < state.expressions.kinds.length,
+        while: state => shouldScanPrefilter(state),
         next: state => {
             const kind = state.expressions.kinds[state.row]
 
@@ -158,6 +158,17 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Template) {
                 if (state.expressions.rhs[state.row].is_not_zero) {
                     state.has_candidate = true
+
+                    const first: u64 = state.expressions.lhs[state.row]
+
+                    if (
+                        state.expressions.rhs[state.row] > 1 ||
+                            state.expressions.kinds[
+                                state.expressions.extra[first]
+                            ] != ExpressionKind.String
+                    ) {
+                        state.has_template = true
+                    }
                 }
             } else if (kind == ExpressionKind.List) {
                 if (
@@ -183,6 +194,18 @@ export default function (in: Input): Output {
 
             state.row += 1
         },
-        return: state => state.has_scope && state.has_candidate
+        return: state => (state.has_scope && state.has_candidate) || state.has_template
     })
+}
+
+function shouldScanPrefilter(state: {
+    expressions: Expressions,
+    has_scope: bool,
+    has_candidate: bool,
+    has_template: bool,
+    row: u64
+}): bool {
+    const done = (state.has_scope && state.has_candidate) || state.has_template
+
+    return !done && state.row < state.expressions.kinds.length
 }

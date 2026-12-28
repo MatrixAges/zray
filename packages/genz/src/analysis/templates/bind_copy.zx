@@ -1,0 +1,115 @@
+import { fresh } from "../../ast"
+import {
+    binary,
+    binding,
+    builtin,
+    expressionStatement,
+    identifier,
+    integer,
+    primitive,
+    slice
+} from "../../ast/context"
+import {
+    constant_temp_operand,
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "../../printer/model"
+import { dst_prefix, off_prefix } from "./const"
+
+import type { Node, State as Context } from "../../ast/context"
+import type { FormattedPiece } from "./model"
+
+export type Input = {
+    state: Context,
+    dst_expr: u32,
+    total_len_id: u32,
+    pieces: FormattedPiece[]
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const { state, dst_expr, total_len_id, pieces } = in
+
+    const dst_name = fresh({ serial: state.serial, prefix: dst_prefix })
+
+    const bound = binding({
+        synthetic: constant_temp_operand,
+        state: { ...state, serial: dst_name.serial },
+        name: dst_name.name,
+        value: dst_expr
+    })
+
+    const dst_ident = identifier({ state: bound, name: dst_name.name })
+    const zero = integer({ state: dst_ident.state, value: 0 })
+
+    const copied = loop({ state: zero.state, off_id: zero.id, idx: 0 }, {
+        while: s => s.idx < pieces.length && s.state.valid,
+        next: s => {
+            const piece = pieces[s.idx]
+            const is_last = s.idx + 1 == pieces.length
+
+            const end_node = match {
+                is_last => { state: s.state, id: total_len_id },
+                s.idx.is_zero => { state: s.state, id: piece.len_id },
+                _ => binary({
+                    state: s.state,
+                    operator: ExpressionsBinaryOperator.Add,
+                    left: s.off_id,
+                    right: piece.len_id
+                })
+            }
+
+            const dst_slice = slice({
+                state: end_node.state,
+                target: dst_ident.id,
+                start: s.off_id,
+                end: end_node.id
+            })
+
+            const copy_call = builtin({
+                state: dst_slice.state,
+                name: ExpressionsBuiltinName.Memcpy,
+                arguments: [dst_slice.id, piece.val_id]
+            })
+
+            const after_copy = expressionStatement({
+                state: copy_call.state,
+                value: copy_call.id
+            })
+
+            if (is_last) {
+                s.state = after_copy
+            } else if (s.idx.is_zero) {
+                s.state = after_copy
+                s.off_id = piece.len_id
+            } else {
+                const off_name = fresh({ serial: after_copy.serial, prefix: off_prefix })
+
+                const usize_ty = primitive({
+                    state: { ...after_copy, serial: off_name.serial },
+                    value: ExpressionsPrimitive.Usize
+                })
+
+                const off_bound = binding({
+                    synthetic: constant_temp_operand,
+                    state: usize_ty.state,
+                    name: off_name.name,
+                    type_expr: usize_ty.id,
+                    value: end_node.id
+                })
+
+                const off_ident = identifier({ state: off_bound, name: off_name.name })
+
+                s.state = off_ident.state
+                s.off_id = off_ident.id
+            }
+
+            s.idx += 1
+        },
+        return: s => s.state
+    })
+
+    return { state: copied, id: dst_ident.id }
+}

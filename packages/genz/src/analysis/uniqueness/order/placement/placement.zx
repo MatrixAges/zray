@@ -13,6 +13,7 @@ import storageFree from "../placement_storage_free"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
 import crossArena from "./cross_arena"
+import stackTemplates from "./stack_templates"
 
 import type { Input, Output, Source } from "../placement_model"
 import type { Plan } from "../plan"
@@ -26,11 +27,19 @@ export default function (in: Input): Output {
     const adjusted = crossArena({ placement: in, live: retained(in) })
     const live = adjusted.live
     const block_scratch = adjusted.block_scratch
+
+    const tpl_plan = stackTemplates({
+        placement: in,
+        live,
+        block_scratch,
+        thread: in.thread
+    })
+
     const has_top_scope = hasTopScope({ source, time: order.nodes.time })
     const no_target: u32? = null
 
     const targets = expressions.kinds.map((kind, row) => match {
-        block_scratch[row] => no_target,
+        block_scratch[row] || tpl_plan.skip_scratch[row] => no_target,
         _ => candidate({
             kind,
             row,
@@ -167,7 +176,8 @@ export default function (in: Input): Output {
             sites: selected.sites,
             iterations: all_iterations,
             store_backed,
-            ephemeral_getters: []
+            ephemeral_getters: [],
+            stack_templates: tpl_plan.stack_templates
         }
     }
 
@@ -175,7 +185,8 @@ export default function (in: Input): Output {
         sites: selected.sites,
         iterations: all_iterations,
         store_backed,
-        ephemeral_getters: getters(in)
+        ephemeral_getters: getters(in),
+        stack_templates: tpl_plan.stack_templates
     }
 }
 

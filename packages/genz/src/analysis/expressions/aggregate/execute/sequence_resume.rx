@@ -16,7 +16,11 @@
 
     <Call
         fn="sequence_operand"
-        in={{ emit: $in.emit, cursor: $in.cursor.omit("conversion"), value: $in.value }}
+        in={{
+            emit: $in.emit,
+            cursor: $in.cursor.omit("conversion", "template_ctx"),
+            value: $in.value
+        }}
     />
 
     <Call
@@ -25,7 +29,8 @@
             emit: $ctx.sequence_operand.emit,
             cursor: {
                 ...$ctx.sequence_operand.cursor,
-                conversion: $in.cursor.conversion
+                conversion: $in.cursor.conversion,
+                template_ctx: $in.cursor.template_ctx
             }
         }}
     />

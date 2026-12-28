@@ -5,23 +5,49 @@ import type { Capture, ModelColumns as Expressions } from "../../ast/expressions
 import type { Columns as Forms } from "../../ast/expressions/forms/model"
 import type { Columns as Statements } from "../../ast/statements"
 
-export type Input = {
+export type StackBuf = { name: u8[], cap: u64 }
+
+export type Piece = {
+    is_literal: bool,
+    bytes: u8[],
+    expr_id: u32,
+    scalar: u32
+}
+
+export type Normalized = { pieces: Piece[], static_max?: u64, has_float: bool }
+
+export type AnalyzeInput = {
     types: Table,
     expression_types: u32[],
     expression_kinds: ExpressionKind[],
+    expression_lhs: u32[],
+    expression_strings: string[],
     items: u32[],
     first_item: u64,
-    item_count: u64,
+    item_count: u64
+}
+
+export type Input = AnalyzeInput & {
     values: u32[],
     capture?: Capture,
     expression_base: u32,
     statement_base: u32,
     field_base: u32,
     serial: u64,
-    scratch?: bool
+    scratch?: bool,
+    shared_types: bool,
+    stack_buf?: StackBuf
 }
 
-export type State = { source: Input, context: Context, strings: u32[] }
+export type FormattedPiece = { is_literal: bool, val_id: u32, len_id: u32 }
+
+export type State = {
+    source: Input,
+    normalized: Normalized,
+    context: Context,
+    pieces: FormattedPiece[],
+    uses_alloc: bool
+}
 
 export type Output = {
     expressions: Expressions,
@@ -31,5 +57,7 @@ export type Output = {
     root: u32,
     serial: u64,
     valid: bool,
-    uses_allocator: bool
+    uses_allocator: bool,
+    uses_scratch: bool,
+    used_stack_buf: bool
 }

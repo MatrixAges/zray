@@ -1,24 +1,43 @@
-import { conditional, text } from "../../ast/context"
-import { ExpressionsKind } from "../../printer/model"
-import { true_text, false_text } from "./const"
+import { builtin, conditional, constSlice, primitive, text } from "../../ast/context"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "../../printer/model"
+import { false_text, true_text } from "./const"
 
-import type { State, Node } from "../../ast/context"
+import type { Node, State } from "../../ast/context"
 
 export type Input = { state: State, value: u32 }
 
 export type Output = Node
 
 export default function (in: Input): Output {
-    const yes = text({
-        state: in.state,
+    const u8_prim = primitive({ state: in.state, value: ExpressionsPrimitive.U8 })
+    const slice_ty = constSlice({ state: u8_prim.state, value: u8_prim.id })
+
+    const raw_yes = text({
+        state: slice_ty.state,
         kind: ExpressionsKind.String,
         value: true_text.bytes
     })
 
-    const no = text({
+    const yes = builtin({
+        state: raw_yes.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [slice_ty.id, raw_yes.id]
+    })
+
+    const raw_no = text({
         state: yes.state,
         kind: ExpressionsKind.String,
         value: false_text.bytes
+    })
+
+    const no = builtin({
+        state: raw_no.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [slice_ty.id, raw_no.id]
     })
 
     return conditional({

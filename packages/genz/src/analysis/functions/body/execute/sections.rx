@@ -52,12 +52,15 @@
             <Return value={$ctx.join} />
         </If>
 
+        <Call fn="tpl_bufs" in={$ctx.fallthrough.emit} />
+
         <Call
             fn="join"
             in={{
-                emit: $ctx.fallthrough.emit,
+                emit: $ctx.tpl_bufs.emit,
                 spans: [
                     $in.state.prelude,
+                    $ctx.tpl_bufs.span,
                     $ctx.initialize.span,
                     $ctx.collectAstSpans.span,
                     $in.state.guards,
@@ -70,12 +73,15 @@
         <Return value={$ctx.join} />
 
         <Else>
+            <Call fn="tpl_bufs" in={$ctx.collectAstSpans.emit} />
+
             <Call
                 fn="join"
                 in={{
-                    emit: $ctx.collectAstSpans.emit,
+                    emit: $ctx.tpl_bufs.emit,
                     spans: [
                         $in.state.prelude,
+                        $ctx.tpl_bufs.span,
                         $ctx.collectAstSpans.span,
                         $in.state.guards,
                         $in.state.statements

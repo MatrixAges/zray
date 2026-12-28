@@ -16,7 +16,7 @@ export default function getOrPutHit(mut s: RuntimeState, spec: Input): Hit {
     const entry = subscript(s.context, env.self_entries, slot)
     const key = field(s.context, entry, "key")
     const ptr = address(s.context, entry)
-    const eql = callId(s.context, "eqlKey", [key, env.key_id])
+    const eql = callId(s.context, "eqlStoredKey", [key, env.sk_id])
 
     const hit_start = stmtPos(s)
 

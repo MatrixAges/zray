@@ -3,33 +3,39 @@
 
     <Args in={Sequence.NextInput} out={Sequence.Dispatch} />
 
-    <If on={$in.cursor.index < $in.cursor.source.item_count}>
-        <Call fn="next_child" in={$in.cursor} />
+    <Call fn="next_step" in={$in.cursor} />
 
+    <If on={$ctx.next_step.child.is_not_null}>
         <Return
-            value={{ emit: $in.emit, progress: $in.cursor, child: $ctx.next_child }}
+            value={{
+                emit: $in.emit,
+                progress: $ctx.next_step.cursor,
+                child: $ctx.next_step.child
+            }}
         />
     </If>
 
-    <If on={$in.cursor.static_list}>
+    <If on={$ctx.next_step.cursor.static_list}>
         <Call
-            fn="@/analysis/state/list/emit/select_type"
+            fn="@/analysis/state/list/emit.selectType"
             in={{
-                type_id: $in.cursor.source.type_id,
-                state_active: $in.cursor.source.state_active,
-                represented: $in.cursor.conversion.selected,
-                type_kinds: $in.cursor.source.types.kinds
+                type_id: $ctx.next_step.cursor.source.type_id,
+                state_active: $ctx.next_step.cursor.source.state_active,
+                represented: $ctx.next_step.cursor.conversion.selected,
+                type_kinds: $ctx.next_step.cursor.source.types.kinds
             }}
         />
 
-        <If on={$in.cursor.values.is_empty && $ctx.select_type}>
+        <If
+            on={$ctx.next_step.cursor.values.is_empty && $ctx.selectType}
+        >
             <Call
-                fn="@/analysis/state/list/emit/emit_empty"
-                in={{ state: $in.emit, type_id: $in.cursor.source.type_id }}
+                fn="@/analysis/state/list/emit.emitEmpty"
+                in={{ state: $in.emit, type_id: $ctx.next_step.cursor.source.type_id }}
             />
 
             <Return
-                value={{ emit: $ctx.emit_empty.state, expression: $ctx.emit_empty.root }}
+                value={{ emit: $ctx.emitEmpty.state, expression: $ctx.emitEmpty.root }}
             />
         </If>
 
@@ -37,39 +43,39 @@
             fn="@/analysis/static_list/lower"
             in={{
                 emit: $in.emit,
-                ...$in.cursor.source.pick("type_id", "types"),
-                values: $in.cursor.values
+                ...$ctx.next_step.cursor.source.pick("type_id", "types"),
+                values: $ctx.next_step.cursor.values
             }}
         />
 
-        <If on={!$ctx.select_type}>
+        <If on={!$ctx.selectType}>
             <Return
                 value={{ emit: $ctx.lower.emit, expression: $ctx.lower.root }}
             />
         </If>
 
         <Call
-            fn="@/analysis/state/list/emit/emit_borrowed"
+            fn="@/analysis/state/list/emit.emitBorrowed"
             in={{
                 state: $ctx.lower.emit,
-                type_id: $in.cursor.source.type_id,
+                type_id: $ctx.next_step.cursor.source.type_id,
                 value: $ctx.lower.root
             }}
         />
 
         <Return
-            value={{
-                emit: $ctx.emit_borrowed.state,
-                expression: $ctx.emit_borrowed.root
-            }}
+            value={{ emit: $ctx.emitBorrowed.state, expression: $ctx.emitBorrowed.root }}
         />
     </If>
 
     <If
-        on={$in.cursor.source.kind == Sequence.ExpressionKind.List &&
-            !$in.cursor.source.fixed_array}
+        on={$ctx.next_step.cursor.source.kind == Sequence.ExpressionKind.List &&
+            !$ctx.next_step.cursor.source.fixed_array}
     >
-        <Call module="sequence_list" in={$in} />
+        <Call
+            module="sequence_list"
+            in={{ emit: $in.emit, cursor: $ctx.next_step.cursor }}
+        />
 
         <Return
             value={{
@@ -83,20 +89,25 @@
         fn="sequence"
         in={{
             emit: $in.emit,
-            source: $in.cursor.source,
-            values: $in.cursor.values,
-            spans: $in.cursor.spans
+            source: $ctx.next_step.cursor.source,
+            values: $ctx.next_step.cursor.values,
+            spans: $ctx.next_step.cursor.spans
         }}
     />
 
     <If on={$ctx.sequence.result == Sequence.Result.Template}>
         <Call
             module="sequence_template"
-            in={[$in.cursor.source, $ctx.sequence.expressions, $ctx.sequence.emit]}
+            in={[
+                $ctx.next_step.cursor.source,
+                $ctx.sequence.expressions,
+                $ctx.sequence.emit,
+                $ctx.next_step.cursor.template_ctx
+            ]}
         />
 
         <Call
-            fn="@/analysis/aggregate/execute/finish_spans"
+            fn="@/analysis/aggregate/execute.finishSpans"
             in={{
                 emit: $ctx.sequence_template.emit,
                 value: $ctx.sequence_template.value,
@@ -105,7 +116,11 @@
         />
 
         <Return
-            value={{ emit: $ctx.finish_spans.emit, expression: $ctx.finish_spans.value }}
+            value={{
+                emit: $ctx.finishSpans.emit,
+                expression: $ctx.finishSpans.value,
+                used_scratch: $ctx.sequence_template.uses_scratch
+            }}
         />
     </If>
 
@@ -113,16 +128,17 @@
         fn="sequence_value"
         in={{
             emit: $ctx.sequence.emit,
-            type_id: $in.cursor.source.type_id,
+            type_id: $ctx.next_step.cursor.source.type_id,
             value: $ctx.sequence.root,
             unboxed:
-                $in.cursor.source.vector || $in.cursor.source.fixed_array ||
-                $in.cursor.source.unboxed
+                $ctx.next_step.cursor.source.vector ||
+                $ctx.next_step.cursor.source.fixed_array ||
+                $ctx.next_step.cursor.source.unboxed
         }}
     />
 
     <Call
-        fn="@/analysis/aggregate/execute/finish_spans"
+        fn="@/analysis/aggregate/execute.finishSpans"
         in={{
             emit: $ctx.sequence_value.emit,
             value: $ctx.sequence_value.value,
@@ -131,6 +147,6 @@
     />
 
     <Return
-        value={{ emit: $ctx.finish_spans.emit, expression: $ctx.finish_spans.value }}
+        value={{ emit: $ctx.finishSpans.emit, expression: $ctx.finishSpans.value }}
     />
 </Module>

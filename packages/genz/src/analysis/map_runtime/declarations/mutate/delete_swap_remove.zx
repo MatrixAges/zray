@@ -1,5 +1,6 @@
 import { stmtPos } from "@/analysis/runtime_ast"
 import {
+    address,
     assignment,
     binary,
     binding,
@@ -49,7 +50,8 @@ export default function deleteSwapRemove(
         n15
     )
 
-    const moved_hash = callId(s.context, "hashKey", [moved_key])
+    const moved_key_addr = address(s.context, moved_key)
+    const moved_hash = callId(s.context, "hashStoredKey", [moved_key_addr])
     const mtag_call = callId(s.context, "h2", [mh_id])
     const init_mg = probeInit(s.context, symbols, { h: mh_id, mask: gmask_id })
     const match_mtag = callId(s.context, "matchByte", [ids.res_ctrl, mg_id, mtag_id])
