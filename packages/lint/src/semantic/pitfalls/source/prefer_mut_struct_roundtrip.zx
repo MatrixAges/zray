@@ -1,10 +1,7 @@
-import bytes from "std:bytes"
-
 import { ExprKind, Operator, StatementKind } from "@/syntax/model"
 
-import walkScope from "../../generator/source/walk_scope"
+import { sameText, walkScope } from "../../generator/source"
 
-import type { Span } from "@/source"
 import type { PrivateFunction } from "@/syntax/model"
 import type { Output, ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Context as Input } from "./model"
@@ -176,7 +173,13 @@ function collectObjectSpreadParams(ctx: Input, fn: PrivateFunction, obj_row: u64
                             next: t => {
                                 const param = params[fn.first_parameter + t.p]
 
-                                if (sameSpan(ctx.source, base.span, param.name)) {
+                                if (
+                                    sameText({
+                                        source: ctx.source,
+                                        a: base.span,
+                                        b: param.name
+                                    })
+                                ) {
                                     t.idx = t.p
                                 }
 
@@ -219,15 +222,15 @@ function hasRoundtripCall(ctx: Input, fn: PrivateFunction, spread_params: u64[])
                     const callee = nodes[rhs.first]
                     const same_fn =
                         callee.kind == ExprKind.Identifier &&
-                        sameSpan(ctx.source, callee.span, fn.name)
+                        sameText({ source: ctx.source, a: callee.span, b: fn.name })
 
                     if (same_fn && rhs.head + rhs.count <= exprs.extra_data.length) {
                         s.matched = spread_params.some(
-                            p => p < rhs.count && sameSpan(
-                                ctx.source,
-                                lhs.span,
-                                nodes[exprs.extra_data[rhs.head + p]].span
-                            )
+                            p => p < rhs.count && sameText({
+                                source: ctx.source,
+                                a: lhs.span,
+                                b: nodes[exprs.extra_data[rhs.head + p]].span
+                            })
                         )
                     }
                 }
@@ -237,15 +240,4 @@ function hasRoundtripCall(ctx: Input, fn: PrivateFunction, spread_params: u64[])
         },
         return: s => s.matched
     })
-}
-
-function sameSpan(source: u8[], a: Span, b: Span): bool {
-    const a_ok = a.start < a.end && a.end <= source.length
-    const b_ok = b.start < b.end && b.end <= source.length
-
-    if (!a_ok || !b_ok) {
-        return false
-    }
-
-    return bytes.equals(source.slice(a.start, a.end), source.slice(b.start, b.end))
 }

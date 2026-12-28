@@ -1,0 +1,38 @@
+import encoding from "std:encoding"
+import strings from "std:string"
+
+export type Input = {
+    text: string,
+    leading_dot_slash: bool,
+    trailing_slash: bool,
+    preserve_root: bool
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const clean = match {
+        in.leading_dot_slash => loop({ value: in.text }, {
+            while: s => strings.startsWith(s.value, "./"),
+            next: s => {
+                s.value = encoding.sliceBytes(s.value, 2, s.value.length)
+            },
+            return: s => s.value
+        }),
+        _ => in.text
+    }
+
+    if (!in.trailing_slash) {
+        return clean
+    }
+
+    const min_end: u64 = in.preserve_root ? 1 : 0
+
+    return loop({ end: clean.bytes.length }, {
+        while: s => s.end > min_end && clean.bytes[s.end - 1] == '/',
+        next: s => {
+            s.end -= 1
+        },
+        return: s => encoding.sliceBytes(clean, 0, s.end)
+    })
+}

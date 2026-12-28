@@ -36,7 +36,12 @@ export type Sources = {
     layout: Layout
 }
 
-export type Batch = { targets: u64[], issues: Issue[], references: u64[] }
+export type Batch = {
+    targets: u64[],
+    issues: Issue[],
+    issue_messages: string[],
+    references: u64[]
+}
 
 export type Input = {
     source: Source,
@@ -61,7 +66,12 @@ export default function (in: Input): Output {
 
     const count = index.is_null ? 0 : index.count
 
-    const empty: Batch = { targets: [], issues: [], references: [] }
+    const empty: Batch = {
+        targets: [],
+        issues: [],
+        issue_messages: [],
+        references: []
+    }
 
     return loop({ pending, row: 0, batch: empty }, {
         while: state => state.pending.is_not_empty || state.row < count,
@@ -115,6 +125,8 @@ export default function (in: Input): Output {
                 if (edge.included) {
                     state.batch.targets = state.batch.targets.push(edge.target).value
                     state.batch.issues = state.batch.issues.push(edge.issue).value
+                    state.batch.issue_messages =
+                        state.batch.issue_messages.push(edge.issue_message.or_empty).value
                     state.batch.references =
                         state.batch.references.push(candidate.row).value
                 }

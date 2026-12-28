@@ -8,31 +8,28 @@ import type { ScopeColumns } from "@ast/statements/builder"
 import type { Span } from "../model"
 import type { AstState } from "../state"
 
-export type Input = {
-    state: AstState,
+export type Spec = {
     rows: StatementColumns,
     variables?: StatementVariables,
     loops?: ScopeColumns,
     selected?: bool
 }
 
-export type Output = { state: AstState, span: Span }
+export default function commitStatementRows(mut state: AstState, spec: Spec): Span {
+    const start: u32 = integers.narrow(state.statements.table.tags.length)
+    const len: u32 = integers.narrow(spec.rows.tags.length)
 
-export default function (in: Input): Output {
-    const start: u32 = integers.narrow(in.state.statements.table.tags.length)
-    const len: u32 = integers.narrow(in.rows.tags.length)
-
-    if (in.rows.tags.is_empty) {
-        return { state: in.state, span: { start, len: 0 } }
+    if (spec.rows.tags.is_empty) {
+        return { start, len: 0 }
     }
 
-    const statements = mergeStatements({
-        state: in.state.statements,
-        statements: in.rows,
-        variables: in.variables,
-        loops: in.loops,
-        selected: in.selected
+    state.statements = mergeStatements({
+        state: state.statements,
+        statements: spec.rows,
+        variables: spec.variables,
+        loops: spec.loops,
+        selected: spec.selected
     })
 
-    return { state: { ...in.state, statements }, span: { start, len } }
+    return { start, len }
 }

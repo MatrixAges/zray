@@ -2,6 +2,10 @@ import bytes from "std:bytes"
 import encoding from "std:encoding"
 import strings from "std:string"
 
+import escapesPrefix from "./escapes_prefix"
+import stripSlashes from "./strip_slashes"
+import validName from "./valid_name"
+
 import type { PathPrefix } from "./model"
 
 export enum LocalExpandKind {
@@ -82,7 +86,7 @@ function validateAll(req: Input): Output {
 function validateEntry(req: Input, index: u64): string? {
     const entry = req.local_prefixes[index]
 
-    if (!isValidName(entry.name)) {
+    if (!validName(entry.name)) {
         return "invalid local path prefix name; expected [a-zA-Z0-9_-]+"
     }
 
@@ -221,14 +225,11 @@ function expandPath(req: Input): Output {
         }
     }
 
-    const target = matched.target
-
-    const trimmed = loop({ end: target.bytes.length }, {
-        while: s => s.end.is_positive && target.bytes[s.end - 1] == '/',
-        next: s => {
-            s.end -= 1
-        },
-        return: s => encoding.sliceBytes(target, 0, s.end)
+    const trimmed = stripSlashes({
+        text: matched.target,
+        leading_dot_slash: false,
+        trailing_slash: true,
+        preserve_root: false
     })
 
     if (trimmed.is_empty) {
@@ -248,52 +249,4 @@ function expandPath(req: Input): Output {
         issue: null,
         bad_index: null
     }
-}
-
-function isValidName(name: string): bool {
-    if (name.is_empty) {
-        return false
-    }
-
-    return loop({ pos: 0, ok: true }, {
-        while: s => s.ok && s.pos < name.bytes.length,
-        next: s => {
-            s.ok = match name.bytes[s.pos] {
-                'a'..'z' => true,
-                'A'..'Z' => true,
-                '0'..'9' => true,
-                '_' => true,
-                '-' => true,
-                _ => false
-            }
-            s.pos += 1
-        },
-        return: s => s.ok
-    })
-}
-
-function escapesPrefix(tail_bytes: u8[]): bool {
-    return loop({ offset: 0, depth: 0, bad: false }, {
-        while: s => !s.bad && s.offset < tail_bytes.length,
-        next: s => {
-            const end = bytes.indexOfText(tail_bytes, s.offset, "/") ?? tail_bytes.length
-            const width = end - s.offset
-            const is_dot = width == 1 && tail_bytes[s.offset] == '.'
-            const is_pair = width == 2 && tail_bytes[s.offset] == '.'
-            const is_parent = is_pair && tail_bytes[s.offset + 1] == '.'
-
-            if (is_parent) {
-                if (s.depth.is_zero) {
-                    s.bad = true
-                } else {
-                    s.depth -= 1
-                }
-            } else if (width.is_not_zero && !is_dot) {
-                s.depth += 1
-            }
-
-            s.offset = end < tail_bytes.length ? end + 1 : end
-        },
-        return: s => s.bad
-    })
 }

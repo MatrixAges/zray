@@ -1,11 +1,15 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
 import path from "std:path"
 import strings from "std:string"
+import {
+    expand,
+    ExpandKind,
+    expandLocal,
+    LocalExpandKind,
+    LocalMode
+} from "compiler_rules/path"
 
-import resolveAncestorSpec from "./caller_ancestor"
-
-import type { LocalPrefix } from "../lint/policy/model"
+import type { LocalPrefix, PathPrefix } from "compiler_rules/path"
 import type { ManifestInfo } from "./manifest"
 
 export type CallerContext = {
@@ -26,33 +30,34 @@ export type Output = string[]
 export default function (in: Input): Output {
     const { ctx, spec } = in
 
-    if (strings.startsWith(spec, "@") && !strings.startsWith(spec, "@/")) {
-        const slash = bytes.indexOfScalar(spec.bytes, 0, '/')
-
-        if (slash.is_not_null && slash >= 2) {
-            const key = encoding.sliceBytes(spec, 1, slash)
-            const matched = ctx.local_prefixes.find(entry => entry.name == key)
-
-            if (matched.is_not_null) {
-                const tail = encoding.sliceBytes(spec, slash + 1, spec.length)
-                const base = trimPrefixBase(matched.target, false)
-
-                if (base.is_not_empty && tail.is_not_empty) {
-                    return resolveNonLocal(ctx, `${base}/${tail}`)
-                }
-
-                return []
-            }
-        }
+    const pkg_prefixes: PathPrefix[] = match ctx.caller_pkg.dir.is_not_empty {
+        true => ctx.caller_pkg.prefixes,
+        _ => ctx.target_pkg.prefixes
     }
 
-    return resolveNonLocal(ctx, spec)
+    const local = expandLocal({
+        mode: LocalMode.Expand,
+        path: spec,
+        local_prefixes: ctx.local_prefixes,
+        pkg_prefixes
+    })
+
+    if (local.kind == LocalExpandKind.Invalid) {
+        return []
+    }
+
+    return resolveNonLocal(ctx, local.path, pkg_prefixes)
 }
 
-function resolveNonLocal(ctx: CallerContext, spec: string): string[] {
+function resolveNonLocal(
+    ctx: CallerContext,
+    spec: string,
+    pkg_prefixes: PathPrefix[]
+): string[] {
+    const base_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
+
     if (strings.startsWith(spec, "@/")) {
         const local = spec.slice(2, spec.length)
-        const base_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
 
         return [
             path.normalize(path.join([base_root, "src", local])),
@@ -60,21 +65,39 @@ function resolveNonLocal(ctx: CallerContext, spec: string): string[] {
         ]
     }
 
-    if (strings.startsWith(spec, "@")) {
-        return resolvePkgPrefix(ctx, spec)
-    }
+    const is_pkg_prefix = strings.startsWith(spec, "@")
+    const is_anc = strings.startsWith(spec, "^")
+    const starts_up = spec.length >= 3 && strings.startsWith(spec, "..")
+    const is_num = starts_up && spec.bytes[2] >= '0' && spec.bytes[2] <= '9'
 
-    if (strings.startsWith(spec, "^")) {
-        const anc_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
+    const should_expand = (
+        - is_pkg_prefix
+        - or is_anc
+        - or is_num
+    )
 
-        return resolveAncestorSpec({ caller_dir: ctx.caller_dir, root: anc_root, spec })
-    }
+    if (should_expand) {
+        const expanded = expand({
+            path: spec,
+            from: `${ctx.caller_dir}/_`,
+            root: base_root,
+            prefixes: pkg_prefixes
+        })
 
-    const starts_up = spec.length >= 4 && strings.startsWith(spec, "..")
-    const is_num = starts_up && spec.bytes[2] >= '1' && spec.bytes[2] <= '9'
+        if (expanded.kind == ExpandKind.Invalid) {
+            return []
+        }
 
-    if (is_num) {
-        return resolveNumericSpec(ctx, spec)
+        if (expanded.kind == ExpandKind.RootRelative) {
+            if (is_pkg_prefix) {
+                return [
+                    path.normalize(path.join([base_root, expanded.path])),
+                    path.normalize(path.join([base_root, "src", expanded.path]))
+                ]
+            }
+
+            return [path.normalize(path.join([base_root, expanded.path]))]
+        }
     }
 
     if (strings.startsWith(spec, "~")) {
@@ -88,43 +111,6 @@ function resolveNonLocal(ctx: CallerContext, spec: string): string[] {
     const pkg_cands = resolvePackageSpec(ctx, spec)
 
     return pkg_cands.push(path.normalize(path.join([ctx.caller_dir, spec]))).value
-}
-
-function resolvePkgPrefix(ctx: CallerContext, spec: string): string[] {
-    const slash = bytes.indexOfScalar(spec.bytes, 0, '/')
-
-    if (slash.is_null || slash < 2) {
-        return []
-    }
-
-    const key = encoding.sliceBytes(spec, 0, slash)
-    const tail = encoding.sliceBytes(spec, slash + 1, spec.length)
-
-    const prefixes = match ctx.caller_pkg.dir.is_not_empty {
-        true => ctx.caller_pkg.prefixes,
-        _ => ctx.target_pkg.prefixes
-    }
-
-    const matched = prefixes.find(entry => entry.name == key)
-
-    if (matched.is_null || tail.is_empty) {
-        return []
-    }
-
-    const clean = trimPrefixBase(matched.target, true)
-    const empty_rel = clean.is_empty || clean == "."
-
-    const rel = match empty_rel {
-        true => tail,
-        _ => `${clean}/${tail}`
-    }
-
-    const base_root = ctx.caller_pkg.dir.is_not_empty ? ctx.caller_pkg.dir : ctx.root
-
-    return [
-        path.normalize(path.join([base_root, rel])),
-        path.normalize(path.join([base_root, "src", rel]))
-    ]
 }
 
 function resolvePackageSpec(ctx: CallerContext, spec: string): string[] {
@@ -171,103 +157,4 @@ function resolvePackageSpec(ctx: CallerContext, spec: string): string[] {
             path.normalize(path.join([pkg.dir, "src", sub])),
             path.normalize(path.join([pkg.dir, sub]))
         ]).value
-}
-
-function resolveNumericSpec(ctx: CallerContext, spec: string): string[] {
-    const slash = bytes.indexOfScalar(spec.bytes, 0, '/')
-    const no_slash = slash.is_null || slash <= 2
-
-    if (no_slash || spec.bytes[2] == '0') {
-        return []
-    }
-
-    const parsed = loop({ i: 2, n: 0, valid: true }, {
-        while: s => s.valid && s.i < slash,
-        next: s => {
-            const b = spec.bytes[s.i]
-
-            if (b < '0' || b > '9') {
-                s.valid = false
-            } else {
-                const digit: u64 = b - '0'
-                const next_n = s.n * 10 + digit
-
-                if (next_n > 64) {
-                    s.valid = false
-                } else {
-                    s.n = next_n
-                }
-            }
-
-            s.i += 1
-        }
-    })
-
-    if (!parsed.valid || parsed.n.is_zero) {
-        return []
-    }
-
-    const tail = encoding.sliceBytes(spec, slash + 1, spec.length)
-
-    if (tail.is_empty) {
-        return []
-    }
-
-    const pkg_dir = ctx.caller_pkg.dir
-
-    const walked = loop({ step: 0, cur: ctx.caller_dir, ok: true }, {
-        while: s => s.ok && s.step < parsed.n,
-        next: s => {
-            const next_dir = path.dirname(s.cur)
-
-            if (next_dir == s.cur) {
-                s.ok = false
-            } else if (pkg_dir.is_not_empty && !isInside(pkg_dir, next_dir)) {
-                s.ok = false
-            } else {
-                s.cur = next_dir
-                s.step += 1
-            }
-        }
-    })
-
-    if (!walked.ok) {
-        return []
-    }
-
-    return [path.normalize(path.join([walked.cur, tail]))]
-}
-
-function isInside(root: string, target: string): bool {
-    if (root == target) {
-        return true
-    }
-
-    if (!strings.startsWith(target, root)) {
-        return false
-    }
-
-    return root.is_empty || strings.endsWith(root, "/") ||
-        encoding.sliceBytes(target, root.length, root.length + 1) == "/"
-}
-
-function trimPrefixBase(text: string, strip_dot: bool): string {
-    const stripped = match strip_dot {
-        true => loop({ value: text }, {
-            while: s => strings.startsWith(s.value, "./"),
-            next: s => {
-                s.value = encoding.sliceBytes(s.value, 2, s.value.length)
-            },
-            return: s => s.value
-        }),
-        _ => text
-    }
-
-    return loop({ end: stripped.length }, {
-        while: s => s.end.is_positive && stripped.bytes[s.end - 1] == '/',
-        next: s => {
-            s.end -= 1
-        },
-        return: s => encoding.sliceBytes(stripped, 0, s.end)
-    })
 }

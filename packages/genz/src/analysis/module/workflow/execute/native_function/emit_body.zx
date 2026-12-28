@@ -66,8 +66,7 @@ export default function (in: Input): Output {
         forms: finished.forms
     })
 
-    const committed = commitStatementRows({
-        state: with_exprs,
+    const body_span = commitStatementRows(mut with_exprs, {
         rows: finished.statements,
         variables: {
             variable_name: [],
@@ -79,8 +78,8 @@ export default function (in: Input): Output {
     })
 
     return {
-        ast: committed.state,
-        body_span: committed.span,
+        ast: with_exprs,
+        body_span,
         uses_allocator: finished.uses_allocator,
         valid: true
     }

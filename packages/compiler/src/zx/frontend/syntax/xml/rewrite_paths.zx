@@ -1,6 +1,6 @@
+import bytes from "std:bytes"
 import encoding from "std:encoding"
-import strings from "std:string"
-import { applyEdits } from "lint/source"
+import { applyEdits, normalizePath } from "lint/source"
 
 import type { Edit } from "lint/source"
 import type { Document } from "./layout_model"
@@ -25,13 +25,13 @@ export default function (in: Input): Output {
                 if (is_path) {
                     const span = attr.value.span
                     const raw = encoding.sliceBytes(in.source, span.start, span.end)
-                    const next_path = rewritePrefix(raw)
+                    const next_bytes = normalizePath(raw.bytes)
 
-                    if (next_path.is_not_null) {
+                    if (!bytes.equals(next_bytes, raw.bytes)) {
                         state.out = state.out.push({
                             start: span.start,
                             end: span.end,
-                            replacement: next_path.bytes
+                            replacement: next_bytes
                         }).value
                     }
                 }
@@ -47,41 +47,4 @@ export default function (in: Input): Output {
     }
 
     return applyEdits([in.source.bytes, edits])
-}
-
-function rewritePrefix(raw: string): string? {
-    if (raw.length <= 4) {
-        return null
-    }
-
-    if (strings.startsWith(raw, "..1/")) {
-        const rest = encoding.sliceBytes(raw, 4, raw.length)
-
-        return `../${rest}`
-    }
-
-    if (strings.startsWith(raw, "..2/")) {
-        const rest = encoding.sliceBytes(raw, 4, raw.length)
-
-        return `../../${rest}`
-    }
-
-    const counted = loop({ pos: 0, count: 0 }, {
-        while: state =>
-            state.pos + 3 <= raw.length &&
-            encoding.sliceBytes(raw, state.pos, state.pos + 3) == "../",
-        next: state => {
-            state.count += 1
-            state.pos += 3
-        },
-        return: state => state
-    })
-
-    if (counted.count < 3 || counted.pos >= raw.length) {
-        return null
-    }
-
-    const tail = encoding.sliceBytes(raw, counted.pos, raw.length)
-
-    return `..${counted.count}/${tail}`
 }

@@ -54,11 +54,13 @@ export default function (in: Input): Output {
             }
         }
 
-        const pair = pushThreadPair({ state: layout.ast, layout: layout.id })
+        const layout_id = layout.id
+        const layout_cache = layout.cache
+        const pair = pushThreadPair(mut layout.ast, layout_id)
 
         return {
-            ast: pair.state,
-            cache: layout.cache,
+            ast: layout.ast,
+            cache: layout_cache,
             input_type: pair.input_type,
             output_type: pair.output_type,
             valid: true
@@ -84,16 +86,19 @@ export default function (in: Input): Output {
             }
         }
 
-        const wrapped_input = wrapInput({
-            ast: base_input.ast,
-            value: base_input.id,
-            has_atomic: in.has_atomic == true,
-            borrow_input: in.borrow_input
-        })
+        const input_id = base_input.id
+        const input_cache = base_input.cache
+
+        const wrapped_id = wrapInput(
+            mut base_input.ast,
+            input_id,
+            in.has_atomic == true,
+            in.borrow_input
+        )
 
         const out = materializeType({
-            ast: wrapped_input.state,
-            cache: base_input.cache,
+            ast: base_input.ast,
+            cache: input_cache,
             type_id: in.output_id,
             representation: Representation.AbiType,
             state_active: false
@@ -102,7 +107,7 @@ export default function (in: Input): Output {
         return {
             ast: out.ast,
             cache: out.cache,
-            input_type: wrapped_input.id,
+            input_type: wrapped_id,
             output_type: out.id,
             valid: out.valid
         }
@@ -134,13 +139,15 @@ export default function (in: Input): Output {
     }
 
     const can_wrap = mode.input != SignatureRepresentation.View
+    const input_id = base_input.id
+    const input_cache = base_input.cache
 
-    const wrapped_input = wrapInput({
-        ast: base_input.ast,
-        value: base_input.id,
-        has_atomic: can_wrap && in.has_atomic == true,
-        borrow_input: can_wrap && in.borrow_input
-    })
+    const wrapped_id = wrapInput(
+        mut base_input.ast,
+        input_id,
+        can_wrap && in.has_atomic == true,
+        can_wrap && in.borrow_input
+    )
 
     const output_rep = match mode.output {
         SignatureRepresentation.View => Representation.ViewType,
@@ -150,8 +157,8 @@ export default function (in: Input): Output {
     }
 
     const out = materializeType({
-        ast: wrapped_input.state,
-        cache: base_input.cache,
+        ast: base_input.ast,
+        cache: input_cache,
         type_id: in.output_id,
         representation: output_rep,
         state_active: active
@@ -160,25 +167,25 @@ export default function (in: Input): Output {
     return {
         ast: out.ast,
         cache: out.cache,
-        input_type: wrapped_input.id,
+        input_type: wrapped_id,
         output_type: out.id,
         valid: out.valid
     }
 }
 
-function wrapInput(spec: {
-    ast: AstState,
+function wrapInput(
+    mut ast: AstState,
     value: u32,
     has_atomic: bool,
     borrow_input: bool
-}): { state: AstState, id: u32 } {
-    if (spec.has_atomic) {
-        return pushPointer({ state: spec.ast, value: spec.value, is_const: false })
+): u32 {
+    if (has_atomic) {
+        return pushPointer(mut ast, value, false)
     }
 
-    if (spec.borrow_input) {
-        return pushPointer({ state: spec.ast, value: spec.value, is_const: true })
+    if (borrow_input) {
+        return pushPointer(mut ast, value, true)
     }
 
-    return { state: spec.ast, id: spec.value }
+    return value
 }

@@ -1,0 +1,31 @@
+import bytes from "std:bytes"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({ offset: 0, depth: 0, bad: false }, {
+        while: s => !s.bad && s.offset < in.length,
+        next: s => {
+            const end = bytes.indexOfScalar(in, s.offset, '/') ?? in.length
+            const width = end - s.offset
+            const is_dot = width == 1 && in[s.offset] == '.'
+            const is_pair = width == 2 && in[s.offset] == '.'
+            const is_parent = is_pair && in[s.offset + 1] == '.'
+
+            if (is_parent) {
+                if (s.depth.is_zero) {
+                    s.bad = true
+                } else {
+                    s.depth -= 1
+                }
+            } else if (width.is_not_zero && !is_dot) {
+                s.depth += 1
+            }
+
+            s.offset = end < in.length ? end + 1 : end
+        },
+        return: s => s.bad
+    })
+}

@@ -36,7 +36,12 @@ export default function (in: Input): Output {
     }
 
     if (local.kind == LocalExpandKind.Invalid) {
-        return { included: true, target: 0, issue: Issue.InvalidPath }
+        return {
+            included: true,
+            target: 0,
+            issue: Issue.InvalidPath,
+            issue_message: local.issue
+        }
     }
 
     const local_expanded = local.kind == LocalExpandKind.Expanded
@@ -74,7 +79,12 @@ export default function (in: Input): Output {
     })
 
     if (expanded.kind == ExpandKind.Invalid) {
-        return { included: true, target: 0, issue: Issue.InvalidPath }
+        return {
+            included: true,
+            target: 0,
+            issue: Issue.InvalidPath,
+            issue_message: expanded.issue
+        }
     }
 
     if (expanded.kind == ExpandKind.RootRelative) {

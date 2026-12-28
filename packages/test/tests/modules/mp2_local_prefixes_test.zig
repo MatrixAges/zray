@@ -1073,3 +1073,66 @@ test "MP-2a local @p/, pkg.yaml @pkg/, ^dir/, ..2/, and ./ imports share unique 
 
     try expectCompileVerifiedOk(&verified_sources, opts);
 }
+
+test "DX-81 RX dependency graph preserves exact unknown prefix and ambiguous ancestor diagnostics" {
+    const empty_sources = [_]compiler.project.Source{};
+
+    const dummy_rx =
+        \\<Module>
+        \\    <Args in={u64} out={u64} />
+        \\
+        \\    <Return value={$in} />
+        \\</Module>
+        \\
+    ;
+    const unknown_prefix_mods = [_]ModuleDef{
+        .{
+            .path = "main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\
+            \\    <Call module="@unknown/mod" in={$in} />
+            \\
+            \\    <Return value={$ctx.mod} />
+            \\</Module>
+            ,
+        },
+        .{ .path = "mod.rx", .source = dummy_rx },
+    };
+
+    try expectRxInferFailure(
+        "main.rx",
+        &unknown_prefix_mods,
+        &empty_sources,
+        .{ .entry = "main.rx", .root_dir = "/project" },
+        "unknown path prefix",
+        "@unknown",
+    );
+
+    const ambiguous_ancestor_mods = [_]ModuleDef{
+        .{
+            .path = "dup/mid/dup/main.rx",
+            .source =
+            \\<Module>
+            \\    <Args in={u64} out={u64} />
+            \\
+            \\    <Call module="^dup/mod" in={$in} />
+            \\
+            \\    <Return value={$ctx.mod} />
+            \\</Module>
+            ,
+        },
+        .{ .path = "dup/mod.rx", .source = dummy_rx },
+        .{ .path = "dup/mid/dup/mod.rx", .source = dummy_rx },
+    };
+
+    try expectRxInferFailure(
+        "dup/mid/dup/main.rx",
+        &ambiguous_ancestor_mods,
+        &empty_sources,
+        .{ .entry = "dup/mid/dup/main.rx", .root_dir = "/project" },
+        "ambiguous ancestor anchor",
+        "^dup",
+    );
+}

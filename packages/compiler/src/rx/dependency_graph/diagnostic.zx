@@ -1,12 +1,20 @@
 import { circular_dependency, invalid_path, missing_module } from "./const"
 import { Issue } from "./model"
 
-export type Input = Issue
+export type Input = { issue: Issue, edge: u64, issue_messages: string[] }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    return match in {
+    if (in.edge < in.issue_messages.length) {
+        const message = in.issue_messages[in.edge]
+
+        if (message.is_not_empty) {
+            return message
+        }
+    }
+
+    return match in.issue {
         Issue.InvalidPath => invalid_path,
         Issue.Missing => missing_module,
         Issue.Cycle => circular_dependency,

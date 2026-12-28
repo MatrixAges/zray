@@ -2,6 +2,7 @@ import integers from "std:integer"
 
 import { commitStatementRows } from "@ast/builder/commit"
 
+import type { AstState } from "@ast/builder/state"
 import type { AstLog, StatementChunk } from "./model"
 
 export type Input = { log: AstLog, chunk: StatementChunk, selected?: bool }
@@ -16,9 +17,9 @@ export default function (in: Input): Output {
     }
 
     const stmt_delta: u32 = integers.narrow(chunk.rows.tags.length)
+    const next_state: AstState = { ...log.state }
 
-    const next_state = commitStatementRows({
-        state: log.state,
+    const span = commitStatementRows(mut next_state, {
         rows: chunk.rows,
         variables: chunk.variables,
         loops: match {
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
             _ => null
         },
         selected: in.selected.or_false
-    }).state
+    })
 
     return { ...log, state: next_state, stmt_count: log.stmt_count + stmt_delta }
 }

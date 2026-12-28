@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import { ExprKind, Operator, StatementKind } from "@/syntax/model"
 
-import directChildExprs from "../../generator/source/direct_children"
+import { directChildExprs, sameText } from "../../generator/source"
 
 import type { Span } from "@/source"
 import type { Block, BlockTree } from "@/syntax/model"
@@ -116,7 +116,13 @@ function matchCopyLookup(ctx: Input, block: Block, at: { pos: u64, rhs: u64 }): 
                     prev.kind == StatementKind.Constant ||
                     prev.kind == StatementKind.MutBind
 
-                if (is_bind && sameSpan(ctx.source, prev.name, arg.span)) {
+                if (
+                    is_bind && sameText({
+                        source: ctx.source,
+                        a: prev.name,
+                        b: arg.span
+                    })
+                ) {
                     s.rem = 0
 
                     if (prev.kind == StatementKind.Constant) {
@@ -201,8 +207,16 @@ function hasLaterSet(
                     const hit = extractMethodCall(ctx, e_row, true)
                     const matched =
                         hit.is_not_null &&
-                        sameSpan(ctx.source, after.lookup.map, hit.receiver) &&
-                        sameSpan(ctx.source, after.lookup.key, hit.first_arg)
+                        sameText({
+                            source: ctx.source,
+                            a: after.lookup.map,
+                            b: hit.receiver
+                        }) &&
+                        sameText({
+                            source: ctx.source,
+                            a: after.lookup.key,
+                            b: hit.first_arg
+                        })
 
                     if (matched) {
                         s.found = true
@@ -338,15 +352,4 @@ function extractMethodCall(
         receiver: nodes[callee.first].span,
         first_arg: nodes[exprs.extra_data[call.head]].span
     }
-}
-
-function sameSpan(source: u8[], a: Span, b: Span): bool {
-    const a_ok = a.start < a.end && a.end <= source.length
-    const b_ok = b.start < b.end && b.end <= source.length
-
-    if (!a_ok || !b_ok) {
-        return false
-    }
-
-    return bytes.equals(source.slice(a.start, a.end), source.slice(b.start, b.end))
 }
