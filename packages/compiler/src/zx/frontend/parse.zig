@@ -209,7 +209,6 @@ pub const NativeTree = struct {
             .constants = constants,
             .contracts = contracts,
             .private_functions = private_functions,
-            .has_store = header.has_store,
             .generator = header.generator,
             .generator_return_type = if (header.generator_return_type) |index| &context.types[@intCast(index)] else null,
             .default_parameters = try materialize(context, []const zx.ast.PrivateParameter, header.default_parameters),
@@ -408,7 +407,7 @@ pub const Retention = struct {
 
                 if (comptime std.mem.eql(u8, name, "base")) {
                     @field(result, name) = allocation(Syntax) + if (@hasField(Syntax, "function_name"))
-                        2 * allocation(@typeInfo(@FieldType(Syntax, "function_name")).optional.child)
+                        3 * allocation(@typeInfo(@FieldType(Syntax, "function_name")).optional.child)
                     else
                         0;
                 } else if (comptime std.mem.eql(u8, name, "tables")) {

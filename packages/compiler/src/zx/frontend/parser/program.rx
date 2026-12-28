@@ -9,35 +9,35 @@
         in={$in.pick("source")}
     />
 
-    <Call fn="program/parse_imports" />
+    <Call fn="program.parseImports" />
 
     <Call module="program/declarations" />
 
     <Call
-        fn="program/pre_private"
+        fn="program.prePrivate"
         in={{ ...$ctx.declarations, omit_bodies: $in.omit_bodies.or_false }}
     />
 
-    <Call fn="program/parse_header" />
+    <Call fn="program.parseHeader" />
 
     <Call
-        fn="program/parse_body"
-        in={{ ...$ctx.parse_header, omit_bodies: $in.omit_bodies.or_false }}
+        fn="program.parseBody"
+        in={{ ...$ctx.parseHeader, omit_bodies: $in.omit_bodies.or_false }}
     />
 
     <Call
-        fn="program/post_private"
-        in={{ ...$ctx.parse_body, omit_bodies: $in.omit_bodies.or_false }}
+        fn="program.postPrivate"
+        in={{ ...$ctx.parseBody, omit_bodies: $in.omit_bodies.or_false }}
     />
 
-    <Call fn="program/local_span" />
+    <Call fn="program.localSpan" />
 
-    <Call fn="program/diagnostic" in={$ctx.post_private} />
+    <Call fn="program.diagnostic" in={$ctx.postPrivate} />
 
     <Call fn="../diagnostic/present" />
 
     <Call
-        fn="syntax/retention/select_lexical"
+        fn="syntax/retention.selectLexical"
         in={{
             tokens: $ctx.prepare.lexical.lexed.tokens,
             comments: $ctx.prepare.lexical.lexed.comments,
@@ -48,32 +48,33 @@
 
     <Return
         value={{
-            types: $ctx.post_private.body.expression.types.tree,
-            expressions: $ctx.post_private.body.expression.tree,
-            blocks: $ctx.post_private.body.tree,
-            ...$ctx.select_lexical,
-            imports: $ctx.post_private.prefix.imports,
-            prefixes: $ctx.post_private.prefix.prefixes,
-            import_names: $ctx.post_private.prefix.names,
-            import_sources: $ctx.post_private.prefix.sources,
-            declarations: $ctx.post_private.prefix.declarations,
-            constants: $ctx.post_private.prefix.constants,
-            members: $ctx.post_private.prefix.members,
-            member_types: $ctx.post_private.prefix.member_types,
-            contracts: $ctx.post_private.contracts,
-            private_functions: $ctx.post_private.prefix.private_functions,
-            private_parameters: $ctx.post_private.prefix.private_parameters,
-            default_parameters: $ctx.post_private.header.default_parameters,
-            default_return_type: $ctx.post_private.header.default_return_type,
-            has_store: $ctx.post_private.header.has_store,
-            generator: $ctx.post_private.header.generator,
-            generator_return_type: $ctx.post_private.header.generator_return_type,
-            function_start: $ctx.post_private.prefix.function_start,
-            function_name: $ctx.post_private.prefix.function_name,
-            local_span: $ctx.local_span,
+            types: $ctx.postPrivate.body.expression.types.tree,
+            expressions: $ctx.postPrivate.body.expression.tree,
+            blocks: $ctx.postPrivate.body.tree,
+            ...$ctx.selectLexical,
+            imports: $ctx.postPrivate.prefix.imports,
+            prefixes: $ctx.postPrivate.prefix.prefixes,
+            import_names: $ctx.postPrivate.prefix.names,
+            import_sources: $ctx.postPrivate.prefix.sources,
+            declarations: $ctx.postPrivate.prefix.declarations,
+            constants: $ctx.postPrivate.prefix.constants,
+            members: $ctx.postPrivate.prefix.members,
+            member_types: $ctx.postPrivate.prefix.member_types,
+            contracts: $ctx.postPrivate.contracts,
+            private_functions: $ctx.postPrivate.prefix.private_functions,
+            private_parameters: $ctx.postPrivate.prefix.private_parameters,
+            default_parameters: $ctx.postPrivate.header.default_parameters,
+            default_return_type: $ctx.postPrivate.header.default_return_type,
+            context_name: $ctx.postPrivate.header.context_name,
+            context_pattern: $ctx.postPrivate.header.context_pattern,
+            generator: $ctx.postPrivate.header.generator,
+            generator_return_type: $ctx.postPrivate.header.generator_return_type,
+            function_start: $ctx.postPrivate.prefix.function_start,
+            function_name: $ctx.postPrivate.prefix.function_name,
+            local_span: $ctx.localSpan,
             body: match {
-                $ctx.post_private.prefix.present =>
-                    $ctx.post_private.body.control.result,
+                $ctx.postPrivate.prefix.present =>
+                    $ctx.postPrivate.body.control.result,
                 _ => null
             },
             diagnostic: $ctx.present

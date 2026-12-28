@@ -67,7 +67,11 @@ export default function (in: Input): Output {
         arguments: [selected.id]
     })
 
-    const mapping = slots({ state: payload_type.state, slots: state.source.mapping })
+    const safe_mapping = state.source.mapping.map(
+        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+    ).value
+
+    const mapping = slots({ state: payload_type.state, slots: safe_mapping })
 
     const mapped = index({ state: mapping.state, target: mapping.id, index: slot.id })
 

@@ -213,10 +213,23 @@ export default function (in: Input): Output {
     }
 
     const cap = opened.capability
+    const args = opened.args
 
     const name_attr = match {
         cap.is_not_null => cap,
         _ => opened.state
+    }
+
+    const cap_arg: SyntheticArg? = match {
+        cap.is_not_null && args.is_not_null => {
+            value: args.value,
+            quote: false,
+            raw_attr: args.raw_attr,
+            value_loc: args.value_loc,
+            attach_input: false,
+            check_getters: true
+        },
+        _ => null
     }
 
     return {
@@ -225,6 +238,7 @@ export default function (in: Input): Output {
             name_attr.is_not_null => name_attr.value_loc,
             _ => opened.node_loc
         },
+        arg: cap_arg,
         in_type: void_id,
         out_type: void_id,
         slice_identity: "",
@@ -254,6 +268,7 @@ function issueLocation(opened: OpenedSynthetic, attr_name: string): u8[] {
         "context" => opened.context,
         "capability" => opened.capability,
         "with" => opened.with_attr,
+        "args" => opened.args,
         "state" => opened.state,
         _ => null
     }

@@ -42,16 +42,21 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < in.state.source.mapping.length,
         next: current => {
-            const value = field({
-                state: current.context,
-                target: pending.id,
-                name: slotName(current.index)
-            })
+            const raw = in.state.source.mapping[current.index]
 
-            const slot = first + in.state.source.mapping[current.index]
+            if ((raw & 2147483648).is_zero) {
+                const value = field({
+                    state: current.context,
+                    target: pending.id,
+                    name: slotName(current.index)
+                })
 
-            current.context = value.state
-            current.fields.value[slot] = value.id
+                const slot = first + raw
+
+                current.context = value.state
+                current.fields.value[slot] = value.id
+            }
+
             current.index += 1
         }
     })

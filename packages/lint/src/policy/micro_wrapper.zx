@@ -24,7 +24,10 @@ export default function (in: Input): Output {
     const declarations = header.private_functions.is_not_empty ||
         header.constants.is_not_empty || header.contracts.is_not_empty
 
-    const unsupported = declarations || header.has_store || header.generator
+    const context_param =
+        header.context_name.is_not_null || header.context_pattern.is_not_null
+
+    const unsupported = declarations || context_param || header.generator
 
     if (unsupported) {
         return {}

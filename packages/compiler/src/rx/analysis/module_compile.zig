@@ -91,6 +91,12 @@ pub const Body = struct {
 
 pub const Value = union(enum) { body: Body, diagnostic: target.Diagnostic };
 
+pub const PctxProvider = struct {
+    call_idx: usize,
+    identity: []const u8,
+    value_type: zx.ir.TypeId,
+};
+
 pub const Options = struct {
     entry: bool,
     aliases: frontend.expressions.BindingColumns = .{},
@@ -114,6 +120,7 @@ pub const Options = struct {
     fn_context_meta: ?*const zx.simd.SimdMap(u32, @import("project/mixed/state.zig").ContextMeta, zx.simd.U32Context) = null,
     required_contexts: []const @import("project/mixed/state.zig").ContextReq = &.{},
     default_contexts: []const DefaultContextBinding = &.{},
+    pctx_providers: []const PctxProvider = &.{},
     has_context_or_provider: bool = false,
 };
 

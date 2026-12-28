@@ -19,6 +19,10 @@ export default function (in: Input): Output {
             )
         }
 
+        if (in.has_args) {
+            return argsInvalid()
+        }
+
         return null
     }
 
@@ -30,14 +34,26 @@ export default function (in: Input): Output {
         }
 
         if (in.capability.is_null) {
+            if (in.has_args) {
+                return argsInvalid()
+            }
+
             return missing("Provider requires a capability attribute")
         }
 
         if (in.with_offset.is_null) {
+            if (in.has_args) {
+                return argsInvalid()
+            }
+
             return missing("Provider requires a with attribute")
         }
 
         return dependency(in)
+    }
+
+    if (in.has_args) {
+        return argsInvalid()
     }
 
     if (in.context.is_null) {
@@ -91,6 +107,17 @@ function dependency(input: Provider): Plan {
     }
 
     return { source }
+}
+
+function argsInvalid(): Plan {
+    return {
+        issue: {
+            attribute: "args",
+            code: "contract",
+            message:
+                "Provider 'args' can only be used with capability and with attributes"
+        }
+    }
 }
 
 function invalid(message: string): Plan {

@@ -182,6 +182,7 @@ pub fn flowOptions(
     orig_input_type: ir.TypeId,
     required_contexts: []const ContextReq,
     default_contexts: []const @import("../../module_compile.zig").DefaultContextBinding,
+    pctx_providers: []const @import("../../module_compile.zig").PctxProvider,
     has_context_or_provider: bool,
 ) @import("../../module_compile.zig").Options {
     return .{
@@ -207,6 +208,7 @@ pub fn flowOptions(
         .fn_context_meta = &self.fn_context_meta,
         .required_contexts = required_contexts,
         .default_contexts = default_contexts,
+        .pctx_providers = pctx_providers,
         .has_context_or_provider = has_context_or_provider,
     };
 }

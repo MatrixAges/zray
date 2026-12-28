@@ -1,4 +1,11 @@
-import { open_object } from "../const"
+import {
+    close_call,
+    close_list,
+    close_object,
+    open_call,
+    open_list,
+    open_object
+} from "../const"
 import { OpKind } from "../model"
 
 import type { Token } from "../model"
@@ -25,10 +32,14 @@ export default function (in: Input): Output {
             const token = state.tokens[index]
 
             if (in.mode == OpKind.ExcludeStart) {
+                const is_open_brace = token.text == open_object
+                const keep_object =
+                    !in.flag && is_open_brace && insideParamList(state.tokens, index)
+
                 state.tokens[index] = {
                     ...token,
-                    object: token.text == open_object ? false : token.object,
-                    block: token.text == open_object ? in.flag : token.block
+                    object: is_open_brace && !keep_object ? false : token.object,
+                    block: is_open_brace ? in.flag : token.block
                 }
             } else if (in.mode == OpKind.ExcludeEnding) {
                 state.tokens[index] = { ...token, object: false, block: in.flag }
@@ -41,5 +52,57 @@ export default function (in: Input): Output {
             state.done = true
         },
         return: state => state.tokens
+    })
+}
+
+function insideParamList(tokens: Token[], index: u64): bool {
+    return loop({
+        pos: index,
+        paren_depth: 0,
+        brace_depth: 0,
+        bracket_depth: 0,
+        done: false,
+        result: false
+    }, {
+        while: state => !state.done && state.pos.is_positive,
+        next: state => {
+            state.pos -= 1
+            const tok = tokens[state.pos]
+
+            if (!tok.comment) {
+                if (tok.text == close_call) {
+                    state.paren_depth += 1
+                } else if (tok.text == open_call) {
+                    if (state.paren_depth.is_zero) {
+                        if (state.bracket_depth.is_zero) {
+                            state.result = true
+                        }
+
+                        state.done = true
+                    } else {
+                        state.paren_depth -= 1
+                    }
+                } else if (tok.text == close_list) {
+                    state.bracket_depth += 1
+                } else if (tok.text == open_list) {
+                    if (state.bracket_depth.is_zero) {
+                        state.done = true
+                    } else {
+                        state.bracket_depth -= 1
+                    }
+                } else if (tok.text == close_object) {
+                    state.brace_depth += 1
+                } else if (tok.text == open_object) {
+                    if (state.brace_depth.is_zero) {
+                        if (tok.block) {
+                            state.done = true
+                        }
+                    } else {
+                        state.brace_depth -= 1
+                    }
+                }
+            }
+        },
+        return: state => state.result
     })
 }

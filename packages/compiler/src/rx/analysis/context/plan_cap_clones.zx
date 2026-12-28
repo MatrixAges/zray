@@ -3,7 +3,8 @@ import integers from "std:integer"
 import effectivePairs from "./cap_effective_pairs"
 import postOrder from "./cap_post_order"
 
-import type { ActiveProvider, CloneSpec } from "./cap_rewrite_model"
+import type { Stores } from "core/store_table/model"
+import type { ActiveProvider, CloneSpec, PctxConstArg } from "./cap_rewrite_model"
 
 export type MapState = {
     map_old: u32[],
@@ -19,6 +20,11 @@ export type StepArgs = {
     fn_callee_starts: u32[],
     fn_callee_counts: u32[],
     fn_callee_ids: u32[],
+    fn_stores: Stores[],
+    has_pctx_tag: bool,
+    pctx_const?: PctxConstArg,
+    pctx_rename?: string,
+    pctx_call_idx?: u32,
     state: MapState
 }
 
@@ -30,6 +36,11 @@ export type Input = {
     fn_callee_starts: u32[],
     fn_callee_counts: u32[],
     fn_callee_ids: u32[],
+    fn_stores: Stores[],
+    pctx_site_tag?: string,
+    pctx_const?: PctxConstArg,
+    pctx_rename?: string,
+    pctx_call_idx?: u32,
     clones: CloneSpec[],
     memo_fn: u32[],
     memo_sig: string[],
@@ -46,8 +57,9 @@ export type Output = {
 
 export default function (in: Input): Output {
     const eff = effectivePairs(in.active)
+    const has_pctx_tag = in.pctx_site_tag.is_not_null
 
-    if (eff.old_ids.is_empty) {
+    if (eff.old_ids.is_empty && !has_pctx_tag) {
         return {
             resolved_fn_id: in.callee_fn_id,
             clones: in.clones,
@@ -55,6 +67,12 @@ export default function (in: Input): Output {
             memo_sig: in.memo_sig,
             memo_res: in.memo_res
         }
+    }
+
+    const sig = match {
+        in.pctx_site_tag.is_null => eff.sig,
+        eff.sig.is_empty => in.pctx_site_tag,
+        _ => `${eff.sig};${in.pctx_site_tag}`
     }
 
     const order = postOrder({
@@ -79,11 +97,16 @@ export default function (in: Input): Output {
     }, {
         while: c => c.pos < order.length,
         next: c => {
-            c.state = stepFunction(order[c.pos], eff.sig, {
+            c.state = stepFunction(order[c.pos], sig, {
                 base_fn_count: in.base_fn_count,
                 fn_callee_starts: in.fn_callee_starts,
                 fn_callee_counts: in.fn_callee_counts,
                 fn_callee_ids: in.fn_callee_ids,
+                fn_stores: in.fn_stores,
+                has_pctx_tag,
+                pctx_const: in.pctx_const,
+                pctx_rename: in.pctx_rename,
+                pctx_call_idx: in.pctx_call_idx,
                 state: c.state
             })
             c.pos += 1
@@ -180,7 +203,10 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
         }
     })
 
-    if (remaps.remap_old.is_empty) {
+    const has_pctx =
+        args.has_pctx_tag && args.fn_stores[fn_idx].paths.includes("$pctx.self")
+
+    if (remaps.remap_old.is_empty && !has_pctx) {
         return st
     }
 
@@ -196,6 +222,10 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
         _ => remaps.remap_new
     }
 
+    const no_const: PctxConstArg? = null
+    const no_str: string? = null
+    const no_u32: u32? = null
+
     return {
         map_old: st.map_old.push(fn_id).value,
         map_new: st.map_new.push(new_id).value,
@@ -203,7 +233,10 @@ function stepFunction(fn_id: u32, sig: string, args: StepArgs): MapState {
             orig_fn_id: fn_id,
             new_fn_id: new_id,
             remap_old: final_old,
-            remap_new: final_new
+            remap_new: final_new,
+            pctx_const: has_pctx ? args.pctx_const : no_const,
+            pctx_rename: has_pctx ? args.pctx_rename : no_str,
+            pctx_call_idx: has_pctx ? args.pctx_call_idx : no_u32
         }).value,
         memo_fn: st.memo_fn.push(fn_id).value,
         memo_sig: st.memo_sig.push(sig).value,

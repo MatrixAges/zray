@@ -106,12 +106,25 @@ function extend(base: Functions, clones: CapClone[]): Functions {
         next: s => {
             const clone = clones[s.pos]
             const orig = clone.orig_fn_id
-            const body = s.expressions[orig]
-            const expressions = {
-                ...body,
-                lhs: clone.lhs,
-                rhs: clone.rhs,
-                extra: clone.extra
+            const inl = clone.inlined
+            const base_expr = s.expressions[orig]
+            const expressions = match {
+                inl.is_not_null => {
+                    ...base_expr,
+                    kinds: inl.kinds,
+                    types: inl.types,
+                    spans: inl.spans,
+                    strings: inl.strings,
+                    lhs: clone.lhs,
+                    rhs: clone.rhs,
+                    extra: clone.extra
+                },
+                _ => {
+                    ...base_expr,
+                    lhs: clone.lhs,
+                    rhs: clone.rhs,
+                    extra: clone.extra
+                }
             }
 
             s.input_types = s.input_types.push(s.input_types[orig]).value
@@ -120,7 +133,9 @@ function extend(base: Functions, clones: CapClone[]): Functions {
             s.mut_masks = s.mut_masks.push(s.mut_masks[orig]).value
             s.stores = s.stores.push(clone.stores).value
             s.expressions = s.expressions.push(expressions).value
-            s.control = s.control.push(s.control[orig]).value
+            s.control = s.control.push(
+                inl.is_not_null ? inl.control : s.control[orig]
+            ).value
             s.roots = s.roots.push(s.roots[orig]).value
             s.contracts = s.contracts.push(s.contracts[orig]).value
             s.externals = s.externals.push(null).value

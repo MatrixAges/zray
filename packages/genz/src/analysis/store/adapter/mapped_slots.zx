@@ -24,7 +24,12 @@ export default function (in: Input): Output {
     const slot = dereference({ state: pointer.state, value: pointer.id })
     const slots = identifier({ state: slot.state, name: slots_name.bytes })
     const iterable = address({ state: slots.state, value: selected.id })
-    const mapping = mappingArray({ state: iterable.state, slots: in.mapping })
+
+    const safe_mapping = in.mapping.map(
+        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+    ).value
+
+    const mapping = mappingArray({ state: iterable.state, slots: safe_mapping })
 
     const value = index({ state: mapping.state, target: mapping.id, index: slot.id })
 

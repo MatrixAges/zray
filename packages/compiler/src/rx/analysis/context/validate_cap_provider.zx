@@ -5,6 +5,7 @@ import { pascalToSnake } from "@zx_analysis/analyzer/module/effects"
 
 import capabilityDescriptors from "./capability_descriptors"
 import collectMethods from "./collect_cap_methods"
+import buildPairs from "./validate_cap_args"
 
 import type {
     CapProviderDecl,
@@ -12,6 +13,7 @@ import type {
     ProviderMember
 } from "./cap_rewrite_model"
 import type { MatchSpec } from "./collect_cap_methods"
+import type { Output as ValidateOut } from "./validate_cap_args"
 
 export type Input = {
     decl: CapProviderDecl,
@@ -28,13 +30,7 @@ export type Input = {
     fn_callee_ids: u32[]
 }
 
-export type Output = {
-    ok: bool,
-    capability_norm: string,
-    error_code: string,
-    error_message: string,
-    pairs: FnRemap[]
-}
+export type Output = ValidateOut
 
 export default function (in: Input): Output {
     const cap_str = in.decl.capability
@@ -92,7 +88,13 @@ export default function (in: Input): Output {
     }
 
     if (method_filter.is_null) {
-        return buildPairs(in, norm_cap, matched)
+        return buildPairs({
+            decl: in.decl,
+            fn_callee_ids: in.fn_callee_ids,
+            call_fn_ids: in.call_fn_ids,
+            norm_cap,
+            matched
+        })
     }
 
     return buildMethodPair({
@@ -104,6 +106,20 @@ export default function (in: Input): Output {
         method_filter,
         matched
     })
+}
+
+function fail(norm_cap: string, code: string, message: string): Output {
+    const empty_pairs: FnRemap[] = []
+    const no_ctx: u32? = null
+
+    return {
+        ok: false,
+        capability_norm: norm_cap,
+        error_code: code,
+        error_message: message,
+        pairs: empty_pairs,
+        expected_context_type: no_ctx
+    }
 }
 
 function buildMethodPair(args: {
@@ -150,13 +166,30 @@ function buildMethodPair(args: {
         )
     }
 
+    if (member.context_type.is_not_null && !req.decl.has_args) {
+        return fail(
+            norm_cap,
+            "missing_attribute",
+            `Provider for '${req.decl.capability}' requires 'args' matching Context`
+        )
+    }
+
+    if (member.context_type.is_null && req.decl.has_args) {
+        return fail(
+            norm_cap,
+            "contract",
+            `Provider target '${req.decl.capability}' does not declare a Context parameter; remove 'args'`
+        )
+    }
+
     if (spec.is_null) {
         return {
             ok: true,
             capability_norm: norm_cap,
             error_code: "",
             error_message: "",
-            pairs: empty_pairs
+            pairs: empty_pairs,
+            expected_context_type: member.context_type
         }
     }
 
@@ -176,7 +209,8 @@ function buildMethodPair(args: {
         capability_norm: norm_cap,
         error_code: "",
         error_message: "",
-        pairs: [{ old_fn_id: spec.fn_id, new_fn_id: member.fn_id }]
+        pairs: [{ old_fn_id: spec.fn_id, new_fn_id: member.fn_id }],
+        expected_context_type: member.context_type
     }
 }
 
@@ -259,77 +293,4 @@ function hasAny(
     }
 
     return c.is_not_null && list.includes(c)
-}
-
-function fail(norm_cap: string, code: string, message: string): Output {
-    const empty_pairs: FnRemap[] = []
-
-    return {
-        ok: false,
-        capability_norm: norm_cap,
-        error_code: code,
-        error_message: message,
-        pairs: empty_pairs
-    }
-}
-
-function buildPairs(req: Input, norm_cap: string, matched: MatchSpec[]): Output {
-    const empty_pairs: FnRemap[] = []
-    const decl = req.decl
-
-    const res = loop({
-        pos: 0,
-        ok: true,
-        error_code: "",
-        error_message: "",
-        pairs: empty_pairs
-    }, {
-        while: c => c.ok && c.pos < matched.length,
-        next: c => {
-            const spec = matched[c.pos]
-            const member = decl.members.find(m => m.name == spec.method)
-
-            const fail_pair: { code: string, msg: string }? = match {
-                member.is_null || member.fn_id.is_null => match {
-                    req.fn_callee_ids.includes(spec.fn_id) ||
-                        req.call_fn_ids.includes(spec.fn_id) =>
-                        {
-                            code: "capability",
-                            msg:
-                                `Provider module for '${decl.capability}' is missing method '${spec.method}'`
-                        },
-                    _ => null
-                },
-                member.input_type != spec.input_type ||
-                    member.output_type != spec.output_type =>
-                    {
-                        code: "type_mismatch",
-                        msg:
-                            `Provider capability method '${spec.method}' has incompatible type signature`
-                    },
-                _ => null
-            }
-
-            if (fail_pair.is_not_null) {
-                c.ok = false
-                c.error_code = fail_pair.code
-                c.error_message = fail_pair.msg
-            } else if (member.is_not_null && member.fn_id.is_not_null) {
-                c.pairs = c.pairs.push({
-                    old_fn_id: spec.fn_id,
-                    new_fn_id: member.fn_id
-                }).value
-            }
-
-            c.pos += 1
-        }
-    })
-
-    return {
-        ok: res.ok,
-        capability_norm: norm_cap,
-        error_code: res.error_code,
-        error_message: res.error_message,
-        pairs: res.pairs
-    }
 }

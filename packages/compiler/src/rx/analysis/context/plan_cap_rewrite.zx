@@ -16,6 +16,7 @@ import type {
     CloneSpec,
     Input as PlanInput,
     Output as PlanOutput,
+    PctxProvider,
     PushCapCasesArgs
 } from "./cap_rewrite_model"
 import type { Unit } from "./scan_flow_model"
@@ -38,6 +39,7 @@ export default function (in: Input): Output {
     const empty_clones: CloneSpec[] = []
     const empty_rewrites: CallRewrite[] = []
     const empty_events: BindingEvent[] = []
+    const empty_pctx: PctxProvider[] = []
     const empty_u: u32[] = []
     const empty_s: string[] = []
 
@@ -52,6 +54,7 @@ export default function (in: Input): Output {
         clones: empty_clones,
         rewrites: empty_rewrites,
         binding_events: empty_events,
+        pctx_providers: empty_pctx,
         memo_fn: empty_u,
         memo_sig: empty_s,
         memo_res: empty_u
@@ -89,8 +92,14 @@ export default function (in: Input): Output {
         scan.ok => buildCapClones({
             specs: scan.clones,
             stores: in.fn_stores,
-            bodies: in.fn_expressions
+            bodies: in.fn_expressions,
+            controls: in.fn_controls
         }),
+        _ => []
+    }
+
+    const pctx_providers: PctxProvider[] = match {
+        scan.ok => scan.pctx_providers,
         _ => []
     }
 
@@ -102,7 +111,8 @@ export default function (in: Input): Output {
         clones,
         added_types: emptyTypes({}),
         rewrites: scan.rewrites,
-        binding_events: scan.binding_events
+        binding_events: scan.binding_events,
+        pctx_providers
     }
 
     if (scan.ok && clones.is_not_empty) {

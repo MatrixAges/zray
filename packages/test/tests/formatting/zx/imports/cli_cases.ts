@@ -191,6 +191,27 @@ ${header}
     return { name, source: module(source), expected: module(expected) }
 }
 
+function defaultSignature(
+    name: string,
+    context_type: string,
+    header: string,
+    expected_header = header,
+    ret = 'ctx.name'
+) {
+    const build = (sig: string) => `export type Input = u64
+
+export type Context = ${context_type}
+
+export type Output = string
+
+${sig}
+    return ${ret}
+}
+`
+
+    return { name, source: build(header), expected: build(expected_header) }
+}
+
 const comparison = `function comparison(
     expressions: Expressions,
     aliases: Alias[],
@@ -242,6 +263,45 @@ export const containers = [
         'multiline result only counts its opening brace',
         lowerBound.replace('Fact?', recordType),
         `function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound): ${recordType} {`
+    ),
+    defaultSignature(
+        'Context identifier header stays inline',
+        '{ name: string }',
+        'export default function (in: Input, ctx: Context): Output {'
+    ),
+    defaultSignature(
+        'multiline Context identifier header collapses to one line',
+        '{ name: string }',
+        'export default function (\n    in: Input,\n    ctx: Context\n): Output {',
+        'export default function (in: Input, ctx: Context): Output {'
+    ),
+    defaultSignature(
+        'Context destructuring header stays inline',
+        '{ name: string }',
+        'export default function (in: Input, { name }: Context): Output {',
+        'export default function (in: Input, { name }: Context): Output {',
+        'name'
+    ),
+    defaultSignature(
+        'multiline Context destructuring header collapses to one line',
+        '{ name: string }',
+        'export default function (\n    in: Input,\n    {\n        name\n    }: Context\n): Output {',
+        'export default function (in: Input, { name }: Context): Output {',
+        'name'
+    ),
+    defaultSignature(
+        'long >90-column Context nested destructuring wraps parameters',
+        '{\n    alpha_name: string,\n    beta_name: string,\n    nested: { gamma_name: string, delta_name: string },\n    extra: u64\n}',
+        'export default function (in: Input, { alpha_name, beta_name, nested: { gamma_name, delta_name } }: Context): Output {',
+        'export default function (\n    in: Input,\n    { alpha_name, beta_name, nested: { gamma_name, delta_name } }: Context\n): Output {',
+        'alpha_name'
+    ),
+    defaultSignature(
+        'over-90-column Context nested destructuring wraps pattern object too',
+        '{\n    alpha_long_name: string,\n    beta_long_name: string,\n    nested: { gamma_long_name: string, delta_long_name: string },\n    extra: u64\n}',
+        'export default function (in: Input, { alpha_long_name, beta_long_name, nested: { gamma_long_name, delta_long_name } }: Context): Output {',
+        'export default function (\n    in: Input,\n    {\n        alpha_long_name,\n        beta_long_name,\n        nested: { gamma_long_name, delta_long_name }\n    }: Context\n): Output {',
+        'alpha_long_name'
     ),
     expression('wide object stays attached to array', frameArray),
     expression(

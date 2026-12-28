@@ -149,6 +149,25 @@ const cases: Array<Case> = [
         name: 'formatted multiline and nested container Providers are idempotent',
         file: 'provider_multiline_idempotent.rx',
         source: '<Module>\n    <Provider capability="fs" with="std:test/fs" />\n\n    <Provider\n        capability="logger"\n        with="std:test/log"\n    >\n        <Provider capability="logger.error" with="wrap_api">\n            <Call fn="a" />\n            <Call fn="b" />\n        </Provider>\n\n        <Call fn="c" />\n    </Provider>\n</Module>\n'
+    },
+    {
+        name: 'single-line Provider with args formats nested body and stays single-line',
+        file: 'provider_args_single.rx',
+        source: '<Module>\n <Provider capability="logger.error" with="tag_error" args={{ name: "api" }}>\n  <Call fn="a" />\n\n\n  <Call fn="b" />\n </Provider>\n</Module>\n',
+        expected:
+            '<Module>\n    <Provider capability="logger.error" with="tag_error" args={{ name: "api" }}>\n        <Call fn="a" />\n        <Call fn="b" />\n    </Provider>\n</Module>\n'
+    },
+    {
+        name: 'multiline Provider with args formats attribute indentation and closing bracket',
+        file: 'provider_args_multiline.rx',
+        source: '<Module>\n <Provider\n  capability="logger.error"\n  with="tag_error"\n  args={{ name: "api" }}>\n  <Call fn="a" />\n </Provider>\n</Module>\n',
+        expected:
+            '<Module>\n    <Provider\n        capability="logger.error"\n        with="tag_error"\n        args={{ name: "api" }}\n    >\n        <Call fn="a" />\n    </Provider>\n</Module>\n'
+    },
+    {
+        name: 'formatted single-line and multiline Provider with args are idempotent',
+        file: 'provider_args_idempotent.rx',
+        source: '<Module>\n    <Provider capability="logger.error" with="tag_error" args={{ name: "api" }}>\n        <Provider\n            capability="logger.error"\n            with="tag_error"\n            args={{ name: "db" }}\n        >\n            <Call fn="a" />\n        </Provider>\n\n        <Call fn="b" />\n    </Provider>\n</Module>\n'
     }
 ]
 

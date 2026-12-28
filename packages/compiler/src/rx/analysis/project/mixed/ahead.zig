@@ -308,6 +308,15 @@ pub const Preparation = struct {
 
         return .{ .tasks = tasks, .groups = groups, .sel_starts = sel_starts, .sel_counts = sel_counts, .cases = cases.items };
     }
+    fn findPctxType(state: *const State, fn_id: u32) ?u32 {
+        const stores = state.functions.stores.items[fn_id];
+
+        for (stores.paths, stores.types) |path, tid| {
+            if (std.mem.eql(u8, path, "$pctx.self")) return tid;
+        }
+
+        return null;
+    }
     pub fn buildCapDecls(state: *const State, a: std.mem.Allocator, module: @import("../prepare.zig").Module, comptime Decl: type, comptime Member: type) std.mem.Allocator.Error!struct { rewritable: []bool, scopes: []u8, decls: []Decl } {
         const rewritable = try a.alloc(bool, module.calls.len);
         const scopes = try a.alloc(u8, module.calls.len);
@@ -325,16 +334,32 @@ pub const Preparation = struct {
                 const ms = surface.members;
                 const out_m = try a.alloc(Member, ms.len);
 
-                for (ms, out_m) |m, *dst| dst.* = .{ .name = m.name, .fn_id = if (m.id) |fid| @backingInt(fid) else null, .input_type = if (m.input_type) |t| @backingInt(t) else 0, .output_type = if (m.output_type) |t| @backingInt(t) else 0 };
+                for (ms, out_m) |m, *dst| dst.* = .{
+                    .name = m.name,
+                    .fn_id = if (m.id) |fid| @backingInt(fid) else null,
+                    .input_type = if (m.input_type) |t| @backingInt(t) else 0,
+                    .output_type = if (m.output_type) |t| @backingInt(t) else 0,
+                    .context_type = if (m.id) |fid| findPctxType(state, @backingInt(fid)) else null,
+                };
 
                 const default_member: ?Member = if (state.finished.function(with_src)) |fid| .{
                     .name = "default",
                     .fn_id = @backingInt(fid),
                     .input_type = @backingInt(surface.input_type),
                     .output_type = @backingInt(surface.output_type),
+                    .context_type = findPctxType(state, @backingInt(fid)),
                 } else null;
 
-                try decls.append(a, .{ .call_idx = @intCast(c), .capability = cap, .members = out_m, .default_member = default_member });
+                try decls.append(a, .{
+                    .call_idx = @intCast(c),
+                    .capability = cap,
+                    .members = out_m,
+                    .default_member = default_member,
+                    .has_args = d.provider_args != null,
+                    .args_text = if (d.provider_args) |pa| pa.value else "",
+                    .const_arg = null,
+                    .pctx_path = null,
+                });
             };
         }
 
@@ -525,14 +550,20 @@ pub const Preparation = struct {
         const any_root_rewrite = any_state_provider or any_defined_root;
 
         if (is_ahead and (any_cap_provider or any_root_rewrite or any_scope_provider)) {
-            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, true);
+            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, true);
         }
 
-        if (!is_ahead and any_cap_provider) try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, self.sources, self.cache);
+        const mod_args = self.arguments.module(source);
+
+        const pctx_providers: []const Compilation.PctxProvider = if (!is_ahead and any_cap_provider)
+            try @import("cap_rewrite.zig").apply(self.state, allocator, module, ids, mod_args, self.sources, self.cache)
+        else
+            &.{};
+
         if (!is_ahead and any_root_rewrite) try @import("root_rewrite.zig").apply(self.state, allocator, module, ids, is_root);
 
-        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider and !any_scope_provider) {
-            return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), resolved.input_type, resolved.input_type, &.{}, &.{}, any_cap_provider or any_root_rewrite or any_scope_provider);
+        if (self.state.fn_contexts.count() == 0 and !any_ctx_provider and !any_scope_provider and pctx_providers.len == 0) {
+            return self.state.flowOptions(module, resolved, ids, mod_args, resolved.input_type, resolved.input_type, &.{}, &.{}, &.{}, any_cap_provider or any_root_rewrite or any_scope_provider);
         }
 
         var wrapped_input = resolved.input_type;
@@ -574,6 +605,8 @@ pub const Preparation = struct {
                 }
             };
         }
+
+        for (pctx_providers) |pp| call_providers[pp.call_idx] = pp.identity;
 
         const views = try packPlanViews(a, module.plan, std.meta.Elem(@FieldType(scan_rule.ValueInput, "task_bodies")));
         const orig_void = @backingInt(resolved.input_type) == @backingInt(frontend.types.scalarId(.void));
@@ -654,7 +687,7 @@ pub const Preparation = struct {
             }
         }
 
-        return self.state.flowOptions(module, resolved, ids, self.arguments.module(source), wrapped_input, resolved.input_type, req_contexts, def_contexts, scan_res.any_special);
+        return self.state.flowOptions(module, resolved, ids, mod_args, wrapped_input, resolved.input_type, req_contexts, def_contexts, pctx_providers, scan_res.any_special);
     }
     pub fn compileFlow(self: *const Preparation, index: usize) State.Error!?*Compilation.Metadata {
         const state = self.state;

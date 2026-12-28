@@ -4,7 +4,6 @@ import { text } from "^analysis/semantic/resolving/source"
 import { code_name, message_duplicate_binding } from "../../const"
 
 import type { Prepared } from "^analysis/analyzer"
-import type { Signature } from "^analysis/analyzer/signature/model"
 import type { Name, Reference } from "^analysis/semantic/resolving/source"
 import type { Item } from "../model"
 
@@ -40,38 +39,32 @@ export default function (in: Input): Output {
         return: state => state.found
     })
 
-    const signature: Signature = {
-        types: {
-            ...in.types,
-            context.source: {
-                indexed: {
-                    bytes: in.bytes,
-                    types: in.constant.types,
-                    declarations: [],
-                    members: [],
-                    member_types: []
-                },
-                native: native.is_not_null ? native.types : null
-            }
-        },
-        span: in.constant.span,
-        input_type: 0,
-        output_type: 0,
-        mut_mask: 0,
-        params: [],
-        diagnostic: {
-            code: duplicate ? code_name : "",
-            message: duplicate ? message_duplicate_binding : "",
-            start: name.start,
-            end: name.end
+    const types = {
+        ...in.types,
+        context.source: {
+            indexed: {
+                bytes: in.bytes,
+                types: in.constant.types,
+                declarations: [],
+                members: [],
+                member_types: []
+            },
+            native: native.is_not_null ? native.types : null
         }
+    }
+
+    const diagnostic = {
+        code: duplicate ? code_name : "",
+        message: duplicate ? message_duplicate_binding : "",
+        start: name.start,
+        end: name.end
     }
 
     return {
         state: {
-            types: signature.types,
+            types,
             local: local({
-                signature,
+                signature: { output_type: 0, context_type: null, mut_mask: 0 },
                 stores: {
                     paths: [],
                     types: [],
@@ -82,7 +75,7 @@ export default function (in: Input): Output {
                 allow_store: false
             }),
             input_type: 0,
-            diagnostic: signature.diagnostic
+            diagnostic
         },
         reference:
             match {

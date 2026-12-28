@@ -3,6 +3,7 @@ import bytes from "std:bytes"
 import { Keyword, Kind, Symbol } from "../../lexer"
 import { cursorArgs } from "../types"
 import consume from "./consume"
+import parseContextPattern from "./context_pattern"
 import expect from "./expect"
 import fail from "./fail"
 import parseGeneratorReturn from "./generator_return"
@@ -58,7 +59,7 @@ export default function (in: Input): Output {
         })
         case HeaderPhase.ParameterEnd:
             if (in.control.token.symbol == Symbol.Comma) {
-                return consume({ state: in, phase: HeaderPhase.Close })
+                return consume({ state: in, phase: HeaderPhase.ContextParam })
             }
 
             return expect({
@@ -68,52 +69,90 @@ export default function (in: Input): Output {
                 phase: HeaderPhase.ResultColon,
                 message: ")"
             })
-        case HeaderPhase.StoreOpen:
-            if (in.control.token.symbol == Symbol.CloseParen) {
+        case HeaderPhase.ContextParam:
+            const ctx_tok = in.control.token
+
+            if (ctx_tok.symbol == Symbol.CloseParen) {
                 return consume({ state: in, phase: HeaderPhase.ResultColon })
             }
 
-            return expect({
+            if (ctx_tok.word == Keyword.Mut) {
+                return fail({
+                    state: in,
+                    code: "contract",
+                    message: "Context parameter is read-only and cannot be 'mut'"
+                })
+            }
+
+            if (ctx_tok.symbol == Symbol.OpenBrace) {
+                const pat = parseContextPattern({
+                    tokens: in.expression.prepared.lexical.lexed.tokens,
+                    body: in.body,
+                    start: in.expression.control.index
+                })
+
+                if (pat.diagnostic.message.is_not_empty) {
+                    return {
+                        ...in,
+                        body: pat.tree,
+                        control.phase: HeaderPhase.Done,
+                        control.diagnostic: pat.diagnostic
+                    }
+                }
+
+                return {
+                    ...in,
+                    expression.control.index: pat.index,
+                    expression.control.root_index: pat.index,
+                    expression.control.last_end: pat.last_end,
+                    body: pat.tree,
+                    control.phase: HeaderPhase.ContextColon,
+                    control.context_pattern: pat.root
+                }
+            }
+
+            if (ctx_tok.word == Keyword.In) {
+                return fail({
+                    state: in,
+                    code: "name",
+                    message: "Context parameter cannot be named 'in'"
+                })
+            }
+
+            if (ctx_tok.kind == Kind.Identifier) {
+                return consume({
+                    state: { ...in, control.context_name: ctx_tok.span },
+                    phase: HeaderPhase.ContextColon
+                })
+            }
+
+            return fail({
                 state: in,
-                word: Keyword.Root,
-                symbol: Symbol.OpenBrace,
-                phase: HeaderPhase.StoreName,
-                message: "{"
+                code: "syntax",
+                message: "expected Context parameter name or object pattern"
             })
-        case HeaderPhase.StoreName:
-            const token = in.control.token
+        case HeaderPhase.ContextColon: return expect({
+            state: in,
+            word: Keyword.Root,
+            symbol: Symbol.Colon,
+            phase: HeaderPhase.ContextType,
+            message: ":"
+        })
+        case HeaderPhase.ContextType:
+            const type_tok = in.control.token
             const source = in.expression.prepared.source
-            const is_identifier = token.kind == Kind.Identifier
-            const has_length = token.span.end - token.span.start == 6
+            const type_span = type_tok.span
 
-            const valid = is_identifier && has_length && bytes.startsWithText(
-                source,
-                token.span.start,
-                "$store"
-            )
+            const valid_ctx_type =
+                type_tok.kind == Kind.Identifier &&
+                bytes.equals(source.slice(type_span.start, type_span.end), "Context")
 
-            if (!valid) {
-                return fail({ state: in, code: "syntax", message: "$store" })
+            if (!valid_ctx_type) {
+                return fail({ state: in, code: "syntax", message: "Context" })
             }
 
-            return consume({ state: in, phase: HeaderPhase.StoreClose })
-        case HeaderPhase.StoreClose:
-
-            const state = {
-                expression: in.expression,
-                body: in.body,
-                contracts: in.contracts,
-                control: { ...in.control, has_store: true }
-            }
-
-            return expect({
-                state: state,
-                word: Keyword.Root,
-                symbol: Symbol.CloseBrace,
-                phase: HeaderPhase.StoreEnd,
-                message: "}"
-            })
-        case HeaderPhase.StoreEnd:
+            return consume({ state: in, phase: HeaderPhase.ContextEnd })
+        case HeaderPhase.ContextEnd:
             if (in.control.token.symbol == Symbol.Comma) {
                 return consume({ state: in, phase: HeaderPhase.Close })
             }
@@ -158,11 +197,14 @@ export default function (in: Input): Output {
                         })
                     }
 
-                    if (in.control.has_store) {
+                    if (
+                        in.control.context_name.is_not_null ||
+                            in.control.context_pattern.is_not_null
+                    ) {
                         return fail({
                             state: in,
                             code: "contract",
-                            message: "generator functions cannot access State"
+                            message: "Cursor functions cannot declare a Context parameter"
                         })
                     }
 

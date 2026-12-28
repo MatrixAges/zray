@@ -1,5 +1,6 @@
 import { StatementKind } from "@frontend/parser/body"
 
+import contextBindings from "./context_bindings"
 import stepConstant from "./extract_constant"
 import stepDestructure from "./extract_destructure"
 import stepEffect from "./extract_effect"
@@ -71,6 +72,8 @@ export default function (in: Input): Output {
 
     const blk = program.blocks.blocks[program.body]
 
+    const ctx_shadows = contextBindings({ source: hooks.source, program })
+
     const init_cur: ExtractCursor = {
         pos: 0,
         used: empty_used,
@@ -88,7 +91,7 @@ export default function (in: Input): Output {
         dispatch_vars: empty_dvars,
         emit_vars: empty_evars,
         omitted_stmts: empty_omitted,
-        shadows: empty_shadows,
+        shadows: ctx_shadows,
         diagnostic: no_diag
     }
 

@@ -68,6 +68,7 @@ export default function (in: Input): Output {
 
     const name = syntax.function_name
     const local = syntax.local_span
+    const raw_context_name = syntax.context_name
 
     const function_name: Span? = match {
         name.is_not_null => copySpan(name),
@@ -76,6 +77,11 @@ export default function (in: Input): Output {
 
     const local_span: Span? = match {
         local.is_not_null => copySpan(local),
+        _ => null
+    }
+
+    const context_name: Span? = match {
+        raw_context_name.is_not_null => copySpan(raw_context_name),
         _ => null
     }
 
@@ -144,7 +150,8 @@ export default function (in: Input): Output {
                 item => ({ ...item, name: copySpan(item.name) })
             ).value,
             default_return_type: syntax.default_return_type,
-            has_store: syntax.has_store,
+            context_name,
+            context_pattern: syntax.context_pattern,
             generator: syntax.generator,
             generator_return_type: syntax.generator_return_type,
             function_start: syntax.function_start,

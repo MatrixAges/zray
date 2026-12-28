@@ -22,10 +22,11 @@ export default function (in: Input): Output {
         return in
     }
 
-    const mapped = mappingArray({
-        state: in.state.context,
-        slots: in.state.source.mapping
-    })
+    const safe_mapping = in.state.source.mapping.map(
+        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+    ).value
+
+    const mapped = mappingArray({ state: in.state.context, slots: safe_mapping })
 
     const ct_map = comptimeValue({ state: mapped.state, value: mapped.id })
     const self_id = identifier({ state: ct_map.state, name: self_name.bytes })

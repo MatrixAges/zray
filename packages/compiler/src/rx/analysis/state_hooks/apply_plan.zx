@@ -2,6 +2,7 @@ import applyEligible from "./apply_eligible"
 import planStmtWrites from "./apply_plan_writes"
 import applyPrivates from "./apply_privates"
 import applyTopLocals from "./apply_top_locals"
+import contextBindings from "./context_bindings"
 
 import type { Program } from "@frontend/parser/syntax/model"
 import type { ApplyPlan, CaptureEntry, LocalEntry, WritePlan } from "./apply_model"
@@ -38,7 +39,20 @@ export default function (in: Input): Output {
 
     const blk = program.blocks.blocks[program.body.or_zero]
     const empty_u64: u64[] = []
-    const init_locals: LocalEntry[] = [{ name: "in", taints: empty_u64 }]
+    const ctx_locals = contextBindings({ source: hooks.source, program })
+
+    const init_locals = loop({ pos: 0, out: [{ name: "in", taints: empty_u64 }] }, {
+        while: c => c.pos < ctx_locals.length,
+        next: c => {
+            c.out = c.out.push({
+                name: ctx_locals[c.pos],
+                taints: empty_u64
+            }).value
+            c.pos += 1
+        },
+        return: c => c.out
+    })
+
     const empty_caps: CaptureEntry[] = []
     const empty_wps: WritePlan[] = []
     const bools = initBoolPair(analyzed.used.length)

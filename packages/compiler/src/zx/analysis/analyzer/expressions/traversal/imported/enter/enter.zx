@@ -56,6 +56,16 @@ export default function (in: Input): Output {
         _ => work.functions.stores[fn_row]
     }
 
+    if (stores.paths.includes("$pctx.self")) {
+        return fail(work, {
+            code: "contract",
+            message:
+                "function requires Context injected by <Provider capability=... with=... args={...}> and cannot be called directly",
+            start: node.span.start,
+            end: node.span.end
+        })
+    }
+
     if (stores.types.is_not_empty) {
         const allow_internal =
             stores.handles.is_not_empty && (

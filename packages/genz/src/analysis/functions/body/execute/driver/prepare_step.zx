@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import { addStateSymbol } from "@/analysis/lower_state"
 
@@ -7,6 +8,7 @@ import fillU64s from "./fill_u64s"
 import mutationSymbols from "./mutation_symbols"
 import saveSymbols from "./save_symbols"
 
+import type { Expressions } from "core/expression_table/model"
 import type { ActiveBody, LowerState } from "@/analysis/lower_state"
 import type { EmitState } from "@lower_state/emit"
 import type { Preparation } from "../phase"
@@ -34,10 +36,12 @@ export default function (in: Input): Output {
 
     const base_used = fillBools({ count: lower.used.length, value: prep.used_fill })
 
-    const used = match {
+    const txn_used = match {
         prep.txn_sym.is_not_null => markTxnSym(base_used, prep.txn_sym),
         _ => base_used
     }
+
+    const used = markLocalPctxSyms({ used: txn_used, expressions: in.body.expressions })
 
     const borrowed = fillBools({
         count: lower.symbols.borrowed_symbols.length,
@@ -142,6 +146,41 @@ function markTxnSym(used: bool[], sym: u64): bool[] {
     }
 
     return used.with(sym, true)
+}
+
+function markLocalPctxSyms(req: { used: bool[], expressions: Expressions }): bool[] {
+    const { expressions } = req
+
+    return loop({ row: 0, used: req.used }, {
+        while: st => st.row < expressions.kinds.length,
+        next: st => {
+            if (expressions.kinds[st.row] == ExpressionKind.Call) {
+                const first: u64 = expressions.lhs[st.row] + 2
+                const count: u64 = expressions.rhs[st.row]
+
+                st.used = loop({ i: 0, used: st.used }, {
+                    while: c => c.i < count,
+                    next: c => {
+                        const raw = expressions.extra[first + c.i]
+
+                        if ((raw & 2147483648).is_not_zero) {
+                            const sym = raw & 2147483647
+
+                            if (sym < c.used.length) {
+                                c.used = c.used.with(sym, true)
+                            }
+                        }
+
+                        c.i += 1
+                    },
+                    return: c => c.used
+                })
+            }
+
+            st.row += 1
+        },
+        return: st => st.used
+    })
 }
 
 function toBytesList(items: string[]): u8[][] {

@@ -1,13 +1,15 @@
 import integers from "std:integer"
 
 import {
+    boolean,
     conditional,
     field,
     identifier,
     integer,
     primitive,
     result,
-    subscript as index
+    subscript as index,
+    tuple
 } from "@/ast/context"
 import { appendFunction as declaration } from "@/ast/declarations"
 import { appendValues as appendFields } from "@/ast/fields"
@@ -35,7 +37,36 @@ export default function (in: Input): Output {
 
     const args = parameters(parent.state)
 
-    const mapping = slots({ state: args.state, slots: state.source.mapping })
+    const safe_mapping = state.source.mapping.map(
+        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+    ).value
+
+    const empty_u: u32[] = []
+
+    const flag_nodes = loop({ st: args.state, ids: empty_u, idx: 0 }, {
+        while: cur => cur.idx < state.source.mapping.length,
+        next: cur => {
+            const node = boolean({
+                state: cur.st,
+                value: (state.source.mapping[cur.idx] & 2147483648).is_not_zero
+            })
+
+            cur.st = node.state
+            cur.ids = cur.ids.push(node.id).value
+            cur.idx += 1
+        },
+        return: cur => cur.omit("idx")
+    })
+
+    const flags_tuple = tuple({ state: flag_nodes.st, values: flag_nodes.ids })
+
+    const is_local = index({
+        state: flags_tuple.state,
+        target: flags_tuple.id,
+        index: args.slot
+    })
+
+    const mapping = slots({ state: is_local.state, slots: safe_mapping })
 
     const slot = index({ state: mapping.state, target: mapping.id, index: args.slot })
 
@@ -55,11 +86,18 @@ export default function (in: Input): Output {
 
     const missing = integer({ state: supported.state, value: 0 })
 
-    const address = conditional({
+    const parent_address = conditional({
         state: missing.state,
         condition: supported.id,
         yes: resolved.id,
         no: missing.id
+    })
+
+    const address = conditional({
+        state: parent_address.state,
+        condition: is_local.id,
+        yes: missing.id,
+        no: parent_address.id
     })
 
     const self_type = primitive({

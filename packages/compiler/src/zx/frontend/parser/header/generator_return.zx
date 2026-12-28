@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.control.has_store) {
+    if (in.control.context_name.is_not_null || in.control.context_pattern.is_not_null) {
         return {
             expression: next_expr,
             body: in.body,
@@ -99,8 +99,8 @@ export default function (in: Input): Output {
                     start: token.span.start,
                     end: token.span.end,
                     message: match {
-                        cursor => "Cursor functions cannot access shared State",
-                        _ => "generator functions cannot access shared State"
+                        cursor => "Cursor functions cannot declare a Context parameter",
+                        _ => "generator functions cannot declare a Context parameter"
                     }
                 }
             }

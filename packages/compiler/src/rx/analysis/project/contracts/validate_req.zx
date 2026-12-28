@@ -18,7 +18,8 @@ export default function (in: Input): Output {
         has_constants: program.constants.is_not_empty,
         has_contracts: program.contracts.is_not_empty,
         has_body: program.body.is_not_null,
-        has_store: program.has_store,
+        has_store:
+            program.context_name.is_not_null || program.context_pattern.is_not_null,
         names: {
             text,
             expected,

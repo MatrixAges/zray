@@ -4,15 +4,23 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import { segmentWidth } from "@zx_ir/canonical/expressions/validation"
 
+import cloneStores from "./clone_stores"
+import inlineConstPctx from "./inline_const_pctx"
+
+import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Stores } from "core/store_table/model"
-import type { CapClone, CloneSpec } from "./cap_rewrite_model"
+import type { CapClone, CloneSpec, InlinedClone } from "./cap_rewrite_model"
+import type { BoundPair, Tables } from "./clone_stores"
 
-export type Input = { specs: CloneSpec[], stores: Stores[], bodies: Expressions[] }
+export type Input = {
+    specs: CloneSpec[],
+    stores: Stores[],
+    bodies: Expressions[],
+    controls: Control[]
+}
 
 export type Output = CapClone[]
-
-export type Tables = { base: Stores[], clones: CapClone[] }
 
 export default function (in: Input): Output {
     const clones: CapClone[] = []
@@ -22,13 +30,45 @@ export default function (in: Input): Output {
         next: st => {
             const spec = in.specs[st.clones.length]
             const tables: Tables = { base: in.stores, clones: st.clones }
-            const stores = mergeStores(tables, spec)
+            const orig_stores = tables.base[spec.orig_fn_id]
             const body = in.bodies[spec.orig_fn_id]
-            const clone = rewrite({
+
+            const need_pctx =
+                spec.pctx_const.is_not_null || spec.pctx_rename.is_not_null
+
+            const pctx_slot: u64? = match {
+                need_pctx => orig_stores.paths.indexOf("$pctx.self"),
+                _ => null
+            }
+
+            const merged = cloneStores({
+                tables,
+                orig_stores,
+                spec,
+                body,
+                pctx_slot
+            })
+
+            const removed_slot: u64? = match {
+                spec.pctx_const.is_not_null => pctx_slot,
+                _ => null
+            }
+
+            const rewritten = rewrite({
                 spec,
                 tables,
-                stores,
-                body
+                stores: merged.stores,
+                body,
+                bound_pairs: merged.bound_pairs,
+                removed_pctx_slot: removed_slot
+            })
+
+            const clone = maybeInlinePctx({
+                spec,
+                body,
+                control: in.controls[spec.orig_fn_id],
+                pctx_slot: removed_slot,
+                rewritten
             })
 
             st.clones = st.clones.push(clone).value
@@ -45,64 +85,50 @@ function lookup(tables: Tables, id: u64): Stores {
     return tables.clones[id - tables.base.length].stores
 }
 
-function mergeStores(tables: Tables, spec: CloneSpec): Stores {
-    const initial = tables.base[spec.orig_fn_id]
+function maybeInlinePctx(req: {
+    spec: CloneSpec,
+    body: Expressions,
+    control: Control,
+    pctx_slot?: u64,
+    rewritten: CapClone
+}): CapClone {
+    if (req.spec.pctx_const.is_null || req.pctx_slot.is_null) {
+        return req.rewritten
+    }
 
-    return loop({ pos: 0, stores: initial }, {
-        while: st => st.pos < spec.remap_new.length,
-        next: st => {
-            const target = spec.remap_new[st.pos]
-
-            if (target != spec.new_fn_id) {
-                const incoming = lookup(tables, target)
-
-                st.stores = mergeSlots(st.stores, incoming)
-            }
-
-            st.pos += 1
-        },
-        return: st => st.stores
+    const res = inlineConstPctx({
+        orig_body: req.body,
+        rewritten_lhs: req.rewritten.lhs,
+        rewritten_rhs: req.rewritten.rhs,
+        rewritten_extra: req.rewritten.extra,
+        orig_control: req.control,
+        pctx_slot: req.pctx_slot,
+        pctx_const: req.spec.pctx_const
     })
-}
 
-function mergeSlots(base: Stores, incoming: Stores): Stores {
-    return loop({ pos: 0, ...base }, {
-        while: st => st.pos < incoming.paths.length,
-        next: st => {
-            const row = st.pos
-            const path = incoming.paths[row]
-            const slot = st.paths.indexOf(path)
-            const read = incoming.readable[row]
-            const write = incoming.writable[row]
+    const inl: InlinedClone? = res.inlined
 
-            if (slot.is_null) {
-                const handle = `$__zx_cap_${st.paths.length}`
-
-                st.paths = st.paths.push(path).value
-                st.handles = st.handles.push(handle).value
-                st.types = st.types.push(incoming.types[row]).value
-                st.readable = st.readable.push(read).value
-                st.writable = st.writable.push(write).value
-            } else {
-                st.readable[slot] = st.readable[slot] || read
-                st.writable[slot] = st.writable[slot] || write
-            }
-
-            st.pos += 1
-        },
-        return: st => st.omit("pos")
-    })
+    return {
+        ...req.rewritten,
+        lhs: res.lhs,
+        rhs: res.rhs,
+        extra: res.extra,
+        inlined: inl
+    }
 }
 
 function rewrite(req: {
     spec: CloneSpec,
     tables: Tables,
     stores: Stores,
-    body: Expressions
+    body: Expressions,
+    bound_pairs: BoundPair[],
+    removed_pctx_slot?: u64
 }): CapClone {
-    const { spec, tables, stores, body } = req
+    const { spec, tables, stores, body, bound_pairs, removed_pctx_slot } = req
 
     const empty: u32[] = []
+    const no_inl: InlinedClone? = null
 
     return loop({ lhs: empty, rhs: empty, extra: empty }, {
         while: st => st.lhs.length < body.kinds.length,
@@ -134,10 +160,14 @@ function rewrite(req: {
                     target == spec.new_fn_id => stores,
                     _ => lookup(tables, target)
                 }
-                const slots = required.paths.map(
-                    path =>
-                        integers.narrow(stores.paths.indexOf(path) ?? none_id)
-                ).value
+                const slots = required.paths.map(path => {
+                    const bp = bound_pairs.find(item => item.path == path)
+
+                    return match {
+                        bp.is_not_null => bp.sentinel,
+                        _ => integers.narrow(stores.paths.indexOf(path) ?? none_id)
+                    }
+                }).value
 
                 st.rhs = st.rhs.push(integers.narrow(slots.length)).value
                 st.extra = st.extra.push(target).value
@@ -147,7 +177,14 @@ function rewrite(req: {
                 st.rhs = st.rhs.push(body.rhs[row]).value
 
                 if (width.is_not_null) {
-                    const payload = body.extra.slice(first, first + width)
+                    const payload = match {
+                        kind == ExpressionKind.Call && removed_pctx_slot.is_not_null =>
+                            shiftUnremappedCallSlots(
+                                body.extra.slice(first, first + width),
+                                removed_pctx_slot
+                            ),
+                        _ => body.extra.slice(first, first + width)
+                    }
 
                     st.extra = st.extra.concat(payload).value
                 }
@@ -157,7 +194,26 @@ function rewrite(req: {
             orig_fn_id: spec.orig_fn_id,
             new_fn_id: spec.new_fn_id,
             stores,
-            ...st
+            ...st,
+            inlined: no_inl
         })
+    })
+}
+
+function shiftUnremappedCallSlots(payload: u32[], removed_slot: u64): u32[] {
+    return loop({ pos: 0, out: copy(payload) }, {
+        while: c => c.pos < c.out.length,
+        next: c => {
+            if (c.pos >= 2) {
+                const s = c.out[c.pos]
+
+                if ((s & 2147483648).is_zero && s > removed_slot) {
+                    c.out[c.pos] = s - 1
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => c.out
     })
 }

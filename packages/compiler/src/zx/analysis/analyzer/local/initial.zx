@@ -1,15 +1,29 @@
+import integers from "std:integer"
 import control from "core/control_table/empty"
 import expressions from "core/expression_table/empty"
 
 import type { Stores } from "core/store_table/model"
 import type { Local } from "../local"
-import type { Signature } from "../signature/model"
 
-export type Input = { signature: Signature, stores: Stores, allow_store: bool }
+export type InitialSignature = { output_type: u32, context_type?: u32, mut_mask: u32 }
+
+export type Input = { signature: InitialSignature, stores: Stores, allow_store: bool }
 
 export type Output = Local
 
 export default function (in: Input): Output {
+    const ctx_type = in.signature.context_type
+
+    const ctx_slot_idx: u64? = match {
+        ctx_type.is_not_null => in.stores.paths.indexOf("$pctx.self"),
+        _ => null
+    }
+
+    const context_store_slot: u32? = match {
+        ctx_slot_idx.is_not_null => integers.narrow(ctx_slot_idx),
+        _ => null
+    }
+
     return {
         symbols: {
             names: [],
@@ -63,6 +77,8 @@ export default function (in: Input): Output {
             current: null
         },
         output_type: in.signature.output_type,
+        context_type: ctx_type,
+        context_store_slot,
         self_function: null,
         self_mut_mask: in.signature.mut_mask,
         draft_symbol: null,

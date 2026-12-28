@@ -73,10 +73,22 @@ export default function (in: Input): Output {
             }
             const tail = next < total ? current.widths[next] : 0
             const width = current.graph.gaps[index] + token.text.length
+            const prev_text = match {
+                index.is_not_zero => current.graph.input.tokens[index - 1].text,
+                _ => ""
+            }
+            const prev_partner: u64? = match {
+                index.is_not_zero => current.graph.partners[index - 1],
+                _ => null
+            }
+            const object_annotation =
+                prev_text == close_object &&
+                prev_partner.is_not_null &&
+                !current.graph.input.tokens[prev_partner].block
             const annotation = match {
                 token.text != colon => false,
                 token.gap.is_not_zero || index.is_zero => false,
-                _ => current.graph.input.tokens[index - 1].text == close_call
+                _ => prev_text == close_call || object_annotation
             }
 
             if (annotation) {

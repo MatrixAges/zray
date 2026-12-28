@@ -1,24 +1,24 @@
 <Module>
     <Type from="context" as="Context" />
-    <Type from="signature/model" as="Model" />
-    <Type from="stores/authorize" as="Authorize" />
+    <Type from="signature" as="Sig" />
+    <Type from="stores" as="Stores" />
 
     <Args
-        in={{ context: Context.Context, has_store: bool, signature: Model.Signature }}
-        out={Authorize.Output}
+        in={{ context: Context.Context, signature: Sig.Signature }}
+        out={Stores.AuthorizeOutput}
     />
 
     <Call
-        fn="stores/resolve"
+        fn="stores.resolve"
         in={{ context: $in.context, signature: $in.signature }}
     />
 
     <If on={$ctx.resolve.diagnostic.message.is_empty}>
         <Call
-            fn="stores/authorize"
+            fn="stores.authorize"
             in={{
                 stores: $ctx.resolve.stores,
-                has_store: $in.has_store,
+                context_type: $in.signature.context_type,
                 span: $in.signature.span
             }}
         />

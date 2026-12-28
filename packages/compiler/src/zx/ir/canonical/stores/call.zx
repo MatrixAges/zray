@@ -1,4 +1,6 @@
 import strings from "std:string"
+import { SlotKind } from "core/store_table/model"
+import slotKind from "core/store_table/slot_kind"
 
 import validate from "./validate"
 
@@ -16,6 +18,7 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
+    const pctx_local_mask: u32 = 2147483648
     const not_length = in.count != in.required.paths.length
 
     const allow_internal =
@@ -52,45 +55,57 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.count,
         next: current => {
             const id = current.slots[current.first + current.index]
-            const index: u64 = id
 
-            if (index >= current.available.paths.length) {
-                current.valid = false
+            const duplicate = loop({
+                slots: current.slots,
+                first: current.first,
+                limit: current.index,
+                index: 0,
+                id,
+                found: false
+            }, {
+                while: previous =>
+                    previous.index < previous.limit && !previous.found,
+                next: previous => {
+                    previous.found =
+                        previous.slots[previous.first + previous.index] ==
+                        previous.id
+                    previous.index += 1
+                }
+            })
+
+            const required = current.required
+            const slot = current.index
+
+            if ((id & pctx_local_mask).is_not_zero) {
+                current.valid =
+                    !duplicate.found &&
+                    slotKind(required.paths[slot]) == SlotKind.ProviderContext &&
+                    !required.writable[slot]
             } else {
-                const duplicate = loop({
-                    slots: current.slots,
-                    first: current.first,
-                    limit: current.index,
-                    index: 0,
-                    id,
-                    found: false
-                }, {
-                    while: previous =>
-                        previous.index < previous.limit && !previous.found,
-                    next: previous => {
-                        previous.found =
-                            previous.slots[previous.first + previous.index] ==
-                            previous.id
-                        previous.index += 1
+                const index: u64 = id
+
+                if (index >= current.available.paths.length) {
+                    current.valid = false
+                } else {
+                    const available = current.available
+                    const readable = required.readable
+                    const writable = required.writable
+
+                    const handle = available.handles[index]
+
+                    const forwarded =
+                        strings.startsWith(handle, "$__zx_cap_") ||
+                        strings.startsWith(handle, "$__zx_pctx")
+
+                    current.valid = match {
+                        require_forwarded && !forwarded => false,
+                        duplicate.found => false,
+                        available.types[index] != required.types[slot] => false,
+                        available.paths[index] != required.paths[slot] => false,
+                        readable[slot] && !available.readable[index] => false,
+                        _ => !writable[slot] || available.writable[index]
                     }
-                })
-
-                const available = current.available
-                const required = current.required
-                const slot = current.index
-                const readable = required.readable
-                const writable = required.writable
-
-                const handle = available.handles[index]
-                const forwarded = strings.startsWith(handle, "$__zx_cap_")
-
-                current.valid = match {
-                    require_forwarded && !forwarded => false,
-                    duplicate.found => false,
-                    available.types[index] != required.types[slot] => false,
-                    available.paths[index] != required.paths[slot] => false,
-                    readable[slot] && !available.readable[index] => false,
-                    _ => !writable[slot] || available.writable[index]
                 }
             }
 

@@ -9,7 +9,8 @@ import type {
     CapScanState,
     CloneSpec,
     FnRemap,
-    Input as PlanInput
+    Input as PlanInput,
+    PctxConstArg
 } from "./cap_rewrite_model"
 
 export type Input = { src: PlanInput, st: CapScanState, item: u32 }
@@ -36,6 +37,7 @@ export default function (in: Input): Output {
             clones: st.clones,
             rewrites: st.rewrites,
             binding_events: st.binding_events,
+            pctx_providers: st.pctx_providers,
             memo_fn: st.memo_fn,
             memo_sig: st.memo_sig,
             memo_res: st.memo_res
@@ -76,6 +78,7 @@ export default function (in: Input): Output {
             src,
             active: st.active,
             pairs: res.pairs,
+            decl,
             clones: st.clones,
             memo_fn: st.memo_fn,
             memo_sig: st.memo_sig,
@@ -90,8 +93,19 @@ export default function (in: Input): Output {
         const next_events = st.binding_events.push({
             call_idx: item,
             capability: decl.capability,
-            scope_depth: depth
+            scope_depth: depth,
+            args_text: decl.args_text
         }).value
+
+        const next_pctx = match {
+            decl.pctx_path.is_not_null && res.expected_context_type.is_not_null =>
+                st.pctx_providers.push({
+                    call_idx: item,
+                    identity: decl.pctx_path,
+                    value_type: res.expected_context_type
+                }).value,
+            _ => st.pctx_providers
+        }
 
         return {
             ok: st.ok,
@@ -107,6 +121,7 @@ export default function (in: Input): Output {
             clones: layer.clones,
             rewrites: st.rewrites,
             binding_events: next_events,
+            pctx_providers: next_pctx,
             memo_fn: layer.memo_fn,
             memo_sig: layer.memo_sig,
             memo_res: layer.memo_res
@@ -125,6 +140,7 @@ export default function (in: Input): Output {
             clones: st.clones,
             rewrites: st.rewrites,
             binding_events: st.binding_events,
+            pctx_providers: st.pctx_providers,
             memo_fn: st.memo_fn,
             memo_sig: st.memo_sig,
             memo_res: st.memo_res
@@ -136,6 +152,9 @@ export default function (in: Input): Output {
     }
 
     const orig_id = src.call_fn_ids[item_idx]
+    const no_str: string? = null
+    const no_const: PctxConstArg? = null
+    const no_u32: u32? = null
 
     const planned = planCapClones({
         callee_fn_id: orig_id,
@@ -145,6 +164,11 @@ export default function (in: Input): Output {
         fn_callee_starts: src.fn_callee_starts,
         fn_callee_counts: src.fn_callee_counts,
         fn_callee_ids: src.fn_callee_ids,
+        fn_stores: src.fn_stores,
+        pctx_site_tag: no_str,
+        pctx_const: no_const,
+        pctx_rename: no_str,
+        pctx_call_idx: no_u32,
         clones: st.clones,
         memo_fn: st.memo_fn,
         memo_sig: st.memo_sig,
@@ -173,6 +197,7 @@ function specializeLayer(args: {
     src: PlanInput,
     active: ActiveProvider[],
     pairs: FnRemap[],
+    decl: CapProviderDecl,
     clones: CloneSpec[],
     memo_fn: u32[],
     memo_sig: string[],
@@ -184,9 +209,11 @@ function specializeLayer(args: {
     memo_sig: string[],
     memo_res: u32[]
 } {
-    const { src, active, pairs } = args
+    const { src, active, pairs, decl } = args
 
-    if (active.is_empty || pairs.is_empty) {
+    const skip_specialize = (active.is_empty && !decl.has_args) || pairs.is_empty
+
+    if (skip_specialize) {
         return {
             pairs,
             clones: args.clones,
@@ -194,6 +221,16 @@ function specializeLayer(args: {
             memo_sig: args.memo_sig,
             memo_res: args.memo_res
         }
+    }
+
+    const pctx_site_tag: string? = match {
+        decl.has_args => `pctx:${decl.call_idx}`,
+        _ => null
+    }
+
+    const pctx_call_idx: u32? = match {
+        decl.has_args => decl.call_idx,
+        _ => null
     }
 
     const empty_pairs: FnRemap[] = []
@@ -218,6 +255,11 @@ function specializeLayer(args: {
                 fn_callee_starts: src.fn_callee_starts,
                 fn_callee_counts: src.fn_callee_counts,
                 fn_callee_ids: src.fn_callee_ids,
+                fn_stores: src.fn_stores,
+                pctx_site_tag,
+                pctx_const: decl.const_arg,
+                pctx_rename: decl.pctx_path,
+                pctx_call_idx,
                 clones: c.clones,
                 memo_fn: c.memo_fn,
                 memo_sig: c.memo_sig,

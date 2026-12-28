@@ -1,4 +1,5 @@
 import type { Values } from "core/constant/model"
+import type { Span } from "@frontend/lexer"
 import type { BlockTree } from "@frontend/parser/body"
 import type { ExprTree } from "@frontend/parser/expressions/state"
 import type { Prepared } from "../model"
@@ -11,7 +12,9 @@ export type Source = {
     blocks: BlockTree,
     constant_values?: Values,
     type_only_imports?: string[],
-    native?: NativeModule
+    native?: NativeModule,
+    context_name?: Span,
+    context_pattern?: u64
 }
 
 export type Request = {

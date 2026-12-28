@@ -26,6 +26,7 @@ pub const DispatchTarget = struct {
     provider_type: ?zx.ir.TypeId = null,
     provider_capability: ?[]const u8 = null,
     provider_with_source: ?usize = null,
+    provider_args: ?*const rx.ast.Attribute = null,
     provider_state_root: ?[]const u8 = null,
     emit_event: ?[]const u8 = null,
 };
@@ -727,6 +728,7 @@ const InvocationPreparation = struct {
 
         const index = loader.calls.len;
         var input_attr: ?*const rx.ast.Attribute = null;
+        var provider_args: ?*const rx.ast.Attribute = null;
         var getters: []const Store.Binding = &.{};
 
         if (out.arg) |arg| {
@@ -749,6 +751,11 @@ const InvocationPreparation = struct {
 
                 if (arg.check_getters) getters = try extractStoreGetters(loader, scratch, Declarations.attribute(arg.raw_attr), parsed);
                 try loader.recordArgument(index, parsed);
+            } else if (out.provider_capability != null) {
+                if (arg.check_getters) getters = try extractStoreGetters(loader, scratch, Declarations.attribute(arg.raw_attr), parsed);
+                try loader.recordArgument(index, parsed);
+
+                provider_args = attr;
             }
         }
 
@@ -777,6 +784,7 @@ const InvocationPreparation = struct {
                 .provider_type = if (out.provider_type) |pt| @fromBackingInt(pt) else null,
                 .provider_capability = if (out.provider_capability) |c| try loader.allocator.dupe(u8, c) else null,
                 .provider_with_source = if (out.provider_with_source) |s| @intCast(s) else null,
+                .provider_args = provider_args,
                 .provider_state_root = if (out.provider_state_root) |r| try loader.allocator.dupe(u8, r) else null,
             },
         });

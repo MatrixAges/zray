@@ -38,15 +38,7 @@ export default function (in: Input): Output {
     }
 
     const base_local = emptyLocal({
-        signature: {
-            types: in.types,
-            span,
-            input_type: 0,
-            output_type: 0,
-            mut_mask: 0,
-            params: [],
-            diagnostic: empty_diag
-        },
+        signature: { output_type: 0, context_type: null, mut_mask: 0 },
         stores: empty_stores,
         allow_store: false
     })
@@ -56,23 +48,6 @@ export default function (in: Input): Output {
         local: base_local,
         input_type: 0,
         diagnostic: empty_diag
-    }
-
-    if (in.syntax.has_store) {
-        return {
-            types: in.types,
-            span,
-            input_type: 0,
-            output_type: 0,
-            mut_mask: 0,
-            params: [],
-            diagnostic: {
-                code: "contract",
-                message: "'mut' parameters cannot be used with State blocks",
-                start: fn_span.start,
-                end: fn_span.end
-            }
-        }
     }
 
     const count = in.syntax.default_parameters.length
@@ -92,6 +67,7 @@ export default function (in: Input): Output {
             span,
             input_type: 0,
             output_type: 0,
+            context_type: null,
             mut_mask: 0,
             params: [],
             diagnostic: param_res.state.diagnostic
@@ -109,6 +85,7 @@ export default function (in: Input): Output {
             span,
             input_type: 0,
             output_type: 0,
+            context_type: null,
             mut_mask: 0,
             params: [],
             diagnostic: {
@@ -133,6 +110,7 @@ export default function (in: Input): Output {
             span,
             input_type: 0,
             output_type: 0,
+            context_type: null,
             mut_mask: 0,
             params: [],
             diagnostic: {
@@ -170,6 +148,7 @@ export default function (in: Input): Output {
             span,
             input_type: 0,
             output_type: 0,
+            context_type: null,
             mut_mask: 0,
             params: [],
             diagnostic: input_res.state.diagnostic
@@ -192,6 +171,7 @@ export default function (in: Input): Output {
             span,
             input_type: input_res.id,
             output_type: 0,
+            context_type: null,
             mut_mask: param_res.mut_mask,
             params: param_res.params,
             diagnostic: output_res.state.diagnostic
@@ -217,6 +197,7 @@ export default function (in: Input): Output {
         span,
         input_type: input_res.id,
         output_type: output_res.id,
+        context_type: null,
         mut_mask: param_res.mut_mask,
         params: param_res.params,
         diagnostic: cap_diag

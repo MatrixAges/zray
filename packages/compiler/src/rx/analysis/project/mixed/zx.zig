@@ -857,6 +857,10 @@ pub const Callees = struct {
                     const out_ids = try allocator.dupe(zx.ir.FunctionId, bound_ids);
                     const post = next.post.?;
 
+                    if (post.pctx_row) |bad_row| {
+                        return state.reject(calls.items(.node)[@intCast(bad_row)].location, "contract", "function requires Context injected by <Provider capability=... with=... args={...}> and cannot be called directly");
+                    }
+
                     if (post.unauthorized_row) |bad_row| {
                         return state.reject(calls.items(.node)[@intCast(bad_row)].location, "capability", "State slice used by callee is not declared by <State> in this module");
                     }
@@ -963,12 +967,26 @@ pub const Callees = struct {
         };
     }
 
-    fn linkIr(temp: std.mem.Allocator, state: *State, fn_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, ir: anytype) State.Error!u32 {
+    pub fn linkIr(temp: std.mem.Allocator, state: *State, fn_name: []const u8, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId, store_mode: zx.ir.StoreMode, stores: zx.ir.StoreTable, ir: anytype) State.Error!u32 {
         var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
         try @import("effect_hooks.zig").linkSyntheticProgramPub(temp, state, try state.allocator.dupe(u8, fn_name), input_type, output_type, store_mode, stores, &.{}, &.{}, ir, .{ .value = loaded.destination() });
 
         return loaded.function.?;
+    }
+    pub fn providerIdentityFn(state: *State, ptype: zx.ir.TypeId) State.Error!u32 {
+        const temp = state.scratch.allocator();
+        const void_id = @backingInt(frontend.types.scalarId(.void));
+        const type_key = @backingInt(ptype);
+
+        if (state.provider_identity_fns.get(type_key)) |cached| return cached;
+
+        const plan = try buildDispatchPlan(temp, .{ .kind = .ProviderIdentity, .fn_count = state.functions.count(), .void_type = void_id, .input_type = type_key });
+        const fn_id = try linkIr(temp, state, plan.fn_name, ptype, ptype, .transaction, .{}, plan.ir);
+
+        try state.provider_identity_fns.put(state.backing, type_key, fn_id);
+
+        return fn_id;
     }
 
     fn buildDispatchPlan(temp: std.mem.Allocator, overrides: anytype) State.Error!@FieldType(@import("listeners.zig").op_output, "BuildDispatchPlan") {
@@ -984,16 +1002,7 @@ pub const Callees = struct {
         const void_id = @backingInt(void_type);
 
         if (dispatch.provider_type) |ptype| {
-            const type_key = @backingInt(ptype);
-
-            if (state.provider_identity_fns.get(type_key)) |cached| return cached;
-
-            const plan = try buildDispatchPlan(temp, .{ .kind = .ProviderIdentity, .fn_count = state.functions.count(), .void_type = void_id, .input_type = type_key });
-            const fn_id = try linkIr(temp, state, plan.fn_name, ptype, ptype, .transaction, .{}, plan.ir);
-
-            try state.provider_identity_fns.put(state.backing, type_key, fn_id);
-
-            return fn_id;
+            return providerIdentityFn(state, ptype);
         }
 
         if (dispatch.tx_op != .none) {

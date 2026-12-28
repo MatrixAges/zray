@@ -1,0 +1,210 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { CapClone, CloneSpec } from "./cap_rewrite_model"
+
+export type BoundPair = { path: string, sentinel: u32 }
+
+export type Tables = { base: Stores[], clones: CapClone[] }
+
+export type Input = {
+    tables: Tables,
+    orig_stores: Stores,
+    spec: CloneSpec,
+    body: Expressions,
+    pctx_slot?: u64
+}
+
+export type Output = { stores: Stores, bound_pairs: BoundPair[] }
+
+export default function (in: Input): Output {
+    const base_stores = prepareInitialStores(in.orig_stores, in.spec, in.pctx_slot)
+    const bound_pairs = collectBoundPairs(in.tables, in.spec, in.body)
+
+    const stores = mergeStores(
+        in.tables,
+        in.spec,
+        base_stores,
+        bound_pairs
+    )
+
+    return { stores, bound_pairs }
+}
+
+function lookup(tables: Tables, id: u64): Stores {
+    if (id < tables.base.length) {
+        return tables.base[id]
+    }
+
+    return tables.clones[id - tables.base.length].stores
+}
+
+function prepareInitialStores(orig: Stores, spec: CloneSpec, pctx_slot: u64?): Stores {
+    if (pctx_slot.is_null) {
+        return orig
+    }
+
+    if (spec.pctx_const.is_not_null) {
+        return removeSlot(orig, pctx_slot)
+    }
+
+    if (spec.pctx_rename.is_not_null) {
+        const next_paths = copy(orig.paths).with(pctx_slot, spec.pctx_rename)
+        const handle = `$__zx_pctx_${spec.pctx_call_idx.or_zero}`
+
+        return {
+            ...orig,
+            paths: next_paths,
+            handles: copy(orig.handles).with(pctx_slot, handle)
+        }
+    }
+
+    return orig
+}
+
+function removeSlot(orig: Stores, slot: u64): Stores {
+    const paths: string[] = []
+    const handles: string[] = []
+    const types: u32[] = []
+    const readable: bool[] = []
+    const writable: bool[] = []
+
+    return loop({
+        pos: 0,
+        paths,
+        handles,
+        types,
+        readable,
+        writable
+    }, {
+        while: st => st.pos < orig.paths.length,
+        next: st => {
+            if (st.pos != slot) {
+                st.paths = st.paths.push(orig.paths[st.pos]).value
+                st.handles = st.handles.push(orig.handles[st.pos]).value
+                st.types = st.types.push(orig.types[st.pos]).value
+                st.readable = st.readable.push(orig.readable[st.pos]).value
+                st.writable = st.writable.push(orig.writable[st.pos]).value
+            }
+
+            st.pos += 1
+        },
+        return: st => st.omit("pos")
+    })
+}
+
+function collectBoundPairs(
+    tables: Tables,
+    spec: CloneSpec,
+    body: Expressions
+): BoundPair[] {
+    const empty: BoundPair[] = []
+
+    return loop({ row: 0, out: empty }, {
+        while: st => st.row < body.kinds.length,
+        next: st => {
+            if (body.kinds[st.row] == ExpressionKind.Call) {
+                const first: u64 = body.lhs[st.row]
+                const orig_callee = body.extra[first]
+
+                if (spec.remap_old.indexOf(orig_callee).is_not_null) {
+                    const callee_stores = lookup(tables, orig_callee)
+                    const count: u64 = body.rhs[st.row]
+
+                    st.out = appendCallBoundPairs({
+                        extra: body.extra,
+                        slot_start: first + 2,
+                        count,
+                        callee_paths: callee_stores.paths,
+                        out: st.out
+                    })
+                }
+            }
+
+            st.row += 1
+        },
+        return: st => st.out
+    })
+}
+
+function appendCallBoundPairs(req: {
+    extra: u32[],
+    slot_start: u64,
+    count: u64,
+    callee_paths: string[],
+    out: BoundPair[]
+}): BoundPair[] {
+    return loop({ k: 0, out: req.out }, {
+        while: c => c.k < req.count,
+        next: c => {
+            const s = req.extra[req.slot_start + c.k]
+
+            if ((s & 2147483648).is_not_zero && c.k < req.callee_paths.length) {
+                const path = req.callee_paths[c.k]
+
+                if (!c.out.some(item => item.path == path)) {
+                    c.out = c.out.push({ path, sentinel: s }).value
+                }
+            }
+
+            c.k += 1
+        },
+        return: c => c.out
+    })
+}
+
+function mergeStores(
+    tables: Tables,
+    spec: CloneSpec,
+    initial: Stores,
+    bound_pairs: BoundPair[]
+): Stores {
+    return loop({ pos: 0, stores: initial }, {
+        while: st => st.pos < spec.remap_new.length,
+        next: st => {
+            const target = spec.remap_new[st.pos]
+
+            if (target != spec.new_fn_id) {
+                const incoming = lookup(tables, target)
+
+                st.stores = mergeSlots(st.stores, incoming, bound_pairs)
+            }
+
+            st.pos += 1
+        },
+        return: st => st.stores
+    })
+}
+
+function mergeSlots(base: Stores, incoming: Stores, bound_pairs: BoundPair[]): Stores {
+    return loop({ pos: 0, ...base }, {
+        while: st => st.pos < incoming.paths.length,
+        next: st => {
+            const row = st.pos
+            const path = incoming.paths[row]
+            const slot = st.paths.indexOf(path)
+            const read = incoming.readable[row]
+            const write = incoming.writable[row]
+            const is_bound = slot.is_null && bound_pairs.some(bp => bp.path == path)
+
+            if (!is_bound) {
+                if (slot.is_null) {
+                    const handle = `$__zx_cap_${st.paths.length}`
+
+                    st.paths = st.paths.push(path).value
+                    st.handles = st.handles.push(handle).value
+                    st.types = st.types.push(incoming.types[row]).value
+                    st.readable = st.readable.push(read).value
+                    st.writable = st.writable.push(write).value
+                } else {
+                    st.readable[slot] = st.readable[slot] || read
+                    st.writable[slot] = st.writable[slot] || write
+                }
+            }
+
+            st.pos += 1
+        },
+        return: st => st.omit("pos")
+    })
+}

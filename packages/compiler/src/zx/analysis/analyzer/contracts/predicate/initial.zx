@@ -1,7 +1,6 @@
 import initial from "../../local/initial"
 
 import type { Prepared } from "../../model"
-import type { Signature } from "../../signature/model"
 import type { Types } from "../../types/state/model"
 import type { PredicateInput } from "./model"
 
@@ -36,18 +35,8 @@ export default function (in: Input): Output {
         end: 0
     }
 
-    const signature: Signature = {
-        types,
-        span: in.contract.span,
-        input_type: in.input_type,
-        output_type: 0,
-        mut_mask: 0,
-        params: [],
-        diagnostic
-    }
-
     const local = initial({
-        signature,
+        signature: { output_type: 0, context_type: null, mut_mask: 0 },
         stores: {
             paths: [],
             types: [],

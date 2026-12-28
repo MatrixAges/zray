@@ -1,0 +1,173 @@
+import type {
+    CapProviderDecl,
+    FnRemap,
+    ProviderMember
+} from "./cap_rewrite_model"
+import type { MatchSpec } from "./collect_cap_methods"
+
+export type Input = {
+    decl: CapProviderDecl,
+    fn_callee_ids: u32[],
+    call_fn_ids: u32[],
+    norm_cap: string,
+    matched: MatchSpec[]
+}
+
+export type Output = {
+    ok: bool,
+    capability_norm: string,
+    error_code: string,
+    error_message: string,
+    pairs: FnRemap[],
+    expected_context_type?: u32
+}
+
+export default function (in: Input): Output {
+    const { decl, norm_cap, matched } = in
+
+    const empty_pairs: FnRemap[] = []
+    const no_ctx: u32? = null
+
+    const res = loop({
+        pos: 0,
+        ok: true,
+        error_code: "",
+        error_message: "",
+        pairs: empty_pairs,
+        expected_ctx: no_ctx
+    }, {
+        while: c => c.ok && c.pos < matched.length,
+        next: c => {
+            const spec = matched[c.pos]
+            const member = decl.members.find(m => m.name == spec.method)
+
+            const fail_pair: { code: string, msg: string }? = match {
+                member.is_null || member.fn_id.is_null => match {
+                    in.fn_callee_ids.includes(spec.fn_id) ||
+                        in.call_fn_ids.includes(spec.fn_id) =>
+                        {
+                            code: "capability",
+                            msg:
+                                `Provider module for '${decl.capability}' is missing method '${spec.method}'`
+                        },
+                    _ => null
+                },
+                member.input_type != spec.input_type ||
+                    member.output_type != spec.output_type =>
+                    {
+                        code: "type_mismatch",
+                        msg:
+                            `Provider capability method '${spec.method}' has incompatible type signature`
+                    },
+                member.context_type.is_not_null &&
+                    c.expected_ctx.is_not_null &&
+                    member.context_type != c.expected_ctx =>
+                    {
+                        code: "type_mismatch",
+                        msg:
+                            "Provider capability module methods must declare the same Context type"
+                    },
+                _ => null
+            }
+
+            if (fail_pair.is_not_null) {
+                c.ok = false
+                c.error_code = fail_pair.code
+                c.error_message = fail_pair.msg
+            } else if (member.is_not_null && member.fn_id.is_not_null) {
+                if (member.context_type.is_not_null) {
+                    c.expected_ctx = member.context_type
+                }
+
+                c.pairs = c.pairs.push({
+                    old_fn_id: spec.fn_id,
+                    new_fn_id: member.fn_id
+                }).value
+            }
+
+            c.pos += 1
+        }
+    })
+
+    if (!res.ok) {
+        return failValidate(norm_cap, res.error_code, res.error_message)
+    }
+
+    if (res.expected_ctx.is_not_null && !decl.has_args) {
+        return failValidate(
+            norm_cap,
+            "missing_attribute",
+            `Provider for '${decl.capability}' requires 'args' matching Context`
+        )
+    }
+
+    const member_ctx = collectMemberContext(decl.members)
+
+    if (res.expected_ctx.is_null && decl.has_args) {
+        if (member_ctx.conflict) {
+            return failValidate(
+                norm_cap,
+                "type_mismatch",
+                "Provider capability module methods must declare the same Context type"
+            )
+        }
+
+        if (member_ctx.ctx_type.is_null) {
+            return failValidate(
+                norm_cap,
+                "contract",
+                `Provider target '${decl.capability}' does not declare a Context parameter; remove 'args'`
+            )
+        }
+    }
+
+    return {
+        ok: true,
+        capability_norm: norm_cap,
+        error_code: "",
+        error_message: "",
+        pairs: res.pairs,
+        expected_context_type: match {
+            res.expected_ctx.is_not_null => res.expected_ctx,
+            _ => member_ctx.ctx_type
+        }
+    }
+}
+
+function failValidate(norm_cap: string, code: string, message: string): Output {
+    const empty_pairs: FnRemap[] = []
+    const no_ctx: u32? = null
+
+    return {
+        ok: false,
+        capability_norm: norm_cap,
+        error_code: code,
+        error_message: message,
+        pairs: empty_pairs,
+        expected_context_type: no_ctx
+    }
+}
+
+function collectMemberContext(
+    members: ProviderMember[]
+): { ctx_type?: u32, conflict: bool } {
+    const no_ctx: u32? = null
+
+    return loop({ pos: 0, ctx_type: no_ctx, conflict: false }, {
+        while: c => !c.conflict && c.pos < members.length,
+        next: c => {
+            const ct = members[c.pos].context_type
+
+            if (ct.is_not_null) {
+                if (c.ctx_type.is_not_null && c.ctx_type != ct) {
+                    c.conflict = true
+                } else {
+                    c.ctx_type = ct
+                }
+            }
+
+            c.pos += 1
+        },
+        return: c => ({ ctx_type: c.ctx_type, conflict: c.conflict })
+    })
+}

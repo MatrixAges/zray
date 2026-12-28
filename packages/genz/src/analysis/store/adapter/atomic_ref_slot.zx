@@ -33,7 +33,11 @@ export default function (in: Input): Output {
     const slot = identifier({ state: parent.state, name: slot_parameter.bytes })
     const word = primitive({ state: slot.state, value: ExpressionsPrimitive.Usize })
 
-    const mapping = slots({ state: word.state, slots: state.source.mapping })
+    const safe_mapping = state.source.mapping.map(
+        raw => (raw & 2147483648).is_not_zero ? 0 : raw
+    ).value
+
+    const mapping = slots({ state: word.state, slots: safe_mapping })
 
     const mapped = index({ state: mapping.state, target: mapping.id, index: slot.id })
 

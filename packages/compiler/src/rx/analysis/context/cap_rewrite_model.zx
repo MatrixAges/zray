@@ -1,3 +1,5 @@
+import type { Control } from "core/control_table/model"
+import type { ExpressionKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Table as FunctionTable } from "core/function_table/model"
 import type { Stores } from "core/store_table/model"
@@ -10,17 +12,40 @@ export type ProviderMember = {
     name: string,
     fn_id?: u32,
     input_type: u32,
-    output_type: u32
+    output_type: u32,
+    context_type?: u32
+}
+
+export type PctxConstArg = {
+    kinds: ExpressionKind[],
+    types: u32[],
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[],
+    spans: u64[],
+    strings: string[],
+    result_expr: u32
 }
 
 export type CapProviderDecl = {
     call_idx: u32,
     capability: string,
     members: ProviderMember[],
-    default_member?: ProviderMember
+    default_member?: ProviderMember,
+    has_args: bool,
+    args_text: string,
+    const_arg?: PctxConstArg,
+    pctx_path?: string
 }
 
-export type BindingEvent = { call_idx: u32, capability: string, scope_depth: u32 }
+export type BindingEvent = {
+    call_idx: u32,
+    capability: string,
+    scope_depth: u32,
+    args_text: string
+}
+
+export type PctxProvider = { call_idx: u32, identity: string, value_type: u32 }
 
 export type FnRemap = { old_fn_id: u32, new_fn_id: u32 }
 
@@ -30,7 +55,10 @@ export type CloneSpec = {
     orig_fn_id: u32,
     new_fn_id: u32,
     remap_old: u32[],
-    remap_new: u32[]
+    remap_new: u32[],
+    pctx_const?: PctxConstArg,
+    pctx_rename?: string,
+    pctx_call_idx?: u32
 }
 
 export type CallRewrite = { call_idx: u32, new_fn_id: u32 }
@@ -48,6 +76,7 @@ export type CapScanState = {
     clones: CloneSpec[],
     rewrites: CallRewrite[],
     binding_events: BindingEvent[],
+    pctx_providers: PctxProvider[],
     memo_fn: u32[],
     memo_sig: string[],
     memo_res: u32[]
@@ -84,6 +113,7 @@ export type Input = {
     fn_symbols: Symbols[],
     fn_stores: Stores[],
     fn_expressions: Expressions[],
+    fn_controls: Control[],
     fn_inputs: u32[],
     fn_outputs: u32[],
     fn_files: string[],
@@ -101,6 +131,14 @@ export type NativeScanState = {
     methods: string[]
 }
 
+export type InlinedClone = {
+    kinds: ExpressionKind[],
+    types: u32[],
+    spans: u64[],
+    strings: string[],
+    control: Control
+}
+
 export type CapClone = {
     orig_fn_id: u32,
     new_fn_id: u32,
@@ -109,7 +147,8 @@ export type CapClone = {
     rhs: u32[],
     expr_types?: u32[],
     symbol_types?: u32[],
-    extra: u32[]
+    extra: u32[],
+    inlined?: InlinedClone
 }
 
 export type Output = {
@@ -120,5 +159,6 @@ export type Output = {
     added_types: TypeTable,
     clones: CapClone[],
     rewrites: CallRewrite[],
-    binding_events: BindingEvent[]
+    binding_events: BindingEvent[],
+    pctx_providers: PctxProvider[]
 }

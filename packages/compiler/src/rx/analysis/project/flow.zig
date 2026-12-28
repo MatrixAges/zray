@@ -520,7 +520,24 @@ const TraversalRuntime = struct {
             }
         }
 
-        const res = state.target.work.selectedResult(commit.row, commit.visible);
+        var res = state.target.work.selectedResult(commit.row, commit.visible);
+        var pctx_prov: ?@import("../module_compile.zig").PctxProvider = null;
+
+        for (state.target.work.inputs.pctx_providers) |pp| {
+            if (pp.call_idx == commit.item) {
+                pctx_prov = pp;
+
+                break;
+            }
+        }
+
+        if (pctx_prov) |pp| {
+            res = .{
+                .name = try std.fmt.allocPrint(state.target.work.binding_allocator, "__pctx_bind_{d}", .{commit.item}),
+                .type_id = pp.value_type,
+            };
+        }
+
         const call_id = try state.call.publish(state.target.work, state.target.outputs(&state.target.work.bindings, commit.parallel), res);
 
         if (!commit.parallel) {
@@ -534,6 +551,12 @@ const TraversalRuntime = struct {
                 if (disp.provider_context) |ctx_id| {
                     if (res.name) |bname| {
                         try state.target.work.pushContext(ctx_id, bname, state.target.work.bindings.len);
+                    }
+                }
+
+                if (pctx_prov) |pp| {
+                    if (res.name) |bname| {
+                        try state.target.work.pushContext(pp.identity, bname, state.target.work.bindings.len);
                     }
                 }
             }

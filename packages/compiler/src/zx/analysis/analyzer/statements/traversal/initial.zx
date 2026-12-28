@@ -2,6 +2,7 @@ import { mark } from "@zx_ir/canonical/refinement/facts"
 
 import { initial } from "../../expressions/traversal"
 import { enter, initial as empty } from "../blocks"
+import contextParam from "../context_param"
 import bindTupleParams from "../tuple_params"
 import { Phase } from "./model"
 
@@ -75,33 +76,30 @@ export default function (in: Input): Output {
 
     const default_params = in.state.local.default_params
 
-    if (default_params.length > 1 && expression.state.diagnostic.message.is_empty) {
-        const prelude = bindTupleParams({
-            state: expression.state,
-            blocks,
-            params: default_params,
-            input_type: in.state.input_type,
-            mut_mask: in.state.local.param_mut_mask
-        })
+    const base_state = match {
+        default_params.length > 1 && expression.state.diagnostic.message.is_empty =>
+            bindTupleParams({
+                state: expression.state,
+                blocks,
+                params: default_params,
+                input_type: in.state.input_type,
+                mut_mask: in.state.local.param_mut_mask
+            }),
+        _ => { state: expression.state, blocks }
+    }
 
-        return {
-            expression: { ...expression, state: prelude.state },
-            blocks: prelude.blocks,
-            actions: [],
-            branches: [],
-            selections: [],
-            mut_binds: [],
-            mut_write_target: 0,
-            statement: 0,
-            slot: 0,
-            value: 0,
-            phase: Phase.Next
-        }
+    const with_context = match {
+        base_state.state.diagnostic.message.is_empty => contextParam({
+            state: base_state.state,
+            blocks: base_state.blocks,
+            source: in.source
+        }),
+        _ => base_state
     }
 
     return {
-        expression,
-        blocks: blocks,
+        expression: { ...expression, state: with_context.state },
+        blocks: with_context.blocks,
         actions: [],
         branches: [],
         selections: [],

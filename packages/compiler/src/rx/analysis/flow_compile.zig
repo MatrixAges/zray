@@ -454,14 +454,25 @@ pub const Call = struct {
         }
 
         const input = options.calls.items(.input)[row];
+        var pctx_match: bool = false;
+
+        for (options.pctx_providers) |pp| {
+            if (pp.call_idx == row) {
+                pctx_match = true;
+
+                break;
+            }
+        }
+
+        const eff_input = input orelse if (pctx_match) options.calls.items(.dispatch)[row].?.provider_args else null;
 
         work.row = row;
-        work.input = input;
+        work.input = eff_input;
         work.loop_condition = options.calls.items(.loop_condition)[row];
         work.invocation.function_id = id;
         work.invocation.callee = callee;
         work.invocation.store_initializers = options.store_initializers;
-        work.invocation.input_omitted = input == null;
+        work.invocation.input_omitted = eff_input == null;
         work.invocation.loop = null;
         work.invocation.getters = options.calls.items(.getters)[row];
         work.invocation.callee_suffix = null;

@@ -2,21 +2,40 @@ import type { Stores } from "core/store_table/model"
 import type { Span } from "@frontend/lexer"
 import type { Diagnostic } from "../../semantic/resolving"
 
-export type Input = { stores: Stores, has_store: bool, span: Span }
+export type Input = { stores: Stores, context_type?: u32, span: Span }
 
 export type Output = { stores: Stores, allow_store: bool, diagnostic: Diagnostic }
 
 export default function (in: Input): Output {
-    const missing = in.has_store && in.stores.types.is_empty
+    const allow_store = in.stores.types.is_not_empty
+    const ctx_type = in.context_type
+
+    const stores: Stores = match {
+        ctx_type.is_null || in.stores.paths.includes("$pctx.self") => in.stores,
+        in.stores.paths.is_empty => {
+            paths: ["$pctx.self"],
+            types: [ctx_type],
+            handles: ["$__zx_pctx"],
+            readable: [true],
+            writable: [false]
+        },
+        _ => {
+            paths: copy(in.stores.paths).push("$pctx.self").value,
+            types: copy(in.stores.types).push(ctx_type).value,
+            handles: copy(in.stores.handles).push("$__zx_pctx").value,
+            readable: copy(in.stores.readable).push(true).value,
+            writable: copy(in.stores.writable).push(false).value
+        }
+    }
 
     return {
-        stores: in.stores,
-        allow_store: in.has_store || in.stores.types.is_not_empty,
+        stores,
+        allow_store,
         diagnostic: {
-            code: missing ? "capability" : "",
-            message: missing ? "State updates require an authorized call context" : "",
-            start: missing ? in.span.start : 0,
-            end: missing ? in.span.end : 0
+            code: "",
+            message: "",
+            start: 0,
+            end: 0
         }
     }
 }

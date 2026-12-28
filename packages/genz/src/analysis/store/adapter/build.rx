@@ -7,10 +7,39 @@
 
     <Call
         fn="initialize"
-        in={[$in.omit("emit"), $ctx.readOrigin, $in.emit.log.decl_count]}
+        in={[
+            $in.omit("emit"),
+            $ctx.readOrigin,
+            $in.emit.log.decl_count,
+            $in.emit.lower.names
+        ]}
     />
 
-    <Call fn="context" />
+    <If on={$in.store_count.is_zero}>
+        <Call fn="context" in={$ctx.initialize} />
+
+        <Call fn="read_slot" />
+        <Call fn="mark_zx" />
+        <Call fn="finish" />
+
+        <Call fn="../rows.requireAllocation" in={$ctx.finish.valid} />
+
+        <Call
+            fn="publish"
+            in={{ emit: $in.emit, finish: $ctx.finish }}
+        />
+
+        <Return
+            value={{
+                emit: $ctx.publish,
+                expression: $ctx.finish.root,
+                uses_context: false
+            }}
+        />
+    </If>
+
+    <Call fn="context" in={$ctx.initialize} />
+
     <Call fn="patch" />
 
     <Task name="prepared" out={$ctx.commit}>

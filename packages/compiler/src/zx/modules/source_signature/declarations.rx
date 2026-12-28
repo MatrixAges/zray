@@ -14,7 +14,7 @@
 
             <If on={$ctx.default_mut.diagnostic.message.is_empty}>
                 <Call
-                    fn="../../analysis/analyzer/exports"
+                    fn="../../analysis/analyzer.exports"
                     in={{
                         state: {
                             types: $ctx.default_mut.types,
@@ -25,7 +25,7 @@
 
                 <If on={$ctx.exports.state.diagnostic.message.is_empty}>
                     <Call
-                        fn="../../analysis/constants/borrowed_values"
+                        fn="../../analysis/constants.borrowedValues"
                         in={$in.constant_rows}
                     />
 
@@ -34,7 +34,7 @@
                         in={{
                             ...$in.declarations.pick("bytes", "syntax", "native"),
                             types: $ctx.exports.state.types,
-                            imports: $ctx.borrowed_values
+                            imports: $ctx.borrowedValues
                         }}
                     />
 
@@ -55,7 +55,7 @@
                             type_only:
                                 $in.declarations.syntax.body.is_null ||
                                 $in.declarations.syntax.generator,
-                            has_store: $in.declarations.syntax.has_store,
+                            has_store: false,
                             diagnostic: $ctx.analyze.diagnostic
                         }}
                     />
@@ -78,7 +78,7 @@
                         type_only:
                             $in.declarations.syntax.body.is_null ||
                             $in.declarations.syntax.generator,
-                        has_store: $in.declarations.syntax.has_store,
+                        has_store: false,
                         diagnostic: $ctx.exports.state.diagnostic
                     }}
                 />
@@ -101,7 +101,7 @@
                     type_only:
                         $in.declarations.syntax.body.is_null ||
                         $in.declarations.syntax.generator,
-                    has_store: $in.declarations.syntax.has_store,
+                    has_store: false,
                     diagnostic: $ctx.default_mut.diagnostic
                 }}
             />
@@ -119,7 +119,7 @@
 
         <If on={$ctx.signature.diagnostic.message.is_empty}>
             <Call
-                fn="../../analysis/analyzer/exports"
+                fn="../../analysis/analyzer.exports"
                 in={{
                     state: {
                         types: $ctx.signature.types,
@@ -130,7 +130,7 @@
 
             <If on={$ctx.exports.state.diagnostic.message.is_empty}>
                 <Call
-                    fn="../../analysis/constants/borrowed_values"
+                    fn="../../analysis/constants.borrowedValues"
                     in={$in.constant_rows}
                 />
 
@@ -139,7 +139,7 @@
                     in={{
                         ...$in.declarations.pick("bytes", "syntax", "native"),
                         types: $ctx.exports.state.types,
-                        imports: $ctx.borrowed_values
+                        imports: $ctx.borrowedValues
                     }}
                 />
 
@@ -174,7 +174,7 @@
                                     constant_first: $ctx.analyze.first
                                 },
                                 type_only: false,
-                                has_store: $in.declarations.syntax.has_store,
+                                has_store: false,
                                 diagnostic: $ctx.execute.diagnostic
                             }}
                         />
@@ -198,7 +198,7 @@
                         type_only:
                             $in.declarations.syntax.body.is_null ||
                             $in.declarations.syntax.generator,
-                        has_store: $in.declarations.syntax.has_store,
+                        has_store: false,
                         diagnostic: $ctx.analyze.diagnostic
                     }}
                 />
@@ -221,7 +221,7 @@
                     type_only:
                         $in.declarations.syntax.body.is_null ||
                         $in.declarations.syntax.generator,
-                    has_store: $in.declarations.syntax.has_store,
+                    has_store: false,
                     diagnostic: $ctx.exports.state.diagnostic
                 }}
             />
@@ -244,7 +244,7 @@
                         type_only:
                             $in.declarations.syntax.body.is_null ||
                             $in.declarations.syntax.generator,
-                        has_store: $in.declarations.syntax.has_store,
+                        has_store: false,
                         diagnostic: $ctx.signature.diagnostic
                     }}
                 />

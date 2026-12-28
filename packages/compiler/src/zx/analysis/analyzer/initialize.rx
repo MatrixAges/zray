@@ -1,35 +1,36 @@
 <Module>
-    <Type from="signature/model" as="Model" />
+    <Type from="signature" as="Sig" />
     <Type from="../../ir/canonical/stores/absent" as="Absent" />
-    <Type from="../semantic/resolving/model" as="ResolvingModel" />
+    <Type from="../semantic/resolving" as="Resolving" />
     <Type from="local" as="Local" />
 
     <Args
         in={{
             allow_store: bool,
             has_body: bool,
-            signature: Model.Signature,
+            signature: Sig.Signature,
             stores: Absent.Input
         }}
-        out={{ diagnostic: ResolvingModel.Diagnostic, local: Local.Local }}
+        out={{ diagnostic: Resolving.Diagnostic, local: Local.Local }}
     />
 
     <Call
         fn="local/initial"
-        in={$in.omit("has_body")}
+        in={{
+            signature: $in.signature.pick("output_type", "context_type", "mut_mask"),
+            stores: $in.stores,
+            allow_store: $in.allow_store
+        }}
     />
 
     <If on={$in.has_body}>
         <Call
-            fn="signature/bind_input"
+            fn="signature.bindInput"
             in={{ local: $ctx.initial, signature: $in.signature }}
         />
 
         <Return
-            value={{
-                local: $ctx.bind_input.local,
-                diagnostic: $ctx.bind_input.diagnostic
-            }}
+            value={{ local: $ctx.bindInput.local, diagnostic: $ctx.bindInput.diagnostic }}
         />
 
         <Else>

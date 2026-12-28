@@ -37,11 +37,14 @@ export default function (in: Input): Output {
                             while: selected => selected.index < count,
                             next: selected => {
                                 const index = first + selected.index
+                                const raw = in.values.extra[index]
 
-                                selected.slots = selectSlot({
-                                    slots: selected.slots,
-                                    slot: in.values.extra[index]
-                                })
+                                if ((raw & 2147483648).is_zero) {
+                                    selected.slots = selectSlot({
+                                        slots: selected.slots,
+                                        slot: raw
+                                    })
+                                }
 
                                 selected.index += 1
                             },

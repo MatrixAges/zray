@@ -1,8 +1,9 @@
 import { decodeUtf8 } from "std:encoding"
 import strings from "std:string"
+import { ascii_underscore } from "core/const"
 import { borrowU8Range } from "memory"
 
-import { ImportKind } from "@/syntax/model"
+import { ImportKind, PatternKind } from "@/syntax/model"
 
 import { NameKind } from "../../naming"
 import binding from "./binding"
@@ -40,6 +41,22 @@ export default function (in: Input): Output {
 
     if (default_param_issue.is_not_null) {
         return default_param_issue
+    }
+
+    if (header.context_name.is_not_null) {
+        const context_issue = parameterIssue(source, header.context_name, false)
+
+        if (context_issue.is_not_null) {
+            return context_issue
+        }
+    }
+
+    if (header.context_pattern.is_not_null) {
+        const pattern_issue = contextPatternIssue(source, header, header.context_pattern)
+
+        if (pattern_issue.is_not_null) {
+            return pattern_issue
+        }
     }
 
     const names = loop({ row: 0, issue: empty }, {
@@ -172,15 +189,62 @@ function parameterListIssue(
     return loop({ row: 0, issue: empty }, {
         while: state => state.issue.is_null && state.row < params.length,
         next: state => {
-            const span = params[state.row].name
-            const reserved = reservedParameterIssue(source, span, allow_in)
-
-            if (reserved.is_not_null) {
-                state.issue = reserved
-            } else {
-                state.issue = binding({ source, span, kind: NameKind.Value })
-            }
+            state.issue = parameterIssue(source, params[state.row].name, allow_in)
             state.row += 1
+        },
+        return: state => state.issue
+    })
+}
+
+function parameterIssue(source: u8[], span: Span, allow_in: bool): Issue? {
+    const reserved = reservedParameterIssue(source, span, allow_in)
+
+    if (reserved.is_not_null) {
+        return reserved
+    }
+
+    return binding({ source, span, kind: NameKind.Value })
+}
+
+function contextPatternIssue(source: u8[], header: Header, root: u64): Issue? {
+    const empty: Issue? = null
+    const work: u64[] = [root]
+    const names = header.blocks.names
+    const edges = header.blocks.extra_data
+
+    return loop({ work, issue: empty }, {
+        while: state => state.issue.is_null && state.work.is_not_empty,
+        next: state => {
+            const [rest, row] = state.work.pop()
+
+            state.work = rest
+
+            if (row.is_not_null && row < names.length) {
+                const node = names[row]
+
+                if (node.kind == PatternKind.Name) {
+                    const { start, end } = node.span
+
+                    const discarded = end == start + 1 &&
+                        source[start] == ascii_underscore
+
+                    if (!discarded) {
+                        state.issue = parameterIssue(source, node.span, false)
+                    }
+                } else if (node.kind != PatternKind.Hole && node.count.is_not_zero) {
+                    state.work = loop({ remaining: node.count, work: state.work }, {
+                        while: push => push.remaining.is_not_zero,
+                        next: push => {
+                            push.remaining -= 1
+
+                            const child: u64 = edges[node.head + push.remaining]
+
+                            push.work = push.work.push(child).value
+                        },
+                        return: push => push.work
+                    })
+                }
+            }
         },
         return: state => state.issue
     })

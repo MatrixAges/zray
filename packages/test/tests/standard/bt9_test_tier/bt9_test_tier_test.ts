@@ -652,3 +652,81 @@ export default function (in: Input): Output {
     ])
     assert.equal(requireSkipped(all_reaching.skipped, 'unrelated_test.rx').reason, 'not_reaching')
 })
+
+test('BT-9 Test 4: Provider args sensitivity in provider_bindings_digest and cache_key', () => {
+    const { workspace, cache_dir } = prepareWorkspace('test4_provider_args')
+
+    writeFiles(workspace, {
+        'tag_error.zx': `import log from "std:log"
+
+export type Input = string
+
+export type Context = { name: string }
+
+export type Output = void
+
+export default function (in: Input, { name }: Context): Output {
+    log.error(\`[\${name}] \${in}\`)
+}
+`,
+        'log_connected.zx': `import log from "std:log"
+
+export type Input = void
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    log.error("connected")
+
+    return 1
+}
+`,
+        'args_test.rx': `<Module>
+    <Args in={void} out={u64} />
+
+    <Provider capability="logger" with="std:test/log">
+        <Provider capability="logger.error" with="tag_error" args={{ name: "api" }}>
+            <Call fn="log_connected" in={$in} />
+        </Provider>
+    </Provider>
+
+    <Return value={$ctx.log_connected} />
+</Module>
+`
+    })
+
+    const first = runZxcTest({
+        cwd: workspace,
+        cli_args: ['args_test.rx', '--classify-only', '--cache-dir', cache_dir, '--json']
+    }).report
+
+    const first_entry = requireEntry(first.selected, 'args_test.rx')
+
+    assert.notEqual(first_entry.provider_bindings_digest, '')
+
+    writeFiles(workspace, {
+        'args_test.rx': `<Module>
+    <Args in={void} out={u64} />
+
+    <Provider capability="logger" with="std:test/log">
+        <Provider capability="logger.error" with="tag_error" args={{ name: "v2" }}>
+            <Call fn="log_connected" in={$in} />
+        </Provider>
+    </Provider>
+
+    <Return value={$ctx.log_connected} />
+</Module>
+`
+    })
+
+    const second = runZxcTest({
+        cwd: workspace,
+        cli_args: ['args_test.rx', '--classify-only', '--cache-dir', cache_dir, '--json']
+    }).report
+
+    const second_entry = requireEntry(second.selected, 'args_test.rx')
+
+    assert.notEqual(second_entry.provider_bindings_digest, '')
+    assert.notEqual(second_entry.provider_bindings_digest, first_entry.provider_bindings_digest)
+    assert.notEqual(second_entry.cache_key, first_entry.cache_key)
+})

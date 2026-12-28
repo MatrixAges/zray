@@ -51,7 +51,7 @@ function collectSlotPair(req: {
     index: u64,
     mapped_index: u32
 }): { context: Context, self_id: u32, parent_id: u32 } {
-    if (!req.readable) {
+    if (!req.readable || (req.mapped_index & 2147483648).is_not_zero) {
         const placeholder = boolean({ state: req.context, value: false })
 
         return {
