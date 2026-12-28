@@ -1,0 +1,123 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+
+import factScan from "./fact_scan"
+import literal from "./literal"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { WitnessKind, no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { FactIndex } from "./fact_index"
+import type { Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type Input = {
+    expressions: Expressions,
+    facts: Fact[],
+    index?: FactIndex,
+    access: Access,
+    expr_id: u32
+}
+
+export type Output = Witness?
+
+export default function (in: Input): Output {
+    const { expressions, facts, index, access, expr_id } = in
+
+    if (access.slice || !access.target_key.valid) {
+        return null
+    }
+
+    const c_idx = literal({ expressions, id: access.index_val })
+
+    if (c_idx.is_null || c_idx > max_u64 - access.width) {
+        return null
+    }
+
+    const needed = c_idx + access.width
+
+    const scan = factScan({
+        index,
+        count: facts.length,
+        symbol: access.target_key.symbol,
+        by_array: true
+    })
+
+    const empty: Witness? = null
+
+    return loop({ slot: scan.start, found: empty }, {
+        while: s => s.found.is_null && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = facts[pos]
+
+            s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
+
+            const is_bound =
+                fact.kind == FactKind.LessEqLen ||
+                fact.kind == FactKind.UpperBound ||
+                fact.kind == FactKind.LengthEqVar
+
+            const ok =
+                is_bound &&
+                fact.idx.valid &&
+                sameKey({ a: fact.arr, b: access.target_key })
+
+            if (ok) {
+                const req: u64 = needed > fact.len ? needed - fact.len : 0
+                const fb = findMin(facts, index, { key: fact.idx, amount: req })
+
+                if (fb != no_fact) {
+                    s.found = {
+                        kind: WitnessKind.VarLengthMin,
+                        expr_id,
+                        fact_a: integers.narrow(pos),
+                        fact_b: fb,
+                        fact_c: no_fact,
+                        direct: false
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function findMin(
+    facts: Fact[],
+    index: FactIndex?,
+    req: { key: PathKey, amount: u64 }
+): u32 {
+    if (!req.key.valid) {
+        return no_fact
+    }
+
+    const scan = factScan({
+        index,
+        count: facts.length,
+        symbol: req.key.symbol,
+        by_array: true
+    })
+
+    return loop({ slot: scan.start, found: no_fact }, {
+        while: s => s.found == no_fact && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = facts[pos]
+
+            s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
+
+            const is_min =
+                fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
+            const same_arr = sameKey({ a: fact.arr, b: req.key })
+            const fits = is_min && fact.len >= req.amount && same_arr
+
+            if (fits) {
+                s.found = integers.narrow(pos)
+            }
+        },
+        return: s => s.found
+    })
+}

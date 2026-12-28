@@ -1,0 +1,201 @@
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+
+import type { FieldSlot } from "./entry_measure"
+import type { Fact } from "./model"
+
+export type Summary = {
+    has_calls: bool,
+    whole_min: u64,
+    fields: FieldSlot[],
+    rels: Fact[]
+}
+
+export type CallSummary = { whole: u64, fields: FieldSlot[], rels: Fact[] }
+
+export enum IntersectAction {
+    Summary({ cur: Summary, call: CallSummary }),
+    Pair({ a: Fact, b: Fact })
+}
+
+export type Input = IntersectAction
+
+export type Output = { summary?: Summary, rel?: Fact }
+
+export default function (in: Input): Output {
+    const none_sum: Summary? = null
+    const none_rel: Fact? = null
+
+    return match in {
+        IntersectAction.Summary(req) => {
+            summary: intersectSummary(req.cur, req.call),
+            rel: none_rel
+        },
+        IntersectAction.Pair(req) => {
+            summary: none_sum,
+            rel: mergeRelPair(req.a, req.b)
+        }
+    }
+}
+
+function intersectSummary(cur: Summary, call: CallSummary): Summary {
+    if (!cur.has_calls) {
+        return {
+            has_calls: true,
+            whole_min: call.whole,
+            fields: call.fields,
+            rels: call.rels
+        }
+    }
+
+    const whole_min = cur.whole_min < call.whole ? cur.whole_min : call.whole
+    const empty: FieldSlot[] = []
+
+    const fields = loop({ pos: 0, out: empty }, {
+        while: s => s.pos < cur.fields.length,
+        next: s => {
+            const prev = cur.fields[s.pos]
+            const match_len = findFieldMin(call.fields, prev.id)
+
+            if (match_len.is_positive) {
+                const min_len = prev.min_len < match_len ? prev.min_len : match_len
+
+                s.out = s.out.push({ id: prev.id, min_len }).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+
+    const rels = intersectRels(cur.rels, call.rels)
+
+    return {
+        has_calls: true,
+        whole_min,
+        fields,
+        rels
+    }
+}
+
+function mergeRelPair(a: Fact, b: Fact): Fact? {
+    const a_upper =
+        a.kind == FactKind.UpperBound ||
+        a.kind == FactKind.LessEqLen ||
+        a.kind == FactKind.LengthEqVar
+
+    const b_upper =
+        b.kind == FactKind.UpperBound ||
+        b.kind == FactKind.LessEqLen ||
+        b.kind == FactKind.LengthEqVar
+
+    if (a.kind == FactKind.SumBound && b.kind == FactKind.SumBound) {
+        if (!sameKey({ a: a.arr, b: b.arr })) {
+            return null
+        }
+
+        const direct =
+            sameKey({ a: a.idx, b: b.idx }) && sameKey({ a: a.rhs, b: b.rhs })
+
+        const swapped =
+            sameKey({ a: a.idx, b: b.rhs }) && sameKey({ a: a.rhs, b: b.idx })
+
+        if (!direct && !swapped) {
+            return null
+        }
+
+        return { ...a, len: a.len < b.len ? a.len : b.len }
+    }
+
+    if (a_upper && b_upper) {
+        if (!sameKey({ a: a.idx, b: b.idx }) || !sameKey({ a: a.arr, b: b.arr })) {
+            return null
+        }
+
+        if (a.kind == FactKind.LengthEqVar && b.kind == FactKind.LengthEqVar) {
+            return a
+        }
+
+        const len = a.len < b.len ? a.len : b.len
+
+        return {
+            kind: len.is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
+            idx: a.idx,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
+            arr: a.arr,
+            len
+        }
+    }
+
+    if (a.kind != b.kind) {
+        return null
+    }
+
+    if (!sameKey({ a: a.idx, b: b.idx }) || !sameKey({ a: a.arr, b: b.arr })) {
+        return null
+    }
+
+    const len = match a.kind {
+        FactKind.LessConst => a.len > b.len ? a.len : b.len,
+        _ => a.len < b.len ? a.len : b.len
+    }
+
+    return { ...a, len }
+}
+
+function findFieldMin(fields: FieldSlot[], id: u32): u64 {
+    return loop({ pos: 0, found: 0 }, {
+        while: s => s.found.is_zero && s.pos < fields.length,
+        next: s => {
+            if (fields[s.pos].id == id) {
+                s.found = fields[s.pos].min_len
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function intersectRels(cur: Fact[], call: Fact[]): Fact[] {
+    const empty: Fact[] = []
+
+    return loop({ pos: 0, out: empty }, {
+        while: s => s.pos < cur.length,
+        next: s => {
+            const a = cur[s.pos]
+            const merged = findMatch(a, call)
+
+            if (merged.is_not_null) {
+                s.out = s.out.push(merged).value
+            }
+
+            s.pos += 1
+        },
+        return: s => s.out
+    })
+}
+
+function findMatch(a: Fact, call: Fact[]): Fact? {
+    const none: Fact? = null
+
+    return loop({ pos: 0, best: none }, {
+        while: s => s.best.is_null && s.pos < call.length,
+        next: s => {
+            const cand = mergeRelPair(a, call[s.pos])
+
+            if (cand.is_not_null) {
+                s.best = cand
+            }
+
+            s.pos += 1
+        },
+        return: s => s.best
+    })
+}

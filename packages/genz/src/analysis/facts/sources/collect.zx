@@ -15,13 +15,15 @@ import type { Expressions } from "core/expression_table/model"
 import type { Table as Functions } from "core/function_table/model"
 import type { Table } from "core/type_table/model"
 import type { Own as Row } from "@err_collect/model"
+import type { CallerIndex } from "../../bounds/prove"
 
 export type Input = {
     types: Table,
     functions: Functions,
     entry_expressions?: Expressions,
     entry_control?: Control,
-    internal_functions?: bool[]
+    internal_functions?: bool[],
+    caller_index?: CallerIndex
 }
 
 export type Output = Sources
@@ -142,6 +144,7 @@ function collectRow(source: Collector, index: u32): Row {
             entry_control: source.entry_control,
             function_index: index,
             internal_functions: source.internal_functions,
+            caller_index: source.caller_index,
             types: context.types.base
         }),
         _ => []

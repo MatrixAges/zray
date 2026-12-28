@@ -10,7 +10,7 @@ import resolveArrayOrigin from "./array_origin"
 import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
-import { FactKind } from "./model"
+import { FactKind} from "./model"
 import sameKey from "./same_key"
 import source from "./source"
 import staticLength from "./static_length"
@@ -44,6 +44,13 @@ export default function (in: Input): Output {
         slen.is_not_null => empty.push({
             kind: FactKind.StaticLength,
             idx: target_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
             arr: target_key,
             len: slen
         }).value,
@@ -65,6 +72,13 @@ export default function (in: Input): Output {
             return with_static.push({
                 kind: FactKind.StaticLength,
                 idx: target_key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr: target_key,
                 len: clit
             }).value
@@ -81,6 +95,13 @@ export default function (in: Input): Output {
                 return with_static.push({
                     kind: FactKind.SameLength,
                     idx: arr,
+                    rhs: {
+                        valid: false,
+                        symbol: 0,
+                        field_depth: 0,
+                        field0: 0,
+                        field1: 0
+                    },
                     arr: target_key,
                     len: 0
                 }).value
@@ -91,6 +112,13 @@ export default function (in: Input): Output {
             const with_len = with_static.push({
                 kind: FactKind.LengthEqVar,
                 idx: cnt.key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr: target_key,
                 len: 0
             }).value
@@ -107,6 +135,13 @@ export default function (in: Input): Output {
                 return with_len.push({
                     kind: FactKind.NonEmpty,
                     idx: target_key,
+                    rhs: {
+                        valid: false,
+                        symbol: 0,
+                        field_depth: 0,
+                        field0: 0,
+                        field1: 0
+                    },
                     arr: target_key,
                     len: 1
                 }).value
@@ -140,6 +175,13 @@ export default function (in: Input): Output {
                     return with_static.push({
                         kind: FactKind.StaticLength,
                         idx: target_key,
+                        rhs: {
+                            valid: false,
+                            symbol: 0,
+                            field_depth: 0,
+                            field0: 0,
+                            field1: 0
+                        },
                         arr: target_key,
                         len: end_lit - start_lit
                     }).value
@@ -161,6 +203,13 @@ export default function (in: Input): Output {
             tlen.is_not_null && slen.is_null => with_static.push({
                 kind: FactKind.StaticLength,
                 idx: target_key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr: target_key,
                 len: tlen
             }).value,
@@ -197,6 +246,13 @@ function copyOriginFacts(
     const seeded = out.push({
         kind: FactKind.SameLength,
         idx: ctx.origin_key,
+        rhs: {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
         arr: target_key,
         len: 0
     }).value
@@ -288,7 +344,7 @@ function mapOriginFact(fact: Fact, origin_key: PathKey, target_key: PathKey): Fa
         return { ...fact, idx: target_key, arr: target_key }
     }
 
-    if (fact.kind == FactKind.LengthEqVar) {
+    if (fact.kind == FactKind.LengthEqVar || fact.kind == FactKind.SumBound) {
         return { ...fact, arr: target_key }
     }
 

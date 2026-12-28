@@ -63,7 +63,11 @@
             frame: $ctx.build,
             ...$in[0].pick("expressions", "body"),
             storage: $in[0].pick("type_id", "state", "fields"),
-            types: $in[0].assignment_facts.types,
+            facts: {
+                types: $in[0].assignment_facts.types,
+                selected: $in[0].assignment_facts.selected,
+                proven_bounds: $in[0].emit.lower.placement.proven_bounds
+            },
             parameters: $in[0].parameters.pick("condition", "step"),
             schedule: $in[0].schedule.pick("condition", "after_step", "first_test"),
             update: $in[0].update.pick("condition", "mark"),

@@ -7,12 +7,13 @@
 
 ## Latest Completed Wave
 
-- [wave-663.md](waves/wave-663.md)：收口 `[x] DX-81`（RX 依赖图路径精确诊断透传与 `path/expand/` 内部去重）、`[x] DX-82`（`normalizePath`、`cli/lint/policy`、`cli/inspect` 收敛至 `compiler_rules/path` 与 `@manifest/input/ops`）、`genz` `AstState` `mut` 构造收尾、`sameSpan` 去重与 `blood_as_teacher.md` 双表体积符号补齐，并同步总表 `[x] MP-1..6` / `[x] MVS-0..7`（`w663-stage1` `14.29 MiB`，3x 冒烟 `10.08–10.18s / 254–255MB`，`pitfalls_test 39/39`、`inspect_profile_test 6/6`、`mp2_prefixes_lint_test 4/4`、`barrel_test 8/8`）。
+- [wave-664.md](waves/wave-664.md)：收口 `[x] TK-0..4`，落地 `BT-12` 归约/逐元素 SIMD 向量化、过程间/守卫边界证明 + 模块级 CSR `CallerIndex`、顶层无存储分配回卷（`@/ast/emit` `mut ctx`）与 `generate_parser`/`resident` 阶段错误上下文；`w664-stage1` `15.91 MiB`（3x 冒烟 `10.35–10.39s / 268–277MB`），隔离 `BT-12` BVR `8/9` `<= 1.06x`（`0` 失败/`0` 校验偏差）。
 
 ## Next Queue
 
-1. **紧邻待办规划与基准主线（`plan-664`）**：
-    - 梳理 `TK-2..4` 已被 `MVS` / `AR-22` / `AR-32` 收敛的收口状态，随后推进 `BT-12`（纯 ZX 零 SMT 确定性边界证明核）及剩余 `BT-13..20`/`BT-22`/`BT-25..29`。
-2. **自举与后置架构队列**：
-    - `SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
+1. **紧邻待办规划（`plan-665`）**：
+    - `[ ] DX-83`（`bootstrap_tool.zig` `seed.tar.gz` 回退 stderr 告警 + `generate_parser.zig`/`resident/service.zig` 阶段错误上下文）。
+    - 收口 `[ ] BT-12` 余项（`nbody` `1.29x`、`analysis/entry/` 单点 `inline fn`）与 `[ ] BT-22`（纯叶子自动内联 + 循环不变 SIMD LUT 提升，打通 `utf8_validate_16mb` / `hex_decode` / `compress_gzip` 解码）。
+2. **后续基准与自举队列**：
+    - 剩余 `BT-13..20`/`BT-25..29`，随后 `SH-2.2..SH-6`、`FS-4..5`、`BIR-*`、`GBIR-*`、`FD-*`、`SYS-*`、`AR-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

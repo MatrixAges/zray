@@ -19,6 +19,7 @@ export type Input = {
     facts: Fact[],
     index?: FactIndex,
     param: u32,
+    cond_param?: u32,
     body: u32,
     field: u32,
     init_val: u32,
@@ -123,7 +124,7 @@ function findUpperArray(input: Input): PathKey? {
                 const pos: u64 = s.slot - 1
 
                 s.slot = index.prev_idx[pos]
-                s.found = matchLenFact(facts[pos], src.key)
+                s.found = matchLenFact(facts[pos], src.key, input.cond_param)
             },
             return: s => s.found
         })
@@ -133,19 +134,23 @@ function findUpperArray(input: Input): PathKey? {
         while: s => s.found.is_null && s.pos.is_positive,
         next: s => {
             s.pos -= 1
-            s.found = matchLenFact(facts[s.pos], src.key)
+            s.found = matchLenFact(facts[s.pos], src.key, input.cond_param)
         },
         return: s => s.found
     })
 }
 
-function matchLenFact(fact: Fact, key: PathKey): PathKey? {
+function matchLenFact(fact: Fact, key: PathKey, cond_param: u32?): PathKey? {
     const is_bound =
         fact.kind == FactKind.LessEqLen ||
         fact.kind == FactKind.UpperBound ||
         fact.kind == FactKind.LengthEqVar
 
-    const matches = is_bound && sameKey({ a: fact.idx, b: key }) && fact.arr.valid
+    const skip_cond = cond_param.is_not_null && fact.arr.symbol == cond_param
+
+    const same_idx = sameKey({ a: fact.idx, b: key })
+    const valid_arr = fact.arr.valid && !skip_cond
+    const matches = is_bound && same_idx && valid_arr
 
     if (matches) {
         return fact.arr

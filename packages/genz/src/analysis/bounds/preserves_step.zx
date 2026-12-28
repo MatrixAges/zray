@@ -1,0 +1,192 @@
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+
+import member from "./member"
+import sameKey from "./same_key"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type Goal = {
+    expr_id: u32,
+    target_key: PathKey,
+    aliases: Alias[],
+    loop_depth: u8
+}
+
+export type StepCur = {
+    id: u32,
+    aliases: Alias[],
+    path: PathKey,
+    done: bool,
+    ok: bool,
+    matched: bool
+}
+
+export type Input = { exprs: Expressions, goal: Goal }
+
+export type Output = StepCur
+
+export default function (in: Input): Output {
+    const { exprs, goal } = in
+
+    const zero_path: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    return loop({
+        id: goal.expr_id,
+        aliases: copy(goal.aliases),
+        path: zero_path,
+        steps: 0,
+        done: false,
+        ok: true,
+        matched: false
+    }, {
+        while: s => !s.done && s.ok && s.steps < 32,
+        next: s => {
+            s.steps += 1
+            const kind = exprs.kinds[s.id]
+
+            if (kind == ExpressionKind.Unary) {
+                const uop = decodeUnaryOperator(exprs.rhs[s.id])
+
+                const unwrap_u = match uop {
+                    UnaryOperator.Widen => true,
+                    UnaryOperator.Copy => true,
+                    UnaryOperator.StringBytes => true,
+                    UnaryOperator.BytesToString => true,
+                    _ => false
+                }
+
+                if (unwrap_u) {
+                    s.id = exprs.lhs[s.id]
+                } else {
+                    s.done = true
+                }
+            } else if (kind == ExpressionKind.ListUpdate && s.path.field_depth.is_zero) {
+                s.id = exprs.rhs[s.id]
+            } else if (kind == ExpressionKind.Scope) {
+                const first: u64 = exprs.lhs[s.id]
+                const count: u64 = exprs.rhs[s.id]
+
+                s.aliases = loop({ list: s.aliases, i: 0 }, {
+                    while: a => a.i < count,
+                    next: a => {
+                        const sym = decodeOptional(exprs.extra[first + 1 + a.i])
+
+                        if (sym.is_not_null) {
+                            a.list = a.list.push({
+                                symbol: sym,
+                                value: exprs.extra[first + 1 + count + a.i]
+                            }).value
+                        }
+
+                        a.i += 1
+                    },
+                    return: a => a.list
+                })
+                s.id = exprs.extra[first]
+            } else if (
+                kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+            ) {
+                if (s.path.field_depth == 2) {
+                    s.ok = false
+                } else {
+                    s.path = {
+                        valid: true,
+                        symbol: 0,
+                        field_depth: s.path.field_depth.is_zero ? 1 : 2,
+                        field0: exprs.rhs[s.id],
+                        field1: s.path.field0
+                    }
+                    s.id = exprs.lhs[s.id]
+                }
+            } else if (kind == ExpressionKind.Reference) {
+                const sym = exprs.lhs[s.id]
+                const hit = findAlias(s.aliases, sym, s.path)
+
+                if (hit.is_not_null) {
+                    const alias = s.aliases[hit]
+
+                    s.aliases = s.aliases.slice(0, hit)
+                    s.id = alias.value
+
+                    if (alias.field.is_not_null) {
+                        s.path = {
+                            ...s.path,
+                            field_depth: s.path.field_depth == 2 ? 1 : 0,
+                            field0: s.path.field1
+                        }
+                    }
+                } else {
+                    const found: PathKey = { ...s.path, valid: true, symbol: sym }
+
+                    if (sameKey({ a: found, b: goal.target_key })) {
+                        s.matched = true
+                        s.done = true
+                    } else {
+                        s.ok = false
+                    }
+                }
+            } else if (s.path.field_depth.is_positive) {
+                const is_agg =
+                    kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
+
+                if (!is_agg) {
+                    s.done = true
+                } else {
+                    const sel = member({
+                        expressions: exprs,
+                        id: s.id,
+                        field: s.path.field0
+                    })
+
+                    if (sel.is_null) {
+                        s.ok = false
+                    } else {
+                        s.id = sel
+                        s.path = {
+                            ...s.path,
+                            field_depth: s.path.field_depth == 2 ? 1 : 0,
+                            field0: s.path.field1
+                        }
+                    }
+                }
+            } else {
+                s.done = true
+            }
+        },
+        return: s => s.omit("steps")
+    })
+}
+
+function findAlias(aliases: Alias[], sym: u32, path: PathKey): u64? {
+    const zero: u64 = 0
+    const none: u64? = null
+
+    return loop({ pos: aliases.length, found: false, idx: zero }, {
+        while: s => !s.found && s.pos.is_positive,
+        next: s => {
+            s.pos -= 1
+            const a = aliases[s.pos]
+
+            const field_ok =
+                a.field.is_null ||
+                (path.field_depth.is_positive && a.field == path.field0)
+
+            const ok = a.symbol == sym && field_ok
+
+            if (ok) {
+                s.found = true
+                s.idx = s.pos
+            }
+        },
+        return: s => s.found ? s.idx : none
+    })
+}

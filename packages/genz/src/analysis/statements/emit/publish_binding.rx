@@ -17,12 +17,22 @@
     />
 
     <Call
+        fn="ephemeral_rewind"
+        in={{
+            emit: $ctx.write_binding.emit,
+            statement: $in.prepared.statement,
+            span: $ctx.write_binding.span,
+            binding: true
+        }}
+    />
+
+    <Call
         fn="publish"
         in={[
-            $ctx.write_binding.emit,
+            $ctx.ephemeral_rewind.emit,
             $in.prepared.statement.index,
             $in.prepared.prefix,
-            $ctx.write_binding.span,
+            $ctx.ephemeral_rewind.span,
             false
         ]}
     />

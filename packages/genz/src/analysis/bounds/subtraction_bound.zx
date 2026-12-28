@@ -8,7 +8,7 @@ import {
 import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
-import { FactKind } from "./model"
+import { FactKind} from "./model"
 import offset from "./offset"
 import sameKey from "./same_key"
 import source from "./source"
@@ -183,6 +183,13 @@ export default function (in: Input): Output {
     return {
         kind: FactKind.LessVar,
         idx,
+        rhs: {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
         arr: minuend.key,
         len: total_gap
     }
@@ -212,6 +219,13 @@ function lengthBound(idx: PathKey, arr: PathKey, len: u64): Fact {
     return {
         kind: len.is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
         idx,
+        rhs: {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
         arr,
         len
     }

@@ -11,6 +11,7 @@ import decodeOptional from "@expr_decode/optional"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import extractCmp from "./extract_cmp"
+import extractScaled from "./extract_scaled"
 import source from "./source"
 
 import type { Expressions } from "core/expression_table/model"
@@ -96,6 +97,22 @@ export default function (in: Input): Output {
 
                     if (fact.is_not_null) {
                         s.facts = s.facts.push(fact).value
+                    }
+
+                    const scaled = extractScaled({
+                        expressions: s.expressions,
+                        aliases: s.aliases,
+                        outer: in.facts,
+                        outer_index: in.outer_index,
+                        local: s.facts,
+                        lhs,
+                        rhs,
+                        op,
+                        negated: entry.negated
+                    })
+
+                    if (scaled.is_not_null) {
+                        s.facts = s.facts.push(scaled).value
                     }
                 }
             } else if (kind == ExpressionKind.Scope) {

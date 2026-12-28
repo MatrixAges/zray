@@ -1,0 +1,235 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import invariantPreserves from "./invariant_preserves"
+import loopLeaves from "./loop_leaves"
+import collectUpdates from "./loop_scalar_updates"
+import member from "./member"
+import stepExpr from "./preserves_step"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+import type { Goal, StepCur } from "./preserves_step"
+
+export type CallPair = { expr: u32, param_field?: u32 }
+
+export enum ExpandAction {
+    Iteration({ exprs: Expressions, goal: Goal, step: StepCur }),
+    Call({
+        exprs: Expressions,
+        fn_depth: u8,
+        goal: Goal,
+        step: StepCur
+    })
+}
+
+export type Input = ExpandAction
+
+export type Output = {
+    ok: bool,
+    spawned: Goal[],
+    callee: u64,
+    aliases: Alias[],
+    pairs: CallPair[]
+}
+
+export default function (in: Input): Output {
+    return match in {
+        ExpandAction.Iteration(req) => expandIteration(req.exprs, req.goal, req.step),
+        ExpandAction.Call(req) => prepareCall(req)
+    }
+}
+
+function expandIteration(exprs: Expressions, goal: Goal, step: StepCur): Output {
+    const empty_goals: Goal[] = []
+    const empty_pairs: CallPair[] = []
+    const empty_aliases: Alias[] = []
+
+    const fail: Output = {
+        ok: false,
+        spawned: empty_goals,
+        callee: 0,
+        aliases: empty_aliases,
+        pairs: empty_pairs
+    }
+
+    if (goal.loop_depth.is_zero) {
+        return fail
+    }
+
+    const iter_id = step.id
+    const fld = step.path.field0
+    const start: u64 = exprs.lhs[iter_id]
+
+    const init_step = stepExpr({
+        exprs,
+        goal: {
+            ...goal,
+            expr_id: exprs.extra[start],
+            aliases: step.aliases
+        }
+    })
+
+    const init_id = init_step.id
+    const init_k = exprs.kinds[init_id]
+
+    if (init_k != ExpressionKind.Object && init_k != ExpressionKind.Tuple) {
+        return fail
+    }
+
+    const init_val = member({ expressions: exprs, id: init_id, field: fld })
+
+    if (init_val.is_null) {
+        return fail
+    }
+
+    const param = exprs.extra[start + 2]
+    const body = exprs.extra[start + 5]
+
+    if (!invariantPreserves({
+        expressions: exprs,
+        body,
+        param,
+        field: fld
+    })) {
+        return fail
+    }
+
+    const leaves = loopLeaves({
+        expressions: exprs,
+        aliases: step.aliases,
+        body,
+        param
+    })
+
+    if (!leaves.valid) {
+        return fail
+    }
+
+    const collected = collectUpdates({
+        expressions: exprs,
+        param,
+        field: fld,
+        leaves: leaves.leaves
+    })
+
+    if (!collected.valid) {
+        return fail
+    }
+
+    const next_depth = goal.loop_depth - 1
+
+    const seeded: Goal[] = [{
+        expr_id: init_val,
+        target_key: goal.target_key,
+        aliases: init_step.aliases,
+        loop_depth: next_depth
+    }]
+
+    const param_key: PathKey = {
+        valid: true,
+        symbol: param,
+        field_depth: 1,
+        field0: fld,
+        field1: 0
+    }
+
+    const out = loop({ pos: 0, list: seeded }, {
+        while: a => a.pos < collected.updates.length,
+        next: a => {
+            const u = collected.updates[a.pos]
+
+            a.list = a.list.push({
+                expr_id: u.expr,
+                target_key: param_key,
+                aliases: u.aliases,
+                loop_depth: next_depth
+            }).value
+            a.pos += 1
+        },
+        return: a => a.list
+    })
+
+    return {
+        ok: true,
+        spawned: out,
+        callee: 0,
+        aliases: empty_aliases,
+        pairs: empty_pairs
+    }
+}
+
+function prepareCall(req: {
+    exprs: Expressions,
+    fn_depth: u8,
+    goal: Goal,
+    step: StepCur
+}): Output {
+    const empty_goals: Goal[] = []
+    const empty: CallPair[] = []
+
+    const { exprs, fn_depth, goal, step } = req
+
+    if (fn_depth.is_zero) {
+        return {
+            ok: false,
+            spawned: empty_goals,
+            callee: 0,
+            aliases: step.aliases,
+            pairs: empty
+        }
+    }
+
+    const lhs: u64 = exprs.lhs[step.id]
+    const callee: u64 = exprs.extra[lhs]
+
+    const arg_step = stepExpr({
+        exprs,
+        goal: {
+            ...goal,
+            expr_id: exprs.extra[lhs + 1],
+            aliases: step.aliases
+        }
+    })
+
+    const arg_id = arg_step.id
+    const ak = exprs.kinds[arg_id]
+
+    if (ak == ExpressionKind.Object || ak == ExpressionKind.Tuple) {
+        const tuple = ak == ExpressionKind.Tuple
+        const first: u64 = exprs.lhs[arg_id]
+        const count: u64 = exprs.rhs[arg_id]
+        const limit: u64 = count < 16 ? count : 16
+
+        const pairs = loop({ pos: 0, out: empty }, {
+            while: a => a.pos < limit,
+            next: a => {
+                const row = first + a.pos
+                const fid: u32 = tuple ? a.pos.trunc_u32 : exprs.extra[row + 1]
+                const fval = exprs.extra[tuple ? row : row + 1 + count]
+                const opt_fid: u32? = fid
+
+                a.out = a.out.push({ expr: fval, param_field: opt_fid }).value
+                a.pos += 1
+            },
+            return: a => a.out
+        })
+
+        return {
+            ok: true,
+            spawned: empty_goals,
+            callee,
+            aliases: arg_step.aliases,
+            pairs
+        }
+    }
+
+    const no_field: u32? = null
+
+    return {
+        ok: true,
+        spawned: empty_goals,
+        callee,
+        aliases: arg_step.aliases,
+        pairs: [{ expr: arg_id, param_field: no_field }]
+    }
+}

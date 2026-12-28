@@ -7,7 +7,7 @@ import {
 
 import { sliceChunk } from "@/analysis/mem_runtime/ast"
 import { scalar } from "@/analysis/types/abi"
-import { binary, builtin, integer, primitive, text } from "@/ast/emit"
+import { assignment, binary, builtin, integer, primitive, text } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -15,16 +15,34 @@ import {
     ExpressionsPrimitive as P
 } from "@/printer/model"
 
+import { Kind } from "./body"
+
 import type { Context } from "@/ast/emit"
 
+export type ElementChunk = {
+    op: Op,
+    left: u32,
+    right: u32,
+    dst: u32,
+    offset: u32,
+    zero: u32,
+    len: u32,
+    vector: u32
+}
+
 export type Input = {
+    kind: Kind,
     element: u32,
     accumulator: u32,
+    element_op?: Op,
     pointer: u32,
+    right_pointer?: u32,
+    dst_pointer?: u32,
     index: u32
 }
 
 export type Load = {
+    kind: Kind,
     target: u32,
     offset: u32,
     zero: u32,
@@ -33,7 +51,10 @@ export type Load = {
     wide?: u32
 }
 
-export default function vector(mut ctx: Context, spec: Input): { stride: u32, sum: u32 } {
+export default function vector(
+    mut ctx: Context,
+    spec: Input
+): { stride: u32, sum?: u32 } {
     const lanes: u64 = match spec.element {
         type_id_u8 => 16,
         type_id_u16 => 8,
@@ -48,15 +69,45 @@ export default function vector(mut ctx: Context, spec: Input): { stride: u32, su
     const len = integer(ctx, lanes)
     const child = primitive(ctx, scalar(spec.element))
     const native = builtin(ctx, Fn.Vector, [len, child])
-    const total = primitive(ctx, scalar(spec.accumulator))
-
-    const wide = widenType(ctx, { lanes, len, total })
 
     const word = primitive(ctx, P.Usize)
     const cast = builtin(ctx, Fn.IntCast, [spec.index])
     const offset = builtin(ctx, Fn.As, [word, cast])
 
+    if (spec.kind == Kind.Elementwise) {
+        const chunk: ElementChunk = {
+            op: spec.element_op ?? Op.BitAnd,
+            left: spec.pointer,
+            right: spec.right_pointer.or_zero,
+            dst: spec.dst_pointer.or_zero,
+            offset,
+            zero,
+            len,
+            vector: native
+        }
+
+        emitElementwiseChunk(ctx, chunk, 0)
+
+        if (four) {
+            emitElementwiseChunk(ctx, chunk, lanes)
+            emitElementwiseChunk(ctx, chunk, lanes * 2)
+            emitElementwiseChunk(ctx, chunk, lanes * 3)
+        }
+
+        return { stride, sum: null }
+    }
+
+    const total = primitive(ctx, scalar(spec.accumulator))
+
+    const pop_kind = spec.kind == Kind.PopCount
+
+    const wide = match {
+        pop_kind => popWidenType(ctx, { lanes, len, total }),
+        _ => widenType(ctx, { lanes, len, total })
+    }
+
     const load: Load = {
+        kind: spec.kind,
         target: spec.pointer,
         offset,
         zero,
@@ -78,11 +129,58 @@ export default function vector(mut ctx: Context, spec: Input): { stride: u32, su
     return { stride, sum: builtin(ctx, Fn.As, [total, reduced]) }
 }
 
+function emitElementwiseChunk(mut ctx: Context, spec: ElementChunk, delta: u64): void {
+    const chunk_off = advance(ctx, spec.offset, delta)
+
+    const a_chunk = sliceChunk(ctx, {
+        target: spec.left,
+        offset: chunk_off,
+        zero: spec.zero,
+        len: spec.len
+    })
+
+    const a_vec = builtin(ctx, Fn.As, [spec.vector, a_chunk])
+
+    const b_chunk = sliceChunk(ctx, {
+        target: spec.right,
+        offset: chunk_off,
+        zero: spec.zero,
+        len: spec.len
+    })
+
+    const b_vec = builtin(ctx, Fn.As, [spec.vector, b_chunk])
+
+    const res_vec = binary(
+        ctx,
+        spec.op,
+        a_vec,
+        b_vec
+    )
+
+    const dst_chunk = sliceChunk(ctx, {
+        target: spec.dst,
+        offset: chunk_off,
+        zero: spec.zero,
+        len: spec.len
+    })
+
+    assignment(ctx, dst_chunk, res_vec)
+}
+
 function read(mut ctx: Context, load: Load, delta: u64): u32 {
     const offset = advance(ctx, load.offset, delta)
-
     const chunk = sliceChunk(ctx, { ...load.pick("target", "zero", "len"), offset })
     const value = builtin(ctx, Fn.As, [load.vector, chunk])
+
+    if (load.kind == Kind.PopCount) {
+        const pop = builtin(ctx, Fn.PopCount, [value])
+
+        if (load.wide.is_not_null) {
+            return builtin(ctx, Fn.As, [load.wide, pop])
+        }
+
+        return pop
+    }
 
     if (load.wide.is_not_null) {
         return builtin(ctx, Fn.As, [load.wide, value])
@@ -141,6 +239,19 @@ function widenType(mut ctx: Context, spec: { lanes: u64, len: u32, total: u32 })
         return null
     }
 
+    const child = match spec.lanes {
+        16 => primitive(ctx, P.U16),
+        8 => primitive(ctx, P.U32),
+        _ => spec.total
+    }
+
+    return builtin(ctx, Fn.Vector, [spec.len, child])
+}
+
+function popWidenType(
+    mut ctx: Context,
+    spec: { lanes: u64, len: u32, total: u32 }
+): u32? {
     const child = match spec.lanes {
         16 => primitive(ctx, P.U16),
         8 => primitive(ctx, P.U32),

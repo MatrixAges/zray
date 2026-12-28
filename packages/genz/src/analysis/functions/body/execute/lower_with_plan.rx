@@ -14,6 +14,7 @@
             entry_control: $in.source.bounds_entry_control,
             function_index: $in.source.selected_function,
             internal_functions: $in.source.internal_functions,
+            caller_index: $in.source.emit.lower.env.caller_index,
             types: $in.source.placement.types
         }}
     />
@@ -27,7 +28,7 @@
 
     <If on={$in.source.prototype_only}>
         <Call
-            fn="@/analysis/types/has_atomic"
+            fn="@/analysis/types.hasAtomic"
             in={{ types: $in.source.placement.types, id: $in.source.input_id }}
         />
 
@@ -51,7 +52,7 @@
                     ),
                     value: $in.value,
                     borrow_input: $in.borrow_input,
-                    has_atomic: $ctx.has_atomic,
+                    has_atomic: $ctx.hasAtomic,
                     tasks: $in.source.placement.tasks || $in.source.parallel,
                     abi_state: false,
                     state_active: null

@@ -15,7 +15,8 @@
     <Call
         fn="condition"
         in={{
-            ...$in.pick("expressions", "types"),
+            expressions: $in.expressions,
+            types: $in.facts.types,
             type_id: $in.storage.type_id,
             condition: $in.schedule.condition,
             parameter: $in.parameters.condition
@@ -26,7 +27,10 @@
         <Call
             fn="body"
             in={{
-                ...$in.pick("expressions", "body"),
+                expressions: $in.expressions,
+                types: $in.facts.types,
+                proven_bounds: $in.facts.proven_bounds,
+                body: $in.body,
                 parameter: $in.parameters.step,
                 bound: $ctx.condition
             }}
@@ -35,7 +39,14 @@
         <If on={$ctx.body.is_not_null}>
             <Call
                 fn="operands"
-                in={{ log: $in.frame.emit.log, condition: $in.update.condition }}
+                in={{
+                    log: $in.frame.emit.log,
+                    condition: $in.update.condition,
+                    span: $in.frame.span,
+                    kind: $ctx.body.kind,
+                    element_op: $ctx.body.element_op,
+                    same_bound_slice: $ctx.body.same_bound_slice
+                }}
             />
 
             <If on={$ctx.operands.is_not_null}>

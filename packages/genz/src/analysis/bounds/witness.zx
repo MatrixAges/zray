@@ -11,6 +11,8 @@ import verifyConstGroup from "./witness_const"
 import { WitnessKind, no_fact } from "./witness_model"
 import checkSliceOrder from "./witness_slice"
 import verifySub from "./witness_sub"
+import verifySumGroup from "./witness_sum"
+import { SumAction } from "./witness_sum"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table as Types } from "core/type_table/model"
@@ -60,6 +62,12 @@ export default function (in: Input): Output {
         WitnessKind.SliceEndLength => verifySliceEndLen(in, access),
         WitnessKind.DirectBound => verifyDirect(in, access),
         WitnessKind.TransitiveVar => verifyTransitive(in, access),
+        WitnessKind.SumBound => verifySumGroup(
+            SumAction.Verify({ ...in.omit("types"), access })
+        ).verified,
+        WitnessKind.VarLengthMin => verifySumGroup(
+            SumAction.Verify({ ...in.omit("types"), access })
+        ).verified,
         _ => verifyConstGroup({ ...in, access })
     }
 }

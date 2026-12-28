@@ -1,0 +1,258 @@
+import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
+
+import literal from "./literal"
+import { FactKind } from "./model"
+import sameArr from "./same_array"
+import sameKey from "./same_key"
+import source from "./source"
+import isUnsigned from "./unsigned"
+import { WitnessKind, no_fact } from "./witness_model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+
+export type SumSub = { a: PathKey, b: PathKey, sub_amt: u64 }
+
+export type VerifyInput = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    witness: Witness,
+    access: Access
+}
+
+export enum SumAction {
+    Verify(VerifyInput),
+    ExtractSub({ expressions: Expressions, aliases: Alias[], id: u32 })
+}
+
+export type Input = SumAction
+
+export type Output = { verified: bool, sum_sub?: SumSub }
+
+export default function (in: Input): Output {
+    const none: SumSub? = null
+
+    return match in {
+        SumAction.Verify(req) => {
+            verified: match req.witness.kind {
+                WitnessKind.SumBound => verifySum(req),
+                WitnessKind.VarLengthMin => verifyVarLengthMin(req),
+                _ => false
+            },
+            sum_sub: none
+        },
+        SumAction.ExtractSub(req) => {
+            verified: false,
+            sum_sub: extractSumSub(req.expressions, req.aliases, req.id)
+        }
+    }
+}
+
+function extractSumSub(expressions: Expressions, aliases: Alias[], id: u32): SumSub? {
+    if (
+        expressions.kinds[id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[id]) != BinaryOperator.Subtract
+    ) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[id]
+    const lhs = expressions.extra[first]
+    const rhs = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[lhs]) || !isUnsigned(expressions.types[rhs])) {
+        return null
+    }
+
+    const sub_amt = literal({
+        expressions,
+        id: source({ expressions, aliases, id: rhs }).value
+    })
+
+    if (sub_amt.is_null) {
+        return null
+    }
+
+    const sum_id = source({ expressions, aliases, id: lhs }).value
+
+    if (
+        expressions.kinds[sum_id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[sum_id]) != BinaryOperator.Add
+    ) {
+        return null
+    }
+
+    const sfirst: u64 = expressions.lhs[sum_id]
+    const op1 = expressions.extra[sfirst]
+    const op2 = expressions.extra[sfirst + 1]
+
+    if (!isUnsigned(expressions.types[op1]) || !isUnsigned(expressions.types[op2])) {
+        return null
+    }
+
+    const s1 = source({ expressions, aliases, id: op1 })
+    const s2 = source({ expressions, aliases, id: op2 })
+
+    if (!s1.key.valid || !s2.key.valid) {
+        return null
+    }
+
+    return { a: s1.key, b: s2.key, sub_amt }
+}
+
+function verifySum(input: VerifyInput): bool {
+    const { expressions, aliases, facts, witness, access } = input
+
+    const bad_entry = (
+        - witness.fact_a == no_fact
+        - or access.slice
+        - or !access.target_key.valid
+    )
+
+    if (bad_entry) {
+        return false
+    }
+
+    const fa = facts[witness.fact_a]
+
+    if (fa.kind != FactKind.SumBound) {
+        return false
+    }
+
+    if (!sameArr({
+        facts,
+        candidate: fa.arr,
+        target: access.target_key,
+        same_idx: witness.fact_c
+    })) {
+        return false
+    }
+
+    const needed = access.amount + access.width
+    const sum_sub = extractSumSub(expressions, aliases, access.index_val)
+
+    if (sum_sub.is_not_null) {
+        const direct_match =
+            sameKey({ a: sum_sub.a, b: fa.idx }) &&
+            sameKey({ a: sum_sub.b, b: fa.rhs })
+
+        const swap_match =
+            sameKey({ a: sum_sub.a, b: fa.rhs }) &&
+            sameKey({ a: sum_sub.b, b: fa.idx })
+
+        if (direct_match || swap_match) {
+            const avail: u64 = match {
+                fa.len <= max_u64 - sum_sub.sub_amt => fa.len + sum_sub.sub_amt,
+                _ => max_u64
+            }
+
+            if (avail >= needed) {
+                if (sum_sub.sub_amt.is_zero) {
+                    return true
+                }
+
+                if (witness.fact_b != no_fact) {
+                    const fb = facts[witness.fact_b]
+
+                    const is_min =
+                        fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
+
+                    const matches_either =
+                        sameKey({ a: fb.arr, b: fa.idx }) ||
+                        sameKey({ a: fb.arr, b: fa.rhs })
+
+                    const ok_min =
+                        is_min && matches_either && fb.len >= sum_sub.sub_amt
+
+                    if (ok_min) {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+
+    if (!access.idx_key.valid) {
+        return false
+    }
+
+    const match_idx = sameKey({ a: access.idx_key, b: fa.idx })
+    const match_rhs = sameKey({ a: access.idx_key, b: fa.rhs })
+
+    if (!match_idx && !match_rhs) {
+        return false
+    }
+
+    if (needed <= fa.len) {
+        return true
+    }
+
+    if (witness.fact_b == no_fact) {
+        return false
+    }
+
+    const other = match_idx ? fa.rhs : fa.idx
+    const req = needed - fa.len
+    const fb = facts[witness.fact_b]
+    const is_min = fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
+
+    return is_min && fb.len >= req && sameKey({ a: fb.arr, b: other })
+}
+
+function verifyVarLengthMin(input: VerifyInput): bool {
+    const { expressions, facts, witness, access } = input
+
+    const missing_fact = witness.fact_a == no_fact || witness.fact_b == no_fact
+    const bad_access = access.slice || !access.target_key.valid
+
+    if (missing_fact || bad_access) {
+        return false
+    }
+
+    const c_idx = literal({ expressions, id: access.index_val })
+
+    if (c_idx.is_null || c_idx > max_u64 - access.width) {
+        return false
+    }
+
+    const needed = c_idx + access.width
+    const fa = facts[witness.fact_a]
+    const fb = facts[witness.fact_b]
+
+    const is_bound =
+        fa.kind == FactKind.LessEqLen ||
+        fa.kind == FactKind.UpperBound ||
+        fa.kind == FactKind.LengthEqVar
+
+    const is_min = fb.kind == FactKind.Positive || fb.kind == FactKind.LessVar
+    const ok_kinds = is_bound && is_min && fa.idx.valid
+
+    if (!ok_kinds) {
+        return false
+    }
+
+    if (!sameArr({
+        facts,
+        candidate: fa.arr,
+        target: access.target_key,
+        same_idx: witness.fact_c
+    })) {
+        return false
+    }
+
+    if (!sameKey({ a: fb.arr, b: fa.idx })) {
+        return false
+    }
+
+    const min_len: u64 = match {
+        fa.len <= max_u64 - fb.len => fa.len + fb.len,
+        _ => max_u64
+    }
+
+    return min_len >= needed
+}

@@ -1793,3 +1793,70 @@ test "BT-25: fs.mapFile and fs.mapFileBytes unmap on Arena.deinit and Arena.rese
         return error.ChildProcessFailed;
     }
 }
+
+fn checkEphemeralScratchRewind(bundle: *const compiler.zig.ModuleBundle) !void {
+    errdefer std.debug.print("--- entry ---\n{s}\n--- types ---\n{s}\n", .{ bundle.entry.source, bundle.types });
+
+    const src = bundle.entry.source;
+    const loop_pos = std.mem.indexOf(u8, src, "while (") orelse return error.MissingLoop;
+    const pre_loop = src[0..loop_pos];
+    var count: usize = 0;
+    var offset: usize = 0;
+    const needle = "zx_iteration_arena.rewindRetainingCapacity();";
+
+    while (std.mem.indexOfPos(u8, pre_loop, offset, needle)) |idx| {
+        count += 1;
+        offset = idx + needle.len;
+    }
+
+    try std.testing.expectEqual(@as(usize, 2), count);
+}
+
+test "MVS-6: ephemeral top-level scalar calls rewind zx_iteration_arena immediately" {
+    const main_src =
+        \\export type Input = void
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\  const w1 = work(262144)
+        \\  const w2 = work(262144)
+        \\
+        \\  return loop({ r: 0, acc: w1 + w2 }, {
+        \\    while: s => s.r < 4,
+        \\    next: s => {
+        \\      const ck = work(262144)
+        \\      s.acc += ck
+        \\      s.r += 1
+        \\    },
+        \\    return: s => s.acc
+        \\  })
+        \\}
+        \\
+        \\function work(n: u64): u64 {
+        \\  if (n.is_zero) {
+        \\    throw error.Invalid
+        \\  }
+        \\
+        \\  const a: u64[] = Array.filled(n, 1)
+        \\  const b = a.with(0, 7)
+        \\
+        \\  return b[0] + b[n - 1] + b.length
+        \\}
+    ;
+
+    try runEmittedModulesTest(std.testing.allocator, &.{
+        .{ .path = "main.zx", .source = main_src },
+    }, checkEphemeralScratchRewind, "const std = @import(\"std\");\n" ++ counting_allocator_src ++
+        \\test "ephemeral non-loop scalar calls reuse single iteration slab and keep peak 1x" {
+        \\    var counting: CountingAllocator = .{ .child = std.testing.allocator };
+        \\    {
+        \\        var std_arena = std.heap.ArenaAllocator.init(counting.allocator());
+        \\        defer std_arena.deinit();
+        \\        const out = try entry.callExecuteArena(&std_arena);
+        \\        try std.testing.expectEqual(@as(u64, 1572912), out);
+        \\        try std.testing.expect(counting.peak_live_bytes < 5 * 1024 * 1024);
+        \\    }
+        \\    try std.testing.expectEqual(@as(usize, 0), counting.live_bytes);
+        \\}
+    );
+}

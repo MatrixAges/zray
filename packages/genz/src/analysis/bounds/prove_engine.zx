@@ -22,6 +22,7 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/function_table/model"
 import type { Table as Types } from "core/type_table/model"
+import type { CallerIndex } from "./caller_index"
 import type { Alias, Frame } from "./model"
 import type { Witness } from "./witness_model"
 
@@ -34,6 +35,7 @@ export type Input = {
     entry_control?: Control,
     function_index?: u32,
     internal_functions?: bool[],
+    caller_index?: CallerIndex,
     mode?: ProveMode,
     witnesses?: Witness[],
     types?: Types
@@ -88,7 +90,8 @@ export default function (in: Input): Output {
         entry_expressions: in.entry_expressions,
         entry_control: in.entry_control,
         function_index: in.function_index,
-        internal_functions: in.internal_functions
+        internal_functions: in.internal_functions,
+        caller_index: in.caller_index
     })
 
     const aliases: Alias[] = []

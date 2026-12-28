@@ -1,0 +1,318 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+
+import checkSame from "./check_same"
+import factScan from "./fact_scan"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import { WitnessKind, no_fact } from "./witness_model"
+import witnessSum from "./witness_sum"
+import { SumAction } from "./witness_sum"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Output as Access } from "./access_info"
+import type { FactIndex } from "./fact_index"
+import type { Alias, Fact, PathKey } from "./model"
+import type { Witness } from "./witness_model"
+import type { SumSub } from "./witness_sum"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    index?: FactIndex,
+    access: Access,
+    expr_id: u32
+}
+
+export type Output = Witness?
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, index, access, expr_id } = in
+
+    if (access.slice || !access.target_key.valid) {
+        return null
+    }
+
+    const sum_sub = witnessSum(
+        SumAction.ExtractSub({ expressions, aliases, id: access.index_val })
+    ).sum_sub
+
+    if (!access.idx_key.valid && sum_sub.is_null) {
+        return null
+    }
+
+    const arr_scan = factScan({
+        index,
+        count: facts.length,
+        symbol: access.target_key.symbol,
+        by_array: true
+    })
+
+    const by_arr = scanFacts(in, {
+        sum_sub,
+        start: arr_scan.start,
+        prev: arr_scan.prev,
+        by_array: true
+    })
+
+    if (by_arr.is_not_null) {
+        return by_arr
+    }
+
+    if (index.is_not_null && access.idx_key.valid) {
+        const idx_scan = factScan({
+            index,
+            count: facts.length,
+            symbol: access.idx_key.symbol,
+            by_array: false
+        })
+
+        return scanFacts(in, {
+            sum_sub,
+            start: idx_scan.start,
+            prev: idx_scan.prev,
+            by_array: false
+        })
+    }
+
+    return null
+}
+
+function scanFacts(
+    input: Input,
+    ctx: {
+        sum_sub?: SumSub,
+        start: u64,
+        prev?: u32[],
+        by_array: bool
+    }
+): Witness? {
+    const { facts, index, access, expr_id } = input
+
+    const empty: Witness? = null
+    const needed = access.amount + access.width
+
+    return loop({ slot: ctx.start, found: empty }, {
+        while: s => s.found.is_null && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = facts[pos]
+
+            s.slot = ctx.prev.is_not_null ? ctx.prev[pos] : s.slot - 1
+
+            if (fact.kind == FactKind.SumBound) {
+                const same_pos: u32 = match {
+                    sameKey({ a: fact.arr, b: access.target_key }) => no_fact,
+                    !ctx.by_array => checkSame({
+                        facts,
+                        index,
+                        a: fact.arr,
+                        b: access.target_key
+                    }),
+                    _ => no_fact
+                }
+
+                const arr_ok =
+                    sameKey({ a: fact.arr, b: access.target_key }) ||
+                    same_pos != no_fact
+
+                if (arr_ok) {
+                    const pos_u32 = integers.narrow(pos)
+
+                    s.found = matchSumFact(
+                        {
+                            facts,
+                            index,
+                            access,
+                            expr_id
+                        },
+                        {
+                            fact,
+                            pos: pos_u32,
+                            same_pos,
+                            needed,
+                            sum_sub: ctx.sum_sub
+                        }
+                    )
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function matchSumFact(
+    ctx: {
+        facts: Fact[],
+        index?: FactIndex,
+        access: Access,
+        expr_id: u32
+    },
+    cand: {
+        fact: Fact,
+        pos: u32,
+        same_pos: u32,
+        needed: u64,
+        sum_sub?: SumSub
+    }
+): Witness? {
+    const { fact, pos, same_pos, needed, sum_sub } = cand
+
+    if (sum_sub.is_not_null) {
+        const direct_match =
+            sameKey({ a: sum_sub.a, b: fact.idx }) &&
+            sameKey({ a: sum_sub.b, b: fact.rhs })
+
+        const swap_match =
+            sameKey({ a: sum_sub.a, b: fact.rhs }) &&
+            sameKey({ a: sum_sub.b, b: fact.idx })
+
+        if (direct_match || swap_match) {
+            const avail: u64 = match {
+                fact.len <= max_u64 - sum_sub.sub_amt => fact.len + sum_sub.sub_amt,
+                _ => max_u64
+            }
+
+            if (avail >= needed) {
+                if (sum_sub.sub_amt.is_zero) {
+                    return {
+                        kind: WitnessKind.SumBound,
+                        expr_id: ctx.expr_id,
+                        fact_a: pos,
+                        fact_b: no_fact,
+                        fact_c: same_pos,
+                        direct: false
+                    }
+                }
+
+                const fb = findMinEither({
+                    facts: ctx.facts,
+                    index: ctx.index,
+                    a: fact.idx,
+                    b: fact.rhs,
+                    amount: sum_sub.sub_amt
+                })
+
+                if (fb != no_fact) {
+                    return {
+                        kind: WitnessKind.SumBound,
+                        expr_id: ctx.expr_id,
+                        fact_a: pos,
+                        fact_b: fb,
+                        fact_c: same_pos,
+                        direct: false
+                    }
+                }
+            }
+        }
+    }
+
+    if (ctx.access.idx_key.valid) {
+        const match_idx = sameKey({ a: ctx.access.idx_key, b: fact.idx })
+        const match_rhs = sameKey({ a: ctx.access.idx_key, b: fact.rhs })
+
+        if (match_idx || match_rhs) {
+            if (needed <= fact.len) {
+                return {
+                    kind: WitnessKind.SumBound,
+                    expr_id: ctx.expr_id,
+                    fact_a: pos,
+                    fact_b: no_fact,
+                    fact_c: same_pos,
+                    direct: false
+                }
+            }
+
+            const other = match_idx ? fact.rhs : fact.idx
+            const req = needed - fact.len
+
+            const fb = findMinKey({
+                facts: ctx.facts,
+                index: ctx.index,
+                key: other,
+                amount: req
+            })
+
+            if (fb != no_fact) {
+                return {
+                    kind: WitnessKind.SumBound,
+                    expr_id: ctx.expr_id,
+                    fact_a: pos,
+                    fact_b: fb,
+                    fact_c: same_pos,
+                    direct: false
+                }
+            }
+        }
+    }
+
+    return null
+}
+
+function findMinEither(req: {
+    facts: Fact[],
+    index?: FactIndex,
+    a: PathKey,
+    b: PathKey,
+    amount: u64
+}): u32 {
+    const first = findMinKey({
+        facts: req.facts,
+        index: req.index,
+        key: req.a,
+        amount: req.amount
+    })
+
+    if (first != no_fact) {
+        return first
+    }
+
+    return findMinKey({
+        facts: req.facts,
+        index: req.index,
+        key: req.b,
+        amount: req.amount
+    })
+}
+
+function findMinKey(req: {
+    facts: Fact[],
+    index?: FactIndex,
+    key: PathKey,
+    amount: u64
+}): u32 {
+    if (!req.key.valid) {
+        return no_fact
+    }
+
+    const scan = factScan({
+        index: req.index,
+        count: req.facts.length,
+        symbol: req.key.symbol,
+        by_array: true
+    })
+
+    return loop({ slot: scan.start, found: no_fact }, {
+        while: s => s.found == no_fact && s.slot.is_positive,
+        next: s => {
+            const pos: u64 = s.slot - 1
+            const fact = req.facts[pos]
+
+            s.slot = scan.prev.is_not_null ? scan.prev[pos] : pos
+
+            const min_kind =
+                fact.kind == FactKind.Positive || fact.kind == FactKind.LessVar
+
+            const ok =
+                min_kind &&
+                fact.len >= req.amount &&
+                sameKey({ a: fact.arr, b: req.key })
+
+            if (ok) {
+                s.found = integers.narrow(pos)
+            }
+        },
+        return: s => s.found
+    })
+}

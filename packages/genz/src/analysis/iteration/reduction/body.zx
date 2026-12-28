@@ -8,26 +8,34 @@ import {
 } from "core/expression_table/kinds"
 
 import source from "../../bounds/source"
+import matchOperation from "./operation"
+import { Kind } from "./operation"
 import path from "./path"
 import scope from "./scope"
+import stateMember from "./state_member"
 
 import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Bound } from "./condition"
-import type { Alias, PathKey } from "./scope"
+import type { Check, Match } from "./operation"
+
+export { Kind } from "./operation"
+
+export type { Match } from "./operation"
 
 export type Input = {
     expressions: Expressions,
+    types: Table,
+    proven_bounds: bool[],
     body: u32,
     parameter: u32,
     bound: Bound
 }
 
-export type Check = Input.Omit("body") & { aliases: Alias[] }
-
-export type Output = u32?
+export type Output = Match?
 
 export default function (in: Input): Output {
-    const { expressions, body, parameter, bound } = in
+    const { expressions, types, proven_bounds, body, parameter, bound } = in
 
     const step = scope({ expressions, id: body, predicate: false })
 
@@ -39,9 +47,11 @@ export default function (in: Input): Output {
 
     const check: Check = {
         expressions,
-        aliases,
+        types,
+        proven_bounds,
+        parameter,
         bound,
-        parameter
+        aliases
     }
 
     const result = source({ expressions, aliases, id: step.value }).value
@@ -61,11 +71,12 @@ export default function (in: Input): Output {
         return null
     }
 
-    const missing: u32? = null
+    const member_scope = { expressions, aliases, parameter }
+    const missing: Match? = null
 
     const fields = loop({
         i: 0,
-        sum: missing,
+        matched: missing,
         valid: true,
         index: false
     }, {
@@ -75,16 +86,16 @@ export default function (in: Input): Output {
             const field = expressions.extra[slot]
             const value = expressions.extra[slot + count]
             const resolved = source({ expressions, aliases, id: value }).value
-            const direct = value == resolved || expressions.kinds[value] == E.Reference
+            const direct = value == resolved || path([expressions, value])
 
             if (field == bound.index) {
                 s.index = direct && increment(check, resolved)
                 s.valid = s.index
-            } else if (stateMember(check, value, field)) {
+            } else if (stateMember({ scope: member_scope, value, field })) {
                 s.valid = true
-            } else if (direct && s.sum.is_null) {
-                s.valid = addition(check, resolved, field)
-                s.sum = field
+            } else if (direct && s.matched.is_null) {
+                s.matched = matchOperation({ check, id: resolved, field })
+                s.valid = s.matched.is_not_null
             } else {
                 s.valid = false
             }
@@ -97,32 +108,21 @@ export default function (in: Input): Output {
         return null
     }
 
-    const sum = fields.sum
+    const matched = fields.matched
 
-    if (sum.is_null) {
+    if (matched.is_null) {
         return null
     }
 
-    const clean = aliases.every(a => allowed(check, a.value, { result, sum }))
+    const clean = aliases.every(a => allowed(check, a.value, { result, matched }))
 
-    return clean ? sum : null
-}
-
-function stateMember(check: Check, value: u32, field: u32): bool {
-    const { expressions, aliases, parameter } = check
-
-    if (!path([expressions, value])) {
-        return false
-    }
-
-    const key = source({ expressions, aliases, id: value }).key
-    const state = key.valid && key.symbol == parameter
-
-    return state && key.field_depth == 1 && key.field0 == field
+    return clean ? matched : null
 }
 
 function increment(check: Check, id: u32): bool {
-    const { expressions, aliases, bound } = check
+    const { expressions, aliases, bound, parameter } = check
+
+    const member_scope = { expressions, aliases, parameter }
 
     if (expressions.kinds[id] != E.Binary || expressions.types[id] != type_id_u64) {
         return false
@@ -137,7 +137,11 @@ function increment(check: Check, id: u32): bool {
     const first: u64 = expressions.lhs[id]
     const value = expressions.extra[first + 1]
 
-    if (!stateMember(check, expressions.extra[first], bound.index)) {
+    if (!stateMember({
+        scope: member_scope,
+        value: expressions.extra[first],
+        field: bound.index
+    })) {
         return false
     }
 
@@ -149,89 +153,98 @@ function increment(check: Check, id: u32): bool {
     const one = source({ expressions, aliases, id: value }).value
 
     return expressions.kinds[one] == E.Integer &&
-        expressions.lhs[one] == 1 && expressions.rhs[one].is_zero
+        expressions.lhs[one] == 1 &&
+        expressions.rhs[one].is_zero
 }
 
-function addition(check: Check, id: u32, field: u32): bool {
-    const { expressions, bound } = check
+function allowed(check: Check, id: u32, spec: { result: u32, matched: Match }): bool {
+    const { expressions } = check
+    const { result, matched } = spec
 
-    if (expressions.kinds[id] != E.Binary || expressions.types[id] != bound.accumulator) {
-        return false
-    }
+    const kind = expressions.kinds[id]
 
-    if (binary(expressions.rhs[id]) != Op.WrapAdd) {
-        return false
-    }
-
-    const first: u64 = expressions.lhs[id]
-    const left = expressions.extra[first]
-    const right = expressions.extra[first + 1]
-
-    if (stateMember(check, left, field)) {
-        return element(check, right)
-    }
-
-    return stateMember(check, right, field) && element(check, left)
-}
-
-function element(check: Check, id: u32): bool {
-    const { expressions, aliases, bound } = check
-
-    const value = loop({ id, valid: true }, {
-        while: s => s.valid && expressions.kinds[s.id] == E.Unary,
-        next: s => {
-            s.valid = unary(expressions.rhs[s.id]) == UnaryOperator.Widen
-            s.id = expressions.lhs[s.id]
+    if (kind == E.Object) {
+        if (id == result) {
+            return true
         }
-    })
 
-    const kind = expressions.kinds[value.id]
-    const read = kind == E.Reference || kind == E.Index
+        const lhs: u64 = expressions.lhs[id]
+        const count: u64 = expressions.rhs[id]
 
-    if (!value.valid || !read) {
-        return false
-    }
-
-    const index = source({ expressions, aliases, id: value.id }).value
-
-    if (expressions.kinds[index] != E.Index ||
-        expressions.types[index] != bound.element) {
+        if (expressions.extra[lhs].is_not_zero) {
             return false
         }
 
-    const target = expressions.lhs[index]
+        return loop({ i: 0, ok: true }, {
+            while: s => s.ok && s.i < count,
+            next: s => {
+                const val = expressions.extra[lhs + 1 + count + s.i]
+                const vk = expressions.kinds[val]
+                const is_leaf = vk == E.Integer || path([expressions, val])
+                const is_elementwise = vk == E.ListUpdate &&
+                    matched.kind == Kind.Elementwise &&
+                    val == matched.op_expr
+                const is_bin_op = increment(check, val) ||
+                    val == matched.op_expr ||
+                    val == matched.val_expr
+                const is_binary = vk == E.Binary && is_bin_op
 
-    if (!path([expressions, target])) {
-        return false
+                s.ok = is_leaf || is_elementwise || is_binary
+                s.i += 1
+            },
+            return: s => s.ok
+        })
     }
 
-    const key = source({ expressions, aliases, id: target }).key
-
-    if (!sameSlice(key, bound.slice)) {
-        return false
+    if (kind == E.Binary) {
+        return increment(check, id) || id == matched.op_expr || id == matched.val_expr
     }
 
-    return stateMember(check, expressions.rhs[index], bound.index)
-}
-
-function sameSlice(a: PathKey, b: PathKey): bool {
-    if (!a.valid || a.symbol != b.symbol) {
-        return false
+    if (kind == E.ListUpdate) {
+        return matched.kind == Kind.Elementwise && id == matched.op_expr
     }
 
-    return a.field_depth == b.field_depth && a.field0 == b.field0 && a.field1 == b.field1
-}
-
-function allowed(check: Check, id: u32, fields: { result: u32, sum: u32 }): bool {
-    const expressions = check.expressions
-    const kind = expressions.kinds[id]
-
-    return match kind {
-        E.Object => id == fields.result,
-        E.Binary => increment(check, id) || addition(check, id, fields.sum),
-        E.Index => element(check, id),
-        E.Unary => element(check, id),
-        E.Integer => true,
-        _ => path([expressions, id])
+    if (kind == E.Index) {
+        return id == matched.read_a ||
+            (matched.read_b.is_not_null && id == matched.read_b)
     }
+
+    if (kind == E.Unary) {
+        const peeled = loop({ cur: id }, {
+            while: s =>
+                expressions.kinds[s.cur] == E.Unary &&
+                unary(expressions.rhs[s.cur]) == UnaryOperator.Widen,
+            next: s => {
+                s.cur = expressions.lhs[s.cur]
+            },
+            return: s => s.cur
+        })
+
+        if (matched.kind == Kind.PopCount) {
+            const popped = expressions.kinds[peeled] == E.Unary &&
+                unary(expressions.rhs[peeled]) == UnaryOperator.IntPopCount
+
+            if (!popped) {
+                return false
+            }
+
+            const elem = source({
+                expressions,
+                aliases: check.aliases,
+                id: expressions.lhs[peeled]
+            }).value
+
+            return elem == matched.read_a
+        }
+
+        if (matched.kind != Kind.Sum) {
+            return false
+        }
+
+        const elem = source({ expressions, aliases: check.aliases, id: peeled }).value
+
+        return elem == matched.read_a
+    }
+
+    return kind == E.Integer || path([expressions, id])
 }

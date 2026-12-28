@@ -8,7 +8,7 @@ import resolveKey from "./key"
 import literal from "./literal"
 import loopReturn from "./loop_return"
 import minimumOperands from "./minimum_operands"
-import { FactKind } from "./model"
+import { FactKind} from "./model"
 import source from "./source"
 import unwrapScopes from "./unwrap_scopes"
 import upperBound from "./upper_bound"
@@ -74,6 +74,13 @@ export default function (in: Input): Output {
             return bounds.push({
                 kind: FactKind.LessConst,
                 idx: sym_key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr: sym_key,
                 len: ub.bound + 1
             }).value
@@ -156,6 +163,13 @@ function boundSymLe(
             return out.push({
                 kind: FactKind.LessEqLen,
                 idx: sym_key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr,
                 len: 0
             }).value
@@ -170,6 +184,13 @@ function boundSymLe(
         return out.push({
             kind: FactKind.LessConst,
             idx: sym_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
             arr: sym_key,
             len: lit + 1
         }).value
@@ -179,6 +200,13 @@ function boundSymLe(
         return out.push({
             kind: FactKind.LessVar,
             idx: sym_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
             arr: s.key,
             len: 0
         }).value

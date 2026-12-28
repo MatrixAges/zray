@@ -1,5 +1,6 @@
 import encoding from "std:encoding"
 
+import buildCallerIndex from "@/analysis/bounds/caller_index"
 import { emptyFlags, initLowerState } from "@/analysis/lower_state"
 import { emptyLog } from "@/ast/log"
 import { initTypeCache } from "@ast/builder/types"
@@ -30,13 +31,20 @@ export default function (in: Input): Output {
 
     const base_flags = emptyFlags({})
 
+    const caller_index = buildCallerIndex({
+        functions: program.functions,
+        entry_expressions: program.entry_expressions,
+        internal_functions: program.internal_functions
+    })
+
     const lower = initLowerState({
         function_count: in.function_count,
         pending_name: encoding.decodeUtf8(program.pending_name),
         env: {
             queries: plan.queries,
             expression_types: program.entry_expressions.types,
-            has_construct: true
+            has_construct: true,
+            caller_index
         },
         flags: { ...base_flags, shared_types: program.shared_types }
     })

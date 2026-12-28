@@ -186,12 +186,22 @@
         />
 
         <Call
+            fn="ephemeral_rewind"
+            in={{
+                emit: $ctx.discard_value.emit,
+                statement: $in.prepared.statement,
+                span: $ctx.discard_value.span,
+                binding: false
+            }}
+        />
+
+        <Call
             fn="publish"
             in={[
-                $ctx.discard_value.emit,
+                $ctx.ephemeral_rewind.emit,
                 $in.prepared.statement.index,
                 $in.prepared.prefix,
-                $ctx.discard_value.span,
+                $ctx.ephemeral_rewind.span,
                 false
             ]}
         />

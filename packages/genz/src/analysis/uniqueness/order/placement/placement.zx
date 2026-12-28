@@ -4,15 +4,18 @@ import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import backing from "../backing"
+import { Role } from "../model"
 import callEligible from "../placement_call"
 import candidate from "../placement_candidate"
 import retained from "../placement_retained"
 import nestedScopes from "../placement_scopes"
+import storageFree from "../placement_storage_free"
 import threadLoops from "../placement_thread_loops"
 import getters from "../store_getters"
 import crossArena from "./cross_arena"
 
 import type { Input, Output, Source } from "../placement_model"
+import type { Plan } from "../plan"
 
 export type { Input, Output } from "../placement_model"
 
@@ -104,6 +107,14 @@ export default function (in: Input): Output {
     const sites = Array.filled(targets.length, none)
     const iterations: u32[] = []
 
+    const ephemeral = ephemeralCalls({
+        source,
+        order,
+        targets,
+        store_count: in.store_count,
+        thread: in.thread
+    })
+
     const selected = loop({ sites, iterations, row: 0 }, {
         while: current => current.row < targets.length,
         next: current => {
@@ -116,7 +127,7 @@ export default function (in: Input): Output {
                 if (in_pm) {
                     current.sites[current.row] = false
                 } else if (!in_loop || !nested[target]) {
-                    current.sites[current.row] = in_loop
+                    current.sites[current.row] = in_loop || ephemeral[current.row]
 
                     if (in_loop) {
                         const region: u64 = target
@@ -200,4 +211,67 @@ function hasTopScope(arg: { source: Source, time: u32[] }): bool {
         },
         return: s => s.found
     })
+}
+
+function ephemeralCalls(arg: {
+    source: Source,
+    order: Plan,
+    targets: u32?[],
+    store_count: u64,
+    thread: bool
+}): bool[] {
+    const n = arg.targets.length
+
+    if (arg.store_count.is_not_zero || arg.thread) {
+        return Array.filled(n, false)
+    }
+
+    const { edges } = arg.order.graph
+    const { kinds, types } = arg.source.expressions
+
+    const scan = loop({
+        has_top_bind: Array.filled(n, false),
+        has_other_edge: Array.filled(n, false),
+        edge: 0
+    }, {
+        while: s => s.edge < edges.child.length,
+        next: s => {
+            const child: u64 = edges.child[s.edge]
+
+            if (child < n) {
+                const is_top_bind =
+                    edges.parent[s.edge] == max_u32 &&
+                    edges.role[s.edge] == Role.bind
+
+                if (is_top_bind) {
+                    if (s.has_top_bind[child]) {
+                        s.has_other_edge[child] = true
+                    } else {
+                        s.has_top_bind[child] = true
+                    }
+                } else {
+                    s.has_other_edge[child] = true
+                }
+            }
+
+            s.edge += 1
+        }
+    })
+
+    return arg.targets.map((target, row) => {
+        const top_level = target.is_not_null && target == max_u32
+        const single_bind = scan.has_top_bind[row] && !scan.has_other_edge[row]
+        const is_call = kinds[row] == ExpressionKind.Call
+        const is_free = storageFree([
+            arg.source.types,
+            types[row]
+        ])
+
+        return (
+            - top_level
+            - and single_bind
+            - and is_call
+            - and is_free
+        )
+    }).value
 }

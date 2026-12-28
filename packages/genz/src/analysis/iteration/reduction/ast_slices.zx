@@ -1,0 +1,353 @@
+import {
+    call_list_view,
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Fn,
+    ExpressionsKind as E,
+    StatementsKind as S
+} from "@/printer/model"
+
+import { ptr_member } from "../../intrinsics/index"
+import { Kind } from "./operation"
+
+import type { MergedExpressions, MergedStatements } from "@/ast/builder"
+
+export type LocalConst = { name: u8[], value: u32 }
+
+export type Locals = { consts: LocalConst[], vars: u8[][] }
+
+export type SlicePath = { base: u32, fields: u8[][] }
+
+export type Input = {
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    start: u32,
+    len: u32,
+    kind: Kind,
+    element_op?: Op
+}
+
+export type Output = { left: SlicePath, right?: SlicePath }?
+
+export default function (in: Input): Output {
+    const stmts = collectBodyStatements(
+        in.tree,
+        in.statements,
+        in.start,
+        in.len
+    )
+
+    const consts: LocalConst[] = []
+    const vars: u8[][] = []
+
+    const locals = loop({ i: 0, consts, vars }, {
+        while: s => s.i < stmts.length,
+        next: s => {
+            const idx = stmts[s.i]
+            const tag = in.statements.tags[idx]
+            const off = in.statements.offsets[idx]
+
+            if (tag == S.Constant) {
+                s.consts = s.consts.push({
+                    name: in.statements.constant_name[off],
+                    value: in.statements.constant_value[off]
+                }).value
+            } else if (tag == S.Variable) {
+                s.vars = s.vars.push(in.statements.variable_name[off]).value
+            }
+
+            s.i += 1
+        },
+        return: s => ({ consts: s.consts, vars: s.vars })
+    })
+
+    if (in.kind == Kind.Elementwise) {
+        return extractElementwiseSlices(in, locals, stmts)
+    }
+
+    const found = extractSingleSlice(in, locals, stmts)
+
+    return match {
+        found.is_not_null => { left: found, right: null },
+        _ => null
+    }
+}
+
+function collectBodyStatements(
+    tree: MergedExpressions,
+    statements: MergedStatements,
+    start: u32,
+    len: u32
+): u64[] {
+    const stack: { start: u32, len: u32 }[] = []
+    const out: u64[] = []
+    const first: u64 = start
+
+    return loop({
+        cur: first,
+        end: first + len,
+        stack,
+        out,
+        steps: 0
+    }, {
+        while: s => s.steps < 256 && (s.cur < s.end || s.stack.is_not_empty),
+        next: s => {
+            if (s.cur >= s.end || s.cur >= statements.tags.length) {
+                const span = s.stack[s.stack.length - 1]
+
+                s.stack = s.stack.pop().value
+                s.cur = span.start
+                s.end = s.cur + span.len
+                s.steps += 1
+            } else {
+                const idx = s.cur
+                const tag = statements.tags[idx]
+                const off = statements.offsets[idx]
+
+                s.out = s.out.push(idx).value
+                s.cur += 1
+
+                if (tag == S.Scope && statements.scope_len[off].is_positive) {
+                    const cs = statements.scope_start[off]
+                    const cl = statements.scope_len[off]
+
+                    s.stack = s.stack.push({ start: cs, len: cl }).value
+                } else {
+                    const expr = match tag {
+                        S.Variable => statements.variable_value[off],
+                        _ => stmtValueExpr(statements, idx)
+                    }
+
+                    const in_bounds = expr.is_not_null && expr < tree.tags.length
+
+                    if (in_bounds && tree.tags[expr] == E.Block) {
+                        const eoff = tree.offsets[expr]
+                        const bl = tree.block_statements_len[eoff]
+
+                        if (bl.is_positive) {
+                            const bs = tree.block_statements_start[eoff]
+
+                            s.stack = s.stack.push({ start: bs, len: bl }).value
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.out
+    })
+}
+
+function extractSingleSlice(spec: Input, locals: Locals, stmts: u64[]): SlicePath? {
+    const { tree, statements } = spec
+
+    const empty: u32[] = []
+    const missing: SlicePath? = null
+
+    return loop({ pos: 0, pending: empty, found: missing }, {
+        while: s => s.found.is_null && (s.pending.is_not_empty || s.pos < stmts.length),
+        next: s => {
+            if (s.pending.is_empty) {
+                const expr = stmtValueExpr(statements, stmts[s.pos])
+
+                s.pos += 1
+
+                if (expr.is_not_null) {
+                    s.pending = s.pending.push(expr).value
+                }
+            } else {
+                const cur = s.pending[s.pending.length - 1]
+                const tag = tree.tags[cur]
+                const off = tree.offsets[cur]
+
+                s.pending = s.pending.pop().value
+
+                if (tag == E.Index) {
+                    s.found = readPtrSlice(tree, locals, cur)
+                } else if (tag == E.Block) {
+                    const b_start: u64 = tree.block_statements_start[off]
+                    const b_end = b_start + tree.block_statements_len[off]
+
+                    s.pending = loop({ bi: b_start, list: s.pending }, {
+                        while: b => b.bi < b_end && b.bi < statements.tags.length,
+                        next: b => {
+                            const b_expr = stmtValueExpr(statements, b.bi)
+
+                            if (b_expr.is_not_null) {
+                                b.list = b.list.push(b_expr).value
+                            }
+
+                            b.bi += 1
+                        },
+                        return: b => b.list
+                    })
+                } else {
+                    const children: u32[] = match tag {
+                        E.Binary => [
+                            tree.binary_left[off],
+                            tree.binary_right[off]
+                        ],
+                        E.Unary => [tree.unary_operand[off]],
+                        E.Builtin => tree.builtin_arguments[off],
+                        E.Field => [tree.field_target[off]],
+                        _ => []
+                    }
+
+                    s.pending = s.pending.concat(children).value
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function extractElementwiseSlices(spec: Input, locals: Locals, stmts: u64[]): Output {
+    const { tree, statements } = spec
+
+    const op = spec.element_op
+    const missing: Output = null
+
+    if (op.is_null) {
+        return null
+    }
+
+    return loop({ i: 0, found: missing }, {
+        while: s => s.found.is_null && s.i < stmts.length,
+        next: s => {
+            const idx = stmts[s.i]
+            const off = statements.offsets[idx]
+
+            s.i += 1
+
+            const is_assign = statements.tags[idx] == S.Assignment
+
+            if (is_assign && tree.tags[statements.assignment_target[off]] == E.Index) {
+                const val = unwrapExpr(tree, locals, statements.assignment_value[off])
+                const voff = tree.offsets[val]
+
+                if (tree.tags[val] == E.Binary && tree.binary_operator[voff] == op) {
+                    const left = readPtrSlice(tree, locals, tree.binary_left[voff])
+                    const right = readPtrSlice(tree, locals, tree.binary_right[voff])
+
+                    if (left.is_not_null && right.is_not_null) {
+                        s.found = { left, right }
+                    }
+                }
+            }
+        },
+        return: s => s.found
+    })
+}
+
+function unwrapExpr(tree: MergedExpressions, locals: Locals, id: u32): u32 {
+    return loop({ cur: id, steps: 0 }, {
+        while: s => s.steps < 16,
+        next: s => {
+            const tag = tree.tags[s.cur]
+            const off = tree.offsets[s.cur]
+            const prev = s.cur
+
+            if (tag == E.Identifier) {
+                const hit = locals.consts.find(c => c.name == tree.identifier[off])
+
+                s.cur = hit.is_not_null ? hit.value : s.cur
+            } else if (tag == E.Builtin && tree.builtin_name[off] == Fn.As) {
+                const args = tree.builtin_arguments[off]
+
+                s.cur = args.length == 2 ? args[1] : s.cur
+            }
+
+            s.steps = s.cur != prev ? s.steps + 1 : 16
+        },
+        return: s => s.cur
+    })
+}
+
+function readPtrSlice(tree: MergedExpressions, locals: Locals, expr: u32): SlicePath? {
+    const id = unwrapExpr(tree, locals, expr)
+
+    if (tree.tags[id] != E.Index) {
+        return null
+    }
+
+    const idx_off = tree.offsets[id]
+    const index = unwrapExpr(tree, locals, tree.index_index[idx_off])
+    const target = unwrapExpr(tree, locals, tree.index_target[idx_off])
+
+    const int_cast = tree.tags[index] == E.Builtin &&
+        tree.builtin_name[tree.offsets[index]] == Fn.IntCast
+
+    if (!int_cast || tree.tags[target] != E.Field) {
+        return null
+    }
+
+    const field_off = tree.offsets[target]
+
+    if (tree.field_name[field_off] != ptr_member.bytes) {
+        return null
+    }
+
+    const raw_slice = tree.field_target[field_off]
+    const rev_fields: u8[][] = []
+
+    const path = loop({
+        cur: raw_slice,
+        rev: rev_fields,
+        rebuilt: false,
+        steps: 0,
+        valid: false
+    }, {
+        while: s => s.steps < 16,
+        next: s => {
+            const tag = tree.tags[s.cur]
+            const off = tree.offsets[s.cur]
+            const prev = s.cur
+
+            if (tag == E.Field) {
+                s.rev = s.rev.push(copy(tree.field_name[off])).value
+                s.cur = tree.field_target[off]
+            } else if (tag == E.Identifier) {
+                const name = tree.identifier[off]
+                const hit = locals.consts.find(c => c.name == name)
+
+                s.cur = hit.is_not_null ? hit.value : s.cur
+                s.rebuilt = s.rebuilt || hit.is_not_null
+                s.valid = hit.is_null && !locals.vars.some(v => v == name)
+            } else if (tag == E.Builtin && tree.builtin_name[off] == Fn.As) {
+                const args = tree.builtin_arguments[off]
+
+                s.cur = args.length == 2 ? args[1] : s.cur
+                s.rebuilt = s.rebuilt || args.length == 2
+            } else if (tag == E.Call && tree.call_kind[off] == call_list_view) {
+                const callee = tree.call_callee[off]
+                const ok =
+                    tree.call_arguments[off].is_empty && tree.tags[callee] == E.Field
+
+                s.cur = ok ? tree.field_target[tree.offsets[callee]] : s.cur
+                s.rebuilt = s.rebuilt || ok
+            }
+
+            s.steps = s.cur != prev ? s.steps + 1 : 16
+        }
+    })
+
+    if (!path.valid) {
+        return null
+    }
+
+    return match {
+        path.rebuilt => { base: path.cur, fields: path.rev.reverse().value },
+        _ => { base: raw_slice, fields: [] }
+    }
+}
+
+function stmtValueExpr(st: MergedStatements, idx: u64): u32? {
+    const off = st.offsets[idx]
+
+    return match st.tags[idx] {
+        S.Constant => st.constant_value[off],
+        S.Assignment => st.assignment_value[off],
+        S.Discard => st.discard[off],
+        S.Expression => st.expression[off],
+        S.BreakValue => st.break_value_value[off],
+        _ => null
+    }
+}

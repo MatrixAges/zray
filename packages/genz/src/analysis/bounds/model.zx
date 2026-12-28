@@ -16,12 +16,14 @@ export enum FactKind {
     LessConst,
     SameLength,
     LengthEqVar,
+    SumBound,
     Invalidated
 }
 
 export type Fact = {
     kind: FactKind,
     idx: PathKey,
+    rhs: PathKey,
     arr: PathKey,
     len: u64
 }
@@ -38,7 +40,8 @@ export enum FrameKind {
     AddCondFacts,
     RestoreCheckpoint,
     InvalidateSym,
-    RecordAccessFact
+    RecordAccessFact,
+    PopIter
 }
 
 export type Frame = {

@@ -6,7 +6,9 @@ import scanIdxFacts from "./check_idx"
 import checkMin from "./check_min"
 import checkModulo from "./check_modulo"
 import checkSame from "./check_same"
+import checkSum from "./check_sum"
 import checkTargetLen from "./check_target_len"
+import checkVarLen from "./check_var_len"
 import resolveKey from "./key"
 import literal from "./literal"
 import sameKey from "./same_key"
@@ -121,6 +123,31 @@ export default function (in: Input): Output {
 
     if (mod_w.is_not_null) {
         return mod_w
+    }
+
+    const sum_w = checkSum({
+        expressions,
+        aliases,
+        facts,
+        index,
+        access,
+        expr_id
+    })
+
+    if (sum_w.is_not_null) {
+        return sum_w
+    }
+
+    const vlen_w = checkVarLen({
+        expressions,
+        facts,
+        index,
+        access,
+        expr_id
+    })
+
+    if (vlen_w.is_not_null) {
+        return vlen_w
     }
 
     if (tlen.len.is_zero) {

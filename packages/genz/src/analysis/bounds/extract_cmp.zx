@@ -1,10 +1,11 @@
 import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import resolveKey from "./key"
 import literal from "./literal"
 import minimum from "./minimum"
-import { FactKind } from "./model"
+import { FactKind} from "./model"
 import offset from "./offset"
 import source from "./source"
 import subtractionBound from "./subtraction_bound"
@@ -73,12 +74,14 @@ export default function (in: Input): Output {
 
     const add = offset({ subtract: false, expressions, id: lower.value })
 
-    const idx = match {
+    const base_key = match {
         add.is_not_null => resolveKey({ expressions, aliases, id: add.base }),
         _ => lower.key
     }
 
-    const amount: u64 = add.is_not_null ? add.amount : 0
+    const use_base = add.is_not_null && base_key.valid
+    const idx = use_base ? base_key : lower.key
+    const amount: u64 = use_base ? add.amount : 0
 
     if (strict && amount == max_u64) {
         return null
@@ -112,6 +115,10 @@ export default function (in: Input): Output {
     }
 
     if (!idx.valid) {
+        if (add.is_null) {
+            return extractSumBound(in, { sum_id: lower.value, upper, strict })
+        }
+
         return null
     }
 
@@ -126,12 +133,12 @@ export default function (in: Input): Output {
 
         const bound: u64 = strict ? limit : limit + 1
 
-        return {
-            kind: FactKind.LessConst,
+        return plainFact(
+            FactKind.LessConst,
             idx,
-            arr: idx,
-            len: bound - amount
-        }
+            idx,
+            bound - amount
+        )
     }
 
     const sub = offset({ subtract: true, expressions, id: end })
@@ -163,12 +170,12 @@ export default function (in: Input): Output {
             return null
         }
 
-        return {
-            kind: (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
+        return plainFact(
+            (gap + margin).is_positive ? FactKind.UpperBound : FactKind.LessEqLen,
             idx,
             arr,
-            len: gap + margin
-        }
+            gap + margin
+        )
     }
 
     if (!bound.key.valid || !hasMinimum(
@@ -180,10 +187,78 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        kind: FactKind.LessVar,
+    return plainFact(
+        FactKind.LessVar,
         idx,
-        arr: bound.key,
+        bound.key,
+        gap + margin
+    )
+}
+
+function extractSumBound(
+    condition: Input,
+    ctx: { sum_id: u32, upper: { key: PathKey, value: u32 }, strict: bool }
+): Fact? {
+    const { expressions, aliases } = condition
+    const { sum_id, upper, strict } = ctx
+
+    if (
+        expressions.kinds[sum_id] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[sum_id]) != BinaryOperator.Add
+    ) {
+        return null
+    }
+
+    const first: u64 = expressions.lhs[sum_id]
+    const op1 = expressions.extra[first]
+    const op2 = expressions.extra[first + 1]
+
+    if (!isUnsigned(expressions.types[op1]) || !isUnsigned(expressions.types[op2])) {
+        return null
+    }
+
+    const s1 = source({ expressions, aliases, id: op1 })
+    const s2 = source({ expressions, aliases, id: op2 })
+
+    if (!s1.key.valid || !s2.key.valid) {
+        return null
+    }
+
+    const sub = offset({ subtract: true, expressions, id: upper.value })
+
+    const bound = match {
+        sub.is_not_null => source({ expressions, aliases, id: sub.base }),
+        _ => upper
+    }
+
+    const margin: u64 = sub.is_not_null ? sub.amount : 0
+    const gap: u64 = strict ? 1 : 0
+
+    if (margin > max_u64 - gap ||
+        expressions.kinds[bound.value] != ExpressionKind.Length) {
+            return null
+        }
+
+    const arr = resolveKey({
+        expressions,
+        aliases,
+        id: expressions.lhs[bound.value]
+    })
+
+    if (!arr.valid || !hasMinimum(
+        condition,
+        arr,
+        true,
+        margin
+    )) {
+        return null
+    }
+
+    return {
+        kind: FactKind.SumBound,
+        idx: s1.key,
+        rhs: s2.key,
+        arr,
         len: gap + margin
     }
 }
@@ -252,10 +327,31 @@ function lowerBound(expressions: Expressions, aliases: Alias[], pair: LowerBound
         return null
     }
 
+    return plainFact(
+        length ? FactKind.NonEmpty : FactKind.Positive,
+        key,
+        key,
+        amount
+    )
+}
+
+function plainFact(
+    kind: FactKind,
+    idx: PathKey,
+    arr: PathKey,
+    len: u64
+): Fact {
     return {
-        kind: length ? FactKind.NonEmpty : FactKind.Positive,
-        idx: key,
-        arr: key,
-        len: amount
+        kind,
+        idx,
+        rhs: {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        },
+        arr,
+        len
     }
 }

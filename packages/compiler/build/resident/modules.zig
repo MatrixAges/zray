@@ -220,7 +220,12 @@ fn releaseVersion(self: *Self, version: *Version) void {
 
 fn parse(self: *Self, source: rx.TextSource, parse_scratch: *std.heap.ArenaAllocator) !*Version {
     defer _ = parse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
-    var parsed = try rx.parseBorrowedIndexedXmlWithScratch(self.gpa, parse_scratch.allocator(), source.source);
+
+    var parsed = rx.parseBorrowedIndexedXmlWithScratch(self.gpa, parse_scratch.allocator(), source.source) catch |err| {
+        std.debug.print("generate-parser: parse_rx path={s} err={s}\n", .{ source.path, @errorName(err) });
+
+        return err;
+    };
 
     errdefer parsed.xml.deinit();
 

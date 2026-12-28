@@ -968,3 +968,216 @@ test "bounds elimination: repeated runtime Vec indexing reuses single zx.vec.get
         \\}
     );
 }
+
+test "bounds elimination: loop-preserved StaticLength helper chain strips IndexOutOfBounds (nbody pattern)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const b0 = initVec(in)
+        \\    const e0 = energySum(b0)
+        \\
+        \\    const stepped = loop({ step: 0, b: b0 }, {
+        \\        while: s => s.step < 3,
+        \\        next: s => {
+        \\            s.b = advanceVec(s.b, 2)
+        \\            s.step += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    return e0 + energySum(stepped)
+        \\}
+        \\
+        \\function initVec(seed: u64): u64[] {
+        \\    const raw: u64[] = [seed, seed + 1, seed + 2, seed + 3, seed + 4]
+        \\
+        \\    return raw.with(0, raw[0] + raw[4])
+        \\}
+        \\
+        \\function energySum(b: u64[]): u64 {
+        \\    return loop({ i: 0, acc: 0 }, {
+        \\        while: s => s.i < 5,
+        \\        next: s => {
+        \\            const bi = b[s.i]
+        \\
+        \\            s.acc += loop({ j: s.i + 1, sum: bi }, {
+        \\                while: p => p.j < 5,
+        \\                next: p => {
+        \\                    p.sum += b[p.j]
+        \\                    p.j += 1
+        \\                },
+        \\                return: p => p.sum
+        \\            })
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function advanceVec(b_in: u64[], delta: u64): u64[] {
+        \\    const stepped = loop({ i: 0, j: 1, b: b_in }, {
+        \\        while: s => s.i < 5,
+        \\        next: s => {
+        \\            if (s.j < 5) {
+        \\                s.b[s.i] = s.b[s.i] + delta
+        \\                s.b[s.j] = s.b[s.j] + delta
+        \\                s.j += 1
+        \\            } else {
+        \\                s.i += 1
+        \\                s.j = s.i + 1
+        \\            }
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\
+        \\    return loop({ k: 0, b: stepped }, {
+        \\        while: s => s.k < 5,
+        \\        next: s => {
+        \\            s.b[s.k] = s.b[s.k] + 1
+        \\            s.k += 1
+        \\        },
+        \\        return: s => s.b
+        \\    })
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}
+
+test "bounds elimination: guarded slice window at + plen <= arr.length across helper strips IndexOutOfBounds (wire_varint_codec pattern)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileProject(allocator, &.{.{
+        .path = "main.zx",
+        .source =
+        \\export type Input = { wire: u8[], at: u64, plen: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    if (in.at + in.plen > in.wire.length) {
+        \\        return 0
+        \\    } else {
+        \\        return sliceDigest(in.wire, in.at, in.plen)
+        \\    }
+        \\}
+        \\
+        \\function sliceDigest(wire: u8[], at: u64, plen: u64): u64 {
+        \\    if (plen.is_zero) {
+        \\        return 0
+        \\    }
+        \\
+        \\    const b0: u64 = wire[at]
+        \\    const b1: u64 = wire[(at + plen) - 1]
+        \\
+        \\    return b0 ^ (b1 << 8)
+        \\}
+        ,
+    }}, "main.zx");
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}
+
+test "bounds elimination: decreasing s.end loop invariant with scaled c0 and s.a[0] strips IndexOutOfBounds (heapsort pattern)" {
+    const allocator = std.testing.allocator;
+
+    const code = try compileZx(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const zero: i64 = 0
+        \\    const a: i64[] = Array.filled(in, zero)
+        \\
+        \\    const filled = loop({ i: 0, a }, {
+        \\        while: s => s.i < in,
+        \\        next: s => {
+        \\            s.a[s.i] = s.i.try_i64.or_zero
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.a
+        \\    })
+        \\
+        \\    const sorted = loop({
+        \\        phase: 0,
+        \\        idx: in / 2,
+        \\        end: in,
+        \\        root: 0,
+        \\        sifting: false,
+        \\        a: filled
+        \\    }, {
+        \\        while: s => s.phase < 2,
+        \\        next: s => {
+        \\            if (s.sifting) {
+        \\                const c0 = 2 * s.root + 1
+        \\
+        \\                if (c0 >= s.end) {
+        \\                    s.sifting = false
+        \\                } else {
+        \\                    const c1 = c0 + 1
+        \\                    const child = (c1 < s.end && s.a[c0] < s.a[c1]) ? c1 : c0
+        \\                    const ar = s.a[s.root]
+        \\                    const ac = s.a[child]
+        \\
+        \\                    if (ar >= ac) {
+        \\                        s.sifting = false
+        \\                    } else {
+        \\                        s.a[s.root] = ac
+        \\                        s.a[child] = ar
+        \\                        s.root = child
+        \\                    }
+        \\                }
+        \\            } else if (s.phase == 0) {
+        \\                if (s.idx.is_positive) {
+        \\                    const next_idx = s.idx - 1
+        \\
+        \\                    s.idx = next_idx
+        \\                    s.root = next_idx
+        \\                    s.sifting = true
+        \\                } else {
+        \\                    s.phase = 1
+        \\                }
+        \\            } else if (s.end > 1) {
+        \\                const next_end = s.end - 1
+        \\                const t0 = s.a[0]
+        \\
+        \\                s.a[0] = s.a[next_end]
+        \\                s.a[next_end] = t0
+        \\                s.end = next_end
+        \\                s.root = 0
+        \\                s.sifting = true
+        \\            } else {
+        \\                s.phase = 2
+        \\            }
+        \\        },
+        \\        return: s => s.a
+        \\    })
+        \\
+        \\    return loop({ i: 0, h: 0, sorted }, {
+        \\        while: s => s.i < s.sorted.length,
+        \\        next: s => {
+        \\            s.h += s.sorted[s.i].abs
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.h
+        \\    })
+        \\}
+    );
+
+    defer allocator.free(code);
+
+    try std.testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+}

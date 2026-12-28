@@ -1,0 +1,124 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { requireAllocation } from "memory"
+
+import { initialize } from "@/ast/context"
+import { expressionStatement, identifier, method } from "@/ast/emit"
+import { packSpan } from "@/ast/log"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+import { placementStorageFree } from "@uniqueness/order"
+
+import { iteration_arena_name } from "../../allocator"
+import { rewind_method_name } from "../../arena_runtime/const"
+import { collectAstSpans } from "../rows"
+
+import type { EmitState } from "@lower_state/emit"
+import type { SpanOutput as Output } from "../rows"
+import type { Input as Statement } from "./model"
+
+export type Input = {
+    emit: EmitState,
+    statement: Statement,
+    span: u64,
+    binding: bool
+}
+
+export default function (in: Input): Output {
+    const { context, statement } = in.statement
+
+    const lower = in.emit.lower
+    const has_store = context.store_count.is_not_zero
+    const in_loop = lower.iteration_stack.is_not_empty
+
+    const blocked = (
+        - context.thread
+        - or has_store
+        - or in_loop
+    )
+
+    if (blocked) {
+        return { emit: in.emit, span: in.span }
+    }
+
+    const used_u64: u64 = lower.placement.used
+
+    if (integers.andBits(used_u64, 2).is_zero) {
+        return { emit: in.emit, span: in.span }
+    }
+
+    const payload: u64 = context.control.statement_payloads[statement]
+
+    const rhs = match {
+        in.binding => context.control.constant_values[payload],
+        _ => context.control.evaluations[payload]
+    }
+
+    const rhs_u64: u64 = rhs
+    const sites = lower.placement.scratch_sites
+
+    if (rhs_u64 >= sites.length) {
+        return { emit: in.emit, span: in.span }
+    }
+
+    const site = sites[rhs_u64]
+
+    if (site.is_null) {
+        return { emit: in.emit, span: in.span }
+    }
+
+    if (!site) {
+        return { emit: in.emit, span: in.span }
+    }
+
+    const valid_rhs =
+        context.expressions.kinds[rhs_u64] == ExpressionKind.Call &&
+        placementStorageFree([
+            context.types,
+            context.expressions.types[rhs_u64]
+        ])
+
+    if (!valid_rhs) {
+        return { emit: in.emit, span: in.span }
+    }
+
+    const ctx = initialize(emitOrigin(in.emit))
+    const arena = identifier(mut ctx, iteration_arena_name.bytes)
+
+    const rewind = method(
+        mut ctx,
+        arena,
+        [rewind_method_name],
+        []
+    )
+
+    expressionStatement(mut ctx, rewind)
+    requireAllocation(ctx.valid)
+
+    const start = in.emit.log.stmt_count
+
+    const emitted = emitPublish({
+        state: in.emit,
+        publication: {
+            expression: {
+                source: ctx.expressions,
+                forms: ctx.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            statement: {
+                source: ctx.statements,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    }).state
+
+    return collectAstSpans({
+        emit: emitted,
+        starts: [],
+        counts: [],
+        parts: [in.span, packSpan({ start, len: 1 })],
+        last: 0,
+        at_tail: true,
+        declarations: false
+    })
+}

@@ -12,13 +12,23 @@
     />
 
     <Call
+        fn="@/analysis/bounds/caller_index"
+        in={{
+            functions: $in.error_functions,
+            entry_expressions: $in.program.expressions,
+            internal_functions: $ctx.internal
+        }}
+    />
+
+    <Call
         fn="sources/collect"
         in={{
             types: $in.program.types,
             functions: $in.error_functions,
             entry_expressions: $in.program.expressions,
             entry_control: $in.program.control,
-            internal_functions: $ctx.internal
+            internal_functions: $ctx.internal,
+            caller_index: $ctx.caller_index
         }}
     />
 

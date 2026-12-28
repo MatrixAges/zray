@@ -7,7 +7,7 @@ import invariant from "./invariant"
 import loopLeaves from "./loop_leaves"
 import loopScalarBound from "./loop_scalar_bound"
 import member from "./member"
-import { FactKind } from "./model"
+import { FactKind} from "./model"
 import source from "./source"
 import isUnsigned from "./unsigned"
 import unwrapScopes from "./unwrap_scopes"
@@ -221,6 +221,7 @@ function emitForField(
         return empty
     }
 
+    const cond_param = expressions.extra[start + 1]
     const param = expressions.extra[start + 2]
     const body = expressions.extra[start + 5]
     const init_val = member({ expressions, id: init_id, field: iter.field })
@@ -257,6 +258,7 @@ function emitForField(
             facts: ctx.facts,
             index: ctx.index,
             param,
+            cond_param,
             body,
             field: iter.field,
             leaves: collected.leaves,
@@ -267,6 +269,13 @@ function emitForField(
             bounds.ub.is_not_null && bounds.ub < max_u64 => empty.push({
                 kind: FactKind.LessConst,
                 idx: target_key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr: target_key,
                 len: bounds.ub + 1
             }).value,
@@ -277,6 +286,13 @@ function emitForField(
             return with_ub.push({
                 kind: FactKind.LessEqLen,
                 idx: target_key,
+                rhs: {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                },
                 arr: bounds.dec_arr,
                 len: 0
             }).value

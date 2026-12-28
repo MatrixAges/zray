@@ -190,9 +190,12 @@ function copyElementFacts(
 
 function remapDestructureFact(fact: Fact, elem_key: PathKey, sym_key: PathKey): Fact? {
     const match_idx = sameKey({ a: fact.idx, b: elem_key })
+    const match_rhs = sameKey({ a: fact.rhs, b: elem_key })
     const match_arr = sameKey({ a: fact.arr, b: elem_key })
 
-    if (!match_idx && !match_arr) {
+    const matched_any = match_idx || match_rhs || match_arr
+
+    if (!matched_any) {
         return null
     }
 
@@ -212,6 +215,7 @@ function remapDestructureFact(fact: Fact, elem_key: PathKey, sym_key: PathKey): 
         FactKind.UpperBound => true,
         FactKind.Positive => true,
         FactKind.LessVar => true,
+        FactKind.SumBound => true,
         _ => false
     }
 
@@ -222,6 +226,7 @@ function remapDestructureFact(fact: Fact, elem_key: PathKey, sym_key: PathKey): 
     return {
         kind: fact.kind,
         idx: match_idx ? sym_key : fact.idx,
+        rhs: match_rhs ? sym_key : fact.rhs,
         arr: match_arr ? sym_key : fact.arr,
         len: fact.len
     }

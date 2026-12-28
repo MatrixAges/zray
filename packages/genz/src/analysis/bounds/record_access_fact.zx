@@ -1,5 +1,5 @@
 import accessInfo from "./access_info"
-import { FactKind } from "./model"
+import { FactKind} from "./model"
 import sameKey from "./same_key"
 
 import type { Expressions } from "core/expression_table/model"
@@ -37,6 +37,13 @@ export default function (in: Input): Output {
         add_idx => out.push({
             kind: FactKind.UpperBound,
             idx: access.idx_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
             arr: access.target_key,
             len: needed
         }).value,
@@ -52,6 +59,13 @@ export default function (in: Input): Output {
         return with_idx.push({
             kind: FactKind.UpperBound,
             idx: access.index_key,
+            rhs: {
+                valid: false,
+                symbol: 0,
+                field_depth: 0,
+                field0: 0,
+                field1: 0
+            },
             arr: access.target_key,
             len: 1
         }).value

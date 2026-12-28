@@ -282,3 +282,415 @@ test "simd boolMask32, little-endian loads and SHA-256 blocks" {
         return error.ChildProcessFailed;
     }
 }
+
+fn findZxcBin(allocator: std.mem.Allocator) ![]const u8 {
+    for ([_][]const u8{ "../../zig-out/bin/zxc", "../cli/zig-out/bin/zxc" }) |candidate| {
+        if (std.Io.Dir.cwd().access(testing.io, candidate, .{})) |_| {
+            return std.Io.Dir.cwd().realPathFileAlloc(testing.io, candidate, allocator);
+        } else |_| {}
+    }
+
+    return error.ZxcBinaryNotFound;
+}
+
+fn compileWithZxc(
+    allocator: std.mem.Allocator,
+    tmp_dir: std.Io.Dir,
+    zx_name: []const u8,
+    zx_source: []const u8,
+) ![]u8 {
+    var scratch_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch_arena.deinit();
+
+    const scratch = scratch_arena.allocator();
+    const zxc_bin = try findZxcBin(scratch);
+
+    try tmp_dir.writeFile(testing.io, .{ .sub_path = zx_name, .data = zx_source });
+
+    const dir_path = try tmp_dir.realPathFileAlloc(testing.io, ".", scratch);
+    const src_path = try std.fs.path.join(scratch, &.{ dir_path, zx_name });
+    const out_path = try std.fs.path.join(scratch, &.{ dir_path, "gen.zig" });
+
+    const proc = try std.process.run(scratch, testing.io, .{
+        .argv = &.{ zxc_bin, "--no-cache", "--out", out_path, src_path },
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+    });
+
+    if (proc.term != .exited or proc.term.exited != 0) {
+        std.debug.print("zxc compile failed:\n{s}\n{s}\n", .{ proc.stdout, proc.stderr });
+
+        return error.ZxcCompileFailed;
+    }
+
+    return tmp_dir.readFileAlloc(testing.io, "gen.zig", allocator, .limited(4 * 1024 * 1024));
+}
+
+fn runInReleaseModes(tmp_dir: std.Io.Dir, allocator: std.mem.Allocator, runner_source: []const u8) !void {
+    try tmp_dir.writeFile(testing.io, .{ .sub_path = "runner.zig", .data = runner_source });
+
+    const dir_path = try tmp_dir.realPathFileAlloc(testing.io, ".", allocator);
+
+    defer allocator.free(dir_path);
+
+    for ([_][]const u8{ "-OReleaseSafe", "-OReleaseFast" }) |opt_flag| {
+        const proc = try std.process.run(allocator, testing.io, .{
+            .cwd = .{ .path = dir_path },
+            .argv = &.{ "zig", "test", opt_flag, "-fllvm", "runner.zig" },
+            .timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } },
+        });
+
+        defer allocator.free(proc.stdout);
+        defer allocator.free(proc.stderr);
+
+        if (proc.term != .exited or proc.term.exited != 0) {
+            std.debug.print("runner failed ({s}):\n{s}\n{s}\n", .{ opt_flag, proc.stdout, proc.stderr });
+
+            return error.ChildProcessFailed;
+        }
+    }
+}
+
+test "iteration reduction: vec_sum_i64 min(n, words.length) vectorizes and matches ReleaseSafe and ReleaseFast" {
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const zx_source =
+        \\export type Input = { words: i64[], n: u64 }
+        \\
+        \\export type Output = i64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const lim = in.n < in.words.length ? in.n : in.words.length
+        \\    const zero: i64 = 0
+        \\
+        \\    return loop({ i: 0, s: zero }, {
+        \\        while: s => s.i < lim,
+        \\        next: s => {
+        \\            s.s = s.s +% in.words[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.s
+        \\    })
+        \\}
+    ;
+
+    const code = try compileWithZxc(testing.allocator, tmp.dir, "vec_sum.zx", zx_source);
+
+    defer testing.allocator.free(code);
+
+    try testing.expect(std.mem.indexOf(u8, code, "@Vector(2, i64)") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "@reduce(.Add") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+    try runInReleaseModes(tmp.dir, testing.allocator,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "vec_sum_i64 matches wrapping scalar sum across lengths and limits" {
+        \\    var words: [1025]i64 = undefined;
+        \\    for (&words, 0..) |*w, i| {
+        \\        w.* = switch (i % 4) {
+        \\            0 => std.math.maxInt(i64) - @as(i64, @intCast(i)),
+        \\            1 => std.math.minInt(i64) + @as(i64, @intCast(i)),
+        \\            2 => -@as(i64, @intCast(i * 17 + 3)),
+        \\            else => @as(i64, @intCast(i * 31 + 5)),
+        \\        };
+        \\    }
+        \\
+        \\    const lengths = [_]usize{ 0, 1, 7, 8, 9, 15, 16, 17, 63, 64, 65, 1025 };
+        \\    for (lengths) |len| {
+        \\        const slice = words[0..len];
+        \\        const limits = [_]u64{ 0, 1, 7, 8, 9, len / 2, len, len + 7, std.math.maxInt(u64) };
+        \\        for (limits) |n| {
+        \\            const lim = @min(n, slice.len);
+        \\            var expected: i64 = 0;
+        \\            for (slice[0..lim]) |w| expected +%= w;
+        \\            const actual = try gen.executeIn(std.testing.allocator, .{ .words = slice, .n = n });
+        \\            try std.testing.expectEqual(expected, actual);
+        \\        }
+        \\    }
+        \\}
+    );
+}
+
+test "iteration reduction: bitset_and elementwise write and popcount vectorize and match ReleaseSafe and ReleaseFast" {
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const zx_source =
+        \\export type Input = { a: u64[], b: u64[] }
+        \\
+        \\export type Output = { words: u64[], ones: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const n = in.a.length < in.b.length ? in.a.length : in.b.length
+        \\    const zero: u64 = 0
+        \\    const out: u64[] = Array.filled(n, zero)
+        \\
+        \\    const words = loop({ i: 0, out }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.out[s.i] = in.a[s.i] & in.b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    const ones = loop({ i: 0, ones: zero }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.ones += words[s.i].ones_count
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ones
+        \\    })
+        \\
+        \\    return { words, ones }
+        \\}
+    ;
+
+    const code = try compileWithZxc(testing.allocator, tmp.dir, "bitset_and.zx", zx_source);
+
+    defer testing.allocator.free(code);
+
+    try testing.expect(std.mem.indexOf(u8, code, "@Vector(2, u64)") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "@popCount(") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "@reduce(.Add") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "IndexOutOfBounds") == null);
+    try runInReleaseModes(tmp.dir, testing.allocator,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "bitset_and matches elementwise and + popcount across mismatched lengths" {
+        \\    var a: [257]u64 = undefined;
+        \\    var b: [257]u64 = undefined;
+        \\    for (&a, &b, 0..) |*av, *bv, i| {
+        \\        av.* = (@as(u64, i) *% 0x9e3779b97f4a7c15) ^ 0xf0f0f0f00f0f0f0f;
+        \\        bv.* = (@as(u64, i + 1) *% 0xbf58476d1ce4e5b9) ^ 0xaaaaaaaaaaaaaaaa;
+        \\    }
+        \\
+        \\    const lens = [_]usize{ 0, 1, 7, 8, 9, 15, 16, 17, 63, 64, 65, 257 };
+        \\    for (lens) |la| {
+        \\        for (lens) |lb| {
+        \\            var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\            defer arena.deinit();
+        \\
+        \\            const out = try gen.executeIn(arena.allocator(), .{ .a = a[0..la], .b = b[0..lb] });
+        \\            const n = @min(la, lb);
+        \\            try std.testing.expectEqual(n, out.words.len);
+        \\
+        \\            var expected_ones: u64 = 0;
+        \\            for (0..n) |i| {
+        \\                const w = a[i] & b[i];
+        \\                try std.testing.expectEqual(w, out.words[i]);
+        \\                expected_ones += @popCount(w);
+        \\            }
+        \\            try std.testing.expectEqual(expected_ones, out.ones);
+        \\        }
+        \\    }
+        \\}
+    );
+}
+
+test "iteration reduction: popcount overflow guard and elementwise operators in ReleaseSafe and ReleaseFast" {
+    var tmp = testing.tmpDir(.{});
+
+    defer tmp.cleanup();
+
+    const zx_source =
+        \\export type Input = {
+        \\    words: u64[],
+        \\    rhs: u64[],
+        \\    u32_a: u32[],
+        \\    u32_b: u32[],
+        \\    init_ones: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    checked_pop: u64,
+        \\    wrap_pop: u64,
+        \\    or_words: u64[],
+        \\    xor_words: u64[],
+        \\    add_u32: u32[],
+        \\    sub_u32: u32[],
+        \\    mul_u32: u32[]
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const n = in.words.length < in.rhs.length ? in.words.length : in.rhs.length
+        \\    const m = in.u32_a.length < in.u32_b.length ? in.u32_a.length : in.u32_b.length
+        \\    const zero64: u64 = 0
+        \\    const zero32: u32 = 0
+        \\
+        \\    const checked_pop = loop({ i: 0, ones: in.init_ones }, {
+        \\        while: s => s.i < in.words.length,
+        \\        next: s => {
+        \\            s.ones += in.words[s.i].ones_count
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ones
+        \\    })
+        \\
+        \\    const wrap_pop = loop({ i: 0, ones: in.init_ones }, {
+        \\        while: s => s.i < in.words.length,
+        \\        next: s => {
+        \\            s.ones = s.ones +% in.words[s.i].ones_count
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.ones
+        \\    })
+        \\
+        \\    const or_buf: u64[] = Array.filled(n, zero64)
+        \\
+        \\    const or_words = loop({ i: 0, out: or_buf }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.out[s.i] = in.words[s.i] | in.rhs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    const xor_buf: u64[] = Array.filled(n, zero64)
+        \\
+        \\    const xor_words = loop({ i: 0, out: xor_buf }, {
+        \\        while: s => s.i < n,
+        \\        next: s => {
+        \\            s.out[s.i] = in.words[s.i] ^ in.rhs[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    const add_buf: u32[] = Array.filled(m, zero32)
+        \\
+        \\    const add_u32 = loop({ i: 0, out: add_buf }, {
+        \\        while: s => s.i < m,
+        \\        next: s => {
+        \\            s.out[s.i] = in.u32_a[s.i] +% in.u32_b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    const sub_buf: u32[] = Array.filled(m, zero32)
+        \\
+        \\    const sub_u32 = loop({ i: 0, out: sub_buf }, {
+        \\        while: s => s.i < m,
+        \\        next: s => {
+        \\            s.out[s.i] = in.u32_a[s.i] -% in.u32_b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    const mul_buf: u32[] = Array.filled(m, zero32)
+        \\
+        \\    const mul_u32 = loop({ i: 0, out: mul_buf }, {
+        \\        while: s => s.i < m,
+        \\        next: s => {
+        \\            s.out[s.i] = in.u32_a[s.i] *% in.u32_b[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.out
+        \\    })
+        \\
+        \\    return {
+        \\        checked_pop,
+        \\        wrap_pop,
+        \\        or_words,
+        \\        xor_words,
+        \\        add_u32,
+        \\        sub_u32,
+        \\        mul_u32
+        \\    }
+        \\}
+    ;
+
+    const code = try compileWithZxc(testing.allocator, tmp.dir, "ops_popcount.zx", zx_source);
+
+    defer testing.allocator.free(code);
+
+    try testing.expect(std.mem.indexOf(u8, code, "@Vector(2, u64)") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "@Vector(4, u32)") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "@popCount(") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "@reduce(.Add") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "18446744073709551615") != null);
+    try testing.expect(std.mem.indexOf(u8, code, "/64") != null);
+    try runInReleaseModes(tmp.dir, testing.allocator,
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "popcount overflow guard boundaries and elementwise ops" {
+        \\    var ones_words: [19]u64 = undefined;
+        \\    var rhs: [19]u64 = undefined;
+        \\    var zero_words: [19]u64 = @splat(0);
+        \\    var u32_a: [19]u32 = undefined;
+        \\    var u32_b: [19]u32 = undefined;
+        \\    for (0..19) |i| {
+        \\        ones_words[i] = std.math.maxInt(u64);
+        \\        rhs[i] = @as(u64, i) *% 0x123456789abcdef1;
+        \\        u32_a[i] = @as(u32, @truncate(i * 1000003 + 7));
+        \\        u32_b[i] = @as(u32, @truncate(i * 2000003 + 11));
+        \\    }
+        \\
+        \\    // Case 1: exact boundary where sum <= maxInt(u64) - n * 64 holds with all-1s words.
+        \\    {
+        \\        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\        defer arena.deinit();
+        \\        const init_ones = std.math.maxInt(u64) - ones_words.len * 64;
+        \\        const out = try gen.executeIn(arena.allocator(), .{
+        \\            .words = &ones_words,
+        \\            .rhs = &rhs,
+        \\            .u32_a = &u32_a,
+        \\            .u32_b = &u32_b,
+        \\            .init_ones = init_ones,
+        \\        });
+        \\        try std.testing.expectEqual(std.math.maxInt(u64), out.checked_pop);
+        \\        try std.testing.expectEqual(std.math.maxInt(u64), out.wrap_pop);
+        \\        for (0..19) |i| {
+        \\            try std.testing.expectEqual(ones_words[i] | rhs[i], out.or_words[i]);
+        \\            try std.testing.expectEqual(ones_words[i] ^ rhs[i], out.xor_words[i]);
+        \\            try std.testing.expectEqual(u32_a[i] +% u32_b[i], out.add_u32[i]);
+        \\            try std.testing.expectEqual(u32_a[i] -% u32_b[i], out.sub_u32[i]);
+        \\            try std.testing.expectEqual(u32_a[i] *% u32_b[i], out.mul_u32[i]);
+        \\        }
+        \\    }
+        \\
+        \\    // Case 2: init_ones near maxInt(u64) so guard skips vector loop and scalar loop succeeds on zero words.
+        \\    {
+        \\        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\        defer arena.deinit();
+        \\        const init_ones = std.math.maxInt(u64) - 1;
+        \\        const out = try gen.executeIn(arena.allocator(), .{
+        \\            .words = &zero_words,
+        \\            .rhs = &rhs,
+        \\            .u32_a = &u32_a,
+        \\            .u32_b = &u32_b,
+        \\            .init_ones = init_ones,
+        \\        });
+        \\        try std.testing.expectEqual(init_ones, out.checked_pop);
+        \\        try std.testing.expectEqual(init_ones, out.wrap_pop);
+        \\    }
+        \\
+        \\    // Case 3: init_ones = maxInt(u64) - n * 64 + 1 with sparse words (total fits, guard falls back safely).
+        \\    {
+        \\        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\        defer arena.deinit();
+        \\        zero_words[18] = 0b1011;
+        \\        const init_ones = std.math.maxInt(u64) - zero_words.len * 64 + 1;
+        \\        const out = try gen.executeIn(arena.allocator(), .{
+        \\            .words = &zero_words,
+        \\            .rhs = &rhs,
+        \\            .u32_a = &u32_a,
+        \\            .u32_b = &u32_b,
+        \\            .init_ones = init_ones,
+        \\        });
+        \\        try std.testing.expectEqual(init_ones +% 3, out.checked_pop);
+        \\        try std.testing.expectEqual(init_ones +% 3, out.wrap_pop);
+        \\    }
+        \\}
+    );
+}

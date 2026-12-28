@@ -1,12 +1,6 @@
-import {
-    type_id_u8,
-    type_id_u16,
-    type_id_u32,
-    type_id_u64,
-    type_id_i32,
-    type_id_i64
-} from "core/const"
+import { type_id_u64 } from "core/const"
 import binary from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
 import { BinaryOperator as Op, ExpressionKind as E } from "core/expression_table/kinds"
 import { kind_list, kind_object } from "core/type_table/const"
 
@@ -16,7 +10,7 @@ import scope from "./scope"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
-import type { PathKey } from "./scope"
+import type { Alias, PathKey } from "./scope"
 
 export type Input = {
     expressions: Expressions,
@@ -26,12 +20,7 @@ export type Input = {
     parameter: u32
 }
 
-export type Bound = {
-    index: u32,
-    slice: PathKey,
-    element: u32,
-    accumulator: u32
-}
+export type Bound = { index: u32, slice?: PathKey }
 
 export type Output = Bound?
 
@@ -56,9 +45,10 @@ export default function (in: Input): Output {
     const left = expressions.extra[offset]
     const right = expressions.extra[offset + 1]
 
-    if (expressions.types[left] != type_id_u64 || expressions.kinds[right] != E.Length) {
-        return null
-    }
+    if (expressions.types[left] != type_id_u64 ||
+        expressions.types[right] != type_id_u64) {
+            return null
+        }
 
     const aliases = test.aliases
     const index = source({ expressions, aliases, id: left }).key
@@ -68,39 +58,129 @@ export default function (in: Input): Output {
         return null
     }
 
-    const target = expressions.lhs[right]
-    const list = expressions.types[target]
+    if (expressions.kinds[right] == E.Length) {
+        const target = expressions.lhs[right]
+        const list = expressions.types[target]
 
-    if (types.kinds[list] != kind_list || !path([expressions, target])) {
+        if (types.kinds[list] != kind_list || !path([expressions, target])) {
+            return null
+        }
+
+        const slice = source({ expressions, aliases, id: target }).key
+
+        if (!slice.valid || slice.symbol == parameter) {
+            return null
+        }
+
+        return { index: index.field0, slice }
+    }
+
+    if (!pureBound({
+        expressions,
+        aliases,
+        id: right,
+        parameter
+    })) {
         return null
     }
 
-    const slice = source({ expressions, aliases, id: target }).key
+    return { index: index.field0, slice: null }
+}
 
-    if (!slice.valid || slice.symbol == parameter) {
-        return null
+function pureBound(
+    spec: {
+        expressions: Expressions,
+        aliases: Alias[],
+        id: u32,
+        parameter: u32
     }
+): bool {
+    const { expressions, aliases, parameter } = spec
 
-    const element = types.first[list]
+    const pending: u32[] = [spec.id]
 
-    const accumulator: u32 = match element {
-        type_id_u8 => type_id_u64,
-        type_id_u16 => type_id_u64,
-        type_id_u32 => type_id_u64,
-        type_id_u64 => type_id_u64,
-        type_id_i32 => type_id_i64,
-        type_id_i64 => type_id_i64,
-        _ => 0
-    }
+    return loop({ pending, valid: true }, {
+        while: s => s.valid && s.pending.is_not_empty,
+        next: s => {
+            const cur = s.pending[s.pending.length - 1]
+            const kind = expressions.kinds[cur]
 
-    if (accumulator.is_zero) {
-        return null
-    }
+            s.pending = s.pending.pop().value
 
-    return {
-        index: index.field0,
-        slice,
-        element,
-        accumulator
-    }
+            const path_node = match kind {
+                E.Reference => true,
+                E.Field => true,
+                E.TupleField => true,
+                _ => false
+            }
+
+            const single_child = match kind {
+                E.Length => true,
+                E.Some => true,
+                E.OptionalValue => true,
+                E.Unary => true,
+                _ => false
+            }
+
+            if (path_node) {
+                const key = source({ expressions, aliases, id: cur }).key
+
+                if (key.valid && key.symbol == parameter) {
+                    s.valid = false
+                } else if (kind != E.Reference) {
+                    s.pending = s.pending.push(expressions.lhs[cur]).value
+                }
+            } else if (single_child) {
+                s.pending = s.pending.push(expressions.lhs[cur]).value
+            } else if (kind == E.Binary) {
+                const base: u64 = expressions.lhs[cur]
+
+                s.pending = s.pending
+                    .push(expressions.extra[base]).value
+                    .push(expressions.extra[base + 1]).value
+            } else if (kind == E.Conditional) {
+                const base: u64 = expressions.lhs[cur]
+
+                s.pending = s.pending
+                    .push(expressions.rhs[cur]).value
+                    .push(expressions.extra[base]).value
+                    .push(expressions.extra[base + 1]).value
+            } else if (kind == E.Scope) {
+                const base: u64 = expressions.lhs[cur]
+                const count: u64 = expressions.rhs[cur]
+                const val_start = base + 1 + count
+
+                s.pending = s.pending.push(expressions.extra[base]).value
+
+                const pushed = loop({ list: s.pending, j: 0, ok: true }, {
+                    while: a => a.ok && a.j < count,
+                    next: a => {
+                        const sym = decodeOptional(expressions.extra[base + 1 + a.j])
+
+                        if (sym.is_not_null && sym == parameter) {
+                            a.ok = false
+                        } else {
+                            a.list = a.list.push(expressions.extra[val_start + a.j]).value
+                        }
+
+                        a.j += 1
+                    },
+                    return: a => ({ list: a.list, ok: a.ok })
+                })
+
+                s.pending = pushed.list
+                s.valid = pushed.ok
+            } else {
+                s.valid = match kind {
+                    E.Integer => true,
+                    E.Boolean => true,
+                    E.None => true,
+                    E.Unit => true,
+                    E.EnumValue => true,
+                    _ => false
+                }
+            }
+        },
+        return: s => s.valid
+    })
 }

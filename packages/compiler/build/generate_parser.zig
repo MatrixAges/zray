@@ -47,9 +47,17 @@ pub fn main(init: std.process.Init) !void {
 /// partition count. Without `write` it only analyzes, leaving the output as it is.
 pub const Request = compiler.resident_protocol.Request;
 
+fn failStage(stage: []const u8, manifest_path: []const u8, err: anyerror) anyerror {
+    if (err != error.InvalidParserSource and err != error.InvalidParserModule) {
+        std.debug.print("generate-parser: stage={s} manifest={s} err={s}\n", .{ stage, manifest_path, @errorName(err) });
+    }
+
+    return err;
+}
+
 /// Runs `request` and returns its summary line, or nothing when the output is already current.
 pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, request: Request) ![]const u8 {
-    const loaded = try manifest_loader.load(io, allocator, request.manifest);
+    const loaded = manifest_loader.load(io, allocator, request.manifest) catch |err| return failStage("manifest_load", request.manifest, err);
     const manifest_source = loaded.source;
     const project = loaded.project;
 
@@ -119,7 +127,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const ReadResult = @FieldType(PlanStage, "external_read");
     const Batch = std.meta.Elem(@FieldType(CatalogStage, "batches"));
     const step1: StepInput = .{ .input = input, .catalog = null, .plan = null, .finalize = null };
-    const stage1 = try workflow.executeIn(scratch, step1, io);
+    const stage1 = workflow.executeIn(scratch, step1, io) catch |err| return failStage("workflow_stage1", request.manifest, err);
 
     if (stage1.phase == .Done) return try allocator.dupe(u8, stage1.text.?);
 
@@ -128,13 +136,15 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const batches = try scratch.alloc(Batch, root_reads.len);
 
     for (root_reads, batches) |read_req, *batch| {
-        batch.* = (try readRequestFiles(ReadResult, resident, request.write, scratch, io, read_req)).documents;
+        const read_res = readRequestFiles(ReadResult, resident, request.write, scratch, io, read_req) catch |err| return failStage("read_roots", request.manifest, err);
+
+        batch.* = read_res.documents;
     }
 
     const catalog_val: CatalogStage = .{ .observed = observed, .batches = batches };
     const step2: StepInput = .{ .input = input, .catalog = catalog_val, .plan = null, .finalize = null };
-    const stage2 = try workflow.executeIn(scratch, step2, io);
-    const ext_read = try readRequestFiles(ReadResult, resident, request.write, scratch, io, stage2.interface_read.?);
+    const stage2 = workflow.executeIn(scratch, step2, io) catch |err| return failStage("workflow_stage2", request.manifest, err);
+    const ext_read = readRequestFiles(ReadResult, resident, request.write, scratch, io, stage2.interface_read.?) catch |err| return failStage("read_interfaces", request.manifest, err);
 
     const plan_val: PlanStage = .{
         .observed = observed,
@@ -151,7 +161,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .finalize = null,
     };
 
-    const stage3 = try workflow.executeIn(scratch, step3, io);
+    const stage3 = workflow.executeIn(scratch, step3, io) catch |err| return failStage("workflow_stage3", request.manifest, err);
     const source_roots = try allocator.alloc(compiler.zig.LibrarySourceRoot, project.roots.len);
 
     for (project.roots, source_roots) |root, *dst| dst.* = .{ .prefix = root.prefix, .path = root.path };
@@ -175,18 +185,18 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const summary = switch (stage3.phase) {
         .Done => return try allocator.dupe(u8, stage3.text.?),
         .CompileFail => {
-            _ = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes);
+            _ = prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes) catch |err| return failStage("prepare_inputs", request.manifest, err);
 
-            return @errorFromInt(stage3.failure.?);
+            return failStage("compile_fail", request.manifest, @errorFromInt(stage3.failure.?));
         },
-        .Restore => try generation.restore(target, resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len),
+        .Restore => generation.restore(target, resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len) catch |err| return failStage("generation_restore", request.manifest, err),
         .Compile => blk: {
             if (resident.request == null and (observed.enabled or observed.snapshot != null)) {
                 finalize_arena = .init(std.heap.page_allocator);
                 one_shot_finalize = try cloneFinalizeStage(FinalizeStage, finalize_arena.?.allocator(), observed, batches, stage3.external.?, stage3.digest.?);
             }
 
-            const prepared = try prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes);
+            const prepared = prepareInputs(owned, resident, stage3.preparation.?, alias_roots, project.path_prefixes) catch |err| return failStage("prepare_inputs", request.manifest, err);
             const emission = stage3.emission.?;
             const fp = emission.fingerprints;
             const width = @sizeOf(fingerprint.Digest);
@@ -215,7 +225,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
             compiler.profile.mark("01_inputs_done");
 
-            break :blk try generation.run(target, owned, project.entries, .{
+            break :blk generation.run(target, owned, project.entries, .{
                 .modules = prepared.modules,
                 .sources = prepared.sources,
                 .interfaces = bindings[0..external_count],
@@ -228,7 +238,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
                 .rx_digests = digests,
                 .fingerprint = fp_digest,
                 .frontend_arenas = if (one_shot_inputs) |*inputs_arena| .{ .inputs = inputs_arena } else null,
-            });
+            }) catch |err| return failStage("generation_run", request.manifest, err);
         },
         else => unreachable,
     };
@@ -244,7 +254,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
             .finalize = finalize_val,
         };
 
-        _ = try workflow.executeIn(finalize_scratch, step4, io);
+        _ = workflow.executeIn(finalize_scratch, step4, io) catch |err| return failStage("workflow_finalize", request.manifest, err);
     }
 
     return summary;

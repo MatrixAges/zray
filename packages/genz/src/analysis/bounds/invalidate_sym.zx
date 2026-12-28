@@ -16,9 +16,12 @@ export default function (in: Input): Output {
         next: a => {
             const fact = a.facts[a.k]
             const idx = fact.idx.valid && fact.idx.symbol == sym
+            const rhs = fact.rhs.valid && fact.rhs.symbol == sym
             const arr = fact.arr.valid && fact.arr.symbol == sym
 
-            if (idx || arr) {
+            const hit = idx || rhs || arr
+
+            if (hit) {
                 a.facts[a.k] = { ...fact, kind: FactKind.Invalidated }
             }
 

@@ -1,4 +1,6 @@
-import { packSpan } from "@/ast/log"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { packSpan, unpackSpan } from "@/ast/log"
 import {
     ExpressionsBinaryOperator as Op,
     ExpressionsBuiltinName as Fn,
@@ -7,12 +9,30 @@ import {
 } from "@/printer/model"
 
 import { length_member } from "../../intrinsics/index"
+import astSlices from "./ast_slices"
+import { Kind } from "./operation"
 
+import type { MergedExpressions } from "@/ast/builder"
 import type { AstLog } from "@/ast/log"
+import type { SlicePath } from "./ast_slices"
 
-export type Input = { log: AstLog, condition: u32 }
+export type { SlicePath } from "./ast_slices"
 
-export type Operands = { length: u32, slice: u32, bindings: u64[] }
+export type Input = {
+    log: AstLog,
+    condition: u32,
+    span: u64,
+    kind: Kind,
+    element_op?: BinaryOperator,
+    same_bound_slice: bool
+}
+
+export type Operands = {
+    length: u32,
+    slice: SlicePath,
+    right_slice?: SlicePath,
+    bindings: u64[]
+}
 
 export type Output = Operands?
 
@@ -57,6 +77,75 @@ export default function (in: Input): Output {
     }
 
     const length = tree.binary_right[row]
+    const length_slice = matchLengthSlice(tree, length)
+
+    if (length_slice.is_null && !isPureAstExpr(tree, length)) {
+        return null
+    }
+
+    if (in.same_bound_slice && length_slice.is_not_null) {
+        const empty_fields: u8[][] = []
+
+        return {
+            length,
+            slice: { base: length_slice, fields: empty_fields },
+            right_slice: null,
+            bindings: test.bindings
+        }
+    }
+
+    const span = unpackSpan(in.span)
+    const span_start: u64 = span.start
+    const span_end = span_start + span.len
+    const missing_loop: u64? = null
+
+    const loop_stmt = loop({ i: span_start, found: missing_loop }, {
+        while: s => s.found.is_null && s.i < span_end && s.i < statements.tags.length,
+        next: s => {
+            if (statements.tags[s.i] == S.WhileLoop) {
+                s.found = s.i
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+
+    if (loop_stmt.is_null) {
+        return null
+    }
+
+    const while_row = statements.offsets[loop_stmt]
+    const body_start = statements.while_loop_body_start[while_row]
+    const body_len = statements.while_loop_body_len[while_row]
+
+    const ast_op: Op? = match {
+        in.element_op.is_not_null => mapElementOp(in.element_op),
+        _ => null
+    }
+
+    const slices = astSlices({
+        tree,
+        statements,
+        start: body_start,
+        len: body_len,
+        kind: in.kind,
+        element_op: ast_op
+    })
+
+    if (slices.is_null) {
+        return null
+    }
+
+    return {
+        length,
+        slice: slices.left,
+        right_slice: slices.right,
+        bindings: test.bindings
+    }
+}
+
+function matchLengthSlice(tree: MergedExpressions, length: u32): u32? {
     const cast = tree.offsets[length]
 
     if (tree.tags[length] != E.Builtin || tree.builtin_name[cast] != Fn.As) {
@@ -75,9 +164,68 @@ export default function (in: Input): Output {
         return null
     }
 
-    return {
-        length,
-        slice: tree.field_target[member],
-        bindings: test.bindings
+    return tree.field_target[member]
+}
+
+function isPureAstExpr(tree: MergedExpressions, root: u32): bool {
+    const pending: u32[] = [root]
+
+    return loop({ pending, valid: true }, {
+        while: s => s.valid && s.pending.is_not_empty,
+        next: s => {
+            const cur = s.pending[s.pending.length - 1]
+            const tag = tree.tags[cur]
+            const off = tree.offsets[cur]
+
+            s.pending = s.pending.pop().value
+
+            if (tag == E.Field) {
+                s.pending = s.pending.push(tree.field_target[off]).value
+            } else if (tag == E.Unary) {
+                s.pending = s.pending.push(tree.unary_operand[off]).value
+            } else if (tag == E.Binary) {
+                s.pending = s.pending
+                    .push(tree.binary_left[off]).value
+                    .push(tree.binary_right[off]).value
+            } else if (tag == E.Conditional) {
+                s.pending = s.pending
+                    .push(tree.conditional_condition[off]).value
+                    .push(tree.conditional_yes[off]).value
+                    .push(tree.conditional_no[off]).value
+            } else if (tag == E.Builtin) {
+                const name = tree.builtin_name[off]
+
+                if (name == Fn.As || name == Fn.IntCast) {
+                    const args = tree.builtin_arguments[off]
+
+                    s.pending = s.pending.concat(args).value
+                } else {
+                    s.valid = false
+                }
+            } else {
+                s.valid = match tag {
+                    E.Identifier => true,
+                    E.Integer => true,
+                    E.Boolean => true,
+                    E.Primitive => true,
+                    _ => false
+                }
+            }
+        },
+        return: s => s.valid
+    })
+}
+
+function mapElementOp(op: BinaryOperator): Op? {
+    const none: Op? = null
+
+    return match op {
+        BinaryOperator.BitAnd => Op.BitAnd,
+        BinaryOperator.BitOr => Op.BitOr,
+        BinaryOperator.BitXor => Op.BitXor,
+        BinaryOperator.WrapAdd => Op.WrapAdd,
+        BinaryOperator.WrapSub => Op.WrapSub,
+        BinaryOperator.WrapMul => Op.WrapMul,
+        _ => none
     }
 }

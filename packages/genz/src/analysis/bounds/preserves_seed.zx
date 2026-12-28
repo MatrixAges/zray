@@ -1,0 +1,197 @@
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import collectConstAliases from "./const_aliases"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Functions } from "core/function_table/model"
+import type { Alias, PathKey } from "./model"
+import type { Goal } from "./preserves_step"
+
+export type Input = {
+    functions: Functions,
+    fn_pos: u64,
+    param_field?: u32,
+    fn_depth: u8
+}
+
+export type Output = { ok: bool, exprs?: Expressions, goals: Goal[] }
+
+export default function (in: Input): Output {
+    const empty: Goal[] = []
+    const no_exprs: Expressions? = null
+
+    const { functions, fn_pos, param_field, fn_depth } = in
+
+    const missing =
+        fn_depth.is_zero ||
+        fn_pos >= functions.expressions.length ||
+        functions.externals[fn_pos].is_not_null
+
+    if (missing) {
+        return { ok: false, exprs: no_exprs, goals: empty }
+    }
+
+    const root_opt = functions.roots[fn_pos]
+
+    const ineligible =
+        root_opt.is_null ||
+        functions.mut_masks[fn_pos].is_not_zero
+
+    if (ineligible) {
+        return { ok: false, exprs: no_exprs, goals: empty }
+    }
+
+    const exprs = functions.expressions[fn_pos]
+
+    if (
+        exprs.kinds.includes(ExpressionKind.MutWrite) ||
+            exprs.kinds.includes(ExpressionKind.MutRef)
+    ) {
+        return { ok: false, exprs, goals: empty }
+    }
+
+    const ctrl = functions.control[fn_pos]
+    const root: u64 = root_opt
+
+    if (root >= ctrl.block_first.length) {
+        return { ok: false, exprs, goals: empty }
+    }
+
+    const target_key: PathKey = {
+        valid: true,
+        symbol: 0,
+        field_depth: param_field.is_not_null ? 1 : 0,
+        field0: param_field.or_zero,
+        field1: 0
+    }
+
+    const aliases = collectConstAliases(ctrl)
+    const seen: bool[] = Array.filled(ctrl.block_first.length, false)
+
+    const scan = loop({
+        stack: [root],
+        seen,
+        goals: empty,
+        found_res: false,
+        ok: true
+    }, {
+        while: s => s.ok && s.stack.is_not_empty,
+        next: s => {
+            const b = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop().value
+
+            if (b >= ctrl.block_first.length) {
+                s.ok = false
+            } else if (!s.seen[b]) {
+                s.seen[b] = true
+                const first: u64 = ctrl.block_first[b]
+                const count: u64 = ctrl.block_count[b]
+
+                if (first + count > ctrl.statement_kinds.length) {
+                    s.ok = false
+                } else {
+                    const blk = scanBlock(
+                        ctrl,
+                        { first, end: first + count },
+                        { target_key, aliases }
+                    )
+
+                    if (!blk.ok) {
+                        s.ok = false
+                    } else {
+                        s.stack = s.stack.concat(blk.next_blocks).value
+                        s.goals = s.goals.concat(blk.goals).value
+
+                        if (blk.found_res) {
+                            s.found_res = true
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s
+    })
+
+    return { ok: scan.ok && scan.found_res, exprs, goals: scan.goals }
+}
+
+function scanBlock(
+    ctrl: Control,
+    span: { first: u64, end: u64 },
+    ctx: { target_key: PathKey, aliases: Alias[] }
+): {
+    ok: bool,
+    found_res: bool,
+    next_blocks: u64[],
+    goals: Goal[]
+} {
+    const empty_b: u64[] = []
+    const empty_g: Goal[] = []
+
+    return loop({
+        pos: span.first,
+        ok: true,
+        done: false,
+        found_res: false,
+        next_blocks: empty_b,
+        goals: empty_g
+    }, {
+        while: s => s.ok && !s.done && s.pos < span.end,
+        next: s => {
+            const sk = ctrl.statement_kinds[s.pos]
+            const pl: u64 = ctrl.statement_payloads[s.pos]
+
+            const bad_stmt = (
+                - sk == StatementKind.Parallel
+                - or sk == StatementKind.MutBind
+                - or sk == StatementKind.StoreSet
+            )
+
+            if (bad_stmt) {
+                s.ok = false
+            } else if (sk == StatementKind.Branch) {
+                s.next_blocks = s.next_blocks
+                    .push(ctrl.branch_yes[pl]).value
+                    .push(ctrl.branch_no[pl]).value
+            } else if (sk == StatementKind.Switch) {
+                const start: u64 = ctrl.selection_first[pl]
+                const count: u64 = ctrl.selection_count[pl]
+
+                s.next_blocks = loop({ out: s.next_blocks, i: 0 }, {
+                    while: a => a.i < count,
+                    next: a => {
+                        a.out = a.out.push(ctrl.case_bodies[start + a.i]).value
+                        a.i += 1
+                    },
+                    return: a => a.out
+                })
+            } else if (sk == StatementKind.Result) {
+                const r = ctrl.results[pl]
+
+                if (r.is_null) {
+                    s.ok = false
+                } else {
+                    s.found_res = true
+                    s.done = true
+                    s.goals = s.goals.push({
+                        expr_id: r,
+                        target_key: ctx.target_key,
+                        aliases: ctx.aliases,
+                        loop_depth: 8
+                    }).value
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            ok: s.ok,
+            found_res: s.found_res,
+            next_blocks: s.next_blocks,
+            goals: s.goals
+        })
+    })
+}
