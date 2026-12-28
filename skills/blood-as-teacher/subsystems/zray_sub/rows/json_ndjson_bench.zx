@@ -4,6 +4,14 @@ import { JsonValue } from "std:json"
 
 import fnvMix from "../fnv"
 
+export type Rec = {
+    id: u64,
+    ts: u64,
+    level: string,
+    msg: string,
+    lat: u64
+}
+
 export type Input = { source: string, use_dom: bool }
 
 export type Output = u64
@@ -94,10 +102,9 @@ function parseLineStream(line: u8[]): {
     lat: u64,
     level_code: u64
 } {
-    const cur0 = json.streamInit()
-    const non_empty = json.streamEnterObject(line, mut cur0)
+    const maybe: Rec? = json.tryDecode(line)
 
-    if (!non_empty) {
+    if (maybe.is_null) {
         return {
             id: 0,
             ts: 0,
@@ -107,52 +114,13 @@ function parseLineStream(line: u8[]): {
         }
     }
 
-    const zero_u64: u64 = 0
-
-    return loop({
-        cur: cur0,
-        started: false,
-        done: false,
-        id: zero_u64,
-        ts: zero_u64,
-        msg: "",
-        lat: zero_u64,
-        level_code: zero_u64
-    }, {
-        while: s => !s.done,
-        next: s => {
-            const step = json.streamNextField(line, mut s.cur, s.started)
-
-            if (!step.found) {
-                s.done = true
-            } else {
-                s.started = true
-
-                if (step.key == "id") {
-                    s.id = json.streamReadUint64(line, mut s.cur)
-                } else if (step.key == "ts") {
-                    s.ts = json.streamReadUint64(line, mut s.cur)
-                } else if (step.key == "level") {
-                    const level = json.streamReadString(line, mut s.cur)
-
-                    s.level_code = levelCode(level)
-                } else if (step.key == "msg") {
-                    s.msg = json.streamReadString(line, mut s.cur)
-                } else if (step.key == "lat") {
-                    s.lat = json.streamReadUint64(line, mut s.cur)
-                } else {
-                    json.streamSkipValue(line, mut s.cur)
-                }
-            }
-        },
-        return: s => ({
-            id: s.id,
-            ts: s.ts,
-            msg: s.msg,
-            lat: s.lat,
-            level_code: s.level_code
-        })
-    })
+    return {
+        id: maybe.id,
+        ts: maybe.ts,
+        msg: maybe.msg,
+        lat: maybe.lat,
+        level_code: levelCode(maybe.level)
+    }
 }
 
 function parseLineDom(line: string): {

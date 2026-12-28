@@ -191,3 +191,31 @@ pub fn row_json_ndjson(data: [u8]) -> u64 {
     }
     wmix(wmix(wmix(wmix(h, records), sum_id), sum_lat), levels)
 }
+
+@derive(std.Json)
+pub struct GhEvent {
+    id: str,
+    @std.Json(rename: "type") event_type: str,
+    created_at: str,
+}
+
+priv fn json_gharchive_events(doc: [u8]) -> Option<std.Vec<GhEvent>> {
+    try { Option.Some { value: std.json.decode_bytes<std.Vec<GhEvent>>(doc)? } } catch {
+        std.json.Bad { .. } => Option.None,
+    }
+}
+
+@overflow(wrap)
+pub fn row_json_gharchive(data: [u8]) -> u64 {
+    let evs = match json_gharchive_events(data) {
+        .Some { value } => value,
+        .None => return REJECTED,
+    }
+    let h: u64 = wmix(FNV0, evs.len())
+    for i: u64 in 0..evs.len() {
+        h = wfold_str(h, evs[i].id)
+        h = wfold_str(h, evs[i].event_type)
+        h = wfold_str(h, evs[i].created_at)
+    }
+    h
+}

@@ -1,0 +1,50 @@
+import json from "std:json"
+
+import fnvMix from "../fnv"
+
+export type GhEvent = { id: string, type: string, created_at: string }
+
+export type Input = string
+
+export type Output = u64
+
+export default function runJsonGharchive(in: Input): Output {
+    const maybe: GhEvent[]? = json.tryDecode(in)
+
+    if (maybe.is_null) {
+        return 0xdead_beef_dead_beef
+    }
+
+    return checksumEvents(maybe)
+}
+
+function checksumEvents(evs: GhEvent[]): u64 {
+    const h0 = fnvMix({ h: 0xcbf29ce484222325, v: evs.length })
+    const zero_u64: u64 = 0
+
+    return loop({ i: zero_u64, h: h0 }, {
+        while: s => s.i < evs.length,
+        next: s => {
+            const ev = evs[s.i]
+            const h1 = foldStr(s.h, ev.id.bytes)
+            const h2 = foldStr(h1, ev.type.bytes)
+
+            s.h = foldStr(h2, ev.created_at.bytes)
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}
+
+function foldStr(h0: u64, bs: u8[]): u64 {
+    return loop({ i: 0, h: h0 }, {
+        while: s => s.i < bs.length,
+        next: s => {
+            const b: u64 = bs[s.i]
+
+            s.h = (s.h ^ b) *% 0x100000001b3
+            s.i += 1
+        },
+        return: s => s.h
+    })
+}

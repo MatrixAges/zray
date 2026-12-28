@@ -44,6 +44,7 @@ EMIT_MODULES = {
     "gzip_bench": "rows/gzip_bench.zx",
     "csv_bench": "rows/csv_bench.zx",
     "regex_teddy_bench": "rows/regex_teddy_bench.zx",
+    "json_gharchive_bench": "rows/json_gharchive_bench.zx",
     "json_ndjson_bench": "rows/json_ndjson_bench.zx",
     "zoekt_index": "rows/zoekt_index.zx",
     "zoekt_search": "rows/zoekt_search.zx",
@@ -92,6 +93,75 @@ SUBSYSTEM_BT_GROUPS: dict[str, dict[str, object]] = {
         "brc_variants": ["1t", "par"],
     },
 }
+
+
+GHARCHIVE_EVENT_COUNT = 16384
+GHARCHIVE_TYPES = [
+    "PullRequestReviewCommentEvent",
+    "CreateEvent",
+    "PushEvent",
+    "IssuesEvent",
+    "WatchEvent",
+]
+
+
+def fnv1a_gharchive_checksum(events: list[dict]) -> int:
+    p = 0x100000001B3
+    mask = 0xFFFFFFFFFFFFFFFF
+    h = ((0xCBF29CE484222325 ^ len(events)) * p) & mask
+    for ev in events:
+        for val in (ev["id"], ev["type"], ev["created_at"]):
+            for b in val.encode("utf-8"):
+                h = ((h ^ b) * p) & mask
+    return h
+
+
+def ensure_gharchive_fixture(fixtures_dir: str) -> tuple[str, int]:
+    os.makedirs(fixtures_dir, exist_ok=True)
+    path = os.path.join(fixtures_dir, "gharchive_events.json")
+    events = []
+    for i in range(GHARCHIVE_EVENT_COUNT):
+        login = f"user_{i % 1024}"
+        uid = 100000 + (i % 50000)
+        repo_name = f"org_{i % 64}/repo_{i % 256}"
+        sha = f"{(i * 0x9E3779B97F4A7C15) & ((1 << 160) - 1):040x}"
+        events.append({
+            "id": f"gh-evt-{24891000000 + i * 7919}-{i:06d}",
+            "type": GHARCHIVE_TYPES[i % len(GHARCHIVE_TYPES)],
+            "actor": {
+                "id": uid,
+                "login": login,
+                "gravatar_id": "",
+                "url": f"https://api.github.com/users/{login}",
+                "avatar_url": f"https://avatars.githubusercontent.com/u/{uid}?v=4",
+            },
+            "repo": {
+                "id": 5000000 + (i % 20000),
+                "name": repo_name,
+                "url": f"https://api.github.com/repos/{repo_name}",
+            },
+            "payload": {
+                "action": "created",
+                "commits": [
+                    {
+                        "sha": sha,
+                        "message": f"chore: update module {i % 128} iteration {i}",
+                    }
+                ],
+            },
+            "public": (i % 2) == 0,
+            "created_at": f"2026-12-28T{(i // 3600) % 24:02d}:{(i // 60) % 60:02d}:{i % 60:02d}Z",
+        })
+    payload = json.dumps(events, separators=(",", ":"))
+    need_write = True
+    if os.path.exists(path) and os.path.getsize(path) == len(payload.encode("utf-8")):
+        with open(path, "r", encoding="utf-8") as f:
+            if f.read() == payload:
+                need_write = False
+    if need_write:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(payload)
+    return path, fnv1a_gharchive_checksum(events)
 
 
 def run_cmd(cmd: list[str], cwd: str | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
@@ -409,6 +479,7 @@ def evaluate_targets(out: dict, group: str) -> list[str]:
         else:
             check_ratio(rname, f["median_ms"], b["median_ms"], f["rss_mib"], b["rss_mib"])
 
+    gh_expected = out.get("gharchive_expected")
     for e in out.get("wasm_kernels", []):
         rname = e["row"]
         if rname == "json_ndjson_dom":
@@ -418,8 +489,14 @@ def evaluate_targets(out: dict, group: str) -> list[str]:
         if allowed_rows is not None and rname not in allowed_rows:
             continue
         b, f = e["blood"], e["zray_fast"]
-        exp = WASM_EXPECTED[rname]
-        if not f.get("ok") or b.get("checksum") != exp or f.get("checksum") != exp:
+        s = e.get("zray_safe", {})
+        exp = gh_expected if rname == "json_gharchive_events" else WASM_EXPECTED.get(rname)
+        parity = b.get("ok") and f.get("ok") and b.get("checksum") == f.get("checksum")
+        if s.get("ok"):
+            parity = parity and s.get("checksum") == f.get("checksum")
+        if exp is not None:
+            parity = parity and f.get("checksum") == exp
+        if not parity:
             failures.append(f"{rname}: golden mismatch")
         else:
             check_ratio(rname, f["median_ms"], b["median_ms"], f["rss_mib"], b["rss_mib"])
@@ -528,11 +605,14 @@ def main() -> int:
             print(f"{e['row']:<18} Blood={b.get('median_ms', -1):.3f}ms ({b.get('rss_mib', 0):.2f}MiB coded={b.get('extra')}B) | fast={f.get('median_ms', -1):.3f}ms ({f.get('rss_mib', 0):.2f}MiB coded={f.get('extra')}B) | ratio={f.get('median_ms', 0)/max(b.get('median_ms', 1e-6), 1e-6):.2f}x | safe={s.get('median_ms', -1):.3f}ms | match={b.get('checksum') == f.get('checksum') == s.get('checksum')} ({f.get('checksum')})")
 
     if "wasm_kernels" in selected:
+        gharchive_path, gharchive_expected = ensure_gharchive_fixture(fixtures_dir)
+        out["gharchive_expected"] = gharchive_expected
         specs = [
             ("csv_parse_18k", os.path.join(fixtures_dir, "csv_18k.csv")),
             ("csv_count_18k", os.path.join(fixtures_dir, "csv_18k.csv")),
             ("regex_teddy_16", os.path.join(fixtures_dir, "regex_corpus.txt")),
             ("json_ndjson_64k", os.path.join(fixtures_dir, "ndjson_64k.ndjson")),
+            ("json_gharchive_events", gharchive_path),
         ]
         wk = bench_simple_rows(bins, specs)
         dom = bench_json_dom_extra(bins, os.path.join(fixtures_dir, "ndjson_64k.ndjson"))
@@ -540,9 +620,10 @@ def main() -> int:
         print("\n=== SUITE 3: wasm_kernels (native host, SHA-256 pinned fixtures) ===")
         for e in wk:
             b, f, s = e["blood"], e["zray_fast"], e["zray_safe"]
-            exp = WASM_EXPECTED[e["row"]]
-            print(f"{e['row']:<18} Blood={b.get('median_ms', -1):.3f}ms ({b.get('rss_mib', 0):.2f}MiB) | fast={f.get('median_ms', -1):.3f}ms ({f.get('rss_mib', 0):.2f}MiB) | ratio={f.get('median_ms', 0)/max(b.get('median_ms', 1e-6), 1e-6):.2f}x | safe={s.get('median_ms', -1):.3f}ms | golden_ok={b.get('checksum') == f.get('checksum') == s.get('checksum') == exp} (b={b.get('checksum')}, f={f.get('checksum')})")
-        print(f"json_ndjson_dom    zray_fast={dom['zray_fast'].get('median_ms', -1):.3f}ms ({dom['zray_fast'].get('rss_mib', 0):.2f}MiB) safe={dom['zray_safe'].get('median_ms', -1):.3f}ms golden_ok={dom['zray_fast'].get('checksum') == WASM_EXPECTED['json_ndjson_64k']}")
+            exp = gharchive_expected if e["row"] == "json_gharchive_events" else WASM_EXPECTED[e["row"]]
+            golden_ok = b.get("ok") and f.get("ok") and s.get("ok") and (b.get("checksum") == f.get("checksum") == s.get("checksum") == exp)
+            print(f"{e['row']:<22} Blood={b.get('median_ms', -1):.3f}ms ({b.get('rss_mib', 0):.2f}MiB) | fast={f.get('median_ms', -1):.3f}ms ({f.get('rss_mib', 0):.2f}MiB) | ratio={f.get('median_ms', 0)/max(b.get('median_ms', 1e-6), 1e-6):.2f}x | safe={s.get('median_ms', -1):.3f}ms | golden_ok={golden_ok} (b={b.get('checksum')}, f={f.get('checksum')}, s={s.get('checksum')})")
+        print(f"json_ndjson_dom        zray_fast={dom['zray_fast'].get('median_ms', -1):.3f}ms ({dom['zray_fast'].get('rss_mib', 0):.2f}MiB) safe={dom['zray_safe'].get('median_ms', -1):.3f}ms golden_ok={dom['zray_fast'].get('checksum') == WASM_EXPECTED['json_ndjson_64k']}")
 
     if "zoekt_trigram" in selected:
         z = bench_zoekt(bins, fixtures_dir)

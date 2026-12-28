@@ -107,6 +107,14 @@ pub fn main() -> u8 {
                 ck = row_json_ndjson(data.view_of())
                 times.push(std.perf.now_ns() - t0)
             }
+        } else if name == "json_gharchive_events" {
+            let data = read_fixture(fix_path)
+            ck = row_json_gharchive(data.view_of())
+            for _r: u64 in 0..5u64 {
+                let t0: u64 = std.perf.now_ns()
+                ck = row_json_gharchive(data.view_of())
+                times.push(std.perf.now_ns() - t0)
+            }
         } else {
             return 2u8
         }
