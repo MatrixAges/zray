@@ -1,0 +1,69 @@
+import { expressionStatement, identifier, unreachable } from "@/ast/emit"
+
+import { bindConst, intLit, selection } from "../ast"
+
+import type { ArmSpec, State, Symbols } from "../model"
+import type { StructPlan } from "./decode_struct_plan"
+import type { GroupBody } from "./prepare_layer3"
+
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: { plan: StructPlan, bodies: GroupBody[] }
+): void {
+    if (spec.bodies.is_single) {
+        expressionStatement(s.context, spec.bodies[0].expr)
+
+        return
+    }
+
+    const hit_id = identifier(s.context, "j_hit".bytes)
+    const grp_id = identifier(s.context, "j_grp".bytes)
+
+    const init_map_arms: ArmSpec[] = []
+
+    const res_map = loop({ i: 0, out: init_map_arms, st: s }, {
+        while: cur => cur.i < spec.plan.fields.length,
+        next: cur => {
+            cur.out = cur.out.push({
+                value: intLit(mut cur.st, cur.i),
+                result: intLit(mut cur.st, spec.plan.slot_to_group[cur.i])
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_map.st
+
+    const map_arms = res_map.out.push({ result: unreachable(s.context) }).value
+
+    bindConst(
+        s,
+        {
+            name: "j_grp",
+            type_expr: syms.usize_prim,
+            value: selection(s, hit_id, map_arms)
+        }
+    )
+
+    const init_disp_arms: ArmSpec[] = []
+
+    const res_disp = loop({ i: 0, out: init_disp_arms, st: s }, {
+        while: cur => cur.i < spec.bodies.length,
+        next: cur => {
+            cur.out = cur.out.push({
+                value: intLit(mut cur.st, cur.i),
+                result: spec.bodies[cur.i].expr
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_disp.st
+
+    const disp_arms = res_disp.out.push({ result: unreachable(s.context) }).value
+
+    expressionStatement(s.context, selection(s, grp_id, disp_arms))
+}

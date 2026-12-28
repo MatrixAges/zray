@@ -7,10 +7,10 @@
 
 ## Latest Completed Wave
 
-- [wave-673.md](waves/wave-673.md)：完成 `[x] JU-2`（通用模板裁剪、128 位 SWAR `formatInt`/`formatU64`、不外逃 `[<=128]u8` 序言栈缓冲、`str_join` 迭代 scratch 与 `Map`/`Set` 16B `UmbraStr` 键槽位 + `<State>` `<= 12B` 零拷贝晋升：`BT-14` `7/7` 全过，`u64_to_str 0.64x`、`str_push 1.00x`、`str_join 0.96x`、`map_str_insert 0.56x / 0.47x RSS`；`test-ju2`、`test-loop-string-copy`、`test-ownership-contracts`、`test-standard-resources` 与 `STAGE1_SMOKE=PASS` 全过）。
+- [wave-674.md](waves/wave-674.md)：完成 `[x] JU-1`（`std:json` 编译期单遍零拷贝强类型 `decode`/`tryDecode`/`encode`/`encodePretty`：无 `<T>` 双向目标类型推导与闭包校验、`std:json` SWAR/SIMD + depth-128 `skipValueAt`、`genz` 结构化 AST 声明序 XOR-OR 前缀/`switch (klen)` 长度跳表/`<=64` 拆箱位图 + `JsonTypeGroup`、`convertJsonState` 精确 ABI 桥接；`test-standard-json=40/40 PASS`、`test-ownership-contracts=PASS`、`packages/compiler=PASS` 与 `STAGE1_SMOKE=PASS` `15.04MB 10.86s 262MB`）。
 
 ## Next Queue
 
-1. **`plan-674`**：实施 `[ ] JU-1`（`std:json` 编译期单遍零拷贝强类型 `decode`/`tryDecode`/`encode`/`encodePretty`，3 轨严格互斥并发：A 类型推导、B `std:json` SWAR 原语、C `genz` `json_codec` AST 生成）。
-2. **后续队列**：`[ ] JU-3`（3-stage `stage0` 晋升 + `BT-14` 收口）→ `[ ] JU-4` → `[ ] DX-86` / `[ ] DX-87` / `[ ] DX-84` 余项 / `BT-13..20` / `BT-25..29` / `SH-*`。
+1. **`plan-675`**：实施 `[ ] JU-3`（单分区 `ReleaseSmall` 三阶段自编译 `stage1 == stage2 == stage3` 不动点与新 `stage0` 晋升、模板栈逃逸/`UmbraStr` `ZXC_RT_SCRUB=1` 单测、空闲隔离 GH Archive / `BT-14` 全组 `<= 1.06x` 验收并勾选 `[x] BT-14`）。
+2. **后续队列**：`[ ] JU-4` → `[ ] DX-89` → `[ ] DX-86` / `[ ] DX-87` / `[ ] DX-84` 余项 / `BT-13..20` / `BT-25..29` / `SH-*`。
 3. **`DX-63` / `DX-68(2)`** 保持待用户确认。

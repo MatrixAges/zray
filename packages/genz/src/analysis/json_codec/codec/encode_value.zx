@@ -1,0 +1,56 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { isJsonValue } from "../scan"
+import emitEncodeEnum from "./encode_enum"
+import emitEncodeJsonValue from "./encode_json_value"
+import emitEncodeList from "./encode_list"
+import emitEncodeMap from "./encode_map"
+import emitEncodeObject from "./encode_object"
+import emitEncodeOptional from "./encode_optional"
+import emitEncodeTuple from "./encode_tuple"
+import emitEncodeUnion from "./encode_union"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const idx: u64 = type_id
+
+    if (idx >= s.source.types.kinds.length) {
+        return
+    }
+
+    const k = kind(s.source.types.kinds[idx])
+
+    const is_jv = k == Kind.TaggedUnion && isJsonValue({
+        types: s.source.types,
+        id: type_id
+    })
+
+    switch (k) {
+        case Kind.Optional:
+            emitEncodeOptional(mut s, syms, type_id)
+        case Kind.List:
+            emitEncodeList(mut s, syms, type_id)
+        case Kind.FixedArray:
+            emitEncodeList(mut s, syms, type_id)
+        case Kind.AlignedSlice:
+            emitEncodeList(mut s, syms, type_id)
+        case Kind.Tuple:
+            emitEncodeTuple(mut s, syms, type_id)
+        case Kind.Object:
+            emitEncodeObject(mut s, syms, type_id)
+        case Kind.Enumeration:
+            emitEncodeEnum(mut s, syms, { type_id, pretty: false })
+        case Kind.TaggedUnion:
+            if (is_jv) {
+                emitEncodeJsonValue(mut s, syms, type_id)
+            } else {
+                emitEncodeUnion(mut s, syms, type_id)
+            }
+        case Kind.Map:
+            emitEncodeMap(mut s, syms, type_id)
+        default:
+            return
+    }
+}

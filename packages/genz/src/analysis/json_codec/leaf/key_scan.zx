@@ -1,0 +1,156 @@
+import {
+    assignment,
+    binary,
+    dereference,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    callId,
+    decodeErrUnion,
+    errLit,
+    ifStmt,
+    intLit,
+    objectValues,
+    returnExpr,
+    stmtPos,
+    wrapper
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitScanKeyPlain(mut s: State, syms: Symbols): void {
+    const opt_span = wrapper(s, ExpressionsKind.OptionalType, syms.key_span_id)
+    const ret_ty = decodeErrUnion(s, opt_span)
+
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const from_id = identifier(s.context, "j_from".bytes)
+    const stop_id = identifier(s.context, "j_stop".bytes)
+    const b_id = identifier(s.context, "j_b".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const not_quote = binary(
+        s.context,
+        O.NotEqual,
+        subscript(s.context, syms.bytes_id, p_id),
+        intLit(s, 34)
+    )
+
+    const p_plus_1 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const scan_call = callId(s, "scanStringFast", [syms.bytes_id, from_id])
+
+    const stop_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        stop_id,
+        bytes_len
+    )
+
+    const stop_byte = subscript(s.context, syms.bytes_id, stop_id)
+
+    const is_quote = binary(
+        s.context,
+        O.Equal,
+        b_id,
+        intLit(s, 34)
+    )
+
+    const is_ctrl = binary(
+        s.context,
+        O.Less,
+        b_id,
+        intLit(s, 32)
+    )
+
+    const span_obj = objectValues(s, {
+        names: ["lo".bytes, "len".bytes],
+        values: [
+            from_id,
+            binary(
+                s.context,
+                O.Subtract,
+                stop_id,
+                from_id
+            )
+        ],
+        type_expr: syms.key_span_id
+    })
+
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const tok_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedToken"))
+
+    const eof2_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const hit_start = stmtPos(s)
+
+    assignment(s.context, at_deref, binary(
+        s.context,
+        O.Add,
+        stop_id,
+        syms.one
+    ))
+
+    returnExpr(s, span_obj)
+
+    const hit_count = stmtPos(s) - hit_start
+    const inv_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_p", value: at_deref })
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s, { condition: not_quote, yes_start: tok_start, yes_count: 1 })
+    bindConst(s, { name: "j_from", value: p_plus_1 })
+    bindConst(s, { name: "j_stop", value: scan_call })
+    ifStmt(s, { condition: stop_ge_len, yes_start: eof2_start, yes_count: 1 })
+    bindConst(s, { name: "j_b", value: stop_byte })
+    ifStmt(s, { condition: is_quote, yes_start: hit_start, yes_count: hit_count })
+    ifStmt(s, { condition: is_ctrl, yes_start: inv_start, yes_count: 1 })
+    returnExpr(s, syms.null_val)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "scanKeyPlain",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: ret_ty,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

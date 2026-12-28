@@ -1,0 +1,59 @@
+import { address, errdefer } from "@/ast/emit"
+
+import {
+    addFn,
+    bindVar,
+    encodeErrUnion,
+    methodCall,
+    returnExpr,
+    stmtPos
+} from "../ast"
+import emitEncodeStmt from "./encode_stmt"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const ty_expr = s.source.abi_types[type_id]
+    const buf_ptr = address(s.context, syms.buf_id)
+    const body_start = stmtPos(s)
+
+    bindVar(s, { name: "j_buf", type_expr: syms.enc_buf_id, value: syms.empty_obj })
+
+    errdefer(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "deinit",
+        [syms.alloc_id]
+    ))
+
+    emitEncodeStmt(s, syms, {
+        type_id,
+        val_expr: syms.val_id,
+        buf_ptr,
+        depth_expr: syms.zero,
+        pretty: false
+    })
+
+    returnExpr(s, methodCall(
+        s,
+        syms.buf_id,
+        "finish",
+        [syms.alloc_id]
+    ))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "encode", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_val", value: ty_expr }
+        ],
+        return_type: encodeErrUnion(s, syms.u8_const_slice),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

@@ -1,0 +1,258 @@
+import { SystemOpKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import {
+    binary,
+    binding,
+    block,
+    builtin,
+    call,
+    conditional,
+    field,
+    identifier,
+    integer,
+    path,
+    primitive
+} from "@/ast/context"
+import {
+    constant_temp_operand,
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import { findPrettyValueType, typeFnName } from "../../json_codec"
+import { namespace_name } from "../../runtime/const"
+import { abi_binding } from "../../types/abi"
+import numberedName from "./numbered_name"
+
+import type { Expressions as CoreExpressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { State } from "@/ast/context"
+import type { Cursor, EmitResult } from "./model"
+
+export type Input = {
+    state: State,
+    cursor: Cursor,
+    id: u32,
+    types: TypeTable,
+    expressions: CoreExpressions,
+    shared: bool
+}
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { state, cursor, id, types, expressions, shared } = in
+
+    const op = cursor.op_kind
+
+    if (op == SystemOpKind.JsonEncodePretty) {
+        return lowerEncodePretty(in)
+    }
+
+    const arg0_id = cursor.arg_count.is_positive ? expressions.extra[cursor.arg_start] : 0
+    const res_ty = expressions.types[id]
+
+    const target_id = match op {
+        SystemOpKind.JsonDecode => res_ty,
+        SystemOpKind.JsonTryDecode => types.first[res_ty],
+        _ => expressions.types[arg0_id]
+    }
+
+    const fn_prefix = match op {
+        SystemOpKind.JsonDecode => "decode",
+        SystemOpKind.JsonTryDecode => "tryDecode",
+        _ => "encode"
+    }
+
+    const alloc_ref = identifier({ state, name: "allocator".bytes })
+
+    const callee = jsonPath(
+        alloc_ref.state,
+        shared,
+        typeFnName({ prefix: fn_prefix, id: target_id })
+    )
+
+    const called = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [
+            alloc_ref.id,
+            cursor.lowered[0]
+        ],
+        fallible: true
+    })
+
+    return { state: called.state, root: called.id, uses_allocator: true }
+}
+
+function lowerEncodePretty(req: Input): EmitResult {
+    const { state, cursor, types, expressions, shared } = req
+
+    const arg0 = expressions.extra[cursor.arg_start]
+    const obj_ty = expressions.types[arg0]
+    const val_ty = findPrettyValueType({ types, obj_ty }).or_zero
+    const indent_ty = findPrettyIndentType(types, obj_ty)
+    const next_serial = state.serial + 1
+    const label = numberedName({ prefix: "zx_json_p_", serial: next_serial })
+    const opts_name = numberedName({ prefix: "__zx_json_opts_", serial: next_serial })
+
+    const s0 = { ...state, serial: next_serial }
+    const alloc_ref = identifier({ state: s0, name: "allocator".bytes })
+    const opts_ref = identifier({ state: alloc_ref.state, name: opts_name })
+
+    const val_fld = field({
+        state: opts_ref.state,
+        target: opts_ref.id,
+        name: "value".bytes
+    })
+
+    const ind_res = resolveIndentExpr(
+        val_fld.state,
+        types,
+        opts_ref.id,
+        indent_ty
+    )
+
+    const callee = jsonPath(
+        ind_res.state,
+        shared,
+        typeFnName({ prefix: "encodePretty", id: val_ty })
+    )
+
+    const called = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [alloc_ref.id, val_fld.id, ind_res.id],
+        fallible: true
+    })
+
+    const first = state.statements.tags.length
+
+    const s_bind = binding({
+        synthetic: constant_temp_operand,
+        state: called.state,
+        name: opts_name,
+        value: cursor.lowered[0]
+    })
+
+    const blk = block({
+        synthetic: true,
+        state: s_bind,
+        label,
+        first,
+        value: called.id
+    })
+
+    return { state: blk.state, root: blk.id, uses_allocator: true }
+}
+
+function resolveIndentExpr(
+    state: State,
+    types: TypeTable,
+    opts_id: u32,
+    indent_ty: u32?
+): { state: State, id: u32 } {
+    if (indent_ty.is_null) {
+        return twoU8Expr(state)
+    }
+
+    const fld = field({ state, target: opts_id, name: "indent".bytes })
+    const is_opt = kind(types.kinds[indent_ty]) == Kind.Optional
+
+    if (is_opt) {
+        const ind_ref = identifier({ state: fld.state, name: "ind".bytes })
+        const clamped = clampIndentExpr(ind_ref.state, ind_ref.id)
+        const two = twoU8Expr(clamped.state)
+
+        return conditional({
+            state: two.state,
+            condition: fld.id,
+            yes: clamped.id,
+            no: two.id,
+            capture: "ind".bytes
+        })
+    }
+
+    return clampIndentExpr(fld.state, fld.id)
+}
+
+function twoU8Expr(state: State): { state: State, id: u32 } {
+    const two = integer({ state, value: 2 })
+    const u8_p = primitive({ state: two.state, value: P.U8 })
+
+    return builtin({ state: u8_p.state, name: B.As, arguments: [u8_p.id, two.id] })
+}
+
+function clampIndentExpr(state: State, raw_id: u32): { state: State, id: u32 } {
+    const lim = integer({ state, value: 16 })
+
+    const gt = binary({
+        state: lim.state,
+        operator: O.Greater,
+        left: raw_id,
+        right: lim.id
+    })
+
+    const u8_p = primitive({ state: gt.state, value: P.U8 })
+    const as16 = builtin({ state: u8_p.state, name: B.As, arguments: [u8_p.id, lim.id] })
+    const cast = builtin({ state: as16.state, name: B.IntCast, arguments: [raw_id] })
+
+    const as_u8 = builtin({
+        state: cast.state,
+        name: B.As,
+        arguments: [u8_p.id, cast.id]
+    })
+
+    return conditional({
+        state: as_u8.state,
+        condition: gt.id,
+        yes: as16.id,
+        no: as_u8.id
+    })
+}
+
+function findPrettyIndentType(types: TypeTable, obj_ty: u32): u32? {
+    const idx: u64 = obj_ty
+
+    if (idx >= types.kinds.length || kind(types.kinds[idx]) != Kind.Object) {
+        return null
+    }
+
+    const first: u64 = types.first[idx]
+    const count: u64 = types.second[idx]
+    const init_found: u32? = null
+
+    return loop({ pos: 0, found: init_found }, {
+        while: s => s.found.is_null && s.pos < count,
+        next: s => {
+            if (types.field_names[first + s.pos] == "indent") {
+                s.found = types.field_types[first + s.pos]
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}
+
+function jsonPath(
+    state: State,
+    shared: bool,
+    fn_name: string
+): { state: State, id: u32 } {
+    return path({
+        state,
+        path: match {
+            shared => [
+                abi_binding,
+                namespace_name,
+                "json",
+                fn_name
+            ],
+            _ => [namespace_name, "json", fn_name]
+        }
+    })
+}

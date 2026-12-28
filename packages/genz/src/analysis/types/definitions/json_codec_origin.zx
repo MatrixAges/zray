@@ -1,0 +1,65 @@
+import integers from "std:integer"
+
+import parallelMapOrigin from "./parallel_map_origin"
+
+import type { Input as Output } from "../../json_codec"
+import type { JsonCodecLayout } from "./bundle_model"
+
+export type Input = JsonCodecLayout
+
+export default function (in: Input): Output {
+    const layout = {
+        origin: in.source.origin,
+        declaration_base: in.source.declaration_base,
+        exported: in.source.exported,
+        abi: in.abi,
+        state: in.state,
+        growth: in.growth,
+        maps: in.maps,
+        growth_scan: in.growth_scan,
+        has_stores: in.source.has_stores
+    }
+
+    const base = parallelMapOrigin({
+        layout,
+        arena: in.arena,
+        vectors: in.vectors,
+        mem: in.mem,
+        page_region: in.page_region,
+        kinds: in.source.types.kinds,
+        first: in.source.types.first
+    })
+
+    const pm = in.parallel_map
+
+    const pm_expr_len = match {
+        pm.is_not_null => integers.narrow(pm.context.expressions.tags.length),
+        _ => 0
+    }
+
+    const pm_stmt_len = pm.is_null ? 0 : integers.narrow(pm.statements.tags.length)
+    const pm_field_len = pm.is_null ? 0 : integers.narrow(pm.fields.name.length)
+    const pm_decl_len = pm.is_null ? 0 : integers.narrow(pm.declarations.tags.length)
+
+    const bases = match {
+        pm.is_null => base.bases,
+        _ => ({
+            ...base.bases,
+            expression_base: base.bases.expression_base + pm_expr_len,
+            statement_base: base.bases.statement_base + pm_stmt_len,
+            field_base: base.bases.field_base + pm_field_len
+        })
+    }
+
+    const declaration_base = base.declaration_base + pm_decl_len
+
+    return {
+        bases,
+        exported: base.exported,
+        declaration_base,
+        types: in.source.types,
+        abi_types: in.abi.types.values,
+        growth_scan: in.growth_scan,
+        pre_scan: in.pre_scan
+    }
+}

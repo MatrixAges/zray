@@ -1,0 +1,28 @@
+import integers from "std:integer"
+
+import { addConst, containerType } from "./ast"
+
+import type { Output, State } from "./model"
+
+export default function finish(mut s: State, json_decl_offset: u32): Output {
+    const declaration_start = integers.narrow(s.declarations.tags.length)
+    const decls_start = s.source.declaration_base + json_decl_offset
+    const decls_count = declaration_start - json_decl_offset
+
+    const container = containerType(s, { fields: [], decls_start, decls_count })
+
+    addConst(s, { name: "json", value: container, exported: true })
+
+    return {
+        context: s.context,
+        statements: s.context.statements,
+        variables: s.context.variables,
+        fields: s.fields,
+        declarations: s.declarations,
+        extra: s.extra,
+        arms: s.arms,
+        valid: s.valid && s.context.valid,
+        uses_allocator: true,
+        declaration_start
+    }
+}

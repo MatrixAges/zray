@@ -1,0 +1,122 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { discard, expressionStatement, identifier, tryValue } from "@/ast/emit"
+
+import { addFn, ifElseStmt, methodCall, stmtPos, strLit } from "../ast"
+import { isJsonValue } from "../scan"
+import emitEncodeEnum from "./encode_enum"
+import emitEncodePrettyJsonValue from "./encode_pretty_json_value"
+import emitEncodePrettyMap from "./encode_pretty_map"
+import emitEncodePrettyObject from "./encode_pretty_object"
+import emitEncodePrettySeq from "./encode_pretty_seq"
+import emitEncodePrettyUnion from "./encode_pretty_union"
+import emitEncodeStmt from "./encode_stmt"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const idx: u64 = type_id
+
+    if (idx >= s.source.types.kinds.length) {
+        return
+    }
+
+    const k = kind(s.source.types.kinds[idx])
+
+    const is_jv = k == Kind.TaggedUnion && isJsonValue({
+        types: s.source.types,
+        id: type_id
+    })
+
+    switch (k) {
+        case Kind.Optional:
+            emitPrettyOptional(mut s, syms, type_id)
+        case Kind.List:
+            emitEncodePrettySeq(mut s, syms, type_id)
+        case Kind.FixedArray:
+            emitEncodePrettySeq(mut s, syms, type_id)
+        case Kind.AlignedSlice:
+            emitEncodePrettySeq(mut s, syms, type_id)
+        case Kind.Tuple:
+            emitEncodePrettySeq(mut s, syms, type_id)
+        case Kind.Object:
+            emitEncodePrettyObject(mut s, syms, type_id)
+        case Kind.Enumeration:
+            emitEncodeEnum(mut s, syms, { type_id, pretty: true })
+        case Kind.TaggedUnion:
+            if (is_jv) {
+                emitEncodePrettyJsonValue(mut s, syms, type_id)
+            } else {
+                emitEncodePrettyUnion(mut s, syms, type_id)
+            }
+        case Kind.Map:
+            emitEncodePrettyMap(mut s, syms, type_id)
+        default:
+            return
+    }
+}
+
+function emitPrettyOptional(mut s: State, syms: Symbols, type_id: u32): void {
+    const idx: u64 = type_id
+    const inner_id = s.source.types.first[idx]
+    const ty_expr = s.source.abi_types[idx]
+    const item_id = identifier(s.context, "j_item".bytes)
+    const ind_id = identifier(s.context, "j_indent".bytes)
+    const inner_scalar = kind(s.source.types.kinds[inner_id]) == Kind.Scalar
+    const yes_start = stmtPos(s)
+
+    emitEncodeStmt(s, syms, {
+        type_id: inner_id,
+        val_expr: item_id,
+        buf_ptr: syms.buf_id,
+        depth_expr: syms.depth_id,
+        pretty: true,
+        indent_expr: ind_id
+    })
+
+    const yes_count = stmtPos(s) - yes_start
+    const no_start = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putSlice",
+        [syms.alloc_id, strLit(s, "null")]
+    )))
+
+    const body_start = stmtPos(s)
+
+    if (inner_scalar) {
+        discard(s.context, syms.depth_id)
+        discard(s.context, ind_id)
+    }
+
+    ifElseStmt(s, {
+        condition: syms.val_id,
+        yes_start,
+        yes_count,
+        no_start,
+        no_count: 1,
+        capture: "j_item"
+    })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "encPretty", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        return_type: syms.encode_err_id,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

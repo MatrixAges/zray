@@ -1,0 +1,200 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    conditional,
+    expressionStatement,
+    field,
+    identifier,
+    slice,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    encodeErrUnion,
+    ifElseStmt,
+    ifStmt,
+    methodCall,
+    returnExpr,
+    stmtPos
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEncBufPut(mut s: State, syms: Symbols): void {
+    emitPutByte(s, syms)
+    emitPutSlice(s, syms)
+}
+
+function emitPutByte(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const b_id = identifier(s.context, "j_b".bytes)
+    const self_len = field(s.context, self_id, "len".bytes)
+    const self_cap = field(s.context, self_id, "cap".bytes)
+    const self_heap = field(s.context, self_id, "heap".bytes)
+    const self_stack = field(s.context, self_id, "stack".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+
+    const ensure_call = tryValue(s.context, methodCall(
+        s,
+        self_id,
+        "ensure",
+        [syms.alloc_id, syms.one]
+    ))
+
+    const grow_start = stmtPos(s)
+
+    expressionStatement(s.context, ensure_call)
+
+    const yes_start = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, h_id, self_len), b_id)
+
+    const no_start = stmtPos(s)
+
+    assignment(s.context, subscript(s.context, self_stack, self_len), b_id)
+
+    const body_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            self_len,
+            self_cap
+        ),
+        yes_start: grow_start,
+        yes_count: 1
+    })
+
+    ifElseStmt(s, {
+        condition: self_heap,
+        yes_start,
+        yes_count: 1,
+        no_start,
+        no_count: 1,
+        capture: "j_h"
+    })
+
+    assignment(s.context, self_len, binary(
+        s.context,
+        O.Add,
+        self_len,
+        syms.one
+    ))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "putByte",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_b", value: syms.u8_prim }
+        ],
+        return_type: encodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitPutSlice(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const s_id = identifier(s.context, "j_s".bytes)
+    const s_len = field(s.context, s_id, "len".bytes)
+    const self_len = field(s.context, self_id, "len".bytes)
+    const self_cap = field(s.context, self_id, "cap".bytes)
+    const self_heap = field(s.context, self_id, "heap".bytes)
+    const self_stack = field(s.context, self_id, "stack".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+    const dst_id = identifier(s.context, "j_dst".bytes)
+
+    const avail = binary(
+        s.context,
+        O.Subtract,
+        self_cap,
+        self_len
+    )
+
+    const end_idx = binary(
+        s.context,
+        O.Add,
+        self_len,
+        s_len
+    )
+
+    const ensure_call = tryValue(s.context, methodCall(
+        s,
+        self_id,
+        "ensure",
+        [syms.alloc_id, s_len]
+    ))
+
+    const dst_cond = conditional(s.context, {
+        condition: self_heap,
+        capture: "j_h",
+        yes: slice(s.context, { target: h_id, start: self_len, end: end_idx }),
+        no: slice(s.context, { target: self_stack, start: self_len, end: end_idx })
+    })
+
+    const empty_ret = stmtPos(s)
+
+    returnExpr(s, null)
+
+    const grow_start = stmtPos(s)
+
+    expressionStatement(s.context, ensure_call)
+
+    const body_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            s_len,
+            syms.zero
+        ),
+        yes_start: empty_ret,
+        yes_count: 1
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Greater,
+            s_len,
+            avail
+        ),
+        yes_start: grow_start,
+        yes_count: 1
+    })
+
+    bindConst(s, { name: "j_dst", value: dst_cond })
+    expressionStatement(s.context, builtin(s.context, B.Memcpy, [dst_id, s_id]))
+    assignment(s.context, self_len, end_idx)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "putSlice",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_s", value: syms.u8_const_slice }
+        ],
+        return_type: encodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

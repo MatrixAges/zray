@@ -259,6 +259,27 @@
     </If>
 
     <Call
+        module="json_codec"
+        in={{
+            source: $in,
+            growth_scan: $ctx.growth_scan,
+            abi: $ctx.fields,
+            state: $ctx.build,
+            growth: $ctx.growth,
+            maps: $ctx.map,
+            arena: $ctx.arena,
+            vectors: $ctx.vector,
+            mem: $ctx.mem,
+            page_region: $ctx.page_region,
+            parallel_map: $ctx.parallel_map
+        }}
+    />
+
+    <If on={$ctx.json_codec.is_not_null && !$ctx.json_codec.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
         fn="@/ast/builder.mergeBundle"
         in={{
             abi: {
@@ -278,6 +299,7 @@
             mem: $ctx.mem,
             page_region: $ctx.page_region,
             parallel_map: $ctx.parallel_map,
+            json_codec: $ctx.json_codec,
             expression_base: $in.origin.expression_base,
             statement_base: $in.origin.statement_base,
             field_base: $in.origin.field_base,

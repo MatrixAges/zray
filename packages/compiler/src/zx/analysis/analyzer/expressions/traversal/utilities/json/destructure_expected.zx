@@ -1,0 +1,95 @@
+import { ExprKind } from "@frontend/parser/expressions/state"
+import { NodeKind, item, node } from "^analysis/semantic/resolving/source"
+import { checkAnnotation } from "^analyzer/capability"
+import { reference } from "^analyzer/source"
+import { annotation } from "^analyzer/types"
+
+import type { Statement } from "@frontend/parser/body"
+import type { Prepared } from "^analyzer/model"
+import type { Source } from "..3/request"
+
+export type Input = { state: Prepared, source: Source, statement: Statement }
+
+export type Output = { state: Prepared, expected?: u32 }
+
+export default function (in: Input): Output {
+    const { state, source, statement } = in
+
+    if (statement.annotation.is_zero) {
+        return { state, expected: null }
+    }
+
+    const ann_ref = reference({ source, index: statement.annotation - 1 })
+    const rhs_node = source.tree.nodes[statement.first]
+
+    if (rhs_node.kind != ExprKind.Capture) {
+        const resolved = annotation({ state, reference: ann_ref })
+
+        const checked = checkAnnotation({
+            state: resolved.state,
+            id: resolved.id,
+            span: statement.span
+        })
+
+        return { state: checked, expected: resolved.id }
+    }
+
+    const type_source = state.types.context.source
+    const ann_node = node({ source: type_source, reference: ann_ref })
+
+    if (ann_node.kind != NodeKind.Tuple || ann_node.count != 2) {
+        return {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "try destructuring type annotation must have the form [_, T]",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            },
+            expected: null
+        }
+    }
+
+    const slot0 = item({
+        source: type_source,
+        position: ann_node.position,
+        reference: ann_ref
+    })
+
+    const slot0_node = node({ source: type_source, reference: slot0.value })
+
+    if (slot0_node.kind != NodeKind.Named || slot0_node.name.text != "_") {
+        return {
+            state: {
+                ...state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message:
+                        "try destructuring type annotation must use _ for the error slot: [_, T]",
+                    start: statement.span.start,
+                    end: statement.span.end
+                }
+            },
+            expected: null
+        }
+    }
+
+    const slot1 = item({ source: type_source, position: slot0.next, reference: ann_ref })
+
+    const resolved = annotation({ state, reference: slot1.value })
+
+    const checked = checkAnnotation({
+        state: resolved.state,
+        id: resolved.id,
+        span: statement.span
+    })
+
+    if (checked.diagnostic.message.is_not_empty) {
+        return { state: checked, expected: null }
+    }
+
+    return { state: checked, expected: resolved.id }
+}

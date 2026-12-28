@@ -1,0 +1,22 @@
+import { scalar_bool } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = { types: TypeTable, id: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const idx: u64 = in.id
+
+    if (idx >= in.types.kinds.length) {
+        return false
+    }
+
+    const is_scalar = kind(in.types.kinds[idx]) == Kind.Scalar
+    const is_bool = in.types.first[idx] == scalar_bool
+
+    return is_scalar && is_bool
+}

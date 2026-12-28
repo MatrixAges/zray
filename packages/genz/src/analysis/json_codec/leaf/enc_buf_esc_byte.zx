@@ -1,0 +1,123 @@
+import {
+    binary,
+    expressionStatement,
+    field,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    addFn,
+    asType,
+    bindConst,
+    encodeErrUnion,
+    ifStmt,
+    intLit,
+    methodCall,
+    returnExpr,
+    selection,
+    stmtPos,
+    strLit
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const b_id = identifier(s.context, "j_b".bytes)
+    const hex_id = identifier(s.context, "j_hex".bytes)
+    const esc_id = identifier(s.context, "j_esc".bytes)
+
+    const hi_nib = asType(s, syms.usize_prim, binary(
+        s.context,
+        O.ShiftRight,
+        b_id,
+        syms.four
+    ))
+
+    const lo_nib = asType(s, syms.usize_prim, binary(
+        s.context,
+        O.BitAnd,
+        b_id,
+        intLit(s, 15)
+    ))
+
+    const seq_lit = strLit(s, "\\u00")
+    const hex_lit = strLit(s, "0123456789abcdef")
+
+    const sel_expr = selection(s, b_id, [
+        { value: intLit(s, 34), result: strLit(s, "\\\"") },
+        { value: intLit(s, 92), result: strLit(s, "\\\\") },
+        { value: intLit(s, 8), result: strLit(s, "\\b") },
+        { value: intLit(s, 12), result: strLit(s, "\\f") },
+        { value: intLit(s, 10), result: strLit(s, "\\n") },
+        { value: intLit(s, 13), result: strLit(s, "\\r") },
+        { value: intLit(s, 9), result: strLit(s, "\\t") },
+        { result: strLit(s, "") }
+    ])
+
+    const known_start = stmtPos(s)
+
+    returnExpr(s, methodCall(
+        s,
+        self_id,
+        "putSlice",
+        [syms.alloc_id, esc_id]
+    ))
+
+    const body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_esc", type_expr: syms.u8_const_slice, value: sel_expr })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            field(s.context, esc_id, "len".bytes),
+            syms.zero
+        ),
+        yes_start: known_start,
+        yes_count: 1
+    })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        self_id,
+        "putSlice",
+        [syms.alloc_id, seq_lit]
+    )))
+
+    bindConst(s, { name: "j_hex", value: hex_lit })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        self_id,
+        "putByte",
+        [syms.alloc_id, subscript(s.context, hex_id, hi_nib)]
+    )))
+
+    returnExpr(s, methodCall(
+        s,
+        self_id,
+        "putByte",
+        [syms.alloc_id, subscript(s.context, hex_id, lo_nib)]
+    ))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "writeEscapedByte",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_b", value: syms.u8_prim }
+        ],
+        return_type: encodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: false
+    })
+}

@@ -1,0 +1,77 @@
+import { binary, identifier } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import {
+    addFn,
+    callId,
+    catchScope,
+    errLit,
+    errorUnion,
+    ifStmt,
+    returnExpr,
+    stmtPos,
+    wrapper
+} from "../ast"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const ty_expr = s.source.abi_types[type_id]
+    const opt_ty = wrapper(s, K.OptionalType, ty_expr)
+    const err_id = identifier(s.context, "j_err".bytes)
+
+    const dec_call = callId(
+        s,
+        typeFnName({ prefix: "decode", id: type_id }),
+        [syms.alloc_id, syms.bytes_id]
+    )
+
+    const oom_hit = stmtPos(s)
+
+    returnExpr(s, errLit(s, "OutOfMemory"))
+
+    const catch_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            err_id,
+            errLit(s, "OutOfMemory")
+        ),
+        yes_start: oom_hit,
+        yes_count: 1
+    })
+
+    returnExpr(s, syms.null_val)
+
+    const caught = catchScope(s, {
+        value: dec_call,
+        capture: "j_err",
+        start: catch_start,
+        count: 2
+    })
+
+    const body_start = stmtPos(s)
+
+    returnExpr(s, caught)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "tryDecode", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice }
+        ],
+        return_type: errorUnion(s, opt_ty, ["OutOfMemory"]),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

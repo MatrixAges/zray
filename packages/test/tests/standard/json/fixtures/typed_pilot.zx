@@ -1,0 +1,316 @@
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+import { Shape, Status } from "./typed_pilot_models"
+
+import type { EmptyObj, Event, Node, Wide70 } from "./typed_pilot_models"
+
+export type Nested = {
+    flag: bool,
+    small_u: u8,
+    mid_u: u16,
+    count: u32,
+    big_u: u64,
+    signed_i: i32,
+    big_i: i64,
+    f32_v: f32,
+    ratio: f64,
+    note?: string,
+    num?: u64,
+    pair: [u64, string],
+    status: Status,
+    shape: Shape,
+    counts: Map<string, u64>,
+    extra: JsonValue,
+    events: Event[]
+}
+
+export type Input = { op: string, text: string, num: f64 }
+
+export type Output = {
+    compact: string,
+    pretty: string,
+    count: u64,
+    first_id: string,
+    first_type: string,
+    first_created_at: string,
+    had_err: bool,
+    try_ok: bool,
+    flag: bool,
+    big_i: i64,
+    unsigned_sum: u64,
+    ratio: f64,
+    has_note: bool,
+    note_val: string,
+    has_num: bool,
+    num_val: u64,
+    pair_num: u64,
+    pair_str: string,
+    status_name: string,
+    shape_name: string,
+    map_hits: u64,
+    jv_is_array: bool,
+    depth_val: u64
+}
+
+export default function (in: Input): Output {
+    const empty: Output = {
+        compact: "",
+        pretty: "",
+        count: 0,
+        first_id: "",
+        first_type: "",
+        first_created_at: "",
+        had_err: false,
+        try_ok: false,
+        flag: false,
+        big_i: 0,
+        unsigned_sum: 0,
+        ratio: 0,
+        has_note: false,
+        note_val: "",
+        has_num: false,
+        num_val: 0,
+        pair_num: 0,
+        pair_str: "",
+        status_name: "",
+        shape_name: "",
+        map_hits: 0,
+        jv_is_array: false,
+        depth_val: 0
+    }
+
+    if (in.op == "event_one_zerocopy") {
+        const ev: Event = json.decode(in.text)
+
+        return {
+            ...empty,
+            first_id: ev.id,
+            first_type: ev.type,
+            first_created_at: ev.created_at,
+            flag: ev.public
+        }
+    }
+
+    if (in.op == "empty_obj_zerocopy") {
+        const obj: EmptyObj = json.decode(in.text)
+
+        return { ...empty, flag: isEmptyObjOk(obj) }
+    }
+
+    if (in.op == "events") {
+        const evs: Event[] = json.decode(in.text)
+
+        return runEvents(evs, empty)
+    }
+
+    if (in.op == "events_pretty4") {
+        const evs: Event[] = json.decode(in.text)
+
+        return {
+            ...empty,
+            compact: json.encode(evs),
+            pretty: json.encodePretty({ value: evs, indent: 4 }),
+            count: evs.length
+        }
+    }
+
+    if (in.op == "events_pretty32") {
+        const evs: Event[] = json.decode(in.text)
+
+        return {
+            ...empty,
+            pretty: json.encodePretty({ value: evs, indent: 32 }),
+            count: evs.length
+        }
+    }
+
+    if (in.op == "events_bytes") {
+        const evs: Event[] = json.decode(in.text.bytes)
+
+        return runEvents(evs, empty)
+    }
+
+    if (in.op == "events_try_destruct") {
+        const [err, evs]: [_, Event[]] = try json.decode(in.text)
+
+        if (err.is_not_null) {
+            return { ...empty, had_err: true }
+        }
+
+        return runEvents(evs, { ...empty, had_err: false })
+    }
+
+    if (in.op == "events_try") {
+        const maybe: Event[]? = json.tryDecode(in.text)
+
+        if (maybe.is_null) {
+            return { ...empty, try_ok: false }
+        }
+
+        return runEvents(maybe, { ...empty, try_ok: true })
+    }
+
+    if (in.op == "nested") {
+        const v: Nested = json.decode(in.text)
+
+        return runNested(v, empty)
+    }
+
+    if (in.op == "nested_try") {
+        const maybe: Nested? = json.tryDecode(in.text)
+
+        if (maybe.is_null) {
+            return { ...empty, try_ok: false }
+        }
+
+        return runNested(maybe, { ...empty, try_ok: true })
+    }
+
+    if (in.op == "empty_obj") {
+        const obj: EmptyObj = json.decode(in.text)
+
+        return {
+            ...empty,
+            compact: json.encode(obj),
+            pretty: json.encodePretty({ value: obj })
+        }
+    }
+
+    if (in.op == "node") {
+        const n: Node = json.decode(in.text)
+
+        return {
+            ...empty,
+            compact: json.encode(n),
+            count: n.children.length,
+            depth_val: n.val
+        }
+    }
+
+    if (in.op == "wide") {
+        const w: Wide70 = json.decode(in.text)
+
+        return {
+            ...empty,
+            compact: json.encode(w),
+            unsigned_sum: w.f0 + w.f1 + w.f68,
+            flag: w.f69
+        }
+    }
+
+    if (in.op == "encode_num") {
+        return { ...empty, compact: json.encode(in.num) }
+    }
+
+    if (in.op == "depth_encode") {
+        const empty_nodes: Node[] = []
+        const start: Node = { val: 0, children: empty_nodes }
+        const zero: u64 = 0
+
+        const built = loop(
+            { cur: start, i: zero },
+            {
+                while: s => s.i < 128,
+                next: s => {
+                    s.cur = { val: s.i + 1, children: [s.cur] }
+                    s.i += 1
+                }
+            }
+        )
+
+        return { ...empty, compact: json.encode(built.cur) }
+    }
+
+    if (in.op == "unit_shapes") {
+        const ss: Shape[] = [
+            Shape.Empty,
+            Shape.Circle(in.num),
+            Shape.Rect({ w: 3, h: 4 })
+        ]
+
+        const dec: Shape[] = json.decode(in.text)
+
+        return {
+            ...empty,
+            compact: json.encode(ss),
+            pretty: json.encode(dec),
+            count: dec.length
+        }
+    }
+
+    return empty
+}
+
+function statusName(s: Status): string {
+    return match s {
+        Status.Open => "Open",
+        Status.Closed => "Closed",
+        Status.Pending => "Pending"
+    }
+}
+
+function shapeName(s: Shape): string {
+    return match s {
+        Shape.Empty => "Empty",
+        Shape.Circle(_) => "Circle",
+        Shape.Rect(_) => "Rect"
+    }
+}
+
+function isEmptyObjOk(ignored: EmptyObj): bool {
+    return true
+}
+
+function runEvents(evs: Event[], empty: Output): Output {
+    if (evs.is_empty) {
+        return {
+            ...empty,
+            compact: json.encode(evs),
+            pretty: json.encodePretty({ value: evs }),
+            count: 0
+        }
+    }
+
+    const first = evs[0]
+
+    return {
+        ...empty,
+        compact: json.encode(evs),
+        pretty: json.encodePretty({ value: evs }),
+        count: evs.length,
+        first_id: first.id,
+        first_type: first.type,
+        first_created_at: first.created_at
+    }
+}
+
+function runNested(v: Nested, empty: Output): Output {
+    const [p_num, p_str] = v.pair
+
+    const jv_arr = match v.extra {
+        JsonValue.Array(_) => true,
+        _ => false
+    }
+
+    return {
+        ...empty,
+        compact: json.encode(v),
+        pretty: json.encodePretty({ value: v }),
+        count: v.events.length,
+        flag: v.flag,
+        big_i: v.big_i,
+        unsigned_sum: v.big_u,
+        ratio: v.ratio,
+        has_note: v.note.is_not_null,
+        note_val: v.note.or_empty,
+        has_num: v.num.is_not_null,
+        num_val: v.num.or_zero,
+        pair_num: p_num,
+        pair_str: p_str,
+        status_name: statusName(v.status),
+        shape_name: shapeName(v.shape),
+        map_hits: v.counts.get("alpha").or_zero,
+        jv_is_array: jv_arr
+    }
+}

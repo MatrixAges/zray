@@ -1,8 +1,9 @@
-import { AstPayloadOwnership } from "ast_rows"
+import { AstPayloadOwnership, StateValueMode } from "ast_rows"
 import { SystemOpKind } from "core/expression_table/kinds"
 import { requireAllocation } from "memory"
 
 import { sourceFlags } from "@/analysis/collections/workflow"
+import { collectSpans } from "@/analysis/transform/execute/rows"
 import { initialize } from "@/ast/context"
 import { effects } from "@/ast/rows"
 import { Representation } from "@ast/builder/types"
@@ -11,10 +12,13 @@ import {
     emitOrigin,
     emitPublish
 } from "@lower_state/emit"
+import { convertStateValue } from "@state_analysis/conversion"
 
+import { finishStored } from "../../aggregate/execute"
 import alignedSlice from "./aligned_slice"
 import atomic from "./atomic"
 import fixedArray from "./fixed_array"
+import lowerJsonCodec from "./json_codec"
 import pageRegion from "./page_region"
 
 import type { EmitState } from "@lower_state/emit"
@@ -36,6 +40,68 @@ export default function (in: Input): Output {
             emit,
             value: cursor.lowered[0]
         }
+    }
+
+    const is_json_dec =
+        op == SystemOpKind.JsonDecode || op == SystemOpKind.JsonTryDecode
+
+    const is_json_enc =
+        op == SystemOpKind.JsonEncode || op == SystemOpKind.JsonEncodePretty
+
+    if (is_json_dec || is_json_enc) {
+        const adapted = match {
+            cursor.arg_count.is_positive => convertJsonState(
+                emit,
+                expressions.types[expressions.extra[cursor.arg_start]],
+                cursor.lowered[0],
+                StateValueMode.Borrow
+            ),
+            _ => ({ emit, value: 0 })
+        }
+
+        const json_cursor: Cursor = match {
+            cursor.arg_count.is_positive => ({ ...cursor, lowered: [adapted.value] }),
+            _ => cursor
+        }
+
+        const json_out = lowerJsonCodec({
+            state: initialize(emitOrigin(adapted.emit)),
+            cursor: json_cursor,
+            id,
+            types,
+            expressions,
+            shared
+        })
+
+        requireAllocation(json_out.state.valid)
+
+        const json_pub = emitPublish({
+            state: adapted.emit,
+            publication: {
+                expression: {
+                    source: json_out.state.expressions,
+                    forms: json_out.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                },
+                statement: {
+                    source: json_out.state.statements,
+                    variables: json_out.state.variables,
+                    ownership: AstPayloadOwnership.Owned
+                },
+                effects: effects([json_out.state.serial, json_out.uses_allocator])
+            }
+        })
+
+        if (is_json_dec) {
+            return convertJsonState(
+                json_pub.state,
+                expressions.types[id],
+                json_out.root,
+                StateValueMode.Value
+            )
+        }
+
+        return { emit: json_pub.state, value: json_out.root }
     }
 
     const in_place = sourceFlags({ id, flags }).in_place
@@ -143,6 +209,63 @@ function dispatchDomain(domain_in: DomainInput): EmitResult {
         SystemOpKind.FixedArrayToArray => fixedArray(domain_in),
         _ => atomic(domain_in)
     }
+}
+
+function convertJsonState(
+    emit: EmitState,
+    type_id: u32,
+    value: u32,
+    mode: StateValueMode
+): Output {
+    if (!emit.lower.flags.state_active) {
+        return { emit, value }
+    }
+
+    const abi_ty = emitMaterialize({
+        state: emit,
+        type_id,
+        representation: Representation.AbiType
+    })
+
+    const state_ty = emitMaterialize({
+        state: abi_ty.state,
+        type_id,
+        representation: Representation.StateType
+    })
+
+    const skip_conv = !abi_ty.valid || !state_ty.valid || abi_ty.id == state_ty.id
+
+    if (skip_conv) {
+        return { emit: state_ty.state, value }
+    }
+
+    const res = convertStateValue({
+        state: state_ty.state,
+        type_id,
+        value,
+        mode,
+        bind: false,
+        ownership: null
+    })
+
+    const conv = res.conversion
+
+    const spanned = collectSpans({
+        emit: res.state,
+        starts: [],
+        counts: [],
+        parts: conv.parts,
+        last: conv.last,
+        at_tail: true,
+        declarations: false
+    })
+
+    return finishStored([
+        spanned.emit,
+        spanned.span,
+        conv.root,
+        null
+    ])
 }
 
 function materializeAbiType(emit: EmitState, type_id: u32): MaterializedAbi {

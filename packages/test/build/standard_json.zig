@@ -29,7 +29,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
 
     const compile = b.addRunArtifact(tool);
 
-    for ([_][]const u8{ "source", "library", "extended", "conformance" }) |route| {
+    for ([_][]const u8{ "source", "library", "extended", "conformance", "typed_pilot" }) |route| {
         const source = compile.addOutputFileArg(b.fmt("{s}.zig", .{route}));
         const types = compile.addOutputFileArg(b.fmt("{s}_abi.zig", .{route}));
         const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
@@ -58,6 +58,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             .root_module = b.createModule(.{
                 .root_source_file = if (corpus)
                     b.path("tests/standard/json/conformance_test.zig")
+                else if (std.mem.eql(u8, route, "typed_pilot"))
+                    b.path("tests/standard/json/typed_pilot_test.zig")
                 else if (std.mem.eql(u8, route, "extended"))
                     b.path("tests/standard/json/extended_test.zig")
                 else

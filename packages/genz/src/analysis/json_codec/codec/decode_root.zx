@@ -1,0 +1,56 @@
+import {
+    address,
+    expressionStatement,
+    identifier,
+    tryValue
+} from "@/ast/emit"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    decodeErrUnion,
+    returnExpr,
+    stmtPos
+} from "../ast"
+import emitDecodeCallExpr from "./decode_call_expr"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const ty_expr = s.source.abi_types[type_id]
+    const at_id = identifier(s.context, "j_at".bytes)
+    const at_ptr = address(s.context, at_id)
+
+    const dec_val = emitDecodeCallExpr(
+        s,
+        syms,
+        { type_id, at_ptr, depth_expr: syms.zero }
+    )
+
+    const out_id = identifier(s.context, "j_out".bytes)
+    const end_chk = tryValue(s.context, callId(s, "expectEnd", [syms.bytes_id, at_id]))
+    const body_start = stmtPos(s)
+
+    bindVar(s, { name: "j_at", type_expr: syms.usize_prim, value: syms.zero })
+    bindConst(s, { name: "j_out", value: dec_val })
+    expressionStatement(s.context, end_chk)
+    returnExpr(s, out_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "decode", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice }
+        ],
+        return_type: decodeErrUnion(s, ty_expr),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

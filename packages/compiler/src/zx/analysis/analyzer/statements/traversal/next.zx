@@ -3,6 +3,7 @@ import { scalar_bool } from "core/type_table/const"
 import { StatementKind } from "@frontend/parser/body"
 
 import { checkAnnotation } from "../../capability"
+import { destructureExpected } from "../../expressions/traversal/utilities/json"
 import { name as readName, reference } from "../../source"
 import { NameKind } from "../../source/state/model"
 import { writeSlot } from "../../stores"
@@ -182,6 +183,25 @@ export default function (in: Input): Output {
             node: statement.first,
             expected: scalar_bool,
             action: Action.Condition
+        })
+    }
+
+    if (statement.kind == StatementKind.Destructure && statement.annotation.is_not_zero) {
+        const destructured = destructureExpected({
+            state,
+            source: body.expression.source,
+            statement
+        })
+
+        if (destructured.state.diagnostic.message.is_not_empty) {
+            return { ...body, expression.state: destructured.state }
+        }
+
+        return request({
+            body: { ...body, expression.state: destructured.state },
+            node: statement.first,
+            expected: destructured.expected,
+            action: Action.Destructure
         })
     }
 

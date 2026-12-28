@@ -1,0 +1,184 @@
+import {
+    assignment,
+    binary,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    breakStmt,
+    callId,
+    decodeErrUnion,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos,
+    whileStmt
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitWsHelpers(mut s: State, syms: Symbols): void {
+    emitSkipWs(s, syms)
+    emitExpectEnd(s, syms)
+}
+
+function emitSkipWs(mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.context, "j_start".bytes)
+    const i_id = identifier(s.context, "j_i".bytes)
+    const b_id = identifier(s.context, "j_b".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const i_lt_len = binary(
+        s.context,
+        O.Less,
+        i_id,
+        bytes_len
+    )
+
+    const b_at_i = subscript(s.context, syms.bytes_id, i_id)
+
+    const fast_cond = binary(
+        s.context,
+        O.LogicalAnd,
+        i_lt_len,
+        binary(
+            s.context,
+            O.Greater,
+            b_at_i,
+            intLit(s, 32)
+        )
+    )
+
+    const not_ws_1 = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.NotEqual,
+            b_id,
+            intLit(s, 32)
+        ),
+        binary(
+            s.context,
+            O.NotEqual,
+            b_id,
+            intLit(s, 9)
+        )
+    )
+
+    const not_ws_2 = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.NotEqual,
+            b_id,
+            intLit(s, 10)
+        ),
+        binary(
+            s.context,
+            O.NotEqual,
+            b_id,
+            intLit(s, 13)
+        )
+    )
+
+    const not_ws = binary(
+        s.context,
+        O.LogicalAnd,
+        not_ws_1,
+        not_ws_2
+    )
+
+    const i_inc = binary(
+        s.context,
+        O.Add,
+        i_id,
+        syms.one
+    )
+
+    const fast_start = stmtPos(s)
+
+    returnExpr(s, i_id)
+
+    const fast_count = stmtPos(s) - fast_start
+    const brk_start = stmtPos(s)
+
+    breakStmt(s)
+
+    const brk_count = stmtPos(s) - brk_start
+    const lp_start = stmtPos(s)
+
+    bindConst(s, { name: "j_b", value: b_at_i })
+    ifStmt(s, { condition: not_ws, yes_start: brk_start, yes_count: brk_count })
+    assignment(s.context, i_id, i_inc)
+
+    const lp_count = stmtPos(s) - lp_start
+    const body_start = stmtPos(s)
+
+    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: start_id })
+    ifStmt(s, { condition: fast_cond, yes_start: fast_start, yes_count: fast_count })
+    whileStmt(s, { condition: i_lt_len, body_start: lp_start, body_count: lp_count })
+    returnExpr(s, i_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "skipWs",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim }
+        ],
+        return_type: syms.usize_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitExpectEnd(mut s: State, syms: Symbols): void {
+    const at_val = identifier(s.context, "j_at".bytes)
+    const ws_call = callId(s, "skipWs", [syms.bytes_id, at_val])
+    const end_id = identifier(s.context, "j_end".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const ne_end = binary(
+        s.context,
+        O.NotEqual,
+        end_id,
+        bytes_len
+    )
+
+    const err_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const err_count = stmtPos(s) - err_start
+    const body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_end", value: ws_call })
+    ifStmt(s, { condition: ne_end, yes_start: err_start, yes_count: err_count })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "expectEnd",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

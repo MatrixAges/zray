@@ -1,0 +1,274 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    call,
+    dereference,
+    discard,
+    field,
+    identifier,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import {
+    asType,
+    callId,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stdPath,
+    stmtPos
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export type SignedGuards = {
+    eof_start: u32,
+    ovf_start: u32,
+    type_start: u32,
+    inv_start: u32,
+    is_frac_or_exp: u32,
+    frac_err_start: u32,
+    neg_hit_start: u32,
+    neg_hit_count: u32,
+    zero_start: u32,
+    zero_count: u32,
+    neg_ret_start: u32,
+    neg_ret_count: u32,
+    pos_ret_start: u32,
+    pos_ret_count: u32
+}
+
+export default function (mut s: State, syms: Symbols): SignedGuards {
+    const at_deref = dereference(s.context, syms.at_id)
+    const start_id = identifier(s.context, "j_start".bytes)
+    const p_id = syms.p_id
+    const neg_id = identifier(s.context, "j_neg".bytes)
+    const mag_id = identifier(s.context, "j_mag".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_lt_len = binary(
+        s.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+
+    const p1 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const max_pos = intLit(s, 0x7FFFFFFFFFFFFFFF)
+    const max_neg = intLit(s, 0x8000000000000000)
+
+    const is_digit = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.GreaterEqual,
+            p_byte,
+            intLit(s, 48)
+        ),
+        binary(
+            s.context,
+            O.LessEqual,
+            p_byte,
+            intLit(s, 57)
+        )
+    )
+
+    const not_digit = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Less,
+            p_byte,
+            intLit(s, 48)
+        ),
+        binary(
+            s.context,
+            O.Greater,
+            p_byte,
+            intLit(s, 57)
+        )
+    )
+
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const ovf_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "IntegerOverflow"))
+
+    const type_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "IncorrectType"))
+
+    const inv_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const is_frac_or_exp = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Equal,
+            p_byte,
+            intLit(s, 46)
+        ),
+        binary(
+            s.context,
+            O.LogicalOr,
+            binary(
+                s.context,
+                O.Equal,
+                p_byte,
+                intLit(s, 101)
+            ),
+            binary(
+                s.context,
+                O.Equal,
+                p_byte,
+                intLit(s, 69)
+            )
+        )
+    )
+
+    const frac_err_start = stmtPos(s)
+
+    discard(
+        s.context,
+        tryValue(s.context, callId(s, "skipNumberAt", [syms.bytes_id, start_id]))
+    )
+
+    returnExpr(s, errLit(s, "IncorrectType"))
+
+    const neg_hit_start = stmtPos(s)
+
+    assignment(s.context, neg_id, syms.yes)
+    assignment(s.context, p_id, p1)
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s, { condition: not_digit, yes_start: inv_start, yes_count: 1 })
+
+    const neg_hit_count = stmtPos(s) - neg_hit_start
+    const zero_start = stmtPos(s)
+
+    assignment(s.context, p_id, p1)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_digit
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.LogicalAnd,
+            p_lt_len,
+            is_frac_or_exp
+        ),
+        yes_start: frac_err_start,
+        yes_count: 2
+    })
+
+    assignment(s.context, at_deref, p_id)
+    returnExpr(s, syms.zero)
+
+    const zero_count = stmtPos(s) - zero_start
+
+    const min_i64 = call(
+        s.context,
+        stdPath(s, ["math", "minInt"]),
+        [syms.i64_prim],
+        false
+    )
+
+    const neg_min_start = stmtPos(s)
+
+    returnExpr(s, min_i64)
+
+    const neg_ret_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            mag_id,
+            max_neg
+        ),
+        yes_start: neg_min_start,
+        yes_count: 1
+    })
+
+    returnExpr(
+        s,
+        unary(
+            s.context,
+            U.Negate,
+            asType(s, syms.i64_prim, builtin(s.context, B.IntCast, [mag_id]))
+        )
+    )
+
+    const neg_ret_count = stmtPos(s) - neg_ret_start
+    const pos_ret_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Greater,
+            mag_id,
+            max_pos
+        ),
+        yes_start: ovf_start,
+        yes_count: 1
+    })
+
+    returnExpr(s, asType(s, syms.i64_prim, builtin(s.context, B.IntCast, [mag_id])))
+
+    return {
+        eof_start,
+        ovf_start,
+        type_start,
+        inv_start,
+        is_frac_or_exp,
+        frac_err_start,
+        neg_hit_start,
+        neg_hit_count,
+        zero_start,
+        zero_count,
+        neg_ret_start,
+        neg_ret_count,
+        pos_ret_start,
+        pos_ret_count: stmtPos(s) - pos_ret_start
+    }
+}

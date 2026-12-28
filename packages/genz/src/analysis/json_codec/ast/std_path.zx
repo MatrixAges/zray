@@ -1,0 +1,22 @@
+import { builtin, field, text } from "@/ast/emit"
+import { ExpressionsBuiltinName, ExpressionsKind } from "@/printer/model"
+
+import type { State } from "../model"
+
+export default function (mut s: State, parts: string[]): u32 {
+    const std_lit = text(s.context, ExpressionsKind.String, "std".bytes)
+    const root = builtin(s.context, ExpressionsBuiltinName.Import, [std_lit])
+
+    const res = loop({ ctx: s.context, id: root, pos: 0 }, {
+        while: cur => cur.pos < parts.length,
+        next: cur => {
+            cur.id = field(mut cur.ctx, cur.id, parts[cur.pos].bytes)
+            cur.pos += 1
+        },
+        return: cur => cur
+    })
+
+    s.context = res.ctx
+
+    return res.id
+}

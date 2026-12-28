@@ -1,0 +1,296 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    dereference,
+    field,
+    identifier,
+    slice,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    bitCastAs,
+    breakStmt,
+    callId,
+    continueStmt,
+    ifStmt,
+    intLit,
+    readIntLe,
+    returnExpr,
+    stmtPos,
+    whileStmt
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.context, "j_start".bytes)
+    const p_id = syms.p_id
+    const v_id = identifier(s.context, "j_v".bytes)
+    const m_id = identifier(s.context, "j_m".bytes)
+    const w_id = identifier(s.context, "j_w".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+    const b_id = identifier(s.context, "j_b".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_plus_16 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.sixteen
+    )
+
+    const simd_cond = binary(
+        s.context,
+        O.LessEqual,
+        p_plus_16,
+        bytes_len
+    )
+
+    const tail16 = slice(s.context, { target: syms.bytes_id, start: p_id })
+
+    const win16 = slice(
+        s.context,
+        { target: tail16, start: syms.zero, end: syms.sixteen }
+    )
+
+    const m_q = bitCastAs(s, syms.u16_prim, binary(
+        s.context,
+        O.Equal,
+        v_id,
+        syms.vec_quote
+    ))
+
+    const m_b = bitCastAs(s, syms.u16_prim, binary(
+        s.context,
+        O.Equal,
+        v_id,
+        syms.vec_bs
+    ))
+
+    const m_c = bitCastAs(s, syms.u16_prim, binary(
+        s.context,
+        O.LessEqual,
+        bitCastAs(s, syms.vec16_i8, v_id),
+        syms.vec_ctrl_i8
+    ))
+
+    const m_all = binary(
+        s.context,
+        O.BitOr,
+        binary(
+            s.context,
+            O.BitOr,
+            m_q,
+            m_b
+        ),
+        m_c
+    )
+
+    const ctz_m_usize = asType(s, syms.usize_prim, builtin(s.context, B.Ctz, [m_id]))
+    const simd_no_hit_start = stmtPos(s)
+
+    assignment(s.context, p_id, p_plus_16)
+    continueStmt(s)
+
+    const simd_no_hit_count = stmtPos(s) - simd_no_hit_start
+    const simd_body_start = stmtPos(s)
+
+    bindConst(
+        s,
+        { name: "j_v", type_expr: syms.vec16_u8, value: dereference(s.context, win16) }
+    )
+
+    bindConst(s, { name: "j_m", type_expr: syms.u16_prim, value: m_all })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            m_id,
+            syms.zero
+        ),
+        yes_start: simd_no_hit_start,
+        yes_count: simd_no_hit_count
+    })
+
+    assignment(s.context, p_id, binary(
+        s.context,
+        O.Add,
+        p_id,
+        ctz_m_usize
+    ))
+
+    returnExpr(s, p_id)
+
+    const simd_body_count = stmtPos(s) - simd_body_start
+
+    const p_plus_8 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.eight
+    )
+
+    const swar_cond = binary(
+        s.context,
+        O.LessEqual,
+        p_plus_8,
+        bytes_len
+    )
+
+    const w_read = readIntLe(s, {
+        int_type: syms.u64_prim,
+        slice_expr: syms.bytes_id,
+        offset_expr: p_id,
+        width: 8
+    })
+
+    const ctz_h_byte = binary(
+        s.context,
+        O.ShiftRight,
+        builtin(s.context, B.Ctz, [h_id]),
+        intLit(s, 3)
+    )
+
+    const swar_hit_start = stmtPos(s)
+
+    returnExpr(s, binary(
+        s.context,
+        O.Add,
+        p_id,
+        asType(s, syms.usize_prim, ctz_h_byte)
+    ))
+
+    const swar_body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_w", value: w_read })
+    bindConst(s, { name: "j_h", value: callId(s, "stringHits8", [w_id]) })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            h_id,
+            syms.zero
+        ),
+        yes_start: swar_hit_start,
+        yes_count: 1
+    })
+
+    assignment(s.context, p_id, p_plus_8)
+
+    const swar_body_count = stmtPos(s) - swar_body_start
+
+    const p_lt_len = binary(
+        s.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const b_val = subscript(s.context, syms.bytes_id, p_id)
+
+    const tail_hit = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.LogicalOr,
+            binary(
+                s.context,
+                O.Equal,
+                b_id,
+                intLit(s, 34)
+            ),
+            binary(
+                s.context,
+                O.Equal,
+                b_id,
+                intLit(s, 92)
+            )
+        ),
+        binary(
+            s.context,
+            O.LogicalOr,
+            binary(
+                s.context,
+                O.Less,
+                b_id,
+                intLit(s, 32)
+            ),
+            binary(
+                s.context,
+                O.GreaterEqual,
+                b_id,
+                intLit(s, 128)
+            )
+        )
+    )
+
+    const tail_brk_start = stmtPos(s)
+
+    breakStmt(s)
+
+    const tail_body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_b", value: b_val })
+    ifStmt(s, { condition: tail_hit, yes_start: tail_brk_start, yes_count: 1 })
+
+    assignment(s.context, p_id, binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const tail_body_count = stmtPos(s) - tail_body_start
+    const body_start = stmtPos(s)
+
+    bindVar(s, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
+
+    whileStmt(
+        s,
+        {
+            condition: simd_cond,
+            body_start: simd_body_start,
+            body_count: simd_body_count
+        }
+    )
+
+    ifStmt(
+        s,
+        { condition: swar_cond, yes_start: swar_body_start, yes_count: swar_body_count }
+    )
+
+    whileStmt(
+        s,
+        { condition: p_lt_len, body_start: tail_body_start, body_count: tail_body_count }
+    )
+
+    returnExpr(s, p_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "scanStringFast",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim }
+        ],
+        return_type: syms.usize_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

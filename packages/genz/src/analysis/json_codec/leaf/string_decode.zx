@@ -1,0 +1,293 @@
+import {
+    assignment,
+    binary,
+    dereference,
+    field,
+    identifier,
+    slice,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    breakStmt,
+    callId,
+    decodeErrUnion,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stdCall,
+    stmtPos,
+    whileStmt
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitStringDecode(mut s: State, syms: Symbols): void {
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const from_id = identifier(s.context, "j_from".bytes)
+    const stop_id = identifier(s.context, "j_stop".bytes)
+    const esc_id = identifier(s.context, "j_esc".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const ws_call = callId(s, "skipWs", [syms.bytes_id, at_deref])
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+
+    const not_q = binary(
+        s.context,
+        O.NotEqual,
+        p_byte,
+        intLit(s, 34)
+    )
+
+    const p_plus_1 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const fast_call = callId(s, "scanStringFast", [syms.bytes_id, from_id])
+
+    const stop_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        stop_id,
+        bytes_len
+    )
+
+    const stop_byte = subscript(s.context, syms.bytes_id, stop_id)
+
+    const is_q = binary(
+        s.context,
+        O.Equal,
+        stop_byte,
+        intLit(s, 34)
+    )
+
+    const is_ctrl = binary(
+        s.context,
+        O.Less,
+        stop_byte,
+        intLit(s, 32)
+    )
+
+    const is_non_ascii = binary(
+        s.context,
+        O.GreaterEqual,
+        stop_byte,
+        intLit(s, 128)
+    )
+
+    const q_id = identifier(s.context, "j_q".bytes)
+
+    const q_lt_len = binary(
+        s.context,
+        O.Less,
+        q_id,
+        bytes_len
+    )
+
+    const q_byte = subscript(s.context, syms.bytes_id, q_id)
+
+    const q_is_q = binary(
+        s.context,
+        O.Equal,
+        q_byte,
+        intLit(s, 34)
+    )
+
+    const q_is_bs = binary(
+        s.context,
+        O.Equal,
+        q_byte,
+        intLit(s, 92)
+    )
+
+    const q_is_ctrl = binary(
+        s.context,
+        O.Less,
+        q_byte,
+        intLit(s, 32)
+    )
+
+    const na_slice = slice(
+        s.context,
+        { target: syms.bytes_id, start: stop_id, end: q_id }
+    )
+
+    const utf8_ok = stdCall(s, ["unicode", "utf8ValidateSlice"], [na_slice])
+
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const type_err_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "IncorrectType"))
+
+    const inv_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const fast_hit_start = stmtPos(s)
+
+    assignment(s.context, at_deref, binary(
+        s.context,
+        O.Add,
+        stop_id,
+        syms.one
+    ))
+
+    returnExpr(
+        s,
+        slice(s.context, { target: syms.bytes_id, start: from_id, end: stop_id })
+    )
+
+    const fast_hit_count = stmtPos(s) - fast_hit_start
+    const na_hit_start = stmtPos(s)
+
+    ifStmt(
+        s,
+        {
+            condition: unary(s.context, U.Not, utf8_ok),
+            yes_start: inv_start,
+            yes_count: 1
+        }
+    )
+
+    assignment(s.context, at_deref, binary(
+        s.context,
+        O.Add,
+        q_id,
+        syms.one
+    ))
+
+    returnExpr(s, slice(s.context, { target: syms.bytes_id, start: from_id, end: q_id }))
+
+    const na_hit_count = stmtPos(s) - na_hit_start
+    const na_bs_start = stmtPos(s)
+
+    assignment(s.context, esc_id, q_id)
+    breakStmt(s)
+
+    const na_bs_count = stmtPos(s) - na_bs_start
+    const na_lp_start = stmtPos(s)
+
+    ifStmt(s, { condition: q_is_q, yes_start: na_hit_start, yes_count: na_hit_count })
+    ifStmt(s, { condition: q_is_bs, yes_start: na_bs_start, yes_count: na_bs_count })
+    ifStmt(s, { condition: q_is_ctrl, yes_start: inv_start, yes_count: 1 })
+
+    assignment(s.context, q_id, binary(
+        s.context,
+        O.Add,
+        q_id,
+        syms.one
+    ))
+
+    const na_lp_count = stmtPos(s) - na_lp_start
+    const na_branch_start = stmtPos(s)
+
+    bindVar(s, { name: "j_q", type_expr: syms.usize_prim, value: stop_id })
+
+    whileStmt(
+        s,
+        { condition: q_lt_len, body_start: na_lp_start, body_count: na_lp_count }
+    )
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.GreaterEqual,
+            q_id,
+            bytes_len
+        ),
+        yes_start: eof_start,
+        yes_count: 1
+    })
+
+    const na_branch_count = stmtPos(s) - na_branch_start
+    const end_id = identifier(s.context, "j_end".bytes)
+
+    const end_stop = tryValue(
+        s.context,
+        callId(s, "scanEscapedStop", [syms.bytes_id, esc_id])
+    )
+
+    const dec_call = tryValue(
+        s.context,
+        callId(s, "decodeEscaped", [
+            syms.alloc_id,
+            syms.bytes_id,
+            from_id,
+            esc_id,
+            end_id
+        ])
+    )
+
+    const body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_p", value: ws_call })
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s, { condition: not_q, yes_start: type_err_start, yes_count: 1 })
+    bindConst(s, { name: "j_from", value: p_plus_1 })
+    bindConst(s, { name: "j_stop", value: fast_call })
+    ifStmt(s, { condition: stop_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s, { condition: is_q, yes_start: fast_hit_start, yes_count: fast_hit_count })
+    ifStmt(s, { condition: is_ctrl, yes_start: inv_start, yes_count: 1 })
+    bindVar(s, { name: "j_esc", type_expr: syms.usize_prim, value: stop_id })
+
+    ifStmt(
+        s,
+        {
+            condition: is_non_ascii,
+            yes_start: na_branch_start,
+            yes_count: na_branch_count
+        }
+    )
+
+    bindConst(s, { name: "j_end", value: end_stop })
+
+    assignment(s.context, at_deref, binary(
+        s.context,
+        O.Add,
+        end_id,
+        syms.one
+    ))
+
+    returnExpr(s, dec_call)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "readStringZeroCopy",
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr }
+        ],
+        return_type: decodeErrUnion(s, syms.u8_const_slice),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

@@ -1,0 +1,211 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
+import { binary, discard, expressionStatement, identifier, tryValue } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    addFn,
+    blockStmts,
+    enumLit,
+    errLit,
+    ifStmt,
+    intLit,
+    methodCall,
+    returnExpr,
+    selection,
+    stmtLen,
+    stmtPos,
+    strLitBytes
+} from "../ast"
+import emitEncodeStmt from "./encode_stmt"
+import isVoidType from "./is_void_type"
+import { escapeJsonKey, typeFnName } from "./names"
+
+import type { ArmSpec, State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const idx: u64 = type_id
+    const first: u64 = s.source.types.first[idx]
+    const count: u64 = s.source.types.second[idx]
+    const ty_expr = s.source.abi_types[idx]
+    const ind_id = identifier(s.context, "j_indent".bytes)
+    const pay_id = identifier(s.context, "j_pay".bytes)
+
+    const depth_next = binary(
+        s.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const depth_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "DepthLimitExceeded"))
+
+    const init_arms: ArmSpec[] = []
+
+    const built = loop({
+        i: 0,
+        has_payload: false,
+        arms: init_arms,
+        st: s
+    }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            const v_name = strings.copy(cur.st.source.types.field_names[first + cur.i])
+            const v_type = cur.st.source.types.field_types[first + cur.i]
+            const is_unit = isVoidType({ types: cur.st.source.types, id: v_type })
+
+            if (is_unit) {
+                const lit = strLitBytes(
+                    mut cur.st,
+                    bytes.concatAll(["\"".bytes, escapeJsonKey(v_name), "\"".bytes])
+                )
+
+                cur.arms = cur.arms.push({
+                    value: enumLit(mut cur.st, v_name),
+                    result: tryValue(
+                        mut cur.st.context,
+                        methodCall(
+                            mut cur.st,
+                            syms.buf_id,
+                            "putSlice",
+                            [syms.alloc_id, lit]
+                        )
+                    )
+                }).value
+            } else {
+                cur.has_payload = true
+                const arm_first = stmtLen(cur.st)
+                const lit = strLitBytes(
+                    mut cur.st,
+                    bytes.concatAll(["\"".bytes, escapeJsonKey(v_name), "\": ".bytes])
+                )
+
+                expressionStatement(
+                    mut cur.st.context,
+                    tryValue(
+                        mut cur.st.context,
+                        methodCall(
+                            mut cur.st,
+                            syms.buf_id,
+                            "putByte",
+                            [syms.alloc_id, intLit(mut cur.st, 123)]
+                        )
+                    )
+                )
+                expressionStatement(
+                    mut cur.st.context,
+                    tryValue(
+                        mut cur.st.context,
+                        methodCall(
+                            mut cur.st,
+                            syms.buf_id,
+                            "writeIndent",
+                            [syms.alloc_id, depth_next, ind_id]
+                        )
+                    )
+                )
+                expressionStatement(
+                    mut cur.st.context,
+                    tryValue(
+                        mut cur.st.context,
+                        methodCall(
+                            mut cur.st,
+                            syms.buf_id,
+                            "putSlice",
+                            [syms.alloc_id, lit]
+                        )
+                    )
+                )
+                emitEncodeStmt(mut cur.st, syms, {
+                    type_id: v_type,
+                    val_expr: pay_id,
+                    buf_ptr: syms.buf_id,
+                    depth_expr: depth_next,
+                    pretty: true,
+                    indent_expr: ind_id
+                })
+                expressionStatement(
+                    mut cur.st.context,
+                    tryValue(
+                        mut cur.st.context,
+                        methodCall(
+                            mut cur.st,
+                            syms.buf_id,
+                            "writeIndent",
+                            [syms.alloc_id, syms.depth_id, ind_id]
+                        )
+                    )
+                )
+                expressionStatement(
+                    mut cur.st.context,
+                    tryValue(
+                        mut cur.st.context,
+                        methodCall(
+                            mut cur.st,
+                            syms.buf_id,
+                            "putByte",
+                            [syms.alloc_id, intLit(mut cur.st, 125)]
+                        )
+                    )
+                )
+
+                cur.arms = cur.arms.push({
+                    value: enumLit(mut cur.st, v_name),
+                    capture: "j_pay",
+                    result: blockStmts(mut cur.st, arm_first)
+                }).value
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = built.st
+
+    const body_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            intLit(s, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    if (!built.has_payload) {
+        discard(s.context, ind_id)
+    }
+
+    if (count.is_zero) {
+        discard(s.context, syms.alloc_id)
+        discard(s.context, syms.buf_id)
+        discard(s.context, syms.val_id)
+    } else {
+        expressionStatement(s.context, selection(s, syms.val_id, built.arms))
+    }
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "encPretty", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        return_type: syms.encode_err_id,
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

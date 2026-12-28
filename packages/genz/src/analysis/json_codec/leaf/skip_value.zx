@@ -1,0 +1,202 @@
+import {
+    assignment,
+    binary,
+    dereference,
+    field,
+    fixedArray,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    decodeErrUnion,
+    ifElseStmt,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos,
+    strLit,
+    whileStmt
+} from "../ast"
+import buildSkipClose from "./skip_value_close"
+import emitScalarDispatch from "./skip_value_scalar"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const stack_id = identifier(s.context, "j_stack".bytes)
+    const sp_id = identifier(s.context, "j_sp".bytes)
+    const ch_id = identifier(s.context, "j_ch".bytes)
+    const stack_ty = fixedArray(s.context, intLit(s, 128), syms.u8_prim)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+
+    const sp_gt_0 = binary(
+        s.context,
+        O.Greater,
+        sp_id,
+        syms.zero
+    )
+
+    const plan = buildSkipClose(s, syms, stack_id)
+    const scalar_str = stmtPos(s)
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(s.context, callId(s, "skipStringAt", [syms.bytes_id, p_id]))
+    )
+
+    const scalar_t = stmtPos(s)
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(
+            s.context,
+            callId(s, "skipLiteral", [syms.bytes_id, p_id, strLit(s, "true")])
+        )
+    )
+
+    const scalar_f = stmtPos(s)
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(
+            s.context,
+            callId(s, "skipLiteral", [syms.bytes_id, p_id, strLit(s, "false")])
+        )
+    )
+
+    const scalar_n = stmtPos(s)
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(
+            s.context,
+            callId(s, "skipLiteral", [syms.bytes_id, p_id, strLit(s, "null")])
+        )
+    )
+
+    const scalar_num = stmtPos(s)
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(s.context, callId(s, "skipNumberAt", [syms.bytes_id, p_id]))
+    )
+
+    const ret_done = stmtPos(s)
+
+    assignment(s.context, at_deref, p_id)
+    returnExpr(s, null)
+
+    const scalar_start = emitScalarDispatch(s, ch_id, {
+        str_start: scalar_str,
+        t_start: scalar_t,
+        f_start: scalar_f,
+        n_start: scalar_n,
+        num_start: scalar_num,
+        tok_err_start: plan.tok_err_start
+    })
+
+    const arr_or_scalar = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 91)
+        ),
+        yes_start: plan.open_arr_start,
+        yes_count: plan.open_arr_count,
+        no_start: scalar_start,
+        no_count: 1
+    })
+
+    const outer_lp_start = stmtPos(s)
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s, { condition: p_ge_len, yes_start: plan.eof_start, yes_count: 1 })
+    bindConst(s, { name: "j_ch", value: p_byte })
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 123)
+        ),
+        yes_start: plan.open_obj_start,
+        yes_count: plan.open_obj_count,
+        no_start: arr_or_scalar,
+        no_count: 1
+    })
+
+    whileStmt(
+        s,
+        {
+            condition: sp_gt_0,
+            body_start: plan.close_lp_start,
+            body_count: plan.close_lp_count
+        }
+    )
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            sp_id,
+            syms.zero
+        ),
+        yes_start: ret_done,
+        yes_count: 2
+    })
+
+    const outer_lp_count = stmtPos(s) - outer_lp_start
+    const body_start = stmtPos(s)
+
+    bindVar(s, { name: "j_p", type_expr: syms.usize_prim, value: at_deref })
+    bindVar(s, { name: "j_stack", type_expr: stack_ty, value: syms.undef_val })
+    bindVar(s, { name: "j_sp", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileStmt(
+        s,
+        { condition: syms.yes, body_start: outer_lp_start, body_count: outer_lp_count }
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "skipValueAt",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

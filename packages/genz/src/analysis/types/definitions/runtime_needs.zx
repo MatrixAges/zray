@@ -4,6 +4,7 @@ import { Kind } from "core/type_table/model"
 
 import programNeedsArena from "../../arena_runtime/program_needs_arena"
 import programNeedsGrowth from "../../growth/declarations/program_needs_growth"
+import { programNeedsJsonCodec } from "../../json_codec"
 import { programHasMaps } from "../../map_runtime"
 import { programNeedsMem } from "../../mem_runtime"
 import programNeedsParallelMap from "../../parallel_map_runtime/program_needs_parallel_map"
@@ -124,6 +125,8 @@ export default function (in: Input): Output {
         }
     })
 
+    const json_codec_active = programNeedsJsonCodec(resolved_scan)
+
     const flags: bool[] = [
         growth_active,
         growth.mutate,
@@ -151,7 +154,8 @@ export default function (in: Input): Output {
         mem.order,
         mem.sort,
         mem.format_int,
-        in.has_stores
+        in.has_stores,
+        json_codec_active
     ]
 
     const mask: u32 = 1

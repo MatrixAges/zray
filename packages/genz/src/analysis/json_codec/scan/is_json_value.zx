@@ -1,0 +1,48 @@
+import bytes from "std:bytes"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = { types: TypeTable, id: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const idx: u64 = in.id
+
+    if (idx >= in.types.kinds.length) {
+        return false
+    }
+
+    if (kind(in.types.kinds[idx]) != Kind.TaggedUnion || in.types.second[idx] != 6) {
+        return false
+    }
+
+    const lbl = in.types.labels[idx].bytes
+
+    const label_ok =
+        lbl.length >= 9 && bytes.startsWithText(lbl, lbl.length - 9, "JsonValue")
+
+    if (!label_ok) {
+        return false
+    }
+
+    const first: u64 = in.types.first[idx]
+
+    if (first + 6 > in.types.field_names.length) {
+        return false
+    }
+
+    const names = in.types.field_names
+    const n0 = names[first] == "Null"
+    const n1 = names[first + 1] == "Bool"
+    const n2 = names[first + 2] == "Number"
+    const n3 = names[first + 3] == "String"
+    const n4 = names[first + 4] == "Array"
+    const n5 = names[first + 5] == "Object"
+    const ok_a = n0 && n1 && n2
+    const ok_b = n3 && n4 && n5
+
+    return ok_a && ok_b
+}

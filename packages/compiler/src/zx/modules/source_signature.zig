@@ -158,6 +158,34 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     };
 
     try publishSourceCapabilitiesAndHooks(project, frame, signature, type_table);
+
+    if (@import("standard_sources.zig").isJsonEntry(project.units[frame.index].path)) {
+        signature.members = try appendJsonSignatureMembers(project.allocator, signature.members);
+    }
+}
+
+fn appendJsonSignatureMembers(allocator: std.mem.Allocator, existing: []const Member) std.mem.Allocator.Error![]const Member {
+    var list: std.ArrayList(Member) = .empty;
+
+    try list.appendSlice(allocator, existing);
+
+    for (@import("function_import.zig").Intrinsic.json_entries) |entry| {
+        const present = for (list.items) |m| {
+            if (std.mem.eql(u8, m.name, entry.name)) break true;
+        } else false;
+
+        if (!present) {
+            try list.append(allocator, .{
+                .name = try allocator.dupe(u8, entry.name),
+                .kind = .intrinsic,
+                .ports = .{ .input_type = Types.scalarId(.void), .output_type = Types.scalarId(.void) },
+                .source = "",
+                .has_store = false,
+            });
+        }
+    }
+
+    return list.items;
 }
 
 fn publishSourceCapabilitiesAndHooks(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result, type_table: *const ir.TypeStorage) zx.Error!void {

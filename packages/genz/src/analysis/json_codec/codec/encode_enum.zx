@@ -1,0 +1,103 @@
+import bytes from "std:bytes"
+import strings from "std:string"
+
+import { discard, identifier } from "@/ast/emit"
+
+import {
+    addFn,
+    enumLit,
+    methodCall,
+    returnExpr,
+    selection,
+    stmtPos,
+    strLitBytes
+} from "../ast"
+import { escapeJsonKey, typeFnName } from "./names"
+
+import type { ArmSpec, FieldSpec, State, Symbols } from "../model"
+
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: { type_id: u32, pretty: bool }
+): void {
+    const idx: u64 = spec.type_id
+    const first: u64 = s.source.types.first[idx]
+    const count: u64 = s.source.types.second[idx]
+    const ty_expr = s.source.abi_types[idx]
+
+    const init_arms: ArmSpec[] = []
+
+    const res_arms = loop({ i: 0, out: init_arms, st: s }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            const name = strings.copy(cur.st.source.types.names[first + cur.i])
+            const lit_bytes = bytes.concatAll([
+                "\"".bytes,
+                escapeJsonKey(name),
+                "\"".bytes
+            ])
+            const lit = strLitBytes(mut cur.st, lit_bytes)
+
+            cur.out = cur.out.push({
+                value: enumLit(mut cur.st, name),
+                result: methodCall(
+                    mut cur.st,
+                    syms.buf_id,
+                    "putSlice",
+                    [syms.alloc_id, lit]
+                )
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_arms.st
+
+    const arms = res_arms.out
+
+    const body_start = stmtPos(s)
+
+    discard(s.context, syms.depth_id)
+
+    if (spec.pretty) {
+        discard(s.context, identifier(s.context, "j_indent".bytes))
+    }
+
+    if (count.is_zero) {
+        discard(s.context, syms.alloc_id)
+        discard(s.context, syms.buf_id)
+        discard(s.context, syms.val_id)
+    } else {
+        returnExpr(s, selection(s, syms.val_id, arms))
+    }
+
+    const body_count = stmtPos(s) - body_start
+
+    const params: FieldSpec[] = match {
+        spec.pretty => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        _ => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim }
+        ]
+    }
+
+    addFn(s, {
+        name: typeFnName({ prefix: spec.pretty ? "encPretty" : "enc", id: spec.type_id }),
+        params,
+        return_type: syms.encode_err_id,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

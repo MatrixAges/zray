@@ -1,0 +1,243 @@
+import integers from "std:integer"
+
+import {
+    assignment,
+    binary,
+    builtin,
+    conditional,
+    expressionStatement,
+    field,
+    fixedArray,
+    identifier,
+    slice,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    containerType,
+    encodeErrUnion,
+    ifElseStmt,
+    ifStmt,
+    intLit,
+    methodCall,
+    returnExpr,
+    stmtPos,
+    whileStmt,
+    wrapper
+} from "../ast"
+import emitEncBufEscByte from "./enc_buf_esc_byte"
+import emitEncBufFinish from "./enc_buf_finish"
+import emitEncBufFloat from "./enc_buf_float"
+import emitEncBufNum from "./enc_buf_num"
+import emitEncBufPut from "./enc_buf_put"
+import emitEncBufWrite from "./enc_buf_write"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEncBuf(mut s: State, syms: Symbols): u32 {
+    const decls_start =
+        s.source.declaration_base + integers.narrow(s.declarations.tags.length)
+
+    emitDeinit(s, syms)
+    emitEnsure(s, syms)
+    emitEncBufPut(s, syms)
+    emitEncBufEscByte(s, syms)
+    emitEncBufWrite(s, syms)
+    emitEncBufFinish(s, syms)
+    emitEncBufNum(s, syms)
+    emitEncBufFloat(s, syms)
+
+    const decls_count = (
+        - s.source.declaration_base
+        - add integers.narrow(s.declarations.tags.length)
+        - sub decls_start
+    )
+
+    const stack_ty = fixedArray(s.context, intLit(s, 256), syms.u8_prim)
+    const opt_heap = wrapper(s, K.OptionalType, syms.u8_slice)
+
+    return containerType(s, {
+        fields: [
+            { name: "stack", value: stack_ty, default_value: syms.undef_val },
+            { name: "heap", value: opt_heap, default_value: syms.null_val },
+            { name: "len", value: syms.usize_prim, default_value: syms.zero },
+            { name: "cap", value: syms.usize_prim, default_value: intLit(s, 256) }
+        ],
+        decls_start,
+        decls_count
+    })
+}
+
+function emitDeinit(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const self_heap = field(s.context, self_id, "heap".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+
+    const free_call = methodCall(
+        s,
+        syms.alloc_id,
+        "free",
+        [h_id]
+    )
+
+    const yes_start = stmtPos(s)
+
+    expressionStatement(s.context, free_call)
+
+    const body_start = stmtPos(s)
+    const deinit_no = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: self_heap,
+        yes_start,
+        yes_count: 1,
+        no_start: deinit_no,
+        no_count: 0,
+        capture: "j_h"
+    })
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "deinit",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type }
+        ],
+        return_type: syms.void_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitEnsure(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const extra_id = identifier(s.context, "j_extra".bytes)
+    const self_len = field(s.context, self_id, "len".bytes)
+    const self_cap = field(s.context, self_id, "cap".bytes)
+    const self_heap = field(s.context, self_id, "heap".bytes)
+    const self_stack = field(s.context, self_id, "stack".bytes)
+    const ncap_id = identifier(s.context, "j_ncap".bytes)
+    const need_id = identifier(s.context, "j_need".bytes)
+    const nbuf_id = identifier(s.context, "j_nbuf".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+    const h_free = identifier(s.context, "j_hf".bytes)
+
+    const avail = binary(
+        s.context,
+        O.Subtract,
+        self_cap,
+        self_len
+    )
+
+    const fits = binary(
+        s.context,
+        O.LessEqual,
+        extra_id,
+        avail
+    )
+
+    const need_val = binary(
+        s.context,
+        O.Add,
+        self_len,
+        extra_id
+    )
+
+    const dbl_cond = binary(
+        s.context,
+        O.Less,
+        ncap_id,
+        need_id
+    )
+
+    const alloc_call = tryValue(s.context, methodCall(
+        s,
+        syms.alloc_id,
+        "alloc",
+        [syms.u8_prim, ncap_id]
+    ))
+
+    const cur_slc = conditional(s.context, {
+        condition: self_heap,
+        capture: "j_h",
+        yes: slice(s.context, { target: h_id, start: syms.zero, end: self_len }),
+        no: slice(s.context, { target: self_stack, start: syms.zero, end: self_len })
+    })
+
+    const dst_slc = slice(s.context, { target: nbuf_id, start: syms.zero, end: self_len })
+    const copy_call = builtin(s.context, B.Memcpy, [dst_slc, cur_slc])
+
+    const free_old = methodCall(
+        s,
+        syms.alloc_id,
+        "free",
+        [h_free]
+    )
+
+    const ret_ok = stmtPos(s)
+
+    returnExpr(s, null)
+
+    const dbl_start = stmtPos(s)
+
+    assignment(s.context, ncap_id, binary(
+        s.context,
+        O.Multiply,
+        ncap_id,
+        syms.two
+    ))
+
+    const free_start = stmtPos(s)
+
+    expressionStatement(s.context, free_old)
+
+    const body_start = stmtPos(s)
+
+    ifStmt(s, { condition: fits, yes_start: ret_ok, yes_count: 1 })
+    bindConst(s, { name: "j_need", value: need_val })
+    bindVar(s, { name: "j_ncap", type_expr: syms.usize_prim, value: self_cap })
+    whileStmt(s, { condition: dbl_cond, body_start: dbl_start, body_count: 1 })
+    bindConst(s, { name: "j_nbuf", value: alloc_call })
+    expressionStatement(s.context, copy_call)
+
+    const ensure_no = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: self_heap,
+        yes_start: free_start,
+        yes_count: 1,
+        no_start: ensure_no,
+        no_count: 0,
+        capture: "j_hf"
+    })
+
+    assignment(s.context, self_heap, nbuf_id)
+    assignment(s.context, self_cap, field(s.context, nbuf_id, "len".bytes))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "ensure",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_extra", value: syms.usize_prim }
+        ],
+        return_type: encodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

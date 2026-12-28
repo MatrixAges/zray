@@ -1,0 +1,358 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    dereference,
+    expressionStatement,
+    identifier,
+    slice,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    asType,
+    bindConst,
+    bindVar,
+    callId,
+    catchScope,
+    decodeErrUnion,
+    enumLit,
+    errLit,
+    ifElseStmt,
+    ifStmt,
+    intLit,
+    returnExpr,
+    selection,
+    stdCall,
+    stmtPos
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEscapeUnit(mut s: State, syms: Symbols): void {
+    const pos_id = identifier(s.context, "j_pos".bytes)
+    const stop_id = identifier(s.context, "j_stop".bytes)
+    const out_id = identifier(s.context, "j_out".bytes)
+    const out_at_id = identifier(s.context, "j_out_at".bytes)
+    const out_at_deref = dereference(s.context, out_at_id)
+    const pos_deref = dereference(s.context, pos_id)
+
+    const esc_idx = binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        syms.one
+    )
+
+    const esc_oob = binary(
+        s.context,
+        O.GreaterEqual,
+        esc_idx,
+        stop_id
+    )
+
+    const esc_ch = subscript(s.context, syms.bytes_id, esc_idx)
+    const simple_byte = simpleEscapeByte(s)
+    const sb_id = identifier(s.context, "j_sb".bytes)
+
+    const is_simple = binary(
+        s.context,
+        O.NotEqual,
+        sb_id,
+        syms.zero
+    )
+
+    const out_slot = subscript(s.context, out_id, out_at_deref)
+
+    const cp1_idx = binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        syms.two
+    )
+
+    const cp1_call = tryValue(s.context, callId(s, "parseHex4", [syms.bytes_id, cp1_idx]))
+    const cp1_id = identifier(s.context, "j_cp1".bytes)
+    const cp_id = identifier(s.context, "j_cp".bytes)
+    const u21_prim = builtin(s.context, B.Int, [enumLit(s, "unsigned"), intLit(s, 21)])
+
+    const cp1_hi = inRange16(
+        s,
+        cp1_id,
+        0xD800,
+        0xDBFF
+    )
+
+    const cp1_lo = inRange16(
+        s,
+        cp1_id,
+        0xDC00,
+        0xDFFF
+    )
+
+    const p6 = binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        intLit(s, 6)
+    )
+
+    const p7 = binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        intLit(s, 7)
+    )
+
+    const p8 = binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        syms.eight
+    )
+
+    const p12 = binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        intLit(s, 12)
+    )
+
+    const bad_pair_hdr = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Greater,
+            p12,
+            stop_id
+        ),
+        binary(
+            s.context,
+            O.LogicalOr,
+            binary(
+                s.context,
+                O.NotEqual,
+                subscript(s.context, syms.bytes_id, p6),
+                intLit(s, 92)
+            ),
+            binary(
+                s.context,
+                O.NotEqual,
+                subscript(s.context, syms.bytes_id, p7),
+                intLit(s, 117)
+            )
+        )
+    )
+
+    const cp2_call = tryValue(s.context, callId(s, "parseHex4", [syms.bytes_id, p8]))
+    const cp2_id = identifier(s.context, "j_cp2".bytes)
+
+    const bad_cp2 = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Less,
+            cp2_id,
+            intLit(s, 0xDC00)
+        ),
+        binary(
+            s.context,
+            O.Greater,
+            cp2_id,
+            intLit(s, 0xDFFF)
+        )
+    )
+
+    const hi_part = binary(
+        s.context,
+        O.ShiftLeft,
+        asType(s, u21_prim, binary(
+            s.context,
+            O.Subtract,
+            cp1_id,
+            intLit(s, 0xD800)
+        )),
+        intLit(s, 10)
+    )
+
+    const lo_part = asType(s, u21_prim, binary(
+        s.context,
+        O.Subtract,
+        cp2_id,
+        intLit(s, 0xDC00)
+    ))
+
+    const combined_cp = binary(
+        s.context,
+        O.Add,
+        intLit(s, 0x10000),
+        binary(
+            s.context,
+            O.Add,
+            hi_part,
+            lo_part
+        )
+    )
+
+    const out_tail = slice(s.context, { target: out_id, start: out_at_deref })
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const simple_start = stmtPos(s)
+
+    assignment(s.context, out_slot, sb_id)
+
+    assignment(s.context, out_at_deref, binary(
+        s.context,
+        O.Add,
+        out_at_deref,
+        syms.one
+    ))
+
+    assignment(s.context, pos_deref, binary(
+        s.context,
+        O.Add,
+        pos_deref,
+        syms.two
+    ))
+
+    returnExpr(s, null)
+
+    const simple_count = stmtPos(s) - simple_start
+    const inv_u_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidUnicodeEscape"))
+
+    const hi_start = stmtPos(s)
+
+    ifStmt(s, { condition: bad_pair_hdr, yes_start: inv_u_start, yes_count: 1 })
+    bindConst(s, { name: "j_cp2", value: cp2_call })
+    ifStmt(s, { condition: bad_cp2, yes_start: inv_u_start, yes_count: 1 })
+    assignment(s.context, cp_id, combined_cp)
+    assignment(s.context, pos_deref, p12)
+
+    const hi_count = stmtPos(s) - hi_start
+    const plain_u_start = stmtPos(s)
+
+    ifStmt(s, { condition: cp1_lo, yes_start: inv_u_start, yes_count: 1 })
+    assignment(s.context, pos_deref, p6)
+
+    const plain_u_count = stmtPos(s) - plain_u_start
+    const utf8_enc_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidUnicodeEscape"))
+
+    const utf8_len = catchScope(
+        s,
+        {
+            value: stdCall(s, ["unicode", "utf8Encode"], [cp_id, out_tail]),
+            start: utf8_enc_err,
+            count: 1
+        }
+    )
+
+    const body_start = stmtPos(s)
+
+    ifStmt(s, { condition: esc_oob, yes_start: eof_start, yes_count: 1 })
+    bindConst(s, { name: "j_c", value: esc_ch })
+    bindConst(s, { name: "j_sb", type_expr: syms.u8_prim, value: simple_byte })
+    ifStmt(s, { condition: is_simple, yes_start: simple_start, yes_count: simple_count })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            identifier(s.context, "j_c".bytes),
+            intLit(s, 117)
+        ),
+        yes_start: eof_start,
+        yes_count: 1
+    })
+
+    bindConst(s, { name: "j_cp1", value: cp1_call })
+    bindVar(s, { name: "j_cp", type_expr: u21_prim, value: asType(s, u21_prim, cp1_id) })
+
+    ifElseStmt(s, {
+        condition: cp1_hi,
+        yes_start: hi_start,
+        yes_count: hi_count,
+        no_start: plain_u_start,
+        no_count: plain_u_count
+    })
+
+    assignment(
+        s.context,
+        out_at_deref,
+        binary(
+            s.context,
+            O.Add,
+            out_at_deref,
+            utf8_len
+        )
+    )
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "decodeEscapeUnit",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_pos", value: syms.usize_ptr },
+            { name: "j_stop", value: syms.usize_prim },
+            { name: "j_out", value: syms.u8_slice },
+            { name: "j_out_at", value: syms.usize_ptr }
+        ],
+        return_type: decodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: false
+    })
+}
+
+function simpleEscapeByte(mut s: State): u32 {
+    return selection(s, identifier(s.context, "j_c".bytes), [
+        { value: intLit(s, 34), result: intLit(s, 34) },
+        { value: intLit(s, 92), result: intLit(s, 92) },
+        { value: intLit(s, 47), result: intLit(s, 47) },
+        { value: intLit(s, 98), result: intLit(s, 8) },
+        { value: intLit(s, 102), result: intLit(s, 12) },
+        { value: intLit(s, 110), result: intLit(s, 10) },
+        { value: intLit(s, 114), result: intLit(s, 13) },
+        { value: intLit(s, 116), result: intLit(s, 9) },
+        { result: intLit(s, 0) }
+    ])
+}
+
+function inRange16(
+    mut s: State,
+    val: u32,
+    lo: u64,
+    hi: u64
+): u32 {
+    return binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.GreaterEqual,
+            val,
+            intLit(s, lo)
+        ),
+        binary(
+            s.context,
+            O.LessEqual,
+            val,
+            intLit(s, hi)
+        )
+    )
+}

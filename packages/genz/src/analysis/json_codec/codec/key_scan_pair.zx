@@ -1,0 +1,119 @@
+import {
+    assignment,
+    binary,
+    address,
+    conditional,
+    field,
+    identifier,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O} from "@/printer/model"
+
+import {
+    callId,
+    errLit,
+    intLit,
+    returnExpr,
+    stmtPos
+} from "../ast"
+import { emitLengthSwitch } from "./word_match"
+
+import type { State, Symbols } from "../model"
+
+export type KeyScanPlan = {
+    eof: u32,
+    not_str: u32,
+    plain_yes: u32,
+    plain_no: u32,
+    hit_expr: u32
+}
+
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: {
+        keys: { key: u8[], slot: u64 }[],
+        miss_val: u64,
+        err_not_str: string
+    }
+): KeyScanPlan {
+    const klo_id = identifier(s.context, "j_klo".bytes)
+    const klen_id = identifier(s.context, "j_klen".bytes)
+    const kslice_id = identifier(s.context, "j_kslice".bytes)
+    const plain_id = identifier(s.context, "j_plain".bytes)
+    const span_id = identifier(s.context, "j_span".bytes)
+    const kbase_id = identifier(s.context, "j_kbase".bytes)
+    const p_addr = address(s.context, syms.p_id)
+    const eof = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const not_str = stmtPos(s)
+
+    returnExpr(s, errLit(s, spec.err_not_str))
+
+    const plain_yes = stmtPos(s)
+
+    assignment(s.context, klo_id, field(s.context, span_id, "lo".bytes))
+    assignment(s.context, klen_id, field(s.context, span_id, "len".bytes))
+
+    const plain_no = stmtPos(s)
+
+    assignment(
+        s.context,
+        kslice_id,
+        tryValue(
+            s.context,
+            callId(s, "readStringZeroCopy", [syms.alloc_id, syms.bytes_id, p_addr])
+        )
+    )
+
+    assignment(s.context, klen_id, field(s.context, kslice_id, "len".bytes))
+    assignment(s.context, plain_id, syms.no)
+
+    const kbase_len = field(s.context, kbase_id, "len".bytes)
+
+    const k_bounds = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.LessEqual,
+            klo_id,
+            kbase_len
+        ),
+        binary(
+            s.context,
+            O.GreaterEqual,
+            binary(
+                s.context,
+                O.Subtract,
+                kbase_len,
+                klo_id
+            ),
+            klen_id
+        )
+    )
+
+    const sw = emitLengthSwitch(s, syms, {
+        base_slice: kbase_id,
+        offset_expr: klo_id,
+        len_expr: klen_id,
+        keys: spec.keys,
+        miss_expr: intLit(s, spec.miss_val)
+    })
+
+    const hit_expr = conditional(
+        s.context,
+        { condition: k_bounds, yes: sw, no: intLit(s, spec.miss_val) }
+    )
+
+    return {
+        eof,
+        not_str,
+        plain_yes,
+        plain_no,
+        hit_expr
+    }
+}

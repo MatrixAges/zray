@@ -11,6 +11,7 @@ import type {
     ArenaExtra,
     ExpressionState,
     GrowthExtra,
+    JsonCodecExtra,
     MapExtra,
     MergedExpressions,
     TypeDefinitionsExpressions
@@ -23,7 +24,8 @@ export enum ExpressionChunk {
     Context(ContextExpressions),
     Growth(ContextExpressions & { extra: GrowthExtra }),
     Map(ContextExpressions & { extra: MapExtra }),
-    Arena(ContextExpressions & { extra: ArenaExtra })
+    Arena(ContextExpressions & { extra: ArenaExtra }),
+    JsonCodec(ContextExpressions & { extra: JsonCodecExtra })
 }
 
 export type Input = { state: ExpressionState, chunk: ExpressionChunk }
@@ -36,7 +38,8 @@ export default function (in: Input): Output {
         ExpressionChunk.Context(c) => c.expressions.tags,
         ExpressionChunk.Growth(g) => g.expressions.tags,
         ExpressionChunk.Map(m) => m.expressions.tags,
-        ExpressionChunk.Arena(a) => a.expressions.tags
+        ExpressionChunk.Arena(a) => a.expressions.tags,
+        ExpressionChunk.JsonCodec(j) => j.expressions.tags
     }
 
     if (tags.is_empty) {
@@ -48,7 +51,8 @@ export default function (in: Input): Output {
         ExpressionChunk.Context(c) => c.expressions.offsets,
         ExpressionChunk.Growth(g) => g.expressions.offsets,
         ExpressionChunk.Map(m) => m.expressions.offsets,
-        ExpressionChunk.Arena(a) => a.expressions.offsets
+        ExpressionChunk.Arena(a) => a.expressions.offsets,
+        ExpressionChunk.JsonCodec(j) => j.expressions.offsets
     }
 
     const indices = tags.map(tag => exprTagIndex(tag)).value
@@ -87,6 +91,13 @@ export default function (in: Input): Output {
                 forms: a.forms
             }),
             extra: ExtraPayload.Arena(a.extra)
+        }),
+        ExpressionChunk.JsonCodec(j) => mergeExtraPayload({
+            table: mergeFormsPayload({
+                table: mergeExpressionRows({ table: with_headers, rows: j.expressions }),
+                forms: j.forms
+            }),
+            extra: ExtraPayload.JsonCodec(j.extra)
         })
     }
 

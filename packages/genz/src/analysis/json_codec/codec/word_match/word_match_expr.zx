@@ -1,0 +1,259 @@
+import { binary, subscript } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { intLit, readIntLe } from "../../ast"
+import { literalWordLe } from "../names"
+
+import type { State, Symbols } from "../../model"
+
+export default function emitWordMatchExpr(
+    mut s: State,
+    syms: Symbols,
+    spec: { slice_expr: u32, offset_expr: u32, lit: u8[] }
+): u32 {
+    const len = spec.lit.length
+
+    if (len.is_zero) {
+        return syms.yes
+    }
+
+    if (len == 1) {
+        return binary(
+            s.context,
+            O.Equal,
+            subscript(s.context, spec.slice_expr, spec.offset_expr),
+            intLit(s, spec.lit[0])
+        )
+    }
+
+    if (len == 2) {
+        const w = readIntLe(s, {
+            int_type: syms.u16_prim,
+            slice_expr: spec.slice_expr,
+            offset_expr: spec.offset_expr,
+            width: 2
+        })
+
+        return binary(
+            s.context,
+            O.Equal,
+            w,
+            intLit(s, literalWordLe({ data: spec.lit, offset: 0, width: 2 }))
+        )
+    }
+
+    if (len == 3) {
+        const w = readIntLe(s, {
+            int_type: syms.u16_prim,
+            slice_expr: spec.slice_expr,
+            offset_expr: spec.offset_expr,
+            width: 2
+        })
+
+        const eq_lo = binary(
+            s.context,
+            O.Equal,
+            w,
+            intLit(s, literalWordLe({ data: spec.lit, offset: 0, width: 2 }))
+        )
+
+        const idx2 = binary(
+            s.context,
+            O.Add,
+            spec.offset_expr,
+            syms.two
+        )
+
+        const eq_hi = binary(
+            s.context,
+            O.Equal,
+            subscript(s.context, spec.slice_expr, idx2),
+            intLit(s, spec.lit[2])
+        )
+
+        return binary(
+            s.context,
+            O.LogicalAnd,
+            eq_lo,
+            eq_hi
+        )
+    }
+
+    if (len <= 7) {
+        return emitOverlapMatch(s, syms, { ...spec, width: 4, int_type: syms.u32_prim })
+    }
+
+    if (len <= 16) {
+        return emitOverlapMatch(s, syms, { ...spec, width: 8, int_type: syms.u64_prim })
+    }
+
+    return emitChainMatch(s, syms, spec)
+}
+
+function emitOverlapMatch(
+    mut s: State,
+    syms: Symbols,
+    spec: {
+        slice_expr: u32,
+        offset_expr: u32,
+        lit: u8[],
+        width: u32,
+        int_type: u32
+    }
+): u32 {
+    const len = spec.lit.length
+    const w0 = literalWordLe({ data: spec.lit, offset: 0, width: spec.width })
+
+    const r0 = readIntLe(s, {
+        int_type: spec.int_type,
+        slice_expr: spec.slice_expr,
+        offset_expr: spec.offset_expr,
+        width: spec.width
+    })
+
+    if (len == spec.width) {
+        return binary(
+            s.context,
+            O.Equal,
+            r0,
+            intLit(s, w0)
+        )
+    }
+
+    const tail_off = len - spec.width
+    const w1 = literalWordLe({ data: spec.lit, offset: tail_off, width: spec.width })
+
+    const r1 = readIntLe(s, {
+        int_type: spec.int_type,
+        slice_expr: spec.slice_expr,
+        offset_expr: binary(
+            s.context,
+            O.Add,
+            spec.offset_expr,
+            intLit(s, tail_off)
+        ),
+        width: spec.width
+    })
+
+    const x0 = binary(
+        s.context,
+        O.BitXor,
+        r0,
+        intLit(s, w0)
+    )
+
+    const x1 = binary(
+        s.context,
+        O.BitXor,
+        r1,
+        intLit(s, w1)
+    )
+
+    return binary(
+        s.context,
+        O.Equal,
+        binary(
+            s.context,
+            O.BitOr,
+            x0,
+            x1
+        ),
+        syms.zero
+    )
+}
+
+function emitChainMatch(
+    mut s: State,
+    syms: Symbols,
+    spec: { slice_expr: u32, offset_expr: u32, lit: u8[] }
+): u32 {
+    const len = spec.lit.length
+
+    const init_acc: u32? = null
+
+    const res_head = loop({ off: 0, acc: init_acc, st: s }, {
+        while: cur => cur.off + 8 < len,
+        next: cur => {
+            const addr = match {
+                cur.off.is_zero => spec.offset_expr,
+                _ => binary(
+                    mut cur.st.context,
+                    O.Add,
+                    spec.offset_expr,
+                    intLit(mut cur.st, cur.off)
+                )
+            }
+
+            const r = readIntLe(mut cur.st, {
+                int_type: syms.u64_prim,
+                slice_expr: spec.slice_expr,
+                offset_expr: addr,
+                width: 8
+            })
+
+            const x = binary(
+                mut cur.st.context,
+                O.BitXor,
+                r,
+                intLit(
+                    mut cur.st,
+                    literalWordLe({ data: spec.lit, offset: cur.off, width: 8 })
+                )
+            )
+
+            cur.acc = match {
+                cur.acc.is_null => x,
+                _ => binary(
+                    mut cur.st.context,
+                    O.BitOr,
+                    cur.acc,
+                    x
+                )
+            }
+            cur.off += 8
+        },
+        return: cur => cur
+    })
+
+    s = res_head.st
+
+    const head = res_head.acc
+
+    const tail_off = len - 8
+
+    const r_tail = readIntLe(s, {
+        int_type: syms.u64_prim,
+        slice_expr: spec.slice_expr,
+        offset_expr: binary(
+            s.context,
+            O.Add,
+            spec.offset_expr,
+            intLit(s, tail_off)
+        ),
+        width: 8
+    })
+
+    const x_tail = binary(
+        s.context,
+        O.BitXor,
+        r_tail,
+        intLit(s, literalWordLe({ data: spec.lit, offset: tail_off, width: 8 }))
+    )
+
+    const combined = match {
+        head.is_null => x_tail,
+        _ => binary(
+            s.context,
+            O.BitOr,
+            head,
+            x_tail
+        )
+    }
+
+    return binary(
+        s.context,
+        O.Equal,
+        combined,
+        syms.zero
+    )
+}

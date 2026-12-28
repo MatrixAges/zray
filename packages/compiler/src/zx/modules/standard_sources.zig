@@ -26,6 +26,16 @@ pub fn isSourcePath(path: []const u8) bool {
     return false;
 }
 
+pub fn isJsonEntry(path: []const u8) bool {
+    for (selected.module_metas) |item| {
+        if (!std.mem.eql(u8, item.specifier, "std:json")) continue;
+        if (std.mem.eql(u8, path, item.module)) return true;
+        if (path.len > item.module.len and (path[path.len - item.module.len - 1] == '/' or (@import("builtin").os.tag == .windows and path[path.len - item.module.len - 1] == '\\')) and std.mem.eql(u8, path[path.len - item.module.len ..], item.module)) return true;
+    }
+
+    return std.mem.endsWith(u8, path, "src/json/index.zx") or (@import("builtin").os.tag == .windows and std.mem.endsWith(u8, path, "src\\json\\index.zx"));
+}
+
 pub fn augment(allocator: std.mem.Allocator, sources: []const project.Source, options: project.Options) std.mem.Allocator.Error!Augmented {
     return augmentWithSpecifiers(allocator, sources, options, &.{});
 }

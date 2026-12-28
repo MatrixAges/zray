@@ -1,0 +1,300 @@
+import {
+    assignment,
+    binary,
+    expressionStatement,
+    field,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    bindConst,
+    bindVar,
+    blockStmts,
+    callId,
+    ifStmt,
+    intLit,
+    methodCall,
+    stmtLen,
+    stmtPos,
+    strLit,
+    whileStmt
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function (
+    mut s: State,
+    syms: Symbols,
+    fn_name: string
+): { arr_blk: u32, obj_blk: u32 } {
+    const ind_id = identifier(s.context, "j_indent".bytes)
+
+    const depth_next = binary(
+        s.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const arr_id = identifier(s.context, "j_arr".bytes)
+    const obj_id = identifier(s.context, "j_obj".bytes)
+    const i_id = identifier(s.context, "j_i".bytes)
+    const mem_id = identifier(s.context, "j_m".bytes)
+    const arr_len = field(s.context, arr_id, "len".bytes)
+    const obj_len = field(s.context, obj_id, "len".bytes)
+    const arr_empty = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putSlice",
+        [syms.alloc_id, strLit(s, "[]")]
+    )))
+
+    const arr_comma = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 44)]
+    )))
+
+    const arr_lp = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Greater,
+            i_id,
+            syms.zero
+        ),
+        yes_start: arr_comma,
+        yes_count: 1
+    })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "writeIndent",
+        [syms.alloc_id, depth_next, ind_id]
+    )))
+
+    expressionStatement(s.context, tryValue(s.context, callId(s, fn_name, [
+        syms.alloc_id,
+        syms.buf_id,
+        subscript(s.context, arr_id, i_id),
+        depth_next,
+        ind_id
+    ])))
+
+    assignment(s.context, i_id, binary(
+        s.context,
+        O.Add,
+        i_id,
+        syms.one
+    ))
+
+    const arr_lp_count = stmtPos(s) - arr_lp
+    const arr_non_empty = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 91)]
+    )))
+
+    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileStmt(s, {
+        condition: binary(
+            s.context,
+            O.Less,
+            i_id,
+            arr_len
+        ),
+        body_start: arr_lp,
+        body_count: arr_lp_count
+    })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "writeIndent",
+        [syms.alloc_id, syms.depth_id, ind_id]
+    )))
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 93)]
+    )))
+
+    const arr_ne_count = stmtPos(s) - arr_non_empty
+    const arr_first = stmtLen(s)
+
+    branchPair(
+        s,
+        arr_len,
+        arr_empty,
+        arr_non_empty,
+        arr_ne_count
+    )
+
+    const arr_blk = blockStmts(s, arr_first)
+    const obj_empty = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putSlice",
+        [syms.alloc_id, strLit(s, "{}")]
+    )))
+
+    const obj_comma = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 44)]
+    )))
+
+    const obj_lp = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Greater,
+            i_id,
+            syms.zero
+        ),
+        yes_start: obj_comma,
+        yes_count: 1
+    })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "writeIndent",
+        [syms.alloc_id, depth_next, ind_id]
+    )))
+
+    bindConst(s, { name: "j_m", value: subscript(s.context, obj_id, i_id) })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "writeString",
+        [syms.alloc_id, field(s.context, mem_id, "key".bytes)]
+    )))
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putSlice",
+        [syms.alloc_id, strLit(s, ": ")]
+    )))
+
+    expressionStatement(s.context, tryValue(s.context, callId(s, fn_name, [
+        syms.alloc_id,
+        syms.buf_id,
+        field(s.context, mem_id, "value".bytes),
+        depth_next,
+        ind_id
+    ])))
+
+    assignment(s.context, i_id, binary(
+        s.context,
+        O.Add,
+        i_id,
+        syms.one
+    ))
+
+    const obj_lp_count = stmtPos(s) - obj_lp
+    const obj_non_empty = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 123)]
+    )))
+
+    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileStmt(s, {
+        condition: binary(
+            s.context,
+            O.Less,
+            i_id,
+            obj_len
+        ),
+        body_start: obj_lp,
+        body_count: obj_lp_count
+    })
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "writeIndent",
+        [syms.alloc_id, syms.depth_id, ind_id]
+    )))
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        syms.buf_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 125)]
+    )))
+
+    const obj_ne_count = stmtPos(s) - obj_non_empty
+    const obj_first = stmtLen(s)
+
+    branchPair(
+        s,
+        obj_len,
+        obj_empty,
+        obj_non_empty,
+        obj_ne_count
+    )
+
+    return { arr_blk, obj_blk: blockStmts(s, obj_first) }
+}
+
+function branchPair(
+    mut s: State,
+    len_expr: u32,
+    empty_start: u32,
+    non_empty_start: u32,
+    non_empty_count: u32
+): void {
+    const z = intLit(s, 0)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            len_expr,
+            z
+        ),
+        yes_start: empty_start,
+        yes_count: 1
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            len_expr,
+            z
+        ),
+        yes_start: non_empty_start,
+        yes_count: non_empty_count
+    })
+}

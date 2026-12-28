@@ -1,0 +1,55 @@
+import { parseF64 } from "../number"
+import checkEnd from "./check_end"
+import scanNumber from "./scan_number"
+import skipWsPos from "./skip_ws_pos"
+
+import type { StreamCursor } from "./model"
+
+export default function streamReadFloat64(raw: u8[], mut cur: StreamCursor): f64 {
+    const pos = cur.pos
+
+    if (pos < raw.length && raw[pos] <= ' ') {
+        cur.pos = skipWsPos(raw, pos)
+    }
+
+    const start = cur.pos
+
+    if (start >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const first = raw[start]
+
+    if (first != '-' && !first.is_digit) {
+        const other_type = (
+            - first == '"'
+            - or first == '{'
+            - or first == '['
+            - or first == 't'
+            - or first == 'f'
+            - or first == 'n'
+        )
+
+        if (other_type) {
+            throw error.IncorrectType
+        }
+
+        const delim = first == ',' || first == ']' || first == '}'
+
+        if (delim) {
+            throw error.UnexpectedToken
+        }
+
+        throw error.InvalidJson
+    }
+
+    const end = scanNumber(raw, start)
+
+    checkEnd(raw, end)
+
+    const parsed = parseF64({ raw, start, limit: end })
+
+    cur.pos = parsed.next
+
+    return parsed.value
+}

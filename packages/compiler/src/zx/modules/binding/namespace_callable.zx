@@ -1,4 +1,8 @@
-import { utility_intrinsic_count } from "^modules/intrinsic"
+import {
+    first_json_intrinsic,
+    last_json_intrinsic,
+    utility_intrinsic_count
+} from "^modules/intrinsic"
 
 import readPorts from "./read_ports"
 
@@ -21,9 +25,15 @@ export default function (in: Input): Output {
             const port = readPorts({ source, row: state.row })
             const op = port.intrinsic
 
-            state.found =
-                port.id.is_not_null ||
-                (op.is_not_null && op < utility_intrinsic_count)
+            const in_json_range =
+                op.is_not_null &&
+                op >= first_json_intrinsic &&
+                op <= last_json_intrinsic
+
+            const is_intrinsic =
+                (op.is_not_null && op < utility_intrinsic_count) || in_json_range
+
+            state.found = port.id.is_not_null || is_intrinsic
             state.row += 1
         },
         return: state => state.found

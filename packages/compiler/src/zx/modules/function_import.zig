@@ -154,6 +154,19 @@ pub const Intrinsic = struct {
         useContext,
         useEmit,
         capabilityHook,
+        jsonDecode,
+        jsonTryDecode,
+        jsonEncode,
+        jsonEncodePretty,
+    };
+
+    pub const JsonEntry = struct { name: []const u8, op: Operation };
+
+    pub const json_entries = [_]JsonEntry{
+        .{ .name = "decode", .op = .jsonDecode },
+        .{ .name = "tryDecode", .op = .jsonTryDecode },
+        .{ .name = "encode", .op = .jsonEncode },
+        .{ .name = "encodePretty", .op = .jsonEncodePretty },
     };
 
     pub const exports: [utility_count]Self = blk: {

@@ -5,6 +5,7 @@ import type { MergedAst } from "@/ast/builder"
 import type { Input as Origin } from "@/ast/context"
 import type { Output as ArenaDecls } from "../../arena_runtime/declarations/model"
 import type { Output as Growth } from "../../growth/declarations/model"
+import type { Output as JsonCodecDecls, ScanResult as JsonScan } from "../../json_codec"
 import type { Output as MapDecls } from "../../map_runtime/declarations/model"
 import type { Source as NativeNamespaceSource } from "../../native_namespaces/model"
 import type { GrowthInput } from "../../string_append"
@@ -124,3 +125,19 @@ export type ArenaLayout = {
 }
 
 export type ArenaInput = ArenaLayout & { needs_parallel_map: bool }
+
+export type JsonCodecLayout = RuntimeOutputs.Pick(
+    "arena",
+    "vectors",
+    "mem",
+    "page_region"
+) & {
+    source: Input,
+    abi: Output,
+    state: StateOutput,
+    growth?: Growth,
+    maps?: MapDecls,
+    growth_scan?: GrowthInput,
+    parallel_map?: MapDecls,
+    pre_scan?: JsonScan
+}

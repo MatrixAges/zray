@@ -1,0 +1,33 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = { types: TypeTable, obj_ty: u32 }
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const idx: u64 = in.obj_ty
+
+    if (idx >= in.types.kinds.length || kind(in.types.kinds[idx]) != Kind.Object) {
+        return null
+    }
+
+    const first: u64 = in.types.first[idx]
+    const count: u64 = in.types.second[idx]
+
+    const found: u32? = null
+
+    return loop({ pos: 0, found }, {
+        while: s => s.found.is_null && s.pos < count,
+        next: s => {
+            if (in.types.field_names[first + s.pos] == "value") {
+                s.found = in.types.field_types[first + s.pos]
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

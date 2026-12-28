@@ -1,6 +1,6 @@
 <Module>
     <Type from="../model" as="Traversal" />
-    <Type from="@/zx/modules/intrinsic/model" as="Intrinsic" />
+    <Type from="@zx_modules/intrinsic" as="Intrinsic" />
 
     <Args in={Traversal.Work} out={Traversal.Work} />
 
@@ -63,8 +63,17 @@
         <Return value={$ctx.publish} />
     </If>
 
+    <If on={$ctx.request.json_op.is_not_null}>
+        <Call
+            fn="json.finish"
+            in={{ work: $in, op: $ctx.request.json_op }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
     <Call
-        fn="../imported/invalid"
+        fn="../imported.invalid"
         in={{ work: $in, node: $ctx.request.node }}
     />
 

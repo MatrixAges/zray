@@ -1,0 +1,268 @@
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import { ExpressionKind, SystemOpKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import findPrettyValueType from "./find_pretty_value_type"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { GrowthInput } from "../../string_append"
+import type { ScanResult } from "../model"
+
+export type Input = { types: TypeTable, growth_scan?: GrowthInput }
+
+export type Output = ScanResult
+
+export type RootAcc = {
+    dec_seen: bool[],
+    try_seen: bool[],
+    enc_seen: bool[],
+    pre_seen: bool[],
+    dec: u32[],
+    try_dec: u32[],
+    enc: u32[],
+    pre: u32[]
+}
+
+export default function (in: Input): Output {
+    const n_types = in.types.kinds.length
+    const gs = in.growth_scan
+    const empty_roots: u32[] = []
+    const empty_bools: bool[] = Array.filled(n_types, false)
+
+    if (gs.is_null) {
+        return {
+            active: false,
+            decode_roots: empty_roots,
+            try_decode_roots: empty_roots,
+            encode_roots: empty_roots,
+            encode_pretty_roots: empty_roots,
+            decode_types: empty_roots,
+            encode_types: empty_roots,
+            pretty_types: empty_roots,
+            decode_needed: empty_bools,
+            encode_needed: empty_bools,
+            pretty_needed: empty_bools
+        }
+    }
+
+    const init_acc: RootAcc = {
+        dec_seen: Array.filled(n_types, false),
+        try_seen: Array.filled(n_types, false),
+        enc_seen: Array.filled(n_types, false),
+        pre_seen: Array.filled(n_types, false),
+        dec: [],
+        try_dec: [],
+        enc: [],
+        pre: []
+    }
+
+    const after_body = scanExprTable(in.types, gs.body_expressions, init_acc)
+    const reach = gs.reachable_functions
+
+    const all_roots = loop({ i: 0, acc: after_body }, {
+        while: s => s.i < gs.functions.expressions.length,
+        next: s => {
+            const active = reach.is_null || (s.i < reach.length && reach[s.i])
+
+            if (active) {
+                s.acc = scanExprTable(in.types, gs.functions.expressions[s.i], s.acc)
+            }
+
+            s.i += 1
+        },
+        return: s => s.acc
+    })
+
+    const dec_closure = closeTypes(in.types, all_roots.dec)
+    const enc_closure = closeTypes(in.types, all_roots.enc)
+    const pre_closure = closeTypes(in.types, all_roots.pre)
+
+    const active = (
+        - all_roots.dec.is_not_empty
+        - or all_roots.enc.is_not_empty
+        - or all_roots.pre.is_not_empty
+    )
+
+    return {
+        active,
+        decode_roots: all_roots.dec,
+        try_decode_roots: all_roots.try_dec,
+        encode_roots: all_roots.enc,
+        encode_pretty_roots: all_roots.pre,
+        decode_types: dec_closure.order,
+        encode_types: enc_closure.order,
+        pretty_types: pre_closure.order,
+        decode_needed: dec_closure.visited,
+        encode_needed: enc_closure.visited,
+        pretty_needed: pre_closure.visited
+    }
+}
+
+function scanExprTable(types: TypeTable, exprs: Expressions, acc: RootAcc): RootAcc {
+    return loop({ row: 0, acc }, {
+        while: s => s.row < exprs.kinds.length,
+        next: s => {
+            if (exprs.kinds[s.row] == ExpressionKind.SystemOp) {
+                const lhs: u64 = exprs.lhs[s.row]
+                const rhs: u64 = exprs.rhs[s.row]
+                const op = decodeSystemOpKind(exprs.extra[lhs])
+
+                if (op == SystemOpKind.JsonDecode) {
+                    const tid = exprs.types[s.row]
+
+                    if (tid < s.acc.dec_seen.length && !s.acc.dec_seen[tid]) {
+                        s.acc.dec_seen[tid] = true
+                        s.acc.dec = s.acc.dec.push(tid).value
+                    }
+                } else if (op == SystemOpKind.JsonTryDecode) {
+                    const opt_id = exprs.types[s.row]
+
+                    if (opt_id < types.first.length) {
+                        const tid = types.first[opt_id]
+
+                        if (tid < s.acc.dec_seen.length && !s.acc.dec_seen[tid]) {
+                            s.acc.dec_seen[tid] = true
+                            s.acc.dec = s.acc.dec.push(tid).value
+                        }
+
+                        if (tid < s.acc.try_seen.length && !s.acc.try_seen[tid]) {
+                            s.acc.try_seen[tid] = true
+                            s.acc.try_dec = s.acc.try_dec.push(tid).value
+                        }
+                    }
+                } else if (op == SystemOpKind.JsonEncode && rhs.is_positive) {
+                    const arg0: u64 = exprs.extra[lhs + 2]
+                    const tid = exprs.types[arg0]
+
+                    if (tid < s.acc.enc_seen.length && !s.acc.enc_seen[tid]) {
+                        s.acc.enc_seen[tid] = true
+                        s.acc.enc = s.acc.enc.push(tid).value
+                    }
+                } else if (op == SystemOpKind.JsonEncodePretty && rhs.is_positive) {
+                    const arg0: u64 = exprs.extra[lhs + 2]
+                    const val_tid = findPrettyValueType({
+                        types,
+                        obj_ty: exprs.types[arg0]
+                    })
+
+                    if (val_tid.is_not_null && val_tid < s.acc.pre_seen.length) {
+                        if (!s.acc.pre_seen[val_tid]) {
+                            s.acc.pre_seen[val_tid] = true
+                            s.acc.pre = s.acc.pre.push(val_tid).value
+                        }
+                    }
+                }
+            }
+
+            s.row += 1
+        },
+        return: s => s.acc
+    })
+}
+
+function closeTypes(types: TypeTable, roots: u32[]): { visited: bool[], order: u32[] } {
+    const count = types.kinds.length
+    const visited: bool[] = Array.filled(count, false)
+    const empty_order: u32[] = []
+
+    const seeded = loop({
+        i: 0,
+        visited,
+        stack: empty_order,
+        order: empty_order
+    }, {
+        while: s => s.i < roots.length,
+        next: s => {
+            const id = roots[s.i]
+
+            if (id < count && !s.visited[id]) {
+                s.visited[id] = true
+                s.stack = s.stack.push(id).value
+                s.order = s.order.push(id).value
+            }
+
+            s.i += 1
+        },
+        return: s => s
+    })
+
+    return loop({ visited: seeded.visited, stack: seeded.stack, order: seeded.order }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, id] = s.stack.pop()
+
+            s.stack = rest
+
+            if (id.is_not_null) {
+                const children = typeChildren(types, id)
+
+                const added = loop({
+                    j: 0,
+                    visited: s.visited,
+                    stack: s.stack,
+                    order: s.order
+                }, {
+                    while: c => c.j < children.length,
+                    next: c => {
+                        const child = children[c.j]
+
+                        if (child < count && !c.visited[child]) {
+                            c.visited[child] = true
+                            c.stack = c.stack.push(child).value
+                            c.order = c.order.push(child).value
+                        }
+
+                        c.j += 1
+                    },
+                    return: c => c
+                })
+
+                s.visited = added.visited
+                s.stack = added.stack
+                s.order = added.order
+            }
+        },
+        return: s => ({ visited: s.visited, order: s.order })
+    })
+}
+
+function typeChildren(types: TypeTable, id: u32): u32[] {
+    const idx: u64 = id
+
+    if (idx >= types.kinds.length) {
+        return []
+    }
+
+    const first: u64 = types.first[idx]
+    const second: u64 = types.second[idx]
+
+    return match kind(types.kinds[idx]) {
+        Kind.Optional => [types.first[idx]],
+        Kind.List => [types.first[idx]],
+        Kind.FixedArray => [types.first[idx]],
+        Kind.AlignedSlice => [types.first[idx]],
+        Kind.Map => [
+            types.first[idx],
+            types.second[idx]
+        ],
+        Kind.Tuple => sliceU32(types.children, first, second),
+        Kind.Object => sliceU32(types.field_types, first, second),
+        Kind.TaggedUnion => sliceU32(types.field_types, first, second),
+        _ => []
+    }
+}
+
+function sliceU32(arr: u32[], start: u64, count: u64): u32[] {
+    const out: u32[] = []
+
+    return loop({ i: 0, out }, {
+        while: s => s.i < count && start + s.i < arr.length,
+        next: s => {
+            s.out = s.out.push(arr[start + s.i]).value
+            s.i += 1
+        },
+        return: s => s.out
+    })
+}

@@ -1,0 +1,178 @@
+import integers from "std:integer"
+
+import {
+    assignment,
+    binary,
+    address,
+    expressionStatement,
+    identifier,
+    unreachable
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O} from "@/printer/model"
+
+import {
+    bindConst,
+    blockStmts,
+    ifStmt,
+    intLit,
+    selection,
+    stmtLen,
+    stmtPos
+} from "../ast"
+import emitDecodeCallExpr from "./decode_call_expr"
+
+import type { ArmSpec, State, Symbols } from "../model"
+import type { StructPlan, TypeGroup } from "./decode_struct_plan"
+
+export type GroupBody = { start: u32, count: u32, expr: u32 }
+
+export default function (mut s: State, syms: Symbols, plan: StructPlan): GroupBody[] {
+    const init_bodies: GroupBody[] = []
+
+    const res = loop({ i: 0, out: init_bodies, st: s }, {
+        while: cur => cur.i < plan.groups.length,
+        next: cur => {
+            cur.out = cur.out.push(prepareGroupBody(
+                mut cur.st,
+                syms,
+                plan,
+                plan.groups[cur.i]
+            )).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res.st
+
+    return res.out
+}
+
+function prepareGroupBody(
+    mut s: State,
+    syms: Symbols,
+    plan: StructPlan,
+    grp: TypeGroup
+): GroupBody {
+    const p_addr = address(s.context, syms.p_id)
+
+    const depth_next = binary(
+        s.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const dec_expr = emitDecodeCallExpr(
+        s,
+        syms,
+        { type_id: grp.type_id, at_ptr: p_addr, depth_expr: depth_next }
+    )
+
+    const bools_id = identifier(s.context, "j_bools".bytes)
+    const hit_id = identifier(s.context, "j_hit".bytes)
+    const v_id = identifier(s.context, "j_v".bytes)
+
+    if (grp.is_bool) {
+        if (grp.slots.is_single) {
+            const fld = plan.fields[grp.slots[0]]
+            const set_bit = stmtPos(s)
+
+            assignment(s.context, bools_id, binary(
+                s.context,
+                O.BitOr,
+                bools_id,
+                intLit(s, integers.shiftLeft(1, fld.bool_bit))
+            ))
+
+            const blk_first = stmtLen(s)
+
+            ifStmt(s, { condition: dec_expr, yes_start: set_bit, yes_count: 1 })
+
+            return { start: set_bit, count: 1, expr: blockStmts(s, blk_first) }
+        }
+
+        const init_bool_arms: ArmSpec[] = []
+
+        const res_bool = loop({ i: 0, out: init_bool_arms, st: s }, {
+            while: cur => cur.i < grp.slots.length,
+            next: cur => {
+                const fld = plan.fields[grp.slots[cur.i]]
+
+                cur.out = cur.out.push({
+                    value: intLit(mut cur.st, fld.slot),
+                    result: intLit(
+                        mut cur.st,
+                        integers.shiftLeft(1, fld.bool_bit)
+                    )
+                }).value
+                cur.i += 1
+            },
+            return: cur => cur
+        })
+
+        s = res_bool.st
+
+        const arms = res_bool.out.push({ result: unreachable(s.context) }).value
+
+        const bit_sel = selection(s, hit_id, arms)
+        const set_bits = stmtPos(s)
+
+        assignment(s.context, bools_id, binary(
+            s.context,
+            O.BitOr,
+            bools_id,
+            bit_sel
+        ))
+
+        const blk_first = stmtLen(s)
+
+        ifStmt(s, { condition: dec_expr, yes_start: set_bits, yes_count: 1 })
+
+        return { start: set_bits, count: 1, expr: blockStmts(s, blk_first) }
+    }
+
+    if (grp.slots.is_single) {
+        const fld = plan.fields[grp.slots[0]]
+        const blk_first = stmtLen(s)
+
+        assignment(s.context, identifier(s.context, fld.var_name.bytes), dec_expr)
+
+        return { start: 0, count: 0, expr: blockStmts(s, blk_first) }
+    }
+
+    const init_slot_arms: ArmSpec[] = []
+
+    const res_slot = loop({ i: 0, out: init_slot_arms, st: s }, {
+        while: cur => cur.i < grp.slots.length,
+        next: cur => {
+            const fld = plan.fields[grp.slots[cur.i]]
+            const arm_first = stmtLen(cur.st)
+
+            assignment(
+                mut cur.st.context,
+                identifier(mut cur.st.context, fld.var_name.bytes),
+                v_id
+            )
+            cur.out = cur.out.push({
+                value: intLit(mut cur.st, fld.slot),
+                result: blockStmts(mut cur.st, arm_first)
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_slot.st
+
+    const arms = res_slot.out.push({ result: unreachable(s.context) }).value
+
+    const store_sel = selection(s, hit_id, arms)
+    const blk_first = stmtLen(s)
+
+    bindConst(s, { name: "j_v", value: dec_expr })
+    expressionStatement(s.context, store_sel)
+
+    return { start: 0, count: 0, expr: blockStmts(s, blk_first) }
+}

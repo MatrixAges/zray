@@ -1,6 +1,10 @@
 import { type_id_u64 } from "core/const"
 
-import { Operation } from "@zx_modules/intrinsic"
+import {
+    first_json_intrinsic,
+    last_json_intrinsic,
+    Operation
+} from "@zx_modules/intrinsic"
 import {
     operation as interpret,
     read as readBinding
@@ -18,6 +22,24 @@ export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
 
     const binding = readBinding({ imports: in.imports, index: frame.import_index })
+
+    const raw_op = binding.intrinsic
+
+    const is_json_intrinsic = (
+        - raw_op.is_not_null
+        - and raw_op >= first_json_intrinsic
+        - and raw_op <= last_json_intrinsic
+    )
+
+    if (is_json_intrinsic) {
+        return {
+            ...in,
+            node: frame.arguments[frame.index],
+            expected: null,
+            phase: Phase.Evaluate,
+            frames.actions: in.frames.actions.push(Action.Imported).value
+        }
+    }
 
     const operation = interpret(binding.intrinsic)
 

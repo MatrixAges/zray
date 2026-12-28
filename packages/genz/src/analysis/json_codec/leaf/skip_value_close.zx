@@ -1,0 +1,297 @@
+import {
+    assignment,
+    binary,
+    field,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    bindConst,
+    breakStmt,
+    callId,
+    continueStmt,
+    errLit,
+    ifElseStmt,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export type SkipClosePlan = {
+    open_obj_start: u32,
+    open_obj_count: u32,
+    open_arr_start: u32,
+    open_arr_count: u32,
+    close_lp_start: u32,
+    close_lp_count: u32,
+    eof_start: u32,
+    tok_err_start: u32
+}
+
+export default function (mut s: State, syms: Symbols, stack_id: u32): SkipClosePlan {
+    const p_id = syms.p_id
+    const sp_id = identifier(s.context, "j_sp".bytes)
+    const close_id = identifier(s.context, "j_close".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+
+    const p1 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    )
+
+    const depth_oom = binary(
+        s.context,
+        O.GreaterEqual,
+        binary(
+            s.context,
+            O.Add,
+            syms.depth_id,
+            sp_id
+        ),
+        intLit(s, 128)
+    )
+
+    const sp_minus_1 = binary(
+        s.context,
+        O.Subtract,
+        sp_id,
+        syms.one
+    )
+
+    const top_delim = subscript(s.context, stack_id, sp_minus_1)
+    const push_slot = subscript(s.context, stack_id, sp_id)
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const depth_err_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "DepthLimitExceeded"))
+
+    const tok_err_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedToken"))
+
+    const expect_key_start = stmtPos(s)
+
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            p_byte,
+            intLit(s, 34)
+        ),
+        yes_start: tok_err_start,
+        yes_count: 1
+    })
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(s.context, callId(s, "skipStringAt", [syms.bytes_id, p_id]))
+    )
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            p_byte,
+            intLit(s, 58)
+        ),
+        yes_start: tok_err_start,
+        yes_count: 1
+    })
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p1]))
+
+    const expect_key_count = stmtPos(s) - expect_key_start
+    const open_obj_nonempty = stmtPos(s)
+
+    assignment(s.context, push_slot, intLit(s, 125))
+
+    assignment(s.context, sp_id, binary(
+        s.context,
+        O.Add,
+        sp_id,
+        syms.one
+    ))
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            p_byte,
+            intLit(s, 34)
+        ),
+        yes_start: tok_err_start,
+        yes_count: 1
+    })
+
+    assignment(
+        s.context,
+        p_id,
+        tryValue(s.context, callId(s, "skipStringAt", [syms.bytes_id, p_id]))
+    )
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            p_byte,
+            intLit(s, 58)
+        ),
+        yes_start: tok_err_start,
+        yes_count: 1
+    })
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p1]))
+    continueStmt(s)
+
+    const open_obj_nonempty_count = stmtPos(s) - open_obj_nonempty
+    const open_obj_empty = stmtPos(s)
+
+    assignment(s.context, p_id, p1)
+
+    const open_obj_start = stmtPos(s)
+
+    ifStmt(s, { condition: depth_oom, yes_start: depth_err_start, yes_count: 1 })
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p1]))
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            p_byte,
+            intLit(s, 125)
+        ),
+        yes_start: open_obj_empty,
+        yes_count: 1,
+        no_start: open_obj_nonempty,
+        no_count: open_obj_nonempty_count
+    })
+
+    const open_obj_count = stmtPos(s) - open_obj_start
+    const open_arr_nonempty = stmtPos(s)
+
+    assignment(s.context, push_slot, intLit(s, 93))
+
+    assignment(s.context, sp_id, binary(
+        s.context,
+        O.Add,
+        sp_id,
+        syms.one
+    ))
+
+    continueStmt(s)
+
+    const open_arr_start = stmtPos(s)
+
+    ifStmt(s, { condition: depth_oom, yes_start: depth_err_start, yes_count: 1 })
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p1]))
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            p_byte,
+            intLit(s, 93)
+        ),
+        yes_start: open_obj_empty,
+        yes_count: 1,
+        no_start: open_arr_nonempty,
+        no_count: 3
+    })
+
+    const open_arr_count = stmtPos(s) - open_arr_start
+    const close_pop_start = stmtPos(s)
+
+    assignment(s.context, sp_id, sp_minus_1)
+    assignment(s.context, p_id, p1)
+    continueStmt(s)
+
+    const comma_start = stmtPos(s)
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p1]))
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            top_delim,
+            intLit(s, 125)
+        ),
+        yes_start: expect_key_start,
+        yes_count: expect_key_count
+    })
+
+    breakStmt(s)
+
+    const comma_count = stmtPos(s) - comma_start
+    const close_lp_start = stmtPos(s)
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    bindConst(s, { name: "j_close", value: p_byte })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            close_id,
+            top_delim
+        ),
+        yes_start: close_pop_start,
+        yes_count: 3
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            close_id,
+            intLit(s, 44)
+        ),
+        yes_start: comma_start,
+        yes_count: comma_count
+    })
+
+    returnExpr(s, errLit(s, "UnexpectedToken"))
+
+    return {
+        open_obj_start,
+        open_obj_count,
+        open_arr_start,
+        open_arr_count,
+        close_lp_start,
+        close_lp_count: stmtPos(s) - close_lp_start,
+        eof_start,
+        tok_err_start
+    }
+}

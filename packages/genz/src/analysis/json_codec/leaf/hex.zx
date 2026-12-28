@@ -1,0 +1,241 @@
+import {
+    assignment,
+    binary,
+    field,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import {
+    addFn,
+    bindVar,
+    callId,
+    errLit,
+    errorUnion,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos,
+    whileStmt
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitHexHelpers(mut s: State, syms: Symbols): void {
+    emitHexVal(s, syms)
+    emitParseHex4(s, syms)
+}
+
+function emitHexVal(mut s: State, syms: Symbols): void {
+    const b_id = identifier(s.context, "j_b".bytes)
+    const n0 = intLit(s, 48)
+    const n9 = intLit(s, 57)
+    const na = intLit(s, 97)
+    const nf = intLit(s, 102)
+    const n_upper_a = intLit(s, 65)
+    const n_upper_f = intLit(s, 70)
+    const n10 = intLit(s, 10)
+
+    const is_digit = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.GreaterEqual,
+            b_id,
+            n0
+        ),
+        binary(
+            s.context,
+            O.LessEqual,
+            b_id,
+            n9
+        )
+    )
+
+    const is_lo = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.GreaterEqual,
+            b_id,
+            na
+        ),
+        binary(
+            s.context,
+            O.LessEqual,
+            b_id,
+            nf
+        )
+    )
+
+    const is_hi = binary(
+        s.context,
+        O.LogicalAnd,
+        binary(
+            s.context,
+            O.GreaterEqual,
+            b_id,
+            n_upper_a
+        ),
+        binary(
+            s.context,
+            O.LessEqual,
+            b_id,
+            n_upper_f
+        )
+    )
+
+    const d_val = binary(
+        s.context,
+        O.Subtract,
+        b_id,
+        n0
+    )
+
+    const lo_val = binary(
+        s.context,
+        O.Add,
+        binary(
+            s.context,
+            O.Subtract,
+            b_id,
+            na
+        ),
+        n10
+    )
+
+    const hi_val = binary(
+        s.context,
+        O.Add,
+        binary(
+            s.context,
+            O.Subtract,
+            b_id,
+            n_upper_a
+        ),
+        n10
+    )
+
+    const d_start = stmtPos(s)
+
+    returnExpr(s, d_val)
+
+    const lo_start = stmtPos(s)
+
+    returnExpr(s, lo_val)
+
+    const hi_start = stmtPos(s)
+
+    returnExpr(s, hi_val)
+
+    const body_start = stmtPos(s)
+
+    ifStmt(s, { condition: is_digit, yes_start: d_start, yes_count: 1 })
+    ifStmt(s, { condition: is_lo, yes_start: lo_start, yes_count: 1 })
+    ifStmt(s, { condition: is_hi, yes_start: hi_start, yes_count: 1 })
+    returnExpr(s, errLit(s, "InvalidUnicodeEscape"))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "hexVal",
+        params: [{ name: "j_b", value: syms.u8_prim }],
+        return_type: errorUnion(s, syms.u16_prim, ["InvalidUnicodeEscape"]),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitParseHex4(mut s: State, syms: Symbols): void {
+    const pos_id = identifier(s.context, "j_pos".bytes)
+    const acc_id = identifier(s.context, "j_acc".bytes)
+    const i_id = identifier(s.context, "j_i".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const oob = binary(
+        s.context,
+        O.Greater,
+        binary(
+            s.context,
+            O.Add,
+            pos_id,
+            syms.four
+        ),
+        bytes_len
+    )
+
+    const i_lt_4 = binary(
+        s.context,
+        O.Less,
+        i_id,
+        syms.four
+    )
+
+    const idx = binary(
+        s.context,
+        O.Add,
+        pos_id,
+        i_id
+    )
+
+    const byte_at = subscript(s.context, syms.bytes_id, idx)
+    const try_hv = tryValue(s.context, callId(s, "hexVal", [byte_at]))
+
+    const next_acc = binary(
+        s.context,
+        O.BitOr,
+        binary(
+            s.context,
+            O.ShiftLeft,
+            acc_id,
+            syms.four
+        ),
+        try_hv
+    )
+
+    const next_i = binary(
+        s.context,
+        O.Add,
+        i_id,
+        syms.one
+    )
+
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidUnicodeEscape"))
+
+    const lp_start = stmtPos(s)
+
+    assignment(s.context, acc_id, next_acc)
+    assignment(s.context, i_id, next_i)
+
+    const lp_count = stmtPos(s) - lp_start
+    const body_start = stmtPos(s)
+
+    ifStmt(s, { condition: oob, yes_start: eof_start, yes_count: 1 })
+    bindVar(s, { name: "j_acc", type_expr: syms.u16_prim, value: syms.zero })
+    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
+    whileStmt(s, { condition: i_lt_4, body_start: lp_start, body_count: lp_count })
+    returnExpr(s, acc_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "parseHex4",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_pos", value: syms.usize_prim }
+        ],
+        return_type: errorUnion(s, syms.u16_prim, ["InvalidUnicodeEscape"]),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}

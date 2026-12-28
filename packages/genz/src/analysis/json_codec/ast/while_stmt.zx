@@ -1,0 +1,17 @@
+import { whileLoop } from "@/ast/emit"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: { condition: u32, body_start: u32, body_count: u32 }
+): void {
+    whileLoop(
+        s.context,
+        {
+            condition: spec.condition,
+            body_start: spec.body_start,
+            body_count: spec.body_count
+        }
+    )
+}

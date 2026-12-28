@@ -1,0 +1,271 @@
+import {
+    address,
+    assignment,
+    binary,
+    builtin,
+    dereference,
+    expressionStatement,
+    field,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    decodeErrUnion,
+    enumLit,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos,
+    strLit
+} from "../ast"
+import buildJsonValueArr from "./decode_json_value_arr"
+import buildJsonValueObj from "./decode_json_value_obj"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const jv_ty = s.source.abi_types[idx]
+    const first: u64 = types.first[idx]
+    const obj_list_id = types.field_types[first + 5]
+    const member_id = types.first[obj_list_id]
+    const member_ty = s.source.abi_types[member_id]
+    const fn_name = typeFnName({ prefix: "dec", id: type_id })
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.context, p_id)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+    const ch_id = identifier(s.context, "j_ch".bytes)
+    const eof_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const null_arm = stmtPos(s)
+
+    expressionStatement(
+        s.context,
+        tryValue(s.context, callId(s, "parseNull", [syms.bytes_id, p_addr]))
+    )
+
+    assignment(s.context, at_deref, p_id)
+    returnExpr(s, enumLit(s, "Null"))
+
+    const bool_arm = stmtPos(s)
+
+    bindConst(
+        s,
+        {
+            name: "j_b",
+            value: tryValue(s.context, callId(s, "parseBool", [syms.bytes_id, p_addr]))
+        }
+    )
+
+    assignment(s.context, at_deref, p_id)
+
+    returnExpr(
+        s,
+        builtin(
+            s.context,
+            B.UnionInit,
+            [jv_ty, strLit(s, "Bool"), identifier(s.context, "j_b".bytes)]
+        )
+    )
+
+    const num_arm = stmtPos(s)
+
+    bindConst(
+        s,
+        {
+            name: "j_n",
+            value: tryValue(s.context, callId(s, "parseF64", [syms.bytes_id, p_addr]))
+        }
+    )
+
+    assignment(s.context, at_deref, p_id)
+
+    returnExpr(
+        s,
+        builtin(
+            s.context,
+            B.UnionInit,
+            [jv_ty, strLit(s, "Number"), identifier(s.context, "j_n".bytes)]
+        )
+    )
+
+    const str_arm = stmtPos(s)
+
+    bindConst(
+        s,
+        {
+            name: "j_s",
+            value: tryValue(
+                s.context,
+                callId(
+                    s,
+                    "readStringZeroCopy",
+                    [syms.alloc_id, syms.bytes_id, p_addr]
+                )
+            )
+        }
+    )
+
+    assignment(s.context, at_deref, p_id)
+
+    returnExpr(
+        s,
+        builtin(
+            s.context,
+            B.UnionInit,
+            [jv_ty, strLit(s, "String"), identifier(s.context, "j_s".bytes)]
+        )
+    )
+
+    const arr_arm = buildJsonValueArr(s, syms, { jv_ty, fn_name })
+    const obj_arm = buildJsonValueObj(s, syms, { jv_ty, member_ty, fn_name })
+
+    const is_num = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 45)
+        ),
+        binary(
+            s.context,
+            O.LogicalAnd,
+            binary(
+                s.context,
+                O.GreaterEqual,
+                ch_id,
+                intLit(s, 48)
+            ),
+            binary(
+                s.context,
+                O.LessEqual,
+                ch_id,
+                intLit(s, 57)
+            )
+        )
+    )
+
+    const is_bool = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 116)
+        ),
+        binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 102)
+        )
+    )
+
+    const body_start = stmtPos(s)
+
+    bindVar(
+        s,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    bindConst(s, { name: "j_ch", value: p_byte })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 110)
+        ),
+        yes_start: null_arm,
+        yes_count: 3
+    })
+
+    ifStmt(s, { condition: is_bool, yes_start: bool_arm, yes_count: 3 })
+    ifStmt(s, { condition: is_num, yes_start: num_arm, yes_count: 3 })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 34)
+        ),
+        yes_start: str_arm,
+        yes_count: 3
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 91)
+        ),
+        yes_start: arr_arm.start,
+        yes_count: arr_arm.count
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 123)
+        ),
+        yes_start: obj_arm.start,
+        yes_count: obj_arm.count
+    })
+
+    returnExpr(s, errLit(s, "UnexpectedToken"))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: fn_name,
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, jv_ty),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

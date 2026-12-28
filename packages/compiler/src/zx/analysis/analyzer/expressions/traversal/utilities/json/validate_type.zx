@@ -1,0 +1,249 @@
+import strings from "std:string"
+import {
+    cursor_state_prefix,
+    scalar_string,
+    scalar_void
+} from "core/type_table/const"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { isCapability } from "^analyzer/capability"
+
+import type { Tables, TypeRow } from "core/type_table/model"
+
+export type Input = { tables: Tables, type_id: u32, op_name: string }
+
+export type Output = { ok: bool, message: string }
+
+export type StackItem = { id: u32, path: string, allow_void: bool }
+
+export default function (in: Input): Output {
+    const total = in.tables.base.kinds.length + in.tables.delta.kinds.length
+    const root_id: u64 = in.type_id
+
+    if (root_id >= total) {
+        return { ok: false, message: `${in.op_name} invalid type` }
+    }
+
+    const visited: bool[] = Array.filled(total, false)
+    const empty_stack: StackItem[] = Array.withCapacity(16)
+    const stack = empty_stack.push({ id: in.type_id, path: "", allow_void: false }).value
+
+    const result = loop({
+        tables: in.tables,
+        op_name: in.op_name,
+        total,
+        visited,
+        stack,
+        message: ""
+    }, {
+        while: st => st.stack.is_not_empty && st.message.is_empty,
+        next: st => {
+            const popped = st.stack.pop()
+            st.stack = popped.value
+            const item = popped.part
+
+            if (item.is_not_null) {
+                const idx: u64 = item.id
+
+                if (idx >= st.total) {
+                    st.message = formatReason(st.op_name, item.path, "invalid type")
+                } else if (item.id == scalar_void) {
+                    if (!item.allow_void) {
+                        st.message = formatReason(
+                            st.op_name,
+                            item.path,
+                            "void is not supported"
+                        )
+                    }
+                } else {
+                    const target = row({ tables: st.tables, id: item.id })
+
+                    if (target.kind == Kind.Scalar) {
+                        if (item.id > scalar_string) {
+                            st.message = formatReason(
+                                st.op_name,
+                                item.path,
+                                "unsupported scalar type"
+                            )
+                        }
+                    } else if (target.kind == Kind.Optional) {
+                        const inner = target.first
+                        const inner_row = row({ tables: st.tables, id: inner })
+
+                        if (inner_row.kind == Kind.Optional) {
+                            st.message = formatReason(
+                                st.op_name,
+                                item.path,
+                                "nested optional (T??) is not supported"
+                            )
+                        } else if (!st.visited[idx]) {
+                            st.visited[idx] = true
+                            st.stack = st.stack.push({
+                                id: inner,
+                                path: item.path,
+                                allow_void: false
+                            }).value
+                        }
+                    } else if (target.kind == Kind.Enumeration) {
+                        if (isCapability({ tables: st.tables, id: item.id })) {
+                            st.message = formatReason(
+                                st.op_name,
+                                item.path,
+                                "capability is not supported"
+                            )
+                        }
+                    } else if (rejectedReason(target.kind).is_not_empty) {
+                        st.message = formatReason(
+                            st.op_name,
+                            item.path,
+                            rejectedReason(target.kind)
+                        )
+                    } else if (
+                        target.kind == Kind.TaggedUnion &&
+                            strings.startsWith(target.label, cursor_state_prefix)
+                    ) {
+                        st.message = formatReason(
+                            st.op_name,
+                            item.path,
+                            "Cursor is not supported"
+                        )
+                    } else if (!st.visited[idx]) {
+                        st.visited[idx] = true
+                        const children = collectChildren({
+                            tables: st.tables,
+                            target,
+                            path: item.path
+                        })
+
+                        if (children.error_reason.is_not_empty) {
+                            st.message = formatReason(
+                                st.op_name,
+                                item.path,
+                                children.error_reason
+                            )
+                        } else if (children.items.is_not_empty) {
+                            st.stack = st.stack.concat(children.items).value
+                        }
+                    }
+                }
+            }
+        }
+    })
+
+    return { ok: result.message.is_empty, message: result.message }
+}
+
+function collectChildren(
+    req: {
+        tables: Tables,
+        target: TypeRow,
+        path: string
+    }
+): { items: StackItem[], error_reason: string } {
+    const { tables, target, path } = req
+
+    const empty: StackItem[] = []
+
+    if (target.kind == Kind.List) {
+        const next_path = match path.is_empty {
+            true => "[]",
+            _ => `${path}[]`
+        }
+
+        return {
+            items: [{ id: target.first, path: next_path, allow_void: false }],
+            error_reason: ""
+        }
+    }
+
+    if (target.kind == Kind.Map) {
+        if (target.first != scalar_string) {
+            return { items: empty, error_reason: "Map key must be string" }
+        }
+
+        const next_path = match path.is_empty {
+            true => "<value>",
+            _ => `${path}.<value>`
+        }
+
+        return {
+            items: [{ id: target.second, path: next_path, allow_void: false }],
+            error_reason: ""
+        }
+    }
+
+    const table = target.delta ? tables.delta : tables.base
+    const first: u64 = target.first
+    const count: u64 = target.second
+
+    if (target.kind == Kind.Tuple) {
+        const next_items = loop({ rem: count, items: empty }, {
+            while: s => s.rem.is_positive,
+            next: s => {
+                s.rem -= 1
+                const item_path = match path.is_empty {
+                    true => `[${s.rem}]`,
+                    _ => `${path}[${s.rem}]`
+                }
+                s.items = s.items.push({
+                    id: table.children[first + s.rem],
+                    path: item_path,
+                    allow_void: false
+                }).value
+            },
+            return: s => s.items
+        })
+
+        return { items: next_items, error_reason: "" }
+    }
+
+    if (target.kind == Kind.Object || target.kind == Kind.TaggedUnion) {
+        const is_union = target.kind == Kind.TaggedUnion
+
+        const next_items = loop({ rem: count, items: empty }, {
+            while: s => s.rem.is_positive,
+            next: s => {
+                s.rem -= 1
+                const fname = table.field_names[first + s.rem]
+                const fpath = match path.is_empty {
+                    true => fname,
+                    _ => `${path}.${fname}`
+                }
+                s.items = s.items.push({
+                    id: table.field_types[first + s.rem],
+                    path: fpath,
+                    allow_void: is_union
+                }).value
+            },
+            return: s => s.items
+        })
+
+        return { items: next_items, error_reason: "" }
+    }
+
+    return { items: empty, error_reason: "unsupported type" }
+}
+
+function rejectedReason(kind: Kind): string {
+    return match kind {
+        Kind.Set => "Set is not supported",
+        Kind.Vector => "Vec is not supported",
+        Kind.FixedArray => "FixedArray is not supported",
+        Kind.AlignedSlice => "AlignedSlice is not supported",
+        Kind.PageRegion => "PageRegion is not supported",
+        Kind.Atomic => "Atomic is not supported",
+        Kind.Task => "Task is not supported",
+        Kind.ErrorSet => "ErrorSet is not supported",
+        Kind.NativeReference => "NativeReference is not supported",
+        _ => ""
+    }
+}
+
+function formatReason(op_name: string, path: string, reason: string): string {
+    if (path.is_empty) {
+        return `${op_name} unsupported type: ${reason}`
+    }
+
+    return `${op_name} unsupported type at field '${path}': ${reason}`
+}

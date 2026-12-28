@@ -1,0 +1,44 @@
+export type Input = [u8[], u64]
+
+export type Output = u64
+
+export default function scanNumber(in: Input): Output {
+    const [raw, start] = in
+
+    if (start >= raw.length) {
+        throw error.UnexpectedEndOfInput
+    }
+
+    const first = raw[start] == '-' ? start + 1 : start
+    const whole = digitsEnd(raw, first)
+
+    if (whole > first + 1 && raw[first] == '0') {
+        throw error.InvalidJson
+    }
+
+    const dot = whole < raw.length && raw[whole] == '.'
+    const end = dot ? digitsEnd(raw, whole + 1) : whole
+    const exp = end < raw.length && (raw[end] == 'e' || raw[end] == 'E')
+
+    if (!exp) {
+        return end
+    }
+
+    const pos = end + 1
+    const signed = pos < raw.length && (raw[pos] == '+' || raw[pos] == '-')
+
+    return digitsEnd(raw, signed ? pos + 1 : pos)
+}
+
+function digitsEnd(raw: u8[], start: u64): u64 {
+    if (start >= raw.length || !raw[start].is_digit) {
+        throw error.InvalidJson
+    }
+
+    return loop(start + 1, {
+        while: i => i < raw.length && raw[i].is_digit,
+        next: i => {
+            i += 1
+        }
+    })
+}

@@ -121,6 +121,39 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.SystemOp) {
         const operation = decodeSystemOpKind(expressions.extra[first])
 
+        if (operation == SystemOpKind.JsonDecode) {
+            return {
+                bits: integers.orBits(in.bits, bit_out_of_memory),
+                names: mergeNames({
+                    names: in.names,
+                    added: [
+                        "DepthLimitExceeded",
+                        "DuplicateField",
+                        "IncorrectType",
+                        "IntegerOverflow",
+                        "InvalidJson",
+                        "InvalidUnicodeEscape",
+                        "MissingField",
+                        "UnexpectedEndOfInput",
+                        "UnexpectedToken"
+                    ]
+                })
+            }
+        }
+
+        if (
+            operation == SystemOpKind.JsonEncode ||
+                operation == SystemOpKind.JsonEncodePretty
+        ) {
+            return {
+                bits: integers.orBits(in.bits, bit_out_of_memory),
+                names: mergeNames({
+                    names: in.names,
+                    added: ["DepthLimitExceeded", "NonFiniteNumber"]
+                })
+            }
+        }
+
         const mask: u64 = match operation {
             SystemOpKind.AlignedSliceAlloc => bit_out_of_memory,
             SystemOpKind.AlignedSliceWrite => bit_index_out_of_bounds,
@@ -130,6 +163,7 @@ export default function (in: Input): Output {
             SystemOpKind.PageRegionWrite => bit_index_out_of_bounds,
             SystemOpKind.PageRegionSetByte => bit_index_out_of_bounds,
             SystemOpKind.FixedArrayToArray => bit_out_of_memory,
+            SystemOpKind.JsonTryDecode => bit_out_of_memory,
             _ => 0
         }
 

@@ -1,0 +1,250 @@
+import {
+    assignment,
+    binary,
+    builtin,
+    conditional,
+    expressionStatement,
+    field,
+    identifier,
+    slice,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "@/printer/model"
+
+import {
+    addFn,
+    asType,
+    bindConst,
+    encodeErrUnion,
+    ifElseStmt,
+    ifStmt,
+    intLit,
+    methodCall,
+    returnExpr,
+    stmtPos
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEncBufFinish(mut s: State, syms: Symbols): void {
+    emitWriteIndent(s, syms)
+    emitFinish(s, syms)
+}
+
+function emitWriteIndent(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const indent_id = identifier(s.context, "j_indent".bytes)
+    const spaces_id = identifier(s.context, "j_spaces".bytes)
+    const self_len = field(s.context, self_id, "len".bytes)
+    const self_cap = field(s.context, self_id, "cap".bytes)
+    const self_heap = field(s.context, self_id, "heap".bytes)
+    const self_stack = field(s.context, self_id, "stack".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+    const dst_id = identifier(s.context, "j_dst".bytes)
+
+    const spaces_expr = binary(
+        s.context,
+        O.Multiply,
+        syms.depth_id,
+        asType(s, syms.usize_prim, indent_id)
+    )
+
+    const avail = binary(
+        s.context,
+        O.Subtract,
+        self_cap,
+        self_len
+    )
+
+    const end_idx = binary(
+        s.context,
+        O.Add,
+        self_len,
+        spaces_id
+    )
+
+    const ensure_call = tryValue(s.context, methodCall(
+        s,
+        self_id,
+        "ensure",
+        [syms.alloc_id, spaces_id]
+    ))
+
+    const dst_cond = conditional(s.context, {
+        condition: self_heap,
+        capture: "j_h",
+        yes: slice(s.context, { target: h_id, start: self_len, end: end_idx }),
+        no: slice(s.context, { target: self_stack, start: self_len, end: end_idx })
+    })
+
+    const empty_ret = stmtPos(s)
+
+    returnExpr(s, null)
+
+    const grow_start = stmtPos(s)
+
+    expressionStatement(s.context, ensure_call)
+
+    const body_start = stmtPos(s)
+
+    expressionStatement(s.context, tryValue(s.context, methodCall(
+        s,
+        self_id,
+        "putByte",
+        [syms.alloc_id, intLit(s, 10)]
+    )))
+
+    bindConst(s, { name: "j_spaces", value: spaces_expr })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            spaces_id,
+            syms.zero
+        ),
+        yes_start: empty_ret,
+        yes_count: 1
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Greater,
+            spaces_id,
+            avail
+        ),
+        yes_start: grow_start,
+        yes_count: 1
+    })
+
+    bindConst(s, { name: "j_dst", value: dst_cond })
+    expressionStatement(s.context, builtin(s.context, B.Memset, [dst_id, intLit(s, 32)]))
+    assignment(s.context, self_len, end_idx)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "writeIndent",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        return_type: encodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}
+
+function emitFinish(mut s: State, syms: Symbols): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const self_len = field(s.context, self_id, "len".bytes)
+    const self_heap = field(s.context, self_id, "heap".bytes)
+    const self_stack = field(s.context, self_id, "stack".bytes)
+    const h_id = identifier(s.context, "j_h".bytes)
+    const exact_id = identifier(s.context, "j_exact".bytes)
+    const out_id = identifier(s.context, "j_out".bytes)
+
+    const alloc_exact = tryValue(s.context, methodCall(
+        s,
+        syms.alloc_id,
+        "alloc",
+        [syms.u8_prim, self_len]
+    ))
+
+    const exact_hit = stmtPos(s)
+
+    assignment(s.context, self_heap, syms.null_val)
+    returnExpr(s, h_id)
+
+    const h_branch_start = stmtPos(s)
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            field(s.context, h_id, "len".bytes),
+            self_len
+        ),
+        yes_start: exact_hit,
+        yes_count: 2
+    })
+
+    bindConst(s, { name: "j_exact", value: alloc_exact })
+
+    expressionStatement(
+        s.context,
+        builtin(
+            s.context,
+            B.Memcpy,
+            [
+                exact_id,
+                slice(s.context, { target: h_id, start: syms.zero, end: self_len })
+            ]
+        )
+    )
+
+    expressionStatement(s.context, methodCall(
+        s,
+        syms.alloc_id,
+        "free",
+        [h_id]
+    ))
+
+    assignment(s.context, self_heap, syms.null_val)
+    returnExpr(s, exact_id)
+
+    const h_branch_count = stmtPos(s) - h_branch_start
+    const body_start = stmtPos(s)
+    const finish_no = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: self_heap,
+        yes_start: h_branch_start,
+        yes_count: h_branch_count,
+        no_start: finish_no,
+        no_count: 0,
+        capture: "j_h"
+    })
+
+    bindConst(s, { name: "j_out", value: alloc_exact })
+
+    expressionStatement(
+        s.context,
+        builtin(
+            s.context,
+            B.Memcpy,
+            [
+                out_id,
+                slice(
+                    s.context,
+                    { target: self_stack, start: syms.zero, end: self_len }
+                )
+            ]
+        )
+    )
+
+    returnExpr(s, out_id)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "finish",
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type }
+        ],
+        return_type: encodeErrUnion(s, syms.u8_const_slice),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

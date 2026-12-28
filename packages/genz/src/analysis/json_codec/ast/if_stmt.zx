@@ -1,0 +1,16 @@
+import { branch } from "@/ast/emit"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: { condition: u32, yes_start: u32, yes_count: u32 }
+): void {
+    branch(s.context, {
+        condition: spec.condition,
+        yes_start: spec.yes_start,
+        yes_count: spec.yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+}

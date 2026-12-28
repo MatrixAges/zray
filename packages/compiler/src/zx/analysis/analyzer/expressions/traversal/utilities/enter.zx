@@ -1,6 +1,8 @@
 import { ExprKind } from "@frontend/parser/expressions/state"
 import {
     capability_hook_intrinsic,
+    first_json_intrinsic,
+    last_json_intrinsic,
     utility_intrinsic_count,
     Operation
 } from "@zx_modules/intrinsic"
@@ -15,6 +17,7 @@ import { boolean } from "../../utilities/building"
 import { invalid, next } from "../imported"
 import { Phase } from "../model"
 import capabilityHook from "./capability_hook"
+import { enter as jsonEnter } from "./json"
 
 import type { Work, Imported } from "../model"
 
@@ -37,6 +40,18 @@ export default function (in: Input): Output {
         )
         {
             return capabilityHook({ work, binding })
+        }
+
+        const raw_op = binding.intrinsic
+
+        const is_json_intrinsic = (
+            - raw_op.is_not_null
+            - and raw_op >= first_json_intrinsic
+            - and raw_op <= last_json_intrinsic
+        )
+
+        if (is_json_intrinsic) {
+            return jsonEnter({ work, index: in.index, op: raw_op })
         }
 
         if (
@@ -103,6 +118,7 @@ export default function (in: Input): Output {
     const frame: Imported = {
         node: work.node,
         direct_fn: null,
+        expected: null,
         import_index: in.index,
         tuple: false,
         mut_mask: 0,

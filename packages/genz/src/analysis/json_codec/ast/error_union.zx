@@ -1,0 +1,26 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { State } from "../model"
+
+export default function (mut s: State, payload: u32, errors: string[]?): u32 {
+    const offset = s.extra.error_union_payload.length
+    const id = exprHeader(s.context, ExpressionsKind.ErrorUnion, offset)
+
+    if (id.is_null) {
+        s.valid = false
+
+        return 0
+    }
+
+    const err_bytes: u8[][]? = match {
+        errors.is_not_null => errors.map(e => e.bytes).value,
+        _ => null
+    }
+
+    s.extra.error_union_payload = s.extra.error_union_payload.push(payload).value
+    s.extra.error_union_errors = s.extra.error_union_errors.push(err_bytes).value
+    s.extra.error_union_inferred = s.extra.error_union_inferred.push(false).value
+
+    return id
+}

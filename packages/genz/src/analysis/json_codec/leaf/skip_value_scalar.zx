@@ -1,0 +1,116 @@
+import { binary } from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+
+import { ifElseStmt, intLit, stmtPos } from "../ast"
+
+import type { State } from "../model"
+
+export type ScalarArms = {
+    str_start: u32,
+    t_start: u32,
+    f_start: u32,
+    n_start: u32,
+    num_start: u32,
+    tok_err_start: u32
+}
+
+export default function (mut s: State, ch_id: u32, arms: ScalarArms): u32 {
+    const is_num = binary(
+        s.context,
+        O.LogicalOr,
+        binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 45)
+        ),
+        binary(
+            s.context,
+            O.LogicalAnd,
+            binary(
+                s.context,
+                O.GreaterEqual,
+                ch_id,
+                intLit(s, 48)
+            ),
+            binary(
+                s.context,
+                O.LessEqual,
+                ch_id,
+                intLit(s, 57)
+            )
+        )
+    )
+
+    const fallback_num = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: is_num,
+        yes_start: arms.num_start,
+        yes_count: 1,
+        no_start: arms.tok_err_start,
+        no_count: 1
+    })
+
+    const fallback_n = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 110)
+        ),
+        yes_start: arms.n_start,
+        yes_count: 1,
+        no_start: fallback_num,
+        no_count: 1
+    })
+
+    const fallback_f = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 102)
+        ),
+        yes_start: arms.f_start,
+        yes_count: 1,
+        no_start: fallback_n,
+        no_count: 1
+    })
+
+    const fallback_t = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 116)
+        ),
+        yes_start: arms.t_start,
+        yes_count: 1,
+        no_start: fallback_f,
+        no_count: 1
+    })
+
+    const scalar_start = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            ch_id,
+            intLit(s, 34)
+        ),
+        yes_start: arms.str_start,
+        yes_count: 1,
+        no_start: fallback_t,
+        no_count: 1
+    })
+
+    return scalar_start
+}

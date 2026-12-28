@@ -1,0 +1,119 @@
+import { conditional } from "@/ast/emit"
+
+import { intLit, selection } from "../../ast"
+import emitWordMatchExpr from "./word_match_expr"
+
+import type { ArmSpec, State, Symbols } from "../../model"
+
+export type KeyEntry = { key: u8[], slot: u64 }
+
+export type LenGroup = { len: u64, items: KeyEntry[] }
+
+export default function emitLengthSwitch(
+    mut s: State,
+    syms: Symbols,
+    spec: {
+        base_slice: u32,
+        offset_expr: u32,
+        len_expr: u32,
+        keys: KeyEntry[],
+        miss_expr: u32
+    }
+): u32 {
+    const groups = groupKeysByLen(spec.keys)
+
+    const init_arms: ArmSpec[] = []
+
+    const res_arms = loop({ i: 0, out: init_arms, st: s }, {
+        while: cur => cur.i < groups.length,
+        next: cur => {
+            const grp = groups[cur.i]
+
+            const bucket_res = emitBucketChain(mut cur.st, syms, {
+                base_slice: spec.base_slice,
+                offset_expr: spec.offset_expr,
+                items: grp.items,
+                miss_expr: spec.miss_expr
+            })
+
+            cur.out = cur.out.push({
+                value: intLit(mut cur.st, grp.len),
+                result: bucket_res
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_arms.st
+
+    const arms = res_arms.out.push({ result: spec.miss_expr }).value
+
+    return selection(s, spec.len_expr, arms)
+}
+
+function emitBucketChain(
+    mut s: State,
+    syms: Symbols,
+    spec: {
+        base_slice: u32,
+        offset_expr: u32,
+        items: KeyEntry[],
+        miss_expr: u32
+    }
+): u32 {
+    const res_chain = loop({ idx: spec.items.length, acc: spec.miss_expr, st: s }, {
+        while: cur => cur.idx.is_positive,
+        next: cur => {
+            cur.idx -= 1
+            const item = spec.items[cur.idx]
+            const slot_lit = intLit(mut cur.st, item.slot)
+
+            if (item.key.is_empty) {
+                cur.acc = slot_lit
+            } else {
+                const cond = emitWordMatchExpr(
+                    mut cur.st,
+                    syms,
+                    {
+                        slice_expr: spec.base_slice,
+                        offset_expr: spec.offset_expr,
+                        lit: item.key
+                    }
+                )
+
+                cur.acc = conditional(
+                    mut cur.st.context,
+                    { condition: cond, yes: slot_lit, no: cur.acc }
+                )
+            }
+        },
+        return: cur => cur
+    })
+
+    s = res_chain.st
+
+    return res_chain.acc
+}
+
+function groupKeysByLen(keys: KeyEntry[]): LenGroup[] {
+    const init_groups: LenGroup[] = []
+
+    return loop({ i: 0, groups: init_groups }, {
+        while: cur => cur.i < keys.length,
+        next: cur => {
+            const entry = keys[cur.i]
+            const klen = entry.key.length
+            const pos = cur.groups.findIndex(g => g.len == klen)
+
+            if (pos.is_null) {
+                cur.groups = cur.groups.push({ len: klen, items: [entry] }).value
+            } else {
+                cur.groups[pos].items = cur.groups[pos].items.push(entry).value
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.groups
+    })
+}

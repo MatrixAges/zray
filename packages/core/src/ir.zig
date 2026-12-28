@@ -166,6 +166,10 @@ pub const SystemOpKind = enum {
     page_region_into_aligned_slice,
     fixed_array_filled,
     fixed_array_to_array,
+    json_decode,
+    json_try_decode,
+    json_encode,
+    json_encode_pretty,
 };
 
 pub const MapEntry = struct { key: ExprId, value: ExprId };

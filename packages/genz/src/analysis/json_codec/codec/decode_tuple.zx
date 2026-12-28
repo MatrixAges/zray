@@ -1,0 +1,223 @@
+import {
+    assignment,
+    binary,
+    address,
+    dereference,
+    discard,
+    field,
+    identifier,
+    subscript
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    decodeErrUnion,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos,
+    tupleLit
+} from "../ast"
+import emitDecodeCallExpr from "./decode_call_expr"
+import { indexedName, typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const first: u64 = types.first[idx]
+    const count: u64 = types.second[idx]
+    const tup_ty = s.source.abi_types[idx]
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.context, p_id)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_ge_len = binary(
+        s.context,
+        O.GreaterEqual,
+        p_id,
+        bytes_len
+    )
+
+    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+
+    const depth_next = binary(
+        s.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const depth_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "DepthLimitExceeded"))
+
+    const eof_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const type_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "IncorrectType"))
+
+    const tok_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedToken"))
+
+    const body_start = stmtPos(s)
+
+    if (count.is_zero) {
+        discard(s.context, syms.alloc_id)
+    }
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.GreaterEqual,
+            syms.depth_id,
+            intLit(s, 128)
+        ),
+        yes_start: depth_err,
+        yes_count: 1
+    })
+
+    bindVar(
+        s,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            p_byte,
+            intLit(s, 91)
+        ),
+        yes_start: type_err,
+        yes_count: 1
+    })
+
+    assignment(s.context, p_id, binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const init_ids: u32[] = []
+
+    const res_elems = loop({ i: 0, ids: init_ids, st: s }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            if (cur.i.is_positive) {
+                assignment(
+                    mut cur.st.context,
+                    p_id,
+                    callId(mut cur.st, "skipWs", [syms.bytes_id, p_id])
+                )
+                ifStmt(mut cur.st, {
+                    condition: binary(
+                        mut cur.st.context,
+                        O.GreaterEqual,
+                        p_id,
+                        field(mut cur.st.context, syms.bytes_id, "len".bytes)
+                    ),
+                    yes_start: eof_err,
+                    yes_count: 1
+                })
+                ifStmt(mut cur.st, {
+                    condition: binary(
+                        mut cur.st.context,
+                        O.NotEqual,
+                        subscript(mut cur.st.context, syms.bytes_id, p_id),
+                        intLit(mut cur.st, 44)
+                    ),
+                    yes_start: tok_err,
+                    yes_count: 1
+                })
+                assignment(
+                    mut cur.st.context,
+                    p_id,
+                    binary(
+                        mut cur.st.context,
+                        O.Add,
+                        p_id,
+                        syms.one
+                    )
+                )
+            }
+
+            const v_name = indexedName({ prefix: "j_t", index: cur.i })
+            const child_ty = cur.st.source.types.children[first + cur.i]
+
+            const v_expr = emitDecodeCallExpr(
+                mut cur.st,
+                syms,
+                { type_id: child_ty, at_ptr: p_addr, depth_expr: depth_next }
+            )
+
+            bindConst(mut cur.st, { name: v_name, value: v_expr })
+            cur.ids = cur.ids.push(identifier(mut cur.st.context, v_name.bytes)).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_elems.st
+
+    const elems = res_elems.ids
+
+    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            p_byte,
+            intLit(s, 93)
+        ),
+        yes_start: tok_err,
+        yes_count: 1
+    })
+
+    assignment(s.context, at_deref, binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    returnExpr(s, tupleLit(s, elems))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, tup_ty),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

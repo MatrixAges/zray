@@ -5,6 +5,7 @@ import { ExprKind } from "@frontend/parser/expressions/state"
 
 import { yieldEnter } from "../generator"
 import { Phase, Action } from "../model"
+import { destructureExpected } from "../utilities/json"
 import blockType from "./block_type"
 import complete from "./complete"
 import constantStmt from "./constant_stmt"
@@ -276,6 +277,26 @@ export default function (in: Input): Output {
         const flushed_work = flushPending(work)
 
         return { ...flushed_work, node: id, phase: Phase.StateSwitch }
+    }
+
+    if (statement.kind == StatementKind.Destructure && statement.annotation.is_not_zero) {
+        const destructured = destructureExpected({
+            state: work.state,
+            source: work.source,
+            statement
+        })
+
+        if (destructured.state.diagnostic.message.is_not_empty) {
+            return { ...work, state: destructured.state }
+        }
+
+        return {
+            ...work,
+            state: destructured.state,
+            expected: destructured.expected,
+            frames.statements: work.frames.statements.push(id).value,
+            frames.actions: work.frames.actions.push(Action.StateDestructure).value
+        }
     }
 
     return {

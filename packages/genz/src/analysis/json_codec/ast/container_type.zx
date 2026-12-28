@@ -1,0 +1,32 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import appendFields from "./append_fields"
+
+import type { ContainerSpec, State } from "../model"
+
+export default function (mut s: State, spec: ContainerSpec): u32 {
+    const appended = appendFields(s, spec.fields)
+    const offset = s.extra.container_type_fields_start.length
+    const id = exprHeader(s.context, ExpressionsKind.ContainerType, offset)
+
+    if (id.is_null) {
+        s.valid = false
+
+        return 0
+    }
+
+    s.extra.container_type_fields_start =
+        s.extra.container_type_fields_start.push(appended.start).value
+
+    s.extra.container_type_fields_len =
+        s.extra.container_type_fields_len.push(appended.count).value
+
+    s.extra.container_type_declarations_start =
+        s.extra.container_type_declarations_start.push(spec.decls_start).value
+
+    s.extra.container_type_declarations_len =
+        s.extra.container_type_declarations_len.push(spec.decls_count).value
+
+    return id
+}

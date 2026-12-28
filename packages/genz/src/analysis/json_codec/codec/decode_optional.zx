@@ -1,0 +1,128 @@
+import { scalar_string } from "core/type_table/const"
+
+import {
+    assignment,
+    binary,
+    address,
+    dereference,
+    discard,
+    expressionStatement,
+    field,
+    identifier,
+    subscript,
+    tryValue
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    decodeErrUnion,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    stmtPos
+} from "../ast"
+import emitDecodeCallExpr from "./decode_call_expr"
+import isScalarType from "./is_scalar_type"
+import { typeFnName } from "./names"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const inner_id = types.first[idx]
+    const inner_is_scalar = isScalarType({ types, id: inner_id })
+    const inner_is_str = inner_is_scalar && types.first[inner_id] == scalar_string
+    const opt_ty = s.source.abi_types[idx]
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.context, p_id)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const eof_err = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const null_hit = stmtPos(s)
+
+    expressionStatement(
+        s.context,
+        tryValue(s.context, callId(s, "parseNull", [syms.bytes_id, p_addr]))
+    )
+
+    assignment(s.context, at_deref, p_id)
+    returnExpr(s, syms.null_val)
+
+    const body_start = stmtPos(s)
+
+    if (inner_is_scalar) {
+        discard(s.context, syms.depth_id)
+
+        if (!inner_is_str) {
+            discard(s.context, syms.alloc_id)
+        }
+    }
+
+    bindVar(
+        s,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: eof_err,
+        yes_count: 1
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            subscript(s.context, syms.bytes_id, p_id),
+            intLit(s, 110)
+        ),
+        yes_start: null_hit,
+        yes_count: 3
+    })
+
+    const inner_val = emitDecodeCallExpr(
+        s,
+        syms,
+        { type_id: inner_id, at_ptr: p_addr, depth_expr: syms.depth_id }
+    )
+
+    bindConst(s, { name: "j_inner", value: inner_val })
+    assignment(s.context, at_deref, p_id)
+    returnExpr(s, identifier(s.context, "j_inner".bytes))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, opt_ty),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

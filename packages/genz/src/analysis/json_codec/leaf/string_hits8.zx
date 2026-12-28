@@ -1,0 +1,108 @@
+import { binary, identifier, unary } from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import { addFn, bindConst, intLit, returnExpr, stmtPos } from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function (mut s: State, syms: Symbols): void {
+    const w_id = identifier(s.context, "j_w".bytes)
+    const c_01 = intLit(s, 0x0101010101010101)
+    const q_id = identifier(s.context, "j_q".bytes)
+    const s_id = identifier(s.context, "j_s".bytes)
+
+    const q_xor = binary(
+        s.context,
+        O.BitXor,
+        w_id,
+        intLit(s, 0x2222222222222222)
+    )
+
+    const s_xor = binary(
+        s.context,
+        O.BitXor,
+        w_id,
+        intLit(s, 0x5c5c5c5c5c5c5c5c)
+    )
+
+    const q_hit = binary(
+        s.context,
+        O.BitAnd,
+        binary(
+            s.context,
+            O.WrapSub,
+            q_id,
+            c_01
+        ),
+        unary(s.context, U.BitNot, q_id)
+    )
+
+    const s_hit = binary(
+        s.context,
+        O.BitAnd,
+        binary(
+            s.context,
+            O.WrapSub,
+            s_id,
+            c_01
+        ),
+        unary(s.context, U.BitNot, s_id)
+    )
+
+    const c_hit = binary(
+        s.context,
+        O.BitAnd,
+        binary(
+            s.context,
+            O.WrapSub,
+            w_id,
+            intLit(s, 0x2020202020202020)
+        ),
+        unary(s.context, U.BitNot, w_id)
+    )
+
+    const all = binary(
+        s.context,
+        O.BitOr,
+        binary(
+            s.context,
+            O.BitOr,
+            q_hit,
+            s_hit
+        ),
+        binary(
+            s.context,
+            O.BitOr,
+            c_hit,
+            w_id
+        )
+    )
+
+    const masked = binary(
+        s.context,
+        O.BitAnd,
+        all,
+        intLit(s, 0x8080808080808080)
+    )
+
+    const body_start = stmtPos(s)
+
+    bindConst(s, { name: "j_q", type_expr: syms.u64_prim, value: q_xor })
+    bindConst(s, { name: "j_s", type_expr: syms.u64_prim, value: s_xor })
+    returnExpr(s, masked)
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "stringHits8",
+        params: [{ name: "j_w", value: syms.u64_prim }],
+        return_type: syms.u64_prim,
+        body_start,
+        body_count,
+        inlined: true,
+        exported: true
+    })
+}

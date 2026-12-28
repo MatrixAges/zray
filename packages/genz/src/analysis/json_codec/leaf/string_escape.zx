@@ -1,0 +1,317 @@
+import {
+    address,
+    assignment,
+    binary,
+    builtin,
+    errdefer,
+    expressionStatement,
+    field,
+    identifier,
+    slice,
+    subscript,
+    tryValue,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    callId,
+    continueStmt,
+    decodeErrUnion,
+    errLit,
+    ifElseStmt,
+    ifStmt,
+    intLit,
+    methodCall,
+    returnExpr,
+    stdCall,
+    stmtPos,
+    whileStmt
+} from "../ast"
+import emitEscapeUnit from "./string_escape_unit"
+
+import type { State, Symbols } from "../model"
+
+export default function emitStringEscape(mut s: State, syms: Symbols): void {
+    emitScanEscapedStop(s, syms)
+    emitEscapeUnit(s, syms)
+    emitDecodeEscaped(s, syms)
+}
+
+function emitScanEscapedStop(mut s: State, syms: Symbols): void {
+    const start_id = identifier(s.context, "j_start".bytes)
+    const p_id = syms.p_id
+    const b_id = identifier(s.context, "j_b".bytes)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+
+    const p_lt_len = binary(
+        s.context,
+        O.Less,
+        p_id,
+        bytes_len
+    )
+
+    const b_at_p = subscript(s.context, syms.bytes_id, p_id)
+
+    const is_q = binary(
+        s.context,
+        O.Equal,
+        b_id,
+        intLit(s, 34)
+    )
+
+    const is_bs = binary(
+        s.context,
+        O.Equal,
+        b_id,
+        intLit(s, 92)
+    )
+
+    const is_ctrl = binary(
+        s.context,
+        O.Less,
+        b_id,
+        intLit(s, 32)
+    )
+
+    const p_plus_2 = binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.two
+    )
+
+    const eof_after_bs = binary(
+        s.context,
+        O.GreaterEqual,
+        binary(
+            s.context,
+            O.Add,
+            p_id,
+            syms.one
+        ),
+        bytes_len
+    )
+
+    const ret_hit = stmtPos(s)
+
+    returnExpr(s, p_id)
+
+    const eof_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const bs_start = stmtPos(s)
+
+    ifStmt(s, { condition: eof_after_bs, yes_start: eof_start, yes_count: 1 })
+    assignment(s.context, p_id, p_plus_2)
+    continueStmt(s)
+
+    const bs_count = stmtPos(s) - bs_start
+    const inv_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const lp_start = stmtPos(s)
+
+    bindConst(s, { name: "j_b", value: b_at_p })
+    ifStmt(s, { condition: is_q, yes_start: ret_hit, yes_count: 1 })
+    ifStmt(s, { condition: is_bs, yes_start: bs_start, yes_count: bs_count })
+    ifStmt(s, { condition: is_ctrl, yes_start: inv_start, yes_count: 1 })
+
+    assignment(s.context, p_id, binary(
+        s.context,
+        O.Add,
+        p_id,
+        syms.one
+    ))
+
+    const lp_count = stmtPos(s) - lp_start
+    const body_start = stmtPos(s)
+
+    bindVar(s, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
+    whileStmt(s, { condition: p_lt_len, body_start: lp_start, body_count: lp_count })
+    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "scanEscapedStop",
+        params: [
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_start", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, syms.usize_prim),
+        body_start,
+        body_count,
+        inlined: true,
+        exported: false
+    })
+}
+
+function emitDecodeEscaped(mut s: State, syms: Symbols): void {
+    const from_id = identifier(s.context, "j_from".bytes)
+    const first_esc = identifier(s.context, "j_first_esc".bytes)
+    const stop_id = identifier(s.context, "j_stop".bytes)
+    const buf_id = identifier(s.context, "j_buf".bytes)
+    const i_id = identifier(s.context, "j_i".bytes)
+    const o_id = identifier(s.context, "j_o".bytes)
+
+    const raw_len = binary(
+        s.context,
+        O.Subtract,
+        stop_id,
+        from_id
+    )
+
+    const raw_slice = slice(
+        s.context,
+        { target: syms.bytes_id, start: from_id, end: stop_id }
+    )
+
+    const utf8_ok = stdCall(s, ["unicode", "utf8ValidateSlice"], [raw_slice])
+
+    const alloc_call = tryValue(s.context, methodCall(
+        s,
+        syms.alloc_id,
+        "alloc",
+        [syms.u8_prim, raw_len]
+    ))
+
+    const free_call = methodCall(
+        s,
+        syms.alloc_id,
+        "free",
+        [buf_id]
+    )
+
+    const prefix_len = binary(
+        s.context,
+        O.Subtract,
+        first_esc,
+        from_id
+    )
+
+    const dst_prefix = slice(
+        s.context,
+        { target: buf_id, start: syms.zero, end: prefix_len }
+    )
+
+    const src_prefix = slice(
+        s.context,
+        { target: syms.bytes_id, start: from_id, end: first_esc }
+    )
+
+    const copy_prefix = builtin(s.context, B.Memcpy, [dst_prefix, src_prefix])
+
+    const i_lt_stop = binary(
+        s.context,
+        O.Less,
+        i_id,
+        stop_id
+    )
+
+    const b_at_i = subscript(s.context, syms.bytes_id, i_id)
+
+    const is_bs = binary(
+        s.context,
+        O.Equal,
+        b_at_i,
+        intLit(s, 92)
+    )
+
+    const i_addr = address(s.context, i_id)
+    const o_addr = address(s.context, o_id)
+
+    const dec_unit = tryValue(s.context, callId(s, "decodeEscapeUnit", [
+        syms.bytes_id,
+        i_addr,
+        stop_id,
+        buf_id,
+        o_addr
+    ]))
+
+    const out_slot = subscript(s.context, buf_id, o_id)
+    const inv_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const esc_start = stmtPos(s)
+
+    expressionStatement(s.context, dec_unit)
+
+    const esc_count = stmtPos(s) - esc_start
+    const lit_start = stmtPos(s)
+
+    assignment(s.context, out_slot, b_at_i)
+
+    assignment(s.context, i_id, binary(
+        s.context,
+        O.Add,
+        i_id,
+        syms.one
+    ))
+
+    assignment(s.context, o_id, binary(
+        s.context,
+        O.Add,
+        o_id,
+        syms.one
+    ))
+
+    const lit_count = stmtPos(s) - lit_start
+    const lp_start = stmtPos(s)
+
+    ifElseStmt(s, {
+        condition: is_bs,
+        yes_start: esc_start,
+        yes_count: esc_count,
+        no_start: lit_start,
+        no_count: lit_count
+    })
+
+    const lp_count = stmtPos(s) - lp_start
+    const body_start = stmtPos(s)
+
+    ifStmt(
+        s,
+        {
+            condition: unary(s.context, U.Not, utf8_ok),
+            yes_start: inv_start,
+            yes_count: 1
+        }
+    )
+
+    bindConst(s, { name: "j_buf", value: alloc_call })
+    errdefer(s.context, free_call)
+    expressionStatement(s.context, copy_prefix)
+    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: first_esc })
+    bindVar(s, { name: "j_o", type_expr: syms.usize_prim, value: prefix_len })
+    whileStmt(s, { condition: i_lt_stop, body_start: lp_start, body_count: lp_count })
+    returnExpr(s, slice(s.context, { target: buf_id, start: syms.zero, end: o_id }))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: "decodeEscaped",
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_from", value: syms.usize_prim },
+            { name: "j_first_esc", value: syms.usize_prim },
+            { name: "j_stop", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, syms.u8_const_slice),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: false
+    })
+}

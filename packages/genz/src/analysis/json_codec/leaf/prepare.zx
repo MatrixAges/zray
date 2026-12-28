@@ -1,0 +1,151 @@
+import {
+    boolean,
+    builtin,
+    constSlice,
+    emptyObject,
+    identifier,
+    nullValue,
+    pointer,
+    undefined as undefVal,
+    unit
+} from "@/ast/emit"
+import {
+    ExpressionsBuiltinName as B,
+    ExpressionsKind,
+    ExpressionsPrimitive as P
+} from "@/printer/model"
+
+import {
+    encodeErrUnion,
+    enumLit,
+    intLit,
+    prim,
+    splatAs,
+    stdPath,
+    vectorType,
+    wrapper
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function prepare(mut s: State): Symbols {
+    const u8_prim = prim(s, P.U8)
+    const u16_prim = prim(s, P.U16)
+    const u32_prim = prim(s, P.U32)
+    const u64_prim = prim(s, P.U64)
+    const i8_prim = builtin(s.context, B.Int, [enumLit(s, "signed"), intLit(s, 8)])
+    const i32_prim = prim(s, P.I32)
+    const i64_prim = prim(s, P.I64)
+    const f32_prim = prim(s, P.F32)
+    const f64_prim = prim(s, P.F64)
+    const usize_prim = prim(s, P.Usize)
+    const bool_prim = prim(s, P.Bool)
+    const void_prim = prim(s, P.Void)
+    const anytype_prim = prim(s, P.Anytype)
+
+    const zero = intLit(s, 0)
+    const one = intLit(s, 1)
+    const two = intLit(s, 2)
+    const four = intLit(s, 4)
+    const eight = intLit(s, 8)
+    const sixteen = intLit(s, 16)
+    const yes = boolean(s.context, true)
+    const no = boolean(s.context, false)
+    const null_val = nullValue(s.context)
+    const unit_val = unit(s.context)
+    const undef_val = undefVal(s.context)
+    const empty_obj = emptyObject(s.context)
+
+    const u8_const_slice = constSlice(s.context, u8_prim)
+    const u8_slice = wrapper(s, ExpressionsKind.MutableSlice, u8_prim)
+    const usize_ptr = pointer(s.context, usize_prim)
+    const alloc_type = stdPath(s, ["mem", "Allocator"])
+
+    const vec16_u8 = vectorType(s, 16, u8_prim)
+    const vec16_i8 = vectorType(s, 16, i8_prim)
+
+    const vec_quote = splatAs(
+        s,
+        vec16_u8,
+        u8_prim,
+        intLit(s, 34)
+    )
+
+    const vec_bs = splatAs(
+        s,
+        vec16_u8,
+        u8_prim,
+        intLit(s, 92)
+    )
+
+    const vec_ctrl_i8 = splatAs(
+        s,
+        vec16_i8,
+        i8_prim,
+        intLit(s, 31)
+    )
+
+    const vec_ctrl_u8 = splatAs(
+        s,
+        vec16_u8,
+        u8_prim,
+        intLit(s, 32)
+    )
+
+    const decode_err_id = identifier(s.context, "JsonDecodeError".bytes)
+    const encode_err_id = encodeErrUnion(s, void_prim)
+    const key_span_id = identifier(s.context, "KeySpan".bytes)
+    const enc_buf_id = identifier(s.context, "EncBuf".bytes)
+    const enc_buf_ptr = pointer(s.context, enc_buf_id)
+
+    return {
+        u8_prim,
+        u16_prim,
+        u32_prim,
+        u64_prim,
+        i8_prim,
+        i32_prim,
+        i64_prim,
+        f32_prim,
+        f64_prim,
+        usize_prim,
+        bool_prim,
+        void_prim,
+        anytype_prim,
+        zero,
+        one,
+        two,
+        four,
+        eight,
+        sixteen,
+        yes,
+        no,
+        null_val,
+        unit_val,
+        undef_val,
+        empty_obj,
+        u8_const_slice,
+        u8_slice,
+        usize_ptr,
+        alloc_type,
+        alloc_id: identifier(s.context, "allocator".bytes),
+        decode_err_id,
+        encode_err_id,
+        key_span_id,
+        enc_buf_id,
+        enc_buf_ptr,
+        vec16_u8,
+        vec16_i8,
+        vec_quote,
+        vec_bs,
+        vec_ctrl_i8,
+        vec_ctrl_u8,
+        bytes_id: identifier(s.context, "j_bytes".bytes),
+        at_id: identifier(s.context, "j_at".bytes),
+        p_id: identifier(s.context, "j_p".bytes),
+        depth_id: identifier(s.context, "j_depth".bytes),
+        buf_id: identifier(s.context, "j_buf".bytes),
+        val_id: identifier(s.context, "j_val".bytes),
+        step_id: identifier(s.context, "j_step".bytes)
+    }
+}

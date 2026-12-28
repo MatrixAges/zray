@@ -1,0 +1,13 @@
+import { variable } from "@/ast/emit"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: { name: string, type_expr?: u32, value: u32 }
+): void {
+    variable(
+        s.context,
+        { name: spec.name.bytes, type_expr: spec.type_expr, value: spec.value }
+    )
+}

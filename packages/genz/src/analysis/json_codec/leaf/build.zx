@@ -1,0 +1,95 @@
+import integers from "std:integer"
+
+import { addConst, errorSet, structType } from "../ast"
+import emitEncBuf from "./enc_buf"
+import emitHexHelpers from "./hex"
+import emitKeyScanPlain from "./key_scan"
+import emitParseI32 from "./parse_i32"
+import emitParseI64 from "./parse_i64"
+import emitParseNullBool from "./parse_null_bool"
+import emitParseU64 from "./parse_u64"
+import emitParseUNarrow from "./parse_u_narrow"
+import prepare from "./prepare"
+import emitScalarFloats from "./scalars_float"
+import emitSkipLiteral from "./skip_literal"
+import emitSkipNumber from "./skip_number"
+import emitSkipString from "./skip_string"
+import emitSkipValueAt from "./skip_value"
+import emitStringDecode from "./string_decode"
+import emitStringEscape from "./string_escape"
+import emitStringHits8 from "./string_hits8"
+import emitStringScan from "./string_scan"
+import emitWsHelpers from "./ws"
+
+import type { State, Symbols } from "../model"
+
+export default function (
+    mut s: State,
+    needs: { decode: bool, encode: bool }
+): { syms: Symbols, json_decl_offset: u32 } {
+    const syms = prepare(mut s)
+
+    const enc_buf_expr: u32? = match {
+        needs.encode => emitEncBuf(mut s, syms),
+        _ => null
+    }
+
+    const json_decl_offset = integers.narrow(s.declarations.tags.length)
+
+    if (needs.decode) {
+        const decode_err_expr = errorSet(s, [
+            "OutOfMemory",
+            "DepthLimitExceeded",
+            "DuplicateField",
+            "IncorrectType",
+            "IntegerOverflow",
+            "InvalidJson",
+            "InvalidUnicodeEscape",
+            "MissingField",
+            "UnexpectedEndOfInput",
+            "UnexpectedToken"
+        ])
+
+        addConst(s, { name: "JsonDecodeError", value: decode_err_expr, exported: true })
+
+        const key_span_expr = structType(
+            s,
+            [
+                { name: "lo", value: syms.usize_prim },
+                { name: "len", value: syms.usize_prim }
+            ]
+        )
+
+        addConst(s, { name: "KeySpan", value: key_span_expr, exported: false })
+
+        emitWsHelpers(mut s, syms)
+        emitHexHelpers(mut s, syms)
+        emitStringHits8(mut s, syms)
+        emitStringScan(mut s, syms)
+        emitKeyScanPlain(mut s, syms)
+        emitStringEscape(mut s, syms)
+        emitStringDecode(mut s, syms)
+        emitSkipLiteral(mut s, syms)
+        emitSkipString(mut s, syms)
+        emitSkipNumber(mut s, syms)
+        emitSkipValueAt(mut s, syms)
+        emitParseNullBool(mut s, syms)
+        emitParseU64(mut s, syms)
+        emitParseUNarrow(mut s, syms)
+        emitParseI64(mut s, syms)
+        emitParseI32(mut s, syms)
+        emitScalarFloats(mut s, syms)
+    }
+
+    if (enc_buf_expr.is_not_null) {
+        const encode_err_expr = errorSet(
+            s,
+            ["OutOfMemory", "DepthLimitExceeded", "NonFiniteNumber"]
+        )
+
+        addConst(s, { name: "JsonEncodeError", value: encode_err_expr, exported: true })
+        addConst(s, { name: "EncBuf", value: enc_buf_expr, exported: true })
+    }
+
+    return { syms, json_decl_offset }
+}

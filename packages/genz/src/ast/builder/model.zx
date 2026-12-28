@@ -152,6 +152,18 @@ export type ArenaExtra = {
     container_type_declarations_len: u32[]
 }
 
+export type JsonCodecExtra = MapExtra & {
+    error_set: u8[][][],
+    return_value: u32?[],
+    selection_subject: u32[],
+    selection_arms_start: u32[],
+    selection_arms_len: u32[],
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
+}
+
 export type GrowthChunk = {
     context: ContextState,
     statements: StatementColumns,
@@ -190,6 +202,19 @@ export type ArenaChunk = {
     declaration_start: u32
 }
 
+export type JsonCodecChunk = {
+    context: ContextState,
+    statements: StatementColumns,
+    variables: StatementVariables,
+    fields: FieldColumns,
+    declarations: DeclarationTable,
+    extra: JsonCodecExtra,
+    arms: Arms,
+    valid: bool,
+    uses_allocator: bool,
+    declaration_start: u32
+}
+
 export type BundleInput = {
     abi: AbiTypeChunk,
     state: StateTypeChunk,
@@ -200,6 +225,7 @@ export type BundleInput = {
     mem?: MapChunk,
     page_region?: MapChunk,
     parallel_map?: MapChunk,
+    json_codec?: JsonCodecChunk,
     expression_base: u32,
     statement_base: u32,
     field_base: u32,

@@ -1,0 +1,35 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: {
+        value: u32,
+        capture?: string,
+        start: u32,
+        count: u32
+    }
+): u32 {
+    const offset = s.extra.catch_scope_value.length
+    const id = exprHeader(s.context, ExpressionsKind.CatchScope, offset)
+
+    if (id.is_null) {
+        s.valid = false
+
+        return 0
+    }
+
+    const cap_bytes: u8[]? = match {
+        spec.capture.is_not_null => spec.capture.bytes,
+        _ => null
+    }
+
+    s.extra.catch_scope_value = s.extra.catch_scope_value.push(spec.value).value
+    s.extra.catch_scope_capture = s.extra.catch_scope_capture.push(cap_bytes).value
+    s.extra.catch_scope_body_start = s.extra.catch_scope_body_start.push(spec.start).value
+    s.extra.catch_scope_body_len = s.extra.catch_scope_body_len.push(spec.count).value
+
+    return id
+}

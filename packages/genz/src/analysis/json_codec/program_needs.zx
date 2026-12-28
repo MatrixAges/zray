@@ -1,0 +1,39 @@
+import decodeSystemOpKind from "core/expression_table/decode/system_op_kind"
+import { ExpressionKind, SystemOpKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { GrowthInput } from "../string_append"
+
+export type Input = GrowthInput?
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.is_null) {
+        return false
+    }
+
+    if (hasJsonOp(in.body_expressions)) {
+        return true
+    }
+
+    const reachable = in.reachable_functions
+
+    return in.functions.expressions.some((table, i) =>
+        (reachable.is_null || reachable[i]) && hasJsonOp(table)
+    )
+}
+
+function hasJsonOp(table: Expressions): bool {
+    return table.kinds.some(
+        (kind, row) =>
+            kind == ExpressionKind.SystemOp &&
+            match decodeSystemOpKind(table.extra[table.lhs[row]]) {
+                SystemOpKind.JsonDecode => true,
+                SystemOpKind.JsonTryDecode => true,
+                SystemOpKind.JsonEncode => true,
+                SystemOpKind.JsonEncodePretty => true,
+                _ => false
+            }
+    )
+}

@@ -1,0 +1,159 @@
+import strings from "std:string"
+
+import {
+    assignment,
+    binary,
+    address,
+    dereference,
+    discard,
+    field,
+    identifier,
+    subscript,
+    unreachable
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O} from "@/printer/model"
+
+import {
+    addFn,
+    bindVar,
+    callId,
+    decodeErrUnion,
+    enumLit,
+    errLit,
+    ifStmt,
+    intLit,
+    returnExpr,
+    selection,
+    stmtPos
+} from "../ast"
+import keyScanBody from "./key_scan_body"
+import keyScanPair from "./key_scan_pair"
+import { typeFnName } from "./names"
+
+import type { ArmSpec, State, Symbols } from "../model"
+import type { KeyEntry } from "./word_match"
+
+export default function (mut s: State, syms: Symbols, type_id: u32): void {
+    const types = s.source.types
+    const idx: u64 = type_id
+    const ty_expr = s.source.abi_types[idx]
+    const first: u64 = types.first[idx]
+    const count: u64 = types.second[idx]
+    const at_deref = dereference(s.context, syms.at_id)
+    const p_id = syms.p_id
+    const p_addr = address(s.context, p_id)
+    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const init_keys: KeyEntry[] = []
+
+    const keys = loop({ i: 0, out: init_keys }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            cur.out = cur.out.push({
+                key: types.names[first + cur.i].bytes,
+                slot: cur.i
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur.out
+    })
+
+    const key_scan = keyScanPair(
+        s,
+        syms,
+        { keys, miss_val: count, err_not_str: "IncorrectType" }
+    )
+
+    const inv_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "InvalidJson"))
+
+    const init_arms: ArmSpec[] = []
+
+    const res_arms = loop({ i: 0, out: init_arms, st: s }, {
+        while: cur => cur.i < count,
+        next: cur => {
+            const name = strings.copy(cur.st.source.types.names[first + cur.i])
+
+            cur.out = cur.out.push({
+                value: intLit(mut cur.st, cur.i),
+                result: enumLit(mut cur.st, name)
+            }).value
+            cur.i += 1
+        },
+        return: cur => cur
+    })
+
+    s = res_arms.st
+
+    const arms = res_arms.out.push({ result: unreachable(s.context) }).value
+
+    const hit_id = identifier(s.context, "j_hit".bytes)
+    const body_start = stmtPos(s)
+
+    discard(s.context, syms.depth_id)
+
+    bindVar(
+        s,
+        {
+            name: "j_p",
+            type_expr: syms.usize_prim,
+            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+        }
+    )
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.GreaterEqual,
+            p_id,
+            bytes_len
+        ),
+        yes_start: key_scan.eof,
+        yes_count: 1
+    })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.NotEqual,
+            subscript(s.context, syms.bytes_id, p_id),
+            intLit(s, 34)
+        ),
+        yes_start: key_scan.not_str,
+        yes_count: 1
+    })
+
+    keyScanBody(s, syms, { plan: key_scan, p_addr })
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            hit_id,
+            intLit(s, count)
+        ),
+        yes_start: inv_start,
+        yes_count: 1
+    })
+
+    assignment(s.context, at_deref, p_id)
+    returnExpr(s, selection(s, hit_id, arms))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: typeFnName({ prefix: "dec", id: type_id }),
+        params: [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_bytes", value: syms.u8_const_slice },
+            { name: "j_at", value: syms.usize_ptr },
+            { name: "j_depth", value: syms.usize_prim }
+        ],
+        return_type: decodeErrUnion(s, ty_expr),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

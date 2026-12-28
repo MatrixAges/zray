@@ -1,0 +1,117 @@
+import {
+    binary,
+    address,
+    fixedArray,
+    identifier,
+    unary
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "@/printer/model"
+
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    catchScope,
+    encodeErrUnion,
+    errLit,
+    ifStmt,
+    intLit,
+    methodCall,
+    returnExpr,
+    stdCall,
+    stmtPos,
+    strLit,
+    tupleLit
+} from "../ast"
+
+import type { State, Symbols } from "../model"
+
+export default function emitEncBufFloats(mut s: State, syms: Symbols): void {
+    emitWriteFloat(s, syms, { name: "writeF64", type_expr: syms.f64_prim })
+    emitWriteFloat(s, syms, { name: "writeF32", type_expr: syms.f32_prim })
+}
+
+function emitWriteFloat(
+    mut s: State,
+    syms: Symbols,
+    spec: { name: string, type_expr: u32 }
+): void {
+    const self_id = identifier(s.context, "self".bytes)
+    const v_id = identifier(s.context, "j_v".bytes)
+    const fbuf_id = identifier(s.context, "j_fbuf".bytes)
+    const out_id = identifier(s.context, "j_out".bytes)
+    const fbuf_ty = fixedArray(s.context, intLit(s, 64), syms.u8_prim)
+    const is_fin = stdCall(s, ["math", "isFinite"], [v_id])
+
+    const fmt_call = stdCall(
+        s,
+        ["fmt", "bufPrint"],
+        [address(s.context, fbuf_id), strLit(s, "{d}"), tupleLit(s, [v_id])]
+    )
+
+    const catch_ret = stmtPos(s)
+
+    returnExpr(s, errLit(s, "NonFiniteNumber"))
+
+    const caught = catchScope(s, { value: fmt_call, start: catch_ret, count: 1 })
+
+    const nf_start = stmtPos(s)
+
+    returnExpr(s, errLit(s, "NonFiniteNumber"))
+
+    const zero_start = stmtPos(s)
+
+    returnExpr(s, methodCall(
+        s,
+        self_id,
+        "putSlice",
+        [syms.alloc_id, strLit(s, "0")]
+    ))
+
+    const body_start = stmtPos(s)
+
+    ifStmt(
+        s,
+        { condition: unary(s.context, U.Not, is_fin), yes_start: nf_start, yes_count: 1 }
+    )
+
+    ifStmt(s, {
+        condition: binary(
+            s.context,
+            O.Equal,
+            v_id,
+            syms.zero
+        ),
+        yes_start: zero_start,
+        yes_count: 1
+    })
+
+    bindVar(s, { name: "j_fbuf", type_expr: fbuf_ty, value: syms.undef_val })
+    bindConst(s, { name: "j_out", value: caught })
+
+    returnExpr(s, methodCall(
+        s,
+        self_id,
+        "putSlice",
+        [syms.alloc_id, out_id]
+    ))
+
+    const body_count = stmtPos(s) - body_start
+
+    addFn(s, {
+        name: spec.name,
+        params: [
+            { name: "self", value: syms.enc_buf_ptr },
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_v", value: spec.type_expr }
+        ],
+        return_type: encodeErrUnion(s, syms.void_prim),
+        body_start,
+        body_count,
+        inlined: false,
+        exported: true
+    })
+}

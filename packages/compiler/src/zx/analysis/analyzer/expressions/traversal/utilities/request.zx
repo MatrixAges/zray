@@ -1,3 +1,4 @@
+import { first_json_intrinsic, last_json_intrinsic } from "@zx_modules/intrinsic"
 import {
     operation as interpret,
     read as readBinding
@@ -10,6 +11,7 @@ import type { Work as Input } from "../model"
 export type Output = {
     node: u64,
     operation?: Operation,
+    json_op?: u8,
     span: Span,
     values: u32[]
 }
@@ -18,10 +20,19 @@ export default function (in: Input): Output {
     const frame = in.frames.imported[in.frames.imported.length - 1]
 
     const binding = readBinding({ imports: in.imports, index: frame.import_index })
+    const raw = binding.intrinsic
+
+    const json_op: u8? = match {
+        raw.is_not_null &&
+            raw >= first_json_intrinsic &&
+            raw <= last_json_intrinsic => raw,
+        _ => null
+    }
 
     return {
         node: frame.node,
-        operation: interpret(binding.intrinsic),
+        operation: interpret(raw),
+        json_op,
         span: in.source.tree.nodes[frame.node].span,
         values: copy(frame.values)
     }

@@ -1,0 +1,29 @@
+import { branch } from "@/ast/emit"
+
+import type { State } from "../model"
+
+export default function (
+    mut s: State,
+    spec: {
+        condition: u32,
+        yes_start: u32,
+        yes_count: u32,
+        no_start: u32,
+        no_count: u32,
+        capture?: string
+    }
+): void {
+    const cap_bytes: u8[]? = match {
+        spec.capture.is_not_null => spec.capture.bytes,
+        _ => null
+    }
+
+    branch(s.context, {
+        condition: spec.condition,
+        yes_start: spec.yes_start,
+        yes_count: spec.yes_count,
+        no_start: spec.no_start,
+        no_count: spec.no_count,
+        capture: cap_bytes
+    })
+}

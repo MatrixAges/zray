@@ -29,7 +29,8 @@ export default function decodeString(in: Input): Output {
         }
     }
 
-    const out: u8[] = Array.withCapacity(limit - start + 32)
+    const safe_limit = limit < raw.length ? limit : raw.length
+    const out: u8[] = Array.withCapacity(safe_limit - start)
 
     const decoded = appendEscaped({
         raw,

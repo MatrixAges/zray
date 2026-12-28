@@ -1,0 +1,49 @@
+import { fixedArray, tuple } from "@/ast/emit"
+
+import { bindVar, intLit } from "../ast"
+
+import type { State, Symbols } from "../model"
+import type { StructPlan } from "./decode_struct_plan"
+
+export default function (mut s: State, syms: Symbols, plan: StructPlan): void {
+    if (plan.fields.is_empty) {
+        return
+    }
+
+    if (plan.pack_bools) {
+        if (plan.bool_count.is_positive) {
+            bindVar(s, { name: "j_bools", type_expr: syms.u64_prim, value: syms.zero })
+        }
+
+        bindVar(s, { name: "j_seen", type_expr: syms.u64_prim, value: syms.zero })
+    } else {
+        const wc = plan.req_words.length
+        const seen_ty = fixedArray(s.context, intLit(s, wc), syms.u64_prim)
+        const zeros = Array.filled(wc, syms.zero)
+
+        bindVar(s, { name: "j_seen", type_expr: seen_ty, value: tuple(s.context, zeros) })
+    }
+
+    s = loop({ i: 0, st: s }, {
+        while: cur => cur.i < plan.fields.length,
+        next: cur => {
+            const fld = plan.fields[cur.i]
+
+            if (!fld.is_bool) {
+                const type_expr = cur.st.source.abi_types[fld.type_id]
+
+                bindVar(
+                    mut cur.st,
+                    {
+                        name: fld.var_name,
+                        type_expr,
+                        value: fld.is_optional ? syms.null_val : syms.undef_val
+                    }
+                )
+            }
+
+            cur.i += 1
+        },
+        return: cur => cur.st
+    })
+}
