@@ -467,8 +467,19 @@ grants:
 
 > **架构单点事实源**：完整物理布局、三档 `UmbraStr` 键视图安全降级、借用别名保护与四阶段并发轨道详见 [内置 `Map<K, V>` / `Set<T>` 默认列式存储、零拷贝 `.values` / `.keys` 视图与全表扫描融合方案（`CM-1..4`）](zx_columnar_map_views_plan.md)。
 
-#### `BT-30`：单块 64B 对齐列式 `Map`/`Set` + ZX/RX `.values`/`.keys` 零拷贝切片视图 + `.filter(pred).value.length` 零分配无分支 SIMD 计数
+#### `BT-30`：单块 64B 对齐列式 `Map`/`Set` + ZX/RX `.values`/`.keys` 零拷贝切片视图 + `.filter(pred).value.length` 零分配无分支 SIMD 计数（`CM-1..4` 已落地）
 
-- **借鉴来源与超越点**：借鉴 Blood [std/map.blood](file:///Users/xwd/Documents/MatrixAges/blood/std/map.blood) 将紧凑键值表拆为平行连续列（`keys` + `values` + `hash_lo`）的设计，使全表扫描 `values` 时缓存有效载荷从行式 `Entry`（24B/40B）的 `33%` 提升至 **`100%`**（32,508 用户时间戳仅 `254 KiB` 连续 `u64` 稳驻 L2 并直通满宽 SIMD）；同时剥离 Blood 要求用户手写 `move` 与区分 `.values()` / `.values_view()` 的表面摩擦——依托 zray `T[]` 默认 16B 只读借用切片与单消费 `.filter(pred).value.length` 零分配无分支计数融合（衔接 `BT-20`），让 `last_seen.values.filter(at => at >= now - 300).value.length` 最简一行写法直接生成零分配列式 SIMD 机器码。
-- **目标文件**：`packages/genz/src/analysis/{map_runtime,growth/declarations,store/epoch,json_codec/codec,collections,expressions,uniqueness}/`、`packages/compiler/src/{zx/analysis,zx/ir,rx/analysis/inference/fields}/`、`skills/blood-as-teacher/`。
-- **绑定验证**：`python3 skills/blood-as-teacher/scripts/run_bench.py --group BT-30 --assert-target`（覆盖新增 `gh_archive_online_scan` 137,019 插入 / 32,508 用户 / 3,599 次全表扫描及既有 `map_*`/`nested_map_vec_mut`/`interner_100k`/`forest_lru_64x64` 全组耗时 `<= 1.06x` Blood、峰值 RSS `<= 1.50x` Blood、扫描阶段 `0` 堆分配）。
+- **借鉴来源与超越点**：借鉴 Blood [std/map.blood](file:///Users/xwd/Documents/MatrixAges/blood/std/map.blood) 将紧凑键值表拆为平行连续列（`keys` + `values` + 按需 `hashes: u32` / `val_caps: usize`）的设计，使全表扫描 `values` 时缓存有效载荷从行式 `Entry`（24B/40B）的 `33%` 提升至 **`100%`**（32,508 用户时间戳仅 `254 KiB` 连续 `u64` 稳驻 L2 并直通满宽 SIMD）；同时剥离 Blood 要求用户手写 `move` 与区分 `.values()` / `.values_view()` 的表面摩擦——依托 zray `T[]` 默认 16B 只读借用切片、三档 `UmbraStr` `.keys`/`.values` 安全降级、活跃视图 `mut` `E3` 重叠借用保护与 ZX+RX 单消费 `.filter(pred).value.{length,is_empty,is_not_empty}` 零分配无分支 `@intFromBool` 计数融合（衔接 `BT-20`），让 `last_seen.values.filter(at => at >= now - 300).value.length` 最简一行写法直接生成零分配列式 SIMD 机器码。
+- **落地模块**：`packages/genz/src/analysis/{map_runtime,growth/declarations,store/epoch,json_codec/codec,collections,expressions,uniqueness}/`、`packages/compiler/src/{zx/analysis,zx/ir,rx/analysis/inference/fields}/`、`skills/blood-as-teacher/`。
+- **绑定验证与空载隔离实测（`[x] BT-30` 已全量过线，`failures=0 checksum_mismatches=0 golden_mismatches=0`）**：`python3 skills/blood-as-teacher/scripts/run_bench.py --zxc /Users/xwd/Documents/MatrixAges/zxc/zig-out/bin/zxc --group BT-30 --assert-target`
+
+| 工作负载                 | Blood 中位耗时 | `zray fast` 中位耗时 | `fast / Blood` | `zray safe` 中位耗时 | Blood RSS | `zray fast` RSS | 一致 `u64` 校验和      |
+| :----------------------- | -------------: | -------------------: | -------------: | -------------------: | --------: | --------------: | :--------------------- |
+| `gh_archive_online_scan` |       8.699 ms |         **5.608 ms** |      **0.64x** |             5.711 ms |  9.86 MiB |    **8.41 MiB** | `7598850805868259483`  |
+| `map_u64_lookup`         |       0.302 ms |         **0.212 ms** |      **0.70x** |             0.228 ms |  9.22 MiB |        9.58 MiB | `13369913820321557215` |
+| `map_insert_u64`         |      12.182 ms |         **9.795 ms** |      **0.80x** |            12.475 ms |  2.45 MiB |    **2.22 MiB** | `4199424`              |
+| `map_str_insert`         |       0.943 ms |         **0.566 ms** |      **0.60x** |             0.464 ms | 22.83 MiB |   **11.22 MiB** | `6898234883196532076`  |
+| `map_count_words`        |       6.605 ms |         **4.885 ms** |      **0.74x** |             5.134 ms |  2.22 MiB |    **2.11 MiB** | `8069`                 |
+| `nested_map_vec_mut`     |       3.613 ms |         **2.940 ms** |      **0.81x** |             3.576 ms |  7.47 MiB |    **6.38 MiB** | `11007074721065753643` |
+| `interner_100k`          |       0.455 ms |         **0.318 ms** |      **0.70x** |             0.309 ms |  8.50 MiB |       10.09 MiB | `335537939388404528`   |
+| `forest_lru_64x64`       |      12.467 ms |         **8.229 ms** |      **0.66x** |             8.635 ms | 17.73 MiB |       18.14 MiB | `12251306639844429737` |

@@ -603,3 +603,64 @@ pub fn row_wire_varint_codec(recs: [WireRecA], payload: [u8]) -> u64 {
         bind.TooLarge { .. } => 0u64,
     }
 }
+
+@derive(Copy)
+pub struct GhEventA {
+    user_idx: u32,
+    ts: u64,
+}
+
+pub struct GhArchiveBatchA {
+    users: std.Vec<str>,
+    events: std.Vec<GhEventA>,
+}
+
+@overflow(wrap)
+pub fn gen_gh_archive_stream_a() -> GhArchiveBatchA {
+    let users: std.Vec<str> = std.Vec.with_capacity<str>(32508u64)
+    for u: u64 in 0..32508u64 {
+        let s: str = if (u & 1u64) == 0u64 { "u_" } else { "gh_contributor_" }
+        s.push_u64(u)
+        users.push(s)
+    }
+    let events: std.Vec<GhEventA> = std.Vec.with_capacity<GhEventA>(137019u64)
+    for i: u64 in 0..137019u64 {
+        let ts: u64 = 1000u64 + ((i * 3600u64) / 137019u64)
+        let h: u64 = amix(i + 0x9e3779b97f4a7c15u64)
+        let u: u64 = if (i & 3u64) == 0u64 && (i >> 2) < 32508u64 {
+            (((i >> 2) * 20117u64) + 12345u64) % 32508u64
+        } else if (h & 3u64) != 0u64 {
+            (h >> 8) & 2047u64
+        } else {
+            (h >> 8) % 32508u64
+        }
+        events.push(GhEventA { user_idx: u.to_u32(), ts })
+    }
+    GhArchiveBatchA { users, events }
+}
+
+@overflow(wrap)
+pub fn row_gh_archive_online_scan(users: [str], events: [GhEventA]) -> u64 {
+    let last_seen: std.Map<str, u64> = std.Map.new<str, u64>()
+    let acc: u64 = 0xcbf29ce484222325u64
+    let scans: u64 = 0u64
+    let n: u64 = events.len
+    for i: u64 in 0..n {
+        let ev: GhEventA = events[i]
+        let slot: u64 = last_seen.ensure_str(users[ev.user_idx.to_u64()], 0u64)
+        last_seen.with_value_mut(slot, |mut v: u64| { v = ev.ts })
+        if i + 1u64 < n && events[i + 1u64].ts > ev.ts {
+            let cutoff: u64 = ev.ts - 300u64
+            let vs: [u64] = last_seen.values_view()
+            let online: u64 = 0u64
+            for j: u64 in 0..vs.len {
+                if vs[j] >= cutoff {
+                    online = online + 1u64
+                }
+            }
+            acc = afold(acc, online)
+            scans = scans + 1u64
+        }
+    }
+    afold(afold(acc, last_seen.len()), scans)
+}

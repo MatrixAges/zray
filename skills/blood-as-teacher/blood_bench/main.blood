@@ -788,6 +788,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
             ck = row_wire_varint_codec(wb.recs.view_of(), wb.payload.view_of())
             times.push(std.perf.now_ns() - t0)
         }
+    } else if name == "gh_archive_online_scan" {
+        let gh = gen_gh_archive_stream_a()
+        ck = row_gh_archive_online_scan(gh.users.view_of(), gh.events.view_of())
+        for _r: u64 in 0..5u64 {
+            let t0: u64 = std.perf.now_ns()
+            ck = row_gh_archive_online_scan(gh.users.view_of(), gh.events.view_of())
+            times.push(std.perf.now_ns() - t0)
+        }
     } else {
         return 2u8
     }

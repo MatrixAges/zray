@@ -1,0 +1,51 @@
+import mix from "../mix"
+
+export type GhEvent = { user_idx: u32, ts: u64 }
+
+export type GhArchiveBatch = { users: string[], events: GhEvent[] }
+
+export type Input = void
+
+export type Output = GhArchiveBatch
+
+export default function genGhArchiveStream(in: Input): Output {
+    const users0: string[] = Array.withCapacity(32508)
+
+    const users = loop({ u: 0, out: users0 }, {
+        while: s => s.u < 32508,
+        next: s => {
+            const handle = match (s.u & 1).is_zero {
+                true => `u_${s.u}`,
+                _ => `gh_contributor_${s.u}`
+            }
+
+            s.out = s.out.appendAssumeCapacity(handle)
+            s.u += 1
+        },
+        return: s => s.out
+    })
+
+    const events0: GhEvent[] = Array.withCapacity(137019)
+
+    const events = loop({ i: 0, out: events0 }, {
+        while: s => s.i < 137019,
+        next: s => {
+            const ts: u64 = 1000 + ((s.i * 3600) / 137019)
+            const h = mix(s.i +% 0x9e3779b97f4a7c15)
+            const slot = s.i >> 2
+            const is_seed = (s.i & 3).is_zero && slot < 32508
+            const is_hot = (h & 3).is_not_zero
+            const u: u64 = match {
+                is_seed => ((slot * 20117) + 12345) % 32508,
+                is_hot => (h >> 8) & 2047,
+                _ => (h >> 8) % 32508
+            }
+
+            s.out = s.out.appendAssumeCapacity({ user_idx: u.trunc_u32, ts })
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    return { users, events }
+}

@@ -7,9 +7,9 @@
 
 ## Latest Completed Wave
 
-- [wave-686.md](waves/wave-686.md)：收口 `[x] CM-4` 与 `[x] DX-95`，落地 `genz` 通用 4 路 `@Vector` `@select` SIMD 过滤计数归约与 `pureEvaluation` 集合状态对象解锁、共享 `walk_body.zx`/`peel_slice.zx` 去重、自举编译器 7 处双容器收敛及仓内规范文档与 `doc_examples_drift_test.ts`（`6/6`）闭环。
+- [wave-687.md](waves/wave-687.md)：按 `AR-31` 独立落地 `gh_archive_online_scan` 双语言同构基准与黄金校验和（`5.608 ms` vs Blood `8.699 ms` = `0.64x`，RSS `8.41 vs 9.86 MiB` = `0.85x`，`BT-30` 全组 8/8 `0.60x–0.81x` 过线），圆满收口 `[x] CM-3`、`[x] CM-1..4` 与 `[x] BT-30`。
 
 ## Next Queue
 
-1. **按 `AR-31` 独立提交 `plan-687`（`CM-3b` / `BT-30` 基准闭环）**：恢复 `skills/blood-as-teacher/` `gh_archive_online_scan` 双语言同构基准、锁定黄金校验和 `7598850805868259483` 并记录空载实测结果（`5.608 ms` vs Blood `8.699 ms` = `0.64x`，全组 8/8 `0.60x–0.81x`），收口 `[x] CM-3`、`[x] CM-1..4` 与 `[x] BT-30`。
-2. **外部资源 `owned ref` 零新语法局部自动回收与 RX 容器式 `<Provider ref>` 短命资源 `SR-1..4`（[zx_scoped_ref_lifecycle_plan.md](../../zx_scoped_ref_lifecycle_plan.md)，不含官网）→ `DX-93` / `DX-86(2)` / `DX-84` 余项 → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*`**。
+1. **外部资源 `owned ref` 零新语法局部自动回收与 RX 容器式 `<Provider ref>` 短命资源 `SR-1..4`（[zx_scoped_ref_lifecycle_plan.md](../../zx_scoped_ref_lifecycle_plan.md)，不含官网）**：先分 3 轨并发推进 `SR-1`（`.d.zx` `owned ref` `dispose` 元数据贯通 + ZX 单次所有权/提前 `dispose` 检查 + `genz` `defer`/`errdefer`/RX `$ctx` 逆序释放）。
+2. **`DX-93` / `DX-86(2)` / `DX-84` 余项 → `BT-13, BT-15..20, BT-25..29` → `SH-*` → `FS-*` → `CB-3`**。

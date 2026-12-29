@@ -59,6 +59,7 @@ ALL_ROWS = [
     "utf8_validate_16mb",
     "f64_parse_and_fmt",
     "wire_varint_codec",
+    "gh_archive_online_scan",
 ]
 
 GOLDEN_SUMS = {
@@ -101,6 +102,7 @@ GOLDEN_SUMS = {
     "utf8_validate_16mb": 590477235768142688,
     "f64_parse_and_fmt": 12830139582734319371,
     "wire_varint_codec": 4667030636082247010,
+    "gh_archive_online_scan": 7598850805868259483,
 }
 
 ROW_FILES = {
@@ -145,6 +147,7 @@ ROW_FILES = {
     "utf8_validate_16mb": "rows/utf8_validate_16mb.zx",
     "f64_parse_and_fmt": "rows/f64_parse_and_fmt.zx",
     "wire_varint_codec": "rows/wire_varint_codec.zx",
+    "gh_archive_online_scan": "rows/gh_archive_online_scan.zx",
 }
 
 BT_BENCHMARK_MAP = {
@@ -240,6 +243,21 @@ BT_BENCHMARK_MAP = {
     "BT-23": {
         "rows": ["sha256_16mb", "blake3_16mb"],
         "desc": "硬件密码块指令原语 (ARMv8 SHA256/SHA-NI) + 多块并行 SIMD BLAKE3",
+        "max_ratio_vs_blood": 1.06,
+        "max_rss_ratio": 1.50,
+    },
+    "BT-30": {
+        "rows": [
+            "gh_archive_online_scan",
+            "map_u64_lookup",
+            "map_insert_u64",
+            "map_str_insert",
+            "map_count_words",
+            "nested_map_vec_mut",
+            "interner_100k",
+            "forest_lru_64x64",
+        ],
+        "desc": "单块 64B 列式 Map/Set + .values/.keys 零拷贝视图 + .filter().value.length 零分配无分支 SIMD 计数 (CM-1..4)",
         "max_ratio_vs_blood": 1.06,
         "max_rss_ratio": 1.50,
     },

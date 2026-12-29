@@ -1,0 +1,43 @@
+import fold from "../fold"
+
+import type { GhArchiveBatch } from "./gen_gh_archive_stream"
+
+export type Input = GhArchiveBatch
+
+export type Output = u64
+
+export default function ghArchiveOnlineScan(in: Input): Output {
+    const init_seen: Map<string, u64> = Map.empty()
+    const total = in.events.length
+
+    return loop({
+        i: 0,
+        last_seen: init_seen,
+        acc: 0xcbf29ce484222325,
+        scans: 0
+    }, {
+        while: s => s.i < total,
+        next: s => {
+            const ev = in.events[s.i]
+
+            s.last_seen = s.last_seen.set(in.users[ev.user_idx], ev.ts).value
+
+            const next_i = s.i + 1
+
+            if (next_i < total && in.events[next_i].ts > ev.ts) {
+                const cutoff = ev.ts - 300
+                const online = s.last_seen.values.filter(at => at >= cutoff).value.length
+
+                s.acc = fold({ acc: s.acc, x: online })
+                s.scans += 1
+            }
+
+            s.i = next_i
+        },
+        return: s => {
+            const with_size = fold({ acc: s.acc, x: s.last_seen.size })
+
+            return fold({ acc: with_size, x: s.scans })
+        }
+    })
+}
