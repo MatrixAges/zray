@@ -1,25 +1,34 @@
-import type { Local } from "../local"
+import integers from "std:integer"
 
-export type Input = Local
+import type { Local } from "../local"
+import type { CaptureMode } from "../run_captures"
+
+export type Input = { local: Local, mode: CaptureMode }
 
 export type Output = { local: Local, frame: u32 }
 
 export default function (in: Input): Output {
-    const [starts, frame] = in.captures.frames.starts.append(in.active.length)
+    const local = in.local
+
+    const [starts, frame] = local.captures.frames.starts.append(local.active.length)
 
     const frames = {
         starts,
-        floors: in.captures.frames.floors.push(in.scope_floor).value,
-        parents: in.captures.frames.parents.push(in.captures.current).value,
-        first: in.captures.frames.first.push(null).value,
-        last: in.captures.frames.last.push(null).value
+        floors: local.captures.frames.floors.push(local.scope_floor).value,
+        parents: local.captures.frames.parents.push(local.captures.current).value,
+        first: local.captures.frames.first.push(null).value,
+        last: local.captures.frames.last.push(null).value,
+        modes: local.captures.frames.modes.push(in.mode).value,
+        sym_starts: local.captures.frames.sym_starts.push(
+            integers.narrow(local.symbols.names.length)
+        ).value
     }
 
     return {
         local: {
-            ...in,
-            scope_floor: in.active.length,
-            lambda_depth: in.lambda_depth + 1,
+            ...local,
+            scope_floor: local.active.length,
+            lambda_depth: local.lambda_depth + 1,
             captures.frames: frames,
             captures.current: frame
         },

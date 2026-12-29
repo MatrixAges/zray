@@ -6,6 +6,7 @@ import row from "core/type_table/row"
 
 import { lookup as constant } from "^analysis/constants"
 
+import { crossesReadonlyLoop } from "../captures"
 import { mismatchDetail } from "../expressions"
 import rootIdentifierName from "./root_identifier_name"
 
@@ -157,6 +158,30 @@ export default function (in: Input): Output {
         },
         return: st => ({ diagnostic: st.diagnostic, root_symbol: st.root_symbol })
     })
+
+    if (checked.diagnostic.message.is_empty) {
+        const root_sym = checked.root_symbol
+
+        if (root_sym.is_not_null) {
+            const crosses = crossesReadonlyLoop({
+                captures: in.state.local.captures,
+                symbol: root_sym
+            })
+
+            if (crosses) {
+                return {
+                    root_symbol: checked.root_symbol,
+                    diagnostic: {
+                        code: "ownership",
+                        message:
+                            "cannot mutate or borrow outer 'mut' binding in a loop 'while' or 'return' clause",
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                }
+            }
+        }
+    }
 
     const binding = in.binding
 

@@ -2103,3 +2103,59 @@ test "DX-79 negative: overlapping live borrow across mut step fails with ownersh
         \\}
     , "overlapping access");
 }
+
+test "DX-86: nested synchronous loops directly mutate and Scale-A forward outer mut slices and projections without extra allocations" {
+    var tmp = try compileMutLoop(
+        \\export type Input = u64
+        \\
+        \\export type Output = { first: u32, last: u32 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const a: u32[] = Array.filled(in, 2)
+        \\    const b: u32[] = Array.filled(in, 0)
+        \\
+        \\    fillDirect(mut a, mut b, 1)
+        \\
+        \\    return { first: a[0] + b[0], last: a[in - 1] + b[in - 1] }
+        \\}
+        \\
+        \\function fillDirect(mut a: u32[], mut b: u32[], base_inc: u32): void {
+        \\    loop({ pass: 0 }, {
+        \\        while: p => p.pass < 2,
+        \\        next: p => {
+        \\            loop({ i: 0 }, {
+        \\                while: s => s.i < a.length,
+        \\                next: s => {
+        \\                    a[s.i] += s.i.trunc_u32 + base_inc
+        \\                    writeScaled(b, s.i, a[s.i])
+        \\                    s.i += 1
+        \\                }
+        \\            })
+        \\
+        \\            p.pass += 1
+        \\        }
+        \\    })
+        \\
+        \\    mut head = b[0]
+        \\
+        \\    loop({ k: 0 }, {
+        \\        while: t => t.k < 3,
+        \\        next: t => {
+        \\            head += 1
+        \\            t.k += 1
+        \\        }
+        \\    })
+        \\}
+        \\
+        \\function writeScaled(mut table: u32[], i: u64, value: u32): void {
+        \\    table[i] = value * 2
+        \\}
+    );
+
+    defer tmp.cleanup();
+
+    const Result = struct { first: u32, last: u32 };
+
+    try expectRun(tmp.dir, "1", Result{ .first = 15, .last = 15 }, 2);
+    try expectRun(tmp.dir, "32", Result{ .first = 15, .last = 198 }, 2);
+}

@@ -1,39 +1,39 @@
-import type { FusedTables, LitState, ShortDist } from "./model"
+import type { LitState, ShortDist } from "./model"
 
-export type Input = {
+export type ShortMatchReq = {
     len: u64,
     tmask: u64,
     lit: LitState,
-    sd: ShortDist,
-    totals: u8[],
-    steps: u64[]
+    sd: ShortDist
 }
 
-export type Output = { lit: LitState, totals: u8[], steps: u64[] }
-
-export default function placeShortMatches(in: Input): Output {
-    const { len, tmask, lit, sd, totals, steps } = in
+export default function placeShortMatches(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: ShortMatchReq
+): void {
+    const { len, tmask, lit, sd } = req
 
     if (sd.first.length < 16) {
-        return { lit, totals, steps }
+        return
     }
 
     if (tmask >= totals.length || tmask >= steps.length) {
-        return { lit, totals, steps }
+        return
     }
 
     if (lit.sm_n > lit.sm_lw.length || lit.sm_n > lit.sm_lex.length) {
-        return { lit, totals, steps }
+        return
     }
 
     if (lit.sm_n > lit.sm_lbase.length || lit.sm_n > lit.sm_rev.length) {
-        return { lit, totals, steps }
+        return
     }
 
     const len_part = len << 32
     const one: u64 = 1
 
-    return loop({ mi: 0, totals, steps }, {
+    loop({ mi: 0 }, {
         while: m => m.mi < lit.sm_n,
         next: m => {
             const lw: u64 = lit.sm_lw[m.mi]
@@ -50,7 +50,7 @@ export default function placeShortMatches(in: Input): Output {
                     const lrev: u64 = lit.sm_rev[m.mi]
                     const lbase: u64 = lit.sm_lbase[m.mi]
 
-                    const res = placeShortMatchEx({
+                    placeShortMatchEx(totals, steps, {
                         lw,
                         after_len,
                         d0,
@@ -61,37 +61,33 @@ export default function placeShortMatches(in: Input): Output {
                         len,
                         len_part,
                         tmask,
-                        sd,
-                        totals: m.totals,
-                        steps: m.steps
+                        sd
                     })
-
-                    m.totals = res.totals
-                    m.steps = res.steps
                 }
             }
 
             m.mi += 1
-        },
-        return: m => ({ lit, totals: m.totals, steps: m.steps })
+        }
     })
 }
 
-function placeShortMatchEx(req: {
-    lw: u64,
-    after_len: u64,
-    d0: u64,
-    d1: u64,
-    ecnt: u64,
-    lrev: u64,
-    lbase: u64,
-    len: u64,
-    len_part: u64,
-    tmask: u64,
-    sd: ShortDist,
-    totals: u8[],
-    steps: u64[]
-}): FusedTables {
+function placeShortMatchEx(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: {
+        lw: u64,
+        after_len: u64,
+        d0: u64,
+        d1: u64,
+        ecnt: u64,
+        lrev: u64,
+        lbase: u64,
+        len: u64,
+        len_part: u64,
+        tmask: u64,
+        sd: ShortDist
+    }
+): void {
     const {
         lw,
         after_len,
@@ -103,12 +99,10 @@ function placeShortMatchEx(req: {
         len,
         len_part,
         tmask,
-        sd,
-        totals,
-        steps
+        sd
     } = req
 
-    return loop({ e: 0, totals, steps }, {
+    loop({ e: 0 }, {
         while: el => el.e < ecnt,
         next: el => {
             const mlen = lbase + el.e
@@ -117,7 +111,7 @@ function placeShortMatchEx(req: {
                 const base_rev = lrev | (el.e << (lw & 15))
                 const run_part = mlen << 48
 
-                const res = placeShortMatchDist({
+                placeShortMatchDist(totals, steps, {
                     d0,
                     d1,
                     base_rev,
@@ -126,34 +120,30 @@ function placeShortMatchEx(req: {
                     len_part,
                     run_part,
                     tmask,
-                    sd,
-                    totals: el.totals,
-                    steps: el.steps
+                    sd
                 })
-
-                el.totals = res.totals
-                el.steps = res.steps
             }
 
             el.e += 1
-        },
-        return: el => ({ totals: el.totals, steps: el.steps })
+        }
     })
 }
 
-function placeShortMatchDist(req: {
-    d0: u64,
-    d1: u64,
-    base_rev: u64,
-    after_len: u64,
-    len: u64,
-    len_part: u64,
-    run_part: u64,
-    tmask: u64,
-    sd: ShortDist,
-    totals: u8[],
-    steps: u64[]
-}): FusedTables {
+function placeShortMatchDist(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: {
+        d0: u64,
+        d1: u64,
+        base_rev: u64,
+        after_len: u64,
+        len: u64,
+        len_part: u64,
+        run_part: u64,
+        tmask: u64,
+        sd: ShortDist
+    }
+): void {
     const {
         d0,
         d1,
@@ -163,24 +153,22 @@ function placeShortMatchDist(req: {
         len_part,
         run_part,
         tmask,
-        sd,
-        totals,
-        steps
+        sd
     } = req
 
     if (d1 > sd.rev.length || d1 > sd.ex.length) {
-        return { totals, steps }
+        return
     }
 
     if (d1 > sd.mask.length || d1 > sd.base.length) {
-        return { totals, steps }
+        return
     }
 
     if (tmask >= totals.length || tmask >= steps.length) {
-        return { totals, steps }
+        return
     }
 
-    return loop({ di: d0, totals, steps }, {
+    loop({ di: d0 }, {
         while: dl => dl.di < d1,
         next: dl => {
             const dbase: u64 = sd.base[dl.di]
@@ -191,12 +179,11 @@ function placeShortMatchDist(req: {
                 const dex: u64 = sd.ex[dl.di]
                 const dmask: u64 = sd.mask[dl.di]
 
-                dl.totals[at] = (len + dex).trunc_u8
-                dl.steps[at] = dmask | (dbase << 16) | len_part | run_part
+                totals[at] = (len + dex).trunc_u8
+                steps[at] = dmask | (dbase << 16) | len_part | run_part
             }
 
             dl.di += 1
-        },
-        return: dl => ({ totals: dl.totals, steps: dl.steps })
+        }
     })
 }

@@ -2,6 +2,7 @@ import { scalar_bool } from "core/type_table/const"
 
 import { reference, tuple } from "^analyzer/collections/building"
 import { callback } from "^analyzer/iteration"
+import { CaptureMode } from "^analyzer/run_captures"
 
 import { Phase, Action } from "../model"
 
@@ -58,7 +59,8 @@ export default function (in: Input): Output {
         source: work.source,
         node: frame.condition_node,
         type_id,
-        updating: false
+        updating: false,
+        mode: frame.gen_wrapped ? CaptureMode.Closure : CaptureMode.LoopReadonly
     })
 
     const iterations = work.frames.iterations.with(

@@ -22,13 +22,13 @@ export default function compressSmall(in: Input): Output {
         return: s => s.out
     })
 
-    const emitted = emitBlock({
-        bw: in.bw,
-        scratch: initScratch({}),
-        block_slice: in.src,
-        seqs,
-        is_final: true
-    })
+    const scratch = initScratch({})
 
-    return flushToByte(emitted.bw)
+    const emitted_bw = emitBlock(
+        in.bw,
+        mut scratch,
+        { block_slice: in.src, seqs, is_final: true }
+    )
+
+    return flushToByte(emitted_bw)
 }

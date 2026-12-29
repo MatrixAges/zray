@@ -48,12 +48,16 @@ export default function (in: Input): Output {
     const root_name = root_raw.is_not_empty ? root_raw : "value"
 
     if (in.loop_expr.is_not_null && in.loop_body.is_not_null) {
-        if (!boundInLoop({
+        const is_outer_mut = in.mut_symbols.includes(in.root_symbol)
+
+        const in_loop = boundInLoop({
             expressions: in.expressions,
             loop_expr: in.loop_expr,
             loop_body: in.loop_body,
             sym: in.root_symbol
-        })) {
+        })
+
+        if (!is_outer_mut && !in_loop) {
             const le_i: u64 = in.loop_expr
             const l_span_ok = le_i * 2 + 1 < in.expressions.spans.length
             const l_start = l_span_ok ? in.expressions.spans[le_i * 2] : op_start

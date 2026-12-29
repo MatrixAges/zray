@@ -130,16 +130,15 @@ export default function compressTwoTable(in: Input): Output {
             const flush = s.pos - s.block_start >= block_flush_bytes || final
 
             if (flush || s.seqs.length >= seq_flush_thresh) {
-                const emitted = emitBlock({
-                    bw: s.bw,
-                    scratch: s.scratch,
-                    block_slice: src.slice(s.block_start, s.pos),
-                    seqs: s.seqs,
-                    is_final: final
-                })
-
-                s.bw = emitted.bw
-                s.scratch = emitted.scratch
+                s.bw = emitBlock(
+                    s.bw,
+                    mut s.scratch,
+                    {
+                        block_slice: src.slice(s.block_start, s.pos),
+                        seqs: s.seqs,
+                        is_final: final
+                    }
+                )
                 s.seqs = s.seqs.assumeCapacitySlice(0)
                 s.block_start = s.pos
             }

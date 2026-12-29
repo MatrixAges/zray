@@ -1,5 +1,6 @@
 import { gather } from "^analyzer/captures"
 import { callback, leave } from "^analyzer/iteration"
+import { CaptureMode } from "^analyzer/run_captures"
 
 import { Phase, Action } from "../model"
 import genCond from "./gen_cond"
@@ -64,7 +65,8 @@ export default function (in: Input): Output {
             source: work.source,
             node: frame.step_node,
             type_id: step_input_type,
-            updating: true
+            updating: true,
+            mode: frame.gen_wrapped ? CaptureMode.Closure : CaptureMode.LoopStep
         })
 
         const generators = pushLoopCapture({
@@ -122,7 +124,8 @@ export default function (in: Input): Output {
             source: work.source,
             node: frame.result_node,
             type_id: ret_input_type,
-            updating: false
+            updating: false,
+            mode: frame.gen_wrapped ? CaptureMode.Closure : CaptureMode.LoopReadonly
         })
 
         return {

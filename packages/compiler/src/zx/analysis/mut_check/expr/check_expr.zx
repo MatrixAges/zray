@@ -9,8 +9,7 @@ import bindScopeEntry from "./bind_scope_entry"
 import checkMutExpr from "./check_mut_expr"
 import checkReadAccess from "./check_read_access"
 
-import type { Expressions } from "core/expression_table/model"
-import type { Context, SymbolTableInfo } from "../model"
+import type { Context } from "../model"
 
 export { default as checkReturnEscape } from "./check_return_escape"
 
@@ -22,7 +21,8 @@ export enum WorkKind {
     EvalExpr,
     BindScope,
     PopScope,
-    SetClosure
+    SetClosure,
+    SetLoopState
 }
 
 export type WorkItem = {
@@ -32,7 +32,8 @@ export type WorkItem = {
     sym: u32,
     b_len: u64,
     a_len: u64,
-    depth: u64
+    depth: u64,
+    loop_state?: u32
 }
 
 export default function (in: Input): Output {
@@ -48,7 +49,8 @@ export default function (in: Input): Output {
         sym: 0,
         b_len: 0,
         a_len: 0,
-        depth: 0
+        depth: 0,
+        loop_state: null
     }
 
     const stack: WorkItem[] = [root]
@@ -77,6 +79,8 @@ export default function (in: Input): Output {
                 }
             } else if (item.kind == WorkKind.SetClosure) {
                 st.ctx = { ...st.ctx, closure_depth: item.depth }
+            } else if (item.kind == WorkKind.SetLoopState) {
+                st.ctx = { ...st.ctx, current_loop_state: item.loop_state }
             } else if (expr < expressions.kinds.length) {
                 const ctx = st.ctx
                 const k = expressions.kinds[expr]
@@ -134,12 +138,7 @@ export default function (in: Input): Output {
 
                     st.stack = st.stack.push(popScope(ctx, item)).value
 
-                    if (!isSyntheticLoopCarrier(
-                        expressions,
-                        info,
-                        body,
-                        expr
-                    )) {
+                    if (!isSyntheticLoopCarrier(ctx, body, expr)) {
                         st.stack = st.stack.push({ ...item, expr: body }).value
                     }
 
@@ -171,21 +170,11 @@ export default function (in: Input): Output {
                     const yes = extra[first]
                     const no = extra[first + 1]
 
-                    if (!isSyntheticLoopCarrier(
-                        expressions,
-                        info,
-                        no,
-                        expr
-                    )) {
+                    if (!isSyntheticLoopCarrier(ctx, no, expr)) {
                         st.stack = st.stack.push({ ...item, expr: no }).value
                     }
 
-                    if (!isSyntheticLoopCarrier(
-                        expressions,
-                        info,
-                        yes,
-                        expr
-                    )) {
+                    if (!isSyntheticLoopCarrier(ctx, yes, expr)) {
                         st.stack = st.stack.push({ ...item, expr: yes }).value
                     }
 
@@ -193,7 +182,6 @@ export default function (in: Input): Output {
                 } else if (k == ExpressionKind.Iteration) {
                     const body = extra[first + 5]
                     const cond = extra[first + 4]
-                    const init = extra[first]
                     const uses = unionSets({
                         dst: exprUses({ ...base, expr: cond }),
                         src: exprUses({ ...base, expr: body })
@@ -202,10 +190,23 @@ export default function (in: Input): Output {
                         ...item,
                         live_after: unionSets({ dst: live_after, src: uses })
                     }
+                    const ls = {
+                        ...item,
+                        kind: WorkKind.SetLoopState,
+                        loop_state: ctx.current_loop_state
+                    }
 
+                    st.stack = st.stack.push(ls).value
                     st.stack = st.stack.push({ ...step, expr: body }).value
+                    st.stack = st.stack.push({
+                        ...ls,
+                        loop_state: extra[first + 2]
+                    }).value
                     st.stack = st.stack.push({ ...step, expr: cond }).value
-                    st.stack = st.stack.push({ ...step, expr: init }).value
+                    st.stack = st.stack.push({
+                        ...step,
+                        expr: extra[first]
+                    }).value
                 } else if (k == ExpressionKind.Match || k == ExpressionKind.UnionMatch) {
                     const is_union = k == ExpressionKind.UnionMatch
                     const subject = extra[first]
@@ -323,13 +324,10 @@ function popScope(ctx: Context, item: WorkItem): WorkItem {
     }
 }
 
-function isSyntheticLoopCarrier(
-    expressions: Expressions,
-    info: SymbolTableInfo,
-    expr: u32,
-    parent: u32
-): bool {
+function isSyntheticLoopCarrier(ctx: Context, expr: u32, parent: u32): bool {
+    const expressions = ctx.state.local.expressions
     const kinds = expressions.kinds
+    const info = ctx.sym_info
 
     if (expr >= kinds.length || kinds[expr] != ExpressionKind.Reference) {
         return false

@@ -5,6 +5,7 @@ import contains from "^analysis/semantic/querying/contains"
 
 import { append as bind } from "../../bindings"
 import { enter } from "../../captures"
+import { CaptureMode } from "../../run_captures"
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
 
@@ -51,7 +52,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const entered = enter(in.state.local)
+    const entered = enter({ local: in.state.local, mode: CaptureMode.Closure })
     const parameters: u32[] = []
 
     const result = loop({

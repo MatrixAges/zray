@@ -193,16 +193,15 @@ export default function compressLevelChain(in: Input): Output {
 
                 const is_final = s.pos == src.length
 
-                const emitted = emitBlock({
-                    bw: s.bw,
-                    scratch: s.scratch,
-                    block_slice: src.slice(s.block_start, s.pos),
-                    seqs: s.seqs,
-                    is_final
-                })
-
-                s.bw = emitted.bw
-                s.scratch = emitted.scratch
+                s.bw = emitBlock(
+                    s.bw,
+                    mut s.scratch,
+                    {
+                        block_slice: src.slice(s.block_start, s.pos),
+                        seqs: s.seqs,
+                        is_final
+                    }
+                )
                 s.seqs = s.seqs.assumeCapacitySlice(0)
                 s.block_start = s.pos
                 s.block_bytes = 0
@@ -221,13 +220,15 @@ export default function compressLevelChain(in: Input): Output {
     }
 
     const final_bw = match {
-        tail_seqs.is_not_empty || main.block_start < src.length => emitBlock({
-            bw: main.bw,
-            scratch: main.scratch,
-            block_slice: src.slice(main.block_start, src.length),
-            seqs: tail_seqs,
-            is_final: true
-        }).bw,
+        tail_seqs.is_not_empty || main.block_start < src.length => emitBlock(
+            main.bw,
+            mut main.scratch,
+            {
+                block_slice: src.slice(main.block_start, src.length),
+                seqs: tail_seqs,
+                is_final: true
+            }
+        ),
         _ => main.bw
     }
 

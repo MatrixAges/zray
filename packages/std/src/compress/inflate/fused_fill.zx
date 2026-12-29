@@ -8,238 +8,151 @@ import placeShortMatches from "./fused_short"
 
 import type { Code, LitState, ShortDist } from "./model"
 
-export type Input = {
-    lit_code: Code,
-    dist_code: Code,
-    main_bits: u64,
-    totals: u8[],
-    steps: u64[],
-    sd: ShortDist,
-    lit: LitState
-}
+export type MainReq = { lit_code: Code, dist_code: Code, main_bits: u64 }
 
-export type Output = {
-    totals: u8[],
-    steps: u64[],
-    sd: ShortDist,
-    lit: LitState
-}
+export default function fillMainTable(
+    mut totals: u8[],
+    mut steps: u64[],
+    mut sd: ShortDist,
+    mut lit: LitState,
+    req: MainReq
+): void {
+    const { lit_code, dist_code, main_bits } = req
 
-export default function fillMainTable(in: Input): Output {
-    const { lit_code, dist_code, main_bits, totals, steps } = in
-
-    const lit_init: LitState = {
-        ...in.lit,
-        min_lit: main_bits + 1,
-        sl_n: 0,
-        sm_n: 0
-    }
+    lit.min_lit = main_bits + 1
+    lit.sl_n = 0
+    lit.sm_n = 0
 
     const valid = (
         - main_bits >= 2
         - and main_bits <= 12
         - and lit_code.first.length >= 17
-        - and lit_init.sl_first.length >= 16
+        - and lit.sl_first.length >= 16
     )
 
     if (!valid) {
-        return {
-            totals,
-            steps,
-            sd: in.sd,
-            lit: lit_init
-        }
+        return
     }
 
-    const sd = collectShortDist(dist_code, main_bits, in.sd)
-    const lml: u64 = lit_code.max_len
-    const init_totals = totals.assumeCapacitySlice(0).appendAssumeCapacity(fused_sentinel)
-    const init_steps = steps.assumeCapacitySlice(0).appendAssumeCapacity(0)
-    const init_sl_first = lit_init.sl_first.with(0, 0)
+    collectShortDist(sd, dist_code, main_bits)
 
-    const res = loop({
-        len: 1,
-        size: 1,
-        min_lit: lit_init.min_lit,
-        sl_n: 0,
-        sm_n: 0,
-        sl_first: init_sl_first,
-        sl_rev: lit_init.sl_rev,
-        sl_b: lit_init.sl_b,
-        sm_rev: lit_init.sm_rev,
-        sm_lw: lit_init.sm_lw,
-        sm_lex: lit_init.sm_lex,
-        sm_lbase: lit_init.sm_lbase,
-        totals: init_totals,
-        steps: init_steps
-    }, {
+    const lml: u64 = lit_code.max_len
+
+    totals = totals.assumeCapacitySlice(0).appendAssumeCapacity(fused_sentinel)
+    steps = steps.assumeCapacitySlice(0).appendAssumeCapacity(0)
+    lit.sl_first[0] = 0
+
+    loop({ len: 1, size: 1 }, {
         while: s => s.len <= main_bits,
         next: s => {
-            const doubled = doubleMain(s.size, s.totals, s.steps)
+            doubleMain(totals, steps, s.size)
             const next_size = s.size << 1
             const tmask = next_size - 1
 
             s.size = next_size
-            s.sl_first[s.len] = s.sl_n.trunc_u16
+            lit.sl_first[s.len] = lit.sl_n.trunc_u16
 
-            const cur_lit: LitState = {
-                min_lit: s.min_lit,
-                sl_n: s.sl_n,
-                sm_n: s.sm_n,
-                sl_first: s.sl_first,
-                sl_rev: s.sl_rev,
-                sl_b: s.sl_b,
-                sm_rev: s.sm_rev,
-                sm_lw: s.sm_lw,
-                sm_lex: s.sm_lex,
-                sm_lbase: s.sm_lbase
+            if (s.len <= lml) {
+                placeLit1(
+                    lit,
+                    totals,
+                    steps,
+                    {
+                        lit_code,
+                        len: s.len,
+                        tmask,
+                        main_bits,
+                        has_sd: sd.count.is_positive
+                    }
+                )
             }
 
-            const after_l1 = match {
-                s.len <= lml => placeLit1({
-                    lit_code,
+            lit.sl_first[s.len + 1] = lit.sl_n.trunc_u16
+
+            if (lit.min_lit * 2 <= s.len) {
+                placeLit2(
+                    totals,
+                    steps,
+                    lit,
+                    { len: s.len, tmask }
+                )
+            }
+
+            if (lit.sm_n.is_positive) {
+                placeShortMatches(totals, steps, {
                     len: s.len,
                     tmask,
-                    main_bits,
-                    has_sd: sd.count.is_positive,
-                    lit: cur_lit,
-                    totals: doubled.totals,
-                    steps: doubled.steps
-                }),
-                _ => ({ lit: cur_lit, totals: doubled.totals, steps: doubled.steps })
+                    lit,
+                    sd
+                })
             }
 
-            const sl_first1 =
-                after_l1.lit.sl_first.with(s.len + 1, after_l1.lit.sl_n.trunc_u16)
-            const lit1: LitState = { ...after_l1.lit, sl_first: sl_first1 }
-
-            const after_l2 = match {
-                lit1.min_lit * 2 <= s.len => placeLit2({
-                    len: s.len,
-                    tmask,
-                    lit: lit1,
-                    totals: after_l1.totals,
-                    steps: after_l1.steps
-                }),
-                _ => ({ lit: lit1, totals: after_l1.totals, steps: after_l1.steps })
-            }
-
-            const after_sm = match {
-                after_l2.lit.sm_n.is_positive => placeShortMatches({
-                    len: s.len,
-                    tmask,
-                    lit: after_l2.lit,
-                    sd,
-                    totals: after_l2.totals,
-                    steps: after_l2.steps
-                }),
-                _ => after_l2
-            }
-
-            s.min_lit = after_sm.lit.min_lit
-            s.sl_n = after_sm.lit.sl_n
-            s.sm_n = after_sm.lit.sm_n
-            s.sl_first = after_sm.lit.sl_first
-            s.sl_rev = after_sm.lit.sl_rev
-            s.sl_b = after_sm.lit.sl_b
-            s.sm_rev = after_sm.lit.sm_rev
-            s.sm_lw = after_sm.lit.sm_lw
-            s.sm_lex = after_sm.lit.sm_lex
-            s.sm_lbase = after_sm.lit.sm_lbase
-            s.totals = after_sm.totals
-            s.steps = after_sm.steps
             s.len += 1
         }
     })
-
-    return {
-        totals: res.totals,
-        steps: res.steps,
-        sd,
-        lit: {
-            min_lit: res.min_lit,
-            sl_n: res.sl_n,
-            sm_n: res.sm_n,
-            sl_first: res.sl_first,
-            sl_rev: res.sl_rev,
-            sl_b: res.sl_b,
-            sm_rev: res.sm_rev,
-            sm_lw: res.sm_lw,
-            sm_lex: res.sm_lex,
-            sm_lbase: res.sm_lbase
-        }
-    }
 }
 
-function doubleMain(
-    half: u64,
-    totals: u8[],
-    steps: u64[]
-): { totals: u8[], steps: u64[] } {
+function doubleMain(mut totals: u8[], mut steps: u64[], half: u64): void {
     if (half.is_zero || !half.is_power_of_two) {
-        return { totals, steps }
+        return
     }
 
     if (totals.length < half || steps.length < half) {
-        return { totals, steps }
+        return
     }
 
-    const doubled_totals = match {
-        half >= 32 => loop({ i: 0, out: totals }, {
+    if (half >= 32) {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const lane = simd.loadVec32(d.out, d.i)
+                const lane = simd.loadVec32(totals, d.i)
 
-                d.out = d.out.appendSliceAssumeCapacity(lane)
+                totals = totals.appendSliceAssumeCapacity(lane)
                 d.i += 32
-            },
-            return: d => d.out
-        }),
-        _ => loop({ i: 0, out: totals }, {
+            }
+        })
+    } else {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const v = d.out[d.i]
+                const v = totals[d.i]
 
-                d.out = d.out.appendAssumeCapacity(v)
+                totals = totals.appendAssumeCapacity(v)
                 d.i += 1
-            },
-            return: d => d.out
+            }
         })
     }
 
-    const doubled_steps = match {
-        half >= 4 => loop({ i: 0, out: steps }, {
+    if (half >= 4) {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const a = d.out[d.i]
-                const b = d.out[d.i + 1]
-                const c = d.out[d.i + 2]
-                const e = d.out[d.i + 3]
-                const s1 = d.out.appendAssumeCapacity(a)
-                const s2 = s1.appendAssumeCapacity(b)
-                const s3 = s2.appendAssumeCapacity(c)
+                const a = steps[d.i]
+                const b = steps[d.i + 1]
+                const c = steps[d.i + 2]
+                const e = steps[d.i + 3]
 
-                d.out = s3.appendAssumeCapacity(e)
+                steps = steps.appendAssumeCapacity(a)
+                steps = steps.appendAssumeCapacity(b)
+                steps = steps.appendAssumeCapacity(c)
+                steps = steps.appendAssumeCapacity(e)
                 d.i += 4
-            },
-            return: d => d.out
-        }),
-        _ => loop({ i: 0, out: steps }, {
+            }
+        })
+    } else {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const v = d.out[d.i]
+                const v = steps[d.i]
 
-                d.out = d.out.appendAssumeCapacity(v)
+                steps = steps.appendAssumeCapacity(v)
                 d.i += 1
-            },
-            return: d => d.out
+            }
         })
     }
-
-    return { totals: doubled_totals, steps: doubled_steps }
 }
 
-function collectShortDist(dist_code: Code, main_bits: u64, sd: ShortDist): ShortDist {
+function collectShortDist(mut sd: ShortDist, dist_code: Code, main_bits: u64): void {
     const dml: u64 = dist_code.max_len
 
     const sd_ok = (
@@ -254,37 +167,24 @@ function collectShortDist(dist_code: Code, main_bits: u64, sd: ShortDist): Short
     )
 
     if (!sd_ok) {
-        return { ...sd, count: 0 }
+        sd.count = 0
+
+        return
     }
 
     const dcap = dml < main_bits ? dml : main_bits
     const one: u64 = 1
 
-    const collected = loop({
-        dw: 1,
-        sd_n: 0,
-        first: sd.first,
-        rev: sd.rev,
-        ex: sd.ex,
-        mask: sd.mask,
-        base: sd.base
-    }, {
+    const sd_n = loop({ dw: 1, sd_n: 0 }, {
         while: s => s.dw <= dcap,
         next: s => {
-            s.first[s.dw] = s.sd_n.trunc_u8
+            sd.first[s.dw] = s.sd_n.trunc_u8
 
             const lo: u64 = dist_code.first[s.dw]
             const hi: u64 = dist_code.first[s.dw + 1]
 
             if (hi <= dist_code.sorted.length && hi <= dist_code.words.length) {
-                const inner = loop({
-                    k: lo,
-                    sd_n: s.sd_n,
-                    rev: s.rev,
-                    ex: s.ex,
-                    mask: s.mask,
-                    base: s.base
-                }, {
+                s.sd_n = loop({ k: lo, sd_n: s.sd_n }, {
                     while: p => p.k < hi,
                     next: p => {
                         const sym: u64 = dist_code.sorted[p.k]
@@ -295,45 +195,33 @@ function collectShortDist(dist_code: Code, main_bits: u64, sd: ShortDist): Short
                             if (dbase >= 32 && p.sd_n < 32) {
                                 const dex: u64 = dist_extra[sym]
 
-                                p.rev[p.sd_n] = dist_code.words[p.k]
-                                p.ex[p.sd_n] = dex.trunc_u8
-                                p.mask[p.sd_n] = ((one << (dex & 15)) - 1).trunc_u16
-                                p.base[p.sd_n] = dbase.trunc_u16
+                                sd.rev[p.sd_n] = dist_code.words[p.k]
+                                sd.ex[p.sd_n] = dex.trunc_u8
+                                sd.mask[p.sd_n] = ((one << (dex & 15)) - 1).trunc_u16
+                                sd.base[p.sd_n] = dbase.trunc_u16
                                 p.sd_n += 1
                             }
                         }
 
                         p.k += 1
-                    }
+                    },
+                    return: p => p.sd_n
                 })
-
-                s.sd_n = inner.sd_n
-                s.rev = inner.rev
-                s.ex = inner.ex
-                s.mask = inner.mask
-                s.base = inner.base
             }
 
-            s.first[s.dw + 1] = s.sd_n.trunc_u8
+            sd.first[s.dw + 1] = s.sd_n.trunc_u8
+            s.dw += 1
+        },
+        return: s => s.sd_n
+    })
+
+    loop({ dw: dcap + 1 }, {
+        while: s => s.dw < 16,
+        next: s => {
+            sd.first[s.dw] = sd_n.trunc_u8
             s.dw += 1
         }
     })
 
-    const final_first = loop({ dw: dcap + 1, first: collected.first }, {
-        while: s => s.dw < 16,
-        next: s => {
-            s.first[s.dw] = collected.sd_n.trunc_u8
-            s.dw += 1
-        },
-        return: s => s.first
-    })
-
-    return {
-        first: final_first,
-        rev: collected.rev,
-        ex: collected.ex,
-        mask: collected.mask,
-        base: collected.base,
-        count: collected.sd_n
-    }
+    sd.count = sd_n
 }

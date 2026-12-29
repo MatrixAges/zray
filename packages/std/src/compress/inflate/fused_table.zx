@@ -3,49 +3,33 @@ import fillMainTable from "./fused_fill"
 
 import type { Code, LitState, ShortDist } from "./model"
 
-export type Input = {
+export type FusedReq = {
     main_bits: u64,
     back_bits: u64,
     lit_code: Code,
-    dist_code: Code,
-    totals: u8[],
-    steps: u64[],
-    sd: ShortDist,
-    lit: LitState
+    dist_code: Code
 }
 
-export type Output = {
-    totals: u8[],
-    steps: u64[],
-    sd: ShortDist,
-    lit: LitState
-}
+export default function buildFusedTable(
+    mut totals: u8[],
+    mut steps: u64[],
+    mut sd: ShortDist,
+    mut lit: LitState,
+    req: FusedReq
+): void {
+    const msz: u64 = 1 << (req.main_bits & 15)
 
-export default function buildFusedTable(in: Input): Output {
-    const msz: u64 = 1 << (in.main_bits & 15)
+    fillMainTable(
+        totals,
+        steps,
+        sd,
+        lit,
+        { lit_code: req.lit_code, dist_code: req.dist_code, main_bits: req.main_bits }
+    )
 
-    const main = fillMainTable({
-        lit_code: in.lit_code,
-        dist_code: in.dist_code,
-        main_bits: in.main_bits,
-        totals: in.totals,
-        steps: in.steps,
-        sd: in.sd,
-        lit: in.lit
-    })
-
-    const back = fillBackTable({
-        dist_code: in.dist_code,
-        msz,
-        back_bits: in.back_bits,
-        totals: main.totals,
-        steps: main.steps
-    })
-
-    return {
-        totals: back.totals,
-        steps: back.steps,
-        sd: main.sd,
-        lit: main.lit
-    }
+    fillBackTable(
+        totals,
+        steps,
+        { dist_code: req.dist_code, msz, back_bits: req.back_bits }
+    )
 }

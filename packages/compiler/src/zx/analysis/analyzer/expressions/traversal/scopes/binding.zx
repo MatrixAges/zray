@@ -13,6 +13,7 @@ import { Phase, Action } from "../model"
 import blockType from "./block_type"
 import { throwExpr } from "./divergence"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Source } from "../../request"
 import type { Work } from "../model"
 
@@ -94,9 +95,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const is_iter =
-            work.state.local.expressions.kinds[work.value] ==
-            ExpressionKind.Iteration
+        const is_iter = isDiscardedIteration(work.state.local.expressions, work.value)
 
         const is_gen_loop = (
             - cur_frame.gen_symbol.is_not_null
@@ -171,4 +170,20 @@ function isLoopCall(source: Source, node_id: u64): bool {
 
     return readName({ source, kind: NameKind.Expression, index: node.first }).text ==
         "loop"
+}
+
+function isDiscardedIteration(expressions: Expressions, value: u32): bool {
+    const kind = expressions.kinds[value]
+
+    if (kind == ExpressionKind.Iteration) {
+        return true
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const inner = expressions.extra[expressions.lhs[value]]
+
+        return expressions.kinds[inner] == ExpressionKind.Iteration
+    }
+
+    return false
 }

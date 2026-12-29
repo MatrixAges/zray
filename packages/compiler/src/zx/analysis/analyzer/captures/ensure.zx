@@ -6,6 +6,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { reference } from "../expressions"
+import { CaptureMode } from "../run_captures"
 import link from "./link"
 import lookup from "./lookup"
 
@@ -35,6 +36,12 @@ export default function (in: Input): Output {
     const mut_symbols = in.state.local.mut_symbols
 
     if (in.source < mut_symbols.length && mut_symbols[in.source]) {
+        const mode = in.state.local.captures.frames.modes[in.frame]
+
+        if (mode == CaptureMode.LoopStep || mode == CaptureMode.LoopReadonly) {
+            return { state: in.state, symbol: in.source }
+        }
+
         const name = in.state.local.symbols.names[in.source]
 
         return {

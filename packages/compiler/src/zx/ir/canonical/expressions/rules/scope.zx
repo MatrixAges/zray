@@ -3,6 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import typed from "./typed"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Check } from "./model"
 
 export type Input = Check
@@ -53,8 +54,11 @@ export default function (in: Input): Output {
                     id: value,
                     type_id: 0
                 })
-                const is_iter =
-                    context.expressions.kinds[value] == ExpressionKind.Iteration
+                const is_iter = isDiscardedIteration(
+                    context.expressions,
+                    context.index,
+                    value
+                )
 
                 current.valid = expr_typed || is_iter
             }
@@ -71,4 +75,20 @@ export default function (in: Input): Output {
     })
 
     return result.valid && body_ok
+}
+
+function isDiscardedIteration(expressions: Expressions, limit: u64, value: u64): bool {
+    const kind = expressions.kinds[value]
+
+    if (kind == ExpressionKind.Iteration) {
+        return true
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const inner: u64 = expressions.extra[expressions.lhs[value]]
+
+        return inner < limit && expressions.kinds[inner] == ExpressionKind.Iteration
+    }
+
+    return false
 }

@@ -28,19 +28,23 @@ export default function inflateDynamicLoop(in: Input): Output {
         while: s => !s.bfinal,
         next: s => {
             if (s.pending_dyn) {
-                const d0 = s.dyn
-
                 const dyn_hdr = decodeDynamicHeader({
                     src,
                     in_pos: s.in_pos,
                     bitbuf: s.bitbuf,
                     bitsleft: s.bitsleft,
-                    lens: d0.lens,
-                    pre_lens: d0.pre_lens,
-                    cl_counts: d0.cl_counts,
-                    cl_next: d0.cl_next,
-                    cl_tbl: d0.cl_tbl
+                    lens: s.dyn.lens,
+                    pre_lens: s.dyn.pre_lens,
+                    cl_counts: s.dyn.cl_counts,
+                    cl_next: s.dyn.cl_next,
+                    cl_tbl: s.dyn.cl_tbl
                 })
+
+                s.dyn.lens = dyn_hdr.lens
+                s.dyn.pre_lens = dyn_hdr.pre_lens
+                s.dyn.cl_counts = dyn_hdr.cl_counts
+                s.dyn.cl_next = dyn_hdr.cl_next
+                s.dyn.cl_tbl = dyn_hdr.cl_tbl
 
                 const rem_blk = src.length - dyn_hdr.in_pos
 
@@ -51,56 +55,44 @@ export default function inflateDynamicLoop(in: Input): Output {
                     _ => ({ main_bits: 9, back_bits: 7 })
                 }
 
-                const lit_built = buildCode({
-                    lens: dyn_hdr.lens,
-                    start: 0,
-                    count: dyn_hdr.hlit,
-                    root_bits: bits.main_bits,
-                    is_dist: false,
-                    code: d0.lit_code,
-                    counts: d0.counts,
-                    offsets: d0.offsets
-                })
-
-                const dist_built = buildCode({
-                    lens: dyn_hdr.lens,
-                    start: dyn_hdr.hlit,
-                    count: dyn_hdr.total - dyn_hdr.hlit,
-                    root_bits: bits.main_bits,
-                    is_dist: true,
-                    code: d0.dist_code,
-                    counts: lit_built.counts,
-                    offsets: lit_built.offsets
-                })
-
-                const fused = buildFusedTable({
-                    main_bits: bits.main_bits,
-                    back_bits: bits.back_bits,
-                    lit_code: lit_built.code,
-                    dist_code: dist_built.code,
-                    totals: d0.totals,
-                    steps: d0.steps,
-                    sd: {
-                        first: d0.sd_first,
-                        rev: d0.sd_rev,
-                        ex: d0.sd_ex,
-                        mask: d0.sd_mask,
-                        base: d0.sd_base,
-                        count: 0
-                    },
-                    lit: {
-                        min_lit: 0,
-                        sl_n: 0,
-                        sm_n: 0,
-                        sl_first: d0.sl_first,
-                        sl_rev: d0.sl_rev,
-                        sl_b: d0.sl_b,
-                        sm_rev: d0.sm_rev,
-                        sm_lw: d0.sm_lw,
-                        sm_lex: d0.sm_lex,
-                        sm_lbase: d0.sm_lbase
+                buildCode(
+                    mut s.dyn.lit_code,
+                    mut s.dyn.counts,
+                    mut s.dyn.offsets,
+                    {
+                        lens: s.dyn.lens,
+                        start: 0,
+                        count: dyn_hdr.hlit,
+                        root_bits: bits.main_bits,
+                        is_dist: false
                     }
-                })
+                )
+
+                buildCode(
+                    mut s.dyn.dist_code,
+                    mut s.dyn.counts,
+                    mut s.dyn.offsets,
+                    {
+                        lens: s.dyn.lens,
+                        start: dyn_hdr.hlit,
+                        count: dyn_hdr.total - dyn_hdr.hlit,
+                        root_bits: bits.main_bits,
+                        is_dist: true
+                    }
+                )
+
+                buildFusedTable(
+                    mut s.dyn.totals,
+                    mut s.dyn.steps,
+                    mut s.dyn.sd,
+                    mut s.dyn.lit,
+                    {
+                        main_bits: bits.main_bits,
+                        back_bits: bits.back_bits,
+                        lit_code: s.dyn.lit_code,
+                        dist_code: s.dyn.dist_code
+                    }
+                )
 
                 const blk = inflateDynamicBlock({
                     in_pos: dyn_hdr.in_pos,
@@ -109,12 +101,12 @@ export default function inflateDynamicLoop(in: Input): Output {
                     out: s.out,
                     cap: s.cap,
                     src,
-                    totals: fused.totals,
-                    steps: fused.steps,
+                    totals: s.dyn.totals,
+                    steps: s.dyn.steps,
                     main_bits: bits.main_bits,
                     back_bits: bits.back_bits,
-                    lit_code: lit_built.code,
-                    dist_code: dist_built.code
+                    lit_code: s.dyn.lit_code,
+                    dist_code: s.dyn.dist_code
                 })
 
                 s.in_pos = blk.in_pos
@@ -124,31 +116,6 @@ export default function inflateDynamicLoop(in: Input): Output {
                 s.cap = blk.cap
                 s.bfinal = s.dyn_bfinal
                 s.pending_dyn = false
-                s.dyn = {
-                    totals: fused.totals,
-                    steps: fused.steps,
-                    lens: dyn_hdr.lens,
-                    lit_code: lit_built.code,
-                    dist_code: dist_built.code,
-                    pre_lens: dyn_hdr.pre_lens,
-                    cl_counts: dyn_hdr.cl_counts,
-                    cl_next: dyn_hdr.cl_next,
-                    cl_tbl: dyn_hdr.cl_tbl,
-                    counts: dist_built.counts,
-                    offsets: dist_built.offsets,
-                    sd_first: fused.sd.first,
-                    sd_rev: fused.sd.rev,
-                    sd_ex: fused.sd.ex,
-                    sd_mask: fused.sd.mask,
-                    sd_base: fused.sd.base,
-                    sl_first: fused.lit.sl_first,
-                    sl_rev: fused.lit.sl_rev,
-                    sl_b: fused.lit.sl_b,
-                    sm_rev: fused.lit.sm_rev,
-                    sm_lw: fused.lit.sm_lw,
-                    sm_lex: fused.lit.sm_lex,
-                    sm_lbase: fused.lit.sm_lbase
-                }
             } else {
                 const blk = stepNonDynBlock({
                     src,
@@ -215,17 +182,25 @@ function initDynScratch(): DynScratch {
         cl_tbl: Array.filled(128, z16),
         counts: Array.filled(16, z32),
         offsets: Array.filled(16, z32),
-        sd_first: Array.filled(16, z8),
-        sd_rev: Array.filled(32, z16),
-        sd_ex: Array.filled(32, z8),
-        sd_mask: Array.filled(32, z16),
-        sd_base: Array.filled(32, z16),
-        sl_first: Array.filled(16, z16),
-        sl_rev: Array.filled(256, z16),
-        sl_b: Array.filled(256, z8),
-        sm_rev: Array.filled(16, z16),
-        sm_lw: Array.filled(16, z8),
-        sm_lex: Array.filled(16, z8),
-        sm_lbase: Array.filled(16, z8)
+        sd: {
+            first: Array.filled(16, z8),
+            rev: Array.filled(32, z16),
+            ex: Array.filled(32, z8),
+            mask: Array.filled(32, z16),
+            base: Array.filled(32, z16),
+            count: 0
+        },
+        lit: {
+            min_lit: 0,
+            sl_n: 0,
+            sm_n: 0,
+            sl_first: Array.filled(16, z16),
+            sl_rev: Array.filled(256, z16),
+            sl_b: Array.filled(256, z8),
+            sm_rev: Array.filled(16, z16),
+            sm_lw: Array.filled(16, z8),
+            sm_lex: Array.filled(16, z8),
+            sm_lbase: Array.filled(16, z8)
+        }
     }
 }

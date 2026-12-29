@@ -3,182 +3,157 @@ import simd from "std:simd"
 import { dist_base, dist_extra } from "../tables.const"
 import { fused_sentinel } from "./const"
 
-import type { Code, FusedTables } from "./model"
+import type { Code } from "./model"
 
-export type Input = {
-    dist_code: Code,
-    msz: u64,
-    back_bits: u64,
-    totals: u8[],
-    steps: u64[]
-}
+export type BackReq = { dist_code: Code, msz: u64, back_bits: u64 }
 
-export type Output = FusedTables
-
-export default function fillBackTable(in: Input): Output {
-    const { dist_code, msz, back_bits, totals, steps } = in
+export default function fillBackTable(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: BackReq
+): void {
+    const { dist_code, msz, back_bits } = req
 
     if (back_bits > 10 || msz > 4096) {
-        return { totals, steps }
+        return
     }
 
     if (dist_code.first.length < 17) {
-        return { totals, steps }
+        return
     }
 
     if (totals.length < msz || steps.length < msz) {
-        return { totals, steps }
+        return
     }
 
     const ml: u64 = dist_code.max_len
 
-    const init_totals =
-        totals.assumeCapacitySlice(msz).appendAssumeCapacity(fused_sentinel)
+    totals = totals.assumeCapacitySlice(msz).appendAssumeCapacity(fused_sentinel)
+    steps = steps.assumeCapacitySlice(msz).appendAssumeCapacity(0)
 
-    const init_steps = steps.assumeCapacitySlice(msz).appendAssumeCapacity(0)
-
-    return loop({
-        len: 1,
-        size: 1,
-        totals: init_totals,
-        steps: init_steps
-    }, {
+    loop({ len: 1, size: 1 }, {
         while: s => s.len <= back_bits,
         next: s => {
-            const doubled = doubleBack({
+            doubleBack(
+                totals,
+                steps,
                 msz,
-                half: s.size,
-                totals: s.totals,
-                steps: s.steps
-            })
-
+                s.size
+            )
             const next_size = s.size << 1
 
             s.size = next_size
 
             if (s.len <= ml) {
-                const placed = placeBack({
+                placeBack(totals, steps, {
                     dist_code,
                     msz,
                     bmask: next_size - 1,
-                    len: s.len,
-                    totals: doubled.totals,
-                    steps: doubled.steps
+                    len: s.len
                 })
-
-                s.totals = placed.totals
-                s.steps = placed.steps
-            } else {
-                s.totals = doubled.totals
-                s.steps = doubled.steps
             }
 
             s.len += 1
-        },
-        return: s => ({ totals: s.totals, steps: s.steps })
+        }
     })
 }
 
-function doubleBack(req: {
+function doubleBack(
+    mut totals: u8[],
+    mut steps: u64[],
     msz: u64,
-    half: u64,
-    totals: u8[],
-    steps: u64[]
-}): FusedTables {
-    const { msz, half, totals, steps } = req
-
+    half: u64
+): void {
     if (half.is_zero || !half.is_power_of_two) {
-        return { totals, steps }
+        return
     }
 
     if (totals.length < msz + half || steps.length < msz + half) {
-        return { totals, steps }
+        return
     }
 
-    const doubled_totals = match {
-        half >= 32 => loop({ i: 0, out: totals }, {
+    if (half >= 32) {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const lane = simd.loadVec32(d.out, msz + d.i)
+                const lane = simd.loadVec32(totals, msz + d.i)
 
-                d.out = d.out.appendSliceAssumeCapacity(lane)
+                totals = totals.appendSliceAssumeCapacity(lane)
                 d.i += 32
-            },
-            return: d => d.out
-        }),
-        _ => loop({ i: 0, out: totals }, {
+            }
+        })
+    } else {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const v = d.out[msz + d.i]
+                const v = totals[msz + d.i]
 
-                d.out = d.out.appendAssumeCapacity(v)
+                totals = totals.appendAssumeCapacity(v)
                 d.i += 1
-            },
-            return: d => d.out
+            }
         })
     }
 
-    const doubled_steps = match {
-        half >= 4 => loop({ i: 0, out: steps }, {
+    if (half >= 4) {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
                 const base = msz + d.i
-                const a = d.out[base]
-                const b = d.out[base + 1]
-                const c = d.out[base + 2]
-                const e = d.out[base + 3]
-                const s1 = d.out.appendAssumeCapacity(a)
-                const s2 = s1.appendAssumeCapacity(b)
-                const s3 = s2.appendAssumeCapacity(c)
+                const a = steps[base]
+                const b = steps[base + 1]
+                const c = steps[base + 2]
+                const e = steps[base + 3]
 
-                d.out = s3.appendAssumeCapacity(e)
+                steps = steps.appendAssumeCapacity(a)
+                steps = steps.appendAssumeCapacity(b)
+                steps = steps.appendAssumeCapacity(c)
+                steps = steps.appendAssumeCapacity(e)
                 d.i += 4
-            },
-            return: d => d.out
-        }),
-        _ => loop({ i: 0, out: steps }, {
+            }
+        })
+    } else {
+        loop({ i: 0 }, {
             while: d => d.i < half,
             next: d => {
-                const v = d.out[msz + d.i]
+                const v = steps[msz + d.i]
 
-                d.out = d.out.appendAssumeCapacity(v)
+                steps = steps.appendAssumeCapacity(v)
                 d.i += 1
-            },
-            return: d => d.out
+            }
         })
     }
-
-    return { totals: doubled_totals, steps: doubled_steps }
 }
 
-function placeBack(req: {
-    dist_code: Code,
-    msz: u64,
-    bmask: u64,
-    len: u64,
-    totals: u8[],
-    steps: u64[]
-}): FusedTables {
-    const { dist_code, msz, bmask, len, totals, steps } = req
+function placeBack(
+    mut totals: u8[],
+    mut steps: u64[],
+    req: {
+        dist_code: Code,
+        msz: u64,
+        bmask: u64,
+        len: u64
+    }
+): void {
+    const { dist_code, msz, bmask, len } = req
 
     if (len >= 16 || dist_code.first.length < 17) {
-        return { totals, steps }
+        return
     }
 
     const lo: u64 = dist_code.first[len]
     const hi: u64 = dist_code.first[len + 1]
 
     if (hi > dist_code.sorted.length || hi > dist_code.words.length) {
-        return { totals, steps }
+        return
     }
 
     if (msz + bmask >= totals.length || msz + bmask >= steps.length) {
-        return { totals, steps }
+        return
     }
 
     const one: u64 = 1
 
-    return loop({ k: lo, totals, steps }, {
+    loop({ k: lo }, {
         while: p => p.k < hi,
         next: p => {
             const sym: u64 = dist_code.sorted[p.k]
@@ -190,12 +165,11 @@ function placeBack(req: {
                 const base: u64 = dist_base[sym]
                 const mask = (one << (ex & 15)) - 1
 
-                p.totals[at] = (len + ex).trunc_u8
-                p.steps[at] = mask | (base << 16) | (len << 32)
+                totals[at] = (len + ex).trunc_u8
+                steps[at] = mask | (base << 16) | (len << 32)
             }
 
             p.k += 1
-        },
-        return: p => ({ totals: p.totals, steps: p.steps })
+        }
     })
 }

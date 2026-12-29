@@ -1,4 +1,5 @@
 import { callback } from "^analyzer/iteration"
+import { CaptureMode } from "^analyzer/run_captures"
 
 import { Phase, Action } from "../model"
 import inferDone from "./infer_done"
@@ -45,7 +46,8 @@ export default function (in: Input): Output {
         source: in.source,
         node: frame.step_node,
         type_id: built.types.frame_arg,
-        updating: false
+        updating: false,
+        mode: CaptureMode.Closure
     })
 
     if (entered.state.diagnostic.message.is_not_empty) {

@@ -58,6 +58,21 @@ export default function (in: Input): Output {
         }
     }
 
+    const loop_state = ctx.current_loop_state
+    const same_loop = loop_state.is_not_null && path.root_sym == loop_state
+    const stale_loop_state = path.root_class == RootClass.LoopState && !same_loop
+
+    if (stale_loop_state) {
+        return {
+            path,
+            diagnostic: e1Diagnostic(
+                names[path.via_sym],
+                RootClass.ReadOnlyCapture,
+                in.span
+            )
+        }
+    }
+
     if (via_depth < ctx.closure_depth || root_depth < ctx.closure_depth) {
         const cap_sym =
             via_depth < ctx.closure_depth ? path.via_sym : path.root_sym

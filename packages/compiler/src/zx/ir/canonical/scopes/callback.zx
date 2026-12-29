@@ -1,5 +1,7 @@
+import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { mut_multi_param_bit } from "core/function_table/const"
 
 import activate from "./activity/set"
 import clear from "./clear"
@@ -8,7 +10,7 @@ import { Declaration, NodeKind, StepNext } from "./model"
 import restoreState from "./restore_state"
 import visit from "./visit"
 
-import type { Activity, Local, State, StepInput, StepOutput } from "./model"
+import type { Activity, Local, Program, State, StepInput, StepOutput } from "./model"
 
 export type Input = StepInput
 
@@ -76,7 +78,7 @@ function stepIteration(in_step: StepInput): StepOutput {
     const value = condition ? expressions.extra[lhs + 4] : expressions.extra[lhs + 5]
 
     const cleared: State = {
-        activity: resetActivity(in_step.state.activity, environment),
+        activity: resetActivity(program, in_step.state.activity, environment),
         refinement: in_step.state.refinement
     }
 
@@ -221,12 +223,117 @@ function captureMarks(state: State, step: u64): Local {
     }
 }
 
-function resetActivity(activity: Activity, environment: u32?): Activity {
-    const cleared = clear(activity)
+function programMutSymbols(program: Program): u32[] {
+    const control = program.body.control
+    const expressions = program.body.expressions
+    const kinds = expressions.kinds
+    const n = kinds.length
+    const extra = expressions.extra
+    const mask = program.mut_mask
+    const initial: u32[] = []
+    const single_mut = mask.is_not_zero && mask < mut_multi_param_bit
 
-    if (environment.is_null) {
-        return cleared
+    const with_single = match {
+        single_mut => initial.push(0).value,
+        _ => initial
     }
 
-    return activate({ activity: cleared, symbol: environment, value: true })
+    const with_multi = match {
+        mask >= mut_multi_param_bit =>
+            loop({ i: 0, out: with_single }, {
+                while: st => st.i < control.constant_values.length,
+                next: st => {
+                    const id: u64 = control.constant_values[st.i]
+
+                    if (id < n && kinds[id] == ExpressionKind.TupleField) {
+                        const base: u64 = expressions.lhs[id]
+
+                        if (base < n && kinds[base] == ExpressionKind.Reference) {
+                            if (expressions.lhs[base].is_zero) {
+                                const k: u64 = expressions.rhs[id]
+                                const bit = (mask >> integers.narrow(k)) & 1
+
+                                if (k < 31 && bit.is_not_zero) {
+                                    st.out =
+                                        st.out.push(control.constant_symbols[st.i]).value
+                                }
+                            }
+                        }
+                    }
+
+                    st.i += 1
+                },
+                return: st => st.out
+            }),
+        _ => with_single
+    }
+
+    const with_binds = with_multi.concat(control.mut_bind_symbols).value
+
+    return loop({ id: 0, out: with_binds }, {
+        while: st => st.id < n,
+        next: st => {
+            if (kinds[st.id] == ExpressionKind.Scope) {
+                const count: u64 = expressions.rhs[st.id]
+                const first: u64 = expressions.lhs[st.id] + 1
+
+                st.out = loop({ j: 0, out: st.out }, {
+                    while: inner => inner.j < count,
+                    next: inner => {
+                        const val_id: u64 = extra[first + count + inner.j]
+
+                        if (val_id < n && kinds[val_id] == ExpressionKind.MutProject) {
+                            const sym = decodeOptional(extra[first + inner.j])
+
+                            if (sym.is_not_null) {
+                                inner.out = inner.out.push(sym).value
+                            }
+                        }
+
+                        inner.j += 1
+                    },
+                    return: inner => inner.out
+                })
+            }
+
+            st.id += 1
+        },
+        return: st => st.out
+    })
+}
+
+function resetActivity(
+    program: Program,
+    activity: Activity,
+    environment: u32?
+): Activity {
+    const mut_syms = programMutSymbols(program)
+
+    const restore_syms = mut_syms
+        .filter(sym => sym < activity.active.length && activity.active[sym])
+        .value
+
+    const cleared = clear(activity)
+
+    const with_env = match {
+        environment.is_not_null => activate({
+            activity: cleared,
+            symbol: environment,
+            value: true
+        }),
+        _ => cleared
+    }
+
+    return loop({ cur: with_env, i: 0 }, {
+        while: st => st.i < restore_syms.length,
+        next: st => {
+            st.cur = activate({
+                activity: st.cur,
+                symbol: restore_syms[st.i],
+                value: true
+            })
+            st.i += 1
+        },
+        return: st => st.cur
+    })
 }

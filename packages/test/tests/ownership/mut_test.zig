@@ -1492,3 +1492,199 @@ test "MVS-1 formatting: mut params, outer mut args, Scale A omitted args, ?? [] 
         .program = p.ast,
     }) == null);
 }
+
+test "DX-86 and DX-68 positive: synchronous loops directly update, read, and forward outer mut parameters and projections" {
+    const allocator = std.testing.allocator;
+
+    // 1. Single & multi-param mut slice updated in-place and forwarded across nested loops
+    try expectValidSingle(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.filled(in, 0)
+        \\
+        \\    const total = fillNested(mut buf, 3)
+        \\
+        \\    return total + buf[0]
+        \\}
+        \\
+        \\function fillNested(mut out: u64[], step_val: u64): u64 {
+        \\    const sum: u64 = 0
+        \\
+        \\    loop({ r: 0 }, {
+        \\        while: s => s.r < 2,
+        \\        next: s => {
+        \\            loop({ i: 0 }, {
+        \\                while: k => k.i < out.length,
+        \\                next: k => {
+        \\                    out[k.i] += step_val + s.r
+        \\                    bumpElem(out, k.i)
+        \\                    k.i += 1
+        \\                }
+        \\            })
+        \\
+        \\            s.r += 1
+        \\        }
+        \\    })
+        \\
+        \\    return loop({ i: 0, acc: sum }, {
+        \\        while: s => s.i < out.length,
+        \\        next: s => {
+        \\            s.acc += out[s.i]
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.acc
+        \\    })
+        \\}
+        \\
+        \\function bumpElem(mut arr: u64[], idx: u64): void {
+        \\    arr[idx] += 1
+        \\}
+    );
+
+    // 2. Outer mut projections (grid row and Map bucket) updated inside a synchronous loop
+    try expectValidSingle(allocator,
+        \\export type Input = string
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const grid: u64[][] = [[1, 2, 3]]
+        \\    const counts: Map<string, u64[]> = Map.empty()
+        \\
+        \\    fillRowAndMap(mut grid, mut counts, in)
+        \\
+        \\    const got = counts.get(in) ?? []
+        \\
+        \\    return grid[0][2] + got.length
+        \\}
+        \\
+        \\function fillRowAndMap(
+        \\    mut grid: u64[][],
+        \\    mut counts: Map<string, u64[]>,
+        \\    key: string
+        \\): void {
+        \\    mut row = grid[0]
+        \\    mut bucket = counts.get(key) ?? []
+        \\
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < row.length,
+        \\        next: s => {
+        \\            row[s.i] += 10
+        \\            bucket = bucket.push(row[s.i]).value
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\}
+    );
+}
+
+test "DX-86 and DX-68 negative: escaping closures, readonly loop clauses, and overlapping borrows reject outer mut access" {
+    const allocator = std.testing.allocator;
+
+    // 1. Collection closure (.map) capturing outer mut parameter
+    try expectSingleError(allocator,
+        \\export type Input = u64[]
+        \\
+        \\export type Output = u64[]
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs = copy(in)
+        \\
+        \\    return badMap(mut xs)
+        \\}
+        \\
+        \\function badMap(mut xs: u64[]): u64[] {
+        \\    return xs.map(v => v + xs.length).value
+        \\}
+    , "ownership", &.{"cannot live across a 'yield' suspension or closure capture"});
+
+    // 2. Mutating outer mut parameter inside loop while: clause
+    try expectSingleError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.filled(in, 0)
+        \\
+        \\    return badCond(mut buf)
+        \\}
+        \\
+        \\function badCond(mut out: u64[]): u64 {
+        \\    return loop({ i: 0 }, {
+        \\        while: s => bumpInCond(out) < 4,
+        \\        next: s => {
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.i
+        \\    })
+        \\}
+        \\
+        \\function bumpInCond(mut arr: u64[]): u64 {
+        \\    arr[0] += 1
+        \\
+        \\    return arr[0]
+        \\}
+    , "ownership", &.{"loop 'while' or 'return' clause"});
+
+    // 3. Mutating outer mut parameter inside loop return: clause
+    try expectSingleError(allocator,
+        \\export type Input = u64
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const buf: u64[] = Array.filled(in, 0)
+        \\
+        \\    return badReturn(mut buf)
+        \\}
+        \\
+        \\function badReturn(mut out: u64[]): u64 {
+        \\    return loop({ i: 0 }, {
+        \\        while: s => s.i < 2,
+        \\        next: s => {
+        \\            s.i += 1
+        \\        },
+        \\        return: s => bumpInCond(mut out)
+        \\    })
+        \\}
+        \\
+        \\function bumpInCond(mut arr: u64[]): u64 {
+        \\    arr[0] += 1
+        \\
+        \\    return arr[0]
+        \\}
+    , "ownership", &.{"loop 'while' or 'return' clause"});
+
+    // 4. Overlapping live mut projection used after loop while loop reads/mutates parent slice
+    try expectSingleError(allocator,
+        \\export type Input = void
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const xs: u64[] = [1, 2, 3]
+        \\
+        \\    return overlapLoop(mut xs)
+        \\}
+        \\
+        \\function overlapLoop(mut xs: u64[]): u64 {
+        \\    mut first = xs[0]
+        \\
+        \\    loop({ i: 0 }, {
+        \\        while: s => s.i < xs.length,
+        \\        next: s => {
+        \\            xs[s.i] += 1
+        \\            s.i += 1
+        \\        }
+        \\    })
+        \\
+        \\    first += 1
+        \\
+        \\    return xs[0]
+        \\}
+    , "ownership", &.{});
+}
