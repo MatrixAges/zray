@@ -1,0 +1,30 @@
+import { call, integer, slice, text } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import stdPath from "./std_path"
+
+import type { Context } from "./model"
+
+export default function readIntLe(
+    mut ctx: Context,
+    spec: {
+        int_type: u32,
+        slice_expr: u32,
+        offset_expr: u32,
+        width: u32
+    }
+): u32 {
+    const tail = slice(ctx, { target: spec.slice_expr, start: spec.offset_expr })
+    const zero = integer(ctx, 0)
+    const end = integer(ctx, spec.width)
+    const win = slice(ctx, { target: tail, start: zero, end })
+    const read_fn = stdPath(ctx, ["mem", "readInt"])
+    const little = text(ctx, ExpressionsKind.EnumLiteral, "little".bytes)
+
+    return call(
+        ctx,
+        read_fn,
+        [spec.int_type, win, little],
+        false
+    )
+}

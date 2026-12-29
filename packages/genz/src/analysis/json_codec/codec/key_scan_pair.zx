@@ -1,22 +1,16 @@
 import {
+    address,
     assignment,
     binary,
-    address,
     conditional,
     field,
     identifier,
+    integer,
     tryValue
 } from "@/ast/emit"
-import {
-    ExpressionsBinaryOperator as O} from "@/printer/model"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { callId, errBlock, stmtPos } from "@runtime_ast/mut"
 
-import {
-    callId,
-    errLit,
-    intLit,
-    returnExpr,
-    stmtPos
-} from "../ast"
 import { emitLengthSwitch } from "./word_match"
 
 import type { State, Symbols } from "../model"
@@ -38,56 +32,54 @@ export default function (
         err_not_str: string
     }
 ): KeyScanPlan {
-    const klo_id = identifier(s.context, "j_klo".bytes)
-    const klen_id = identifier(s.context, "j_klen".bytes)
-    const kslice_id = identifier(s.context, "j_kslice".bytes)
-    const plain_id = identifier(s.context, "j_plain".bytes)
-    const span_id = identifier(s.context, "j_span".bytes)
-    const kbase_id = identifier(s.context, "j_kbase".bytes)
-    const p_addr = address(s.context, syms.p_id)
-    const eof = stmtPos(s)
+    const klo_id = identifier(s.rt.context, "j_klo".bytes)
+    const klen_id = identifier(s.rt.context, "j_klen".bytes)
+    const kslice_id = identifier(s.rt.context, "j_kslice".bytes)
+    const plain_id = identifier(s.rt.context, "j_plain".bytes)
+    const span_id = identifier(s.rt.context, "j_span".bytes)
+    const kbase_id = identifier(s.rt.context, "j_kbase".bytes)
+    const p_addr = address(s.rt.context, syms.p_id)
+    const eof = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const not_str = errBlock(s.rt.context, spec.err_not_str)
+    const plain_yes = stmtPos(s.rt.context)
 
-    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
+    assignment(s.rt.context, klo_id, field(s.rt.context, span_id, "lo".bytes))
+    assignment(s.rt.context, klen_id, field(s.rt.context, span_id, "len".bytes))
 
-    const not_str = stmtPos(s)
-
-    returnExpr(s, errLit(s, spec.err_not_str))
-
-    const plain_yes = stmtPos(s)
-
-    assignment(s.context, klo_id, field(s.context, span_id, "lo".bytes))
-    assignment(s.context, klen_id, field(s.context, span_id, "len".bytes))
-
-    const plain_no = stmtPos(s)
+    const plain_no = stmtPos(s.rt.context)
 
     assignment(
-        s.context,
+        s.rt.context,
         kslice_id,
         tryValue(
-            s.context,
-            callId(s, "readStringZeroCopy", [syms.alloc_id, syms.bytes_id, p_addr])
+            s.rt.context,
+            callId(
+                s.rt.context,
+                "readStringZeroCopy",
+                [syms.alloc_id, syms.bytes_id, p_addr]
+            )
         )
     )
 
-    assignment(s.context, klen_id, field(s.context, kslice_id, "len".bytes))
-    assignment(s.context, plain_id, syms.no)
+    assignment(s.rt.context, klen_id, field(s.rt.context, kslice_id, "len".bytes))
+    assignment(s.rt.context, plain_id, syms.no)
 
-    const kbase_len = field(s.context, kbase_id, "len".bytes)
+    const kbase_len = field(s.rt.context, kbase_id, "len".bytes)
 
     const k_bounds = binary(
-        s.context,
+        s.rt.context,
         O.LogicalAnd,
         binary(
-            s.context,
+            s.rt.context,
             O.LessEqual,
             klo_id,
             kbase_len
         ),
         binary(
-            s.context,
+            s.rt.context,
             O.GreaterEqual,
             binary(
-                s.context,
+                s.rt.context,
                 O.Subtract,
                 kbase_len,
                 klo_id
@@ -101,12 +93,12 @@ export default function (
         offset_expr: klo_id,
         len_expr: klen_id,
         keys: spec.keys,
-        miss_expr: intLit(s, spec.miss_val)
+        miss_expr: integer(s.rt.context, spec.miss_val)
     })
 
     const hit_expr = conditional(
-        s.context,
-        { condition: k_bounds, yes: sw, no: intLit(s, spec.miss_val) }
+        s.rt.context,
+        { condition: k_bounds, yes: sw, no: integer(s.rt.context, spec.miss_val) }
     )
 
     return {

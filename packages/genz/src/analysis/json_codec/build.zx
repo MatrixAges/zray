@@ -6,7 +6,15 @@ import { buildCodecs } from "./codec"
 import finish from "./finish"
 import { buildLeaves } from "./leaf"
 
-import type { Input, JsonCodecExtra, Output, ScanResult, State } from "./model"
+import type {
+    CodecExtra,
+    Input,
+    Output,
+    RuntimeExtra,
+    RuntimeState,
+    ScanResult,
+    State
+} from "./model"
 
 export default function build(in: Input): Output {
     const empty_scan: ScanResult = {
@@ -30,14 +38,24 @@ export default function build(in: Input): Output {
         _ => empty_scan
     }
 
-    const s: State = {
-        source: in,
+    const rt: RuntimeState = {
+        source: {
+            bases: in.bases,
+            exported: in.exported,
+            declaration_base: in.declaration_base
+        },
         context: initialize(in.bases),
         fields: emptyFields({}),
         declarations: emptyDecls({}),
-        extra: emptyExtra(),
-        arms: { value: [], capture: [], result: [] },
+        extra: emptyRuntimeExtra(),
         valid: true
+    }
+
+    const s: State = {
+        source: in,
+        rt,
+        extra: emptyCodecExtra(),
+        arms: { value: [], capture: [], result: [] }
     }
 
     if (!scan_res.active) {
@@ -57,7 +75,7 @@ export default function build(in: Input): Output {
     return finish(mut s, leaf_res.json_decl_offset)
 }
 
-function emptyExtra(): JsonCodecExtra {
+function emptyRuntimeExtra(): RuntimeExtra {
     return {
         optional_type: [],
         mutable_slice: [],
@@ -72,7 +90,12 @@ function emptyExtra(): JsonCodecExtra {
         container_type_declarations_len: [],
         error_union_payload: [],
         error_union_errors: [],
-        error_union_inferred: [],
+        error_union_inferred: []
+    }
+}
+
+function emptyCodecExtra(): CodecExtra {
+    return {
         error_set: [],
         return_value: [],
         selection_subject: [],

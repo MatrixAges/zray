@@ -5,75 +5,57 @@ import {
     assignment,
     binary,
     discard,
-    expressionStatement,
     field,
     identifier,
-    subscript,
-    tryValue
+    integer,
+    subscript
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, bindVar, errBlock, ifStmt, stmtPos, whileStmt } from "@runtime_ast/mut"
 
-import {
-    addFn,
-    bindVar,
-    errLit,
-    ifStmt,
-    intLit,
-    methodCall,
-    returnExpr,
-    stmtPos,
-    strLit,
-    whileStmt
-} from "../ast"
+import emitPut from "./emit_put"
+import { PutOp } from "./emit_put"
 import emitEncodeStmt from "./encode_stmt"
 import { typeFnName } from "./names"
 
-import type { State, Symbols } from "../model"
+import type { FieldSpec, State, Symbols } from "../model"
 
-export default function (mut s: State, syms: Symbols, type_id: u32): void {
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: { type_id: u32, pretty: bool }
+): void {
     const types = s.source.types
-    const idx: u64 = type_id
+    const idx: u64 = spec.type_id
     const elem_id = types.first[idx]
     const k = kind(types.kinds[idx])
     const ty_expr = s.source.abi_types[idx]
-    const i_id = identifier(s.context, "j_i".bytes)
-    const val_len = field(s.context, syms.val_id, "len".bytes)
+    const i_id = identifier(s.rt.context, "j_i".bytes)
+    const ind_id = identifier(s.rt.context, "j_indent".bytes)
+    const val_len = field(s.rt.context, syms.val_id, "len".bytes)
 
     const depth_next = binary(
-        s.context,
+        s.rt.context,
         O.Add,
         syms.depth_id,
         syms.one
     )
 
     const is_empty_fixed = k == Kind.FixedArray && types.second[idx].is_zero
-    const depth_err = stmtPos(s)
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const empty_ret = stmtPos(s.rt.context)
 
-    returnExpr(s, errLit(s, "DepthLimitExceeded"))
+    emitPut(mut s, syms, PutOp.RetSlice("[]".bytes))
 
-    const empty_ret = stmtPos(s)
+    const comma_start = stmtPos(s.rt.context)
 
-    returnExpr(s, methodCall(
-        s,
-        syms.buf_id,
-        "putSlice",
-        [syms.alloc_id, strLit(s, "[]")]
-    ))
+    emitPut(mut s, syms, PutOp.Byte(','))
 
-    const comma_start = stmtPos(s)
+    const lp_start = stmtPos(s.rt.context)
 
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 44)]
-    )))
-
-    const lp_start = stmtPos(s)
-
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Greater,
             i_id,
             syms.zero
@@ -82,48 +64,52 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
         yes_count: 1
     })
 
-    emitEncodeStmt(s, syms, {
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Indent(depth_next))
+    }
+
+    emitEncodeStmt(mut s, syms, {
         type_id: elem_id,
-        val_expr: subscript(s.context, syms.val_id, i_id),
+        val_expr: subscript(s.rt.context, syms.val_id, i_id),
         buf_ptr: syms.buf_id,
         depth_expr: depth_next,
-        pretty: false
+        pretty: spec.pretty,
+        indent_expr: spec.pretty ? ind_id : null
     })
 
-    assignment(s.context, i_id, binary(
-        s.context,
+    assignment(s.rt.context, i_id, binary(
+        s.rt.context,
         O.Add,
         i_id,
         syms.one
     ))
 
-    const lp_count = stmtPos(s) - lp_start
-    const body_start = stmtPos(s)
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.GreaterEqual,
             syms.depth_id,
-            intLit(s, 128)
+            integer(s.rt.context, 128)
         ),
         yes_start: depth_err,
         yes_count: 1
     })
 
     if (is_empty_fixed) {
-        discard(s.context, syms.val_id)
+        discard(s.rt.context, syms.val_id)
 
-        returnExpr(s, methodCall(
-            s,
-            syms.buf_id,
-            "putSlice",
-            [syms.alloc_id, strLit(s, "[]")]
-        ))
+        if (spec.pretty) {
+            discard(s.rt.context, ind_id)
+        }
+
+        emitPut(mut s, syms, PutOp.RetSlice("[]".bytes))
     } else {
-        ifStmt(s, {
+        ifStmt(s.rt.context, {
             condition: binary(
-                s.context,
+                s.rt.context,
                 O.Equal,
                 val_len,
                 syms.zero
@@ -132,18 +118,16 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
             yes_count: 1
         })
 
-        expressionStatement(s.context, tryValue(s.context, methodCall(
-            s,
-            syms.buf_id,
-            "putByte",
-            [syms.alloc_id, intLit(s, 91)]
-        )))
+        emitPut(mut s, syms, PutOp.Byte('['))
 
-        bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
+        bindVar(
+            s.rt.context,
+            { name: "j_i", type_expr: syms.usize_prim, value: syms.zero }
+        )
 
-        whileStmt(s, {
+        whileStmt(s.rt.context, {
             condition: binary(
-                s.context,
+                s.rt.context,
                 O.Less,
                 i_id,
                 val_len
@@ -152,24 +136,34 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
             body_count: lp_count
         })
 
-        returnExpr(s, methodCall(
-            s,
-            syms.buf_id,
-            "putByte",
-            [syms.alloc_id, intLit(s, 93)]
-        ))
+        if (spec.pretty) {
+            emitPut(mut s, syms, PutOp.Indent(syms.depth_id))
+        }
+
+        emitPut(mut s, syms, PutOp.RetByte(']'))
     }
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
-        name: typeFnName({ prefix: "enc", id: type_id }),
-        params: [
+    const params: FieldSpec[] = match {
+        spec.pretty => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        _ => [
             { name: "allocator", value: syms.alloc_type },
             { name: "j_buf", value: syms.enc_buf_ptr },
             { name: "j_val", value: ty_expr },
             { name: "j_depth", value: syms.usize_prim }
-        ],
+        ]
+    }
+
+    addFn(s.rt, {
+        name: typeFnName({ prefix: spec.pretty ? "encPretty" : "enc", id: spec.type_id }),
+        params,
         return_type: syms.encode_err_id,
         body_start,
         body_count,

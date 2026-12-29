@@ -1,53 +1,50 @@
-import { binary, identifier } from "@/ast/emit"
+import { binary, identifier, result } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
     ExpressionsKind as K
 } from "@/printer/model"
-
 import {
     addFn,
     callId,
-    catchScope,
-    errLit,
+    errBlock,
     errorUnion,
     ifStmt,
-    returnExpr,
     stmtPos,
+    textLit,
     wrapper
-} from "../ast"
+} from "@runtime_ast/mut"
+
+import { catchScope } from "../ast"
 import { typeFnName } from "./names"
 
 import type { State, Symbols } from "../model"
 
 export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const ty_expr = s.source.abi_types[type_id]
-    const opt_ty = wrapper(s, K.OptionalType, ty_expr)
-    const err_id = identifier(s.context, "j_err".bytes)
+    const opt_ty = wrapper(s.rt, K.OptionalType, ty_expr)
+    const err_id = identifier(s.rt.context, "j_err".bytes)
 
     const dec_call = callId(
-        s,
+        s.rt.context,
         typeFnName({ prefix: "decode", id: type_id }),
         [syms.alloc_id, syms.bytes_id]
     )
 
-    const oom_hit = stmtPos(s)
+    const oom_hit = errBlock(s.rt.context, "OutOfMemory")
+    const catch_start = stmtPos(s.rt.context)
 
-    returnExpr(s, errLit(s, "OutOfMemory"))
-
-    const catch_start = stmtPos(s)
-
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             err_id,
-            errLit(s, "OutOfMemory")
+            textLit(s.rt.context, K.ErrorValue, "OutOfMemory")
         ),
         yes_start: oom_hit,
         yes_count: 1
     })
 
-    returnExpr(s, syms.null_val)
+    result(s.rt.context, syms.null_val)
 
     const caught = catchScope(s, {
         value: dec_call,
@@ -56,19 +53,22 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
         count: 2
     })
 
-    const body_start = stmtPos(s)
+    const body_start = stmtPos(s.rt.context)
 
-    returnExpr(s, caught)
+    result(s.rt.context, caught)
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: typeFnName({ prefix: "tryDecode", id: type_id }),
         params: [
             { name: "allocator", value: syms.alloc_type },
             { name: "j_bytes", value: syms.u8_const_slice }
         ],
-        return_type: errorUnion(s, opt_ty, ["OutOfMemory"]),
+        return_type: errorUnion(
+            s.rt,
+            { payload: opt_ty, errors: ["OutOfMemory"], inferred: false }
+        ),
         body_start,
         body_count,
         inlined: false,

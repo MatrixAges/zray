@@ -1,17 +1,11 @@
 import bytes from "std:bytes"
 import strings from "std:string"
 
-import { discard, identifier } from "@/ast/emit"
+import { discard, identifier, result, text } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+import { addFn, methodCall, stmtPos, textLit } from "@runtime_ast/mut"
 
-import {
-    addFn,
-    enumLit,
-    methodCall,
-    returnExpr,
-    selection,
-    stmtPos,
-    strLitBytes
-} from "../ast"
+import { selection } from "../ast"
 import { escapeJsonKey, typeFnName } from "./names"
 
 import type { ArmSpec, FieldSpec, State, Symbols } from "../model"
@@ -25,7 +19,6 @@ export default function (
     const first: u64 = s.source.types.first[idx]
     const count: u64 = s.source.types.second[idx]
     const ty_expr = s.source.abi_types[idx]
-
     const init_arms: ArmSpec[] = []
 
     const res_arms = loop({ i: 0, out: init_arms, st: s }, {
@@ -37,12 +30,12 @@ export default function (
                 escapeJsonKey(name),
                 "\"".bytes
             ])
-            const lit = strLitBytes(mut cur.st, lit_bytes)
+            const lit = text(mut cur.st.rt.context, ExpressionsKind.String, lit_bytes)
 
             cur.out = cur.out.push({
-                value: enumLit(mut cur.st, name),
+                value: textLit(mut cur.st.rt.context, ExpressionsKind.EnumLiteral, name),
                 result: methodCall(
-                    mut cur.st,
+                    mut cur.st.rt.context,
                     syms.buf_id,
                     "putSlice",
                     [syms.alloc_id, lit]
@@ -56,24 +49,23 @@ export default function (
     s = res_arms.st
 
     const arms = res_arms.out
+    const body_start = stmtPos(s.rt.context)
 
-    const body_start = stmtPos(s)
-
-    discard(s.context, syms.depth_id)
+    discard(s.rt.context, syms.depth_id)
 
     if (spec.pretty) {
-        discard(s.context, identifier(s.context, "j_indent".bytes))
+        discard(s.rt.context, identifier(s.rt.context, "j_indent".bytes))
     }
 
     if (count.is_zero) {
-        discard(s.context, syms.alloc_id)
-        discard(s.context, syms.buf_id)
-        discard(s.context, syms.val_id)
+        discard(s.rt.context, syms.alloc_id)
+        discard(s.rt.context, syms.buf_id)
+        discard(s.rt.context, syms.val_id)
     } else {
-        returnExpr(s, selection(s, syms.val_id, arms))
+        result(s.rt.context, selection(mut s, syms.val_id, arms))
     }
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
     const params: FieldSpec[] = match {
         spec.pretty => [
@@ -91,7 +83,7 @@ export default function (
         ]
     }
 
-    addFn(s, {
+    addFn(s.rt, {
         name: typeFnName({ prefix: spec.pretty ? "encPretty" : "enc", id: spec.type_id }),
         params,
         return_type: syms.encode_err_id,

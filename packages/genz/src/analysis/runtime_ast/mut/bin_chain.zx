@@ -1,0 +1,77 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { ExpressionsKind } from "@/printer/model"
+
+import type { ModelColumns as Expressions } from "@/ast/expressions"
+import type { ExpressionsBinaryOperator } from "@/printer/model"
+import type { Context } from "./model"
+
+export default function binChain(
+    mut ctx: Context,
+    op: ExpressionsBinaryOperator,
+    operands: u32[]
+): u32 {
+    if (operands.is_empty) {
+        return 0
+    }
+
+    const base = ctx.source.expression_base
+
+    const res = loop({
+        exprs: ctx.expressions,
+        valid: ctx.valid,
+        acc: operands[0],
+        pos: 1
+    }, {
+        while: cur => cur.pos < operands.length,
+        next: cur => {
+            const next_id = pushBinary(
+                mut cur.exprs,
+                base,
+                op,
+                cur.acc,
+                operands[cur.pos]
+            )
+
+            if (next_id.is_null) {
+                cur.valid = false
+                cur.acc = 0
+            } else {
+                cur.acc = next_id
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.pick("exprs", "valid", "acc")
+    })
+
+    ctx.expressions = res.exprs
+    ctx.valid = res.valid
+
+    return res.acc
+}
+
+function pushBinary(
+    mut exprs: Expressions,
+    base: u32,
+    operator: ExpressionsBinaryOperator,
+    left: u32,
+    right: u32
+): u32? {
+    const id = base + exprs.tags.length
+
+    if (id >= max_u32) {
+        return null
+    }
+
+    const offset = integers.narrow(exprs.binary_operator.length)
+
+    exprs.tags = exprs.tags.push(ExpressionsKind.Binary).value
+    exprs.offsets = exprs.offsets.push(offset).value
+    exprs.binary_operator = exprs.binary_operator.push(operator).value
+    exprs.binary_left = exprs.binary_left.push(left).value
+    exprs.binary_right = exprs.binary_right.push(right).value
+
+    return integers.narrow(id)
+}

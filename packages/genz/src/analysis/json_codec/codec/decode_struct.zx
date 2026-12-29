@@ -7,26 +7,28 @@ import {
     expressionStatement,
     field,
     identifier,
+    integer,
+    result,
     subscript,
     unary
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
-
 import {
     addFn,
     bindVar,
     callId,
-    decodeErrUnion,
-    errLit,
+    errBlock,
     ifStmt,
-    intLit,
     objectValues,
-    returnExpr,
-    stmtPos
-} from "../ast"
+    stmtPos,
+    textLit
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
 import emitFieldLocals from "./decode_struct_locals"
 import buildStructPlan from "./decode_struct_plan"
 import emitLayer1Block from "./emit_layer1"
@@ -49,37 +51,24 @@ export default function emitDecodeStruct(
         type_id
     })
 
-    const at_deref = dereference(s.context, syms.at_id)
+    const at_deref = dereference(s.rt.context, syms.at_id)
     const p_id = syms.p_id
-    const seen_id = identifier(s.context, "j_seen".bytes)
-    const done_id = identifier(s.context, "j_done".bytes)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const done_id = identifier(s.rt.context, "j_done".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
 
     const p_ge_len = binary(
-        s.context,
+        s.rt.context,
         O.GreaterEqual,
         p_id,
         bytes_len
     )
 
-    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
     const n_fields = plan.fields.length
-
-    const depth_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "DepthLimitExceeded"))
-
-    const eof_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
-
-    const type_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "IncorrectType"))
-
-    const miss_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "MissingField"))
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err = errBlock(s.rt.context, "IncorrectType")
+    const miss_err = errBlock(s.rt.context, "MissingField")
 
     const all_optional = match {
         n_fields.is_zero => true,
@@ -87,19 +76,19 @@ export default function emitDecodeStruct(
         _ => plan.req_words.every(w => w.is_zero)
     }
 
-    const empty_close_start = stmtPos(s)
+    const empty_close_start = stmtPos(s.rt.context)
 
     if (!all_optional) {
-        returnExpr(s, errLit(s, "MissingField"))
+        result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "MissingField"))
     } else {
-        assignment(s.context, at_deref, binary(
-            s.context,
+        assignment(s.rt.context, at_deref, binary(
+            s.rt.context,
             O.Add,
             p_id,
             syms.one
         ))
 
-        returnExpr(s, buildEmptyStructLit(s, syms, plan))
+        result(s.rt.context, buildEmptyStructLit(s, syms, plan))
     }
 
     const l1_plan: Layer1Plan? = match {
@@ -114,61 +103,61 @@ export default function emitDecodeStruct(
         _ => null
     }
 
-    const body_start = stmtPos(s)
+    const body_start = stmtPos(s.rt.context)
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.GreaterEqual,
             syms.depth_id,
-            intLit(s, 128)
+            integer(s.rt.context, 128)
         ),
         yes_start: depth_err,
         yes_count: 1
     })
 
     bindVar(
-        s,
+        s.rt.context,
         {
             name: "j_p",
             type_expr: syms.usize_prim,
-            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
         }
     )
 
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.NotEqual,
             p_byte,
-            intLit(s, 123)
+            integer(s.rt.context, 123)
         ),
         yes_start: type_err,
         yes_count: 1
     })
 
-    assignment(s.context, p_id, callId(s, "skipWs", [
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
         syms.bytes_id,
         binary(
-            s.context,
+            s.rt.context,
             O.Add,
             p_id,
             syms.one
         )
     ]))
 
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
 
     const empty_close_count: u32 = all_optional ? 2 : 1
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             p_byte,
-            intLit(s, 125)
+            integer(s.rt.context, 125)
         ),
         yes_start: empty_close_start,
         yes_count: empty_close_count
@@ -177,39 +166,38 @@ export default function emitDecodeStruct(
     emitFieldLocals(s, syms, plan)
 
     if (l1_blk.is_not_null) {
-        bindVar(s, { name: "j_done", type_expr: syms.bool_prim, value: syms.no })
-        expressionStatement(s.context, l1_blk)
+        bindVar(
+            s.rt.context,
+            { name: "j_done", type_expr: syms.bool_prim, value: syms.no }
+        )
+
+        expressionStatement(s.rt.context, l1_blk)
 
         ifStmt(
-            s,
+            s.rt.context,
             {
-                condition: unary(s.context, U.Not, done_id),
+                condition: unary(s.rt.context, U.Not, done_id),
                 yes_start: l2_plan.start,
                 yes_count: l2_plan.count
             }
         )
     } else {
         ifStmt(
-            s,
+            s.rt.context,
             { condition: syms.yes, yes_start: l2_plan.start, yes_count: l2_plan.count }
         )
     }
 
     if (n_fields.is_not_zero) {
-        emitRequiredChecks(
-            s,
-            syms,
-            plan,
-            miss_err
-        )
+        emitRequiredChecks(s, plan, miss_err)
     }
 
-    assignment(s.context, at_deref, p_id)
-    returnExpr(s, buildResultStructLit(s, syms, plan))
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, buildResultStructLit(s, syms, plan))
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: typeFnName({ prefix: "dec", id: type_id }),
         params: [
             { name: "allocator", value: syms.alloc_type },
@@ -217,7 +205,7 @@ export default function emitDecodeStruct(
             { name: "j_at", value: syms.usize_ptr },
             { name: "j_depth", value: syms.usize_prim }
         ],
-        return_type: decodeErrUnion(s, plan.type_expr),
+        return_type: codecErrUnion(s, plan.type_expr, true),
         body_start,
         body_count,
         inlined: false,
@@ -225,24 +213,19 @@ export default function emitDecodeStruct(
     })
 }
 
-function emitRequiredChecks(
-    mut s: State,
-    syms: Symbols,
-    plan: StructPlan,
-    miss_err: u32
-): void {
-    const seen_id = identifier(s.context, "j_seen".bytes)
+function emitRequiredChecks(mut s: State, plan: StructPlan, miss_err: u32): void {
+    const seen_id = identifier(s.rt.context, "j_seen".bytes)
 
     if (plan.pack_bools) {
         if (plan.req_mask.is_not_zero) {
-            const mask_lit = intLit(s, plan.req_mask)
+            const mask_lit = integer(s.rt.context, plan.req_mask)
 
-            ifStmt(s, {
+            ifStmt(s.rt.context, {
                 condition: binary(
-                    s.context,
+                    s.rt.context,
                     O.NotEqual,
                     binary(
-                        s.context,
+                        s.rt.context,
                         O.BitAnd,
                         seen_id,
                         mask_lit
@@ -263,16 +246,20 @@ function emitRequiredChecks(
             const mask = plan.req_words[cur.w]
 
             if (mask.is_not_zero) {
-                const mask_lit = intLit(mut cur.st, mask)
-                const word_val =
-                    subscript(mut cur.st.context, seen_id, intLit(mut cur.st, cur.w))
+                const mask_lit = integer(mut cur.st.rt.context, mask)
 
-                ifStmt(mut cur.st, {
+                const word_val = subscript(
+                    mut cur.st.rt.context,
+                    seen_id,
+                    integer(mut cur.st.rt.context, cur.w)
+                )
+
+                ifStmt(mut cur.st.rt.context, {
                     condition: binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.NotEqual,
                         binary(
-                            mut cur.st.context,
+                            mut cur.st.rt.context,
                             O.BitAnd,
                             word_val,
                             mask_lit
@@ -298,7 +285,7 @@ function buildEmptyStructLit(mut s: State, syms: Symbols, plan: StructPlan): u32
     const names = plan.fields.map(f => f.name.bytes).value
     const vals = Array.filled(plan.fields.length, syms.null_val)
 
-    return objectValues(s, { names, values: vals, type_expr: plan.type_expr })
+    return objectValues(s.rt, { names, values: vals, type_expr: plan.type_expr })
 }
 
 function buildResultStructLit(mut s: State, syms: Symbols, plan: StructPlan): u32 {
@@ -306,9 +293,8 @@ function buildResultStructLit(mut s: State, syms: Symbols, plan: StructPlan): u3
         return syms.empty_obj
     }
 
-    const bools_id = identifier(s.context, "j_bools".bytes)
+    const bools_id = identifier(s.rt.context, "j_bools".bytes)
     const names = plan.fields.map(f => f.name.bytes).value
-
     const init_vals: u32[] = []
 
     const res_vals = loop({ i: 0, out: init_vals, st: s }, {
@@ -318,17 +304,20 @@ function buildResultStructLit(mut s: State, syms: Symbols, plan: StructPlan): u3
 
             const expr = match {
                 fld.is_bool => binary(
-                    mut cur.st.context,
+                    mut cur.st.rt.context,
                     O.NotEqual,
                     binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.BitAnd,
                         bools_id,
-                        intLit(mut cur.st, integers.shiftLeft(1, fld.bool_bit))
+                        integer(
+                            mut cur.st.rt.context,
+                            integers.shiftLeft(1, fld.bool_bit)
+                        )
                     ),
                     syms.zero
                 ),
-                _ => identifier(mut cur.st.context, fld.var_name.bytes)
+                _ => identifier(mut cur.st.rt.context, fld.var_name.bytes)
             }
 
             cur.out = cur.out.push(expr).value
@@ -339,5 +328,5 @@ function buildResultStructLit(mut s: State, syms: Symbols, plan: StructPlan): u3
 
     s = res_vals.st
 
-    return objectValues(s, { names, values: res_vals.out, type_expr: plan.type_expr })
+    return objectValues(s.rt, { names, values: res_vals.out, type_expr: plan.type_expr })
 }

@@ -1,0 +1,14 @@
+import { result, text } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import stmtPos from "./stmt_pos"
+
+import type { Context } from "./model"
+
+export default function errBlock(mut ctx: Context, name: string): u32 {
+    const start = stmtPos(ctx)
+
+    result(ctx, text(ctx, ExpressionsKind.ErrorValue, name.bytes))
+
+    return start
+}

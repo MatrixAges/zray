@@ -1,0 +1,10 @@
+# Wave 679 — `DX-89` `@runtime_ast/mut` 组合子扩展、`json_codec/` 收敛瘦身与 BLAKE3 内联测试迁移
+
+- **结论**：将 `@runtime_ast/mut` 扩展 14 个结构化控制流与表达式组合子，使 `packages/genz/src/analysis/json_codec/` 从 `146 文件 / 16,724L` 收缩至 `93 文件 / 14,842L`（`-53 文件 / -1,882L`，零 `@runtime_ast/mut` 重复、零 `<=15L` 非桶微碎片、全目录 `<=360L`），并将 `packages/std/src/sys/crypto_blake3_core.zig:541` 内联 `test` 块迁至 `packages/test/tests/standard/resources/crypto_test.zig`，引导器体积从 `16,017,376 B` 回落至 `15,968,128 B`（`-48 KiB`）且三阶段不动点与隔离 JSON 基准全过。
+- **Metrics**：`w679-stage1==w679-stage2==w679-stage3=15,968,128 B (15.23 MiB, -Doptimize=ReleaseSmall -Dgenerated-partitions=0, SHA-256 ca0fbd997b47989dc365ad3bb1a06fdf37dc7f644aeebd2ded700e7a57030e49)` | `smoke_stage1(3x)=10.94s/263MB, 10.90s/262MB, 10.89s/264MB (ast_check=PASS, STAGE1_SMOKE=PASS)` | `packages/compiler zig build test=404/404 PASS` | `packages/test(ZXC_RT_SCRUB=1) test-standard-json test-ju2 test-standard-core-resources=57/57 steps PASS` | `wasm_kernels: json_ndjson_64k=0.57x Blood, json_gharchive_events=0.84x Blood (golden_ok=True)`
+- **核心改动**：
+    - `packages/genz/src/analysis/runtime_ast/mut/`：新增 `stmt_pos`、`bind_const`、`bind_var`、`if_stmt`、`if_else_stmt`、`while_stmt`、`array_lit`、`block_stmts`、`std_call`、`read_int_le`、`text_lit`、`err_block`、`in_range` 与 `bin_chain` 并通过 `index.zx` 统一导出。
+    - `packages/genz/src/analysis/json_codec/{model,build,finish}.zx` 与 `ast/`：`State` 内嵌 `rt: RuntimeState`，删除 13 个与 `@runtime_ast/mut` 重复的辅助文件及全部 20 个 `<=15L` 微封装，`ast/` 从 `45 文件 / 862L` 精简为 `6 文件 / 170L`。
+    - `packages/genz/src/analysis/json_codec/{leaf,codec}/`：迁移叶子编码/解码路径与字符串/扫描路径至共享组合子及预分配 `errBlock` 守卫（合并 `leaf/` 同质碎片 `32 -> 28` 文件，合流 `encode_*` 紧凑与缩进实现并新增 `emit_put.zx`、删除 8 个冗余 `encode_pretty*.zx` 及 3 个单行判断文件）。
+    - `packages/std/src/sys/{crypto,crypto_blake3_core}.zig`、`packages/test/{build.zig,tests/standard/resources/crypto_test.zig}`：物理迁出 `crypto_blake3_core.zig` 内联 `test` 至 `packages/test` 并接入 `test-standard-core-resources`，消除 `check_repo_rules.py --files` 存量告警。
+- **Diff 摘要**：三阶段 `w679-stage3` 体积 `-48 KiB`、全仓规则与 `unref == 0` 均零违规，`json_codec/` 已彻底去碎片化并对齐共享原语，下一步按优先级推进 `CL-1..2`。

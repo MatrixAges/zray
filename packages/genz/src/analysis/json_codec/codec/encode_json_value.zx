@@ -5,286 +5,335 @@ import {
     expressionStatement,
     field,
     identifier,
+    integer,
     subscript,
     tryValue
 } from "@/ast/emit"
-import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
+import { ExpressionsBinaryOperator as O, ExpressionsKind } from "@/printer/model"
 import {
     addFn,
     bindConst,
     bindVar,
     blockStmts,
-    callId,
-    enumLit,
-    errLit,
+    errBlock,
+    ifElseStmt,
     ifStmt,
-    intLit,
     methodCall,
-    returnExpr,
-    selection,
-    stmtLen,
     stmtPos,
-    strLit,
+    textLit,
     whileStmt
-} from "../ast"
+} from "@runtime_ast/mut"
+
+import { selection } from "../ast"
+import emitPut from "./emit_put"
+import { PutOp } from "./emit_put"
 import { typeFnName } from "./names"
 
-import type { State, Symbols } from "../model"
+import type { FieldSpec, State, Symbols } from "../model"
 
-export default function (mut s: State, syms: Symbols, type_id: u32): void {
-    const ty_expr = s.source.abi_types[type_id]
-    const fn_name = typeFnName({ prefix: "enc", id: type_id })
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: { type_id: u32, pretty: bool }
+): void {
+    const ty_expr = s.source.abi_types[spec.type_id]
 
-    const depth_next = binary(
-        s.context,
-        O.Add,
-        syms.depth_id,
-        syms.one
-    )
+    const fn_name = typeFnName({
+        prefix: spec.pretty ? "encPretty" : "enc",
+        id: spec.type_id
+    })
 
-    const b_id = identifier(s.context, "j_b".bytes)
-    const n_id = identifier(s.context, "j_n".bytes)
-    const s_id = identifier(s.context, "j_s".bytes)
-    const arr_id = identifier(s.context, "j_arr".bytes)
-    const obj_id = identifier(s.context, "j_obj".bytes)
-    const i_id = identifier(s.context, "j_i".bytes)
-    const mem_id = identifier(s.context, "j_m".bytes)
-    const depth_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "DepthLimitExceeded"))
+    const b_id = identifier(s.rt.context, "j_b".bytes)
+    const n_id = identifier(s.rt.context, "j_n".bytes)
+    const s_id = identifier(s.rt.context, "j_s".bytes)
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
 
     const bool_lit = conditional(
-        s.context,
-        { condition: b_id, yes: strLit(s, "true"), no: strLit(s, "false") }
+        s.rt.context,
+        {
+            condition: b_id,
+            yes: textLit(s.rt.context, ExpressionsKind.String, "true"),
+            no: textLit(s.rt.context, ExpressionsKind.String, "false")
+        }
     )
 
-    const arr_len = field(s.context, arr_id, "len".bytes)
-    const obj_len = field(s.context, obj_id, "len".bytes)
-    const arr_comma = stmtPos(s)
+    const arr_blk = buildAggBlock(
+        mut s,
+        syms,
+        { fn_name, pretty: spec.pretty, is_object: false }
+    )
 
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 44)]
-    )))
+    const obj_blk = buildAggBlock(
+        mut s,
+        syms,
+        { fn_name, pretty: spec.pretty, is_object: true }
+    )
 
-    const arr_lp = stmtPos(s)
-
-    ifStmt(s, {
-        condition: binary(
-            s.context,
-            O.Greater,
-            i_id,
-            syms.zero
-        ),
-        yes_start: arr_comma,
-        yes_count: 1
-    })
-
-    expressionStatement(s.context, tryValue(s.context, callId(s, fn_name, [
-        syms.alloc_id,
-        syms.buf_id,
-        subscript(s.context, arr_id, i_id),
-        depth_next
-    ])))
-
-    assignment(s.context, i_id, binary(
-        s.context,
-        O.Add,
-        i_id,
-        syms.one
-    ))
-
-    const arr_lp_count = stmtPos(s) - arr_lp
-    const arr_first = stmtLen(s)
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 91)]
-    )))
-
-    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
-
-    whileStmt(s, {
-        condition: binary(
-            s.context,
-            O.Less,
-            i_id,
-            arr_len
-        ),
-        body_start: arr_lp,
-        body_count: arr_lp_count
-    })
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 93)]
-    )))
-
-    const arr_blk = blockStmts(s, arr_first)
-    const obj_comma = stmtPos(s)
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 44)]
-    )))
-
-    const obj_lp = stmtPos(s)
-
-    ifStmt(s, {
-        condition: binary(
-            s.context,
-            O.Greater,
-            i_id,
-            syms.zero
-        ),
-        yes_start: obj_comma,
-        yes_count: 1
-    })
-
-    bindConst(s, { name: "j_m", value: subscript(s.context, obj_id, i_id) })
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "writeString",
-        [syms.alloc_id, field(s.context, mem_id, "key".bytes)]
-    )))
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 58)]
-    )))
-
-    expressionStatement(s.context, tryValue(s.context, callId(s, fn_name, [
-        syms.alloc_id,
-        syms.buf_id,
-        field(s.context, mem_id, "value".bytes),
-        depth_next
-    ])))
-
-    assignment(s.context, i_id, binary(
-        s.context,
-        O.Add,
-        i_id,
-        syms.one
-    ))
-
-    const obj_lp_count = stmtPos(s) - obj_lp
-    const obj_first = stmtLen(s)
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 123)]
-    )))
-
-    bindVar(s, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
-
-    whileStmt(s, {
-        condition: binary(
-            s.context,
-            O.Less,
-            i_id,
-            obj_len
-        ),
-        body_start: obj_lp,
-        body_count: obj_lp_count
-    })
-
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        syms.buf_id,
-        "putByte",
-        [syms.alloc_id, intLit(s, 125)]
-    )))
-
-    const obj_blk = blockStmts(s, obj_first)
-
-    const sw = selection(s, syms.val_id, [
+    const sw = selection(mut s, syms.val_id, [
         {
-            value: enumLit(s, "Null"),
-            result: tryValue(s.context, methodCall(
-                s,
-                syms.buf_id,
-                "putSlice",
-                [syms.alloc_id, strLit(s, "null")]
-            ))
+            value: textLit(s.rt.context, ExpressionsKind.EnumLiteral, "Null"),
+            result: tryValue(
+                s.rt.context,
+                methodCall(
+                    s.rt.context,
+                    syms.buf_id,
+                    "putSlice",
+                    [
+                        syms.alloc_id,
+                        textLit(s.rt.context, ExpressionsKind.String, "null")
+                    ]
+                )
+            )
         },
         {
-            value: enumLit(s, "Bool"),
+            value: textLit(s.rt.context, ExpressionsKind.EnumLiteral, "Bool"),
             capture: "j_b",
-            result: tryValue(s.context, methodCall(
-                s,
-                syms.buf_id,
-                "putSlice",
-                [syms.alloc_id, bool_lit]
-            ))
+            result: tryValue(
+                s.rt.context,
+                methodCall(
+                    s.rt.context,
+                    syms.buf_id,
+                    "putSlice",
+                    [syms.alloc_id, bool_lit]
+                )
+            )
         },
         {
-            value: enumLit(s, "Number"),
+            value: textLit(s.rt.context, ExpressionsKind.EnumLiteral, "Number"),
             capture: "j_n",
-            result: tryValue(s.context, methodCall(
-                s,
-                syms.buf_id,
-                "writeF64",
-                [syms.alloc_id, n_id]
-            ))
+            result: tryValue(
+                s.rt.context,
+                methodCall(
+                    s.rt.context,
+                    syms.buf_id,
+                    "writeF64",
+                    [syms.alloc_id, n_id]
+                )
+            )
         },
         {
-            value: enumLit(s, "String"),
+            value: textLit(s.rt.context, ExpressionsKind.EnumLiteral, "String"),
             capture: "j_s",
-            result: tryValue(s.context, methodCall(
-                s,
-                syms.buf_id,
-                "writeString",
-                [syms.alloc_id, s_id]
-            ))
+            result: tryValue(
+                s.rt.context,
+                methodCall(
+                    s.rt.context,
+                    syms.buf_id,
+                    "writeString",
+                    [syms.alloc_id, s_id]
+                )
+            )
         },
-        { value: enumLit(s, "Array"), capture: "j_arr", result: arr_blk },
-        { value: enumLit(s, "Object"), capture: "j_obj", result: obj_blk }
+        {
+            value: textLit(s.rt.context, ExpressionsKind.EnumLiteral, "Array"),
+            capture: "j_arr",
+            result: arr_blk
+        },
+        {
+            value: textLit(s.rt.context, ExpressionsKind.EnumLiteral, "Object"),
+            capture: "j_obj",
+            result: obj_blk
+        }
     ])
 
-    const body_start = stmtPos(s)
+    const body_start = stmtPos(s.rt.context)
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.GreaterEqual,
             syms.depth_id,
-            intLit(s, 128)
+            integer(s.rt.context, 128)
         ),
         yes_start: depth_err,
         yes_count: 1
     })
 
-    expressionStatement(s.context, sw)
+    expressionStatement(s.rt.context, sw)
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
-        name: fn_name,
-        params: [
+    const params: FieldSpec[] = match {
+        spec.pretty => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_buf", value: syms.enc_buf_ptr },
+            { name: "j_val", value: ty_expr },
+            { name: "j_depth", value: syms.usize_prim },
+            { name: "j_indent", value: syms.u8_prim }
+        ],
+        _ => [
             { name: "allocator", value: syms.alloc_type },
             { name: "j_buf", value: syms.enc_buf_ptr },
             { name: "j_val", value: ty_expr },
             { name: "j_depth", value: syms.usize_prim }
-        ],
+        ]
+    }
+
+    addFn(s.rt, {
+        name: fn_name,
+        params,
         return_type: syms.encode_err_id,
         body_start,
         body_count,
         inlined: false,
         exported: true
     })
+}
+
+function buildAggBlock(
+    mut s: State,
+    syms: Symbols,
+    spec: { fn_name: string, pretty: bool, is_object: bool }
+): u32 {
+    const container_id = identifier(
+        s.rt.context,
+        (spec.is_object ? "j_obj" : "j_arr").bytes
+    )
+
+    const i_id = identifier(s.rt.context, "j_i".bytes)
+    const mem_id = identifier(s.rt.context, "j_m".bytes)
+    const ind_id = identifier(s.rt.context, "j_indent".bytes)
+    const container_len = field(s.rt.context, container_id, "len".bytes)
+
+    const depth_next = binary(
+        s.rt.context,
+        O.Add,
+        syms.depth_id,
+        syms.one
+    )
+
+    const comma_start = stmtPos(s.rt.context)
+
+    emitPut(mut s, syms, PutOp.Byte(','))
+
+    const lp_start = stmtPos(s.rt.context)
+
+    ifStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Greater,
+            i_id,
+            syms.zero
+        ),
+        yes_start: comma_start,
+        yes_count: 1
+    })
+
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Indent(depth_next))
+    }
+
+    if (spec.is_object) {
+        bindConst(
+            s.rt.context,
+            { name: "j_m", value: subscript(s.rt.context, container_id, i_id) }
+        )
+
+        emitPut(
+            mut s,
+            syms,
+            PutOp.Method({
+                name: "writeString",
+                arg: field(s.rt.context, mem_id, "key".bytes)
+            })
+        )
+
+        if (spec.pretty) {
+            emitPut(mut s, syms, PutOp.Slice(": ".bytes))
+        } else {
+            emitPut(mut s, syms, PutOp.Byte(':'))
+        }
+    }
+
+    const elem_expr = match {
+        spec.is_object => field(s.rt.context, mem_id, "value".bytes),
+        _ => subscript(s.rt.context, container_id, i_id)
+    }
+
+    const args = match {
+        spec.pretty => [
+            syms.alloc_id,
+            syms.buf_id,
+            elem_expr,
+            depth_next,
+            ind_id
+        ],
+        _ => [
+            syms.alloc_id,
+            syms.buf_id,
+            elem_expr,
+            depth_next
+        ]
+    }
+
+    emitPut(mut s, syms, PutOp.Call({ name: spec.fn_name, args }))
+
+    assignment(s.rt.context, i_id, binary(
+        s.rt.context,
+        O.Add,
+        i_id,
+        syms.one
+    ))
+
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const empty_start = stmtPos(s.rt.context)
+
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Slice((spec.is_object ? "{}" : "[]").bytes))
+    }
+
+    const body_start = stmtPos(s.rt.context)
+    const open_ch: u64 = spec.is_object ? '{' : '['
+    const close_ch: u64 = spec.is_object ? '}' : ']'
+
+    emitPut(mut s, syms, PutOp.Byte(open_ch))
+    bindVar(s.rt.context, { name: "j_i", type_expr: syms.usize_prim, value: syms.zero })
+
+    whileStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Less,
+            i_id,
+            container_len
+        ),
+        body_start: lp_start,
+        body_count: lp_count
+    })
+
+    if (spec.pretty) {
+        emitPut(mut s, syms, PutOp.Indent(syms.depth_id))
+    }
+
+    emitPut(mut s, syms, PutOp.Byte(close_ch))
+
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    if (!spec.pretty) {
+        return blockStmts(
+            s.rt.context,
+            { label: "", start: body_start, count: body_count }
+        )
+    }
+
+    const branch_start = stmtPos(s.rt.context)
+
+    ifElseStmt(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Equal,
+            container_len,
+            syms.zero
+        ),
+        yes_start: empty_start,
+        yes_count: 1,
+        no_start: body_start,
+        no_count: body_count
+    })
+
+    const branch_count = stmtPos(s.rt.context) - branch_start
+
+    return blockStmts(
+        s.rt.context,
+        { label: "", start: branch_start, count: branch_count }
+    )
 }

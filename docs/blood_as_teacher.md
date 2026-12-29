@@ -1,6 +1,6 @@
-# Blood as Teacher：在不违背 zray 设计原则下可借鉴什么、如何落地（`BT-1..29`）
+# Blood as Teacher：在不违背 zray 设计原则下可借鉴什么、如何落地（`BT-1..30`）
 
-> **写作目的**：将 [Blood 语言](file:///Users/xwd/Documents/MatrixAges/blood)（`v0.0.19`）作为一面架构参照镜，逐项拆解其语言设计、验证引擎、编译基础设施、双层后端与工具链工程实践；以 zray 不可动摇的 8 条核心原则为标尺，筛选出**可直接偷师的高价值能力**、**需要借魂改壳的内核机理**、**必须坚决拒绝的反模式**，并给出已纳入 [终局自举任务清单](todos_self_hosted.md)、[冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md) 与 [Blood as teacher 基准 Skill](../skills/blood-as-teacher/SKILL.md) 的分期执行与量化达标蓝图（`BT-1..29`）。
+> **写作目的**：将 [Blood 语言](file:///Users/xwd/Documents/MatrixAges/blood)（`v0.0.19`）作为一面架构参照镜，逐项拆解其语言设计、验证引擎、编译基础设施、双层后端与工具链工程实践；以 zray 不可动摇的 8 条核心原则为标尺，筛选出**可直接偷师的高价值能力**、**需要借魂改壳的内核机理**、**必须坚决拒绝的反模式**，并给出已纳入 [终局自举任务清单](todos_self_hosted.md)、[冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md)、[内置列式 Map 与零拷贝视图方案](zx_columnar_map_views_plan.md) 与 [Blood as teacher 基准 Skill](../skills/blood-as-teacher/SKILL.md) 的分期执行与量化达标蓝图（`BT-1..30`）。
 > **关联文档**：[Blood 语言特性全景](blood_features.md) · [终局自举任务清单](todos_self_hosted.md) · [构建速度五大瓶颈与增量/分片提速方案（`BS-1..6`）](zx_build_speed_architecture_plan.md) · [冷构建 < 10s 与双层原生后端方案](zx_cold_build_10s_simd_backend_plan.md) · [ZX 最小语法设计](zx_design_doc.md) · [RX 配置驱动设计](rx_design_doc.md) · [The Zero Way](the_zero_way.md) · [State 与 Hooks 重设计](zx_state_hooks_plan.md) · [形式化证明方案 PX](zx_formal_verification_plan.md)
 
 ---
@@ -460,3 +460,15 @@ grants:
     1. **开发态预留槽位二进制热补丁 + 零页缓存苹果自签名（`CB-3d`）**：直出带固定间接跳板表与 `.text` 尾部预留空间的 `MH_EXECUTE` / `ELF64`；macOS arm64 内置纯 ZX 4 KiB 页 SHA-256 Ad-hoc 签名器（未写预留全零页直填 `ZERO_PAGE_SHA256` 常量免哈希，脏页 `>= 64` 页并行哈希），单函数编辑仅重编变更函数、原地覆写槽位并重签脏页后原子替换，免调 `ld`，单函数热重编 **`< 20 ms`**。
     2. **结构化 `NativeGap` 显式回退 + 三路无缓存差分 Oracle（`CB-3e`）**：冷门未覆盖指令返回强类型 `NativeGap`（开发态平滑回退 LLVM，CI `ZXC_BACKEND_STRICT=1` 严禁退化）；`ZXC_BACKEND_DIFF=1` 在无裁决缓存下对 `LLVM 参考通道 / Fast Native 全冷直出 / Fast Native 函数编辑增量补丁` 三路独立编跑并逐字节校验 `stdout`/`stderr`/退出码/trap 信号。
     3. **可选进程内按需动态加载 `libLLVM 18+`（`CB-3f`，后置于 `CB-3a..e` 稳定之后）**：严守 **`P3`（用户编译产物 100% 静态链接零运行库，`zxc` 本体零静态 LLVM 依赖，仅编译器宿主编译期按需 `dlopen` `libLLVM`，缺失时平滑回退 `Zig -> LLVM`）** 与 **`P5`（由 `core` IR 构造强类型结构化 LLVM IR 节点 + 统一 `llvm_printer` 输出内存缓冲，严禁字符串拼接模板或回扫生成文本）**；每 worker 线程在 `1 GiB` 预算内持有独立 `LLVMContext` 与 7 档 `LLVMTargetMachine`（含 `BT-28` `LEVEL_COLD`），内存直吐 `.o` 字节流（零 `.zig`/`.ll` 落盘、零子进程）。
+
+---
+
+## 7. 第六阶段：内置 `Map<K, V>` / `Set<T>` 默认列式拆列与零仪式 `.values` / `.keys` 快乐路径（`BT-30`，协同 `CM-1..4`）
+
+> **架构单点事实源**：完整物理布局、三档 `UmbraStr` 键视图安全降级、借用别名保护与四阶段并发轨道详见 [内置 `Map<K, V>` / `Set<T>` 默认列式存储、零拷贝 `.values` / `.keys` 视图与全表扫描融合方案（`CM-1..4`）](zx_columnar_map_views_plan.md)。
+
+#### `BT-30`：单块 64B 对齐列式 `Map`/`Set` + ZX/RX `.values`/`.keys` 零拷贝切片视图 + `.filter(pred).value.length` 零分配无分支 SIMD 计数
+
+- **借鉴来源与超越点**：借鉴 Blood [std/map.blood](file:///Users/xwd/Documents/MatrixAges/blood/std/map.blood) 将紧凑键值表拆为平行连续列（`keys` + `values` + `hash_lo`）的设计，使全表扫描 `values` 时缓存有效载荷从行式 `Entry`（24B/40B）的 `33%` 提升至 **`100%`**（32,508 用户时间戳仅 `254 KiB` 连续 `u64` 稳驻 L2 并直通满宽 SIMD）；同时剥离 Blood 要求用户手写 `move` 与区分 `.values()` / `.values_view()` 的表面摩擦——依托 zray `T[]` 默认 16B 只读借用切片与单消费 `.filter(pred).value.length` 零分配无分支计数融合（衔接 `BT-20`），让 `last_seen.values.filter(at => at >= now - 300).value.length` 最简一行写法直接生成零分配列式 SIMD 机器码。
+- **目标文件**：`packages/genz/src/analysis/{map_runtime,growth/declarations,store/epoch,json_codec/codec,collections,expressions,uniqueness}/`、`packages/compiler/src/{zx/analysis,zx/ir,rx/analysis/inference/fields}/`、`skills/blood-as-teacher/`。
+- **绑定验证**：`python3 skills/blood-as-teacher/scripts/run_bench.py --group BT-30 --assert-target`（覆盖新增 `gh_archive_online_scan` 137,019 插入 / 32,508 用户 / 3,599 次全表扫描及既有 `map_*`/`nested_map_vec_mut`/`interner_100k`/`forest_lru_64x64` 全组耗时 `<= 1.06x` Blood、峰值 RSS `<= 1.50x` Blood、扫描阶段 `0` 堆分配）。

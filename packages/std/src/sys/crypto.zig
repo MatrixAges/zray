@@ -12,6 +12,8 @@ pub const Blake3FileError = error{
 };
 
 pub const Blake3UpdateFileError = blake3_stream.Blake3UpdateFileError;
+pub const SimdBlake3 = blake3_stream.SimdBlake3;
+pub const blake3Hash32 = blake3_stream.hash32;
 pub const blake3Init = blake3_stream.blake3Init;
 pub const blake3Update = blake3_stream.blake3Update;
 pub const blake3UpdateFile = blake3_stream.blake3UpdateFile;

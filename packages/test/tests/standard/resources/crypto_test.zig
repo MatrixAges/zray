@@ -335,3 +335,45 @@ fn checkScryptOom(allocator: std.mem.Allocator) !void {
 
     try std.testing.expectEqual(@as(usize, 32), out.len);
 }
+
+test "BLAKE3 one-shot and unaligned updates agree at block, chunk and batch boundaries" {
+    const data = try std.testing.allocator.alloc(u8, 4 * 1024 * 1024 + 4096);
+
+    defer std.testing.allocator.free(data);
+
+    for (data, 0..) |*byte, i| byte.* = @truncate(i * 37 + i / 251);
+
+    for ([_]usize{ 0, 1, 63, 64, 65, 1023, 1024, 1025, 4095, 4096, 4097, 8192, 16384, 16385, 65536, 131072, 524288, data.len }) |len| {
+        var expected: [32]u8 = undefined;
+        var actual: [32]u8 = undefined;
+
+        std.crypto.hash.Blake3.hash(data[0..len], &expected, .{});
+        sys_crypto.blake3Hash32(data[0..len], &actual);
+
+        try std.testing.expectEqual(expected, actual);
+
+        var h = sys_crypto.SimdBlake3.init();
+        var pos: usize = 0;
+
+        for ([_]usize{ 1, 62, 966, 9211, 0, 8193, 14335, 32768, 1, data.len }) |size| {
+            const next = @min(pos + size, len);
+
+            h.update(data[pos..next]);
+
+            pos = next;
+        }
+
+        h.final(&actual);
+
+        try std.testing.expectEqual(expected, actual);
+
+        if (len < data.len) {
+            const unaligned = data[1..][0..len];
+
+            std.crypto.hash.Blake3.hash(unaligned, &expected, .{});
+            sys_crypto.blake3Hash32(unaligned, &actual);
+
+            try std.testing.expectEqual(expected, actual);
+        }
+    }
+}

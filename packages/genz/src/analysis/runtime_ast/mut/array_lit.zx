@@ -1,0 +1,20 @@
+import { exprHeader } from "@/ast/emit"
+import { ExpressionsKind } from "@/printer/model"
+
+import type { Context } from "./model"
+
+export default function arrayLit(mut ctx: Context, elem: u32, values: u32[]): u32 {
+    const offset = ctx.forms.array_element_type.length
+    const id = exprHeader(ctx, ExpressionsKind.Array, offset)
+
+    if (id.is_null) {
+        ctx.valid = false
+
+        return 0
+    }
+
+    ctx.forms.array_element_type = ctx.forms.array_element_type.push(elem).value
+    ctx.forms.array_values = ctx.forms.array_values.push(values).value
+
+    return id
+}

@@ -2,35 +2,37 @@ import {
     address,
     assignment,
     binary,
+    breakLoop,
     call,
     dereference,
     errdefer,
     expressionStatement,
     field,
     identifier,
+    integer,
+    result,
     subscript,
-    tryValue
+    tryValue,
+    tuple
 } from "@/ast/emit"
 import {
-    ExpressionsBinaryOperator as O} from "@/printer/model"
-
+    ExpressionsBinaryOperator as O,
+    ExpressionsKind as K
+} from "@/printer/model"
 import {
     addFn,
     bindVar,
-    breakStmt,
     callId,
-    decodeErrUnion,
-    enumLit,
-    errLit,
+    errBlock,
     ifStmt,
-    intLit,
     methodCall,
-    returnExpr,
     stdPath,
     stmtPos,
-    tupleLit,
+    textLit,
     whileStmt
-} from "../ast"
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
 import emitDecodeCallExpr from "./decode_call_expr"
 import { typeFnName } from "./names"
 
@@ -42,75 +44,63 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const elem_id = types.first[idx]
     const list_ty = s.source.abi_types[idx]
     const elem_ty = s.source.abi_types[elem_id]
-    const at_deref = dereference(s.context, syms.at_id)
+    const at_deref = dereference(s.rt.context, syms.at_id)
     const p_id = syms.p_id
-    const p_addr = address(s.context, p_id)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
 
     const p_ge_len = binary(
-        s.context,
+        s.rt.context,
         O.GreaterEqual,
         p_id,
         bytes_len
     )
 
-    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
 
     const depth_next = binary(
-        s.context,
+        s.rt.context,
         O.Add,
         syms.depth_id,
         syms.one
     )
 
     const arr_list_ty = call(
-        s.context,
-        stdPath(s, ["ArrayList"]),
+        s.rt.context,
+        stdPath(s.rt.context, ["ArrayList"]),
         [elem_ty],
         false
     )
 
-    const list_id = identifier(s.context, "j_list".bytes)
-    const empty_slice = address(s.context, tupleLit(s, []))
-    const depth_err = stmtPos(s)
+    const list_id = identifier(s.rt.context, "j_list".bytes)
+    const empty_slice = address(s.rt.context, tuple(s.rt.context, []))
+    const depth_err = errBlock(s.rt.context, "DepthLimitExceeded")
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err = errBlock(s.rt.context, "IncorrectType")
+    const tok_err = errBlock(s.rt.context, "UnexpectedToken")
+    const empty_hit = stmtPos(s.rt.context)
 
-    returnExpr(s, errLit(s, "DepthLimitExceeded"))
-
-    const eof_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
-
-    const type_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "IncorrectType"))
-
-    const tok_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedToken"))
-
-    const empty_hit = stmtPos(s)
-
-    assignment(s.context, at_deref, binary(
-        s.context,
+    assignment(s.rt.context, at_deref, binary(
+        s.rt.context,
         O.Add,
         p_id,
         syms.one
     ))
 
-    returnExpr(s, empty_slice)
+    result(s.rt.context, empty_slice)
 
-    const brk_hit = stmtPos(s)
+    const brk_hit = stmtPos(s.rt.context)
 
-    assignment(s.context, p_id, binary(
-        s.context,
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
         O.Add,
         p_id,
         syms.one
     ))
 
-    breakStmt(s)
+    breakLoop(s.rt.context)
 
-    const lp_start = stmtPos(s)
+    const lp_start = stmtPos(s.rt.context)
 
     const item_val = emitDecodeCallExpr(
         s,
@@ -118,126 +108,143 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
         { type_id: elem_id, at_ptr: p_addr, depth_expr: depth_next }
     )
 
-    expressionStatement(s.context, tryValue(s.context, methodCall(
-        s,
-        list_id,
-        "append",
-        [syms.alloc_id, item_val]
-    )))
+    expressionStatement(
+        s.rt.context,
+        tryValue(s.rt.context, methodCall(
+            s.rt.context,
+            list_id,
+            "append",
+            [syms.alloc_id, item_val]
+        ))
+    )
 
-    assignment(s.context, p_id, callId(s, "skipWs", [syms.bytes_id, p_id]))
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]))
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             p_byte,
-            intLit(s, 93)
+            integer(s.rt.context, 93)
         ),
         yes_start: brk_hit,
         yes_count: 2
     })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.NotEqual,
             p_byte,
-            intLit(s, 44)
+            integer(s.rt.context, 44)
         ),
         yes_start: tok_err,
         yes_count: 1
     })
 
-    assignment(s.context, p_id, binary(
-        s.context,
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
         O.Add,
         p_id,
         syms.one
     ))
 
-    const lp_count = stmtPos(s) - lp_start
-    const body_start = stmtPos(s)
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.GreaterEqual,
             syms.depth_id,
-            intLit(s, 128)
+            integer(s.rt.context, 128)
         ),
         yes_start: depth_err,
         yes_count: 1
     })
 
     bindVar(
-        s,
+        s.rt.context,
         {
             name: "j_p",
             type_expr: syms.usize_prim,
-            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
         }
     )
 
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.NotEqual,
             p_byte,
-            intLit(s, 91)
+            integer(s.rt.context, 91)
         ),
         yes_start: type_err,
         yes_count: 1
     })
 
-    assignment(s.context, p_id, callId(s, "skipWs", [
+    assignment(s.rt.context, p_id, callId(s.rt.context, "skipWs", [
         syms.bytes_id,
         binary(
-            s.context,
+            s.rt.context,
             O.Add,
             p_id,
             syms.one
         )
     ]))
 
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             p_byte,
-            intLit(s, 93)
+            integer(s.rt.context, 93)
         ),
         yes_start: empty_hit,
         yes_count: 2
     })
 
-    bindVar(s, { name: "j_list", type_expr: arr_list_ty, value: enumLit(s, "empty") })
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_list",
+            type_expr: arr_list_ty,
+            value: textLit(s.rt.context, K.EnumLiteral, "empty")
+        }
+    )
 
-    errdefer(s.context, methodCall(
-        s,
+    errdefer(s.rt.context, methodCall(
+        s.rt.context,
         list_id,
         "deinit",
         [syms.alloc_id]
     ))
 
-    whileStmt(s, { condition: syms.yes, body_start: lp_start, body_count: lp_count })
-    assignment(s.context, at_deref, p_id)
+    whileStmt(
+        s.rt.context,
+        { condition: syms.yes, body_start: lp_start, body_count: lp_count }
+    )
 
-    returnExpr(s, tryValue(s.context, methodCall(
-        s,
-        list_id,
-        "toOwnedSlice",
-        [syms.alloc_id]
-    )))
+    assignment(s.rt.context, at_deref, p_id)
 
-    const body_count = stmtPos(s) - body_start
+    result(
+        s.rt.context,
+        tryValue(s.rt.context, methodCall(
+            s.rt.context,
+            list_id,
+            "toOwnedSlice",
+            [syms.alloc_id]
+        ))
+    )
 
-    addFn(s, {
+    const body_count = stmtPos(s.rt.context) - body_start
+
+    addFn(s.rt, {
         name: typeFnName({ prefix: "dec", id: type_id }),
         params: [
             { name: "allocator", value: syms.alloc_type },
@@ -245,7 +252,7 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
             { name: "j_at", value: syms.usize_ptr },
             { name: "j_depth", value: syms.usize_prim }
         ],
-        return_type: decodeErrUnion(s, list_ty),
+        return_type: codecErrUnion(s, list_ty, true),
         body_start,
         body_count,
         inlined: false,

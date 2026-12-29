@@ -2,24 +2,21 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import {
+    address,
     assignment,
     binary,
-    address,
     field,
     identifier,
+    integer,
+    stmtHeader,
     subscript
 } from "@/ast/emit"
 import {
-    ExpressionsBinaryOperator as O} from "@/printer/model"
+    ExpressionsBinaryOperator as O,
+    StatementsKind
+} from "@/printer/model"
+import { bindConst, callId, ifStmt, stmtPos } from "@runtime_ast/mut"
 
-import {
-    bindConst,
-    breakValueStmt,
-    callId,
-    ifStmt,
-    intLit,
-    stmtPos
-} from "../ast"
 import emitDecodeCallExpr from "./decode_call_expr"
 import { escapeJsonKey } from "./names"
 import { emitWordMatchExpr } from "./word_match"
@@ -39,12 +36,19 @@ export type Layer1Plan = {
 
 export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer1Plan {
     const p_id = syms.p_id
-    const ws_id = identifier(s.context, "j_ws".bytes)
-    const done_id = identifier(s.context, "j_done".bytes)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
-    const brk_start = stmtPos(s)
+    const ws_id = identifier(s.rt.context, "j_ws".bytes)
+    const done_id = identifier(s.rt.context, "j_done".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const brk_start = stmtPos(s.rt.context)
+    const brk_offset = s.rt.context.statements.break_value_label.length
 
-    breakValueStmt(s, "j_l1", syms.unit_val)
+    if (stmtHeader(s.rt.context, StatementsKind.BreakValue, brk_offset)) {
+        s.rt.context.statements.break_value_label =
+            s.rt.context.statements.break_value_label.push("j_l1".bytes).value
+
+        s.rt.context.statements.break_value_value =
+            s.rt.context.statements.break_value_value.push(syms.unit_val).value
+    }
 
     const init_steps: Layer1Step[] = []
 
@@ -56,15 +60,15 @@ export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer1P
             const lit_len = lit.length
 
             const avail = binary(
-                mut cur.st.context,
+                mut cur.st.rt.context,
                 O.GreaterEqual,
                 binary(
-                    mut cur.st.context,
+                    mut cur.st.rt.context,
                     O.Subtract,
                     bytes_len,
                     p_id
                 ),
-                intLit(mut cur.st, lit_len)
+                integer(mut cur.st.rt.context, lit_len)
             )
 
             const word_ok = emitWordMatchExpr(
@@ -74,7 +78,7 @@ export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer1P
             )
 
             const step_cond = binary(
-                mut cur.st.context,
+                mut cur.st.rt.context,
                 O.LogicalAnd,
                 avail,
                 word_ok
@@ -99,48 +103,50 @@ export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer1P
     s = res_steps.st
 
     const steps = res_steps.out
+    const close_fast_start = stmtPos(s.rt.context)
 
-    const close_fast_start = stmtPos(s)
-
-    assignment(s.context, p_id, binary(
-        s.context,
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
         O.Add,
         p_id,
         syms.one
     ))
 
-    assignment(s.context, done_id, syms.yes)
+    assignment(s.rt.context, done_id, syms.yes)
 
-    const close_ws_hit = stmtPos(s)
+    const close_ws_hit = stmtPos(s.rt.context)
 
-    assignment(s.context, p_id, binary(
-        s.context,
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
         O.Add,
         ws_id,
         syms.one
     ))
 
-    assignment(s.context, done_id, syms.yes)
+    assignment(s.rt.context, done_id, syms.yes)
 
-    const close_ws_start = stmtPos(s)
+    const close_ws_start = stmtPos(s.rt.context)
 
-    bindConst(s, { name: "j_ws", value: callId(s, "skipWs", [syms.bytes_id, p_id]) })
+    bindConst(
+        s.rt.context,
+        { name: "j_ws", value: callId(s.rt.context, "skipWs", [syms.bytes_id, p_id]) }
+    )
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.LogicalAnd,
             binary(
-                s.context,
+                s.rt.context,
                 O.Less,
                 ws_id,
                 bytes_len
             ),
             binary(
-                s.context,
+                s.rt.context,
                 O.Equal,
-                subscript(s.context, syms.bytes_id, ws_id),
-                intLit(s, 125)
+                subscript(s.rt.context, syms.bytes_id, ws_id),
+                integer(s.rt.context, 125)
             )
         ),
         yes_start: close_ws_hit,
@@ -152,7 +158,7 @@ export default function (mut s: State, syms: Symbols, plan: StructPlan): Layer1P
         steps,
         close_fast_start,
         close_ws_start,
-        close_ws_count: stmtPos(s) - close_ws_start
+        close_ws_count: stmtPos(s.rt.context) - close_ws_start
     }
 }
 
@@ -163,22 +169,22 @@ function emitLayer1Hit(
     lit_len: u64
 ): { start: u32, count: u32 } {
     const p_id = syms.p_id
-    const seen_id = identifier(s.context, "j_seen".bytes)
-    const bools_id = identifier(s.context, "j_bools".bytes)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
-    const p_addr = address(s.context, p_id)
+    const seen_id = identifier(s.rt.context, "j_seen".bytes)
+    const bools_id = identifier(s.rt.context, "j_bools".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const p_addr = address(s.rt.context, p_id)
 
     const depth_next = binary(
-        s.context,
+        s.rt.context,
         O.Add,
         syms.depth_id,
         syms.one
     )
 
-    const sp_inc = stmtPos(s)
+    const sp_inc = stmtPos(s.rt.context)
 
-    assignment(s.context, p_id, binary(
-        s.context,
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
         O.Add,
         p_id,
         syms.one
@@ -190,41 +196,41 @@ function emitLayer1Hit(
         { type_id: fld.type_id, at_ptr: p_addr, depth_expr: depth_next }
     )
 
-    const set_bool_bit = stmtPos(s)
+    const set_bool_bit = stmtPos(s.rt.context)
 
     if (fld.is_bool) {
-        assignment(s.context, bools_id, binary(
-            s.context,
+        assignment(s.rt.context, bools_id, binary(
+            s.rt.context,
             O.BitOr,
             bools_id,
-            intLit(s, integers.shiftLeft(1, fld.bool_bit))
+            integer(s.rt.context, integers.shiftLeft(1, fld.bool_bit))
         ))
     }
 
-    const start = stmtPos(s)
+    const start = stmtPos(s.rt.context)
 
-    assignment(s.context, p_id, binary(
-        s.context,
+    assignment(s.rt.context, p_id, binary(
+        s.rt.context,
         O.Add,
         p_id,
-        intLit(s, lit_len)
+        integer(s.rt.context, lit_len)
     ))
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.LogicalAnd,
             binary(
-                s.context,
+                s.rt.context,
                 O.Less,
                 p_id,
                 bytes_len
             ),
             binary(
-                s.context,
+                s.rt.context,
                 O.Equal,
-                subscript(s.context, syms.bytes_id, p_id),
-                intLit(s, 32)
+                subscript(s.rt.context, syms.bytes_id, p_id),
+                integer(s.rt.context, 32)
             )
         ),
         yes_start: sp_inc,
@@ -232,19 +238,22 @@ function emitLayer1Hit(
     })
 
     if (fld.is_bool) {
-        ifStmt(s, { condition: dec_expr, yes_start: set_bool_bit, yes_count: 1 })
+        ifStmt(
+            s.rt.context,
+            { condition: dec_expr, yes_start: set_bool_bit, yes_count: 1 }
+        )
     } else {
-        assignment(s.context, identifier(s.context, fld.var_name.bytes), dec_expr)
+        assignment(s.rt.context, identifier(s.rt.context, fld.var_name.bytes), dec_expr)
     }
 
-    assignment(s.context, seen_id, binary(
-        s.context,
+    assignment(s.rt.context, seen_id, binary(
+        s.rt.context,
         O.BitOr,
         seen_id,
-        intLit(s, integers.shiftLeft(1, fld.slot))
+        integer(s.rt.context, integers.shiftLeft(1, fld.slot))
     ))
 
-    return { start, count: stmtPos(s) - start }
+    return { start, count: stmtPos(s.rt.context) - start }
 }
 
 function buildPrefixLiteral(name: string, first: bool): u8[] {

@@ -1,22 +1,21 @@
-import { binary, field, subscript } from "@/ast/emit"
+import { binary, block, field, integer, subscript } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { blockExpr, ifElseStmt, intLit, stmtLen } from "../ast"
+import { ifElseStmt } from "@runtime_ast/mut"
 
 import type { State, Symbols } from "../model"
 import type { Layer1Plan } from "./prepare_layer1"
 
 export default function (mut s: State, syms: Symbols, l1: Layer1Plan): u32 {
     const p_id = syms.p_id
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
-    const l1_first = stmtLen(s)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const l1_first = s.rt.context.statements.tags.length
 
     s = loop({ idx: 0, st: s }, {
         while: cur => cur.idx < l1.steps.length,
         next: cur => {
             const st = l1.steps[cur.idx]
 
-            ifElseStmt(mut cur.st, {
+            ifElseStmt(mut cur.st.rt.context, {
                 condition: st.cond,
                 yes_start: st.hit_start,
                 yes_count: st.hit_count,
@@ -28,21 +27,21 @@ export default function (mut s: State, syms: Symbols, l1: Layer1Plan): u32 {
         return: cur => cur.st
     })
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.LogicalAnd,
             binary(
-                s.context,
+                s.rt.context,
                 O.Less,
                 p_id,
                 bytes_len
             ),
             binary(
-                s.context,
+                s.rt.context,
                 O.Equal,
-                subscript(s.context, syms.bytes_id, p_id),
-                intLit(s, 125)
+                subscript(s.rt.context, syms.bytes_id, p_id),
+                integer(s.rt.context, 125)
             )
         ),
         yes_start: l1.close_fast_start,
@@ -51,5 +50,13 @@ export default function (mut s: State, syms: Symbols, l1: Layer1Plan): u32 {
         no_count: l1.close_ws_count
     })
 
-    return blockExpr(s, { label: "j_l1", first: l1_first, value: syms.unit_val })
+    return block(
+        s.rt.context,
+        {
+            synthetic: false,
+            label: "j_l1".bytes,
+            first: l1_first,
+            value: syms.unit_val
+        }
+    )
 }

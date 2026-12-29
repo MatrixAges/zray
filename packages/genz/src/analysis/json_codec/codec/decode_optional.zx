@@ -1,34 +1,34 @@
 import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import {
+    address,
     assignment,
     binary,
-    address,
     dereference,
     discard,
     expressionStatement,
     field,
     identifier,
+    integer,
+    result,
     subscript,
     tryValue
 } from "@/ast/emit"
-import {
-    ExpressionsBinaryOperator as O} from "@/printer/model"
-
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
 import {
     addFn,
     bindConst,
     bindVar,
     callId,
-    decodeErrUnion,
-    errLit,
+    errBlock,
     ifStmt,
-    intLit,
-    returnExpr,
     stmtPos
-} from "../ast"
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
 import emitDecodeCallExpr from "./decode_call_expr"
-import isScalarType from "./is_scalar_type"
 import { typeFnName } from "./names"
 
 import type { State, Symbols } from "../model"
@@ -37,49 +37,53 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const types = s.source.types
     const idx: u64 = type_id
     const inner_id = types.first[idx]
-    const inner_is_scalar = isScalarType({ types, id: inner_id })
-    const inner_is_str = inner_is_scalar && types.first[inner_id] == scalar_string
+    const inner_idx: u64 = inner_id
+
+    const inner_is_scalar =
+        inner_idx < types.kinds.length && kind(types.kinds[inner_idx]) == Kind.Scalar
+
+    const inner_is_str = inner_is_scalar && types.first[inner_idx] == scalar_string
     const opt_ty = s.source.abi_types[idx]
-    const at_deref = dereference(s.context, syms.at_id)
+    const at_deref = dereference(s.rt.context, syms.at_id)
     const p_id = syms.p_id
-    const p_addr = address(s.context, p_id)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
-    const eof_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
-
-    const null_hit = stmtPos(s)
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const null_hit = stmtPos(s.rt.context)
 
     expressionStatement(
-        s.context,
-        tryValue(s.context, callId(s, "parseNull", [syms.bytes_id, p_addr]))
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "parseNull", [syms.bytes_id, p_addr])
+        )
     )
 
-    assignment(s.context, at_deref, p_id)
-    returnExpr(s, syms.null_val)
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, syms.null_val)
 
-    const body_start = stmtPos(s)
+    const body_start = stmtPos(s.rt.context)
 
     if (inner_is_scalar) {
-        discard(s.context, syms.depth_id)
+        discard(s.rt.context, syms.depth_id)
 
         if (!inner_is_str) {
-            discard(s.context, syms.alloc_id)
+            discard(s.rt.context, syms.alloc_id)
         }
     }
 
     bindVar(
-        s,
+        s.rt.context,
         {
             name: "j_p",
             type_expr: syms.usize_prim,
-            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
         }
     )
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.GreaterEqual,
             p_id,
             bytes_len
@@ -88,12 +92,12 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
         yes_count: 1
     })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
-            subscript(s.context, syms.bytes_id, p_id),
-            intLit(s, 110)
+            subscript(s.rt.context, syms.bytes_id, p_id),
+            integer(s.rt.context, 110)
         ),
         yes_start: null_hit,
         yes_count: 3
@@ -105,13 +109,13 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
         { type_id: inner_id, at_ptr: p_addr, depth_expr: syms.depth_id }
     )
 
-    bindConst(s, { name: "j_inner", value: inner_val })
-    assignment(s.context, at_deref, p_id)
-    returnExpr(s, identifier(s.context, "j_inner".bytes))
+    bindConst(s.rt.context, { name: "j_inner", value: inner_val })
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, identifier(s.rt.context, "j_inner".bytes))
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: typeFnName({ prefix: "dec", id: type_id }),
         params: [
             { name: "allocator", value: syms.alloc_type },
@@ -119,7 +123,7 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
             { name: "j_at", value: syms.usize_ptr },
             { name: "j_depth", value: syms.usize_prim }
         ],
-        return_type: decodeErrUnion(s, opt_ty),
+        return_type: codecErrUnion(s, opt_ty, true),
         body_start,
         body_count,
         inlined: true,

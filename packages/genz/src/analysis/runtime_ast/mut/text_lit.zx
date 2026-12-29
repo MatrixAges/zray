@@ -1,0 +1,12 @@
+import { text } from "@/ast/emit"
+
+import type { ExpressionsKind } from "@/printer/model"
+import type { Context } from "./model"
+
+export default function textLit(
+    mut ctx: Context,
+    kind: ExpressionsKind,
+    value: string
+): u32 {
+    return text(ctx, kind, value.bytes)
+}

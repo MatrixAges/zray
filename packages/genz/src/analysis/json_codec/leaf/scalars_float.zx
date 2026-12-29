@@ -4,6 +4,8 @@ import {
     dereference,
     field,
     identifier,
+    integer,
+    result,
     slice,
     subscript,
     tryValue,
@@ -13,20 +15,18 @@ import {
     ExpressionsBinaryOperator as O,
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
-
 import {
     addFn,
     bindConst,
     callId,
-    catchScope,
-    decodeErrUnion,
-    errLit,
+    errBlock,
     ifStmt,
-    intLit,
-    returnExpr,
+    inRange,
     stdCall,
     stmtPos
-} from "../ast"
+} from "@runtime_ast/mut"
+
+import { catchScope, codecErrUnion } from "../ast"
 
 import type { State, Symbols } from "../model"
 
@@ -40,115 +40,101 @@ function emitFloatFn(
     syms: Symbols,
     spec: { name: string, type_expr: u32 }
 ): void {
-    const at_deref = dereference(s.context, syms.at_id)
+    const at_deref = dereference(s.rt.context, syms.at_id)
     const p_id = syms.p_id
-    const end_id = identifier(s.context, "j_end".bytes)
-    const v_id = identifier(s.context, "j_v".bytes)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const end_id = identifier(s.rt.context, "j_end".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
 
     const p_ge_len = binary(
-        s.context,
+        s.rt.context,
         O.GreaterEqual,
         p_id,
         bytes_len
     )
 
-    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
 
     const is_num_start = binary(
-        s.context,
+        s.rt.context,
         O.LogicalOr,
         binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             p_byte,
-            intLit(s, 45)
+            integer(s.rt.context, 45)
         ),
-        binary(
-            s.context,
-            O.LogicalAnd,
-            binary(
-                s.context,
-                O.GreaterEqual,
-                p_byte,
-                intLit(s, 48)
-            ),
-            binary(
-                s.context,
-                O.LessEqual,
-                p_byte,
-                intLit(s, 57)
-            )
+        inRange(
+            s.rt.context,
+            p_byte,
+            48,
+            57
         )
     )
 
-    const num_end = tryValue(s.context, callId(s, "skipNumberAt", [syms.bytes_id, p_id]))
+    const num_end = tryValue(
+        s.rt.context,
+        callId(s.rt.context, "skipNumberAt", [syms.bytes_id, p_id])
+    )
 
     const num_slice = slice(
-        s.context,
+        s.rt.context,
         { target: syms.bytes_id, start: p_id, end: end_id }
     )
 
-    const parse_raw = stdCall(s, ["fmt", "parseFloat"], [spec.type_expr, num_slice])
+    const parse_raw = stdCall(
+        s.rt.context,
+        ["fmt", "parseFloat"],
+        [spec.type_expr, num_slice]
+    )
 
-    const catch_start = stmtPos(s)
-
-    returnExpr(s, errLit(s, "InvalidJson"))
-
+    const eof_start = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const type_err_start = errBlock(s.rt.context, "IncorrectType")
+    const catch_start = errBlock(s.rt.context, "InvalidJson")
     const parsed_blk = catchScope(s, { value: parse_raw, start: catch_start, count: 1 })
+    const is_fin = stdCall(s.rt.context, ["math", "isFinite"], [v_id])
+    const body_start = stmtPos(s.rt.context)
 
-    const is_fin = stdCall(s, ["math", "isFinite"], [v_id])
+    bindConst(
+        s.rt.context,
+        { name: "j_p", value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref]) }
+    )
 
-    const eof_start = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
-
-    const type_start = stmtPos(s)
-
-    returnExpr(s, errLit(s, "IncorrectType"))
-
-    const inv_start = stmtPos(s)
-
-    returnExpr(s, errLit(s, "InvalidJson"))
-
-    const body_start = stmtPos(s)
-
-    bindConst(s, { name: "j_p", value: callId(s, "skipWs", [syms.bytes_id, at_deref]) })
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_start, yes_count: 1 })
 
     ifStmt(
-        s,
+        s.rt.context,
         {
-            condition: unary(s.context, U.Not, is_num_start),
-            yes_start: type_start,
+            condition: unary(s.rt.context, U.Not, is_num_start),
+            yes_start: type_err_start,
             yes_count: 1
         }
     )
 
-    bindConst(s, { name: "j_end", value: num_end })
-    bindConst(s, { name: "j_v", value: parsed_blk })
+    bindConst(s.rt.context, { name: "j_end", value: num_end })
+    bindConst(s.rt.context, { name: "j_v", value: parsed_blk })
 
     ifStmt(
-        s,
+        s.rt.context,
         {
-            condition: unary(s.context, U.Not, is_fin),
-            yes_start: inv_start,
+            condition: unary(s.rt.context, U.Not, is_fin),
+            yes_start: catch_start,
             yes_count: 1
         }
     )
 
-    assignment(s.context, at_deref, end_id)
-    returnExpr(s, v_id)
+    assignment(s.rt.context, at_deref, end_id)
+    result(s.rt.context, v_id)
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: spec.name,
         params: [
             { name: "j_bytes", value: syms.u8_const_slice },
             { name: "j_at", value: syms.usize_ptr }
         ],
-        return_type: decodeErrUnion(s, spec.type_expr),
+        return_type: codecErrUnion(s, spec.type_expr, true),
         body_start,
         body_count,
         inlined: false,

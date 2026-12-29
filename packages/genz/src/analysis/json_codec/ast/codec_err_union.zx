@@ -1,0 +1,33 @@
+import { errorUnion } from "@runtime_ast/mut"
+
+import type { State } from "../model"
+
+export default function codecErrUnion(mut s: State, payload: u32, is_decode: bool): u32 {
+    if (is_decode) {
+        return errorUnion(s.rt, {
+            payload,
+            errors: [
+                "OutOfMemory",
+                "DepthLimitExceeded",
+                "DuplicateField",
+                "IncorrectType",
+                "IntegerOverflow",
+                "InvalidJson",
+                "InvalidUnicodeEscape",
+                "MissingField",
+                "UnexpectedEndOfInput",
+                "UnexpectedToken"
+            ],
+            inferred: false
+        })
+    }
+
+    return errorUnion(
+        s.rt,
+        {
+            payload,
+            errors: ["OutOfMemory", "DepthLimitExceeded", "NonFiniteNumber"],
+            inferred: false
+        }
+    )
+}

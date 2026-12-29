@@ -1,6 +1,6 @@
-import { conditional } from "@/ast/emit"
+import { conditional, integer } from "@/ast/emit"
 
-import { intLit, selection } from "../../ast"
+import { selection } from "../../ast"
 import emitWordMatchExpr from "./word_match_expr"
 
 import type { ArmSpec, State, Symbols } from "../../model"
@@ -21,7 +21,6 @@ export default function emitLengthSwitch(
     }
 ): u32 {
     const groups = groupKeysByLen(spec.keys)
-
     const init_arms: ArmSpec[] = []
 
     const res_arms = loop({ i: 0, out: init_arms, st: s }, {
@@ -37,7 +36,7 @@ export default function emitLengthSwitch(
             })
 
             cur.out = cur.out.push({
-                value: intLit(mut cur.st, grp.len),
+                value: integer(mut cur.st.rt.context, grp.len),
                 result: bucket_res
             }).value
             cur.i += 1
@@ -67,7 +66,7 @@ function emitBucketChain(
         next: cur => {
             cur.idx -= 1
             const item = spec.items[cur.idx]
-            const slot_lit = intLit(mut cur.st, item.slot)
+            const slot_lit = integer(mut cur.st.rt.context, item.slot)
 
             if (item.key.is_empty) {
                 cur.acc = slot_lit
@@ -83,7 +82,7 @@ function emitBucketChain(
                 )
 
                 cur.acc = conditional(
-                    mut cur.st.context,
+                    mut cur.st.rt.context,
                     { condition: cond, yes: slot_lit, no: cur.acc }
                 )
             }

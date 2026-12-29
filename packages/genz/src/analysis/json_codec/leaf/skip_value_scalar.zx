@@ -1,7 +1,6 @@
-import { binary } from "@/ast/emit"
+import { binary, integer } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { ifElseStmt, intLit, stmtPos } from "../ast"
+import { ifElseStmt, inRange, stmtPos } from "@runtime_ast/mut"
 
 import type { State } from "../model"
 
@@ -16,35 +15,25 @@ export type ScalarArms = {
 
 export default function (mut s: State, ch_id: u32, arms: ScalarArms): u32 {
     const is_num = binary(
-        s.context,
+        s.rt.context,
         O.LogicalOr,
         binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 45)
+            integer(s.rt.context, 45)
         ),
-        binary(
-            s.context,
-            O.LogicalAnd,
-            binary(
-                s.context,
-                O.GreaterEqual,
-                ch_id,
-                intLit(s, 48)
-            ),
-            binary(
-                s.context,
-                O.LessEqual,
-                ch_id,
-                intLit(s, 57)
-            )
+        inRange(
+            s.rt.context,
+            ch_id,
+            48,
+            57
         )
     )
 
-    const fallback_num = stmtPos(s)
+    const fallback_num = stmtPos(s.rt.context)
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: is_num,
         yes_start: arms.num_start,
         yes_count: 1,
@@ -52,14 +41,14 @@ export default function (mut s: State, ch_id: u32, arms: ScalarArms): u32 {
         no_count: 1
     })
 
-    const fallback_n = stmtPos(s)
+    const fallback_n = stmtPos(s.rt.context)
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 110)
+            integer(s.rt.context, 110)
         ),
         yes_start: arms.n_start,
         yes_count: 1,
@@ -67,14 +56,14 @@ export default function (mut s: State, ch_id: u32, arms: ScalarArms): u32 {
         no_count: 1
     })
 
-    const fallback_f = stmtPos(s)
+    const fallback_f = stmtPos(s.rt.context)
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 102)
+            integer(s.rt.context, 102)
         ),
         yes_start: arms.f_start,
         yes_count: 1,
@@ -82,14 +71,14 @@ export default function (mut s: State, ch_id: u32, arms: ScalarArms): u32 {
         no_count: 1
     })
 
-    const fallback_t = stmtPos(s)
+    const fallback_t = stmtPos(s.rt.context)
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 116)
+            integer(s.rt.context, 116)
         ),
         yes_start: arms.t_start,
         yes_count: 1,
@@ -97,14 +86,14 @@ export default function (mut s: State, ch_id: u32, arms: ScalarArms): u32 {
         no_count: 1
     })
 
-    const scalar_start = stmtPos(s)
+    const scalar_start = stmtPos(s.rt.context)
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 34)
+            integer(s.rt.context, 34)
         ),
         yes_start: arms.str_start,
         yes_count: 1,

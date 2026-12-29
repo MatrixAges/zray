@@ -4,7 +4,17 @@ import type { Columns as Fields } from "@/ast/fields"
 import type { Columns as StatementColumns } from "@/ast/statements"
 import type { Arms } from "@/printer/model"
 import type { Table as Declarations } from "@ast/declarations/table"
+import type { State as RuntimeState } from "@runtime_ast/mut"
 import type { GrowthInput } from "../string_append"
+
+export type {
+    ConstSpec,
+    ContainerSpec,
+    Extra as RuntimeExtra,
+    FieldSpec,
+    FnSpec,
+    State as RuntimeState
+} from "@runtime_ast/mut"
 
 export type Input = {
     bases: Bases,
@@ -14,6 +24,18 @@ export type Input = {
     abi_types: u32[],
     growth_scan?: GrowthInput,
     pre_scan?: ScanResult
+}
+
+export type CodecExtra = {
+    error_set: u8[][][],
+    return_value: u32?[],
+    selection_subject: u32[],
+    selection_arms_start: u32[],
+    selection_arms_len: u32[],
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[]
 }
 
 export type JsonCodecExtra = {
@@ -41,33 +63,6 @@ export type JsonCodecExtra = {
     catch_scope_body_start: u32[],
     catch_scope_body_len: u32[]
 }
-
-export type FieldSpec = {
-    name: string,
-    value: u32,
-    default_value?: u32,
-    comptime_parameter?: bool
-}
-
-export type FnSpec = {
-    name: string,
-    params: FieldSpec[],
-    return_type: u32,
-    body_start: u32,
-    body_count: u32,
-    inlined?: bool,
-    no_inline?: bool,
-    exported: bool
-}
-
-export type ConstSpec = {
-    name: string,
-    value: u32,
-    type_expr?: u32,
-    exported: bool
-}
-
-export type ContainerSpec = { fields: FieldSpec[], decls_start: u32, decls_count: u32 }
 
 export type ArmSpec = { value?: u32, capture?: string, result: u32 }
 
@@ -138,12 +133,9 @@ export type Symbols = {
 
 export type State = {
     source: Input,
-    context: Context,
-    fields: Fields,
-    declarations: Declarations,
-    extra: JsonCodecExtra,
-    arms: Arms,
-    valid: bool
+    rt: RuntimeState,
+    extra: CodecExtra,
+    arms: Arms
 }
 
 export type Output = {

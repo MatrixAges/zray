@@ -7,28 +7,29 @@ import {
     expressionStatement,
     field,
     identifier,
+    integer,
+    result,
     subscript,
     tryValue
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
 } from "@/printer/model"
-
 import {
     addFn,
     bindConst,
     bindVar,
     callId,
-    decodeErrUnion,
-    enumLit,
-    errLit,
+    errBlock,
     ifStmt,
-    intLit,
-    returnExpr,
+    inRange,
     stmtPos,
-    strLit
-} from "../ast"
+    textLit
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
 import buildJsonValueArr from "./decode_json_value_arr"
 import buildJsonValueObj from "./decode_json_value_obj"
 import { typeFnName } from "./names"
@@ -44,86 +45,100 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const member_id = types.first[obj_list_id]
     const member_ty = s.source.abi_types[member_id]
     const fn_name = typeFnName({ prefix: "dec", id: type_id })
-    const at_deref = dereference(s.context, syms.at_id)
+    const at_deref = dereference(s.rt.context, syms.at_id)
     const p_id = syms.p_id
-    const p_addr = address(s.context, p_id)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
 
     const p_ge_len = binary(
-        s.context,
+        s.rt.context,
         O.GreaterEqual,
         p_id,
         bytes_len
     )
 
-    const p_byte = subscript(s.context, syms.bytes_id, p_id)
-    const ch_id = identifier(s.context, "j_ch".bytes)
-    const eof_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedEndOfInput"))
-
-    const null_arm = stmtPos(s)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+    const ch_id = identifier(s.rt.context, "j_ch".bytes)
+    const eof_err = errBlock(s.rt.context, "UnexpectedEndOfInput")
+    const null_arm = stmtPos(s.rt.context)
 
     expressionStatement(
-        s.context,
-        tryValue(s.context, callId(s, "parseNull", [syms.bytes_id, p_addr]))
+        s.rt.context,
+        tryValue(
+            s.rt.context,
+            callId(s.rt.context, "parseNull", [syms.bytes_id, p_addr])
+        )
     )
 
-    assignment(s.context, at_deref, p_id)
-    returnExpr(s, enumLit(s, "Null"))
+    assignment(s.rt.context, at_deref, p_id)
+    result(s.rt.context, textLit(s.rt.context, K.EnumLiteral, "Null"))
 
-    const bool_arm = stmtPos(s)
+    const bool_arm = stmtPos(s.rt.context)
 
     bindConst(
-        s,
+        s.rt.context,
         {
             name: "j_b",
-            value: tryValue(s.context, callId(s, "parseBool", [syms.bytes_id, p_addr]))
+            value: tryValue(
+                s.rt.context,
+                callId(s.rt.context, "parseBool", [syms.bytes_id, p_addr])
+            )
         }
     )
 
-    assignment(s.context, at_deref, p_id)
+    assignment(s.rt.context, at_deref, p_id)
 
-    returnExpr(
-        s,
+    result(
+        s.rt.context,
         builtin(
-            s.context,
+            s.rt.context,
             B.UnionInit,
-            [jv_ty, strLit(s, "Bool"), identifier(s.context, "j_b".bytes)]
+            [
+                jv_ty,
+                textLit(s.rt.context, K.String, "Bool"),
+                identifier(s.rt.context, "j_b".bytes)
+            ]
         )
     )
 
-    const num_arm = stmtPos(s)
+    const num_arm = stmtPos(s.rt.context)
 
     bindConst(
-        s,
+        s.rt.context,
         {
             name: "j_n",
-            value: tryValue(s.context, callId(s, "parseF64", [syms.bytes_id, p_addr]))
+            value: tryValue(
+                s.rt.context,
+                callId(s.rt.context, "parseF64", [syms.bytes_id, p_addr])
+            )
         }
     )
 
-    assignment(s.context, at_deref, p_id)
+    assignment(s.rt.context, at_deref, p_id)
 
-    returnExpr(
-        s,
+    result(
+        s.rt.context,
         builtin(
-            s.context,
+            s.rt.context,
             B.UnionInit,
-            [jv_ty, strLit(s, "Number"), identifier(s.context, "j_n".bytes)]
+            [
+                jv_ty,
+                textLit(s.rt.context, K.String, "Number"),
+                identifier(s.rt.context, "j_n".bytes)
+            ]
         )
     )
 
-    const str_arm = stmtPos(s)
+    const str_arm = stmtPos(s.rt.context)
 
     bindConst(
-        s,
+        s.rt.context,
         {
             name: "j_s",
             value: tryValue(
-                s.context,
+                s.rt.context,
                 callId(
-                    s,
+                    s.rt.context,
                     "readStringZeroCopy",
                     [syms.alloc_id, syms.bytes_id, p_addr]
                 )
@@ -131,14 +146,18 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
         }
     )
 
-    assignment(s.context, at_deref, p_id)
+    assignment(s.rt.context, at_deref, p_id)
 
-    returnExpr(
-        s,
+    result(
+        s.rt.context,
         builtin(
-            s.context,
+            s.rt.context,
             B.UnionInit,
-            [jv_ty, strLit(s, "String"), identifier(s.context, "j_s".bytes)]
+            [
+                jv_ty,
+                textLit(s.rt.context, K.String, "String"),
+                identifier(s.rt.context, "j_s".bytes)
+            ]
         )
     )
 
@@ -146,115 +165,105 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
     const obj_arm = buildJsonValueObj(s, syms, { jv_ty, member_ty, fn_name })
 
     const is_num = binary(
-        s.context,
+        s.rt.context,
         O.LogicalOr,
         binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 45)
+            integer(s.rt.context, 45)
         ),
-        binary(
-            s.context,
-            O.LogicalAnd,
-            binary(
-                s.context,
-                O.GreaterEqual,
-                ch_id,
-                intLit(s, 48)
-            ),
-            binary(
-                s.context,
-                O.LessEqual,
-                ch_id,
-                intLit(s, 57)
-            )
+        inRange(
+            s.rt.context,
+            ch_id,
+            48,
+            57
         )
     )
 
     const is_bool = binary(
-        s.context,
+        s.rt.context,
         O.LogicalOr,
         binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 116)
+            integer(s.rt.context, 116)
         ),
         binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 102)
+            integer(s.rt.context, 102)
         )
     )
 
-    const body_start = stmtPos(s)
+    const body_start = stmtPos(s.rt.context)
 
     bindVar(
-        s,
+        s.rt.context,
         {
             name: "j_p",
             type_expr: syms.usize_prim,
-            value: callId(s, "skipWs", [syms.bytes_id, at_deref])
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
         }
     )
 
-    ifStmt(s, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
-    bindConst(s, { name: "j_ch", value: p_byte })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: eof_err, yes_count: 1 })
+    bindConst(s.rt.context, { name: "j_ch", value: p_byte })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 110)
+            integer(s.rt.context, 110)
         ),
         yes_start: null_arm,
         yes_count: 3
     })
 
-    ifStmt(s, { condition: is_bool, yes_start: bool_arm, yes_count: 3 })
-    ifStmt(s, { condition: is_num, yes_start: num_arm, yes_count: 3 })
+    ifStmt(s.rt.context, { condition: is_bool, yes_start: bool_arm, yes_count: 3 })
+    ifStmt(s.rt.context, { condition: is_num, yes_start: num_arm, yes_count: 3 })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 34)
+            integer(s.rt.context, 34)
         ),
         yes_start: str_arm,
         yes_count: 3
     })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 91)
+            integer(s.rt.context, 91)
         ),
         yes_start: arr_arm.start,
         yes_count: arr_arm.count
     })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             ch_id,
-            intLit(s, 123)
+            integer(s.rt.context, 123)
         ),
         yes_start: obj_arm.start,
         yes_count: obj_arm.count
     })
 
-    returnExpr(s, errLit(s, "UnexpectedToken"))
+    result(s.rt.context, textLit(s.rt.context, K.ErrorValue, "UnexpectedToken"))
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: fn_name,
         params: [
             { name: "allocator", value: syms.alloc_type },
@@ -262,7 +271,7 @@ export default function (mut s: State, syms: Symbols, type_id: u32): void {
             { name: "j_at", value: syms.usize_ptr },
             { name: "j_depth", value: syms.usize_prim }
         ],
-        return_type: decodeErrUnion(s, jv_ty),
+        return_type: codecErrUnion(s, jv_ty, true),
         body_start,
         body_count,
         inlined: false,

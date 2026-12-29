@@ -1,0 +1,11 @@
+import integers from "std:integer"
+
+import type { Context } from "./model"
+
+export type Input = Context
+
+export type Output = u32
+
+export default function stmtPos(in: Input): Output {
+    return in.source.statement_base + integers.narrow(in.statements.tags.length)
+}

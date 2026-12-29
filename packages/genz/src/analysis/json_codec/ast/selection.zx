@@ -5,7 +5,7 @@ import { ExpressionsKind } from "@/printer/model"
 
 import type { ArmSpec, State } from "../model"
 
-export default function (mut s: State, subject: u32, arms: ArmSpec[]): u32 {
+export default function selection(mut s: State, subject: u32, arms: ArmSpec[]): u32 {
     const arm_start = integers.narrow(s.arms.result.length)
     const arm_count = integers.narrow(arms.length)
 
@@ -41,10 +41,10 @@ export default function (mut s: State, subject: u32, arms: ArmSpec[]): u32 {
     s.arms.result = s.arms.result.concat(added.ress).value
 
     const offset = s.extra.selection_subject.length
-    const id = exprHeader(s.context, ExpressionsKind.Selection, offset)
+    const id = exprHeader(s.rt.context, ExpressionsKind.Selection, offset)
 
     if (id.is_null) {
-        s.valid = false
+        s.rt.valid = false
 
         return 0
     }

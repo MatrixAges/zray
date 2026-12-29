@@ -1,6 +1,7 @@
-import { expressionStatement, identifier, unreachable } from "@/ast/emit"
+import { expressionStatement, identifier, integer, unreachable } from "@/ast/emit"
+import { bindConst } from "@runtime_ast/mut"
 
-import { bindConst, intLit, selection } from "../ast"
+import { selection } from "../ast"
 
 import type { ArmSpec, State, Symbols } from "../model"
 import type { StructPlan } from "./decode_struct_plan"
@@ -12,22 +13,24 @@ export default function (
     spec: { plan: StructPlan, bodies: GroupBody[] }
 ): void {
     if (spec.bodies.is_single) {
-        expressionStatement(s.context, spec.bodies[0].expr)
+        expressionStatement(s.rt.context, spec.bodies[0].expr)
 
         return
     }
 
-    const hit_id = identifier(s.context, "j_hit".bytes)
-    const grp_id = identifier(s.context, "j_grp".bytes)
-
+    const hit_id = identifier(s.rt.context, "j_hit".bytes)
+    const grp_id = identifier(s.rt.context, "j_grp".bytes)
     const init_map_arms: ArmSpec[] = []
 
     const res_map = loop({ i: 0, out: init_map_arms, st: s }, {
         while: cur => cur.i < spec.plan.fields.length,
         next: cur => {
             cur.out = cur.out.push({
-                value: intLit(mut cur.st, cur.i),
-                result: intLit(mut cur.st, spec.plan.slot_to_group[cur.i])
+                value: integer(mut cur.st.rt.context, cur.i),
+                result: integer(
+                    mut cur.st.rt.context,
+                    spec.plan.slot_to_group[cur.i]
+                )
             }).value
             cur.i += 1
         },
@@ -36,10 +39,10 @@ export default function (
 
     s = res_map.st
 
-    const map_arms = res_map.out.push({ result: unreachable(s.context) }).value
+    const map_arms = res_map.out.push({ result: unreachable(s.rt.context) }).value
 
     bindConst(
-        s,
+        s.rt.context,
         {
             name: "j_grp",
             type_expr: syms.usize_prim,
@@ -53,7 +56,7 @@ export default function (
         while: cur => cur.i < spec.bodies.length,
         next: cur => {
             cur.out = cur.out.push({
-                value: intLit(mut cur.st, cur.i),
+                value: integer(mut cur.st.rt.context, cur.i),
                 result: spec.bodies[cur.i].expr
             }).value
             cur.i += 1
@@ -63,7 +66,7 @@ export default function (
 
     s = res_disp.st
 
-    const disp_arms = res_disp.out.push({ result: unreachable(s.context) }).value
+    const disp_arms = res_disp.out.push({ result: unreachable(s.rt.context) }).value
 
-    expressionStatement(s.context, selection(s, grp_id, disp_arms))
+    expressionStatement(s.rt.context, selection(s, grp_id, disp_arms))
 }

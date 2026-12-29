@@ -4,33 +4,25 @@ import {
     address,
     assignment,
     binary,
+    block,
     builtin,
     field,
     identifier,
+    integer,
     subscript,
     unreachable
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
-    ExpressionsBuiltinName as B
+    ExpressionsBuiltinName as B,
+    ExpressionsKind as K
 } from "@/printer/model"
+import { callId, errBlock, ifStmt, textLit } from "@runtime_ast/mut"
 
-import {
-    blockExpr,
-    callId,
-    errLit,
-    ifStmt,
-    intLit,
-    returnExpr,
-    selection,
-    stmtLen,
-    stmtPos,
-    strLit
-} from "../ast"
+import { selection } from "../ast"
 import emitDecodeCallExpr from "./decode_call_expr"
-import isVoidType from "./is_void_type"
-import { indexedName } from "./names"
 
+import type { Table as TypeTable } from "core/type_table/model"
 import type { ArmSpec, State, Symbols } from "../model"
 import type { KeyScanPlan } from "./key_scan_pair"
 
@@ -49,26 +41,20 @@ export default function (
     const first: u64 = s.source.types.first[idx]
     const count: u64 = s.source.types.second[idx]
     const p_id = syms.p_id
-    const p_addr = address(s.context, p_id)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
-    const p_byte = subscript(s.context, syms.bytes_id, p_id)
-    const tok_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "UnexpectedToken"))
-
-    const type_err = stmtPos(s)
-
-    returnExpr(s, errLit(s, "IncorrectType"))
+    const p_addr = address(s.rt.context, p_id)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
+    const tok_err = errBlock(s.rt.context, "UnexpectedToken")
+    const type_err = errBlock(s.rt.context, "IncorrectType")
 
     const depth_next = binary(
-        s.context,
+        s.rt.context,
         O.Add,
         syms.depth_id,
         syms.one
     )
 
     const hit_id = identifierHit(s)
-
     const init_obj_arms: ArmSpec[] = []
 
     const res_obj = loop({ i: 0, out: init_obj_arms, st: s }, {
@@ -76,13 +62,13 @@ export default function (
         next: cur => {
             const v_name = strings.copy(cur.st.source.types.field_names[first + cur.i])
             const v_type = cur.st.source.types.field_types[first + cur.i]
-            const is_unit = isVoidType({ types: cur.st.source.types, id: v_type })
-            const arm_first = stmtLen(cur.st)
+            const is_unit = isVoidType(cur.st.source.types, v_type)
+            const arm_first = cur.st.rt.context.statements.tags.length
 
             if (is_unit) {
-                ifStmt(mut cur.st, {
+                ifStmt(mut cur.st.rt.context, {
                     condition: binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.GreaterEqual,
                         p_id,
                         bytes_len
@@ -90,28 +76,32 @@ export default function (
                     yes_start: spec.key_scan.eof,
                     yes_count: 1
                 })
-                ifStmt(mut cur.st, {
+                ifStmt(mut cur.st.rt.context, {
                     condition: binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.NotEqual,
                         p_byte,
-                        intLit(mut cur.st, 123)
+                        integer(mut cur.st.rt.context, 123)
                     ),
                     yes_start: tok_err,
                     yes_count: 1
                 })
-                assignment(mut cur.st.context, p_id, callId(mut cur.st, "skipWs", [
-                    syms.bytes_id,
-                    binary(
-                        mut cur.st.context,
-                        O.Add,
-                        p_id,
-                        syms.one
-                    )
-                ]))
-                ifStmt(mut cur.st, {
+                assignment(
+                    mut cur.st.rt.context,
+                    p_id,
+                    callId(mut cur.st.rt.context, "skipWs", [
+                        syms.bytes_id,
+                        binary(
+                            mut cur.st.rt.context,
+                            O.Add,
+                            p_id,
+                            syms.one
+                        )
+                    ])
+                )
+                ifStmt(mut cur.st.rt.context, {
                     condition: binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.GreaterEqual,
                         p_id,
                         bytes_len
@@ -119,18 +109,18 @@ export default function (
                     yes_start: spec.key_scan.eof,
                     yes_count: 1
                 })
-                ifStmt(mut cur.st, {
+                ifStmt(mut cur.st.rt.context, {
                     condition: binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.NotEqual,
                         p_byte,
-                        intLit(mut cur.st, 125)
+                        integer(mut cur.st.rt.context, 125)
                     ),
                     yes_start: tok_err,
                     yes_count: 1
                 })
-                assignment(mut cur.st.context, p_id, binary(
-                    mut cur.st.context,
+                assignment(mut cur.st.rt.context, p_id, binary(
+                    mut cur.st.rt.context,
                     O.Add,
                     p_id,
                     syms.one
@@ -147,21 +137,24 @@ export default function (
             }
 
             const uinit = builtin(
-                mut cur.st.context,
+                mut cur.st.rt.context,
                 B.UnionInit,
-                [ty_expr, strLit(mut cur.st, v_name), pay_expr]
+                [ty_expr, textLit(mut cur.st.rt.context, K.String, v_name), pay_expr]
             )
-            const blk = blockExpr(
-                mut cur.st,
+            const blk = block(
+                mut cur.st.rt.context,
                 {
-                    label: indexedName({ prefix: "ju", index: cur.i }),
+                    synthetic: false,
+                    label: `ju${cur.i}`.bytes,
                     first: arm_first,
                     value: uinit
                 }
             )
 
-            cur.out =
-                cur.out.push({ value: intLit(mut cur.st, cur.i), result: blk }).value
+            cur.out = cur.out.push({
+                value: integer(mut cur.st.rt.context, cur.i),
+                result: blk
+            }).value
             cur.i += 1
         },
         return: cur => cur
@@ -169,9 +162,8 @@ export default function (
 
     s = res_obj.st
 
-    const obj_arms = res_obj.out.push({ result: unreachable(s.context) }).value
+    const obj_arms = res_obj.out.push({ result: unreachable(s.rt.context) }).value
     const obj_sel = selection(s, hit_id, obj_arms)
-
     const init_str_arms: ArmSpec[] = []
 
     const res_str = loop({ i: 0, out: init_str_arms, st: s }, {
@@ -179,15 +171,19 @@ export default function (
         next: cur => {
             const v_name = strings.copy(cur.st.source.types.field_names[first + cur.i])
             const v_type = cur.st.source.types.field_types[first + cur.i]
-            const is_unit = isVoidType({ types: cur.st.source.types, id: v_type })
+            const is_unit = isVoidType(cur.st.source.types, v_type)
 
             if (is_unit) {
                 cur.out = cur.out.push({
-                    value: intLit(mut cur.st, cur.i),
+                    value: integer(mut cur.st.rt.context, cur.i),
                     result: builtin(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         B.UnionInit,
-                        [ty_expr, strLit(mut cur.st, v_name), syms.unit_val]
+                        [
+                            ty_expr,
+                            textLit(mut cur.st.rt.context, K.String, v_name),
+                            syms.unit_val
+                        ]
                     )
                 }).value
             }
@@ -199,7 +195,7 @@ export default function (
 
     s = res_str.st
 
-    const str_arms = res_str.out.push({ result: unreachable(s.context) }).value
+    const str_arms = res_str.out.push({ result: unreachable(s.rt.context) }).value
 
     return {
         obj_sel,
@@ -210,5 +206,12 @@ export default function (
 }
 
 function identifierHit(mut s: State): u32 {
-    return identifier(s.context, "j_hit".bytes)
+    return identifier(s.rt.context, "j_hit".bytes)
+}
+
+function isVoidType(types: TypeTable, id: u32): bool {
+    const idx: u64 = id
+    const in_bounds = idx < types.kinds.length
+
+    return in_bounds && types.kinds[idx].is_zero && types.first[idx].is_zero
 }

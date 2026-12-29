@@ -1,111 +1,111 @@
 import {
     assignment,
     binary,
+    breakLoop,
     dereference,
     field,
     identifier,
+    integer,
+    result,
     subscript
 } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
 import {
     addFn,
     bindConst,
     bindVar,
-    breakStmt,
     callId,
-    decodeErrUnion,
     ifElseStmt,
     ifStmt,
-    intLit,
-    returnExpr,
     stmtPos,
     whileStmt
-} from "../ast"
+} from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
 import buildSignedGuards from "./parse_i64_checks"
 
 import type { State, Symbols } from "../model"
 
 export default function (mut s: State, syms: Symbols): void {
-    const at_deref = dereference(s.context, syms.at_id)
-    const start_id = identifier(s.context, "j_start".bytes)
+    const at_deref = dereference(s.rt.context, syms.at_id)
+    const start_id = identifier(s.rt.context, "j_start".bytes)
     const p_id = syms.p_id
-    const neg_id = identifier(s.context, "j_neg".bytes)
-    const mag_id = identifier(s.context, "j_mag".bytes)
-    const d_id = identifier(s.context, "j_d".bytes)
-    const digit_id = identifier(s.context, "j_digit".bytes)
-    const bytes_len = field(s.context, syms.bytes_id, "len".bytes)
+    const neg_id = identifier(s.rt.context, "j_neg".bytes)
+    const mag_id = identifier(s.rt.context, "j_mag".bytes)
+    const d_id = identifier(s.rt.context, "j_d".bytes)
+    const digit_id = identifier(s.rt.context, "j_digit".bytes)
+    const bytes_len = field(s.rt.context, syms.bytes_id, "len".bytes)
 
     const p_ge_len = binary(
-        s.context,
+        s.rt.context,
         O.GreaterEqual,
         p_id,
         bytes_len
     )
 
     const p_lt_len = binary(
-        s.context,
+        s.rt.context,
         O.Less,
         p_id,
         bytes_len
     )
 
-    const p_byte = subscript(s.context, syms.bytes_id, p_id)
+    const p_byte = subscript(s.rt.context, syms.bytes_id, p_id)
 
     const p1 = binary(
-        s.context,
+        s.rt.context,
         O.Add,
         p_id,
         syms.one
     )
 
-    const ten = intLit(s, 10)
-    const max_neg = intLit(s, 0x8000000000000000)
+    const ten = integer(s.rt.context, 10)
+    const max_neg = integer(s.rt.context, 0x8000000000000000)
 
     const not_p_digit = binary(
-        s.context,
+        s.rt.context,
         O.LogicalOr,
         binary(
-            s.context,
+            s.rt.context,
             O.Less,
             p_byte,
-            intLit(s, 48)
+            integer(s.rt.context, 48)
         ),
         binary(
-            s.context,
+            s.rt.context,
             O.Greater,
             p_byte,
-            intLit(s, 57)
+            integer(s.rt.context, 57)
         )
     )
 
     const not_d_digit = binary(
-        s.context,
+        s.rt.context,
         O.LogicalOr,
         binary(
-            s.context,
+            s.rt.context,
             O.Less,
             d_id,
-            intLit(s, 48)
+            integer(s.rt.context, 48)
         ),
         binary(
-            s.context,
+            s.rt.context,
             O.Greater,
             d_id,
-            intLit(s, 57)
+            integer(s.rt.context, 57)
         )
     )
 
     const g = buildSignedGuards(s, syms)
-    const brk_start = stmtPos(s)
+    const brk_start = stmtPos(s.rt.context)
 
-    breakStmt(s)
+    breakLoop(s.rt.context)
 
     const ovf_lim = binary(
-        s.context,
+        s.rt.context,
         O.Divide,
         binary(
-            s.context,
+            s.rt.context,
             O.Subtract,
             max_neg,
             digit_id
@@ -113,25 +113,25 @@ export default function (mut s: State, syms: Symbols): void {
         ten
     )
 
-    const lp_start = stmtPos(s)
+    const lp_start = stmtPos(s.rt.context)
 
-    bindConst(s, { name: "j_d", value: p_byte })
-    ifStmt(s, { condition: not_d_digit, yes_start: brk_start, yes_count: 1 })
+    bindConst(s.rt.context, { name: "j_d", value: p_byte })
+    ifStmt(s.rt.context, { condition: not_d_digit, yes_start: brk_start, yes_count: 1 })
 
-    bindConst(s, {
+    bindConst(s.rt.context, {
         name: "j_digit",
         type_expr: syms.u64_prim,
         value: binary(
-            s.context,
+            s.rt.context,
             O.Subtract,
             d_id,
-            intLit(s, 48)
+            integer(s.rt.context, 48)
         )
     })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Greater,
             mag_id,
             ovf_lim
@@ -140,11 +140,11 @@ export default function (mut s: State, syms: Symbols): void {
         yes_count: 1
     })
 
-    assignment(s.context, mag_id, binary(
-        s.context,
+    assignment(s.rt.context, mag_id, binary(
+        s.rt.context,
         O.Add,
         binary(
-            s.context,
+            s.rt.context,
             O.Multiply,
             mag_id,
             ten
@@ -152,50 +152,60 @@ export default function (mut s: State, syms: Symbols): void {
         digit_id
     ))
 
-    assignment(s.context, p_id, p1)
+    assignment(s.rt.context, p_id, p1)
 
-    const lp_count = stmtPos(s) - lp_start
-    const body_start = stmtPos(s)
+    const lp_count = stmtPos(s.rt.context) - lp_start
+    const body_start = stmtPos(s.rt.context)
 
     bindConst(
-        s,
-        { name: "j_start", value: callId(s, "skipWs", [syms.bytes_id, at_deref]) }
+        s.rt.context,
+        {
+            name: "j_start",
+            value: callId(s.rt.context, "skipWs", [syms.bytes_id, at_deref])
+        }
     )
 
-    bindVar(s, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
-    ifStmt(s, { condition: p_ge_len, yes_start: g.eof_start, yes_count: 1 })
-    bindVar(s, { name: "j_neg", type_expr: syms.bool_prim, value: syms.no })
+    bindVar(s.rt.context, { name: "j_p", type_expr: syms.usize_prim, value: start_id })
+    ifStmt(s.rt.context, { condition: p_ge_len, yes_start: g.eof_start, yes_count: 1 })
+    bindVar(s.rt.context, { name: "j_neg", type_expr: syms.bool_prim, value: syms.no })
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             p_byte,
-            intLit(s, 45)
+            integer(s.rt.context, 45)
         ),
         yes_start: g.neg_hit_start,
         yes_count: g.neg_hit_count
     })
 
-    ifStmt(s, { condition: not_p_digit, yes_start: g.type_start, yes_count: 1 })
+    ifStmt(
+        s.rt.context,
+        { condition: not_p_digit, yes_start: g.type_start, yes_count: 1 }
+    )
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             p_byte,
-            intLit(s, 48)
+            integer(s.rt.context, 48)
         ),
         yes_start: g.zero_start,
         yes_count: g.zero_count
     })
 
-    bindVar(s, { name: "j_mag", type_expr: syms.u64_prim, value: syms.zero })
-    whileStmt(s, { condition: p_lt_len, body_start: lp_start, body_count: lp_count })
+    bindVar(s.rt.context, { name: "j_mag", type_expr: syms.u64_prim, value: syms.zero })
 
-    ifStmt(s, {
+    whileStmt(
+        s.rt.context,
+        { condition: p_lt_len, body_start: lp_start, body_count: lp_count }
+    )
+
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.LogicalAnd,
             p_lt_len,
             g.is_frac_or_exp
@@ -204,9 +214,9 @@ export default function (mut s: State, syms: Symbols): void {
         yes_count: 2
     })
 
-    assignment(s.context, at_deref, p_id)
+    assignment(s.rt.context, at_deref, p_id)
 
-    ifElseStmt(s, {
+    ifElseStmt(s.rt.context, {
         condition: neg_id,
         yes_start: g.neg_ret_start,
         yes_count: g.neg_ret_count,
@@ -214,15 +224,15 @@ export default function (mut s: State, syms: Symbols): void {
         no_count: g.pos_ret_count
     })
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: "parseI64",
         params: [
             { name: "j_bytes", value: syms.u8_const_slice },
             { name: "j_at", value: syms.usize_ptr }
         ],
-        return_type: decodeErrUnion(s, syms.i64_prim),
+        return_type: codecErrUnion(s, syms.i64_prim, true),
         body_start,
         body_count,
         inlined: false,

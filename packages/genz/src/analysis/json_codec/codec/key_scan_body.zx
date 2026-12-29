@@ -1,6 +1,6 @@
 import { conditional, identifier, tryValue } from "@/ast/emit"
-
-import { bindConst, bindVar, callId, ifElseStmt, strLit } from "../ast"
+import { ExpressionsKind as K } from "@/printer/model"
+import { bindConst, bindVar, callId, ifElseStmt, textLit } from "@runtime_ast/mut"
 
 import type { State, Symbols } from "../model"
 import type { KeyScanPlan } from "./key_scan_pair"
@@ -10,18 +10,31 @@ export default function (
     syms: Symbols,
     spec: { plan: KeyScanPlan, p_addr: u32 }
 ): void {
-    const plain_id = identifier(s.context, "j_plain".bytes)
-    const kslice_id = identifier(s.context, "j_kslice".bytes)
+    const plain_id = identifier(s.rt.context, "j_plain".bytes)
+    const kslice_id = identifier(s.rt.context, "j_kslice".bytes)
 
-    bindVar(s, { name: "j_klo", type_expr: syms.usize_prim, value: syms.zero })
-    bindVar(s, { name: "j_klen", type_expr: syms.usize_prim, value: syms.zero })
-    bindVar(s, { name: "j_kslice", type_expr: syms.u8_const_slice, value: strLit(s, "") })
-    bindVar(s, { name: "j_plain", type_expr: syms.bool_prim, value: syms.yes })
+    bindVar(s.rt.context, { name: "j_klo", type_expr: syms.usize_prim, value: syms.zero })
 
-    ifElseStmt(s, {
+    bindVar(
+        s.rt.context,
+        { name: "j_klen", type_expr: syms.usize_prim, value: syms.zero }
+    )
+
+    bindVar(
+        s.rt.context,
+        {
+            name: "j_kslice",
+            type_expr: syms.u8_const_slice,
+            value: textLit(s.rt.context, K.String, "")
+        }
+    )
+
+    bindVar(s.rt.context, { name: "j_plain", type_expr: syms.bool_prim, value: syms.yes })
+
+    ifElseStmt(s.rt.context, {
         condition: tryValue(
-            s.context,
-            callId(s, "scanKeyPlain", [syms.bytes_id, spec.p_addr])
+            s.rt.context,
+            callId(s.rt.context, "scanKeyPlain", [syms.bytes_id, spec.p_addr])
         ),
         yes_start: spec.plan.plain_yes,
         yes_count: 2,
@@ -31,16 +44,19 @@ export default function (
     })
 
     bindConst(
-        s,
+        s.rt.context,
         {
             name: "j_kbase",
             type_expr: syms.u8_const_slice,
             value: conditional(
-                s.context,
+                s.rt.context,
                 { condition: plain_id, yes: syms.bytes_id, no: kslice_id }
             )
         }
     )
 
-    bindConst(s, { name: "j_hit", type_expr: syms.usize_prim, value: spec.plan.hit_expr })
+    bindConst(
+        s.rt.context,
+        { name: "j_hit", type_expr: syms.usize_prim, value: spec.plan.hit_expr }
+    )
 }

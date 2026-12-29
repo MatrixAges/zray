@@ -1,31 +1,31 @@
 import {
-    binary,
     address,
+    binary,
     fixedArray,
     identifier,
+    integer,
+    result,
+    tuple,
     unary
 } from "@/ast/emit"
 import {
     ExpressionsBinaryOperator as O,
+    ExpressionsKind as K,
     ExpressionsUnaryOperator as U
 } from "@/printer/model"
-
 import {
     addFn,
     bindConst,
     bindVar,
-    catchScope,
-    encodeErrUnion,
-    errLit,
+    errBlock,
     ifStmt,
-    intLit,
     methodCall,
-    returnExpr,
     stdCall,
     stmtPos,
-    strLit,
-    tupleLit
-} from "../ast"
+    textLit
+} from "@runtime_ast/mut"
+
+import { catchScope, codecErrUnion } from "../ast"
 
 import type { State, Symbols } from "../model"
 
@@ -39,48 +39,48 @@ function emitWriteFloat(
     syms: Symbols,
     spec: { name: string, type_expr: u32 }
 ): void {
-    const self_id = identifier(s.context, "self".bytes)
-    const v_id = identifier(s.context, "j_v".bytes)
-    const fbuf_id = identifier(s.context, "j_fbuf".bytes)
-    const out_id = identifier(s.context, "j_out".bytes)
-    const fbuf_ty = fixedArray(s.context, intLit(s, 64), syms.u8_prim)
-    const is_fin = stdCall(s, ["math", "isFinite"], [v_id])
+    const self_id = identifier(s.rt.context, "self".bytes)
+    const v_id = identifier(s.rt.context, "j_v".bytes)
+    const fbuf_id = identifier(s.rt.context, "j_fbuf".bytes)
+    const out_id = identifier(s.rt.context, "j_out".bytes)
+    const fbuf_ty = fixedArray(s.rt.context, integer(s.rt.context, 64), syms.u8_prim)
+    const is_fin = stdCall(s.rt.context, ["math", "isFinite"], [v_id])
 
     const fmt_call = stdCall(
-        s,
+        s.rt.context,
         ["fmt", "bufPrint"],
-        [address(s.context, fbuf_id), strLit(s, "{d}"), tupleLit(s, [v_id])]
+        [
+            address(s.rt.context, fbuf_id),
+            textLit(s.rt.context, K.String, "{d}"),
+            tuple(s.rt.context, [v_id])
+        ]
     )
 
-    const catch_ret = stmtPos(s)
-
-    returnExpr(s, errLit(s, "NonFiniteNumber"))
-
+    const catch_ret = errBlock(s.rt.context, "NonFiniteNumber")
     const caught = catchScope(s, { value: fmt_call, start: catch_ret, count: 1 })
+    const zero_start = stmtPos(s.rt.context)
 
-    const nf_start = stmtPos(s)
-
-    returnExpr(s, errLit(s, "NonFiniteNumber"))
-
-    const zero_start = stmtPos(s)
-
-    returnExpr(s, methodCall(
-        s,
+    result(s.rt.context, methodCall(
+        s.rt.context,
         self_id,
         "putSlice",
-        [syms.alloc_id, strLit(s, "0")]
+        [syms.alloc_id, textLit(s.rt.context, K.String, "0")]
     ))
 
-    const body_start = stmtPos(s)
+    const body_start = stmtPos(s.rt.context)
 
     ifStmt(
-        s,
-        { condition: unary(s.context, U.Not, is_fin), yes_start: nf_start, yes_count: 1 }
+        s.rt.context,
+        {
+            condition: unary(s.rt.context, U.Not, is_fin),
+            yes_start: catch_ret,
+            yes_count: 1
+        }
     )
 
-    ifStmt(s, {
+    ifStmt(s.rt.context, {
         condition: binary(
-            s.context,
+            s.rt.context,
             O.Equal,
             v_id,
             syms.zero
@@ -89,26 +89,26 @@ function emitWriteFloat(
         yes_count: 1
     })
 
-    bindVar(s, { name: "j_fbuf", type_expr: fbuf_ty, value: syms.undef_val })
-    bindConst(s, { name: "j_out", value: caught })
+    bindVar(s.rt.context, { name: "j_fbuf", type_expr: fbuf_ty, value: syms.undef_val })
+    bindConst(s.rt.context, { name: "j_out", value: caught })
 
-    returnExpr(s, methodCall(
-        s,
+    result(s.rt.context, methodCall(
+        s.rt.context,
         self_id,
         "putSlice",
         [syms.alloc_id, out_id]
     ))
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
+    addFn(s.rt, {
         name: spec.name,
         params: [
             { name: "self", value: syms.enc_buf_ptr },
             { name: "allocator", value: syms.alloc_type },
             { name: "j_v", value: spec.type_expr }
         ],
-        return_type: encodeErrUnion(s, syms.void_prim),
+        return_type: codecErrUnion(s, syms.void_prim, false),
         body_start,
         body_count,
         inlined: false,

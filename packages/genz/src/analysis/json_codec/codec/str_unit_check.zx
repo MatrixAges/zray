@@ -1,8 +1,6 @@
-import { binary } from "@/ast/emit"
+import { binary, integer } from "@/ast/emit"
 import { ExpressionsBinaryOperator as O } from "@/printer/model"
-
-import { ifStmt, intLit } from "../ast"
-import isVoidType from "./is_void_type"
+import { ifStmt } from "@runtime_ast/mut"
 
 import type { State } from "../model"
 
@@ -18,15 +16,19 @@ export default function (
     s = loop({ i: 0, st: s }, {
         while: cur => cur.i < spec.count,
         next: cur => {
-            const f_ty = cur.st.source.types.field_types[spec.first + cur.i]
+            const types = cur.st.source.types
+            const f_idx: u64 = types.field_types[spec.first + cur.i]
+            const in_bounds = f_idx < types.kinds.length
+            const is_void =
+                in_bounds && types.kinds[f_idx].is_zero && types.first[f_idx].is_zero
 
-            if (!isVoidType({ types: cur.st.source.types, id: f_ty })) {
-                ifStmt(mut cur.st, {
+            if (!is_void) {
+                ifStmt(mut cur.st.rt.context, {
                     condition: binary(
-                        mut cur.st.context,
+                        mut cur.st.rt.context,
                         O.Equal,
                         spec.hit_id,
-                        intLit(mut cur.st, cur.i)
+                        integer(mut cur.st.rt.context, cur.i)
                     ),
                     yes_start: spec.type_err,
                     yes_count: 1

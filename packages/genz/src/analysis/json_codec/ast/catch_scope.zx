@@ -3,7 +3,7 @@ import { ExpressionsKind } from "@/printer/model"
 
 import type { State } from "../model"
 
-export default function (
+export default function catchScope(
     mut s: State,
     spec: {
         value: u32,
@@ -13,10 +13,10 @@ export default function (
     }
 ): u32 {
     const offset = s.extra.catch_scope_value.length
-    const id = exprHeader(s.context, ExpressionsKind.CatchScope, offset)
+    const id = exprHeader(s.rt.context, ExpressionsKind.CatchScope, offset)
 
     if (id.is_null) {
-        s.valid = false
+        s.rt.valid = false
 
         return 0
     }

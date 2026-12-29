@@ -1,56 +1,100 @@
-import { address, errdefer } from "@/ast/emit"
-
 import {
-    addFn,
-    bindVar,
-    encodeErrUnion,
-    methodCall,
-    returnExpr,
-    stmtPos
-} from "../ast"
+    address,
+    binary,
+    conditional,
+    errdefer,
+    identifier,
+    integer,
+    result
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O } from "@/printer/model"
+import { addFn, asType, bindConst, bindVar, methodCall, stmtPos } from "@runtime_ast/mut"
+
+import { codecErrUnion } from "../ast"
 import emitEncodeStmt from "./encode_stmt"
 import { typeFnName } from "./names"
 
-import type { State, Symbols } from "../model"
+import type { FieldSpec, State, Symbols } from "../model"
 
-export default function (mut s: State, syms: Symbols, type_id: u32): void {
-    const ty_expr = s.source.abi_types[type_id]
-    const buf_ptr = address(s.context, syms.buf_id)
-    const body_start = stmtPos(s)
+export default function (
+    mut s: State,
+    syms: Symbols,
+    spec: { type_id: u32, pretty: bool }
+): void {
+    const ty_expr = s.source.abi_types[spec.type_id]
+    const buf_ptr = address(s.rt.context, syms.buf_id)
+    const raw_ind = identifier(s.rt.context, "j_indent_in".bytes)
+    const ind_id = identifier(s.rt.context, "j_indent".bytes)
 
-    bindVar(s, { name: "j_buf", type_expr: syms.enc_buf_id, value: syms.empty_obj })
+    const clamped = conditional(s.rt.context, {
+        condition: binary(
+            s.rt.context,
+            O.Greater,
+            raw_ind,
+            integer(s.rt.context, 16)
+        ),
+        yes: asType(s.rt.context, syms.u8_prim, integer(s.rt.context, 16)),
+        no: raw_ind
+    })
 
-    errdefer(s.context, methodCall(
-        s,
+    const body_start = stmtPos(s.rt.context)
+
+    if (spec.pretty) {
+        bindConst(
+            s.rt.context,
+            { name: "j_indent", type_expr: syms.u8_prim, value: clamped }
+        )
+    }
+
+    bindVar(
+        s.rt.context,
+        { name: "j_buf", type_expr: syms.enc_buf_id, value: syms.empty_obj }
+    )
+
+    errdefer(s.rt.context, methodCall(
+        s.rt.context,
         syms.buf_id,
         "deinit",
         [syms.alloc_id]
     ))
 
-    emitEncodeStmt(s, syms, {
-        type_id,
+    emitEncodeStmt(mut s, syms, {
+        type_id: spec.type_id,
         val_expr: syms.val_id,
         buf_ptr,
         depth_expr: syms.zero,
-        pretty: false
+        pretty: spec.pretty,
+        indent_expr: spec.pretty ? ind_id : null
     })
 
-    returnExpr(s, methodCall(
-        s,
+    result(s.rt.context, methodCall(
+        s.rt.context,
         syms.buf_id,
         "finish",
         [syms.alloc_id]
     ))
 
-    const body_count = stmtPos(s) - body_start
+    const body_count = stmtPos(s.rt.context) - body_start
 
-    addFn(s, {
-        name: typeFnName({ prefix: "encode", id: type_id }),
-        params: [
+    const params: FieldSpec[] = match {
+        spec.pretty => [
+            { name: "allocator", value: syms.alloc_type },
+            { name: "j_val", value: ty_expr },
+            { name: "j_indent_in", value: syms.u8_prim }
+        ],
+        _ => [
             { name: "allocator", value: syms.alloc_type },
             { name: "j_val", value: ty_expr }
-        ],
-        return_type: encodeErrUnion(s, syms.u8_const_slice),
+        ]
+    }
+
+    addFn(s.rt, {
+        name: typeFnName({
+            prefix: spec.pretty ? "encodePretty" : "encode",
+            id: spec.type_id
+        }),
+        params,
+        return_type: codecErrUnion(mut s, syms.u8_const_slice, false),
         body_start,
         body_count,
         inlined: false,

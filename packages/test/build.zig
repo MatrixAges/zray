@@ -2044,10 +2044,12 @@ pub fn build(b: *std.Build) void {
     });
 
     const path_resources_step = b.step("test-standard-path", "Validate dual-platform internal std:path algorithms and OOM cleanup");
+    const core_resources_run = consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod);
 
     path_resources_step.dependOn(&b.addRunArtifact(path_resources_tests).step);
     standard_step.dependOn(path_resources_step);
-    standard_step.dependOn(consolidate.addTestRun(b, "standard-resources", optimize, standard_resources_mod));
+    standard_step.dependOn(core_resources_run);
+    b.step("test-standard-core-resources", "Validate core standard library resource tests").dependOn(core_resources_run);
     standard_step.dependOn(consolidate.addTestRun(b, "encoding-resources", optimize, encoding_resources_mod));
     standard_step.dependOn(consolidate.addTestRun(b, "zlib-resources", optimize, zlib_resources_mod));
 
