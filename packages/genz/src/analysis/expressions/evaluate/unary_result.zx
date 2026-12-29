@@ -13,6 +13,7 @@ import allocateArray from "./allocate_array"
 import allocateMap from "./allocate_map"
 import builtinUnaryResult from "./builtin_unary_result"
 import copyResult from "./copy_result"
+import mapViewResult from "./map_view_result"
 import throwResult from "./throw_result"
 import vector from "./vector_unary"
 import walkLimitResult from "./walk_limit"
@@ -26,6 +27,17 @@ export type Input = Unary.Omit("operand") & { emit: EmitState, value: u32 }
 export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
+    const is_map_view = match in.operator {
+        UnaryOperator.MapValues => true,
+        UnaryOperator.MapKeys => true,
+        UnaryOperator.SetValues => true,
+        _ => false
+    }
+
+    if (is_map_view) {
+        return mapViewResult(in)
+    }
+
     if (in.array.is_not_null) {
         return allocateArray({
             emit: in.emit,

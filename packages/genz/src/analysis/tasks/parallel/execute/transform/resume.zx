@@ -1,0 +1,22 @@
+import direct from "./direct"
+
+import type { Evaluation, TransformInput, TransformPending } from "../model"
+
+export type Input = { evaluation: Evaluation.Omit("emit"), pending: TransformPending }
+
+export type Output = TransformInput?
+
+export default function (in: Input): Output {
+    const target_id = in.pending.filter_id ?? in.evaluation.id
+    const base = direct({ ...in.evaluation, id: target_id })
+
+    if (base.is_null) {
+        return null
+    }
+
+    return {
+        ...base,
+        filter_id: in.pending.filter_id,
+        fused_filter: in.pending.fused_filter
+    }
+}

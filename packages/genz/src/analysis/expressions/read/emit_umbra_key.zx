@@ -1,0 +1,136 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import {
+    address,
+    builtin,
+    call,
+    field,
+    initialize,
+    subscript
+} from "@/ast/context"
+import { effects } from "@/ast/rows"
+import { ExpressionsBuiltinName } from "@/printer/model"
+import { emitOrigin, emitPublish } from "@lower_state/emit"
+
+import { failure } from "../../intrinsics/guard"
+import { check, complete, operands } from "../../intrinsics/index"
+
+import type { State as ContextState } from "@/ast/context"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    map_or_set: u32,
+    position: u32,
+    is_set: bool,
+    proven?: bool
+}
+
+export type Output = { emit: EmitState, value: u32 }
+
+export default function (in: Input): Output {
+    const { emit, map_or_set, position, is_set } = in
+
+    const current = emitOrigin(emit)
+    const ctx0 = initialize(current)
+
+    const map_node = resolveMapNode(ctx0, map_or_set, is_set)
+
+    if (in.proven == true) {
+        const sliced = emitAsSlice(map_node.state, map_node.id, position)
+
+        requireAllocation(sliced.state.valid)
+
+        const published = emitPublish({
+            state: emit,
+            publication: {
+                effects: effects([sliced.state.serial, false]),
+                expression: {
+                    source: sliced.state.expressions,
+                    forms: sliced.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        })
+
+        return { emit: published.state, value: sliced.id }
+    }
+
+    const bound = operands({ context: map_node.state, values: map_node.id, position })
+
+    const checked = check(bound)
+    const failed = failure({ context: checked.context, name: checked.error_name })
+    const sliced = emitAsSlice(failed.context, checked.values, checked.position)
+
+    const out = complete({
+        ...checked,
+        context: sliced.state,
+        failure_first: failed.first,
+        failure_count: failed.count,
+        root: sliced.id
+    })
+
+    requireAllocation(out.state.valid)
+
+    const published_exprs = emitPublish({
+        state: emit,
+        publication: {
+            expression: {
+                source: out.state.expressions,
+                forms: out.state.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    const published_stmts = emitPublish({
+        state: published_exprs.state,
+        publication: {
+            effects: effects([out.state.serial, false]),
+            statement: {
+                source: out.state.statements,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    })
+
+    return { emit: published_stmts.state, value: out.id }
+}
+
+function resolveMapNode(
+    state: ContextState,
+    target: u32,
+    is_set: bool
+): { state: ContextState, id: u32 } {
+    if (is_set) {
+        return field({ state, target, name: "inner".bytes })
+    }
+
+    return { state, id: target }
+}
+
+function emitAsSlice(
+    state: ContextState,
+    map_id: u32,
+    pos_id: u32
+): { state: ContextState, id: u32 } {
+    const keys = field({ state, target: map_id, name: "keys".bytes })
+
+    const cast = builtin({
+        state: keys.state,
+        name: ExpressionsBuiltinName.IntCast,
+        arguments: [pos_id]
+    })
+
+    const elem = subscript({ state: cast.state, target: keys.id, index: cast.id })
+    const ptr = address({ state: elem.state, value: elem.id })
+    const fn_node = field({ state: ptr.state, target: ptr.id, name: "asSlice".bytes })
+
+    return call({
+        state: fn_node.state,
+        callee: fn_node.id,
+        arguments: [],
+        fallible: false
+    })
+}

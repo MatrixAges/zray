@@ -4,6 +4,7 @@ import requireRow from "../require_row"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
 import emitLength from "./emit_length"
+import emitUmbraKey from "./emit_umbra_key"
 import readList from "./items"
 import { ReadAction } from "./model"
 import readRepresented from "./represented"
@@ -25,6 +26,23 @@ export type TargetedList = { emit: EmitState, value: u32 }
 export default function (in: Input): Output {
     const { emit, source, value, raw, position } = in
     const { iteration, projection } = source
+
+    const is_umbra_keys = (
+        - source.umbra_keys_map.or_false
+        - or source.umbra_keys_set.or_false
+    )
+
+    if (position.is_not_null && is_umbra_keys) {
+        const direct = emitUmbraKey({
+            emit,
+            map_or_set: value,
+            position,
+            is_set: source.umbra_keys_set.or_false,
+            proven: source.proven
+        })
+
+        return { emit: direct.emit, expression: direct.value }
+    }
 
     if (position.is_not_null) {
         const indexed = emitIndex({
@@ -56,6 +74,16 @@ export default function (in: Input): Output {
         }
 
         return { emit: indexed.emit, expression: indexed.value, convert: represented }
+    }
+
+    if (is_umbra_keys) {
+        return {
+            emit,
+            work: {
+                cursor: { source, index_target: value, raw: true },
+                operand: { id: requireRow(source.detail), layout: false }
+            }
+        }
     }
 
     const targeted = resolveTarget(emit, source, in)

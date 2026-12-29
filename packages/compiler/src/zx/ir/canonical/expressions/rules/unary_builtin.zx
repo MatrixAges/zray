@@ -270,6 +270,30 @@ export default function (in: Input): Output {
         return src == 1 && dst == 1
     }
 
+    if (in.operator == UnaryOperator.MapValues) {
+        return (
+            - src_kind == Kind.Map
+            - and dst_kind == Kind.List
+            - and in.table.first[dst_row] == in.table.second[src_row]
+        )
+    }
+
+    if (in.operator == UnaryOperator.MapKeys) {
+        return (
+            - src_kind == Kind.Map
+            - and dst_kind == Kind.List
+            - and in.table.first[dst_row] == in.table.first[src_row]
+        )
+    }
+
+    if (in.operator == UnaryOperator.SetValues) {
+        return (
+            - src_kind == Kind.Set
+            - and dst_kind == Kind.List
+            - and in.table.first[dst_row] == in.table.first[src_row]
+        )
+    }
+
     const dummy = dst_num == Numeric.Other || src_signed
 
     return dummy && false

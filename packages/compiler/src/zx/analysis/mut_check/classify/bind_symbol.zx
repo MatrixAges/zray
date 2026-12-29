@@ -1,4 +1,5 @@
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import { referenceType } from "@zx_ownership/ir"
 
@@ -107,12 +108,14 @@ function traceRoot(
         while: st => {
             const k = expressions.kinds[st.cur]
             const within = st.steps < expressions.kinds.length
+            const op = decodeUnaryOperator(expressions.rhs[st.cur])
 
             return match k {
                 ExpressionKind.Field => within,
                 ExpressionKind.TupleField => within,
                 ExpressionKind.Index => within,
                 ExpressionKind.OptionalValue => within,
+                ExpressionKind.Unary => within && isViewUnary(op),
                 _ => false
             }
         },
@@ -129,4 +132,14 @@ function traceRoot(
             }
         }
     })
+}
+
+function isViewUnary(op: UnaryOperator): bool {
+    return match op {
+        UnaryOperator.MapValues => true,
+        UnaryOperator.MapKeys => true,
+        UnaryOperator.SetValues => true,
+        UnaryOperator.StringBytes => true,
+        _ => false
+    }
 }

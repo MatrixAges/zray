@@ -28,7 +28,6 @@ import type {
     WorkerRequest as ParallelMapWorkerRequest
 } from "@/analysis/parallel_map/model"
 import type {
-    Outcome as TransformOutcome,
     SortWorker as TransformSortWorker
 } from "@/analysis/transform/execute/run_model"
 import type {
@@ -85,6 +84,7 @@ import type {
 } from "./string_append/model"
 import type {
     TransformInput,
+    TransformPending,
     TransformSort,
     TransformSortReply
 } from "./transform/model"
@@ -108,6 +108,7 @@ export type {
 } from "./string_append/model"
 export type {
     TransformInput,
+    TransformPending,
     TransformSort,
     TransformSortReply
 } from "./transform/model"
@@ -233,7 +234,7 @@ export enum PendingState {
     Object(ObjectCursor),
     Value(ValueOutput.Omit("emit")),
     Match(MatchCursor),
-    Transform(TransformOutcome),
+    Transform(TransformPending),
     Scope(ScopePending),
     Task(TaskWorkerPrepared),
     Invocation(InvocationPlan),

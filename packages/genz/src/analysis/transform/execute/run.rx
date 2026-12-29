@@ -1,4 +1,5 @@
 <Module>
+    <Type from="model" as="Transform" />
     <Type from="run_model" as="Run" />
 
     <Args in={Run.Request} out={Run.Dispatch} />
@@ -128,7 +129,7 @@
 
             <If on={$in.source.sort.is_not_null}>
                 <Call
-                    fn="inputs/sort_errors"
+                    fn="inputs.sortErrors"
                     in={[$in.source, $in.source.sort]}
                 />
 
@@ -139,10 +140,10 @@
                     in={[$in.source.ast.elements, $ctx.type_ids.source]}
                 />
 
-                <Call fn="../../state/list/selected" />
+                <Call fn="../../state/list.selected" />
 
                 <Call
-                    fn="inputs/sort"
+                    fn="inputs.sort"
                     in={[
                         $in.source,
                         $in.source.sort,
@@ -200,7 +201,7 @@
             />
 
             <Call
-                fn="inputs/local_parameters"
+                fn="inputs.localParameters"
                 in={[$in.source, $ctx.type_ids.source]}
             />
 
@@ -214,7 +215,8 @@
                         scope: {
                             source_type: $ctx.type_ids.source,
                             result_type: $ctx.type_ids.result,
-                            symbols: $ctx.symbols
+                            symbols: $ctx.symbols,
+                            umbra_source: Transform.UmbraSource.None
                         }
                     })
                 }}

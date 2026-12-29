@@ -98,6 +98,15 @@ export default function (in: Input): Output {
                     s.parts = s.parts.push("bytes").value
                     s.saw_bytes = true
                     s.cur = in.expressions.lhs[s.cur]
+                } else if (unary_op == UnaryOperator.MapValues) {
+                    s.parts = s.parts.push("values").value
+                    s.cur = in.expressions.lhs[s.cur]
+                } else if (unary_op == UnaryOperator.MapKeys) {
+                    s.parts = s.parts.push("keys").value
+                    s.cur = in.expressions.lhs[s.cur]
+                } else if (unary_op == UnaryOperator.SetValues) {
+                    s.parts = s.parts.push("values").value
+                    s.cur = in.expressions.lhs[s.cur]
                 } else {
                     s.done = true
                 }

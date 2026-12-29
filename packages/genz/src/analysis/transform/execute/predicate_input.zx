@@ -1,10 +1,14 @@
 import type { AstOrigin } from "ast_rows"
 import type { TransformKind } from "core/expression_table/kinds"
+import type { FilterFuseMode } from "../../collections/filter_fusion"
 import type { Input as Output } from "../../predicates/model"
 
 export type Input = [
     AstOrigin,
     TransformKind,
+    FilterFuseMode?,
+    u8[]?,
+    bool,
     u32,
     u32,
     u8[],
@@ -17,6 +21,9 @@ export default function (in: Input): Output {
     const [
         origin,
         kind,
+        fused_filter,
+        counter_name,
+        capture_reference,
         source,
         callback,
         label,
@@ -28,6 +35,9 @@ export default function (in: Input): Output {
     return {
         ...origin.pick("expression_base", "statement_base"),
         kind,
+        fused_filter,
+        counter_name,
+        capture_reference,
         source,
         callback,
         label,

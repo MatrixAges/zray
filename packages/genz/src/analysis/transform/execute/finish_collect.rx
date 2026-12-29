@@ -1,4 +1,5 @@
 <Module>
+    <Type from="model" as="Transform" />
     <Type from="rows" as="Rows" />
     <Type from="run_model" as="Run" />
 
@@ -19,7 +20,9 @@
         in={{
             ast: { ...$in.tail.source.ast, emit: $ctx.store_collection.emit },
             list: $in.tail.source.source_type,
-            symbol: $in.tail.source.element_symbol
+            symbol: $in.tail.source.element_symbol,
+            umbra_source: $in.tail.source.umbra_source,
+            force_bind: !$in.tail.map
         }}
     />
 
@@ -78,6 +81,10 @@
             $ctx.store_collection,
             $ctx.finalBases,
             $ctx.capture_element.name,
+            (
+                - $ctx.capture_element.binding.is_not_zero
+                - and $in.tail.source.umbra_source != Transform.UmbraSource.None
+            ),
             $in.tail.name,
             $ctx.elementRange,
             $ctx.outerRange

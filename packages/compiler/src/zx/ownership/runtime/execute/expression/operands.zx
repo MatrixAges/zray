@@ -182,24 +182,24 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        const child: u64 = in.machine.program.expressions.lhs[in.payload]
+        const exprs = in.machine.program.expressions
+        const child: u64 = exprs.lhs[in.payload]
+        const is_unary = in.kind == ExpressionKind.Unary
+        const op = decodeUnary(exprs.rhs[in.payload])
 
-        const array = match in.kind {
-            ExpressionKind.Unary =>
-                decodeUnary(
-                    in.machine.program.expressions.rhs[in.payload]
-                ) == UnaryOperator.ArrayWithCapacity,
-            _ => false
+        const action = match {
+            is_unary && op == UnaryOperator.ArrayWithCapacity => WorkAction.ArrayResult,
+            in.kind == ExpressionKind.AwaitTask => WorkAction.Borrowed,
+            is_unary && op == UnaryOperator.MapValues => WorkAction.Borrowed,
+            is_unary && op == UnaryOperator.MapKeys => WorkAction.Borrowed,
+            is_unary && op == UnaryOperator.SetValues => WorkAction.Borrowed,
+            _ => WorkAction.Copy
         }
 
         const work = push({
             work: in.machine.work,
             frame: {
-                action: match {
-                    array => WorkAction.ArrayResult,
-                    in.kind == ExpressionKind.AwaitTask => WorkAction.Borrowed,
-                    _ => WorkAction.Copy
-                },
+                action,
                 subject: 0,
                 moving: false,
                 index: 0

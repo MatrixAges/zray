@@ -4,13 +4,19 @@ import {
     BinaryOperator,
     CollectionKind,
     ExpressionKind,
+    TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import {
+    isFusedFilterTransform,
+    isTier1UmbraView
+} from "@/analysis/collections/filter_fusion"
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
+import decodeTransformKind from "@expr_decode/transform_kind"
 import decodeUnaryOperator from "@expr_decode/unary_operator"
 
 import type { Expressions } from "core/expression_table/model"
@@ -98,7 +104,41 @@ function needsArena(exprs: Expressions, externals: u32?[], entry: bool): bool {
         ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[pos]) {
             UnaryOperator.Copy => true,
             UnaryOperator.ArrayWithCapacity => true,
+            UnaryOperator.MapKeys => !isTier1UmbraView({
+                rows: exprs.pick(
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                unary_id: pos.trunc_u32
+            }),
+            UnaryOperator.SetValues => !isTier1UmbraView({
+                rows: exprs.pick(
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                unary_id: pos.trunc_u32
+            }),
             _ => false
+        },
+        ExpressionKind.Transform => match decodeTransformKind(
+            exprs.extra[exprs.lhs[pos]]
+        ) {
+            TransformKind.Every => false,
+            TransformKind.Some => false,
+            TransformKind.Filter => !isFusedFilterTransform({
+                rows: exprs.pick(
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                filter_id: pos.trunc_u32
+            }),
+            _ => true
         },
         ExpressionKind.Binary =>
             decodeBinaryOperator(exprs.rhs[pos]) == BinaryOperator.ArrayFilled,

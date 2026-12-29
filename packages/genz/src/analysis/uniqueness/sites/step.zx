@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import { Role } from "../order"
 import { StepKind } from "./model"
@@ -156,6 +157,11 @@ export default function (in: Input): Output {
     const push_proj = is_field && source.expressions.lhs[payload] == frame.node
     const push_opt = target == ExpressionKind.OptionalValue
 
+    const is_unary_child = (
+        - target == ExpressionKind.Unary
+        - and source.expressions.lhs[payload] == frame.node
+    )
+
     if (push_proj || push_opt) {
         const next_first = in.walk.consumers.first[parent_index]
         const next_end = in.walk.consumers.first[parent_index + 1]
@@ -194,6 +200,33 @@ export default function (in: Input): Output {
         }
     }
 
+    if (is_unary_child) {
+        const view_op = decodeUnaryOperator(source.expressions.rhs[payload])
+
+        if (isViewUnary(view_op)) {
+            const next_first = in.walk.consumers.first[parent_index]
+            const next_end = in.walk.consumers.first[parent_index + 1]
+
+            if (next_first < next_end) {
+                return {
+                    kind: StepKind.Push,
+                    frame: {
+                        ...path,
+                        node: parent,
+                        end: next_end,
+                        delta: frame.delta,
+                        lo: integers.narrowSigned(base_window.first),
+                        hi: integers.narrowSigned(base_window.last)
+                    },
+                    cursor: next_first,
+                    first: 0,
+                    end: 0,
+                    site: empty_site
+                }
+            }
+        }
+    }
+
     if (target == ExpressionKind.Length) {
         return none
     }
@@ -216,5 +249,15 @@ export default function (in: Input): Output {
             parent,
             role
         }
+    }
+}
+
+function isViewUnary(op: UnaryOperator): bool {
+    return match op {
+        UnaryOperator.MapValues => true,
+        UnaryOperator.MapKeys => true,
+        UnaryOperator.SetValues => true,
+        UnaryOperator.StringBytes => true,
+        _ => false
     }
 }

@@ -19,7 +19,7 @@ export default function (in: Input): Output {
         outer
     ] = in
 
-    const { expressions, forms, stop, decision, main, valid } = predicate
+    const { expressions, forms, stop, decision, main, variables, valid } = predicate
 
     return {
         emit,
@@ -30,6 +30,7 @@ export default function (in: Input): Output {
         step: decision,
         outer,
         result: main,
+        variables,
         ownership: AstPayloadOwnership.BorrowingText,
         valid
     }

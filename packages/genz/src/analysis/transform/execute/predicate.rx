@@ -31,15 +31,21 @@
         in={{
             ast: { ...$in.source.ast, emit: $ctx.context.emit },
             list: $in.source.source_type,
-            symbol: $in.source.element_symbol
+            symbol: $in.source.element_symbol,
+            umbra_source: $in.source.umbra_source
         }}
+    />
+
+    <Call
+        fn="predicate_counter"
+        in={{ emit: $ctx.capture_element.state, fused_filter: $in.source.fused_filter }}
     />
 
     <Task name="outer_block" out={$ctx.collectSpans}>
         <Call
             fn="rows.collectSpans"
             in={{
-                emit: $ctx.capture_element.state,
+                emit: $ctx.predicate_counter.emit,
                 starts: [],
                 counts: [],
                 parts: [$in.bound.span, $ctx.context.span],
@@ -74,6 +80,12 @@
         in={[
             $ctx.readOrigin,
             $in.source.kind,
+            $in.source.fused_filter,
+            $ctx.predicate_counter.name,
+            (
+                - $ctx.capture_element.binding.is_not_zero
+                - and $in.source.umbra_source != Transform.UmbraSource.None
+            ),
             $in.bound.root,
             $in.callback,
             $in.block_name,

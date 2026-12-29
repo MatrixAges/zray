@@ -910,6 +910,25 @@ pub fn build(b: *std.Build) void {
 
     map_set_step.dependOn(&b.addRunArtifact(s4b1_map_set_test).step);
 
+    const cm2_views_mod = b.createModule(.{
+        .root_source_file = b.path("tests/collections/columnar_map_views_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+        },
+    });
+
+    const cm2_views_test = b.addTest(.{
+        .name = "columnar-map-views-tests",
+        .root_module = cm2_views_mod,
+    });
+
+    map_set_step.dependOn(&b.addRunArtifact(cm2_views_test).step);
+
     const bt16_step = b.step("test-bt16", "Validate BT-16 Map O(1) swap-remove, reserveExclusive inline push, and 8-bit MSD radix sort");
 
     const bt16_mod = b.createModule(.{

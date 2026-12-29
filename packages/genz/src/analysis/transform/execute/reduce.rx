@@ -45,7 +45,8 @@
         in={{
             ast: { ...$in.ast, emit: $ctx.convertCallback.emit },
             list: $in.source_type,
-            symbol: $in.element_symbol
+            symbol: $in.element_symbol,
+            umbra_source: $in.umbra_source
         }}
     />
 
@@ -117,7 +118,7 @@
         />
     </Task>
 
-    <Call fn="../../tasks/worker/execute/reference" in={$ctx.task.combined_block.span} />
+    <Call fn="../../tasks/worker/execute.reference" in={$ctx.task.combined_block.span} />
 
     <Call
         fn="split_reduce_spans"
@@ -141,6 +142,10 @@
             $ctx.convertInitial.value.root,
             $ctx.convertCallback.value.root,
             $ctx.capture_element.name,
+            (
+                - $ctx.capture_element.binding.is_not_zero
+                - and $in.umbra_source != Transform.UmbraSource.None
+            ),
             $ctx.block_name.name,
             $ctx.enteredRange,
             $ctx.outerRange

@@ -5,6 +5,7 @@ import { BinaryOperator, UnaryOperator } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
 import { Operation } from "@zx_modules/intrinsic"
+import { construct } from "^analyzer/types"
 
 import { binary } from "../../operators"
 import { bindings, finish } from "../../utilities"
@@ -66,7 +67,7 @@ export default function (in: Input): Output {
     const is_map_or_set = in.type_row.kind == Kind.Map || in.type_row.kind == Kind.Set
 
     if (is_map_or_set) {
-        return unhandled
+        return mapOrSetView(in)
     }
 
     if (in.name.text == "is_single") {
@@ -279,4 +280,50 @@ function isStandardSource(file_name: string): bool {
     )
 
     return standard && bytes.indexOfText(path, 0, "/../").is_null
+}
+
+function mapOrSetView(req: Request): Outcome {
+    const unhandled: Outcome = { handled: false, result: { state: req.state, value: 0 } }
+    const is_map_values = req.type_row.kind == Kind.Map && req.name.text == "values"
+    const is_map_keys = req.type_row.kind == Kind.Map && req.name.text == "keys"
+    const is_set_values = req.type_row.kind == Kind.Set && req.name.text == "values"
+    const supported = is_map_values || is_map_keys || is_set_values
+
+    if (!supported) {
+        return unhandled
+    }
+
+    const elem_type = is_map_values ? req.type_row.second : req.type_row.first
+
+    const op = match {
+        is_map_values => UnaryOperator.MapValues,
+        is_map_keys => UnaryOperator.MapKeys,
+        _ => UnaryOperator.SetValues
+    }
+
+    const list_type = construct({
+        state: req.state,
+        span: req.span,
+        candidate: {
+            kind: Kind.List,
+            first: elem_type,
+            second: 0,
+            label: "",
+            children: [],
+            fields: { names: [], types: [] },
+            names: []
+        }
+    })
+
+    if (list_type.state.diagnostic.message.is_not_empty) {
+        return { handled: true, result: { state: list_type.state, value: 0 } }
+    }
+
+    return unaryEmit({
+        state: list_type.state,
+        target: req.target,
+        type_id: list_type.id,
+        operator: op,
+        span: req.span
+    })
 }

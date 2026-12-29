@@ -123,12 +123,18 @@
             </Case>
 
             <Case value={Parallel.PendingState.Transform}>
-                <Call fn="transform/direct" in={$in.omit("emit")} />
+                <Call
+                    fn="transform/resume"
+                    in={{
+                        evaluation: $in.omit("emit"),
+                        pending: $in.resume.pending.Transform
+                    }}
+                />
 
-                <If on={$ctx.direct.is_not_null}>
+                <If on={$ctx.resume.is_not_null}>
                     <Call
                         module="transform/run"
-                        in={{ eval: $in.omit("transform"), transform: $ctx.direct }}
+                        in={{ eval: $in.omit("transform"), transform: $ctx.resume }}
                     />
 
                     <Return value={$ctx.run} />

@@ -80,6 +80,8 @@ export default function (in: Input): Output {
                 ) {
                     UnaryOperator.Copy => true,
                     UnaryOperator.ArrayWithCapacity => true,
+                    UnaryOperator.MapKeys => true,
+                    UnaryOperator.SetValues => true,
                     _ => false
                 },
                 ExpressionKind.Binary =>
@@ -185,7 +187,15 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Unary) {
                 const op = decodeUnaryOperator(state.expressions.rhs[state.row])
 
-                if (op == UnaryOperator.Copy || op == UnaryOperator.ArrayWithCapacity) {
+                const alloc_unary = match op {
+                    UnaryOperator.Copy => true,
+                    UnaryOperator.ArrayWithCapacity => true,
+                    UnaryOperator.MapKeys => true,
+                    UnaryOperator.SetValues => true,
+                    _ => false
+                }
+
+                if (alloc_unary) {
                     state.has_candidate = true
                 }
             } else if (kind == ExpressionKind.Binary) {

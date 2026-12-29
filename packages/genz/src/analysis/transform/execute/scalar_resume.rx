@@ -79,7 +79,13 @@
             ...$in.source.pick("ast", "target"),
             source_type: $in.cursor.scope.source_type,
             value: $in.value,
-            selected_in_place: $ctx.in_place_eligible && $ctx.selected
+            selected_in_place:
+                (
+                    - $ctx.in_place_eligible
+                    - and $ctx.selected
+                    - and $in.cursor.scope.umbra_source == Transform.UmbraSource.None
+                ),
+            umbra_source: $in.cursor.scope.umbra_source
         }}
     />
 
@@ -87,6 +93,7 @@
         on={(
             - $in.source.kind == Transform.TransformKind.Every
             - or $in.source.kind == Transform.TransformKind.Some
+            - or $in.source.fused_filter.is_not_null
         )}
     >
         <Call

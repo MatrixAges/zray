@@ -3,15 +3,38 @@ import { TransformKind } from "core/expression_table/kinds"
 
 import { initialize as context } from "../../ast/context"
 import { empty } from "../../ast/statements"
+import { FilterFuseMode } from "../collections/filter_fusion"
 
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const is_count = in.fused_filter == FilterFuseMode.Count
+    const is_empty = in.fused_filter == FilterFuseMode.IsEmpty
+    const is_not_empty = in.fused_filter == FilterFuseMode.IsNotEmpty
+    const every = in.kind == TransformKind.Every && in.fused_filter.is_null
     const base: u64 = in.statement_base
-    const loop_start = base + 1
+    const loop_start = is_count ? base : base + 1
     const decision_start = loop_start + in.element_count
     const outer_start = decision_start + 1
     const main_start = outer_start + in.outer_count
+
+    const stop_value = match {
+        is_empty => false,
+        is_not_empty => true,
+        _ => !every
+    }
+
+    const compare_value = match {
+        is_empty => false,
+        is_not_empty => false,
+        _ => every
+    }
+
+    const complete_value = match {
+        is_empty => true,
+        is_not_empty => false,
+        _ => every
+    }
 
     return {
         source: in,
@@ -22,7 +45,10 @@ export default function (in: Input): Output {
             field_base: 0,
             serial: 0
         }),
-        identity: in.kind == TransformKind.Every,
+        is_count,
+        stop_value,
+        compare_value,
+        complete_value,
         loop_start: integers.narrow(loop_start),
         decision_start: integers.narrow(decision_start),
         outer_start: integers.narrow(outer_start),

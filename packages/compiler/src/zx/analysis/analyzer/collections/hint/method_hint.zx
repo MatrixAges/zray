@@ -20,7 +20,13 @@ export type Input = {
     kind: TransformOp
 }
 
-export type Output = { expected?: u32, projection?: u64, from_field: bool }
+export type Output = {
+    expected?: u32,
+    projection?: u64,
+    from_field: bool,
+    fused_kind?: TransformOp,
+    consume_outer_field: bool
+}
 
 export default function (in: Input): Output {
     const transformed = (
@@ -34,7 +40,13 @@ export default function (in: Input): Output {
     )
 
     if (!transformed) {
-        return { expected: in.expected, projection: null, from_field: false }
+        return {
+            expected: in.expected,
+            projection: null,
+            from_field: false,
+            fused_kind: null,
+            consume_outer_field: false
+        }
     }
 
     const slot: u64 = in.kind == TransformOp.Reduce ? 1 : 0
@@ -66,7 +78,9 @@ export default function (in: Input): Output {
                             _ => null
                         },
                         projection: value.integer,
-                        from_field: false
+                        from_field: false,
+                        fused_kind: null,
+                        consume_outer_field: false
                     }
                 }
             }
@@ -92,11 +106,29 @@ export default function (in: Input): Output {
             })
 
             if (field_name.text == "value") {
-                return { expected: null, projection: 0, from_field: true }
+                const fused = match {
+                    in.kind == TransformOp.Filter =>
+                        detectOuterFilterFuse(in.work, field_id),
+                    _ => null
+                }
+
+                return {
+                    expected: null,
+                    projection: 0,
+                    from_field: true,
+                    fused_kind: fused,
+                    consume_outer_field: fused.is_not_null
+                }
             }
 
             if (field_name.text == "part") {
-                return { expected: null, projection: 1, from_field: true }
+                return {
+                    expected: null,
+                    projection: 1,
+                    from_field: true,
+                    fused_kind: null,
+                    consume_outer_field: false
+                }
             }
         }
     }
@@ -104,7 +136,13 @@ export default function (in: Input): Output {
     const hint = payload({ types: in.work.state.types, expected: in.expected })
 
     if (hint.is_null) {
-        return { expected: null, projection: null, from_field: false }
+        return {
+            expected: null,
+            projection: null,
+            from_field: false,
+            fused_kind: null,
+            consume_outer_field: false
+        }
     }
 
     const tables = {
@@ -115,7 +153,13 @@ export default function (in: Input): Output {
     const target = row({ tables, id: hint })
 
     if (target.kind != Kind.Tuple || target.second != 2) {
-        return { expected: null, projection: null, from_field: false }
+        return {
+            expected: null,
+            projection: null,
+            from_field: false,
+            fused_kind: null,
+            consume_outer_field: false
+        }
     }
 
     const table = target.delta ? tables.delta : tables.base
@@ -123,6 +167,44 @@ export default function (in: Input): Output {
     return {
         expected: table.children[target.first + slot],
         projection: null,
-        from_field: false
+        from_field: false,
+        fused_kind: null,
+        consume_outer_field: false
+    }
+}
+
+function detectOuterFilterFuse(work: Work, value_field_id: u64): TransformOp? {
+    const actions = work.frames.actions
+    const singles = work.frames.singles
+
+    if (actions.length < 2 || singles.length < 2) {
+        return null
+    }
+
+    if (actions[actions.length - 2] != Action.Field) {
+        return null
+    }
+
+    const outer_id = singles[singles.length - 2]
+
+    if (outer_id == max_u32) {
+        return null
+    }
+
+    if (work.source.tree.nodes[outer_id].first != value_field_id) {
+        return null
+    }
+
+    const outer_name = readName({
+        source: work.source,
+        kind: NameKind.Expression,
+        index: outer_id
+    })
+
+    return match outer_name.text {
+        "length" => TransformOp.FilterCount,
+        "is_not_empty" => TransformOp.Some,
+        "is_empty" => TransformOp.FilterEmpty,
+        _ => null
     }
 }

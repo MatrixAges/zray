@@ -38,7 +38,9 @@ export default function (in: Input): Output {
         kind
     })
 
-    const tuple_result = match kind {
+    const effective_kind = hint.fused_kind ?? kind
+
+    const tuple_result = match effective_kind {
         TransformOp.Map => true,
         TransformOp.Filter => true,
         TransformOp.Reduce => true,
@@ -55,14 +57,20 @@ export default function (in: Input): Output {
             })
     }
 
-    const singles = match {
+    const singles_1 = match {
         hint.projection.is_not_null && hint.from_field =>
             work.frames.singles.with(work.frames.singles.length - 1, max_u32),
         _ => work.frames.singles
     }
 
+    const singles = match {
+        hint.consume_outer_field =>
+            singles_1.with(singles_1.length - 2, max_u32),
+        _ => singles_1
+    }
+
     return transform({
-        projection: hint.projection,
+        projection: hint.consume_outer_field ? null : hint.projection,
         tuple_result,
         work: {
             ...work,
@@ -71,7 +79,7 @@ export default function (in: Input): Output {
             frames.singles: singles
         },
         node: frame.node,
-        kind,
+        kind: effective_kind,
         target: work.value,
         expected: hint.expected,
         arguments: items({

@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const prior: Outcome? = match {
         resume.is_not_null && resume.pending.is_not_null =>
             match resume.pending {
-                PendingState.Transform(value) => value,
+                PendingState.Transform(value) => value.outcome,
                 _ => null
             },
         _ => null
@@ -99,7 +99,8 @@ export default function (in: Input): Output {
             index: e.references.state,
             parameters: t.parameters,
             kind: t.kind,
-            id: e.id,
+            fused_filter: t.fused_filter,
+            id: t.filter_id ?? e.id,
             target: t.target,
             reusable: t.reusable,
             scratch: t.scratch,

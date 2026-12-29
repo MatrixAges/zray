@@ -7,6 +7,7 @@ import {
     comptime as comptimeExpr,
     constSlice,
     emptyObject,
+    errdefer,
     expressionStatement,
     field,
     identifier,
@@ -29,6 +30,7 @@ import {
     asType,
     bindConst,
     bindVar,
+    callId,
     errorUnion,
     ifElseStmt,
     ifStmt,
@@ -37,6 +39,8 @@ import {
     whileStmt,
     wrapper
 } from "@runtime_ast/mut"
+
+import emitFreeKeysOwnedPartial from "./col_keys_owned_cleanup"
 
 import type { State as RuntimeState } from "@/analysis/runtime_ast"
 import type { Symbols } from "../model"
@@ -54,6 +58,9 @@ export default function colKeysOwned(mut s: RuntimeState, symbols: Symbols): voi
     )
 
     const str_ty = constSlice(s.context, symbols.u8_prim)
+
+    emitFreeKeysOwnedPartial(mut s, symbols, { alloc_ty, str_ty })
+
     const self_len = field(s.context, symbols.self_id, "len")
     const self_keys = field(s.context, symbols.self_id, "keys")
     const out_id = identifier(s.context, "out")
@@ -227,6 +234,14 @@ export default function colKeysOwned(mut s: RuntimeState, symbols: Symbols): voi
     })
 
     bindVar(s.context, { name: "i", type_expr: symbols.usize_prim, value: symbols.zero })
+
+    const cleanup_call = callId(
+        s.context,
+        "freeKeysOwnedPartial",
+        [symbols.allocator, out_id, i_id]
+    )
+
+    errdefer(s.context, cleanup_call)
 
     whileStmt(s.context, {
         condition: binary(

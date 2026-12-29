@@ -79,11 +79,22 @@ export default function (in: Input): Output {
         })
     }
 
+    const is_umbra_keys = (
+        - source.umbra_keys_map.or_false
+        - or source.umbra_keys_set.or_false
+    )
+
     const projecting = action == ReadAction.Field || action == ReadAction.TupleField
     const list_read = action == ReadAction.Index || action == ReadAction.Length
 
     const projection_needed = projecting || list_read
-    const allow_raw = value.is_null && !source.iteration && projection_needed
+
+    const allow_raw = (
+        - value.is_null
+        - and !source.iteration
+        - and projection_needed
+        - and !is_umbra_keys
+    )
 
     const planned = match {
         cursor.path.is_not_null => cursor.path.source,

@@ -16,7 +16,15 @@
 
     <Call module="@/analysis/transform/execute/run" />
 
-    <Call fn="dispatch" />
+    <Call
+        fn="dispatch"
+        in={{
+            emit: $ctx.run.emit,
+            outcome: $ctx.run.outcome,
+            filter_id: $in.transform.filter_id,
+            fused_filter: $in.transform.fused_filter
+        }}
+    />
 
     <Return value={$ctx.dispatch} />
 </Module>

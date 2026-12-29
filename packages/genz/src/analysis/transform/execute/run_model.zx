@@ -11,7 +11,7 @@ import type {
     Prepared as SortWorkerPrepared
 } from "../../sorting/worker/execute/step_model"
 import type { WorkerState } from "../../tasks/worker/execute"
-import type { Ast, Collection, Input, Symbols } from "./model"
+import type { Ast, Collection, Input, Symbols, UmbraSource } from "./model"
 
 export type { StatementValue } from "ast_rows"
 
@@ -40,7 +40,12 @@ export type CollectionPrepared = { emit: EmitState, tail: CollectionTail }
 
 export type FinishCollection = { emit: EmitState, tail: CollectionTail }
 
-export type Scope = { source_type: u32, result_type: u32, symbols: Symbols }
+export type Scope = {
+    source_type: u32,
+    result_type: u32,
+    symbols: Symbols,
+    umbra_source: UmbraSource
+}
 
 export type Scoped = { source: Input, scope: Scope }
 

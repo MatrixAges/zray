@@ -96,3 +96,31 @@ test "positive analyze: coalesce preserves empty list literal, integer literal, 
         \\}
     , null);
 }
+
+test "positive analyze: Map.values, Map.keys, Set.values borrowed views and filter" {
+    try h.analyzeCase(
+        \\export type Input = { m: Map<string, u64>, s: Set<u32> }
+        \\export type Output = { vals: u64[], keys: string[], svals: u32[], pos: u64 }
+        \\export default function (in: Input): Output {
+        \\  const vals = in.m.values
+        \\  const keys = in.m.keys
+        \\  const svals = in.s.values
+        \\  const pos = in.m.values.filter(v => v > 0).value.length
+        \\  return { vals, keys, svals, pos }
+        \\}
+    , null);
+}
+
+test "positive analyze: Map.values.length released before mut map projection" {
+    try h.analyzeCase(
+        \\export type Input = { m: Map<string, u64> }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\  const m = copy(in.m)
+        \\  const n = m.values.length
+        \\  mut slot = m.get("a") ?? 0
+        \\  slot += 1
+        \\  return n + slot
+        \\}
+    , null);
+}

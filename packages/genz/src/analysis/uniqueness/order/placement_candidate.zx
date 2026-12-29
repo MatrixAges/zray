@@ -8,7 +8,13 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { kind_fixed_array, scalar_void } from "core/type_table/const"
+import {
+    kind_fixed_array,
+    kind_list,
+    kind_scalar,
+    scalar_string,
+    scalar_void
+} from "core/type_table/const"
 
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
@@ -20,6 +26,7 @@ import callEligible from "./placement_call"
 import { func_escape, func_local } from "./placement_const"
 import storageFree from "./placement_storage_free"
 
+import type { Table } from "core/type_table/model"
 import type { Source } from "./placement_model"
 import type { Plan } from "./plan"
 
@@ -167,6 +174,8 @@ export default function (in: Input): Output {
             _ => match decodeUnaryOperator(expressions.rhs[row]) {
                 UnaryOperator.Copy => true,
                 UnaryOperator.ArrayWithCapacity => true,
+                UnaryOperator.MapKeys => isStringList(types, type_id),
+                UnaryOperator.SetValues => isStringList(types, type_id),
                 _ => false
             }
         },
@@ -275,4 +284,20 @@ function callHasMut(source: Source, callee: u32): bool {
         - callee < source.functions.mut_masks.length
         - and source.functions.mut_masks[callee].is_not_zero
     ))
+}
+
+function isStringList(types: Table, type_id: u32): bool {
+    const tid: u64 = type_id
+
+    if (tid >= types.kinds.length || types.kinds[tid] != kind_list) {
+        return false
+    }
+
+    const elem: u64 = types.first[tid]
+
+    return (
+        - elem < types.kinds.length
+        - and types.kinds[elem] == kind_scalar
+        - and types.first[elem] == scalar_string
+    )
 }

@@ -1,0 +1,33 @@
+import { detectFusedFilter } from "@/analysis/collections/filter_fusion"
+
+import direct from "./direct"
+
+import type { Evaluation, TransformInput } from "../model"
+
+export type Input = Evaluation.Omit("emit")
+
+export type Output = TransformInput?
+
+export default function (in: Input): Output {
+    const fused = detectFusedFilter({
+        rows: in.expressions.pick(
+            "kinds",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        id: in.id
+    })
+
+    if (fused.is_null) {
+        return null
+    }
+
+    const base = direct({ ...in, id: fused.filter_id })
+
+    if (base.is_null) {
+        return null
+    }
+
+    return { ...base, filter_id: fused.filter_id, fused_filter: fused.mode }
+}

@@ -163,6 +163,9 @@ pub const UnaryOperator = if (Layouts != void) Layouts.UnaryOperator else enum {
     IntTrunc,
     FloatTryInt,
     Throw,
+    MapValues,
+    MapKeys,
+    SetValues,
 };
 
 pub const BinaryOperator = if (Layouts != void) Layouts.BinaryOperator else enum {
@@ -319,7 +322,7 @@ pub const Validation = struct {
                     continue;
                 },
                 .Unary => {
-                    if (rhs > @backingInt(UnaryOperator.Throw)) return false;
+                    if (rhs > @backingInt(UnaryOperator.SetValues)) return false;
 
                     continue;
                 },

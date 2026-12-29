@@ -64,6 +64,19 @@
         </If>
     </If>
 
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Length}>
+        <Call fn="transform/fused" in={$in.omit("emit")} />
+
+        <If on={$ctx.fused.is_not_null}>
+            <Call
+                module="transform/run"
+                in={{ eval: $in.omit("transform"), transform: $ctx.fused }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
+    </If>
+
     <If
         on={(
             - $in.collection_layout.is_not_null

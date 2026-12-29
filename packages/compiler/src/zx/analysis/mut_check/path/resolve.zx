@@ -1,5 +1,6 @@
 import decodeU64 from "core/expression_table/decode/u64"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
 import { RootClass, SegmentKind } from "../model"
@@ -45,6 +46,12 @@ export default function (in: Input): Output {
 
             if (k == ExpressionKind.OptionalValue || k == ExpressionKind.MutRef) {
                 st.cur = lhs
+            } else if (k == ExpressionKind.Unary) {
+                if (isViewUnary(decodeUnaryOperator(rhs))) {
+                    st.cur = lhs
+                } else {
+                    st.done = true
+                }
             } else if (k == ExpressionKind.MutProject) {
                 const first: u64 = lhs
 
@@ -208,4 +215,14 @@ function formatPath(arg: {
         },
         return: st => st.text
     })
+}
+
+function isViewUnary(op: UnaryOperator): bool {
+    return match op {
+        UnaryOperator.MapValues => true,
+        UnaryOperator.MapKeys => true,
+        UnaryOperator.SetValues => true,
+        UnaryOperator.StringBytes => true,
+        _ => false
+    }
 }

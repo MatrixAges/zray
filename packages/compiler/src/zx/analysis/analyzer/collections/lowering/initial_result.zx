@@ -43,10 +43,20 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.kind == TransformOp.Every || in.kind == TransformOp.Some) {
+    if (in.kind == TransformOp.FilterCount) {
+        return integer({ state: in.state, value: 0, span: in.span })
+    }
+
+    const is_bool_pred = (
+        - in.kind == TransformOp.Every
+        - or in.kind == TransformOp.Some
+        - or in.kind == TransformOp.FilterEmpty
+    )
+
+    if (is_bool_pred) {
         return boolean({
             state: in.state,
-            value: in.kind == TransformOp.Every,
+            value: in.kind != TransformOp.Some,
             span: in.span
         })
     }

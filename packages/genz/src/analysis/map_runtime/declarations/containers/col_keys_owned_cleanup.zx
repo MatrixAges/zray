@@ -1,0 +1,125 @@
+import { stmtPos } from "@/analysis/runtime_ast"
+import {
+    assignment,
+    binary,
+    expressionStatement,
+    field,
+    identifier,
+    integer,
+    subscript
+} from "@/ast/emit"
+import { ExpressionsBinaryOperator as O, ExpressionsKind as K } from "@/printer/model"
+import {
+    addFn,
+    bindConst,
+    bindVar,
+    ifStmt,
+    methodCall,
+    whileStmt,
+    wrapper
+} from "@runtime_ast/mut"
+
+import type { State as RuntimeState } from "@/analysis/runtime_ast"
+import type { Symbols } from "../model"
+
+export default function emitFreeKeysOwnedPartial(
+    mut s: RuntimeState,
+    symbols: Symbols,
+    spec: { alloc_ty: u32, str_ty: u32 }
+): void {
+    const out_ty = wrapper(s, K.MutableSlice, spec.str_ty)
+    const out_id = identifier(s.context, "out")
+    const filled_id = identifier(s.context, "filled")
+    const j_id = identifier(s.context, "j")
+    const item_id = identifier(s.context, "item")
+    const item_len = field(s.context, item_id, "len")
+    const twelve = integer(s.context, 12)
+
+    const free_item = methodCall(
+        s.context,
+        symbols.allocator,
+        "free",
+        [item_id]
+    )
+
+    const free_y = stmtPos(s)
+
+    expressionStatement(s.context, free_item)
+
+    const free_yc = stmtPos(s) - free_y
+
+    const lp_b = stmtPos(s)
+
+    bindConst(s.context, { name: "item", value: subscript(s.context, out_id, j_id) })
+
+    const gt_zero = binary(
+        s.context,
+        O.Greater,
+        item_len,
+        symbols.zero
+    )
+
+    const le_twelve = binary(
+        s.context,
+        O.LessEqual,
+        item_len,
+        twelve
+    )
+
+    const cond = binary(
+        s.context,
+        O.LogicalAnd,
+        gt_zero,
+        le_twelve
+    )
+
+    ifStmt(s.context, { condition: cond, yes_start: free_y, yes_count: free_yc })
+
+    const next_j = binary(
+        s.context,
+        O.Add,
+        j_id,
+        symbols.one
+    )
+
+    assignment(s.context, j_id, next_j)
+
+    const lp_bc = stmtPos(s) - lp_b
+    const fn_s = stmtPos(s)
+
+    bindVar(s.context, { name: "j", type_expr: symbols.usize_prim, value: symbols.zero })
+
+    const lt_filled = binary(
+        s.context,
+        O.Less,
+        j_id,
+        filled_id
+    )
+
+    whileStmt(s.context, { condition: lt_filled, body_start: lp_b, body_count: lp_bc })
+
+    const free_out = methodCall(
+        s.context,
+        symbols.allocator,
+        "free",
+        [out_id]
+    )
+
+    expressionStatement(s.context, free_out)
+
+    const fn_c = stmtPos(s) - fn_s
+
+    addFn(s, {
+        name: "freeKeysOwnedPartial",
+        params: [
+            { name: "allocator", value: spec.alloc_ty },
+            { name: "out", value: out_ty },
+            { name: "filled", value: symbols.usize_prim }
+        ],
+        return_type: symbols.void_prim,
+        body_start: fn_s,
+        body_count: fn_c,
+        inlined: true,
+        exported: false
+    })
+}

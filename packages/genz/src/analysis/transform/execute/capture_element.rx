@@ -1,8 +1,17 @@
 <Module>
     <Type from="model" as="Transform" />
-    <Type from="../../state/elements/execute_model" as="Element" />
+    <Type from="../../state/elements" as="Element" />
 
     <Args in={Transform.ElementCapture} out={Element.Published} />
+
+    <If
+        on={($in.umbra_source ?? Transform.UmbraSource.None) !=
+            Transform.UmbraSource.None}
+    >
+        <Call fn="umbra_capture" in={$in} />
+
+        <Return value={$ctx.umbra_capture} />
+    </If>
 
     <Call fn="capture_request" in={$in} />
 

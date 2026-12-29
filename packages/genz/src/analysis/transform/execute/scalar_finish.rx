@@ -12,6 +12,7 @@
                     ...$in.source.pick(
                         "ast",
                         "kind",
+                        "fused_filter",
                         "target",
                         "body_expr"
                     ),
@@ -21,7 +22,8 @@
                         "context_name",
                         "context_type"
                     ),
-                    source_type: $in.cursor.scope.source_type
+                    source_type: $in.cursor.scope.source_type,
+                    umbra_source: $in.cursor.scope.umbra_source
                 },
                 bound: $in.bound,
                 block_name: $in.cursor.predicate_name,
@@ -62,7 +64,8 @@
                 source: $in.bound,
                 callback: $in.callback,
                 initial_value: $ctx.require_row,
-                layout: $in.cursor.layout
+                layout: $in.cursor.layout,
+                umbra_source: $in.cursor.scope.umbra_source
             }}
         />
 
@@ -106,7 +109,8 @@
             source_extra_span: $in.cursor.source_extra_span,
             source: $in.bound,
             callback: $in.callback,
-            context_value: $in.initial
+            context_value: $in.initial,
+            umbra_source: $in.cursor.scope.umbra_source
         }}
     />
 

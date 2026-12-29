@@ -8,8 +8,19 @@ import {
     TransformKind,
     UnaryOperator
 } from "core/expression_table/kinds"
-import { kind_aligned_slice, kind_fixed_array, kind_vector } from "core/type_table/const"
+import {
+    kind_aligned_slice,
+    kind_fixed_array,
+    kind_list,
+    kind_scalar,
+    kind_vector,
+    scalar_string
+} from "core/type_table/const"
 
+import {
+    isFusedFilterTransform,
+    isTier1UmbraView
+} from "@/analysis/collections/filter_fusion"
 import decodeBinaryOperator from "@expr_decode/binary_operator"
 import decodeCollectionKind from "@expr_decode/collection_kind"
 import decodeSystemOpKind from "@expr_decode/system_op_kind"
@@ -44,7 +55,15 @@ export default function (in: Input): Output {
             exprs.extra[exprs.lhs[row]]
         ) {
             TransformKind.Map => true,
-            TransformKind.Filter => true,
+            TransformKind.Filter => !isFusedFilterTransform({
+                rows: exprs.pick(
+                    "kinds",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ),
+                filter_id: row.trunc_u32
+            }),
             TransformKind.Sort => true,
             TransformKind.ParallelMap => true,
             _ => false
@@ -84,6 +103,8 @@ export default function (in: Input): Output {
         ExpressionKind.Unary => match decodeUnaryOperator(exprs.rhs[row]) {
             UnaryOperator.Copy => true,
             UnaryOperator.ArrayWithCapacity => true,
+            UnaryOperator.MapKeys => allocatingUmbraView(types, exprs, row),
+            UnaryOperator.SetValues => allocatingUmbraView(types, exprs, row),
             _ => false
         },
         ExpressionKind.Binary =>
@@ -102,4 +123,36 @@ export default function (in: Input): Output {
         },
         _ => false
     }
+}
+
+function allocatingUmbraView(types: Table, exprs: Expressions, row: u64): bool {
+    if (!isStringList(types, exprs.types[row])) {
+        return false
+    }
+
+    return !isTier1UmbraView({
+        rows: exprs.pick(
+            "kinds",
+            "lhs",
+            "rhs",
+            "extra"
+        ),
+        unary_id: row.trunc_u32
+    })
+}
+
+function isStringList(types: Table, type_id: u32): bool {
+    const tid: u64 = type_id
+
+    if (tid >= types.kinds.length || types.kinds[tid] != kind_list) {
+        return false
+    }
+
+    const elem: u64 = types.first[tid]
+
+    return (
+        - elem < types.kinds.length
+        - and types.kinds[elem] == kind_scalar
+        - and types.first[elem] == scalar_string
+    )
 }

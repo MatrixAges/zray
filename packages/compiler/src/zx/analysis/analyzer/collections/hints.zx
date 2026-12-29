@@ -41,6 +41,8 @@ export default function (in: Input): Output {
 
     const is_predicate = match in.kind {
         TransformOp.Filter => true,
+        TransformOp.FilterCount => true,
+        TransformOp.FilterEmpty => true,
         TransformOp.Every => true,
         TransformOp.Some => true,
         TransformOp.Find => true,
@@ -73,6 +75,7 @@ export default function (in: Input): Output {
         body,
         result: match in.kind {
             TransformOp.Filter => source,
+            TransformOp.FilterCount => type_id_u64,
             TransformOp.Sort => source,
             TransformOp.Reduce => accumulator,
             TransformOp.Find => element,

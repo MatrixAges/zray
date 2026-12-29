@@ -1,3 +1,7 @@
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
+import { kind_scalar, scalar_string } from "core/type_table/const"
+
 import lowerType from "../../types/lowering/type_expression"
 import requireRow from "../require_row"
 import evaluate from "./evaluate"
@@ -18,7 +22,26 @@ export default function (in: Input): Output {
     const in_range = bounds.is_not_null && row < bounds.length
     const proven = in_range && bounds[row]
 
-    const operand = action == ReadAction.Empty ? 0 : expressions.lhs[row]
+    const raw_operand = action == ReadAction.Empty ? 0 : expressions.lhs[row]
+
+    const elem_str = (
+        - type_id < in.members.type_kinds.length
+        - and in.members.type_kinds[type_id] == kind_scalar
+        - and in.members.type_first[type_id] == scalar_string
+    )
+
+    const umbra_kind = resolveUmbraKeyKind(
+        action,
+        elem_str,
+        raw_operand,
+        expressions.kinds,
+        expressions.rhs
+    )
+
+    const umbra_keys_map = umbra_kind == 1
+    const umbra_keys_set = umbra_kind == 2
+    const is_umbra_keys = umbra_keys_map || umbra_keys_set
+    const operand = is_umbra_keys ? expressions.lhs[raw_operand] : raw_operand
 
     const detail: u32? = match action {
         ReadAction.Field => expressions.rhs[row],
@@ -44,10 +67,36 @@ export default function (in: Input): Output {
         },
         result_type: lowered.result_type,
         operand,
-        detail
+        detail,
+        umbra_keys_map,
+        umbra_keys_set
     }
 
     return evaluate({ emit: lowered.emit, cursor: { source } })
+}
+
+function resolveUmbraKeyKind(
+    action: ReadAction,
+    elem_str: bool,
+    operand: u32,
+    kinds: ExpressionKind[],
+    rhs: u32[]
+): u8 {
+    if (action != ReadAction.Index || !elem_str) {
+        return 0
+    }
+
+    const idx: u64 = operand
+
+    if (idx >= kinds.length || kinds[idx] != ExpressionKind.Unary) {
+        return 0
+    }
+
+    return match decodeUnaryOperator(rhs[idx]) {
+        UnaryOperator.MapKeys => 1,
+        UnaryOperator.SetValues => 2,
+        _ => 0
+    }
 }
 
 function resolveResultType(req: Input, type_id: u32): LoweredType {

@@ -8,6 +8,19 @@
         in={{ ...$in.expressions.pick("kinds", "types"), id: $in.id }}
     />
 
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Binary}>
+        <Call fn="transform/fused" in={$in.omit("emit")} />
+
+        <If on={$ctx.fused.is_not_null}>
+            <Call
+                module="transform/run"
+                in={{ eval: $in.omit("transform"), transform: $ctx.fused }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
+    </If>
+
     <Call
         fn="@/analysis/types/lowering/type_expression"
         in={{ state: $in.emit, type_id: $ctx.header.type_id, iteration: false }}
@@ -41,7 +54,7 @@
 
             <Else>
                 <Call
-                    fn="@/analysis/expressions/evaluate/operator"
+                    fn="@/analysis/expressions/evaluate.operator"
                     in={{
                         emit: $ctx.endianness_run.emit,
                         ...$in.pick("types", "id"),
@@ -116,7 +129,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Conditional}>
         <Call
-            fn="@/analysis/expressions/evaluate/conditional_operands"
+            fn="@/analysis/expressions/evaluate.conditionalOperands"
             in={{
                 shared: $in.update.shared,
                 type_kinds: $in.types.kinds,
@@ -130,7 +143,7 @@
             module="@/analysis/expressions/evaluate/conditional_run"
             in={{
                 emit: $ctx.type_expression.state,
-                pending: { branches: $ctx.conditional_operands, layout: false }
+                pending: { branches: $ctx.conditionalOperands, layout: false }
             }}
         />
 
@@ -141,7 +154,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Unary}>
         <Call
-            fn="@/analysis/expressions/evaluate/operator"
+            fn="@/analysis/expressions/evaluate.operator"
             in={{
                 emit: $ctx.type_expression.state,
                 ...$in.pick("types", "id"),

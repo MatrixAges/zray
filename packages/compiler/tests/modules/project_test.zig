@@ -275,3 +275,30 @@ test "modules: .const.zx imports resolve without the .zx extension and reject ex
     try std.testing.expect(rejected.value == .diagnostic);
     try std.testing.expectEqualStrings("module", @tagName(rejected.value.diagnostic.code));
 }
+
+test "modules: cross-module ZX artifact preserves Map.values, Map.keys, and Set.values" {
+    try valid(&.{
+        .{
+            .path = "helper.zx",
+            .source =
+                \\export type Input = { m: Map<string, u64>, s: Set<u32> }
+                \\export type Output = { vals: u64[], keys: string[], svals: u32[] }
+                \\export default function (in: Input): Output {
+                \\    return { vals: in.m.values, keys: in.m.keys, svals: in.s.values }
+                \\}
+            ,
+        },
+        .{
+            .path = "main.zx",
+            .source =
+                \\import helper from "./helper"
+                \\export type Input = { m: Map<string, u64>, s: Set<u32> }
+                \\export type Output = u64
+                \\export default function (in: Input): Output {
+                \\    const out = helper(in)
+                \\    return out.vals.length + out.keys.length + out.svals.length
+                \\}
+            ,
+        },
+    }, "main.zx");
+}

@@ -55,6 +55,18 @@ export default function (in: Input): Output {
     }
 
     if (is_map_or_set) {
+        if (in.type_kind == kind_map && in.name == "values") {
+            return { route: Route.WrapKnownList, value: in.second_argument }
+        }
+
+        if (in.type_kind == kind_map && in.name == "keys") {
+            return { route: Route.WrapKnownList, value: in.type_argument }
+        }
+
+        if (in.type_kind == kind_set && in.name == "values") {
+            return { route: Route.WrapKnownList, value: in.type_argument }
+        }
+
         return null
     }
 

@@ -143,3 +143,34 @@ test "negative analyze: optional coalesce T? ?? T? rejected when assigned to non
 test "negative analyze: optional coalesce rejects mismatched optional peer T? ?? U?" {
     try h.analyzeCase("export type Input = { a?: u64, b?: string }\n export type Output = u64?\n export default function (in: Input): Output { return in.a ?? in.b }", .type_mismatch);
 }
+
+test "negative analyze: Set.keys is rejected" {
+    try h.analyzeCase("export type Input = Set<u32>\n export type Output = u32[]\n export default function (in: Input): Output { return in.keys }", .type_mismatch);
+}
+
+test "negative analyze: mut projection on Map.values read-only view fails ownership" {
+    try h.analyzeCase(
+        \\export type Input = { m: Map<string, u64> }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\  const m = copy(in.m)
+        \\  mut vs = m.values
+        \\  vs[0] = 1
+        \\  return vs[0]
+        \\}
+    , .ownership);
+}
+
+test "negative analyze: live Map.values view conflicts with mut map projection" {
+    try h.analyzeCase(
+        \\export type Input = { m: Map<string, u64> }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\  const m = copy(in.m)
+        \\  const vs = m.values
+        \\  mut slot = m.get("a") ?? 0
+        \\  slot += 1
+        \\  return vs.length + slot
+        \\}
+    , .ownership);
+}

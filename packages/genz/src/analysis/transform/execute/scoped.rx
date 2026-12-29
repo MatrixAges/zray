@@ -4,10 +4,46 @@
 
     <Args in={Run.Scoped} out={Run.Dispatch} />
 
+    <Call
+        fn="detect_umbra_source"
+        in={{
+            kinds: $in.source.expressions.kinds,
+            expr_types: $in.source.expressions.types,
+            lhs: $in.source.expressions.lhs,
+            rhs: $in.source.expressions.rhs,
+            type_kinds: $in.source.ast.elements.types.kinds,
+            type_first: $in.source.ast.elements.types.first,
+            target: $in.source.target,
+            source_type: $in.scope.source_type
+        }}
+    />
+
+    <If on={$ctx.detect_umbra_source.kind != Transform.UmbraSource.None}>
+        <Call
+            fn="work/scalar"
+            in={{
+                emit: $in.source.ast.emit,
+                child: $ctx.detect_umbra_source.child,
+                cursor: {
+                    scope: { ...$in.scope, umbra_source: $ctx.detect_umbra_source.kind },
+                    bound: null,
+                    raw_source: null,
+                    source_extra_span: null,
+                    layout: null,
+                    predicate_name: null,
+                    callback: null
+                }
+            }}
+        />
+
+        <Return value={$ctx.scalar} />
+    </If>
+
     <If
         on={(
             - $in.source.kind == Transform.TransformKind.Every
             - or $in.source.kind == Transform.TransformKind.Some
+            - or $in.source.fused_filter.is_not_null
         )}
     >
         <Call
@@ -16,7 +52,7 @@
                 emit: $in.source.ast.emit,
                 child: $in.source.target,
                 cursor: {
-                    scope: $in.scope,
+                    scope: { ...$in.scope, umbra_source: Transform.UmbraSource.None },
                     bound: null,
                     raw_source: null,
                     source_extra_span: null,
@@ -36,7 +72,7 @@
     />
 
     <Call
-        fn="inputs/simd"
+        fn="inputs.simd"
         in={[$in.source, $in.scope.result_type, $ctx.list_selection]}
     />
 
@@ -54,7 +90,7 @@
             emit: $ctx.scoped.emit,
             child: $in.source.target,
             cursor: {
-                scope: $in.scope,
+                scope: { ...$in.scope, umbra_source: Transform.UmbraSource.None },
                 bound: null,
                 raw_source: null,
                 source_extra_span: null,
