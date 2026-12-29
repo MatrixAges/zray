@@ -39,10 +39,10 @@ function isVoidAlignedSliceMutation(expressions: Expressions, parent: u32): bool
 
     const idx: u64 = parent
 
-    if ((
+    if (
         - idx >= expressions.kinds.length
         - or expressions.kinds[idx] != ExpressionKind.SystemOp
-    )) {
+    ) {
         return false
     }
 
@@ -133,10 +133,10 @@ function sameAccessPath(
             } else if (expressions.kinds[ri] == ExpressionKind.Scope) {
                 st.right_cur = expressions.extra[expressions.lhs[ri]]
                 st.steps += 1
-            } else if ((
+            } else if (
                 - expressions.kinds[li] == ExpressionKind.Index
                 - or expressions.kinds[ri] == ExpressionKind.Index
-            )) {
+            ) {
                 st.done = true
             } else if (st.left_cur == st.right_cur) {
                 st.equal = true
@@ -150,10 +150,10 @@ function sameAccessPath(
                     st.done = true
                 } else if (lk != rk) {
                     st.done = true
-                } else if ((
+                } else if (
                     - lk == ExpressionKind.Field
                     - or lk == ExpressionKind.TupleField
-                )) {
+                ) {
                     if (expressions.rhs[li] != expressions.rhs[ri]) {
                         st.done = true
                     } else {

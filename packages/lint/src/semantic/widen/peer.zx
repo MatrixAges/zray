@@ -102,10 +102,10 @@ function isUntypedLiteralExpr(source_in: Source, root: u32): bool {
             } else {
                 const kind = source_in.expr_kinds[top]
 
-                if ((
+                if (
                     - kind == ExpressionKind.Integer
                     - or kind == ExpressionKind.NegativeInteger
-                )) {
+                ) {
                     state.untyped = true
                 } else if (kind == ExpressionKind.Unary) {
                     if (decodeUnaryOperator(source_in.expr_rhs[top]) ==

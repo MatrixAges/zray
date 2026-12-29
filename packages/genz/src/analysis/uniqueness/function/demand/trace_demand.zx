@@ -68,10 +68,10 @@ export default function trace(in: Input): Output {
                         - or kind == ExpressionKind.UnionMatch
                     )
 
-                    if ((
+                    if (
                         - kind == ExpressionKind.Field
                         - or kind == ExpressionKind.TupleField
-                    )) {
+                    ) {
                         const selected = projection({
                             body,
                             slot: request.slot,
@@ -93,10 +93,10 @@ export default function trace(in: Input): Output {
                                 ...selected.pick("node", "slot")
                             }
                         }
-                    } else if ((
+                    } else if (
                         - kind == ExpressionKind.OptionalValue
                         - or kind == ExpressionKind.Scope
-                    )) {
+                    ) {
                         state.current = {
                             ...nested,
                             node: match kind {
@@ -114,10 +114,10 @@ export default function trace(in: Input): Output {
 
                         state.working = carried.working
                         state.current = carried.request
-                    } else if ((
+                    } else if (
                         - kind == ExpressionKind.Object
                         - or kind == ExpressionKind.Tuple
-                    )) {
+                    ) {
                         const object = kind == ExpressionKind.Object
                         const first = object ? lhs + 1 : lhs
                         const count: u64 = rhs

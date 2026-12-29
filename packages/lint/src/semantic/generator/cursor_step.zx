@@ -8,10 +8,10 @@ import type { ShortcutIssue } from "@syntax/style/shortcut/model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
-    if ((
+    if (
         - in.fn_input_type >= in.type_kinds.length
         - or in.fn_output_type >= in.type_kinds.length
-    )) {
+    ) {
         return []
     }
 
@@ -53,10 +53,10 @@ function isTupleCursor(req: Input): bool {
     const state_ty: u64 = req.type_children[first]
     const item_ty: u64 = req.type_children[first + 1]
 
-    if ((
+    if (
         - item_ty >= req.type_kinds.length
         - or kindOf(req.type_kinds[item_ty]) != Kind.Optional
-    )) {
+    ) {
         return false
     }
 

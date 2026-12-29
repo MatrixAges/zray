@@ -40,10 +40,10 @@ export default function (in: Input): Output {
                     } else if (k == ExpressionKind.Reference) {
                         const sym: u64 = off
 
-                        if ((
+                        if (
                             - sym < bindings.has_rhs.length
                             - and bindings.has_rhs[sym]
-                        )) {
+                        ) {
                             s.stack = s.stack.push(bindings.rhs[sym]).value
                         } else {
                             s.all_empty = false
@@ -53,10 +53,10 @@ export default function (in: Input): Output {
                     } else if (k == ExpressionKind.Conditional) {
                         s.stack = s.stack.push(expressions.extra[off]).value
                         s.stack = s.stack.push(expressions.extra[off + 1]).value
-                    } else if ((
+                    } else if (
                         - k == ExpressionKind.Match
                         - or k == ExpressionKind.UnionMatch
-                    )) {
+                    ) {
                         const count: u64 = expressions.rhs[ci]
                         const first = match {
                             k == ExpressionKind.UnionMatch =>

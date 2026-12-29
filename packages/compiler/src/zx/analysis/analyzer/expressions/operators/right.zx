@@ -3,6 +3,7 @@ import { scalar_i64, scalar_u8 } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { ExprKind } from "@frontend/parser/expressions/state"
 import { assume } from "@zx_ir/canonical/refinement"
 
 import classify from "./classify"
@@ -21,7 +22,12 @@ export type Input = {
     span: Span
 }
 
-export type Output = { state: Prepared, expected?: u32, left: u32 }
+export type Output = {
+    state: Prepared,
+    expected?: u32,
+    optional_peer?: u32,
+    left: u32
+}
 
 export default function (in: Input): Output {
     const expressions = in.state.local.expressions
@@ -62,7 +68,18 @@ export default function (in: Input): Output {
             }
         }
 
-        return { state: in.state, expected: target.first, left }
+        const rhs_kind = in.tree.nodes[in.right].kind
+
+        if (rhs_kind == ExprKind.Null) {
+            return { state: in.state, expected: type_id, left }
+        }
+
+        return {
+            state: in.state,
+            expected: target.first,
+            optional_peer: type_id,
+            left
+        }
     }
 
     const flags = classify(in.operator)

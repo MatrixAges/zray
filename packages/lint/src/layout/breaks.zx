@@ -52,7 +52,20 @@ export default function (in: Input): Output {
 
             const open_idx = current.table_open
 
-            if (open_idx.is_not_null) {
+            if (token.elide.or_false) {
+                current.levels = current.levels.push(current.level).value
+                current.continuations =
+                    current.continuations.push(current.continuation).value
+                current.breaks = current.breaks.push({
+                    index: current.index,
+                    level: current.level,
+                    count: 0,
+                    remove: true,
+                    newline: false,
+                    replace: true
+                }).value
+                current.index += 1
+            } else if (open_idx.is_not_null) {
                 const is_partner = partner.is_not_null && partner == open_idx
                 const table_close = closing && is_partner
 
@@ -223,12 +236,17 @@ export default function (in: Input): Output {
                         replace: true
                     }).value
                 } else if (line || valid_index) {
+                    const after_elide = (
+                        - current.index.is_positive
+                        - and graph.input.tokens[current.index - 1].elide.or_false
+                    )
+
                     current.breaks = current.breaks.push({
                         index: current.index,
                         level: current.level,
                         count: current.level * indent_width,
                         newline: true,
-                        replace: false
+                        replace: after_elide
                     }).value
                 }
 

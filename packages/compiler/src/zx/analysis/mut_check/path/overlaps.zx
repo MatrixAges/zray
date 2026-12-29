@@ -27,10 +27,10 @@ export default function (in: Input): Output {
     const borrow = in.borrow
 
     if (borrow.is_not_null) {
-        if ((
+        if (
             - a.via_sym == borrow.sym
             - or isDescendant(borrow.parents, a.via_sym, borrow.sym)
-        )) {
+        ) {
             return false
         }
     }
@@ -48,10 +48,10 @@ export default function (in: Input): Output {
 
             if (sa.kind != sb.kind) {
                 st.done = true
-            } else if ((
+            } else if (
                 - sa.kind == SegmentKind.Field
                 - or sa.kind == SegmentKind.TupleField
-            )) {
+            ) {
                 if (sa.index != sb.index) {
                     st.overlap = false
                     st.done = true

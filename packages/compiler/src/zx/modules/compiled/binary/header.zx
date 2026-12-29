@@ -25,10 +25,10 @@ export default function (in: Input): Output {
     const ir_version = bytes.readU32Le(source, 4)
     const architecture = bytes.readU32Le(source, 8)
 
-    if ((
+    if (
         - ir_version != in.expected_ir_version
         - or architecture != in.expected_architecture
-    )) {
+    ) {
         return failed(Status.IncompatibleVersion)
     }
 

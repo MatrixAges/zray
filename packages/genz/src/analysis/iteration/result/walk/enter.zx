@@ -42,20 +42,20 @@ export default function (in: Input): Output {
 
     const type_id = source.table.types[selected]
 
-    if ((
+    if (
         - primitive({ types: source.types, id: type_id })
         - and projection([source.table, source.symbol, selected])
-    )) {
+    ) {
         return record({ state: visited, id, steps: [] })
     }
 
     const type_index: u64 = type_id
     const expression_kind = source.table.kinds[selected]
 
-    if ((
+    if (
         - expression_kind == ExpressionKind.Object
         - or expression_kind == ExpressionKind.Tuple
-    )) {
+    ) {
         return { ...visited, next: visited.next.with(visited.depth - 1, 1) }
     }
 

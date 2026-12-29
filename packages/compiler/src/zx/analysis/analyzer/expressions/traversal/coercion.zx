@@ -115,6 +115,39 @@ export default function (in: Input): Output {
         }
     }
 
+    const opt_peer = frame.optional_peer
+
+    if (opt_peer.is_not_null) {
+        const actual = in.state.local.expressions.types[in.value]
+
+        if (actual == opt_peer) {
+            return { ...in, frames.coercions: in.frames.coercions.pop().value }
+        }
+
+        const tables = { base: in.state.types.context.base, delta: in.state.types.delta }
+        const actual_opt = row({ tables, id: actual }).kind == Kind.Optional
+
+        const expected_not_opt =
+            row({ tables, id: frame.expected }).kind != Kind.Optional
+
+        const target_expected =
+            actual_opt && expected_not_opt ? opt_peer : frame.expected
+
+        const opt_result = coerce({
+            state: in.state,
+            value: in.value,
+            expected: target_expected,
+            span: frame.span
+        })
+
+        return {
+            ...in,
+            state: opt_result.state,
+            value: opt_result.value,
+            frames.coercions: in.frames.coercions.pop().value
+        }
+    }
+
     const result = coerce({
         state: in.state,
         value: in.value,

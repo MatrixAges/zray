@@ -360,3 +360,78 @@ export default function (in: Input): Output {
         fixture.cleanup()
     }
 })
+
+test('semantic lint / DX-91 format collapses if (( condition list )) to single-paren if ( condition list ) idempotently and passes lint', () => {
+    const expected = `export type Input = { a: bool, b: bool }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (
+        - in.a
+        - and in.b
+    ) {
+        return 1
+    } else if (
+        - !in.a
+        - and in.b
+    ) {
+        return 2
+    }
+
+    return 0
+}
+`
+
+    const fixture = createFixture({
+        'main.zx': `export type Input = { a: bool, b: bool }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if ((
+        - in.a
+        - and in.b
+    )) {
+        return 1
+    } else if ((
+        - !in.a
+        - and in.b
+    )) {
+        return 2
+    }
+
+    return 0
+}
+`
+    })
+
+    try {
+        const first = spawnSync(executable, ['format', '--write', 'main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_CACHE_DIR: `${fixture.root}/cache` }
+        })
+        assert.ifError(first.error)
+        assert.equal(first.status, 0, first.stderr)
+        assert.equal(first.stderr, '')
+        assert.equal(readFileSync(join(fixture.root, 'main.zx'), 'utf8'), expected)
+
+        const second = spawnSync(executable, ['format', 'main.zx'], {
+            cwd: fixture.root,
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: { ...process.env, ZXC_CACHE_DIR: `${fixture.root}/cache` }
+        })
+        assert.ifError(second.error)
+        assert.equal(second.status, 0, second.stderr)
+        assert.equal(second.stderr, '')
+        assert.equal(second.stdout, expected)
+
+        const linted = fixture.run(['lint', 'main.zx'])
+        assert.equal(linted.status, 0, linted.stderr)
+    } finally {
+        fixture.cleanup()
+    }
+})

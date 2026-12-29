@@ -265,10 +265,10 @@ function unescapeField(
         while: s => s.p < span.end && !s.invalid,
         next: s => {
             if (source[s.p] == span.options.quote) {
-                if ((
+                if (
                     - s.p + 1 < span.end
                     - and source[s.p + 1] == span.options.quote
-                )) {
+                ) {
                     s.buf = s.buf.appendAssumeCapacity(span.options.quote)
                     s.p += 2
                 } else if (span.options.strict_quotes) {

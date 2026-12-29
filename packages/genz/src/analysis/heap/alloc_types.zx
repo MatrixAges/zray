@@ -35,10 +35,10 @@ export default function (in: Input): Output {
             const inner = loop({ flags: us.flags, any_alloc: us.any_alloc, i: 0 }, {
                 while: s => s.i < exprs.kinds.length,
                 next: s => {
-                    if ((
+                    if (
                         - s.i < exprs.types.length
                         - and isAllocExpr(program.types, exprs, s.i)
-                    )) {
+                    ) {
                         const tid: u64 = exprs.types[s.i]
 
                         if (tid < s.flags.length) {

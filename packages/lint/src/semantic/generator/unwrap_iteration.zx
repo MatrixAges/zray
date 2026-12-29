@@ -34,10 +34,10 @@ export default function (in: Input): Output {
                     state.has_out = true
                     state.out = state.cur
                     state.done = true
-                } else if ((
+                } else if (
                     - kind == ExpressionKind.Field
                     - or kind == ExpressionKind.TupleField
-                )) {
+                ) {
                     state.cur = req.expr_lhs[state.cur]
                 } else if (kind == ExpressionKind.Scope) {
                     state = stepScope(req, state, outer_span)
@@ -77,10 +77,10 @@ function stepScope(
     if (count == 1 && val_idx < req.expr_extra.length) {
         const val_row: u64 = req.expr_extra[val_idx]
 
-        if ((
+        if (
             - val_row < req.expr_kinds.length
             - and req.expr_kinds[val_row] == ExpressionKind.Iteration
-        )) {
+        ) {
             return {
                 ...state,
                 has_out: true,

@@ -61,10 +61,10 @@ export default function (in: Input): Output {
         const flushed_work = flushPending(work)
         const flushed_frame = flushed_work.scopes.frames[position]
 
-        if ((
+        if (
             - flushed_work.frames.drafts.is_not_empty
             - or flushed_work.state.local.draft_symbol.is_not_null
-        )) {
+        ) {
             return {
                 ...flushed_work,
                 state.diagnostic: {
@@ -209,10 +209,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if ((
+    if (
         - statement.kind == StatementKind.Result
         - or statement.kind == StatementKind.StoreSet
-    )) {
+    ) {
         const returning = statement.kind == StatementKind.Result
 
         const ret_msg = match {

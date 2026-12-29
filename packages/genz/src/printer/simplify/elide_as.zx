@@ -231,10 +231,10 @@ function isSafeTypedLiteral(input: Input, id: u32): bool {
 function numericOrTag(tree: Expressions, stmts: Breaks, id: u32): bool {
     const row = tree.offsets[id]
 
-    if ((
+    if (
         - tree.tags[id] == E.Unary
         - and tree.unary_operator[row] == ExpressionsUnaryOperator.Negate
-    )) {
+    ) {
         const child = unwrapExpr(tree, stmts, tree.unary_operand[row])
 
         return tree.tags[child] == E.Integer || tree.tags[child] == E.Float
@@ -252,10 +252,10 @@ function numericOrTag(tree: Expressions, stmts: Breaks, id: u32): bool {
 function isFloatLiteral(tree: Expressions, stmts: Breaks, id: u32): bool {
     const row = tree.offsets[id]
 
-    if ((
+    if (
         - tree.tags[id] == E.Unary
         - and tree.unary_operator[row] == ExpressionsUnaryOperator.Negate
-    )) {
+    ) {
         return tree.tags[unwrapExpr(tree, stmts, tree.unary_operand[row])] == E.Float
     }
 

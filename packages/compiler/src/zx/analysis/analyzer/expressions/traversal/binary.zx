@@ -1,9 +1,18 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { ExprKind } from "@frontend/parser/expressions/state"
 import { mark, restore } from "@zx_ir/canonical/refinement/facts"
 
+import { probe } from "../hints"
 import { binary as finish, classify, decode, right } from "../operators"
 import { Phase, Action } from "./model"
 
+import type { ExprTree } from "@frontend/parser/expressions/state"
+import type { Prepared } from "../../model"
 import type { Work } from "./model"
+import type { Frame as Pipeline } from "./pipeline/state/model"
 
 export type Input = { work: Work, action: Action }
 
@@ -29,17 +38,39 @@ export default function (in: Input): Output {
         })
 
         const action = classify(operator).shift ? Action.BinaryShift : Action.BinaryRight
+        const rhs_kind = work.source.tree.nodes[node.second].kind
+        const branch_rhs = rhs_kind == ExprKind.Conditional || rhs_kind == ExprKind.Match
+
+        const check_rhs = (
+            - operator == BinaryOperator.Coalesce
+            - and result.optional_peer.is_not_null
+            - and branch_rhs
+        )
+
+        const use_optional = match {
+            !check_rhs => false,
+            hasDirectNullArm(work.source.tree, node.second) => true,
+            _ => probedOptional(work, result.state, node.second)
+        }
+
+        const expected = use_optional ? result.optional_peer : result.expected
+        const optional_peer = use_optional ? null : result.optional_peer
 
         return {
             ...work,
             state: result.state,
             node: node.second,
-            expected: result.expected,
+            expected,
             phase: Phase.Evaluate,
             frames.actions: work.frames.actions.push(action).value,
             frames.binaries: work.frames.binaries.with(
                 position,
-                { ...frame, left: result.left, mark: before }
+                {
+                    ...frame,
+                    left: result.left,
+                    optional_peer,
+                    mark: before
+                }
             )
         }
     }
@@ -62,4 +93,75 @@ export default function (in: Input): Output {
         value: result.value,
         frames.binaries: work.frames.binaries.pop().value
     }
+}
+
+function probedOptional(work: Work, state: Prepared, node_id: u64): bool {
+    const pipeline: Pipeline? = match {
+        work.context.pipelines.is_empty => null,
+        _ => work.context.pipelines[work.context.pipelines.length - 1]
+    }
+
+    const probed = probe({
+        context: {
+            state,
+            source: work.source,
+            imports: work.imports,
+            pipeline
+        },
+        node: node_id
+    })
+
+    if (probed.list_depth.is_not_zero) {
+        return false
+    }
+
+    const probed_id = probed.type_id
+
+    if (probed_id.is_null) {
+        return false
+    }
+
+    return row({
+        tables: { base: state.types.context.base, delta: state.types.delta },
+        id: probed_id
+    }).kind == Kind.Optional
+}
+
+function hasDirectNullArm(tree: ExprTree, node_id: u64): bool {
+    const n = tree.nodes[node_id]
+
+    if (n.kind == ExprKind.Conditional) {
+        return (
+            - tree.nodes[n.second].kind == ExprKind.Null
+            - or tree.nodes[n.third].kind == ExprKind.Null
+        )
+    }
+
+    if (n.kind == ExprKind.Match) {
+        if (n.second.is_not_zero && tree.nodes[n.second].kind == ExprKind.Null) {
+            return true
+        }
+
+        return loop({
+            tree,
+            head: n.head,
+            count: n.count,
+            i: 0,
+            found: false
+        }, {
+            while: cur => !cur.found && cur.i < cur.count,
+            next: cur => {
+                const arm = cur.tree.arms[cur.tree.extra_data[cur.head + cur.i]]
+
+                if (cur.tree.nodes[arm.result].kind == ExprKind.Null) {
+                    cur.found = true
+                }
+
+                cur.i += 1
+            },
+            return: cur => cur.found
+        })
+    }
+
+    return false
 }

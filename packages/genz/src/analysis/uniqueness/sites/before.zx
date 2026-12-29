@@ -47,10 +47,10 @@ export default function (in: Input): Output {
         const other_idx: u64 = other_parent
         const consumer_time = nodes.time[consumer]
 
-        if ((
+        if (
             - nodes.time[other_idx] < consumer_time
             - and consumer_time < nodes.finish[other_idx]
-        )) {
+        ) {
             return false
         }
     }
@@ -66,10 +66,10 @@ export default function (in: Input): Output {
         return seen < nodes.finish[consumer]
     }
 
-    if ((
+    if (
         - other_parent != max_u32
         - and nodes.finish[other_parent] <= nodes.time[parent]
-    )) {
+    ) {
         return true
     }
 

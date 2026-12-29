@@ -168,6 +168,20 @@ const cases: Array<Case> = [
         name: 'formatted single-line and multiline Provider with args are idempotent',
         file: 'provider_args_idempotent.rx',
         source: '<Module>\n    <Provider capability="logger.error" with="tag_error" args={{ name: "api" }}>\n        <Provider\n            capability="logger.error"\n            with="tag_error"\n            args={{ name: "db" }}\n        >\n            <Call fn="a" />\n        </Provider>\n\n        <Call fn="b" />\n    </Provider>\n</Module>\n'
+    },
+    {
+        name: 'multiline Call and If attributes with subtraction and hyphenated strings format idempotently',
+        file: 'subtraction_and_hyphen_strings.rx',
+        source: '<Module>\n    <If on={($in.total_count - $in.skip_count) > 0}>\n        <Call\n            fn="process"\n            in={{ label: ($in.flag ? "alpha-beta-gamma-delta" : "epsilon-zeta-eta-theta"), delta: ($in.left_offset - $in.right_offset) }}\n        />\n    </If>\n</Module>\n',
+        expected:
+            '<Module>\n    <If on={($in.total_count - $in.skip_count) > 0}>\n        <Call\n            fn="process"\n            in={{\n                label: ($in.flag ? "alpha-beta-gamma-delta" : "epsilon-zeta-eta-theta"),\n                delta: ($in.left_offset - $in.right_offset)\n            }}\n        />\n    </If>\n</Module>\n'
+    },
+    {
+        name: 'condition bullet list and four-element array preserve wrapping idempotently',
+        file: 'condition_and_array_wrapping.rx',
+        source: '<Module>\n    <If on={(\n - $in.enabled\n - and !$in.cancelled\n)}>\n        <Call\n            fn="apply"\n            in={[1, 2, 3, 4]}\n        />\n    </If>\n</Module>\n',
+        expected:
+            '<Module>\n    <If\n        on={(\n            - $in.enabled\n            - and !$in.cancelled\n        )}\n    >\n        <Call\n            fn="apply"\n            in={[\n                1, 2, 3, 4\n            ]}\n        />\n    </If>\n</Module>\n'
     }
 ]
 

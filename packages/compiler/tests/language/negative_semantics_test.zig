@@ -135,3 +135,11 @@ test "negative analyze: dotted object update non-object intermediate" {
 test "negative analyze: dotted object update unknown nested field" {
     try h.analyzeCase("export type Input = { inner: { x: u64 } }\n export type Output = Input\n export default function (in: Input): Output { return { ...in, inner.missing: 1 } }", .name);
 }
+
+test "negative analyze: optional coalesce T? ?? T? rejected when assigned to non-optional T" {
+    try h.analyzeCase("export type Input = { a?: u64, b?: u64 }\n export type Output = u64\n export default function (in: Input): Output { return in.a ?? in.b }", .type_mismatch);
+}
+
+test "negative analyze: optional coalesce rejects mismatched optional peer T? ?? U?" {
+    try h.analyzeCase("export type Input = { a?: u64, b?: string }\n export type Output = u64?\n export default function (in: Input): Output { return in.a ?? in.b }", .type_mismatch);
+}

@@ -166,10 +166,10 @@ function derivedFromInput(body: Body, start: u32): bool {
                     st.fields = st.fields.push(expressions.rhs[idx]).value
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
-                } else if ((
+                } else if (
                     - k == ExpressionKind.OptionalValue
                     - or k == ExpressionKind.Some
-                )) {
+                ) {
                     st.cur = expressions.lhs[idx]
                     st.steps += 1
                 } else if (k == ExpressionKind.Scope) {
@@ -205,10 +205,10 @@ function derivedFromInput(body: Body, start: u32): bool {
                             const start_off: u64 = expressions.lhs[idx]
                             const count: u64 = expressions.rhs[idx]
 
-                            if ((
+                            if (
                                 - fi >= count
                                 - or start_off + fi >= expressions.extra.length
-                            )) {
+                            ) {
                                 st.done = true
                             } else {
                                 st.cur = expressions.extra[start_off + fi]
@@ -237,10 +237,10 @@ function derivedFromInput(body: Body, start: u32): bool {
                         } else if (def == Definition.Carried) {
                             const iter: u64 = defs.value[sym]
 
-                            if ((
+                            if (
                                 - iter < expressions.kinds.length
                                 - and expressions.kinds[iter] == ExpressionKind.Iteration
-                            )) {
+                            ) {
                                 st.cur =
                                     expressions.extra[expressions.lhs[iter]]
                                 st.steps += 1

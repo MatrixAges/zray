@@ -274,16 +274,16 @@ function throws(tables: Body.Pick("blocks", "expressions"), body: u64): bool {
 
                     if (node.kind == ExprKind.Throw) {
                         s.found = true
-                    } else if ((
+                    } else if (
                         - node.kind != ExprKind.Lambda
                         - and node.kind != ExprKind.StateBlock
-                    )) {
+                    ) {
                         s.work = expression({ tree, node, work: s.work })
                     }
-                } else if ((
+                } else if (
                     - visit.kind == Kind.Statement
                     - and rows.statements[visit.row].kind == StatementKind.Throw
-                )) {
+                ) {
                     s.found = true
                 } else {
                     s.work = statement({ rows, visit, work: s.work })

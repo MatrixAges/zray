@@ -76,10 +76,10 @@ export default function (in: Input): Output {
                 } else if (kind == ExpressionKind.Tuple) {
                     const pending = s.pending_field
 
-                    if ((
+                    if (
                         - pending.is_not_null
                         - and pending < in.expressions.rhs[id]
-                    )) {
+                    ) {
                         const lhs: u64 = in.expressions.lhs[id]
                         const pf: u64 = pending
 
@@ -117,10 +117,10 @@ export default function (in: Input): Output {
 
                     if (in.mut_symbols.includes(in.expressions.lhs[id])) {
                         s.done = true
-                    } else if ((
+                    } else if (
                         - sym >= in.bindings.is_local.length
                         - or !in.bindings.is_local[sym]
-                    )) {
+                    ) {
                         s.reason = ConflictReason.BorrowedInput
                         s.done = true
                     } else if (in.bindings.has_rhs[sym]) {
@@ -133,17 +133,17 @@ export default function (in: Input): Output {
                     } else {
                         s.done = true
                     }
-                } else if ((
+                } else if (
                     - kind == ExpressionKind.Field
                     - or kind == ExpressionKind.TupleField
-                )) {
+                ) {
                     s.pending_field = in.expressions.rhs[id]
                     s.cur = in.expressions.lhs[id]
                     s.steps += 1
-                } else if ((
+                } else if (
                     - kind == ExpressionKind.OptionalValue
                     - or kind == ExpressionKind.Some
-                )) {
+                ) {
                     s.cur = in.expressions.lhs[id]
                     s.steps += 1
                 } else if (kind == ExpressionKind.Scope) {

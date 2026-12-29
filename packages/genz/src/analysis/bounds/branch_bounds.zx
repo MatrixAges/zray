@@ -272,10 +272,10 @@ function equalLength(ctx: Input, negated: bool, maximum: u64): Fact? {
     const id = source({ expressions, aliases, id: cond }).value
     const op = negated ? BinaryOperator.NotEqual : BinaryOperator.Equal
 
-    if ((
+    if (
         - expressions.kinds[id] != ExpressionKind.Binary
         - or decodeBinaryOperator(expressions.rhs[id]) != op
-    )) {
+    ) {
         return null
     }
 

@@ -77,10 +77,10 @@ export default function (in: Input): Output {
                     s.node = part.node
                     s.slot = part.slot
                 }
-            } else if ((
+            } else if (
                 - tag == ExpressionKind.ListOperation
                 - or tag == ExpressionKind.ListUpdate
-            )) {
+            ) {
                 const update = tag == ExpressionKind.ListUpdate
                 const preserves = update || preservesBuffer(table.extra[lhs])
 
@@ -120,10 +120,10 @@ export default function (in: Input): Output {
                 } else {
                     const loop_id = defs.value[lhs]
 
-                    if ((
+                    if (
                         - definition == Definition.Carried
                         - and table.kinds[loop_id] == ExpressionKind.Iteration
-                    )) {
+                    ) {
                         s.owner = loop_id
                         s.linear = s.linear && defs.repeated[lhs] == repeated
                     }

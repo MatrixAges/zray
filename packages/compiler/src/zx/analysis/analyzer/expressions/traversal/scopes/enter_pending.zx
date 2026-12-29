@@ -195,9 +195,19 @@ function withCoercion(frames: Frames, expected: u32?, span: Span): Frames {
         return frames
     }
 
+    const is_binary_right = match {
+        actions.is_empty => false,
+        _ => actions[actions.length - 1] == Action.BinaryRight
+    }
+
+    const optional_peer: u32? = match {
+        !is_binary_right || frames.binaries.is_empty => null,
+        _ => frames.binaries[frames.binaries.length - 1].optional_peer
+    }
+
     return {
         ...frames,
         actions: frames.actions.push(Action.Coerce).value,
-        coercions: frames.coercions.push({ expected, span }).value
+        coercions: frames.coercions.push({ expected, optional_peer, span }).value
     }
 }

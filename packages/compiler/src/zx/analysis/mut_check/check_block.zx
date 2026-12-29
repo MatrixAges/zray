@@ -234,10 +234,10 @@ function checkConstant(ctx: Context, payload: u64, la: u64[]): Context {
     const val = control.constant_values[payload]
     const checked = checkExpr({ ctx, expr: val, live_after: la })
 
-    if ((
+    if (
         - checked.diagnostic.message.is_not_empty
         - or !checked.sym_info.alias_is_ref[sym]
-    )) {
+    ) {
         return checked
     }
 

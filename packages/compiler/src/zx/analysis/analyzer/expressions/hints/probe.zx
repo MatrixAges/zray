@@ -1,8 +1,14 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { ExprKind } from "@frontend/parser/expressions/state"
+
 import enter from "./enter"
 import matchLiteral from "./match_literal"
 import { Operation } from "./model"
 import project from "./project"
 
+import type { Prepared } from "../../model"
 import type { Context, Frame, ProbeResult, Work } from "./model"
 
 export type Input = { context: Context, node: u64, declared?: bool }
@@ -45,6 +51,37 @@ export default function (in: Input): Output {
                 current.frames = entered.frames
                 current.result = entered.result
                 current.list_depth = entered.list_depth
+            } else if (frame.operation == Operation.CoalesceRight) {
+                const cnode = in.context.source.tree.nodes[frame.node]
+
+                const rhs_null =
+                    in.context.source.tree.nodes[cnode.second].kind == ExprKind.Null
+
+                const rhs_opt = isOptionalType(
+                    in.context.state,
+                    current.result,
+                    current.list_depth
+                )
+
+                if (!rhs_opt) {
+                    current.result = null
+                    current.list_depth = 0
+
+                    if (rhs_null) {
+                        current.frames = current.frames.push({
+                            operation: Operation.Declared,
+                            node: cnode.first
+                        }).value
+                    } else {
+                        current.frames = current.frames.push({
+                            operation: Operation.Optional,
+                            node: frame.node
+                        }).value.push({
+                            operation: Operation.Declared,
+                            node: cnode.first
+                        }).value
+                    }
+                }
             } else if (frame.operation == Operation.MatchLiteral) {
                 if (current.result.is_null) {
                     current.result = matchLiteral({
@@ -75,4 +112,15 @@ export default function (in: Input): Output {
         type_id: result.result,
         list_depth: result.result.is_null ? 0 : result.list_depth
     }
+}
+
+function isOptionalType(state: Prepared, probed_id: u32?, list_depth: u32): bool {
+    if (list_depth.is_not_zero || probed_id.is_null) {
+        return false
+    }
+
+    return row({
+        tables: { base: state.types.context.base, delta: state.types.delta },
+        id: probed_id
+    }).kind == Kind.Optional
 }

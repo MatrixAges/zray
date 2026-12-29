@@ -39,10 +39,10 @@ export default function (in: Input): Output {
                 state.value = expressions.extra[base + 1]
             } else if (kind == ExpressionKind.TupleField) {
                 const target: u64 = expressions.lhs[index]
-                if ((
+                if (
                     - expressions.rhs[index].is_not_zero
                     - or expressions.kinds[target] != ExpressionKind.ListOperation
-                )) {
+                ) {
                     state.active = false
                 } else {
                     const target_lhs: u64 = expressions.lhs[target]

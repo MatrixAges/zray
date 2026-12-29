@@ -18,6 +18,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path("tests/support/frontend.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = if (optimize == .safe or optimize == .fast) true else null,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     });
 
@@ -40,6 +41,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             .root_source_file = source,
             .target = target,
             .optimize = optimize,
+            .strip = if (optimize == .safe or optimize == .fast) true else null,
             .imports = &.{.{ .name = "support", .module = support }},
         }),
     });

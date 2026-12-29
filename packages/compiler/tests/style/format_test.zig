@@ -602,3 +602,69 @@ test "style: bit_or and coalesce bullets allow member paths beyond the condition
 
     try expectFormatted(source, "masks.zx", expected);
 }
+
+test "style: DX-91 strips redundant inner parentheses around if and else-if condition lists while preserving call args" {
+    const source =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const r = check((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    if ((
+        \\        - in.a
+        \\        - and in.b
+        \\    )) {
+        \\        return 1
+        \\    } else if ((
+        \\        - !in.a
+        \\        - and in.c
+        \\    )) {
+        \\        return 2
+        \\    }
+        \\
+        \\    return r
+        \\}
+        \\
+        \\function check(flag: bool): u64 {
+        \\    return flag ? 1 : 0
+        \\}
+        \\
+    ;
+
+    const expected =
+        \\export type Input = { a: bool, b: bool, c: bool }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const r = check((
+        \\        - in.a
+        \\        - and in.b
+        \\    ))
+        \\
+        \\    if (
+        \\        - in.a
+        \\        - and in.b
+        \\    ) {
+        \\        return 1
+        \\    } else if (
+        \\        - !in.a
+        \\        - and in.c
+        \\    ) {
+        \\        return 2
+        \\    }
+        \\
+        \\    return r
+        \\}
+        \\
+        \\function check(flag: bool): u64 {
+        \\    return flag ? 1 : 0
+        \\}
+        \\
+    ;
+
+    try expectFormatted(source, "if_condition_list.zx", expected);
+}

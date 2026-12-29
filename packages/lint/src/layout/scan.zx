@@ -40,6 +40,13 @@ export default function (in: Input): Output {
     const forced_wraps: bool[] = []
     const tables: TableInfo[] = []
 
+    const empty_table: TableInfo = {
+        active: false,
+        count: 0,
+        max_width: 0,
+        unpadded_width: 0
+    }
+
     const result = loop({
         input: in,
         partners,
@@ -67,6 +74,7 @@ export default function (in: Input): Output {
         while: current => current.index < current.input.tokens.length,
         next: current => {
             const token = current.input.tokens[current.index]
+            const is_elide = token.elide.or_false
             const parent: u64? = match {
                 current.stack.is_empty => null,
                 _ => current.stack[current.stack.length - 1]
@@ -121,11 +129,9 @@ export default function (in: Input): Output {
             )
             const prior_selection = selection && current.selections[parent]
 
-            const depth = (
-                - current.stack.length
-                - add current.selection_depth
-                - sub (prior_selection ? 1 : 0)
-            )
+            const base_depth = current.stack.length + current.selection_depth
+            const raw_depth = base_depth - (prior_selection ? 1 : 0)
+            const depth: u64 = is_elide ? base_depth : raw_depth
 
             const previous_generic_open = (
                 - parent.is_not_null
@@ -139,7 +145,7 @@ export default function (in: Input): Output {
                 - and previous_angle
             )
 
-            const gap = gapWidth({
+            const raw_gap = gapWidth({
                 previous,
                 current: token.text,
                 actual: token.gap,
@@ -149,6 +155,7 @@ export default function (in: Input): Output {
                 previous_generic_open,
                 previous_generic_close
             })
+            const gap: u64 = is_elide ? 0 : raw_gap
 
             const previous_operator = (
                 - operatorPriority(previous) != no_operator
@@ -163,11 +170,11 @@ export default function (in: Input): Output {
                 - or previous_operator
             )
 
-            if (condition) {
+            if (!is_elide && condition) {
                 current.prefix = 0
             }
 
-            if (token.newline) {
+            if (!is_elide && token.newline) {
                 current.last_newline = current.index
             }
 
@@ -182,13 +189,13 @@ export default function (in: Input): Output {
                 - or literal_break
             )
 
-            if (vertical) {
+            if (!is_elide && vertical) {
                 current.vertical_count += 1
             }
 
             const trailing = closing && previous == comma
 
-            if (trailing) {
+            if (!is_elide && trailing) {
                 current.width -= 1 + current.gaps[current.index - 1]
             }
 
@@ -207,122 +214,122 @@ export default function (in: Input): Output {
             current.has_pending = current.has_pending.push(false).value
             current.direct_comments = current.direct_comments.push(false).value
             current.forced_wraps =
-                current.forced_wraps.push(token.multiline && !token.block).value
-            current.tables = current.tables.push({
-                active: false,
-                count: 0,
-                max_width: 0,
-                unpadded_width: 0
-            }).value
-            current.width += token.text.length + gap
-            current.prefix += token.text.length + gap
+                current.forced_wraps.push(
+                    !is_elide && token.multiline && !token.block
+                ).value
+            current.tables = current.tables.push(empty_table).value
 
-            if (parent.is_not_null && !closing) {
-                if (token.comment) {
-                    current.direct_comments[parent] = true
-                } else if (token.text == comma) {
-                    current.has_pending[parent] = false
-                } else if (!current.has_pending[parent]) {
-                    current.item_counts[parent] += 1
-                    current.has_pending[parent] = true
-                } else if (token.newline && current.input.tokens[parent].object) {
-                    const next = current.index + 1
-                    const type_end = previous_angle || previous == question
-                    const field = match {
-                        previous == access_dot => false,
-                        previous_operator && !type_end => false,
-                        next >= current.input.tokens.length => false,
-                        _ => match current.input.tokens[next].text {
-                            colon => true,
-                            question => true,
-                            open_call => true,
-                            _ => false
+            if (!is_elide) {
+                current.width += token.text.length + gap
+                current.prefix += token.text.length + gap
+
+                if (parent.is_not_null && !closing) {
+                    if (token.comment) {
+                        current.direct_comments[parent] = true
+                    } else if (token.text == comma) {
+                        current.has_pending[parent] = false
+                    } else if (!current.has_pending[parent]) {
+                        current.item_counts[parent] += 1
+                        current.has_pending[parent] = true
+                    } else if (token.newline && current.input.tokens[parent].object) {
+                        const next = current.index + 1
+                        const type_end = previous_angle || previous == question
+                        const field = match {
+                            previous == access_dot => false,
+                            previous_operator && !type_end => false,
+                            next >= current.input.tokens.length => false,
+                            _ => match current.input.tokens[next].text {
+                                colon => true,
+                                question => true,
+                                open_call => true,
+                                _ => false
+                            }
+                        }
+
+                        if (field) {
+                            current.item_counts[parent] += 1
+                            current.vertical_count += 1
+                        }
+                    }
+                }
+
+                const condition_2 = selection && !current.selections[parent]
+
+                if (condition_2) {
+                    current.selections[parent] = true
+                    current.selection_depth += 1
+                }
+
+                if (double_close && parent.is_not_null) {
+                    current.partners[parent] = current.index
+                    current.stack = current.stack.pop().value
+                }
+
+                if (closing && current.stack.is_not_empty) {
+                    const popped = current.stack.pop()
+                    const first = popped[1]
+
+                    if (first.is_not_null) {
+                        current.partners[first] = current.index
+                        current.partners[current.index] = first
+                        current.selection_depth -= current.selections[first] ? 1 : 0
+                        current.depths[current.index] =
+                            current.stack.length - 1 + current.selection_depth
+                        const inner_vertical =
+                            current.vertical_counts[current.index] >
+                            current.vertical_counts[first]
+                        const forced = forcedWrap({
+                            token: current.input.tokens[first],
+                            item_count: current.item_counts[first],
+                            direct_comment: current.direct_comments[first],
+                            multiline_child: inner_vertical
+                        })
+
+                        current.forced_wraps[first] = forced
+
+                        const open_tok = current.input.tokens[first]
+                        const container = (
+                            - open_tok.object
+                            - or open_tok.text == open_list
+                            - or open_tok.text == open_call
+                        )
+
+                        current.collapsible[first] = (
+                            - container
+                            - and !open_tok.block
+                            - and !forced
+                            - and !inner_vertical
+                            - and current.last_newline > first
+                        )
+
+                        if (forced) {
+                            current.vertical_count += 1
+                        }
+
+                        const no_comment = !current.direct_comments[first]
+                        const many_items = current.item_counts[first] >= 4
+                        const maybe_table = (
+                            - !open_tok.block
+                            - and open_tok.text == open_list
+                            - and no_comment
+                            - and many_items
+                        )
+
+                        if (maybe_table) {
+                            current.tables[first] = numericTable({
+                                tokens: current.input.tokens,
+                                open: first,
+                                close: current.index
+                            })
                         }
                     }
 
-                    if (field) {
-                        current.item_counts[parent] += 1
-                        current.vertical_count += 1
-                    }
-                }
-            }
-
-            const condition_2 = selection && !current.selections[parent]
-
-            if (condition_2) {
-                current.selections[parent] = true
-                current.selection_depth += 1
-            }
-
-            if (double_close && parent.is_not_null) {
-                current.partners[parent] = current.index
-                current.stack = current.stack.pop().value
-            }
-
-            if (closing && current.stack.is_not_empty) {
-                const popped = current.stack.pop()
-                const first = popped[1]
-
-                if (first.is_not_null) {
-                    current.partners[first] = current.index
-                    current.partners[current.index] = first
-                    current.selection_depth -= current.selections[first] ? 1 : 0
-                    current.depths[current.index] =
-                        current.stack.length - 1 + current.selection_depth
-                    const inner_vertical =
-                        current.vertical_counts[current.index] >
-                        current.vertical_counts[first]
-                    const forced = forcedWrap({
-                        token: current.input.tokens[first],
-                        item_count: current.item_counts[first],
-                        direct_comment: current.direct_comments[first],
-                        multiline_child: inner_vertical
-                    })
-
-                    current.forced_wraps[first] = forced
-
-                    const open_tok = current.input.tokens[first]
-                    const container = (
-                        - open_tok.object
-                        - or open_tok.text == open_list
-                        - or open_tok.text == open_call
-                    )
-
-                    current.collapsible[first] = (
-                        - container
-                        - and !open_tok.block
-                        - and !forced
-                        - and !inner_vertical
-                        - and current.last_newline > first
-                    )
-
-                    if (forced) {
-                        current.vertical_count += 1
-                    }
-
-                    const no_comment = !current.direct_comments[first]
-                    const many_items = current.item_counts[first] >= 4
-                    const maybe_table = (
-                        - !open_tok.block
-                        - and open_tok.text == open_list
-                        - and no_comment
-                        - and many_items
-                    )
-
-                    if (maybe_table) {
-                        current.tables[first] = numericTable({
-                            tokens: current.input.tokens,
-                            open: first,
-                            close: current.index
-                        })
-                    }
+                    current.stack = popped[0]
                 }
 
-                current.stack = popped[0]
-            }
-
-            if (opening) {
-                current.stack = current.stack.push(current.index).value
+                if (opening) {
+                    current.stack = current.stack.push(current.index).value
+                }
             }
 
             current.index += 1

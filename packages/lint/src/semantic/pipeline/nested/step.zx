@@ -31,10 +31,10 @@ export default function (in: Input): Output {
         next: state => {
             const arg = unwrapWiden(req, args[state.idx])
 
-            if ((
+            if (
                 - arg < req.expr_kinds.length
                 - and req.expr_kinds[arg] == ExpressionKind.Call
-            )) {
+            ) {
                 state.call_count += 1
                 state.inner_call = arg
 
@@ -119,10 +119,10 @@ function callArgs(req: Source, row: u64): u64[] {
 
     const operand: u64 = req.expr_extra[lhs + 1]
 
-    if ((
+    if (
         - operand >= req.expr_kinds.length
         - or req.expr_kinds[operand] == ExpressionKind.Unit
-    )) {
+    ) {
         return []
     }
 

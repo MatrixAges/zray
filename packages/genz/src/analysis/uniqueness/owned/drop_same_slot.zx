@@ -25,10 +25,10 @@ export default function (in: Input): Output {
         ObjectQuery.UnwrapScopes({ table, start: value, limit: 8 })
     ).expr.or_zero
 
-    if ((
+    if (
         - unwrapped >= table.kinds.length
         - or table.kinds[unwrapped] != ExpressionKind.Object
-    )) {
+    ) {
         return { ok: false, modified: empty }
     }
 
@@ -112,10 +112,10 @@ function isSameSlotField(
         return: s => s.cur
     })
 
-    if ((
+    if (
         - slot_expr >= table.kinds.length
         - or table.kinds[slot_expr] != ExpressionKind.Index
-    )) {
+    ) {
         return false
     }
 
@@ -148,10 +148,10 @@ function sameRefOrNode(table: Expressions, a: u32, b: u32): bool {
                 s.done = true
             } else if (ua >= table.kinds.length || ub >= table.kinds.length) {
                 s.done = true
-            } else if ((
+            } else if (
                 - table.kinds[ua] == ExpressionKind.Reference
                 - and table.kinds[ub] == ExpressionKind.Reference
-            )) {
+            ) {
                 s.ok = table.lhs[ua] == table.lhs[ub]
                 s.done = true
             } else {

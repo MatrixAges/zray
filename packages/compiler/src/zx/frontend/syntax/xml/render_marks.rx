@@ -1,12 +1,21 @@
 <Module>
-    <Type from="../program/order/syntax_marks" as="Marks" />
+    <Type from="../../lexer" as="Lexical" />
+    <Type from="../program/order" as="Marks" />
 
     <Args
-        in={[u8[], bool]}
+        in={[u8[], bool, Lexical.Result]}
         out={Marks.Mark[]}
     />
 
-    <If on={!$in[1]}>
+    <Call
+        fn="needs_marks"
+        in={[
+            $in[1],
+            $in[2]
+        ]}
+    />
+
+    <If on={!$ctx.needs_marks}>
         <Return value={[]} />
     </If>
 
@@ -23,11 +32,11 @@
 
     <If on={$ctx.expression_text.diagnostic.is_null}>
         <Call
-            fn="../program/order/syntax_marks"
+            fn="../program/order.syntaxMarks"
             in={{ trees: $ctx.expression_text.pick("blocks", "expressions"), marks: [] }}
         />
 
-        <Return value={$ctx.syntax_marks} />
+        <Return value={$ctx.syntaxMarks} />
     </If>
 
     <Return value={[]} />

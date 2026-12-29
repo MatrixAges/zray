@@ -13,10 +13,16 @@ const programs = {
     length: { fields: 'expected_length: u64', predicate: 'source.length == in.expected_length' },
     position: {
         fields: 'selected_index: u64, selected_value: i64',
-        predicate: 'index == in.selected_index && item == in.selected_value'
+        predicate: '(\n - index == in.selected_index\n - and item == in.selected_value\n)'
     },
-    source_value: { fields: 'threshold: i64', predicate: 'item > in.threshold && source[index] == item' },
-    stride: { fields: 'period: u64, phase: u64', predicate: 'index % in.period == in.phase && source[index] == item' },
+    source_value: {
+        fields: 'threshold: i64',
+        predicate: '(\n - item > in.threshold\n - and source[index] == item\n)'
+    },
+    stride: {
+        fields: 'period: u64, phase: u64',
+        predicate: '(\n - index % in.period == in.phase\n - and source[index] == item\n)'
+    },
     neighbors: { fields: 'first: bool', predicate: 'index == 0 ? in.first : item > source[index - 1]' }
 }
 

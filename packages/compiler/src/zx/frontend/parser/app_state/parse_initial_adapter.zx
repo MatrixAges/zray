@@ -102,10 +102,10 @@ export default function (in: Input): Output {
     const inner_open = tokenAt(tokens, val_idx + 4)
     const inner_close = tokenAt(tokens, end_idx - 2)
 
-    if ((
+    if (
         - inner_open.symbol == Symbol.OpenBrace
         - and inner_close.symbol == Symbol.CloseBrace
-    )) {
+    ) {
         const extra: Span = { start: inner_open.span.start, end: inner_close.span.end }
 
         return ok(expr.span, no_span, { adapter: adap.span, extra, index: end_idx })

@@ -94,10 +94,10 @@ function checkCondition(
         next: s => {
             const n = cond_nodes[s.i]
 
-            if ((
+            if (
                 - table.kinds[n] == ExpressionKind.Reference
                 - and table.lhs[n] == cond_param
-            )) {
+            ) {
                 const p = links.parents[n]
 
                 if (p == max_u32) {
@@ -111,10 +111,10 @@ function checkCondition(
                             allow_copy: false
                         })
                     )
-                } else if ((
+                } else if (
                     - table.kinds[p] == ExpressionKind.Field
                     - and table.lhs[p] == n
-                )) {
+                ) {
                     if (table.rhs[p] == field_idx) {
                         s.ok = iterationFlow(
                             FlowQuery.DirectRead({

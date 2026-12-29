@@ -20,17 +20,17 @@ export type Output = Work
 export default function (in: Input): Output {
     const first_node = in.source.tree.nodes[in.node]
 
-    if ((
+    if (
         - first_node.kind == ExprKind.StateBlock
         - and in.state.local.lambda_depth.is_not_zero
-    )) {
+    ) {
         return enterValue(flushPending(in))
     }
 
-    if ((
+    if (
         - first_node.kind == ExprKind.StateBlock
         - and in.state.local.draft_symbol.is_not_null
-    )) {
+    ) {
         return { ...flushPending(in), phase: Phase.StateBlock }
     }
 
@@ -88,6 +88,16 @@ function enterWork(input: Work): Output {
         }
     }
 
+    const is_binary_right = match {
+        actions.is_empty => false,
+        _ => actions[actions.length - 1] == Action.BinaryRight
+    }
+
+    const optional_peer: u32? = match {
+        !is_binary_right || current.frames.binaries.is_empty => null,
+        _ => current.frames.binaries[current.frames.binaries.length - 1].optional_peer
+    }
+
     const frames = match {
         expected.is_null => current.frames,
         node.kind == ExprKind.Capture => current.frames,
@@ -97,6 +107,7 @@ function enterWork(input: Work): Output {
             actions: current.frames.actions.push(Action.Coerce).value,
             coercions: current.frames.coercions.push({
                 expected,
+                optional_peer,
                 span: node.span
             }).value
         }

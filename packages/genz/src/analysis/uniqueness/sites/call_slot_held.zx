@@ -126,10 +126,10 @@ export default function (in: Input): Output {
         while: state => !state.found && state.k < scope.end,
         next: state => {
             if (!state.k_ready) {
-                if ((
+                if (
                     - !scope.include_reads
                     - and scope.role[state.k] == Role.observe
-                )) {
+                ) {
                     state.k += 1
                 } else {
                     const raw_hi: u64 = scope.hi[state.k]

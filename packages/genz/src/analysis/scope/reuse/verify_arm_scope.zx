@@ -97,10 +97,10 @@ export default function (in: Input): Output {
 
                 const kind = table.kinds[child_id]
 
-                if ((
+                if (
                     - table.types[child_id] != type_id
                     - or !available([env, child_id])
-                )) {
+                ) {
                     state.running = false
                 } else if (!scope && kind == ExpressionKind.Reference) {
                     state.previous = table.lhs[child_id]
@@ -150,10 +150,10 @@ function accept(env: Environment, frame: Frame, previous: u32): Frame? {
         return null
     }
 
-    if ((
+    if (
         - symbol == previous
         - or env.symbol_types[symbol] != env.expressions.types[frame.id]
-    )) {
+    ) {
         return null
     }
 

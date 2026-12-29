@@ -122,10 +122,10 @@ function isVecType(tree: Expressions, ann: u32): bool {
     const callee = tree.call_callee[tree.offsets[ann]]
     const row = tree.offsets[callee]
 
-    if ((
+    if (
         - tree.tags[callee] != E.Field
         - or !bytes.equals(tree.field_name[row], "Vec".bytes)
-    )) {
+    ) {
         return false
     }
 
@@ -136,10 +136,10 @@ function isVecType(tree: Expressions, ann: u32): bool {
         return bytes.equals(tree.identifier[offset], "zx".bytes)
     }
 
-    if ((
+    if (
         - tree.tags[target] != E.Field
         - or !bytes.equals(tree.field_name[offset], "zx".bytes)
-    )) {
+    ) {
         return false
     }
 

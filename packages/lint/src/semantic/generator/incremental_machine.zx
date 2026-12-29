@@ -125,10 +125,10 @@ function isIncrementalStateObject(req: Input, ty: u64): bool {
 function isEnumFrameList(req: Input, list_ty: u64): bool {
     const elem_ty: u64 = req.type_first[list_ty]
 
-    if ((
+    if (
         - elem_ty >= req.type_kinds.length
         - or kindOf(req.type_kinds[elem_ty]) != Kind.Object
-    )) {
+    ) {
         return false
     }
 
@@ -144,10 +144,10 @@ function isEnumFrameList(req: Input, list_ty: u64): bool {
         next: state => {
             const fty: u64 = req.type_field_types[first + state.idx]
 
-            if ((
+            if (
                 - fty < req.type_kinds.length
                 - and kindOf(req.type_kinds[fty]) == Kind.Enumeration
-            )) {
+            ) {
                 state.found = true
             }
 

@@ -3,6 +3,7 @@ import {
     close_list,
     close_object,
     condition_bullet,
+    keyword_if,
     open_call,
     open_list,
     open_object
@@ -38,31 +39,30 @@ export default function (in: Input): Output {
         return: state => state.index
     })
 
-    if (in.tokens[opening].text != open_call || in.tokens[opening].multiline) {
+    const skip_open = (
+        - in.tokens[opening].text != open_call
+        - or in.tokens[opening].multiline
+        - or in.tokens[opening].elide.or_false
+    )
+
+    if (skip_open) {
         return in.tokens
     }
 
     const count = in.tokens.length
 
-    return loop({
+    const scanned = loop({
         tokens: in.tokens,
         index: first,
         depth: 0,
-        opened: false,
         running: true
     }, {
         while: state => state.running,
         next: state => {
-            if (!state.opened) {
-                state.tokens[opening] = {
-                    ...state.tokens[opening],
-                    multiline: true
-                }
-                state.opened = true
-            } else if ((
+            if (
                 - state.index >= count
                 - or state.tokens[state.index].end > in.end
-            )) {
+            ) {
                 state.running = false
             } else {
                 const token = state.tokens[state.index]
@@ -103,9 +103,71 @@ export default function (in: Input): Output {
                     }
                 }
 
-                state.index += 1
+                if (state.running) {
+                    state.index += 1
+                }
             }
         },
-        return: state => state.tokens
+        return: state => ({
+            tokens: state.tokens,
+            index: state.index,
+            depth: state.depth
+        })
     })
+
+    const close_idx = scanned.index
+    const no_lead_comment = first == opening + 1
+
+    const has_if_outer_open = (
+        - opening >= 2
+        - and !scanned.tokens[opening - 1].comment
+        - and scanned.tokens[opening - 1].text == open_call
+        - and !scanned.tokens[opening - 1].multiline
+        - and !scanned.tokens[opening - 2].comment
+        - and scanned.tokens[opening - 2].text == keyword_if
+    )
+
+    const has_outer_close = (
+        - scanned.depth.is_zero
+        - and close_idx + 1 < count
+        - and !scanned.tokens[close_idx].comment
+        - and scanned.tokens[close_idx].text == close_call
+        - and !scanned.tokens[close_idx + 1].comment
+        - and scanned.tokens[close_idx + 1].text == close_call
+    )
+
+    const should_elide = (
+        - no_lead_comment
+        - and has_if_outer_open
+        - and has_outer_close
+    )
+
+    if (should_elide) {
+        const outer_open: Token = {
+            ...scanned.tokens[opening - 1],
+            multiline: true
+        }
+
+        const inner_open: Token = {
+            ...scanned.tokens[opening],
+            elide: true
+        }
+
+        const inner_close: Token = {
+            ...scanned.tokens[close_idx],
+            elide: true
+        }
+
+        return scanned.tokens
+            .with(opening - 1, outer_open)
+            .with(opening, inner_open)
+            .with(close_idx, inner_close)
+    }
+
+    const opened = {
+        ...scanned.tokens[opening],
+        multiline: true
+    }
+
+    return scanned.tokens.with(opening, opened)
 }

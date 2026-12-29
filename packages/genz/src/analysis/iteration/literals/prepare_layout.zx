@@ -13,10 +13,10 @@ export type Output = { emit: EmitState, element: u32, layout?: u32 }
 export type Input = Literal.Pick("mode", "types", "type_id") & { emit: EmitState }
 
 export default function (in: Input): Output {
-    if ((
+    if (
         - in.mode == Mode.List
         - and in.types.kinds[in.type_id] != kind_fixed_array
-    )) {
+    ) {
         const item = in.types.first[in.type_id]
 
         const mat = emitMaterialize({

@@ -105,8 +105,44 @@ export default function (in: Input): Output {
         })
     }
 
-    const not_coalesce = in.operator != BinaryOperator.Coalesce
-    const mismatch = not_coalesce && !flags.logical && left_type != right_type
+    if (in.operator == BinaryOperator.Coalesce) {
+        const coalesce_ok = right_type == left_row.first || right_type == left_type
+
+        if (!coalesce_ok) {
+            return {
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: mismatchDetail({
+                            tables,
+                            nominal_base: in.state.types.nominal_base,
+                            nominal_delta: in.state.types.nominal_delta,
+                            expected: left_row.first,
+                            actual: right_type
+                        }),
+                        start: in.span.start,
+                        end: in.span.end
+                    }
+                },
+                value: 0
+            }
+        }
+
+        const coalesce_type = right_type == left_type ? left_type : left_row.first
+
+        return finishBinary({
+            state: in.state,
+            table: in.state.local.expressions,
+            type_id: coalesce_type,
+            operator: in.operator,
+            left: in.left,
+            right: in.right,
+            span: in.span
+        })
+    }
+
+    const mismatch = !flags.logical && left_type != right_type
 
     const widen_left = mismatch && widens({ from: left_type, to: right_type })
 
@@ -194,7 +230,7 @@ export default function (in: Input): Output {
         - and isCapability({ tables, id: operand })
     )
 
-    const bad_cap_op = not_coalesce && !flags.logical && cap_operand
+    const bad_cap_op = !flags.logical && cap_operand
 
     if (bad_cap_op) {
         return {
@@ -224,12 +260,7 @@ export default function (in: Input): Output {
     const supported_equality = scalar_equality || aggregate_equality || byte_list
     const equality = flags.equality && supported_equality
 
-    const unsupported = (
-        - not_coalesce
-        - and !flags.logical
-        - and !numeric
-        - and !equality
-    )
+    const unsupported = !flags.logical && !numeric && !equality
 
     if (unsupported) {
         return {
@@ -246,11 +277,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const type_id = match {
-        in.operator == BinaryOperator.Coalesce => target.first,
-        flags.logical || flags.comparison => scalar_bool,
-        _ => operand,
-    }
+    const type_id = flags.logical || flags.comparison ? scalar_bool : operand
 
     const widen_need = widen_left || widen_right
 

@@ -4,14 +4,10 @@ export type Output = { selected: i64[], items: i64[] }
 
 export default function (in: Input): Output {
     return {
-        selected:
-            in.items.filter(
-                (item, index, source) =>
-                    (
-                        - index == in.selected_index
-                        - and item == in.selected_value
-                    )
-            )[0],
+        selected: in.items.filter((item, index, source) => (
+            - index == in.selected_index
+            - and item == in.selected_value
+        ))[0],
         items: in.items
     }
 }

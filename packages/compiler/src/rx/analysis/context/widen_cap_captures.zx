@@ -263,10 +263,10 @@ function compatible(context: Context, id: u32, errors: u32[]): bool {
             const pos = s.pos
             const subject = control.selection_subjects[pos]
 
-            if ((
+            if (
                 - control.selection_exhaustive[pos]
                 - and errors.includes(body.types[subject])
-            )) {
+            ) {
                 const first: u64 = control.selection_first[pos]
                 const end = first + control.selection_count[pos]
                 const cases = control.case_values.slice(first, end)

@@ -43,10 +43,10 @@ export default function (in: Input): Output {
 }
 
 function inspectIteration(req: Input, row: u64): Span? {
-    if ((
+    if (
         - req.expr_kinds[row] != ExpressionKind.Iteration
         - or req.expr_rhs[row].is_not_zero
-    )) {
+    ) {
         return null
     }
 
@@ -200,10 +200,10 @@ function validBody(req: Input, body_row: u64, spec: SearchSpec): bool {
                             const lhs: u64 = req.expr_extra[bf]
                             const rhs: u64 = req.expr_extra[bf + 1]
 
-                            if ((
+                            if (
                                 - isIdxAccess(req, lhs, spec.idx_suffix)
                                 - and rhs < req.expr_kinds.length
-                            )) {
+                            ) {
                                 const is_one = (
                                     - req.expr_kinds[rhs] == ExpressionKind.Integer
                                     - and req.expr_lhs[rhs] == 1

@@ -15,10 +15,10 @@ export type Output = ExprState
 
 export default function (in: Input): Output {
     if (in.control.phase == Phase.FieldName) {
-        if ((
+        if (
             - in.control.token.kind != Kind.Identifier
             - and in.control.token.kind != Kind.Keyword
-        )) {
+        ) {
             return fail({ state: in, code: "syntax", message: "expected an identifier" })
         }
 

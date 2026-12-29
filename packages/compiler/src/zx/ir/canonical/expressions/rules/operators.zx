@@ -126,9 +126,11 @@ export default function (in: Input): Output {
     }
 
     if (operator == BinaryOperator.Coalesce) {
+        const valid_right = right == context.table.first[left] || right == left
+
         return (
             - target == Kind.Optional
-            - and context.table.first[left] == right
+            - and valid_right
             - and in.type_id == right
         )
     }

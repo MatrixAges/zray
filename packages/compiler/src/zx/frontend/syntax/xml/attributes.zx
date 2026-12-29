@@ -1,10 +1,4 @@
-import bytes from "std:bytes"
 import encoding from "std:encoding"
-import {
-    ascii_minus,
-    ascii_open_bracket,
-    ascii_open_paren
-} from "core/ascii/const"
 
 import defaultInput from "./default_input"
 import whitespace from "./whitespace"
@@ -62,14 +56,6 @@ export default function (in: Input): Output {
 
                 const field_type = in.name == "Field" && name == "type"
                 const type_attribute = in.name == "Args" || field_type
-                const has_bracket =
-                    bytes.indexOfScalar(raw.bytes, 0, ascii_open_bracket).is_not_null
-                const has_paren =
-                    bytes.indexOfScalar(raw.bytes, 0, ascii_open_paren).is_not_null
-                const has_minus =
-                    bytes.indexOfScalar(raw.bytes, 0, ascii_minus).is_not_null
-                const has_list = has_bracket || (has_paren && has_minus)
-                const parse_list = !type_attribute && has_list
 
                 state.edits = state.edits.push({
                     span: { start, end: value_offset + raw.length + (remove ? 1 : 0) },
@@ -77,7 +63,7 @@ export default function (in: Input): Output {
                     level,
                     prefix: name.length + 2,
                     remove,
-                    parse: !remove && parse_list
+                    parse: !remove && !type_attribute
                 }).value
             }
 

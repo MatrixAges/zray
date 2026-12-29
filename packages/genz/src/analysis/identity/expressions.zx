@@ -52,18 +52,18 @@ export default function (in: Input): Output {
                 const operator =
                     decodeBinaryOperator(current.expressions.rhs[current.index])
 
-                if ((
+                if (
                     - operator == BinaryOperator.Equal
                     - or operator == BinaryOperator.NotEqual
-                )) {
+                ) {
                     const base: u64 = current.expressions.lhs[current.index]
                     const left: u64 = current.expressions.extra[base]
                     const right: u64 = current.expressions.extra[base + 1]
 
-                    if ((
+                    if (
                         - current.expressions.kinds[left] != ExpressionKind.None
                         - and current.expressions.kinds[right] != ExpressionKind.None
-                    )) {
+                    ) {
                         const left_rep = represented({
                             types: current.types,
                             id: current.expressions.types[left]

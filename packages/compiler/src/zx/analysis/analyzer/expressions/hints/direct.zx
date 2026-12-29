@@ -137,10 +137,10 @@ export default function (in: Input): Output {
         }
     }
 
-    if ((
+    if (
         - node.kind == ExprKind.Field
         - and source.tree.nodes[node.first].kind == ExprKind.Identifier
-    )) {
+    ) {
         const owner = readName({
             source,
             kind: NameKind.Expression,
@@ -164,10 +164,10 @@ export default function (in: Input): Output {
                     - and current.type_id.is_null
                 ),
             next: current => {
-                if ((
+                if (
                     - current.name == "value"
                     - and current.stores.handles[current.index] == current.owner
-                )) {
+                ) {
                     current.type_id = current.stores.types[current.index]
                 }
 

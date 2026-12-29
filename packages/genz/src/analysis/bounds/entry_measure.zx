@@ -126,10 +126,10 @@ function minExprLen(
                     if (step.step_caller.is_not_null) {
                         s.id = step.step_caller
                         s.aliases = u.aliases
-                    } else if ((
+                    } else if (
                         - step.callee_exprs.is_not_null
                         - and step.callee_id.is_not_null
-                    )) {
+                    ) {
                         s.exprs = step.callee_exprs
                         s.aliases = step.callee_aliases
                         s.iters = []
@@ -137,10 +137,10 @@ function minExprLen(
                     } else {
                         s.done = true
                     }
-                } else if ((
+                } else if (
                     - kind == ExpressionKind.Field
                     - or kind == ExpressionKind.TupleField
-                )) {
+                ) {
                     const fld = s.exprs.rhs[u.id]
 
                     const base_u = unwrapScopes({

@@ -13,7 +13,7 @@ const programs = {
     source_value: {
         fields: 'threshold: i64',
         type: 'bool',
-        expression: 'item > in.threshold && source[index] == item'
+        expression: '(\n - item > in.threshold\n - and source[index] == item\n)'
     },
     indices: { fields: '', type: 'u64', expression: 'index' },
     length: { fields: '', type: 'u64', expression: 'source.length' },

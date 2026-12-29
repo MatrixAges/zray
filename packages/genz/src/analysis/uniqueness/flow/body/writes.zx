@@ -176,10 +176,10 @@ function mutWriteRoots(arg: { roots: Point[], body: Body, lhs: u32 }): Point[] {
             const cur = s.cur
             const kind = expressions.kinds[cur]
 
-            if ((
+            if (
                 - kind == ExpressionKind.MutProject
                 - and expressions.rhs[cur].is_not_zero
-            )) {
+            ) {
                 const container = expressions.extra[expressions.lhs[cur]]
 
                 if (arg.body.counts[expressions.types[container]].is_not_zero) {
@@ -208,10 +208,10 @@ function mutWriteRoots(arg: { roots: Point[], body: Body, lhs: u32 }): Point[] {
                             - or base_kind == Kind.AlignedSlice
                         )
 
-                        if ((
+                        if (
                             - list_or_aligned
                             - and arg.body.counts[base_type].is_not_zero
-                        )) {
+                        ) {
                             s.roots = s.roots.push({
                                 node: base,
                                 slot: buffer_slot

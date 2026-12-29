@@ -67,17 +67,17 @@ export default function (in: Input): Output {
             return false
         }
 
-        if ((
+        if (
             - !output_leaf.supported
             - and !recordResult({ types: in.types, type_id: in.output_type })
-        )) {
+        ) {
             return false
         }
     } else if (output_leaf.supported) {
-        if ((
+        if (
             - in.types.second[input] > maximum_scalar_input_fields
             - or in.expressions.kinds.length > maximum_scalar_expressions
-        )) {
+        ) {
             return false
         }
     } else if (wide) {
@@ -94,10 +94,10 @@ export default function (in: Input): Output {
         if (fields > maximum_result_fields) {
             return false
         }
-    } else if ((
+    } else if (
         - in.types.second[input] > maximum_routing_fields
         - or !recordResult({ types: in.types, type_id: in.output_type })
-    )) {
+    ) {
         return false
     }
 
