@@ -168,6 +168,7 @@ export type Finish =
         "expressions",
         "environment"
     ) & {
+        id: u32,
         result: Resources,
         layouts: Layout[],
         changed_name?: u8[],
@@ -180,6 +181,7 @@ export type Finish =
 export type FinishMeta = Finish.Omit("result") & { result: Resources.Omit("emit") }
 
 export type FinishState = Finish.Omit(
+    "id",
     "result",
     "layouts",
     "consumer",

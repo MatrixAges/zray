@@ -1,0 +1,338 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { initialize as initContext } from "@/ast/context"
+import {
+    binary,
+    call,
+    field,
+    identifier,
+    importPath,
+    method,
+    text
+} from "@/ast/emit"
+import {
+    ExpressionsBinaryOperator as BinaryOp,
+    ExpressionsKind
+} from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+import {
+    branch,
+    evaluate,
+    forLoop,
+    initialize as initStatements,
+    open
+} from "@ast/statements/builder"
+import { emitOrigin } from "@lower_state/emit"
+
+import contains from "./contains"
+import emitFinish from "./emit_finish"
+import lookupDispose from "./lookup_dispose"
+import { EmitOp, ScopeKind } from "./model"
+
+import type { State as AstState } from "@/ast/context"
+import type { ForLoopColumns } from "@ast/statements/builder"
+import type { EmitState } from "@lower_state/emit"
+import type {
+    CloseSpec,
+    DeferMode,
+    DisposeBuf,
+    DisposeEnv,
+    OpenSpec,
+    SavedScope,
+    VisitSpec
+} from "./model"
+
+export type Input = {
+    emit: EmitState,
+    env: DisposeEnv,
+    type_id: u32,
+    value_expr: u32,
+    allocator_name?: u8[],
+    defer_mode?: DeferMode
+}
+
+export type Output = { emit: EmitState, span: u64, uses_allocator: bool }
+
+export default function (in: Input): Output {
+    if (!contains({ types: in.env.types, id: in.type_id })) {
+        return { emit: in.emit, span: 0, uses_allocator: false }
+    }
+
+    const empty_fors: ForLoopColumns = {
+        for_loop_iterable: [],
+        for_loop_capture: [],
+        for_loop_body_start: [],
+        for_loop_body_len: [],
+        for_loop_capture_reference: [],
+        for_loop_index_capture: []
+    }
+
+    const init_buf: DisposeBuf = {
+        ctx: initContext(emitOrigin(in.emit)),
+        stmts: initStatements(in.emit.log.stmt_count),
+        fors: empty_fors,
+        uses_allocator: false,
+        env: in.env,
+        allocator_name: in.allocator_name
+    }
+
+    const start: EmitOp[] = [EmitOp.Visit({ type_id: in.type_id, target: in.value_expr })]
+
+    const buf = loop({ buf: init_buf, stack: start }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, top] = s.stack.pop()
+
+            s.stack = rest
+
+            if (top.is_not_null) {
+                s.stack = match top {
+                    EmitOp.Visit(v) => pushChildren(mut s.buf, s.stack, v),
+                    EmitOp.Open(o) => openScope(mut s.buf, s.stack, o),
+                    EmitOp.Close(c) => closeScope(mut s.buf, s.stack, c)
+                }
+            }
+        },
+        return: s => s.buf
+    })
+
+    if (buf.stmts.root_tags.is_empty) {
+        return { emit: in.emit, span: 0, uses_allocator: buf.uses_allocator }
+    }
+
+    return emitFinish({ emit: in.emit, buf, mode: in.defer_mode })
+}
+
+function openScope(mut buf: DisposeBuf, stack: EmitOp[], spec: OpenSpec): EmitOp[] {
+    const opened = open(buf.stmts)
+
+    buf.stmts = opened.state
+
+    const saved: SavedScope = opened.pick("parent_tags", "parent_offsets")
+    const fallback = spec.capture ?? "__zx_o".bytes
+    const child_target = spec.child_expr ?? identifier(mut buf.ctx, fallback)
+    const done = EmitOp.Close({ ...spec.pick("kind", "target", "capture"), saved })
+    const visit = EmitOp.Visit({ type_id: spec.child_type, target: child_target })
+
+    return copy(stack).push(done).value.push(visit).value
+}
+
+function closeScope(mut buf: DisposeBuf, stack: EmitOp[], spec: CloseSpec): EmitOp[] {
+    const sc = { state: copy(buf.stmts), ...spec.saved }
+
+    if (spec.kind == ScopeKind.For) {
+        const res = forLoop({
+            scope: sc,
+            columns: buf.fors,
+            iterable: spec.target,
+            capture: spec.capture ?? "__zx_e".bytes
+        })
+
+        buf.stmts = res.state
+        buf.fors = res.columns
+    } else {
+        buf.stmts = branch({ scope: sc, condition: spec.target, capture: spec.capture })
+    }
+
+    return stack
+}
+
+function emitNative(mut buf: DisposeBuf, type_id: u32, target: u32): void {
+    const info = lookupDispose({
+        types: buf.env.types,
+        natives: buf.env.natives,
+        type_id
+    })
+
+    if (info.is_null) {
+        return
+    }
+
+    const root_ns = importPath(mut buf.ctx, info.import_name.bytes)
+
+    const ns_step = loop({ ctx: buf.ctx, cur: root_ns, idx: 0 }, {
+        while: s => s.idx < info.namespace.length,
+        next: s => {
+            s.cur = field(mut s.ctx, s.cur, info.namespace[s.idx].bytes)
+            s.idx += 1
+        }
+    })
+
+    buf.ctx = ns_step.ctx
+
+    const callee = field(mut buf.ctx, ns_step.cur, info.dispose_name.bytes)
+
+    if (info.uses_allocator && buf.allocator_name.is_not_null) {
+        buf.uses_allocator = true
+
+        const alloc_id = identifier(mut buf.ctx, buf.allocator_name)
+
+        const alloc_call = call(
+            mut buf.ctx,
+            callee,
+            [alloc_id, target],
+            false
+        )
+
+        buf.stmts = evaluate({ state: buf.stmts, value: alloc_call, discard: false })
+
+        return
+    }
+
+    const call_id = call(
+        mut buf.ctx,
+        callee,
+        [target],
+        false
+    )
+
+    buf.stmts = evaluate({ state: buf.stmts, value: call_id, discard: false })
+}
+
+function pushChildren(mut buf: DisposeBuf, stack: EmitOp[], spec: VisitSpec): EmitOp[] {
+    const types = buf.env.types
+    const idx: u64 = spec.type_id
+
+    if (idx >= types.kinds.length) {
+        return stack
+    }
+
+    const k = kind(types.kinds[idx])
+
+    if (k == Kind.NativeReference) {
+        emitNative(mut buf, spec.type_id, spec.target)
+
+        return stack
+    }
+
+    const first: u64 = types.first[idx]
+    const second: u64 = types.second[idx]
+    const target = spec.target
+    const is_seq = k == Kind.List || k == Kind.FixedArray || k == Kind.AlignedSlice
+
+    if (k == Kind.Optional || is_seq) {
+        const child = first.try_u32.or_zero
+
+        if (!contains({ types, id: child })) {
+            return stack
+        }
+
+        const sk = k == Kind.Optional ? ScopeKind.Optional : ScopeKind.For
+        const cap = freshName(mut buf.ctx, "__zx_o_")
+
+        return copy(stack).push(EmitOp.Open({
+            kind: sk,
+            target,
+            child_type: child,
+            capture: cap
+        })).value
+    }
+
+    if (k == Kind.Map || k == Kind.Set) {
+        const is_map = k == Kind.Map
+        const val_id = is_map ? second.try_u32.or_zero : first.try_u32.or_zero
+
+        const slices = match {
+            is_map => [
+                { name: "valuesSlice", id: val_id },
+                { name: "keysDirectSlice", id: first.try_u32.or_zero }
+            ],
+            _ => [{ name: "valuesSlice", id: val_id }]
+        }
+
+        const mapped = loop({ ctx: buf.ctx, cur: copy(stack), pos: 0 }, {
+            while: s => s.pos < slices.length,
+            next: s => {
+                const entry = slices[s.pos]
+
+                if (contains({ types, id: entry.id })) {
+                    const slc = method(
+                        mut s.ctx,
+                        target,
+                        [entry.name],
+                        []
+                    )
+                    const cap = freshName(mut s.ctx, "__zx_e_")
+
+                    s.cur = s.cur.push(EmitOp.Open({
+                        kind: ScopeKind.For,
+                        target: slc,
+                        child_type: entry.id,
+                        capture: cap
+                    })).value
+                }
+
+                s.pos += 1
+            }
+        })
+
+        buf.ctx = mapped.ctx
+
+        return mapped.cur
+    }
+
+    const is_tuple = k == Kind.Tuple
+    const is_union = k == Kind.TaggedUnion
+    const is_compound = is_tuple || is_union || k == Kind.Object
+
+    if (!is_compound) {
+        return stack
+    }
+
+    const agg = loop({ ctx: copy(buf.ctx), cur: copy(stack), pos: 0 }, {
+        while: s => s.pos < second,
+        next: s => {
+            const slot = first + s.pos
+            const child = match {
+                is_tuple => types.children[slot],
+                _ => types.field_types[slot]
+            }
+
+            if (contains({ types, id: child })) {
+                const name = match {
+                    is_tuple => decimal({ output: [], value: s.pos }),
+                    _ => types.field_names[slot].bytes
+                }
+
+                const expr = field(mut s.ctx, target, name)
+
+                if (is_union) {
+                    const tag = text(mut s.ctx, ExpressionsKind.EnumLiteral, name)
+
+                    const cond = binary(
+                        mut s.ctx,
+                        BinaryOp.Equal,
+                        target,
+                        tag
+                    )
+
+                    s.cur = s.cur.push(EmitOp.Open({
+                        kind: ScopeKind.Variant,
+                        target: cond,
+                        child_type: child,
+                        child_expr: expr
+                    })).value
+                } else {
+                    s.cur = s.cur.push(
+                        EmitOp.Visit({ type_id: child, target: expr })
+                    ).value
+                }
+            }
+
+            s.pos += 1
+        }
+    })
+
+    buf.ctx = agg.ctx
+
+    return agg.cur
+}
+
+function freshName(mut ctx: AstState, prefix: u8[]): u8[] {
+    const id = ctx.serial
+
+    ctx.serial += 1
+
+    return copy(prefix).concat(decimal({ output: [], value: id })).value
+}

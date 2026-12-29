@@ -1,0 +1,204 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import hasAnyOwnedNative from "./has_any"
+
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = { types: TypeTable, id: u32 }
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const total = in.types.kinds.length
+    const root_idx: u64 = in.id
+
+    if (root_idx >= total) {
+        return false
+    }
+
+    const root_kind = kind(in.types.kinds[root_idx])
+
+    const leaf = match root_kind {
+        Kind.Scalar => true,
+        Kind.Enumeration => true,
+        Kind.ErrorSet => true,
+        Kind.Vector => true,
+        Kind.PageRegion => true,
+        Kind.Atomic => true,
+        _ => false
+    }
+
+    if (leaf) {
+        return false
+    }
+
+    if (root_kind == Kind.NativeReference) {
+        return (in.types.second[root_idx] & 1).is_not_zero
+    }
+
+    if (!hasAnyOwnedNative(in.types)) {
+        return false
+    }
+
+    const init_stack: FixedArray<u32, 64> = FixedArray.filled(0)
+    const init_seen: FixedArray<u32, 64> = FixedArray.filled(0)
+    const empty_ids: u32[] = []
+
+    mut seeded_stack = init_stack
+
+    seeded_stack[0] = in.id
+
+    return loop({
+        stack_buf: init_stack,
+        stack_len: 1,
+        stack_extra: empty_ids,
+        seen_buf: init_seen,
+        seen_len: 0,
+        seen_extra: empty_ids,
+        found: false
+    }, {
+        while: st => (
+            - !st.found
+            - and (st.stack_len.is_not_zero || st.stack_extra.is_not_empty)
+        ),
+        next: st => {
+            const from_extra = st.stack_extra.is_not_empty
+            const item = match {
+                from_extra => st.stack_extra.last.or_zero,
+                _ => st.stack_buf[st.stack_len - 1]
+            }
+
+            if (from_extra) {
+                st.stack_extra = st.stack_extra.pop().value
+            } else {
+                st.stack_len -= 1
+            }
+
+            const idx: u64 = item
+            const in_seen_buf = bufContains(st.seen_buf, st.seen_len, item)
+            const seen = in_seen_buf || st.seen_extra.includes(item)
+
+            if (idx < total && !seen) {
+                if (st.seen_len < st.seen_buf.length) {
+                    st.seen_buf[st.seen_len] = item
+                    st.seen_len += 1
+                } else {
+                    st.seen_extra = st.seen_extra.push(item).value
+                }
+
+                const tag = kind(in.types.kinds[idx])
+
+                if (tag == Kind.NativeReference) {
+                    if ((in.types.second[idx] & 1).is_not_zero) {
+                        st.found = true
+                    }
+                } else if (tag == Kind.Map) {
+                    const pair: u32[] = [
+                        in.types.first[idx],
+                        in.types.second[idx]
+                    ]
+                    const next_st = pushSliceToStack({
+                        buf: st.stack_buf,
+                        len: st.stack_len,
+                        extra: st.stack_extra,
+                        items: pair
+                    })
+
+                    st.stack_buf = next_st.buf
+                    st.stack_len = next_st.len
+                    st.stack_extra = next_st.extra
+                } else {
+                    const slice = directChildSlice(in.types, idx)
+                    const next_st = pushSliceToStack({
+                        buf: st.stack_buf,
+                        len: st.stack_len,
+                        extra: st.stack_extra,
+                        items: slice
+                    })
+
+                    st.stack_buf = next_st.buf
+                    st.stack_len = next_st.len
+                    st.stack_extra = next_st.extra
+                }
+            }
+        },
+        return: st => st.found
+    })
+}
+
+function directChildSlice(types: TypeTable, idx: u64): u32[] {
+    const tag = kind(types.kinds[idx])
+
+    const is_single = match tag {
+        Kind.Optional => true,
+        Kind.List => true,
+        Kind.Set => true,
+        Kind.AlignedSlice => true,
+        Kind.FixedArray => true,
+        _ => false
+    }
+
+    if (is_single) {
+        return types.first.slice(idx, idx + 1)
+    }
+
+    if (tag == Kind.Tuple) {
+        const start: u64 = types.first[idx]
+        const end = start + types.second[idx]
+
+        return types.children.slice(start, end)
+    }
+
+    if (tag == Kind.Object || tag == Kind.TaggedUnion) {
+        const start: u64 = types.first[idx]
+        const end = start + types.second[idx]
+
+        return types.field_types.slice(start, end)
+    }
+
+    return []
+}
+
+function bufContains(buf: FixedArray<u32, 64>, len: u64, item: u32): bool {
+    return loop({ i: 0, hit: false }, {
+        while: s => !s.hit && s.i < len,
+        next: s => {
+            if (buf[s.i] == item) {
+                s.hit = true
+            }
+
+            s.i += 1
+        },
+        return: s => s.hit
+    })
+}
+
+function pushSliceToStack(req: {
+    buf: FixedArray<u32, 64>,
+    len: u64,
+    extra: u32[],
+    items: u32[]
+}): { buf: FixedArray<u32, 64>, len: u64, extra: u32[] } {
+    return loop({
+        pos: 0,
+        buf: req.buf,
+        len: req.len,
+        extra: req.extra
+    }, {
+        while: c => c.pos < req.items.length,
+        next: c => {
+            const cid = req.items[c.pos]
+
+            if (c.extra.is_empty && c.len < c.buf.length) {
+                c.buf[c.len] = cid
+                c.len += 1
+            } else {
+                c.extra = c.extra.push(cid).value
+            }
+
+            c.pos += 1
+        },
+        return: c => ({ buf: c.buf, len: c.len, extra: c.extra })
+    })
+}

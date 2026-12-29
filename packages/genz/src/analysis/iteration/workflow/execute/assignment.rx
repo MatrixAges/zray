@@ -90,13 +90,27 @@
         }}
     />
 
-    <Call fn="@/analysis/statements/rows.readAstOrigin" in={$ctx.collectAstSpans.emit} />
+    <Call
+        fn="@/analysis/owned_ref.beforeLoopAssign"
+        in={{
+            emit: $ctx.collectAstSpans.emit,
+            type_id: $in.type_id,
+            old_expr: $in.state,
+            new_expr: $ctx.assignment_value.value,
+            prefix: $ctx.collectAstSpans.span
+        }}
+    />
+
+    <Call
+        fn="@/analysis/statements/rows.readAstOrigin"
+        in={$ctx.beforeLoopAssign.emit}
+    />
 
     <Call
         fn="assignment_input"
         in={[
-            { ...$in, emit: $ctx.collectAstSpans.emit },
-            $ctx.assignment_value.value,
+            { ...$in, emit: $ctx.beforeLoopAssign.emit },
+            $ctx.beforeLoopAssign.value,
             $ctx.readAstOrigin
         ]}
     />
@@ -106,7 +120,7 @@
     <Return
         value={{
             emit: $ctx.build.emit,
-            prefix: $ctx.collectAstSpans.span,
+            prefix: $ctx.beforeLoopAssign.prefix,
             count: $ctx.build.count
         }}
     />

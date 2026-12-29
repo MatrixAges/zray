@@ -1,0 +1,92 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { NativeTypeCatalog } from "@/analysis/lower_state"
+import type { DisposeTarget } from "./model"
+
+export type Input = { types: TypeTable, natives: NativeTypeCatalog, type_id: u32 }
+
+export type Output = DisposeTarget?
+
+export default function (in: Input): Output {
+    const idx: u64 = in.type_id
+
+    if (idx >= in.types.kinds.length) {
+        return null
+    }
+
+    if (kind(in.types.kinds[idx]) != Kind.NativeReference) {
+        return null
+    }
+
+    const flags = in.types.second[idx]
+
+    if ((flags & 1).is_zero) {
+        return null
+    }
+
+    const first: u64 = in.types.first[idx]
+
+    if (first >= in.types.names.length) {
+        return null
+    }
+
+    const dispose_name = in.types.names[first]
+    const uses_allocator = (flags & 4).is_not_zero
+    const mod_index = findModule(in.natives, in.type_id)
+
+    if (mod_index.is_null) {
+        return null
+    }
+
+    const empty_ns: string[] = []
+
+    const namespace: string[] = match {
+        mod_index < in.natives.type_namespaces.length =>
+            in.natives.type_namespaces[mod_index],
+        _ => empty_ns
+    }
+
+    return {
+        import_name: in.natives.import_names[mod_index],
+        namespace,
+        dispose_name,
+        uses_allocator
+    }
+}
+
+function findModule(natives: NativeTypeCatalog, type_id: u32): u64? {
+    const mod_count = match {
+        natives.type_ids.length < natives.import_names.length =>
+            natives.type_ids.length,
+        _ => natives.import_names.length
+    }
+
+    const init_found: u64? = null
+
+    return loop({ mod: 0, found: init_found }, {
+        while: s => s.found.is_null && s.mod < mod_count,
+        next: s => {
+            const ids = natives.type_ids[s.mod]
+            const hit = loop({ idx: 0, matched: false }, {
+                while: inner => !inner.matched && inner.idx < ids.length,
+                next: inner => {
+                    if (ids[inner.idx] == type_id) {
+                        inner.matched = true
+                    }
+
+                    inner.idx += 1
+                },
+                return: inner => inner.matched
+            })
+
+            if (hit) {
+                s.found = s.mod
+            }
+
+            s.mod += 1
+        },
+        return: s => s.found
+    })
+}

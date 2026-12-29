@@ -1,6 +1,7 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 import { LowerTerm } from "lowering_host"
 
+import { consumeMove } from "../../owned_ref"
 import { ReadAction, reference as readReference, removedOperand } from "../read"
 import requireRow from "../require_row"
 import prepareRead from "./read_request"
@@ -46,10 +47,17 @@ export default function (in: Input): Output {
             iteration: false
         })
 
-        return {
+        const moved = consumeMove({
             emit: read.emit,
+            expr_id: id,
+            symbol,
+            value: read.value
+        })
+
+        return {
+            emit: moved.emit,
             used_symbol: symbol,
-            expression: read.value,
+            expression: moved.value,
             uses_context: false,
             uses_io: false
         }

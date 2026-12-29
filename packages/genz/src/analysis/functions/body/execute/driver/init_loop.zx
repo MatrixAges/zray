@@ -1,3 +1,5 @@
+import { emptyOwnedRef as emptyOwnedRefPlan } from "@/analysis/lower_state"
+import { planBody as planOwnedRef } from "@/analysis/owned_ref"
 import { doneAction, emptyFrames, emptyReceipt } from "@expr_analysis/driver"
 
 import emptyReply from "./empty_reply"
@@ -25,13 +27,38 @@ export default function (in: Input): Output {
         lower: { ...in.emit.lower, flags.borrow_input: false }
     }
 
-    const ready_emit = match {
+    const base_emit = match {
         !in.request.aggregate && !in.request.prototype_only => resetLower({
             emit: cleared_emit,
             form: ResetForm.Body
         }),
         _ => cleared_emit
     }
+
+    const has_ir = (
+        - in.body.root.is_not_null
+        - or in.body.expressions.kinds.is_not_empty
+    )
+
+    const has_body = !in.request.prototype_only && has_ir
+
+    const owned_plan = match {
+        has_body => planOwnedRef({
+            types: in.program.types,
+            natives: in.program.native_modules.pick(
+                "import_names",
+                "type_ids",
+                "type_namespaces"
+            ),
+            functions: in.program.functions.pick("externals", "external"),
+            symbols: in.body.symbols,
+            expressions: in.body.expressions,
+            control: in.body.control
+        }),
+        _ => emptyOwnedRefPlan({})
+    }
+
+    const ready_emit = { ...base_emit, lower.owned_ref: owned_plan }
 
     return {
         emit: ready_emit,

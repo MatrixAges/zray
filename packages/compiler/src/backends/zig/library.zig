@@ -16,6 +16,7 @@ const name_generator = @import("genz").zx.names;
 const references = @import("genz").zx.references;
 const Cache = @import("cache.zig");
 const appendImportIfNeeded = @import("ref_fn_support.zig").appendImportIfNeeded;
+const appendReferencedNativeImports = @import("ref_fn_support.zig").appendReferencedNativeImports;
 const Rendered = @import("genz").zx.modules.Rendered;
 const RenderCache = @import("ref_fn_support.zig").RenderCache;
 pub const HostError = std.mem.Allocator.Error || error{InternalOverflow};
@@ -323,7 +324,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
             facade.file.source = rendered.source;
             facade.file.regular_calls = rendered.regular_calls;
-            facade.file.imports = try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard);
+            facade.file.imports = try appendReferencedNativeImports(owned, try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard), rendered.source, program.native_modules.import_names);
         }
     } else if (entries.modules.len != 0) {
         var entry_scratch: zx.Arena = .init(allocator);
@@ -335,7 +336,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
             facade.file.source = rendered.source;
             facade.file.regular_calls = rendered.regular_calls;
-            facade.file.imports = try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard);
+            facade.file.imports = try appendReferencedNativeImports(owned, try appendImportIfNeeded(owned, facade.file.imports, "zxc_standard", rendered.uses_standard), rendered.source, program.native_modules.import_names);
 
             entry_scratch.reset(4 << 20);
         }
@@ -767,7 +768,7 @@ pub const InitializerPublication = struct {
             const imports = if (local.program.expressions.kinds.len == 0 and local.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, local.backing, local.program.expressions, local.program.contracts, local.names.functions, &.{});
             const rendered = try local.emitWithDeps(allocator, emit_scratch.allocator(), .entry);
 
-            file.* = .{ .name = identity.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendImportIfNeeded(allocator, imports, "zxc_standard", rendered.uses_standard) };
+            file.* = .{ .name = identity.module, .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try appendReferencedNativeImports(allocator, try appendImportIfNeeded(allocator, imports, "zxc_standard", rendered.uses_standard), rendered.source, local.program.native_modules.import_names) };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
 
             emit_scratch.reset(4 << 20);
@@ -927,7 +928,7 @@ pub const Gateway = struct {
 
         return .{
             .arena = arena.*,
-            .entry = .{ .name = published.entry.name, .source = published.entry.source, .regular_calls = published.entry.regular_calls, .imports = try appendImportIfNeeded(owned, published.entry.imports, "zxc_standard", input.uses_standard) },
+            .entry = .{ .name = published.entry.name, .source = published.entry.source, .regular_calls = published.entry.regular_calls, .imports = try appendReferencedNativeImports(owned, try appendImportIfNeeded(owned, published.entry.imports, "zxc_standard", input.uses_standard), published.entry.source, if (bundle) |value| value.native_modules.import_names else &.{}) },
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},

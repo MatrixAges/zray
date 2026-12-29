@@ -92,9 +92,36 @@ export default function hashType(in: Input): Output {
     if (kind == Kind.NativeReference) {
         const raw = types.labels[index].bytes
 
+        if ((second & 1).is_not_zero) {
+            if (first >= types.names.length) {
+                throw error.InvalidCutoffType
+            }
+
+            const disp = types.names[first].bytes
+
+            return encoding.encodeHex(
+                crypto.blake3(
+                    bytes.concatAll([
+                        [code],
+                        bytes.encodeU64Le(raw.length),
+                        raw,
+                        bytes.encodeU64Le(second),
+                        bytes.encodeU64Le(disp.length),
+                        disp
+                    ])
+                )
+            ).bytes
+        }
+
         return encoding.encodeHex(
             crypto.blake3(
-                bytes.concatAll([[code], bytes.encodeU64Le(raw.length), raw])
+                bytes.concatAll([
+                    [code],
+                    bytes.encodeU64Le(raw.length),
+                    raw,
+                    bytes.encodeU64Le(first),
+                    bytes.encodeU64Le(second)
+                ])
             )
         ).bytes
     }

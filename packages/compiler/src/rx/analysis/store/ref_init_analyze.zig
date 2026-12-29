@@ -34,7 +34,7 @@ pub fn compileInit(alloc: std.mem.Allocator, backing: std.mem.Allocator, path: [
 }
 
 pub fn disposeProgram(alloc: std.mem.Allocator, path: []const u8, vt: zx.ir.TypeId, dispose_fn_id: zx.ir.FunctionId, ctx: *const frontend.Context, fns: zx.ir.FunctionTable) rx.HostError!Res {
-    const syms = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = vt, .span = .{ .start = 0, .end = 0 }, .ownership = .copy }});
+    const syms = try zx.ir.SymbolTable.fromValues(alloc, &.{.{ .name = "in", .type_id = vt, .span = .{ .start = 0, .end = 0 }, .ownership = .owned }});
 
     const exprs = try zx.ir.ExpressionTable.fromValues(alloc, &.{
         .{ .type_id = vt, .span = .{ .start = 0, .end = 0 }, .value = .{ .reference = @fromBackingInt(0) } },

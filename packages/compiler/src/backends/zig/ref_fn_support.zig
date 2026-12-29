@@ -60,6 +60,25 @@ pub fn appendImportIfNeeded(owned: std.mem.Allocator, imps: []const []const u8, 
     return updated;
 }
 
+pub fn appendReferencedNativeImports(owned: std.mem.Allocator, imps: []const []const u8, source: []const u8, native_names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    var current = imps;
+    var buf: [256]u8 = undefined;
+
+    for (native_names) |name| {
+        const needle = if (name.len + 11 <= buf.len)
+            std.fmt.bufPrint(&buf, "@import(\"{s}\")", .{name}) catch unreachable
+
+        else
+            try std.fmt.allocPrint(owned, "@import(\"{s}\")", .{name});
+
+        const present = std.mem.indexOf(u8, source, needle) != null;
+
+        current = try appendImportIfNeeded(owned, current, name, present);
+    }
+
+    return current;
+}
+
 /// Entries and bulk functions share one versioned format.
 pub const RenderCache = struct {
     pub fn key(digest: [32]u8) [32]u8 {

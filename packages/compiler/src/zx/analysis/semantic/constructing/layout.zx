@@ -11,12 +11,19 @@ export type Input = { table: Table, candidate: Candidate }
 export type Output = Layout
 
 export default function (in: Input): Output {
+    const owned_native = (
+        - in.candidate.kind == Kind.NativeReference
+        - and (in.candidate.second & 1).is_not_zero
+    )
+
     const first: u32 = match in.candidate.kind {
         Kind.Object => integers.narrow(in.table.field_types.length),
         Kind.TaggedUnion => integers.narrow(in.table.field_types.length),
         Kind.Tuple => integers.narrow(in.table.children.length),
         Kind.ErrorSet => integers.narrow(in.table.names.length),
         Kind.Enumeration => integers.narrow(in.table.names.length),
+        Kind.NativeReference =>
+            owned_native ? integers.narrow(in.table.names.length) : in.candidate.first,
         _ => in.candidate.first
     }
 

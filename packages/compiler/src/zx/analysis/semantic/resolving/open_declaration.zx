@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import strings from "std:string"
 import { c_abi_label_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
@@ -136,6 +137,33 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
+        if (is_ref_decl) {
+            const ref_flags = integers.narrow(value.position)
+
+            const dispose_names: string[] = match {
+                owned_ref => [
+                    node({
+                        source: in.state.context.source,
+                        reference: value.child
+                    }).name.text
+                ],
+                _ => []
+            }
+
+            return construct({
+                state: entered,
+                candidate: {
+                    kind: Kind.NativeReference,
+                    first: 0,
+                    second: ref_flags,
+                    label: declared.name.text,
+                    children: [],
+                    fields: { names: [], types: [] },
+                    names: dispose_names
+                }
+            })
+        }
+
         return construct({
             state: entered,
             candidate: {

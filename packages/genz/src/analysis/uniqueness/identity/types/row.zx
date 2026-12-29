@@ -64,12 +64,24 @@ export default function (in: Input): Output {
     }
 
     if (target == Kind.NativeReference) {
+        if ((second & 1).is_not_zero) {
+            return bytes.join(
+                "",
+                [
+                    header,
+                    frame(in.types.labels[in.index].bytes),
+                    bytes.encodeU64Le(second),
+                    names({ values: in.types.names, first, count: 1 })
+                ]
+            )
+        }
+
         return bytes.join(
             "",
             [
                 header,
                 frame(in.types.labels[in.index].bytes),
-                bytes.encodeU64Le(first)
+                bytes.encodeU64sLe([first, second])
             ]
         )
     }

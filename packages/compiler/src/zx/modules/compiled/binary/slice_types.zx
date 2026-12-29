@@ -183,6 +183,10 @@ export default function (in: Input): Output {
                     ) {
                         state.ok = false
                     }
+                } else if (k == Kind.NativeReference && (second_val & 1).is_not_zero) {
+                    if (first_val >= table.names.length) {
+                        state.ok = false
+                    }
                 }
 
                 state.head += 1

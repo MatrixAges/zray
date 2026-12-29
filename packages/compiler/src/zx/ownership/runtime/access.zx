@@ -3,6 +3,7 @@ import { cursor_state_prefix } from "core/type_table/const"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
+import { containsOwnedRef } from "../ir"
 import { State } from "../places"
 
 import type { Symbols } from "core/symbol_table/model"
@@ -10,7 +11,8 @@ import type { Tables } from "core/type_table/model"
 
 export type Input = {
     types: Tables,
-    symbols: Symbols,
+    symbols?: Symbols,
+    place_types?: u32[],
     position: u64,
     current: State,
     moving: bool
@@ -33,43 +35,40 @@ export default function (in: Input): Output {
         }
     }
 
-    const moving_owned = in.moving && in.current == State.Owned
+    if (in.moving) {
+        const type_id = resolveTypeId(in.position, in.place_types, in.symbols)
 
-    if (moving_owned && in.position < in.symbols.types.length) {
-        const target = row({
-            tables: in.types,
-            id: in.symbols.types[in.position]
-        })
+        if (type_id.is_not_null) {
+            const target = row({ tables: in.types, id: type_id })
 
-        const cursor = (
-            - target.kind == Kind.TaggedUnion
-            - and strings.startsWith(target.label, cursor_state_prefix)
-        )
+            const cursor = (
+                - target.kind == Kind.TaggedUnion
+                - and strings.startsWith(target.label, cursor_state_prefix)
+            )
 
-        const is_affine = (
-            - target.kind == Kind.Task
-            - or target.kind == Kind.PageRegion
-            - or cursor
-        )
+            const has_owned_ref = containsOwnedRef({ types: in.types, id: type_id })
 
-        if (is_affine) {
-            return {
-                failed: false,
-                value: in.current,
-                assign: true,
-                assigned: State.Moved
+            const is_affine = (
+                - target.kind == Kind.Task
+                - or target.kind == Kind.PageRegion
+                - or cursor
+                - or has_owned_ref
+            )
+
+            if (in.current == State.Owned && is_affine) {
+                return {
+                    failed: false,
+                    value: in.current,
+                    assign: true,
+                    assigned: State.Moved
+                }
             }
         }
     }
 
     const valid_current = in.current == State.Loaned || in.current == State.Borrowed
 
-    const condition_2 = (
-        - in.moving
-        - and (valid_current)
-    )
-
-    if (condition_2) {
+    if (in.moving && valid_current) {
         return {
             failed: false,
             value: State.Borrowed,
@@ -84,4 +83,16 @@ export default function (in: Input): Output {
         assign: false,
         assigned: State.Copy
     }
+}
+
+function resolveTypeId(position: u64, place_types: u32[]?, symbols: Symbols?): u32? {
+    if (place_types.is_not_null && position < place_types.length) {
+        return place_types[position]
+    }
+
+    if (symbols.is_not_null && position < symbols.types.length) {
+        return symbols.types[position]
+    }
+
+    return null
 }

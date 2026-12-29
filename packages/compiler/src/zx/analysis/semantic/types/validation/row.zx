@@ -79,10 +79,23 @@ export default function (in: Input): Output {
     }
 
     if (type_kind == Kind.NativeReference) {
-        return checkName({
+        const valid_name = checkName({
             name: in.table.labels[in.index],
             kind: NameKind.TypeDecl
         })
+
+        if (!valid_name) {
+            return false
+        }
+
+        if ((second & 1).is_not_zero) {
+            return second <= 7 && first < in.table.names.length
+        }
+
+        const borrowed_ok = first.is_zero && (second.is_zero || second == 2)
+        const mutable_ok = first == 1 && second.is_zero
+
+        return borrowed_ok || mutable_ok
     }
 
     if (type_kind == Kind.Task || type_kind == Kind.Map) {

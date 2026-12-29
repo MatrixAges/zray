@@ -1,0 +1,137 @@
+import { boolean, identifier, initialize, variable } from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { constant_temp_aux } from "@/printer/model"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+
+import { collectAstSpans } from "../statements/rows"
+import contains from "./contains"
+import emitDispose from "./emit_dispose"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    symbol?: u32,
+    name: u8[],
+    type_id: u32,
+    loop_field: bool,
+    binding_span: u64
+}
+
+export type Output = { emit: EmitState, span: u64 }
+
+export default function (in: Input): Output {
+    const plan = in.emit.lower.owned_ref
+
+    const skip = (
+        - !plan.active
+        - or in.loop_field
+        - or in.type_id.is_zero
+        - or in.name.is_empty
+    )
+
+    if (skip) {
+        return { emit: in.emit, span: in.binding_span }
+    }
+
+    if (isBorrowedSymbol(plan.borrowed_symbols, in.symbol)) {
+        return { emit: in.emit, span: in.binding_span }
+    }
+
+    if (!contains({ types: in.emit.cache.types, id: in.type_id })) {
+        return { emit: in.emit, span: in.binding_span }
+    }
+
+    const guard_name = lookupGuard(plan.guard_names, in.symbol)
+
+    const after_guard = match {
+        guard_name.is_not_null => emitGuardVar(in.emit, guard_name),
+        _ => ({ emit: in.emit, span: 0 })
+    }
+
+    const ctx0 = initialize(emitOrigin(after_guard.emit))
+    const val_id = identifier({ state: ctx0, name: in.name })
+    const emit_with_id = publishContext({ emit: after_guard.emit, context: val_id.state })
+
+    const disposed = emitDispose({
+        emit: emit_with_id,
+        env: { types: emit_with_id.cache.types, natives: plan.natives },
+        type_id: in.type_id,
+        value_expr: val_id.id,
+        allocator_name: "allocator".bytes,
+        defer_mode: { on_error_only: false, guard_name }
+    })
+
+    const next_emit: EmitState = match {
+        disposed.uses_allocator => ({
+            ...disposed.emit,
+            lower.flags.uses_allocator: true,
+            log.uses_allocator: true
+        }),
+        _ => disposed.emit
+    }
+
+    const parts: u64[] = match {
+        after_guard.span.is_not_zero => [
+            in.binding_span,
+            after_guard.span,
+            disposed.span
+        ],
+        _ => [in.binding_span, disposed.span]
+    }
+
+    return collectAstSpans({
+        emit: next_emit,
+        starts: [],
+        counts: [],
+        parts,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+}
+
+function isBorrowedSymbol(borrowed: bool[], symbol: u32?): bool {
+    if (symbol.is_null) {
+        return false
+    }
+
+    if (symbol.is_zero) {
+        return true
+    }
+
+    const row: u64 = symbol
+
+    return row < borrowed.length && borrowed[row]
+}
+
+function lookupGuard(guards: u8[][], symbol: u32?): u8[]? {
+    if (symbol.is_null || symbol.is_zero) {
+        return null
+    }
+
+    const row: u64 = symbol
+
+    if (row >= guards.length || guards[row].is_empty) {
+        return null
+    }
+
+    return guards[row]
+}
+
+function emitGuardVar(emit: EmitState, name: u8[]): Output {
+    const start = emit.log.stmt_count
+    const ctx0 = initialize(emitOrigin(emit))
+    const init_val = boolean({ state: ctx0, value: true })
+
+    const declared = variable({
+        state: init_val.state,
+        name,
+        synthetic: constant_temp_aux,
+        value: init_val.id
+    })
+
+    const next = publishContext({ emit, context: declared })
+
+    return { emit: next, span: packSpan({ start, len: 1 }) }
+}

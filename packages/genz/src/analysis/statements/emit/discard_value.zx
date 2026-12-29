@@ -1,18 +1,77 @@
-import { discardOperand } from "@lower_state/emit"
+import { fresh } from "@/ast"
+import { binding, identifier, initialize } from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { constant_temp_aux } from "@/printer/model"
+import { discardOperand, emitOrigin, publishContext } from "@lower_state/emit"
 
 import { isMutation } from "../../binding/execute/mutation"
 import mutation from "../../binding/execute/mutation"
+import { contains as containsOwnedRef, emitDispose } from "../../owned_ref"
 import discard from "../basic/discard"
-import { publishBasic } from "../rows"
+import { collectAstSpans, publishBasic } from "../rows"
 
 import type { EmitState } from "@lower_state/emit"
 import type { SpanOutput as Output } from "../rows"
 
-export type Input = { emit: EmitState, value: u32 }
+export type Input = {
+    emit: EmitState,
+    value: u32,
+    types?: u32[],
+    expr_id?: u32
+}
 
 export default function (in: Input): Output {
     if (isMutation({ symbols: in.emit.lower.symbols, value: in.value })) {
-        return mutation(in)
+        return mutation({ emit: in.emit, value: in.value })
+    }
+
+    const owned_tid = resolveOwnedType(in)
+
+    if (owned_tid.is_not_null) {
+        const start = in.emit.log.stmt_count
+        const ctx0 = initialize(emitOrigin(in.emit))
+        const tmp = fresh({ serial: ctx0.serial, prefix: "__zx_disc_" })
+        const ctx1 = { ...ctx0, serial: tmp.serial }
+
+        const bound = binding({
+            state: ctx1,
+            name: tmp.name,
+            synthetic: constant_temp_aux,
+            value: in.value
+        })
+
+        const id = identifier({ state: bound, name: tmp.name })
+        const em = publishContext({ emit: in.emit, context: id.state })
+
+        const disposed = emitDispose({
+            emit: em,
+            env: { types: em.cache.types, natives: em.lower.owned_ref.natives },
+            type_id: owned_tid,
+            value_expr: id.id,
+            allocator_name: "allocator".bytes,
+            defer_mode: null
+        })
+
+        const next_emit: EmitState = match {
+            disposed.uses_allocator => ({
+                ...disposed.emit,
+                lower.flags.uses_allocator: true,
+                log.uses_allocator: true
+            }),
+            _ => disposed.emit
+        }
+
+        const bind_span = packSpan({ start, len: 1 })
+
+        return collectAstSpans({
+            emit: next_emit,
+            starts: [],
+            counts: [],
+            parts: [bind_span, disposed.span],
+            last: 0,
+            at_tail: false,
+            declarations: false
+        })
     }
 
     const prepared = discardOperand({ emit: in.emit, value: in.value })
@@ -21,4 +80,28 @@ export default function (in: Input): Output {
         emit: prepared.emit,
         basic: discard({ value: prepared.value })
     })
+}
+
+function resolveOwnedType(req: Input): u32? {
+    if (!req.emit.lower.owned_ref.active) {
+        return null
+    }
+
+    if (req.types.is_null || req.expr_id.is_null) {
+        return null
+    }
+
+    const row: u64 = req.expr_id
+
+    if (row >= req.types.length) {
+        return null
+    }
+
+    const tid = req.types[row]
+
+    if (!containsOwnedRef({ types: req.emit.cache.types, id: tid })) {
+        return null
+    }
+
+    return tid
 }

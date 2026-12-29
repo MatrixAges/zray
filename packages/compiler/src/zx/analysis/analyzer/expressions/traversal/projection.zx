@@ -7,6 +7,7 @@ import row from "core/type_table/row"
 
 import { Operator } from "@frontend/parser/expressions/prepare"
 import { ExprKind } from "@frontend/parser/expressions/state"
+import { containsOwnedRef } from "@zx_ownership/ir"
 
 import { name as readName } from "../../source"
 import { NameKind } from "../../source/state/model"
@@ -80,23 +81,25 @@ export default function (in: Input): Output {
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
 
         if (in.action == Action.Copy) {
-            const target = row({
-                tables: {
-                    base: work.state.types.context.base,
-                    delta: work.state.types.delta
-                },
-                id: work.state.local.expressions.types[work.value]
-            })
+            const tables = {
+                base: work.state.types.context.base,
+                delta: work.state.types.delta
+            }
+
+            const expr_type = work.state.local.expressions.types[work.value]
+            const target = row({ tables, id: expr_type })
 
             const is_cursor = (
                 - target.kind == Kind.TaggedUnion
                 - and strings.startsWith(target.label, cursor_state_prefix)
             )
 
+            const has_owned_ref = containsOwnedRef({ types: tables, id: expr_type })
+
             const non_copyable = match target.kind {
                 Kind.PageRegion => true,
                 Kind.Atomic => true,
-                _ => is_cursor
+                _ => is_cursor || has_owned_ref
             }
 
             if (non_copyable) {
@@ -108,9 +111,12 @@ export default function (in: Input): Output {
                         message: match target.kind {
                             Kind.PageRegion =>
                                 "PageRegion handles are affine and cannot be copied",
-                            Kind.Atomic =>
-                                "Atomic handles cannot be copied",
-                            _ => "Cursor handles are affine and cannot be copied"
+                            Kind.Atomic => "Atomic handles cannot be copied",
+                            _ => match {
+                                is_cursor =>
+                                    "Cursor handles are affine and cannot be copied",
+                                _ => "owned ref handles are affine and cannot be copied"
+                            }
                         },
                         start: node.span.start,
                         end: node.span.end

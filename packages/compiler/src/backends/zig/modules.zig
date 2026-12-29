@@ -152,8 +152,9 @@ pub fn createCachedWith(allocator: std.mem.Allocator, analysis: *const Analysis,
     const identities = batch.names;
     const rendered = try batch.emitWithDeps(owned, default_backing, .entry);
     const imports = try references.imports(owned, allocator, program.expressions, program.contracts, identities.functions, &.{});
-    const entry = File{ .name = "application", .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = try support.appendImportIfNeeded(owned, imports, "zxc_standard", rendered.uses_standard) };
     const native_modules = try nativeModules(owned, program);
+    const entry_imports = try support.appendReferencedNativeImports(owned, try support.appendImportIfNeeded(owned, imports, "zxc_standard", rendered.uses_standard), rendered.source, native_modules.import_names);
+    const entry = File{ .name = "application", .source = rendered.source, .regular_calls = rendered.regular_calls, .imports = entry_imports };
     const units = try publishFunctionUnits(batch.backing, opened.graph, &.{}, batch.analysis.value.value.values);
 
     defer batch.backing.free(units);

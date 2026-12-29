@@ -1,3 +1,6 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
 import { Operation } from "^ownership/places"
 
 import place from "../../place"
@@ -10,6 +13,18 @@ export type Input = Session
 export type Output = Session
 
 export default function (in: Input): Output {
+    const root_is_native_ref = match {
+        in.root < in.layout.tree.types.length =>
+            row({
+                tables: in.types,
+                id: in.layout.tree.types[in.root]
+            }).kind == Kind.NativeReference,
+        _ => false
+    }
+
+    const allow_freeze = in.freeze_native_refs || !root_is_native_ref
+    const do_freeze = in.permanent && allow_freeze
+
     const memory = place({
         types: in.types,
         layout: in.layout.tree,
@@ -22,7 +37,7 @@ export default function (in: Input): Output {
             trail: in.trail
         },
         id: in.root,
-        operation: in.permanent ? Operation.Freeze : Operation.Borrow,
+        operation: do_freeze ? Operation.Freeze : Operation.Borrow,
         fact: 0
     })
 

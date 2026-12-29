@@ -4,7 +4,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import { summary, uniform } from "../../facts"
-import { referenceType } from "../../ir"
+import { containsOwnedRef, referenceType } from "../../ir"
 import { State } from "../../places"
 import borrow from "../borrowing/run_execute"
 import { WorkAction, pop, push, top } from "../work"
@@ -87,13 +87,32 @@ export default function (in: Input): Output {
                         current.program.expressions.rhs[collection]
                 ) {
                     const lhs: u64 = current.program.expressions.lhs[collection]
+                    const op = decodeCollectionKind(
+                        current.program.expressions.extra[lhs]
+                    )
+                    const arg_expr: u64 = current.program.expressions
+                        .extra[lhs + 2 + frame.index]
+                    const inserts = match op {
+                        CollectionKind.Push => true,
+                        CollectionKind.Append => true,
+                        CollectionKind.Concat => true,
+                        CollectionKind.MapSet => true,
+                        CollectionKind.SetAdd => true,
+                        CollectionKind.Splice => frame.index == 2,
+                        _ => false
+                    }
+                    const has_owned = containsOwnedRef({
+                        types: current.program.types,
+                        id: current.program.expressions.types[arg_expr]
+                    })
+                    const move_arg = inserts && has_owned
 
                     current.work = push({
                         work: current.work,
                         frame: {
                             action: WorkAction.CollectionResult,
                             subject: frame.subject,
-                            moving: false,
+                            moving: move_arg,
                             index: frame.index
                         }
                     })
@@ -101,10 +120,8 @@ export default function (in: Input): Output {
                         work: current.work,
                         frame: {
                             action: WorkAction.Value,
-                            subject:
-                                current.program.expressions
-                                .extra[lhs + 2 + frame.index],
-                            moving: false,
+                            subject: arg_expr,
+                            moving: move_arg,
                             index: 0
                         }
                     })
@@ -173,11 +190,17 @@ export default function (in: Input): Output {
                     forest: current.memory.forest,
                     fact: current.value
                 })
+                const val_borrowed = (
+                    - value_state == State.Borrowed
+                    - or value_state == State.Loaned
+                )
+
+                if (frame.moving && val_borrowed) {
+                    current.failed = true
+                }
+
                 const borrowed = match {
-                    referenced => (
-                        - value_state == State.Borrowed
-                        - or value_state == State.Loaned
-                    ),
+                    referenced => val_borrowed,
                     _ => false
                 }
 

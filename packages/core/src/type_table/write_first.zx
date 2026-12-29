@@ -9,7 +9,7 @@ export type Input = Rebase.Omit("children", "fields", "names") & { offsets?: Off
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const { offsets, first, kinds } = in
+    const { offsets, first, second, kinds } = in
 
     if (offsets.is_not_null) {
         const { children, fields, names } = offsets
@@ -17,7 +17,12 @@ export default function (in: Input): Output {
         const shifted = children.is_not_zero || fields.is_not_zero || names.is_not_zero
 
         if (shifted) {
-            return rebase({ kinds, first, ...offsets })
+            return rebase({
+                kinds,
+                first,
+                second,
+                ...offsets
+            })
         }
     }
 

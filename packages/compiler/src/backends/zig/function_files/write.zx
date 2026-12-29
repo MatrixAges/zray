@@ -14,10 +14,32 @@ export default function (in: Input): Output {
     const missing_standard = !dependencies.includes(standard_module)
     const needs_standard = has_standard && missing_standard
 
-    const imports = match {
+    const base_imports = match {
         needs_standard => copy(dependencies).push(standard_module).value,
         _ => dependencies
     }
+
+    const imports = loop({
+        cur: base_imports,
+        idx: 0,
+        body: body.bytes,
+        natives: source.native_names
+    }, {
+        while: s => s.idx < s.natives.length,
+        next: s => {
+            const mod_name = s.natives[s.idx]
+            const needle = `@import("${mod_name}")`
+            const missing = !s.cur.includes(mod_name)
+            const present = bytes.indexOfText(s.body, 0, needle).is_not_null
+
+            if (missing && present) {
+                s.cur = copy(s.cur).push(mod_name).value
+            }
+
+            s.idx += 1
+        },
+        return: s => s.cur
+    })
 
     return files.push({
         name: source.names[selected.id],

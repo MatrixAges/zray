@@ -3,7 +3,7 @@ import decodeUnary from "core/expression_table/decode/unary_operator"
 import { ExpressionKind, UnaryOperator } from "core/expression_table/kinds"
 
 import { uniform } from "^ownership/facts"
-import { widenOptional as optionalId } from "^ownership/ir"
+import { containsOwnedRef, widenOptional as optionalId } from "^ownership/ir"
 import { projection } from "^ownership/layout"
 import { State } from "^ownership/places"
 
@@ -237,15 +237,11 @@ export default function (in: Input): Output {
 
         return {
             ...in.machine,
-            work: push({
+            work: pushValue(
                 work,
-                frame: {
-                    action: WorkAction.Value,
-                    subject: in.machine.program.expressions.lhs[in.payload],
-                    moving: false,
-                    index: 0
-                }
-            })
+                in.machine.program.expressions.lhs[in.payload],
+                false
+            )
         }
     }
 
@@ -273,70 +269,56 @@ export default function (in: Input): Output {
         }
 
         const with_key = match {
-            has_map => push({
-                work: with_def,
-                frame: {
-                    action: WorkAction.Value,
-                    subject: expressions.extra[first + 1],
-                    moving: false,
-                    index: 0
-                }
-            }),
+            has_map => pushValue(with_def, expressions.extra[first + 1], false),
             _ => with_def
         }
 
         return {
             ...in.machine,
-            work: push({
-                work: with_key,
-                frame: {
-                    action: WorkAction.Value,
-                    subject: expressions.extra[first],
-                    moving: false,
-                    index: 0
-                }
-            })
+            work: pushValue(with_key, expressions.extra[first], false)
         }
     }
 
     if (in.kind == ExpressionKind.MutWrite) {
         const expressions = in.machine.program.expressions
+        const rhs_expr: u64 = expressions.rhs[in.payload]
+
+        const move_rhs = containsOwnedRef({
+            types: in.machine.program.types,
+            id: expressions.types[rhs_expr]
+        })
 
         const work = push({
             work: in.machine.work,
             frame: {
                 action: WorkAction.Copy,
-                subject: 0,
-                moving: false,
+                subject: rhs_expr,
+                moving: move_rhs,
                 index: 0
             }
         })
 
-        const with_rhs = push({
-            work,
-            frame: {
-                action: WorkAction.Value,
-                subject: expressions.rhs[in.payload],
-                moving: false,
-                index: 0
-            }
-        })
+        const with_rhs = pushValue(work, rhs_expr, move_rhs)
 
         return {
             ...in.machine,
-            work: push({
-                work: with_rhs,
-                frame: {
-                    action: WorkAction.Value,
-                    subject: expressions.lhs[in.payload],
-                    moving: false,
-                    index: 0
-                }
-            })
+            work: pushValue(with_rhs, expressions.lhs[in.payload], false)
         }
     }
 
     return { ...in.machine, complete: false }
+}
+
+function pushValue(work: Work, subject: u64, moving: bool): Work {
+    return push({
+        work,
+        frame: {
+            action: WorkAction.Value,
+            subject,
+            moving,
+            index: 0
+        }
+    })
 }
 
 function pushOptionalValue(work: Work, subject: u32?): Work {
@@ -344,13 +326,5 @@ function pushOptionalValue(work: Work, subject: u32?): Work {
         return work
     }
 
-    return push({
-        work,
-        frame: {
-            action: WorkAction.Value,
-            subject,
-            moving: false,
-            index: 0
-        }
-    })
+    return pushValue(work, subject, false)
 }

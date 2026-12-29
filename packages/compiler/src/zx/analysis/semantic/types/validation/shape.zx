@@ -157,7 +157,22 @@ export default function (in: Input): Output {
             } else if (single_child) {
                 current.valid = count.is_zero
             } else if (type_kind == Kind.NativeReference) {
-                current.valid = first <= 1 && count.is_zero
+                if ((count & 1).is_not_zero) {
+                    current.valid = (
+                        - count <= 7
+                        - and first == current.name_end
+                        - and first < current.table.names.length
+                    )
+
+                    if (current.valid) {
+                        current.name_end += 1
+                    }
+                } else {
+                    const borrowed_ok = first.is_zero && (count.is_zero || count == 2)
+                    const mutable_ok = first == 1 && count.is_zero
+
+                    current.valid = borrowed_ok || mutable_ok
+                }
             } else if (type_kind == Kind.PageRegion) {
                 current.valid = first.is_zero && count.is_zero
             }

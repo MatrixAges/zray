@@ -3,12 +3,22 @@ import { Kind } from "core/type_table/model"
 
 export type Offsets = { children: u32, fields: u32, names: u32 }
 
-export type Input = [u8[], u32[], Offsets?]
+export type Input = [
+    u8[],
+    u32[],
+    u32[],
+    Offsets?
+]
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const [kinds, first, offsets] = in
+    const [
+        kinds,
+        first,
+        second,
+        offsets
+    ] = in
 
     if (offsets.is_null) {
         return first
@@ -34,6 +44,7 @@ export default function (in: Input): Output {
                 Kind.Tuple => children,
                 Kind.ErrorSet => names,
                 Kind.Enumeration => names,
+                Kind.NativeReference => (second[index] & 1).is_not_zero ? names : 0,
                 _ => 0
             }
 

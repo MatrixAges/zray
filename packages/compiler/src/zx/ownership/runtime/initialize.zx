@@ -1,3 +1,6 @@
+import { Ownership } from "core/symbol_table/model"
+
+import { uniform } from "../facts"
 import { Operation, State } from "../places"
 import place from "./place"
 
@@ -55,6 +58,13 @@ export default function (in: Input): Output {
         trail: []
     }
 
+    const param_owned = (
+        - in.program.symbols.ownership.is_not_empty
+        - and in.program.symbols.ownership[0] == Ownership.Owned
+    )
+
+    const param_fact = uniform(param_owned ? State.Owned : State.Borrowed)
+
     const initialized = match {
         allocated.states.is_empty => memory,
         _ => place({
@@ -63,7 +73,7 @@ export default function (in: Input): Output {
             memory,
             id: 0,
             operation: Operation.Assign,
-            fact: 3
+            fact: param_fact
         })
     }
 

@@ -1,4 +1,5 @@
 import { finishStored } from "@/analysis/aggregate/execute"
+import { exitLoopGuard } from "@/analysis/owned_ref"
 import { collectAstSpans } from "@/analysis/statements/rows"
 
 import type { StatementSpan } from "ast_rows"
@@ -15,17 +16,35 @@ export default function (in: Input): Output {
     const [request, value, body] = in
     const { emit } = request
 
+    const projected_type = resolveProjectedType(request)
+
+    const exited = match {
+        request.declarations.is_not_zero => exitLoopGuard({
+            emit,
+            state_type_id: request.type_id,
+            discard: request.facts.discard,
+            projected_type,
+            value: value.root
+        }),
+        _ => ({ emit, value: value.root, span: 0 })
+    }
+
     const prefix: StatementSpan[] = [
         request.renewals,
         request.declarations,
         request.frame_span
     ]
 
+    const body_parts: StatementSpan[] = match {
+        exited.span.is_not_zero => copy(body.parts).push(exited.span).value,
+        _ => body.parts
+    }
+
     const span_res = collectAstSpans({
-        emit,
+        emit: exited.emit,
         starts: [],
         counts: [],
-        parts: prefix.concat(body.parts).value,
+        parts: prefix.concat(body_parts).value,
         last: body.last,
         at_tail: true,
         declarations: false
@@ -34,7 +53,18 @@ export default function (in: Input): Output {
     return finishStored([
         span_res.emit,
         span_res.span,
-        value.root,
+        exited.value,
         value.guard
     ])
+}
+
+function resolveProjectedType(request: Request): u32? {
+    if (request.consumer.is_null) {
+        return null
+    }
+
+    const row: u64 = request.consumer.result
+    const expr_types = request.result.table.types
+
+    return row < expr_types.length ? expr_types[row] : null
 }

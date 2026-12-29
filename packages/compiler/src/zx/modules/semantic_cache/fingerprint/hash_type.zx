@@ -54,7 +54,30 @@ export default function hashType(in: Input): Output {
         .push(bytes.encodeU64Le(label.bytes.length)).value
         .push(label.bytes).value
 
-    if (kind == Kind.Scalar || kind == Kind.NativeReference) {
+    if (kind == Kind.Scalar) {
+        return crypto.sha256Parts(
+            head_parts
+                .push(bytes.encodeU64Le(first)).value
+                .push(bytes.encodeU64Le(second)).value
+        )
+    }
+
+    if (kind == Kind.NativeReference) {
+        if ((second & 1).is_not_zero) {
+            if (first >= table.names.length) {
+                return crypto.sha256Parts(["zxc.type.oob".bytes])
+            }
+
+            const disp = table.names[first].bytes
+
+            return crypto.sha256Parts(
+                head_parts
+                    .push(bytes.encodeU64Le(second)).value
+                    .push(bytes.encodeU64Le(disp.length)).value
+                    .push(disp).value
+            )
+        }
+
         return crypto.sha256Parts(
             head_parts
                 .push(bytes.encodeU64Le(first)).value

@@ -119,16 +119,34 @@ function closeRef(state: NativeState, close_end: u64): NativeState {
         })
     }
 
+    const owned_bit: u64 = current_ref.ownership_owned ? 1 : 0
+    const sync_bit: u64 = current_ref.sync ? 2 : 0
+    const ref_flags = owned_bit + sync_bit
+
+    const base_nodes = state.declarations.types.tree.nodes
+    const dispose_index = base_nodes.length
+
+    const nodes_with_dispose = match {
+        current_ref.ownership_owned => base_nodes.push({
+            kind: TypeKind.Named,
+            name: current_ref.dispose,
+            child: 0,
+            head: 0,
+            count: 0
+        }).value,
+        _ => base_nodes
+    }
+
     const node: Node = {
         kind: TypeKind.Named,
         name: current_ref.ownership_span,
-        child: 0,
-        head: 0,
+        child: current_ref.ownership_owned ? dispose_index : 0,
+        head: ref_flags,
         count: 1
     }
 
-    const node_index = state.declarations.types.tree.nodes.length
-    const nodes = state.declarations.types.tree.nodes.push(node).value
+    const node_index = nodes_with_dispose.length
+    const nodes = nodes_with_dispose.push(node).value
 
     const declaration: Declaration = {
         name: current_ref.name,

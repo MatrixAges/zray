@@ -77,6 +77,18 @@ export default function (in: Input): Output {
 
                 current.value = uniform(borrowed ? State.Borrowed : State.Owned)
             } else if (frame.action == WorkAction.Copy) {
+                if (frame.moving) {
+                    const st = summary({
+                        forest: current.memory.forest,
+                        fact: current.value
+                    })
+
+                    if (st == State.Borrowed || st == State.Loaned) {
+                        current.failed = true
+                        current.expression = frame.subject
+                    }
+                }
+
                 current.value = uniform(State.Copy)
             } else if (frame.action == WorkAction.Borrowed) {
                 current.value = uniform(State.Borrowed)

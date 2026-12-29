@@ -56,7 +56,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const owned = table.first[out_idx].is_not_zero
+    const owned = (
+        - table.first[out_idx].is_not_zero
+        - or (table.second[out_idx] & 1).is_not_zero
+    )
 
     if (!owned && in.unit.type_only) {
         const empty_expr = in.unit.body.expressions.kinds.is_empty

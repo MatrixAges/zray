@@ -12,7 +12,8 @@ export type Input = {
     layout: Built,
     memory: Memory,
     expression: u64,
-    permanent: bool
+    permanent: bool,
+    freeze_native_refs?: bool
 }
 
 export type Output = Memory
@@ -27,6 +28,7 @@ export default function (in: Input): Output {
         memo: in.memory.memo,
         memo_history: in.memory.memo_history,
         permanent: in.permanent,
+        freeze_native_refs: in.freeze_native_refs.or_true,
         states: in.memory.states,
         trail: in.memory.trail,
         work: [in.expression],

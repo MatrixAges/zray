@@ -15,12 +15,20 @@ export type Output = Table
 export default function (in: Input): Output {
     const source = in.source
 
+    const owned_native = (
+        - source.kind == Kind.NativeReference
+        - and (source.second & 1).is_not_zero
+    )
+
+    const ref_first = owned_native ? integers.narrow(in.delta.names.length) : source.first
+
     const first = match source.kind {
         Kind.Object => integers.narrow(in.delta.field_types.length),
         Kind.TaggedUnion => integers.narrow(in.delta.field_types.length),
         Kind.Tuple => integers.narrow(in.delta.children.length),
         Kind.ErrorSet => integers.narrow(in.delta.names.length),
         Kind.Enumeration => integers.narrow(in.delta.names.length),
+        Kind.NativeReference => ref_first,
         Kind.Optional => reference({ mapping: in.mapping, id: source.first }),
         Kind.List => reference({ mapping: in.mapping, id: source.first }),
         Kind.Task => reference({ mapping: in.mapping, id: source.first }),
@@ -50,6 +58,7 @@ export default function (in: Input): Output {
                 Kind.Tuple => true,
                 Kind.ErrorSet => true,
                 Kind.Enumeration => true,
+                Kind.NativeReference => owned_native,
                 _ => false
             }
         )

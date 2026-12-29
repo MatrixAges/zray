@@ -1,0 +1,358 @@
+import {
+    collectionKind as decodeCollectionKind,
+    optional as decodeOptional
+} from "core/expression_table/decode"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { emptyOwnedRef as emptyPlan } from "@/analysis/lower_state"
+import { integer as decimal } from "@/printer/text"
+
+import contains from "./contains"
+import hasAnyOwnedNative from "./has_any"
+import planBorrowed from "./plan_borrowed"
+import pushMovingChildren from "./plan_moving"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as External } from "core/external_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type {
+    NativeTypeCatalog,
+    OwnedRefPlan
+} from "@/analysis/lower_state"
+
+export type Input = {
+    types: TypeTable,
+    natives: NativeTypeCatalog,
+    functions: { externals: u32?[], external: External },
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control
+}
+
+export type Output = OwnedRefPlan
+
+export default function (in: Input): Output {
+    if (in.natives.import_names.is_empty) {
+        return emptyPlan({})
+    }
+
+    if (!hasAnyOwnedNative(in.types)) {
+        return emptyPlan({})
+    }
+
+    if (!anyOwnedType(in.types, in.symbols.types, in.expressions.types)) {
+        return emptyPlan({})
+    }
+
+    const expr_count = in.expressions.kinds.length
+    const sym_count = in.symbols.types.length
+    const moved_symbols: bool[] = Array.filled(sym_count, false)
+    const move_exprs: bool[] = Array.filled(expr_count, false)
+    const visited: bool[] = Array.filled(expr_count, false)
+    const seeds = collectRoots(in)
+
+    const done = loop({
+        stack: seeds,
+        moved_symbols,
+        move_exprs,
+        visited
+    }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, popped] = s.stack.pop()
+
+            s.stack = rest
+
+            if (popped.is_not_null) {
+                const id: u64 = popped
+
+                if (id < expr_count && !s.visited[id]) {
+                    s.visited[id] = true
+
+                    if (in.expressions.kinds[id] == ExpressionKind.Reference) {
+                        const sym: u64 = in.expressions.lhs[id]
+
+                        if (sym.is_not_zero && sym < sym_count) {
+                            if (contains({
+                                types: in.types,
+                                id: in.symbols.types[sym]
+                            })) {
+                                s.moved_symbols[sym] = true
+                                s.move_exprs[id] = true
+                            }
+                        }
+                    } else {
+                        s.stack = pushMovingChildren({
+                            stack: s.stack,
+                            types: in.types,
+                            expressions: in.expressions,
+                            id
+                        })
+                    }
+                }
+            }
+        }
+    })
+
+    const borrowed_symbols = planBorrowed({
+        types: in.types,
+        symbols: in.symbols,
+        expressions: in.expressions,
+        control: in.control
+    })
+
+    return {
+        active: true,
+        natives: in.natives,
+        borrowed_symbols,
+        guard_names: buildGuards(done.moved_symbols),
+        move_exprs: done.move_exprs,
+        loop_guards: []
+    }
+}
+
+function anyOwnedType(types: TypeTable, sym_types: u32[], expr_types: u32[]): bool {
+    const in_syms = loop({ idx: 0, found: false }, {
+        while: s => !s.found && s.idx < sym_types.length,
+        next: s => {
+            if (contains({
+                types,
+                id: sym_types[s.idx]
+            })) {
+                s.found = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+
+    if (in_syms) {
+        return true
+    }
+
+    return loop({ idx: 0, found: false }, {
+        while: s => !s.found && s.idx < expr_types.length,
+        next: s => {
+            if (contains({
+                types,
+                id: expr_types[s.idx]
+            })) {
+                s.found = true
+            }
+
+            s.idx += 1
+        },
+        return: s => s.found
+    })
+}
+
+function collectRoots(src: Input): u32[] {
+    const empty: u32[] = []
+    const exprs = src.expressions
+    const ctrl = src.control
+
+    const after_constants = loop({ cur: empty, idx: 0 }, {
+        while: s => s.idx < ctrl.constant_values.length,
+        next: s => {
+            s.cur = s.cur.push(ctrl.constant_values[s.idx]).value
+            s.idx += 1
+        },
+        return: s => s.cur
+    })
+
+    const after_results = loop({ cur: after_constants, idx: 0 }, {
+        while: s => s.idx < ctrl.results.length,
+        next: s => {
+            const val = ctrl.results[s.idx]
+
+            if (val.is_not_null) {
+                const tid: u64 = exprs.types[val]
+
+                if (kind(src.types.kinds[tid]) != Kind.ErrorSet) {
+                    s.cur = s.cur.push(val).value
+                }
+            }
+
+            s.idx += 1
+        },
+        return: s => s.cur
+    })
+
+    return loop({ cur: after_results, id: 0 }, {
+        while: s => s.id < exprs.kinds.length,
+        next: s => {
+            s.cur = pushExprRoots(s.cur, src, s.id)
+            s.id += 1
+        },
+        return: s => s.cur
+    })
+}
+
+function pushExprRoots(roots: u32[], src: Input, id: u64): u32[] {
+    const exprs = src.expressions
+    const types = src.types
+    const ek = exprs.kinds[id]
+    const lhs: u64 = exprs.lhs[id]
+    const rhs: u64 = exprs.rhs[id]
+    const extra = exprs.extra
+
+    if (ek == ExpressionKind.Scope) {
+        return loop({ cur: copy(roots), i: 0 }, {
+            while: s => s.i < rhs,
+            next: s => {
+                const sym = decodeOptional(extra[lhs + 1 + s.i])
+                const flag = extra[lhs + 1 + s.i + 2 * rhs]
+
+                if (sym.is_not_null && flag != 1) {
+                    s.cur = s.cur.push(extra[lhs + 1 + s.i + rhs]).value
+                }
+
+                s.i += 1
+            },
+            return: s => s.cur
+        })
+    }
+
+    if (ek == ExpressionKind.MutWrite) {
+        return copy(roots).push(exprs.rhs[id]).value
+    }
+
+    if (ek == ExpressionKind.Call) {
+        if (isDisposeCall(src, lhs)) {
+            return copy(roots).push(extra[lhs + 1]).value
+        }
+
+        return roots
+    }
+
+    if (ek == ExpressionKind.ListOperation) {
+        const op = decodeCollectionKind(extra[lhs])
+
+        return loop({ cur: copy(roots), j: 0 }, {
+            while: s => s.j < rhs,
+            next: s => {
+                const arg_e = extra[lhs + 2 + s.j]
+                const moves = match op {
+                    CollectionKind.Push => true,
+                    CollectionKind.Append => true,
+                    CollectionKind.Concat => true,
+                    CollectionKind.MapSet => true,
+                    CollectionKind.SetAdd => true,
+                    CollectionKind.Splice => s.j == 2,
+                    _ => false
+                }
+
+                const owned_arg = contains({
+                    types,
+                    id: exprs.types[arg_e]
+                })
+
+                if (moves && owned_arg) {
+                    s.cur = s.cur.push(arg_e).value
+                }
+
+                s.j += 1
+            },
+            return: s => s.cur
+        })
+    }
+
+    if (ek == ExpressionKind.ListUpdate) {
+        return copy(roots).push(extra[lhs + 1]).value
+    }
+
+    if (ek == ExpressionKind.Iteration) {
+        const init_e = extra[lhs]
+        const body_e = extra[lhs + 5]
+
+        if (contains({
+            types,
+            id: exprs.types[init_e]
+        })) {
+            return copy(roots).push(init_e).value.push(body_e).value
+        }
+    }
+
+    return roots
+}
+
+function isDisposeCall(src: Input, lhs: u64): bool {
+    const extra = src.expressions.extra
+    const fn_idx: u64 = extra[lhs]
+
+    if (fn_idx >= src.functions.externals.length) {
+        return false
+    }
+
+    const ext_opt = src.functions.externals[fn_idx]
+
+    if (ext_opt.is_null) {
+        return false
+    }
+
+    const ext: u64 = ext_opt
+    const table = src.functions.external
+    const arg: u64 = extra[lhs + 1]
+    const arg_tid: u64 = src.expressions.types[arg]
+
+    const is_single_tuple = (
+        - kind(src.types.kinds[arg_tid]) == Kind.Tuple
+        - and src.types.second[arg_tid] == 1
+    )
+
+    const ref_tid: u64 = match {
+        is_single_tuple => src.types.children[src.types.first[arg_tid]],
+        _ => arg_tid
+    }
+
+    if (kind(src.types.kinds[ref_tid]) != Kind.NativeReference) {
+        return false
+    }
+
+    if ((src.types.second[ref_tid] & 1).is_zero) {
+        return false
+    }
+
+    if (ext >= table.exports.length) {
+        return false
+    }
+
+    const dispose_name = src.types.names[src.types.first[ref_tid]]
+    const export_name = table.exports[ext]
+
+    if (export_name.is_not_null) {
+        return export_name == dispose_name
+    }
+
+    if (ext >= table.members.length || table.members[ext].is_empty) {
+        return false
+    }
+
+    const members = table.members[ext]
+    const last_member = members[members.length - 1]
+
+    return last_member == dispose_name
+}
+
+function buildGuards(moved: bool[]): u8[][] {
+    const empty: u8[] = []
+    const out: u8[][] = Array.filled(moved.length, empty)
+
+    return loop({ cur: out, sym: 1 }, {
+        while: s => s.sym < moved.length,
+        next: s => {
+            if (moved[s.sym]) {
+                s.cur[s.sym] = copy("__zx_ref_live_".bytes)
+                    .concat(decimal({ output: [], value: s.sym })).value
+            }
+
+            s.sym += 1
+        },
+        return: s => s.cur
+    })
+}

@@ -144,13 +144,14 @@ pub fn appendDelta(self: *Self, allocator: std.mem.Allocator, delta: Table) Erro
     if (comptime Layouts != void) {
         try Table.writeFirst(allocator, &delta, firsts, child_offset, field_offset, name_offset);
     } else {
-        for (delta.kinds, delta.first, firsts) |code, first, *destination| {
+        for (delta.kinds, delta.first, delta.second, firsts) |code, first, second, *destination| {
             const kind: model.Kind = @fromBackingInt(@intCast(code));
 
             destination.* = first + switch (kind) {
                 .object, .tagged_union => field_offset,
                 .tuple => child_offset,
                 .error_set, .enumeration => name_offset,
+                .native_reference => if ((second & 1) != 0) name_offset else 0,
                 else => @as(u32, 0),
             };
         }

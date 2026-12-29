@@ -1,7 +1,9 @@
 import integers from "std:integer"
 
 import { constant_local, constant_user } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
 
+import { contains as containsOwnedRef } from "../../owned_ref"
 import { hasAtomic } from "../../types"
 import { value_route } from "../block/const"
 
@@ -25,11 +27,26 @@ export default function (in: Input): Output {
     const by_value = integers.andBits(bits, value_route).is_not_zero
 
     const row: u64 = symbol
-    const used = context.used[row]
-    const type_id = used ? context.symbol_types[row] : 0
+    const raw_type = row < context.symbol_types.length ? context.symbol_types[row] : 0
+
+    const force_owned = (
+        - symbol.is_not_zero
+        - and emit.lower.owned_ref.active
+        - and containsOwnedRef({ types: context.types, id: raw_type })
+    )
+
+    const used = context.used[row] || force_owned
+    const type_id = used ? raw_type : 0
     const roots = emit.lower.symbols.mutated_const_symbols
     const mutated = row < roots.length && roots[row]
     const mutable = mutated || (used && hasAtomic({ types: context.types, id: type_id }))
+
+    const name: u8[] = match {
+        used && context.names[row].is_not_empty => context.names[row],
+        used => copy("__zx_ref_u_".bytes)
+            .concat(decimal({ output: [], value: row })).value,
+        _ => []
+    }
 
     return {
         emit,
@@ -42,12 +59,10 @@ export default function (in: Input): Output {
             loop_field: false,
             mutable
         },
-        name: match {
-            used => context.names[row],
-            _ => []
-        },
+        name,
         synthetic: used && symbol.is_not_zero ? constant_local : constant_user,
         type_id,
+        symbol,
         value: prepared.root
     }
 }

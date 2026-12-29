@@ -1,52 +1,49 @@
 <Module>
-    <Type from="../../frontend/lexer/token_model" as="Token" />
-    <Type from="../../frontend/parser/native/model" as="Model" />
-    <Type from="signatures/check" as="Check" />
-    <Type from="../../analysis/semantic/constructing/delta" as="Delta" />
-    <Type from="../../frontend/lexer/model" as="LexerModel" />
-    <Type from="interface/exports" as="Exports" />
-    <Type from="interface/hooks" as="Hooks" />
-    <Type from="interface/members" as="Members" />
+    <Type from="core/type_table/model" as="TypeModel" />
+    <Type from="@frontend/lexer" as="Lexer" />
+    <Type from="@frontend/parser/native/model" as="Model" />
+    <Type from="@zx_analysis/semantic/resolving" as="Resolving" />
+    <Type from="interface" as="Interface" />
 
     <Args
         in={{
             owner: string,
-            errors: Token.Span[],
+            errors: Lexer.Span[],
             functions: Model.Function[],
-            intrinsics: Token.Span[],
+            intrinsics: Lexer.Span[],
             hooks: Model.Hook[],
             refs: Model.Ref[],
             namespace: u8[][],
             parameters: Model.Parameter[],
-            resolution: Check.Output
+            resolution: Resolving.State
         }}
         out={{
-            delta: Delta.Output,
-            diagnostic: LexerModel.Diagnostic,
-            exports: Exports.Export[],
-            members: Members.Output,
+            delta: TypeModel.Table,
+            diagnostic: Lexer.Diagnostic,
+            exports: Interface.Export[],
+            members: Interface.MembersOutput,
             intrinsics: string[],
-            hooks: Hooks.HookExport[]
+            hooks: Interface.HookExport[]
         }}
     />
 
-    <Call fn="interface/namespace" in={$in.namespace} />
+    <Call fn="interface.namespace" in={$in.namespace} />
 
     <If on={$ctx.namespace}>
-        <Call fn="interface/export_index" in={$in.resolution.cache.names} />
+        <Call fn="interface.exportIndex" in={$in.resolution.cache.names} />
 
         <Call
-            fn="interface/exports"
+            fn="interface.exports"
             in={{
                 source: $in.resolution.context.source,
                 resolved: $in.resolution.cache,
-                slots: $ctx.export_index
+                slots: $ctx.exportIndex
             }}
         />
 
         <If on={$ctx.exports.diagnostic.message.is_empty}>
             <Call
-                fn="interface/owned_refs"
+                fn="interface.ownedRefs"
                 in={{
                     source: $in.resolution.context.source.indexed.bytes,
                     refs: $in.refs,
@@ -58,20 +55,20 @@
                 fn="signatures/functions"
                 in={{
                     ...$in.pick("resolution", "functions", "parameters"),
-                    owned_ref_ids: $ctx.owned_refs.owned,
-                    sync_ref_ids: $ctx.owned_refs.sync
+                    owned_ref_ids: $ctx.ownedRefs.owned,
+                    sync_ref_ids: $ctx.ownedRefs.sync
                 }}
             />
 
             <If on={$ctx.functions.resolution.diagnostic.message.is_empty}>
                 <Call
-                    fn="interface/hooks"
+                    fn="interface.hooks"
                     in={{ resolution: $ctx.functions.resolution, hooks: $in.hooks }}
                 />
 
                 <If on={$ctx.hooks.resolution.diagnostic.message.is_empty}>
                     <Call
-                        fn="interface/refs"
+                        fn="interface.refs"
                         in={{
                             owner: $in.owner,
                             resolution: $ctx.hooks.resolution,
@@ -82,9 +79,9 @@
                         }}
                     />
 
-                    <If on={$ctx.refs.message.is_empty}>
+                    <If on={$ctx.refs.diagnostic.message.is_empty}>
                         <Call
-                            fn="interface/members"
+                            fn="interface.members"
                             in={[
                                 $in.resolution.context.source.indexed.bytes,
                                 $in.functions,
@@ -94,7 +91,7 @@
                         />
 
                         <Call
-                            fn="interface/intrinsics"
+                            fn="interface.intrinsics"
                             in={{
                                 source: $in.resolution.context.source.indexed.bytes,
                                 spans: $in.intrinsics
@@ -103,7 +100,7 @@
 
                         <Return
                             value={{
-                                delta: $ctx.hooks.resolution.delta,
+                                delta: $ctx.refs.delta,
                                 diagnostic: $ctx.hooks.resolution.diagnostic,
                                 exports: $ctx.exports.exports,
                                 members: $ctx.members,
@@ -115,8 +112,8 @@
                         <Else>
                             <Return
                                 value={{
-                                    delta: $ctx.hooks.resolution.delta,
-                                    diagnostic: $ctx.refs,
+                                    delta: $ctx.refs.delta,
+                                    diagnostic: $ctx.refs.diagnostic,
                                     exports: $ctx.exports.exports,
                                     members: [],
                                     intrinsics: [],

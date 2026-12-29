@@ -6443,3 +6443,463 @@ export default function (in: Input): Output {
         rmSync(directory, { recursive: true, force: true })
     }
 })
+
+test('SR-1 Zig host runtime E2E: deterministic 1:1 LIFO defer, throw unwind, loop per-iteration & state overwrite, factory transfer & guard, early dispose, composites, mut overwrite, and RX $ctx LIFO disposal', () => {
+    if (!zig_exe || !ref_host_gen) return
+
+    const directory = mkdtempSync(join(tmpdir(), 'zxc-sr1-runtime-'))
+    const project = join(directory, 'project')
+    const gen = join(directory, 'gen')
+
+    try {
+        mkdirSync(project)
+        mkdirSync(gen)
+
+        writeProjectFiles(project, {
+            'db.d.zx': `export enum Error {
+    Boom
+}
+
+export declare ref Stream {
+    ownership: owned,
+    dispose: closeStream,
+    sync: false
+}
+
+export declare function openStream(id: u64): Stream
+export declare function tryOpenStream(id: u64, fail: bool): Stream throws { Boom }
+export declare function closeStream(s: Stream): void
+export declare function readStream(s: Stream): u64
+export declare function activeCount(): u64
+`,
+            'ui.d.zx': `export declare ref Window {
+    ownership: borrowed
+}
+
+export declare function winMagic(w: Window): u64
+`,
+            'db.state.zx': `import { createState } from "std:state"
+
+export const counter = createState({
+    name: "counter",
+    initialState: { runs: 0 }
+})
+`,
+            'open_first.zx': `import { openStream } from "zig:db"
+
+import type { Stream } from "zig:db"
+
+export type Input = u64
+
+export type Output = Stream
+
+export default function (in: Input): Output {
+    return openStream(in)
+}
+`,
+            'open_second.zx': `import { openStream } from "zig:db"
+
+import type { Stream } from "zig:db"
+
+export type Input = u64
+
+export type Output = Stream
+
+export default function (in: Input): Output {
+    return openStream(in)
+}
+`,
+            'combine_streams.zx': `import { readStream } from "zig:db"
+
+import type { Stream } from "zig:db"
+
+export type Input = { first: Stream, second: Stream }
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return readStream(in.first) + readStream(in.second)
+}
+`,
+            'rx_lifo.rx': `<Module>
+    <Args in={u64} out={u64} />
+
+    <Call fn="open_first" in={$in} />
+
+    <Call fn="open_second" in={$in + 1} />
+
+    <Call fn="combine_streams" in={{ first: $ctx.open_first, second: $ctx.open_second }} />
+
+    <Return value={$ctx.combine_streams} />
+</Module>
+`,
+            'use.zx': `import { useState } from "std:state"
+import {
+    activeCount,
+    closeStream,
+    openStream,
+    readStream,
+    tryOpenStream
+} from "zig:db"
+
+import { counter } from "./db.state"
+
+import type { Stream } from "zig:db"
+
+export type PairBox = { left: Stream, right: Stream }
+
+export enum Choice {
+    Live(Stream),
+    Empty
+}
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in == 1) {
+        return runLifoNormal()
+    }
+
+    if (in == 2) {
+        return runLifoThrow()
+    }
+
+    if (in == 3) {
+        return runLoopPerIteration()
+    }
+
+    if (in == 4) {
+        const s = factoryMake(50, false)
+
+        return readStream(s)
+    }
+
+    if (in == 5) {
+        const s = factoryMake(51, true)
+
+        return readStream(s)
+    }
+
+    if (in == 6) {
+        return runEarlyClose()
+    }
+
+    if (in == 7) {
+        return runComposites()
+    }
+
+    if (in == 8) {
+        return runMutOverwrite()
+    }
+
+    if (in == 9) {
+        return runLoopOverwrite()
+    }
+
+    const [snap] = useState(counter)
+
+    return snap.runs
+}
+
+function runLifoNormal(): u64 {
+    const first = openStream(10)
+    const second = openStream(20)
+    const unused = openStream(30)
+
+    return readStream(first) + readStream(second)
+}
+
+function runLifoThrow(): u64 {
+    const first = openStream(11)
+    const second = openStream(22)
+    const sum = readStream(first) + readStream(second)
+
+    if (sum.is_positive) {
+        throw error.Boom
+    }
+
+    return sum
+}
+
+function runLoopPerIteration(): u64 {
+    return loop({ i: 0, acc: 0, max_live: 0 }, {
+        while: s => s.i < 4,
+        next: s => {
+            const h = openStream(100 + s.i)
+            const live = activeCount()
+
+            if (live > s.max_live) {
+                s.max_live = live
+            }
+
+            s.acc += readStream(h)
+            s.i += 1
+        },
+        return: s => s.acc * 10 + s.max_live
+    })
+}
+
+function factoryMake(id: u64, fail_after: bool): Stream {
+    const created = tryOpenStream(id, false)
+
+    if (fail_after) {
+        throw error.Boom
+    }
+
+    return created
+}
+
+function runEarlyClose(): u64 {
+    const s = openStream(60)
+    const v = readStream(s)
+
+    closeStream(s)
+
+    const live_after = activeCount()
+
+    return v * 10 + live_after
+}
+
+function runComposites(): u64 {
+    const opt_some: Stream? = openStream(71)
+    const opt_none: Stream? = null
+    const box: PairBox = { left: openStream(72), right: openStream(73) }
+    const tup: [Stream, u64] = [openStream(74), 5]
+    const choice: Choice = Choice.Live(openStream(75))
+    const list: Stream[] = [openStream(76), openStream(77)]
+
+    const a = opt_some.is_not_null ? readStream(opt_some) : 0
+    const b = opt_none.is_not_null ? readStream(opt_none) : 0
+    const c = readStream(box.left) + readStream(box.right) + readStream(tup.value)
+
+    const d = match choice {
+        Choice.Live(inner) => readStream(inner),
+        Choice.Empty => 0
+    }
+
+    const e = readStream(list[0]) + readStream(list[1])
+
+    return a + b + c + d + e
+}
+
+function runMutOverwrite(): u64 {
+    const slot = openStream(91)
+
+    mut cur = slot
+
+    cur = openStream(92)
+    cur = openStream(93)
+
+    return readStream(slot) * 10 + activeCount()
+}
+
+function runLoopOverwrite(): u64 {
+    return loop({ i: 0, cur: openStream(200) }, {
+        while: s => s.i < 3,
+        next: s => {
+            s.cur = openStream(201 + s.i)
+            s.i += 1
+        },
+        return: s => readStream(s.cur) * 10 + activeCount()
+    })
+}
+`,
+            'main.rx': `<Module>
+    <Args in={u64} out={u64} />
+    <State from="db" as="s" />
+
+    <If on={$in == 10}>
+        <Call module="rx_lifo" in={301} />
+
+        <Return value={$ctx.rx_lifo} />
+    </If>
+
+    <Call fn="use" in={$in} />
+
+    <Return value={$ctx.use} />
+</Module>
+`
+        })
+
+        runCommand(ref_host_gen, [gen, 'open_first.zx', 'open_second.zx', 'combine_streams.zx', 'rx_lifo.rx'], project)
+
+        writeProjectFiles(gen, {
+            'db.zig': `const std = @import("std");
+const abi = @import("zxc_abi");
+
+pub const Slot = struct {
+    id: u64 = 0,
+    closed: bool = false,
+};
+
+var slots: [128]Slot = undefined;
+pub var open_count: u64 = 0;
+pub var close_count: u64 = 0;
+pub var closed_ids: [128]u64 = undefined;
+
+pub fn reset() void {
+    open_count = 0;
+    close_count = 0;
+}
+
+pub fn openStream(id: u64) abi.native.@"zig:db".Stream {
+    const idx: usize = @intCast(open_count);
+    slots[idx] = .{ .id = id, .closed = false };
+    open_count += 1;
+    return @ptrCast(&slots[idx]);
+}
+
+pub fn tryOpenStream(id: u64, fail: bool) error{Boom}!abi.native.@"zig:db".Stream {
+    if (fail) return error.Boom;
+    return openStream(id);
+}
+
+pub fn closeStream(raw: abi.native.@"zig:db".Stream) void {
+    const slot: *Slot = @ptrCast(@alignCast(raw));
+    if (slot.closed) @panic("SR-1 double close detected!");
+    slot.closed = true;
+    closed_ids[@intCast(close_count)] = slot.id;
+    close_count += 1;
+}
+
+pub fn readStream(raw: abi.native.@"zig:db".Stream) u64 {
+    const slot: *const Slot = @ptrCast(@alignCast(raw));
+    if (slot.closed) @panic("SR-1 use-after-close detected!");
+    return slot.id;
+}
+
+pub fn activeCount() u64 {
+    return open_count - close_count;
+}
+`,
+            'ui.zig': `const abi = @import("zxc_abi");
+pub fn winMagic(_: abi.native.@"zig:ui".Window) u64 {
+    return 0;
+}
+`,
+            'sr1_runtime_test.zig': `const std = @import("std");
+const State = @import("zxc_state");
+const db = @import("db");
+
+fn execCase(state: *State, mode: u64) !u64 {
+    var req = state.request();
+    defer req.deinit();
+    return req.execute(mode);
+}
+
+test "SR-1 runtime 1:1 LIFO disposal across normal, throw, loop, factory, early-close, composite, mut, and RX $ctx" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var state = State{ .arena = &arena };
+    defer state.deinit();
+    try state.initialize();
+
+    // 1. Multi-handle LIFO + unused binding
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 30), try execCase(&state, 1));
+    try std.testing.expectEqual(@as(u64, 3), db.open_count);
+    try std.testing.expectEqual(@as(u64, 3), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{ 30, 20, 10 }, db.closed_ids[0..3]);
+
+    // 2. Mid-block throw unwinds in strict LIFO order with zero leak
+    db.reset();
+    try std.testing.expectError(error.Boom, execCase(&state, 2));
+    try std.testing.expectEqual(@as(u64, 2), db.open_count);
+    try std.testing.expectEqual(@as(u64, 2), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{ 22, 11 }, db.closed_ids[0..2]);
+
+    // 3. Loop per-iteration immediate close (max_live == 1, NOT 4!)
+    db.reset();
+    try std.testing.expectEqual(@as(u64, (100 + 101 + 102 + 103) * 10 + 1), try execCase(&state, 3));
+    try std.testing.expectEqual(@as(u64, 4), db.open_count);
+    try std.testing.expectEqual(@as(u64, 4), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{ 100, 101, 102, 103 }, db.closed_ids[0..4]);
+
+    // 4. Factory return ownership transfer (0 double-close, 1 close at caller exit)
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 50), try execCase(&state, 4));
+    try std.testing.expectEqual(@as(u64, 1), db.open_count);
+    try std.testing.expectEqual(@as(u64, 1), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{50}, db.closed_ids[0..1]);
+
+    // 5. Factory error before return triggers live-guard cleanup (0 leak)
+    db.reset();
+    try std.testing.expectError(error.Boom, execCase(&state, 5));
+    try std.testing.expectEqual(@as(u64, 1), db.open_count);
+    try std.testing.expectEqual(@as(u64, 1), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{51}, db.closed_ids[0..1]);
+
+    // 6. Explicit early closeStream(s) closes immediately (activeCount == 0) with 0 double-close
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 600), try execCase(&state, 6));
+    try std.testing.expectEqual(@as(u64, 1), db.open_count);
+    try std.testing.expectEqual(@as(u64, 1), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{60}, db.closed_ids[0..1]);
+
+    // 7. Composite shapes (T?, struct, tuple, tagged union, list) recursive 1:1 disposal
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 71 + 72 + 73 + 74 + 75 + 76 + 77), try execCase(&state, 7));
+    try std.testing.expectEqual(@as(u64, 7), db.open_count);
+    try std.testing.expectEqual(@as(u64, 7), db.close_count);
+
+    // 8. mut slot overwrite closes old handles before each overwrite (activeCount == 1 during body)
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 931), try execCase(&state, 8));
+    try std.testing.expectEqual(@as(u64, 3), db.open_count);
+    try std.testing.expectEqual(@as(u64, 3), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{ 91, 92, 93 }, db.closed_ids[0..3]);
+
+    // 9. loop state overwrite closes old s.cur on each step + final s.cur on exit
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 2031), try execCase(&state, 9));
+    try std.testing.expectEqual(@as(u64, 4), db.open_count);
+    try std.testing.expectEqual(@as(u64, 4), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{ 200, 201, 202, 203 }, db.closed_ids[0..4]);
+
+    // 10. RX <Module> $ctx.* owned ref bindings dispose in LIFO order [302, 301]
+    db.reset();
+    try std.testing.expectEqual(@as(u64, 603), try execCase(&state, 10));
+    try std.testing.expectEqual(@as(u64, 2), db.open_count);
+    try std.testing.expectEqual(@as(u64, 2), db.close_count);
+    try std.testing.expectEqualSlices(u64, &.{ 302, 301 }, db.closed_ids[0..2]);
+}
+`
+        })
+
+        const manifest_lines = readFileSync(join(gen, 'manifest.tsv'), 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map(l => l.split('\t'))
+
+        const mods: string[] = []
+        const mod_deps = new Map<string, string[]>()
+        for (const [owner, target] of manifest_lines) {
+            if (owner === 'mod') {
+                mods.push(target)
+            } else {
+                const list = mod_deps.get(owner) ?? []
+                list.push(target)
+                mod_deps.set(owner, list)
+            }
+        }
+
+        const args = ['test', '-OReleaseSmall', '--dep', 'zxc_state', '--dep', 'db', '-Mroot=sr1_runtime_test.zig']
+        for (const m of mods) {
+            args.push('--dep', 'zxc_abi')
+            for (const d of mod_deps.get(m) ?? []) args.push('--dep', d)
+            args.push(`-M${m}=${m}.zig`)
+        }
+        args.push('--dep', 'zxc_abi')
+        for (const d of mod_deps.get('entry') ?? []) args.push('--dep', d)
+        args.push('-Mapplication=application.zig', '-Mzxc_abi=types.zig')
+        args.push('--dep', 'zxc_abi', '-Mdb=db.zig')
+
+        runCommand(zig_exe, args, gen)
+    } finally {
+        rmSync(directory, { recursive: true, force: true })
+    }
+})

@@ -1,0 +1,76 @@
+import { fresh } from "@/ast"
+import { binding, identifier, initialize } from "@/ast/context"
+import { packSpan } from "@/ast/log"
+import { constant_temp_aux } from "@/printer/model"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+
+import { collectAstSpans } from "../statements/rows"
+import contains from "./contains"
+import emitOverwrite from "./emit_overwrite"
+
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    type_id: u32,
+    old_expr: u32,
+    new_expr: u32,
+    prefix: u64
+}
+
+export type Output = { emit: EmitState, value: u32, prefix: u64 }
+
+export default function (in: Input): Output {
+    const plan = in.emit.lower.owned_ref
+
+    if (!plan.active || !contains({ types: in.emit.cache.types, id: in.type_id })) {
+        return { emit: in.emit, value: in.new_expr, prefix: in.prefix }
+    }
+
+    const bind_start = in.emit.log.stmt_count
+    const ctx0 = initialize(emitOrigin(in.emit))
+    const tmp = fresh({ serial: ctx0.serial, prefix: "__zx_lnext_" })
+    const ctx1 = { ...ctx0, serial: tmp.serial }
+
+    const bound = binding({
+        state: ctx1,
+        name: tmp.name,
+        synthetic: constant_temp_aux,
+        value: in.new_expr
+    })
+
+    const tmp_id = identifier({ state: bound, name: tmp.name })
+    const em = publishContext({ emit: in.emit, context: tmp_id.state })
+
+    const disposed = emitOverwrite({
+        emit: em,
+        type_id: in.type_id,
+        old_expr: in.old_expr,
+        new_expr: tmp_id.id
+    })
+
+    const bind_span = packSpan({ start: bind_start, len: 1 })
+
+    const parts: u64[] = match {
+        in.prefix.is_not_zero && disposed.span.is_not_zero => [
+            in.prefix,
+            bind_span,
+            disposed.span
+        ],
+        in.prefix.is_not_zero => [in.prefix, bind_span],
+        disposed.span.is_not_zero => [bind_span, disposed.span],
+        _ => [bind_span]
+    }
+
+    const combined = collectAstSpans({
+        emit: disposed.emit,
+        starts: [],
+        counts: [],
+        parts,
+        last: 0,
+        at_tail: true,
+        declarations: false
+    })
+
+    return { emit: combined.emit, value: tmp_id.id, prefix: combined.span }
+}

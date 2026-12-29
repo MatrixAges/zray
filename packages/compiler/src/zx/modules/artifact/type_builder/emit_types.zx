@@ -126,9 +126,16 @@ export default function (in: Input): Output {
                 it.second = it.second.push(zero).value
                 it.labels = it.labels.push("").value
             } else if (kind == kind_native_reference) {
-                it.first = it.first.push(zero).value
-                it.second = it.second.push(zero).value
-                it.labels = it.labels.push(source.labels[gid]).value
+                if ((src_second & 1).is_not_zero) {
+                    it.first = it.first.push(integers.narrow(it.names.length)).value
+                    it.second = it.second.push(src_second).value
+                    it.labels = it.labels.push(source.labels[gid]).value
+                    it.names = it.names.push(source.names[src_first]).value
+                } else {
+                    it.first = it.first.push(src_first).value
+                    it.second = it.second.push(src_second).value
+                    it.labels = it.labels.push(source.labels[gid]).value
+                }
             } else if (single_ref) {
                 const keep_second = (
                     - kind == kind_vector

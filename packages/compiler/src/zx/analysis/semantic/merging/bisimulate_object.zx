@@ -155,7 +155,13 @@ export default function (in: Input): Output {
                         )
 
                         if (s.ok && lk == Kind.NativeReference) {
-                            s.ok = in.source.first[l_local] == r_tbl.first[r_local]
+                            if (l_cnt != r_cnt) {
+                                s.ok = false
+                            } else if ((l_cnt & 1).is_not_zero) {
+                                s.ok = in.source.names[l_fst] == r_tbl.names[r_fst]
+                            } else {
+                                s.ok = l_fst == r_fst
+                            }
                         } else if (s.ok && l_cnt != r_cnt) {
                             s.ok = false
                         } else if (s.ok && is_named_list) {

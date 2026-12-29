@@ -10,9 +10,15 @@ export type Input = { delta: Table, candidate: Candidate }
 export type Output = Table
 
 export default function (in: Input): Output {
+    const owned_native = (
+        - in.candidate.kind == Kind.NativeReference
+        - and (in.candidate.second & 1).is_not_zero
+    )
+
     const named = (
         - in.candidate.kind == Kind.ErrorSet
         - or in.candidate.kind == Kind.Enumeration
+        - or owned_native
     )
 
     const fields = (

@@ -1,7 +1,9 @@
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { constant_temp_value, constant_temp_operand } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
 
+import { contains as containsOwnedRef } from "../../owned_ref"
 import { hasAtomic } from "../../types"
 import { Action } from "./model"
 
@@ -47,10 +49,25 @@ export default function (in: Input): Output {
         _ => null
     }
 
-    const type_id = used ? source.symbol_types[row] : 0
+    const sym_type = match {
+        symbol.is_not_null && row < source.symbol_types.length =>
+            source.symbol_types[row],
+        _ => request.type_id
+    }
+
+    const not_param = symbol.is_null || row.is_not_zero
+
+    const has_owned = (
+        - not_param
+        - and containsOwnedRef({ types: source.types, id: sym_type })
+    )
+
+    const effective_used = used || has_owned
+    const has_sym = symbol.is_not_null || has_owned
+    const type_id = effective_used ? sym_type : 0
     const mutated = symbol.is_not_null && row < roots.length && roots[row]
     const is_var = position < variables.length && variables[position]
-    const raw_atomic = used && hasAtomic({ types: source.types, id: type_id })
+    const raw_atomic = effective_used && hasAtomic({ types: source.types, id: type_id })
 
     const is_capture_tuple = match {
         !raw_atomic => false,
@@ -63,6 +80,15 @@ export default function (in: Input): Output {
 
     const is_atomic = raw_atomic && !is_capture_tuple
 
+    const has_name = symbol.is_not_null && names[row].is_not_empty
+
+    const name: u8[] = match {
+        effective_used && has_name => names[row],
+        effective_used => copy("__zx_ref_s_".bytes)
+            .concat(decimal({ output: [], value: position })).value,
+        _ => []
+    }
+
     return {
         parts: match {
             prepared.is_not_null && prepared.prepared => copy(prepared.parts),
@@ -70,18 +96,16 @@ export default function (in: Input): Output {
         },
         last: prepared.is_null ? 0 : prepared.last,
         policy: {
-            has_symbol: symbol.is_not_null,
-            used,
+            has_symbol: has_sym,
+            used: effective_used,
             by_value: action == Action.Value,
             loop_field,
             mutable: is_var || is_atomic || mutated
         },
-        name: match {
-            used => names[row],
-            _ => []
-        },
+        name,
         synthetic: named ? constant_temp_value : constant_temp_operand,
         type_id,
+        symbol,
         loop_layout,
         value: lowered
     }

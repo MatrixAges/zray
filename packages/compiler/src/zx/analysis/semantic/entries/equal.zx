@@ -44,7 +44,22 @@ export default function (in: Input): Output {
     }
 
     if (kind == Kind.NativeReference) {
-        return in.left.label == in.right.label && in.left.first == in.right.first
+        if (in.left.label != in.right.label || in.left.second != in.right.second) {
+            return false
+        }
+
+        if ((in.left.second & 1).is_not_zero) {
+            const left_name = in.left.names[in.left.offset]
+            const right_name = in.right.names[in.right.offset]
+
+            return (
+                - in.left.count == 1
+                - and in.right.count == 1
+                - and left_name == right_name
+            )
+        }
+
+        return in.left.first == in.right.first
     }
 
     const labeled = match kind {

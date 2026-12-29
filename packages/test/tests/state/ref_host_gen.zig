@@ -3,6 +3,7 @@ const compiler = @import("compiler");
 const rx = @import("rx");
 const rx_analysis = @import("rx_analysis");
 const ProjectSource = std.meta.Elem(@FieldType(rx_analysis.project.Options, "sources"));
+const ProjectModule = std.meta.Elem(@FieldType(rx_analysis.project.Options, "modules"));
 
 pub fn main(init: std.process.Init) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -21,15 +22,39 @@ pub fn main(init: std.process.Init) !void {
 
     defer parsed.deinit();
 
-    const sources = [_]ProjectSource{
-        .{ .path = "db.state.zx", .source = db_state },
-        .{ .path = "use.zx", .source = use_zx },
-    };
+    var modules: std.ArrayList(ProjectModule) = .empty;
+    var sources: std.ArrayList(ProjectSource) = .empty;
+    var extra_parsed: std.ArrayList(@TypeOf(parsed)) = .empty;
+
+    defer {
+        for (extra_parsed.items) |*item| item.deinit();
+
+        extra_parsed.deinit(alloc);
+    }
+
+    try modules.append(alloc, .{ .path = "main.rx", .node = parsed.value.node });
+    try sources.append(alloc, .{ .path = "db.state.zx", .source = db_state });
+    try sources.append(alloc, .{ .path = "use.zx", .source = use_zx });
+
+    for (args[2..]) |extra_path| {
+        const content = try std.Io.Dir.cwd().readFileAlloc(init.io, extra_path, alloc, .limited(128 * 1024));
+
+        if (std.mem.endsWith(u8, extra_path, ".rx")) {
+            var p = try rx.parseXml(alloc, content);
+
+            errdefer p.deinit();
+
+            try modules.append(alloc, .{ .path = extra_path, .node = p.value.node });
+            try extra_parsed.append(alloc, p);
+        } else {
+            try sources.append(alloc, .{ .path = extra_path, .source = content });
+        }
+    }
 
     var res = try rx_analysis.project.infer(alloc, .{
         .entry = "main.rx",
-        .modules = &.{.{ .path = "main.rx", .node = parsed.value.node }},
-        .sources = &sources,
+        .modules = modules.items,
+        .sources = sources.items,
         .project = .{ .entry = "", .native_interfaces = &.{
             .{ .specifier = "zig:db", .path = "db.d.zx", .source = db_d, .module = "db" },
             .{ .specifier = "zig:ui", .path = "ui.d.zx", .source = ui_d, .module = "ui" },

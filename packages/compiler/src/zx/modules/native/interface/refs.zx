@@ -1,4 +1,4 @@
-import { scalar_void } from "core/type_table/const"
+import { native_ref_dispose_alloc, scalar_void } from "core/type_table/const"
 
 import {
     count as declCount,
@@ -8,6 +8,7 @@ import {
     text
 } from "@zx_analysis/semantic/resolving/source"
 
+import type { Table } from "core/type_table/model"
 import type { Diagnostic } from "@frontend/lexer"
 import type { Function, Ref } from "@frontend/parser/native/model"
 import type { State } from "@zx_analysis/semantic/resolving"
@@ -24,7 +25,7 @@ export type Input = {
     signatures: Signature[]
 }
 
-export type Output = Diagnostic
+export type Output = { diagnostic: Diagnostic, delta: Table }
 
 export type RefContext = {
     source: u8[],
@@ -44,8 +45,11 @@ export default function (in: Input): Output {
     const retired = checkRetiredOpaque(in.owner, in.resolution)
 
     if (retired.is_not_null) {
-        return retired
+        return { diagnostic: retired, delta: in.resolution.delta }
     }
+
+    const base_count = in.resolution.context.base.kinds.length
+    const empty_locs: u64[] = []
 
     const ctx: RefContext = {
         source: in.resolution.context.source.indexed.bytes,
@@ -54,23 +58,48 @@ export default function (in: Input): Output {
         signatures: in.signatures
     }
 
-    return loop({ index: 0, diagnostic: empty }, {
+    const result = loop({ index: 0, diagnostic: empty, alloc_locs: empty_locs }, {
         while: cur =>
             (
                 - cur.index < in.refs.length
                 - and cur.diagnostic.message.is_empty
             ),
         next: cur => {
-            const err = validateRef(ctx, in.refs[cur.index])
+            const res = validateRef(ctx, in.refs[cur.index], base_count)
 
-            if (err.is_not_null) {
-                cur.diagnostic = err
+            if (res.err.is_not_null) {
+                cur.diagnostic = res.err
+            } else if (res.alloc_local.is_not_null) {
+                cur.alloc_locs = cur.alloc_locs.push(res.alloc_local).value
             }
 
             cur.index += 1
         },
-        return: cur => cur.diagnostic
+        return: cur => ({ diagnostic: cur.diagnostic, alloc_locs: cur.alloc_locs })
     })
+
+    if (result.diagnostic.message.is_not_empty || result.alloc_locs.is_empty) {
+        return { diagnostic: result.diagnostic, delta: in.resolution.delta }
+    }
+
+    const updated_second = loop({ idx: 0, second: copy(in.resolution.delta.second) }, {
+        while: s => s.idx < result.alloc_locs.length,
+        next: s => {
+            const loc = result.alloc_locs[s.idx]
+
+            if (loc < s.second.length) {
+                s.second[loc] = s.second[loc] | native_ref_dispose_alloc
+            }
+
+            s.idx += 1
+        },
+        return: s => s.second
+    })
+
+    return {
+        diagnostic: result.diagnostic,
+        delta: { ...in.resolution.delta, second: updated_second }
+    }
 }
 
 function checkRetiredOpaque(owner: string, res: State): Diagnostic? {
@@ -136,16 +165,26 @@ function issue(
     }
 }
 
-function validateRef(ctx: RefContext, r: Ref): Diagnostic? {
+function validateRef(
+    ctx: RefContext,
+    r: Ref,
+    base_count: u64
+): { err?: Diagnostic, alloc_local?: u64 } {
+    const no_diag: Diagnostic? = null
+    const no_u64: u64? = null
+
     if (!r.ownership_owned) {
-        return null
+        return { err: no_diag, alloc_local: no_u64 }
     }
 
     const ref_name = text({ source: ctx.source, span: r.name }).text
     const exp_idx = ctx.exports.findIndex(e => e.name == ref_name)
 
     if (exp_idx.is_null) {
-        return issue("contract", "ref declaration missing exported type", r.name)
+        return {
+            err: issue("contract", "ref declaration missing exported type", r.name),
+            alloc_local: no_u64
+        }
     }
 
     const ref_type_id = ctx.exports[exp_idx].type_id
@@ -159,39 +198,61 @@ function validateRef(ctx: RefContext, r: Ref): Diagnostic? {
     })
 
     if (fn_idx.is_null) {
-        return issue(
-            "contract",
-            "ref dispose function must be declared as a top-level native function",
-            r.dispose
-        )
+        return {
+            err: issue(
+                "contract",
+                "ref dispose function must be declared as a top-level native function",
+                r.dispose
+            ),
+            alloc_local: no_u64
+        }
     }
 
     const fn = ctx.functions[fn_idx]
     const sig = ctx.signatures[fn_idx]
 
     if (fn.count != 1 || sig.input != ref_type_id) {
-        return issue(
-            "contract",
-            "ref dispose function must accept exactly one parameter of the ref type",
-            fn.name
-        )
+        return {
+            err: issue(
+                "contract",
+                "ref dispose function must accept exactly one parameter of the ref type",
+                fn.name
+            ),
+            alloc_local: no_u64
+        }
     }
 
     if (fn.fallible || fn.errors_present) {
-        return issue("contract", "ref dispose function cannot throw", fn.name)
+        return {
+            err: issue("contract", "ref dispose function cannot throw", fn.name),
+            alloc_local: no_u64
+        }
     }
 
     if (sig.output != scalar_void) {
-        return issue("contract", "ref dispose function must return void", fn.name)
+        return {
+            err: issue("contract", "ref dispose function must return void", fn.name),
+            alloc_local: no_u64
+        }
     }
 
     if (fn.io_argument || fn.process_argument) {
-        return issue(
-            "contract",
-            "ref dispose function cannot require io or process",
-            fn.name
-        )
+        return {
+            err: issue(
+                "contract",
+                "ref dispose function cannot require io or process",
+                fn.name
+            ),
+            alloc_local: no_u64
+        }
     }
 
-    return null
+    const ref_id: u64 = ref_type_id
+    const has_alloc = fn.allocator_argument && ref_id >= base_count
+
+    if (has_alloc) {
+        return { err: no_diag, alloc_local: ref_id - base_count }
+    }
+
+    return { err: no_diag, alloc_local: no_u64 }
 }

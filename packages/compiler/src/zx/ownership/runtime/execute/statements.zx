@@ -1,5 +1,5 @@
 import { project, summary } from "../../facts"
-import { widenOptional as optionalId } from "../../ir"
+import { containsOwnedRef, widenOptional as optionalId } from "../../ir"
 import { Operation, State } from "../../places"
 import borrow from "../borrowing/run_execute"
 import place from "../place"
@@ -118,6 +118,19 @@ export default function (in: Input): Output {
                     forest: current.memory.forest,
                     fact: current.value
                 })
+                const ret_borrowed = (
+                    - value_state == State.Borrowed
+                    - or value_state == State.Loaned
+                )
+                const ret_has_owned_ref = containsOwnedRef({
+                    types: current.program.types,
+                    id: current.program.expressions.types[frame.subject]
+                })
+
+                if (ret_has_owned_ref && ret_borrowed) {
+                    current.failed = true
+                }
+
                 const is_borrowed = (
                     - current.returned == State.Borrowed
                     - or value_state == State.Borrowed

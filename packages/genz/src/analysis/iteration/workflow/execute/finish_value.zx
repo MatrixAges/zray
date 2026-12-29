@@ -24,8 +24,8 @@ export default function (in: Input): Output {
     ] = in
 
     const { result, guard_info } = source
-    const { emit } = result
 
+    const emit = result.emit
     const first = source.update.first
 
     if (outer.is_not_null) {
@@ -60,19 +60,9 @@ export default function (in: Input): Output {
         return { emit, value }
     }
 
-    const span_res = collectAstSpans({
-        emit,
-        starts: [],
-        counts: [],
-        parts: [guard_info.body],
-        last: 0,
-        at_tail: true,
-        declarations: false
-    })
-
     return finishStored([
-        span_res.emit,
-        span_res.span,
+        emit,
+        guard_info.body,
         value,
         { condition: guard_info.condition, yes: value, no: guard_info.fallback }
     ])

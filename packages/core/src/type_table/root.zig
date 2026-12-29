@@ -59,6 +59,9 @@ fn seedEnds(self: Self) Ends {
             .object, .tagged_union => ends.fields = @max(ends.fields, end),
             .tuple => ends.children = @max(ends.children, end),
             .error_set, .enumeration => ends.names = @max(ends.names, end),
+            .native_reference => if ((second & 1) != 0) {
+                ends.names = @max(ends.names, first + 1);
+            },
             else => {},
         }
     }
@@ -146,7 +149,15 @@ pub fn validStructure(table: Self) bool {
                     else => return false,
                 }
             },
-            .native_reference => if (first > 1 or second != 0) return false,
+            .native_reference => {
+                if ((second & 1) != 0) {
+                    if (second > 7 or first != name_end or !range(first, 1, table.names.len)) return false;
+
+                    name_end += 1;
+                } else {
+                    if (!((first == 0 and (second == 0 or second == 2)) or (first == 1 and second == 0))) return false;
+                }
+            },
             .atomic => {
                 if (first < @backingInt(model.Scalar.bool) or first > @backingInt(model.Scalar.i64) or second != 0) return false;
             },
@@ -261,6 +272,7 @@ pub fn writeFirst(allocator: std.mem.Allocator, delta: *const Self, destination:
     const first_request: FirstInput = .{
         .kinds = delta.kinds,
         .first = delta.first,
+        .second = delta.second,
         .offsets = if (@typeInfo(OffsetsField) == .pointer) &offsets else offsets,
     };
 

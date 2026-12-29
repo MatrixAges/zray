@@ -24,10 +24,22 @@
     />
 
     <Call
+        fn="@/analysis/owned_ref.enterLoopGuard"
+        in={{
+            emit: $ctx.build.emit,
+            type_id: $in.type_id,
+            state_name: $in.name,
+            spans: $ctx.build.spans
+        }}
+    />
+
+    <Call
         fn="@lower_state/emit.emitPublish"
         in={{
-            state: $ctx.build.emit,
-            publication: { iteration_spans: { parts: $ctx.build.spans, last: 0 } }
+            state: $ctx.enterLoopGuard.emit,
+            publication: {
+                iteration_spans: { parts: $ctx.enterLoopGuard.spans, last: 0 }
+            }
         }}
     />
 

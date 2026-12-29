@@ -1,13 +1,21 @@
+import {
+    contains as containsOwnedRef,
+    emitOverwrite
+} from "@/analysis/owned_ref"
+import { collectAstSpans } from "@/analysis/statements/rows"
 import { fresh } from "@/ast"
 import {
     assignment,
     binding,
     block,
+    blockScope,
     dereference,
     identifier,
     initialize,
     unit
 } from "@/ast/context"
+import { packSpan, unpackSpan } from "@/ast/log"
+import { breakValue } from "@/ast/statements"
 import { constant_temp_aux } from "@/printer/model"
 import { emitOrigin, publishContext } from "@lower_state/emit"
 
@@ -20,6 +28,7 @@ export type Input = {
     emit: EmitState,
     target: u32,
     indirect: bool,
+    type_id?: u32,
     value: u32,
     shadow?: u32
 }
@@ -27,9 +36,14 @@ export type Input = {
 export type Output = { emit: EmitState, value: u32 }
 
 export default function (in: Input): Output {
+    if (in.emit.lower.owned_ref.active && in.type_id.is_not_null) {
+        if (containsOwnedRef({ types: in.emit.cache.types, id: in.type_id })) {
+            return writeWithOverwrite(in, in.type_id)
+        }
+    }
+
     const state = initialize(emitOrigin(in.emit))
     const tag = fresh({ serial: state.serial, prefix: "mut_write_" })
-
     const initial = { ...state, serial: tag.serial }
 
     const target: Node = match {
@@ -65,6 +79,101 @@ export default function (in: Input): Output {
     return {
         emit: publishContext({ emit: in.emit, context: result.state }),
         value: result.id
+    }
+}
+
+function writeWithOverwrite(req: Input, type_id: u32): Output {
+    const prefix_start = req.emit.log.stmt_count
+    const ctx0 = initialize(emitOrigin(req.emit))
+    const tag = fresh({ serial: ctx0.serial, prefix: "mut_write_" })
+    const mw = fresh({ serial: tag.serial, prefix: "__zx_mw_" })
+    const initial = { ...ctx0, serial: mw.serial }
+
+    const target: Node = match {
+        req.indirect => bindSlot(initial, req.target),
+        _ => ({ state: initial, id: req.target })
+    }
+
+    const bound = binding({
+        synthetic: constant_temp_aux,
+        state: target.state,
+        name: mw.name,
+        value: req.value
+    })
+
+    const mw_id = identifier({ state: bound, name: mw.name })
+    const prefix_len: u32 = req.indirect ? 2 : 1
+    const prefix_span = packSpan({ start: prefix_start, len: prefix_len })
+    const em1 = publishContext({ emit: req.emit, context: mw_id.state })
+
+    const disposed = emitOverwrite({
+        emit: em1,
+        type_id,
+        old_expr: target.id,
+        new_expr: mw_id.id
+    })
+
+    const tail_start = disposed.emit.log.stmt_count
+    const ctx2 = initialize(emitOrigin(disposed.emit))
+
+    const assigned = assignment({ state: ctx2, target: target.id, value: mw_id.id })
+
+    const saved = match {
+        req.shadow.is_not_null => sync({
+            state: assigned,
+            entry: req.emit.lower.symbols.mut_entry_shadows[req.shadow],
+            value: target.id
+        }),
+        _ => assigned
+    }
+
+    const done = unit(saved)
+
+    const brk = breakValue({
+        table: done.state.statements,
+        base: done.state.source.statement_base,
+        label: tag.name,
+        value: done.id
+    })
+
+    const tail_ctx = {
+        ...done.state,
+        statements: brk.table,
+        valid: done.state.valid && brk.valid
+    }
+
+    const tail_len: u32 = req.shadow.is_not_null ? 3 : 2
+    const tail_span = packSpan({ start: tail_start, len: tail_len })
+    const em2 = publishContext({ emit: disposed.emit, context: tail_ctx })
+
+    const parts: u64[] = match {
+        disposed.span.is_not_zero => [prefix_span, disposed.span, tail_span],
+        _ => [prefix_span, tail_span]
+    }
+
+    const combined = collectAstSpans({
+        emit: em2,
+        starts: [],
+        counts: [],
+        parts,
+        last: 0,
+        at_tail: true,
+        declarations: false
+    })
+
+    const blk = unpackSpan(combined.span)
+    const ctx3 = initialize(emitOrigin(combined.emit))
+
+    const scoped = blockScope({
+        state: ctx3,
+        label: tag.name,
+        start: blk.start,
+        count: blk.len
+    })
+
+    return {
+        emit: publishContext({ emit: combined.emit, context: scoped.state }),
+        value: scoped.id
     }
 }
 

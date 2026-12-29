@@ -1,7 +1,7 @@
 import { Ownership } from "core/symbol_table/model"
 
-import { uniform } from "../../facts"
-import { referenceType, widenOptional as optionalId } from "../../ir"
+import { summary, uniform } from "../../facts"
+import { containsOwnedRef, referenceType, widenOptional as optionalId } from "../../ir"
 import { Operation, State } from "../../places"
 import borrow from "../borrowing/run_execute"
 import place from "../place"
@@ -106,6 +106,17 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.CallResult) {
+                if (frame.moving) {
+                    const arg_state = summary({
+                        forest: current.memory.forest,
+                        fact: current.value
+                    })
+
+                    if (arg_state == State.Borrowed || arg_state == State.Loaned) {
+                        current.failed = true
+                    }
+                }
+
                 const call =
                     frame.subject
                 const function_index: u64 = current.program.expressions
@@ -117,19 +128,30 @@ export default function (in: Input): Output {
                 const functions = in_suffix ? (suffix ?? base) : base
                 const row = in_suffix ? function_index - prefix_count : function_index
                 const ownership = functions.ownership[row]
+                const externals = functions.externals
+                const is_external = match {
+                    row < externals.length => externals[row].is_not_null,
+                    _ => false
+                }
+                const expr_type: u64 = current.program.expressions.types[frame.subject]
+                const has_owned_out = containsOwnedRef({
+                    types: current.program.types,
+                    id: expr_type
+                })
+                const native_owned_out = is_external && has_owned_out
+                const effective_ownership = native_owned_out ? Ownership.Owned : ownership
 
                 const container = referenceType({
                     types: current.program.types,
-                    id: current.program.expressions.types[frame.subject]
+                    id: expr_type
                 })
                 const escapes = loop({
                     slots: functions.stores[row],
                     index: 0,
-                    found:
-                        (
-                            - container
-                            - and ownership == Ownership.Borrowed
-                        )
+                    found: (
+                        - container
+                        - and effective_ownership == Ownership.Borrowed
+                    )
                 }, {
                     while: slot =>
                         (
@@ -144,6 +166,11 @@ export default function (in: Input): Output {
 
                 if (escapes.found) {
                     const call_lhs: u64 = current.program.expressions.lhs[call]
+                    const out_has_native_ref = containsOwnedRef({
+                        types: current.program.types,
+                        id: expr_type,
+                        any_native: true
+                    })
 
                     current.memory = borrow({
                         types: current.program.types,
@@ -152,7 +179,8 @@ export default function (in: Input): Output {
                         memory: current.memory,
                         expression:
                             current.program.expressions.extra[call_lhs + 1],
-                        permanent: true
+                        permanent: true,
+                        freeze_native_refs: out_has_native_ref
                     })
                 }
 
@@ -165,12 +193,11 @@ export default function (in: Input): Output {
                     action: Action.ReleaseNewLoans
                 })
                 current.snapshots = drop({ stack: current.snapshots, frame: frame.index })
-                const state =
-                    match ownership {
-                        Ownership.Copy => State.Copy,
-                        Ownership.Owned => State.Owned,
-                        _ => State.Borrowed
-                    }
+                const state = match effective_ownership {
+                    Ownership.Copy => State.Copy,
+                    Ownership.Owned => State.Owned,
+                    _ => State.Borrowed
+                }
 
                 current.value = uniform(state)
             }

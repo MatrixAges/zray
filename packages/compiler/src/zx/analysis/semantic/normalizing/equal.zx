@@ -69,7 +69,19 @@ export default function (in: Input): Output {
     }
 
     if (source.kind == Kind.NativeReference) {
-        return source.label == target.label && source.first == target.first
+        if (source.label != target.label || source.second != target.second) {
+            return false
+        }
+
+        if ((source.second & 1).is_not_zero) {
+            return (
+                - source.count == 1
+                - and target.count == 1
+                - and source.names[source.offset] == target.names[target.offset]
+            )
+        }
+
+        return source.first == target.first
     }
 
     const labeled = match source.kind {

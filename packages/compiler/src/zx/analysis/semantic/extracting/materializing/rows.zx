@@ -36,6 +36,11 @@ export default function (in: Input): Output {
             const type_kind = kind(code)
             const first = current.source.first[id]
             const second = current.source.second[id]
+            const owned_native = (
+                - type_kind == Kind.NativeReference
+                - and (second & 1).is_not_zero
+            )
+            const member_count: u64 = owned_native ? 1 : second
             const dynamic =
                 (
                     match type_kind {
@@ -44,6 +49,7 @@ export default function (in: Input): Output {
                         Kind.TaggedUnion => true,
                         Kind.ErrorSet => true,
                         Kind.Enumeration => true,
+                        Kind.NativeReference => owned_native,
                         _ => false
                     }
                 )
@@ -94,7 +100,7 @@ export default function (in: Input): Output {
                     ).value
             }
 
-            if (dynamic && current.member < second) {
+            if (dynamic && current.member < member_count) {
                 const source_index = first + current.member
 
                 if (type_kind == Kind.Tuple) {
@@ -133,7 +139,7 @@ export default function (in: Input): Output {
                 current.member += 1
             }
 
-            if (!dynamic || current.member >= second) {
+            if (!dynamic || current.member >= member_count) {
                 current.index += 1
                 current.member = 0
             }

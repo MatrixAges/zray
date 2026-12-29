@@ -9,15 +9,30 @@ pub fn analyze(allocator: std.mem.Allocator, program: ir.Program, reporter: *zx.
 pub fn analyzeWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suffix: ir.FunctionTable, reporter: *zx.Reporter) zx.Error!ir.Ownership {
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OwnershipNative", "ownership_native");
     const Input = generated.ValueInput;
-    const FunctionColumns = @FieldType(Input, "prefix");
+    const PrefixField = @FieldType(Input, "prefix");
+    const SuffixChild = @typeInfo(@FieldType(Input, "suffix")).optional.child;
+    const FunctionColumns = zx.facade.DerefOne(PrefixField);
+    const ExternalColumns = zx.facade.DerefOne(@FieldType(FunctionColumns, "external"));
     const borrow = zx.columns;
     var arena = zx.Arena.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
     const base = ir.TypeTable.borrow(@FieldType(Input, "base"), program.types);
-    const prefix = borrow.borrow(FunctionColumns, &program.functions);
-    const suffix_view: ?FunctionColumns = if (suffix.count() == 0) null else borrow.borrow(FunctionColumns, &suffix);
+    var prefix_cols: FunctionColumns = undefined;
+    var prefix_ext: ExternalColumns = undefined;
+
+    ir.FunctionTable.bind(FunctionColumns, &prefix_cols, &prefix_ext, &program.functions);
+
+    const prefix: PrefixField = if (@typeInfo(PrefixField) == .pointer) &prefix_cols else prefix_cols;
+    var suffix_cols: FunctionColumns = undefined;
+    var suffix_ext: ExternalColumns = undefined;
+
+    const suffix_view: @FieldType(Input, "suffix") = if (suffix.count() == 0) null else blk: {
+        ir.FunctionTable.bind(FunctionColumns, &suffix_cols, &suffix_ext, &suffix);
+
+        break :blk if (@typeInfo(SuffixChild) == .pointer) &suffix_cols else suffix_cols;
+    };
 
     const input: Input = .{
         .base = base,

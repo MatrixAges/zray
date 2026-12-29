@@ -104,6 +104,21 @@ export default function (in: Input): Output {
                 }
 
                 if (state.valid) {
+                    const owned_ref = (length & 1).is_not_zero
+
+                    const owned_ref_valid = (
+                        - length <= 7
+                        - and first == state.names
+                        - and first + 1 <= in.table.names.length
+                    )
+
+                    const borrowed_ref_valid = (
+                        - (first.is_zero && (length.is_zero || length == 2))
+                        - or (first == 1 && length.is_zero)
+                    )
+
+                    const ref_valid = owned_ref ? owned_ref_valid : borrowed_ref_valid
+
                     state.valid = match code {
                         kind_object =>
                             (
@@ -135,7 +150,7 @@ export default function (in: Input): Output {
                                 - first <= scalar_string
                                 - and length.is_zero
                             ),
-                        kind_native_reference => first <= 1 && length.is_zero,
+                        kind_native_reference => ref_valid,
                         kind_optional => length.is_zero,
                         kind_list => length.is_zero,
                         kind_set => length.is_zero,
@@ -179,6 +194,12 @@ export default function (in: Input): Output {
                         state.names = end > state.names ? end : state.names
                     case kind_enumeration:
                         state.names = end > state.names ? end : state.names
+                    case kind_native_reference:
+                        if ((length & 1).is_not_zero) {
+                            const ref_end = first + 1
+
+                            state.names = ref_end > state.names ? ref_end : state.names
+                        }
                 }
             }
 

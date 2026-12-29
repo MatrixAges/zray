@@ -37,12 +37,18 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const owned_ref = (
+        - result.kind == Kind.NativeReference
+        - and (result.second & 1).is_not_zero
+    )
+
     return (
         - (collection)
         - or result.kind == Kind.Object
         - or result.kind == Kind.Tuple
         - or result.kind == Kind.Task
         - or result.kind == Kind.PageRegion
+        - or owned_ref
         - or (union_type)
         - or (valid_result)
     )

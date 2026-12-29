@@ -1,6 +1,9 @@
 import encoding from "std:encoding"
 
-import { emptyExpressionMap } from "@/analysis/lower_state"
+import {
+    emptyExpressionMap,
+    emptyOwnedRef as emptyOwnedRefPlan
+} from "@/analysis/lower_state"
 
 import type { EmitState } from "@lower_state/emit"
 
@@ -36,6 +39,7 @@ export default function (in: Input): Output {
             cache_reads: empty_u64s,
             capture: null,
             iteration_stack: [],
+            owned_ref: emptyOwnedRefPlan({}),
             pending_name: encoding.decodeUtf8(in.pending_name),
             reference_storage: empty_u64s,
             serial: 0,

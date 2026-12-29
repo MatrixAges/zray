@@ -36,7 +36,7 @@ export default function (in: Input): Output {
                 const tid = dispose.input_type
                 const owned = (
                     - in.type_kinds[tid] == in.native_ref_kind
-                    - and in.type_first[tid] == 1
+                    - and (in.type_second[tid] & 1).is_not_zero
                 )
 
                 if (!owned || dispose.output_type != in.void_type_id) {

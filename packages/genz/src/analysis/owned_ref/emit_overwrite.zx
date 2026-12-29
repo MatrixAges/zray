@@ -1,0 +1,343 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import {
+    binary,
+    branch,
+    field,
+    initialize,
+    nullValue,
+    optionalUnwrap
+} from "@/ast/context"
+import { packSpan, unpackSpan } from "@/ast/log"
+import { ExpressionsBinaryOperator as BinaryOp } from "@/printer/model"
+import { integer as decimal } from "@/printer/text"
+import { emitOrigin, publishContext } from "@lower_state/emit"
+
+import { collectAstSpans } from "../statements/rows"
+import contains from "./contains"
+import emitDispose from "./emit_dispose"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { EmitState } from "@lower_state/emit"
+
+export type Input = {
+    emit: EmitState,
+    type_id: u32,
+    old_expr: u32,
+    new_expr: u32
+}
+
+export type Output = { emit: EmitState, span: u64 }
+
+export type WorkItem = { type_id: u32, old_expr: u32, new_expr: u32 }
+
+export default function (in: Input): Output {
+    const plan = in.emit.lower.owned_ref
+    const types = in.emit.cache.types
+
+    if (!plan.active || !contains({ types, id: in.type_id })) {
+        return { emit: in.emit, span: 0 }
+    }
+
+    const start: WorkItem[] = [{
+        type_id: in.type_id,
+        old_expr: in.old_expr,
+        new_expr: in.new_expr
+    }]
+
+    const empty_spans: u64[] = []
+
+    const res = loop({ emit: in.emit, stack: start, spans: empty_spans }, {
+        while: s => s.stack.is_not_empty,
+        next: s => {
+            const [rest, item] = s.stack.pop()
+
+            s.stack = rest
+
+            if (item.is_not_null) {
+                const step = stepWorkItem(s.emit, s.stack, item)
+
+                s.emit = step.emit
+                s.stack = step.stack
+
+                if (step.span.is_not_zero) {
+                    s.spans = s.spans.push(step.span).value
+                }
+            }
+        }
+    })
+
+    if (res.spans.is_empty) {
+        return { emit: res.emit, span: 0 }
+    }
+
+    if (res.spans.is_single) {
+        return {
+            emit: res.emit,
+            span: res.spans[0]
+        }
+    }
+
+    return collectAstSpans({
+        emit: res.emit,
+        starts: [],
+        counts: [],
+        parts: res.spans,
+        last: 0,
+        at_tail: false,
+        declarations: false
+    })
+}
+
+function stepWorkItem(
+    emit: EmitState,
+    stack: WorkItem[],
+    item: WorkItem
+): { emit: EmitState, stack: WorkItem[], span: u64 } {
+    const types = emit.cache.types
+    const plan = emit.lower.owned_ref
+    const tid: u64 = item.type_id
+
+    if (tid >= types.kinds.length || !contains({ types, id: item.type_id })) {
+        return { emit, stack, span: 0 }
+    }
+
+    const k = kind(types.kinds[tid])
+    const first: u64 = types.first[tid]
+    const second: u64 = types.second[tid]
+
+    if (k == Kind.NativeReference && (second & 1).is_not_zero) {
+        const one = emitNativeOverwrite(emit, item)
+
+        return { emit: one.emit, stack, span: one.span }
+    }
+
+    if (k == Kind.Optional && isOwnedRefType(types, first)) {
+        const one = emitOptionalNativeOverwrite(emit, item, first.try_u32.or_zero)
+
+        return { emit: one.emit, stack, span: one.span }
+    }
+
+    if (k == Kind.Object || k == Kind.Tuple) {
+        const next_step = pushAggregate(emit, stack, {
+            types,
+            item,
+            first,
+            count: second,
+            is_tuple: k == Kind.Tuple
+        })
+
+        return { emit: next_step.emit, stack: next_step.stack, span: 0 }
+    }
+
+    const fallback = emitDispose({
+        emit,
+        env: { types, natives: plan.natives },
+        type_id: item.type_id,
+        value_expr: item.old_expr,
+        allocator_name: "allocator".bytes,
+        defer_mode: null
+    })
+
+    return {
+        emit: markAllocator(fallback.emit, fallback.uses_allocator),
+        stack,
+        span: fallback.span
+    }
+}
+
+function isOwnedRefType(types: TypeTable, tid: u64): bool {
+    if (tid >= types.kinds.length) {
+        return false
+    }
+
+    return (
+        - kind(types.kinds[tid]) == Kind.NativeReference
+        - and (types.second[tid] & 1).is_not_zero
+    )
+}
+
+function markAllocator(emit: EmitState, uses_allocator: bool): EmitState {
+    if (!uses_allocator) {
+        return emit
+    }
+
+    return { ...emit, lower.flags.uses_allocator: true, log.uses_allocator: true }
+}
+
+function emitNativeOverwrite(emit: EmitState, item: WorkItem): Output {
+    const plan = emit.lower.owned_ref
+
+    const disposed = emitDispose({
+        emit,
+        env: { types: emit.cache.types, natives: plan.natives },
+        type_id: item.type_id,
+        value_expr: item.old_expr,
+        allocator_name: "allocator".bytes,
+        defer_mode: null
+    })
+
+    const next_emit = markAllocator(disposed.emit, disposed.uses_allocator)
+
+    if (disposed.span.is_zero) {
+        return { emit: next_emit, span: 0 }
+    }
+
+    const body = unpackSpan(disposed.span)
+    const start = next_emit.log.stmt_count
+    const ctx0 = initialize(emitOrigin(next_emit))
+
+    const cmp = binary({
+        state: ctx0,
+        operator: BinaryOp.NotEqual,
+        left: item.old_expr,
+        right: item.new_expr
+    })
+
+    const branched = branch({
+        state: cmp.state,
+        condition: cmp.id,
+        yes_start: body.start,
+        yes_count: body.len,
+        no_start: body.start + body.len,
+        no_count: 0
+    })
+
+    return {
+        emit: publishContext({ emit: next_emit, context: branched }),
+        span: packSpan({ start, len: 1 })
+    }
+}
+
+function emitOptionalNativeOverwrite(
+    emit: EmitState,
+    item: WorkItem,
+    child_type: u32
+): Output {
+    const plan = emit.lower.owned_ref
+    const ctx0 = initialize(emitOrigin(emit))
+    const old_unwrap = optionalUnwrap({ state: ctx0, value: item.old_expr })
+    const emit_uw = publishContext({ emit, context: old_unwrap.state })
+
+    const disposed = emitDispose({
+        emit: emit_uw,
+        env: { types: emit_uw.cache.types, natives: plan.natives },
+        type_id: child_type,
+        value_expr: old_unwrap.id,
+        allocator_name: "allocator".bytes,
+        defer_mode: null
+    })
+
+    const next_emit = markAllocator(disposed.emit, disposed.uses_allocator)
+
+    if (disposed.span.is_zero) {
+        return { emit: next_emit, span: 0 }
+    }
+
+    const body = unpackSpan(disposed.span)
+    const start = next_emit.log.stmt_count
+    const ctx1 = initialize(emitOrigin(next_emit))
+    const null1 = nullValue(ctx1)
+
+    const old_ne = binary({
+        state: null1.state,
+        operator: BinaryOp.NotEqual,
+        left: item.old_expr,
+        right: null1.id
+    })
+
+    const null2 = nullValue(old_ne.state)
+
+    const new_eq = binary({
+        state: null2.state,
+        operator: BinaryOp.Equal,
+        left: item.new_expr,
+        right: null2.id
+    })
+
+    const new_uw = optionalUnwrap({ state: new_eq.state, value: item.new_expr })
+
+    const diff = binary({
+        state: new_uw.state,
+        operator: BinaryOp.NotEqual,
+        left: old_unwrap.id,
+        right: new_uw.id
+    })
+
+    const changed = binary({
+        state: diff.state,
+        operator: BinaryOp.LogicalOr,
+        left: new_eq.id,
+        right: diff.id
+    })
+
+    const cond = binary({
+        state: changed.state,
+        operator: BinaryOp.LogicalAnd,
+        left: old_ne.id,
+        right: changed.id
+    })
+
+    const branched = branch({
+        state: cond.state,
+        condition: cond.id,
+        yes_start: body.start,
+        yes_count: body.len,
+        no_start: body.start + body.len,
+        no_count: 0
+    })
+
+    return {
+        emit: publishContext({ emit: next_emit, context: branched }),
+        span: packSpan({ start, len: 1 })
+    }
+}
+
+function pushAggregate(
+    emit: EmitState,
+    stack: WorkItem[],
+    spec: {
+        types: TypeTable,
+        item: WorkItem,
+        first: u64,
+        count: u64,
+        is_tuple: bool
+    }
+): { emit: EmitState, stack: WorkItem[] } {
+    const { types, item, first, count, is_tuple } = spec
+
+    const ctx0 = initialize(emitOrigin(emit))
+
+    const built = loop({ ctx: ctx0, cur: copy(stack), pos: 0 }, {
+        while: s => s.pos < count,
+        next: s => {
+            const slot = first + s.pos
+            const child = match {
+                is_tuple => types.children[slot],
+                _ => types.field_types[slot]
+            }
+
+            if (contains({ types, id: child })) {
+                const name = match {
+                    is_tuple => decimal({ output: [], value: s.pos }),
+                    _ => types.field_names[slot].bytes
+                }
+
+                const old_f = field({ state: s.ctx, target: item.old_expr, name })
+                const new_f = field({ state: old_f.state, target: item.new_expr, name })
+
+                s.ctx = new_f.state
+                s.cur = s.cur.push({
+                    type_id: child,
+                    old_expr: old_f.id,
+                    new_expr: new_f.id
+                }).value
+            }
+
+            s.pos += 1
+        }
+    })
+
+    return { emit: publishContext({ emit, context: built.ctx }), stack: built.cur }
+}

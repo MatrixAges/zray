@@ -11,6 +11,15 @@ export default function (in: Input): Output {
     const count =
         integers.narrow(in.tables.base.kinds.length + in.tables.delta.kinds.length + 1)
 
+    const is_ref = in.candidate.kind == Kind.NativeReference
+    const owned_ref = is_ref && (in.candidate.second & 1).is_not_zero
+
+    const has_names = (
+        - in.candidate.kind == Kind.ErrorSet
+        - or in.candidate.kind == Kind.Enumeration
+        - or owned_ref
+    )
+
     if (in.candidate.kind == Kind.Tuple) {
         const children_count = (
             - in.tables.base.children.length
@@ -38,10 +47,7 @@ export default function (in: Input): Output {
         )
 
         const field_names = integers.narrow(field_names_count)
-    } else if (
-        - in.candidate.kind == Kind.ErrorSet
-        - or in.candidate.kind == Kind.Enumeration
-    ) {
+    } else if (has_names) {
         const names_count = (
             - in.tables.base.names.length
             - add in.tables.delta.names.length

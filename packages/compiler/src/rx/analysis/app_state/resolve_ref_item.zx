@@ -58,7 +58,9 @@ export default function (in: Input): Output {
             }
         }
 
-        if (!decl.has_options && !info.first.is_zero) {
+        const is_owned = (info.second & 1).is_not_zero
+
+        if (!decl.has_options && is_owned) {
             return {
                 state: errState(st0, {
                     code: "contract",
@@ -70,7 +72,7 @@ export default function (in: Input): Output {
             }
         }
 
-        if (decl.has_options && info.first.is_zero) {
+        if (decl.has_options && !is_owned) {
             return {
                 state: errState(st0, {
                     code: "contract",

@@ -39,14 +39,26 @@
     />
 
     <Call
-        fn="../../node_headers/block/sequence/record"
-        in={[$in.parts, $in.last, $ctx.publishBinding.span]}
+        fn="../../owned_ref.afterBinding"
+        in={{
+            emit: $ctx.publishBinding.emit,
+            symbol: $in.symbol,
+            name: $in.name,
+            type_id: $in.type_id,
+            loop_field: $in.policy.loop_field,
+            binding_span: $ctx.publishBinding.span
+        }}
+    />
+
+    <Call
+        fn="../../node_headers/block/sequence.record"
+        in={[$in.parts, $in.last, $ctx.afterBinding.span]}
     />
 
     <Call
         fn="../../statements/rows.collectAstSpans"
         in={{
-            emit: $ctx.publishBinding.emit,
+            emit: $ctx.afterBinding.emit,
             starts: [],
             counts: [],
             parts: $ctx.record.parts,

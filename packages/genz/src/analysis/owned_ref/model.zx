@@ -1,0 +1,63 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type { NativeTypeCatalog } from "@/analysis/lower_state"
+import type { State as AstState } from "@/ast/context"
+import type { StatementsKind } from "@/printer/model"
+import type {
+    ForLoopColumns,
+    State as StmtState
+} from "@ast/statements/builder"
+
+export type DisposeTarget = {
+    import_name: string,
+    namespace: string[],
+    dispose_name: string,
+    uses_allocator: bool
+}
+
+export type DisposeEnv = {
+    types: TypeTable,
+    natives: NativeTypeCatalog,
+    unboxed?: bool[]
+}
+
+export type DeferMode = { on_error_only: bool, guard_name?: u8[] }
+
+export type SavedScope = { parent_tags: StatementsKind[], parent_offsets: u32[] }
+
+export enum ScopeKind {
+    Optional,
+    Variant,
+    For
+}
+
+export type VisitSpec = { type_id: u32, target: u32 }
+
+export type OpenSpec = {
+    kind: ScopeKind,
+    target: u32,
+    child_type: u32,
+    child_expr?: u32,
+    capture?: u8[]
+}
+
+export type CloseSpec = {
+    kind: ScopeKind,
+    saved: SavedScope,
+    target: u32,
+    capture?: u8[]
+}
+
+export enum EmitOp {
+    Visit(VisitSpec),
+    Open(OpenSpec),
+    Close(CloseSpec)
+}
+
+export type DisposeBuf = {
+    ctx: AstState,
+    stmts: StmtState,
+    fors: ForLoopColumns,
+    uses_allocator: bool,
+    env: DisposeEnv,
+    allocator_name?: u8[]
+}

@@ -22,13 +22,22 @@ export default function (in: Input): Output {
         extra.is_not_null && extra.ownership.is_not_empty => match {
             in.state.local.self_function.is_not_null => {
                 ownership: copy(extra.ownership).push(Ownership.Borrowed).value,
-                stores: copy(extra.stores).push(in.state.local.stores).value
+                stores: copy(extra.stores).push(in.state.local.stores).value,
+                externals: copy(extra.externals).push(null).value,
+                external: extra.external
             },
-            _ => { ownership: extra.ownership, stores: extra.stores }
+            _ => {
+                ownership: extra.ownership,
+                stores: extra.stores,
+                externals: extra.externals,
+                external: extra.external
+            }
         },
         in.state.local.self_function.is_not_null => {
             ownership: [Ownership.Borrowed],
-            stores: [in.state.local.stores]
+            stores: [in.state.local.stores],
+            externals: [null],
+            external: in.functions.external
         },
         _ => null
     }
@@ -40,7 +49,12 @@ export default function (in: Input): Output {
         control: in.state.local.control,
         body: in.root,
         functions: {
-            base: { ownership: in.functions.ownership, stores: in.functions.stores },
+            base: {
+                ownership: in.functions.ownership,
+                stores: in.functions.stores,
+                externals: in.functions.externals,
+                external: in.functions.external
+            },
             suffix
         },
         type_only: in.type_only

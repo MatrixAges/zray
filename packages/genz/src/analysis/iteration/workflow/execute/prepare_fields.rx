@@ -10,6 +10,17 @@
     </If>
 
     <Call
+        fn="@/analysis/owned_ref.contains"
+        in={{ types: $in.ownership_facts.types, id: $in.type_id }}
+    />
+
+    <If on={$ctx.contains}>
+        <Return
+            value={{ emit: $in.emit, projected: null }}
+        />
+    </If>
+
+    <Call
         fn="field_input"
         in={[$in.omit("emit"), $in.cache]}
     />
